@@ -203,6 +203,10 @@ def enroll(source, approval, *, checkpoint=lambda _: None):
             package.__path__ = [str(target/'staging_automation')]
             sys.modules[package.__name__] = package
             import importlib
+            # A process may retry with a new isolated revision directory.
+            for name in tuple(sys.modules):
+                if name.startswith(package.__name__ + '.'):
+                    del sys.modules[name]
             generation = importlib.import_module(package.__name__ + '.pilot_generation')
             for pin in (generation.RC4_PIN, generation.RC5_PIN):
                 git('fetch','--quiet','--depth=1',REPOSITORY,pin['commit'])

@@ -598,6 +598,7 @@ def test_active_rc4_enrollment_real_filesystem_and_retry(active_upgrade_installe
 def test_single_layer_repair_preserves_real_enrollment_and_resumes(active_upgrade_installed, monkeypatch, boundary):
     from tools import repair_staging_rc4_overlay as repair
     f = active_upgrade_installed
+    repair_source = '8fe109bbd0cae2dd0436e25099b44627c2a2a5ef'
     # Reconstruct the exact previously enrolled revision, not the repair candidate.
     receipt = enrollment.enroll_active(repair.PREVIOUS, enrollment.ACTIVE_APPROVAL)
     assert receipt['state'] == 'RC4_ACTIVE_GENERATION_ENROLLED'
@@ -616,18 +617,82 @@ def test_single_layer_repair_preserves_real_enrollment_and_resumes(active_upgrad
             native(plan, read, step)
         monkeypatch.setattr(repair, 'switch', interrupt)
         with pytest.raises(PowerLoss):
-            repair.repair(f.source, repair.APPROVAL)
+            repair.repair(repair_source, repair.APPROVAL)
         marker = f.marker.parent / repair.MARKER
         assert json.loads(marker.read_bytes())['phase'] == 'PREPARED'
         monkeypatch.setattr(repair, 'switch', native)
-    receipt = repair.repair(f.source, repair.APPROVAL)
+    receipt = repair.repair(repair_source, repair.APPROVAL)
     assert receipt['state'] == 'RC4_OVERLAY_REPAIR_INSTALLED'
     assert receipt['activationAuthorized'] is False
-    assert json.loads(f.policy.read_bytes()) == {**old_policy, 'controllerCommit': f.source}
+    assert json.loads(f.policy.read_bytes()) == {**old_policy, 'controllerCommit': repair_source}
     assert all(path.read_bytes() == body for path, body in preserved.items())
-    revision = f.root / 'automation-controller/revisions' / f.source
+    revision = f.root / 'automation-controller/revisions' / repair_source
     previous_revision = revision.parent / repair.PREVIOUS
     builder = 'pilot-source/' + repair.BUILDER
-    assert (revision / builder).read_bytes() == git(f.mirror,'show',f.source+':'+repair.BUILDER)
+    assert (revision / builder).read_bytes() == git(f.mirror,'show',repair_source+':'+repair.BUILDER)
     assert (previous_revision / builder).read_bytes() == git(f.mirror,'show',repair.PREVIOUS+':'+repair.BUILDER)
-    assert repair.repair(f.source, repair.APPROVAL)['alreadyInstalled'] is True
+    assert repair.repair(repair_source, repair.APPROVAL)['alreadyInstalled'] is True
+
+
+
+@pytest.mark.parametrize('boundary',[None,'PREPARED','entry','profile','state','policy','COMMITTED'])
+def test_rc5_enrollment_preserves_terminal_rc4_and_resumes(active_upgrade_installed, monkeypatch, boundary):
+    from tools import repair_staging_rc4_overlay as repair
+    from tools import enroll_staging_rc5 as rc5
+    from tools.staging_automation.pilot_cutover import digest as prepared_digest
+    import pwd
+
+    f=active_upgrade_installed
+    uid=pwd.getpwnam('gamerhq-staging-bridge').pw_uid
+    gid=pwd.getpwnam('gamerhq-staging-bridge').pw_gid
+    enrollment.enroll_active(repair.PREVIOUS,enrollment.ACTIVE_APPROVAL)
+    monkeypatch.setattr(repair,'ROOT',f.root)
+    monkeypatch.setattr(repair,'CONTROL',f.marker.parent)
+    monkeypatch.setattr(repair,'REPOSITORY',f.mirror.as_uri())
+    repair.repair(rc5.PREVIOUS,repair.APPROVAL)
+    # Model only the separately completed, already attested RC4 cutover.
+    state=json.loads(f.state.read_bytes())
+    prepared={'generation':generation.ACTIVE_GENERATION['id'],'candidateCommit':generation.RC4_PIN['commit'],
+              'candidateImage':generation.RC5_BASELINE_IMAGE,'fallbackImage':generation.ACTIVE_BASELINE_IMAGE,
+              'state':'PILOT_ACTIVATION_PREPARED','activationAuthorized':False,'gatewayStarted':False,
+              'containerRollbackRehearsal':'PASS','fallbackRollbackRehearsal':'PASS'}
+    state.update(approvedImage=generation.RC5_BASELINE_IMAGE,tenantPilotActivationPrepared=prepared,
+                 usedTokens={'prior-token':999})
+    f.state.write_bytes(generation.encode(state))
+    journal=f.root/'worker'/rc5.RC4_JOURNAL
+    journal.write_bytes(generation.encode({'phase':'PILOT_ACTIVE','activationRun':'45964257925',
+        'baselineContainer':'d'*64,'checkpoint':{},'binding':{'preparedSha256':prepared_digest(prepared),
+        'generation':generation.ACTIVE_GENERATION['id'],'baselineImage':generation.ACTIVE_BASELINE_IMAGE,
+        'candidateImage':generation.RC5_BASELINE_IMAGE,'fallbackImage':generation.ACTIVE_BASELINE_IMAGE}}))
+    os.chown(journal,uid,gid);journal.chmod(0o600)
+    preserved={p:p.read_bytes() for p in (f.marker,f.marker.parent/rc5.RC4_MARKER,journal)}
+    monkeypatch.setattr(rc5,'ROOT',f.root)
+    monkeypatch.setattr(rc5,'CONTROL',f.marker.parent)
+    monkeypatch.setattr(rc5,'REPOSITORY',f.mirror.as_uri())
+    native_run=subprocess.run
+    def run(command,*args,**kwargs):
+        if command[0]=='/usr/sbin/runuser' and any('rc5-enrollment-' in part for part in command):
+            packet=json.loads(kwargs['input'])
+            assert packet['profile']['pilotGeneration']==generation.RC5_GENERATION['id']
+            assert packet['profile']['baseImage']==generation.RC5_BASELINE_IMAGE
+            assert packet['policy']['tenantPilotCutover']['fallback']==generation.RC4_PIN
+            assert '--property=ProtectSystem=strict' in command and '--property=NoNewPrivileges=yes' in command
+            return subprocess.CompletedProcess(command,0,json.dumps({'state':'ACTIVE_PILOT_VERIFIED',
+                'admissionPreserved':True,'hostCommit':generation.RC4_PIN['commit']}),'')
+        return native_run(command,*args,**kwargs)
+    monkeypatch.setattr(subprocess,'run',run)
+    def interrupt(phase):
+        if phase==boundary:raise PowerLoss()
+    if boundary:
+        with pytest.raises(PowerLoss):
+            rc5.enroll(f.source,rc5.APPROVAL,checkpoint=interrupt)
+        assert json.loads((f.marker.parent/rc5.MARKER).read_bytes())['phase']==('COMMITTED' if boundary=='COMMITTED' else 'PREPARED')
+    result=rc5.enroll(f.source,rc5.APPROVAL)
+    assert result['state']=='RC5_ACTIVE_GENERATION_ENROLLED'
+    assert result['activationAuthorized'] is False
+    assert json.loads(f.policy.read_bytes())['tenantPilotGeneration']==generation.RC5_GENERATION
+    assert json.loads(f.state.read_bytes())['usedTokens']=={'prior-token':999}
+    assert json.loads(f.profile.read_bytes())['baseImage']==generation.RC5_BASELINE_IMAGE
+    assert all(p.read_bytes()==body for p,body in preserved.items())
+    assert not (f.root/'worker'/rc5.RC5_JOURNAL).exists()
+    assert rc5.enroll(f.source,rc5.APPROVAL)['alreadyEnrolled'] is True
