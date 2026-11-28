@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc5]
+
+### RC5 core community acceptance fixes (#362)
+
+- Restored the personal game selector entry points and immediate role selection; initialize untouched default games in a reviewed role-only phase of the Core template.
+- Consolidated public event discovery and Create Event/My Events entry points under EVENTS; synchronize one public card per event and reject stale occurrence buttons.
+- Preserve shared EVENTS category bindings and individual Skill resource ownership; private events remain excluded from public discovery.
+- Hardened Event Manager policy/recovery, temporary voice creation and private support ticket recovery.
+- Added offline regressions for the RC5 journeys. Live acceptance, immutable installed Skill parity and the protected deployment gates remain outstanding.
+
 ### Added
 
 - Added an owner-reviewed staging Host source promotion to the existing scoped controller, retaining the installed Skill and using the shared backup/health/rollback state machine. The one pinned Host commit requires a separate protected deployment-security workflow; production is excluded.
