@@ -123,12 +123,22 @@ def prepare(backend, preview, approved_image, *, now, read=github):
     require_runtime_lifecycle(retained_state(profile['database'], profile['stagingGuildId']), runtime)
 
     def compatibility(git):
-        from .pilot_generation import is_active_upgrade
+        from .pilot_generation import is_active_upgrade, is_rc5_upgrade
         paths = ('requirements.txt', 'requirements.lock', 'requirements-skills.lock', 'pyproject.toml')
         if is_active_upgrade(policy):
             paths += ('Dockerfile', 'database', 'skill_runtime', 'skills', 'hosts', 'bot.py', 'config.py',
                       'data/games_seed.json', 'data/game_catalog_expansion.json')
-            if git('diff', '--no-renames', '--diff-filter=D', '--name-only', baseline, pin['commit'], '--'):
+            if is_rc5_upgrade(policy):
+                from .host_promotion import DIRECTORIES, FILES
+                if git('diff', '--no-renames', '--diff-filter=D', '--name-only', baseline, pin['commit'],
+                       '--', *DIRECTORIES, *FILES):
+                    raise Denied('MIGRATION_REQUIRES_OWNER')
+                paths = tuple(path for path in paths if path != 'hosts')
+                changed_hosts = git('diff', '--no-renames', '--name-only', baseline, pin['commit'],
+                                    '--', 'hosts').decode().splitlines()
+                if changed_hosts != ['hosts/gamerhq/skill_resources.py', 'hosts/gamerhq/skill_runtime.py']:
+                    raise Denied('MIGRATION_REQUIRES_OWNER')
+            elif git('diff', '--no-renames', '--diff-filter=D', '--name-only', baseline, pin['commit'], '--'):
                 raise Denied('MIGRATION_REQUIRES_OWNER')
         for filename in paths:
             if git('rev-parse', baseline + ':' + filename) != git('rev-parse', pin['commit'] + ':' + filename):

@@ -1,0 +1,48 @@
+name: RC5 immutable source qualification
+on:
+  pull_request:
+    branches: [chore/rc4-active-pilot-upgrade-134]
+    paths: ['.github/workflows/rc5-source-qualification.yml']
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact source, compatibility and archive digests
+        shell: bash
+        run: |
+          set -euo pipefail
+          baseline=bc090665e6ffd24f16cc26b5f67f666c8e3f98a5
+          candidate=509e547c6e95c3d3f9d08ea9de98ada9ffbabc5b
+          for ref in "$baseline" "$candidate"; do
+            git fetch --no-tags origin "$ref"
+            test "$(git rev-parse "$ref^{commit}")" = "$ref"
+          done
+          test "$(git show "$baseline:VERSION")" = 1.0.0-beta.2-rc4
+          test "$(git show "$candidate:VERSION")" = 1.0.0-beta.2-rc5
+          for path in requirements.txt requirements.lock requirements-skills.lock pyproject.toml Dockerfile database skill_runtime skills bot.py config.py data/games_seed.json data/game_catalog_expansion.json; do
+            test "$(git rev-parse "$baseline:$path")" = "$(git rev-parse "$candidate:$path")"
+          done
+          # The installed application overlay cannot remove deployed files.
+          # Historical documentation is not included in its allowlist.
+          test -z "$(git diff --no-renames --diff-filter=D --name-only "$baseline" "$candidate" -- cogs services hosts database skills skill_runtime tools bot.py config.py VERSION CHANGELOG.md release_info.py .env.example data/games_seed.json data/game_catalog_expansion.json)"
+          expected="$(printf '%s\n' hosts/gamerhq/skill_resources.py hosts/gamerhq/skill_runtime.py)"
+          test "$(git diff --no-renames --name-only "$baseline" "$candidate" -- hosts)" = "$expected"
+          for ref in "$baseline" "$candidate"; do
+            archive="$RUNNER_TEMP/$ref.tar"
+            git archive --format=tar --output="$archive" "$ref"
+            test "$(stat -c %s "$archive")" -le 33554432
+            digest="$(sha256sum "$archive" | cut -d ' ' -f 1)"
+            if [[ "$ref" == "$baseline" ]]; then
+              test "$digest" = 57e413bcabd60f8f7f4d0a5d8b36636b0e1c062c3809875a11d2e9264d83ba04
+            fi
+            printf 'commit=%s archiveSha256=%s\n' "$ref" "$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          git diff --no-renames --name-status "$baseline" "$candidate"
+          printf '\nSource compatibility checks passed; Host integration changes still require review. No live qualification or authorization.\n' >> "$GITHUB_STEP_SUMMARY"

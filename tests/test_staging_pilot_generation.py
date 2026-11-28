@@ -406,3 +406,69 @@ def test_active_gate_requires_committed_epoch_and_unchanged_ancestors(tmp_path, 
                             capture_output=True,text=True,timeout=10)
     assert (result.returncode == 0) is expected
     assert ('ENTERED_VERIFIED_CONTROLLER' in result.stdout) is expected
+
+
+
+def rc5_documents():
+    from tools.staging_automation.pilot_cutover import digest
+    policy, profile, state = upgrade(active_documents())
+    prepared = {'generation': generation.ACTIVE_GENERATION['id'], 'candidateCommit': generation.RC4_PIN['commit'],
+                'candidateImage': generation.RC5_BASELINE_IMAGE, 'fallbackImage': generation.ACTIVE_BASELINE_IMAGE,
+                'state': 'PILOT_ACTIVATION_PREPARED', 'activationAuthorized': False, 'gatewayStarted': False,
+                'containerRollbackRehearsal': 'PASS', 'fallbackRollbackRehearsal': 'PASS'}
+    state.update(approvedImage=generation.RC5_BASELINE_IMAGE, tenantPilotActivationPrepared=prepared,
+                 usedTokens={'rc4-token': 999}, challenge={'old': True})
+    journal = {'phase': 'PILOT_ACTIVE', 'activationRun': '45964257925', 'baselineContainer': 'd' * 64, 'checkpoint': {},
+               'binding': {'preparedSha256': digest(prepared), 'generation': generation.ACTIVE_GENERATION['id'],
+                           'baselineImage': generation.ACTIVE_BASELINE_IMAGE, 'fallbackImage': generation.ACTIVE_BASELINE_IMAGE,
+                           'candidateImage': generation.RC5_BASELINE_IMAGE}}
+    return policy, profile, state, journal
+
+
+def rc5_upgrade(packet):
+    return generation.rc5_upgrade_documents(*packet, source='d' * 40,
+                                            preparation_digest='b' * 64, cutover_digest='c' * 64)
+
+
+def test_rc5_preserves_rc4_history_and_replay_state(tmp_path):
+    from tools.staging_automation.pilot_cutover import journal_path
+    packet = rc5_documents()
+    before = copy.deepcopy(packet)
+    policy, profile, state = rc5_upgrade(packet)
+    assert packet == before
+    assert generation.is_active_upgrade(policy) and generation.is_rc5_upgrade(policy)
+    assert policy['tenantPilotActivation']['commit'] == generation.RC5_PIN['commit']
+    assert policy['tenantPilotCutover']['fallback'] == generation.RC4_PIN
+    assert policy['tenantPilot'] == before[0]['tenantPilot']
+    assert state['usedTokens'] == before[2]['usedTokens']
+    assert 'challenge' not in state and 'tenantPilotActivationPrepared' not in state
+    assert profile['baseImage'] == state['approvedImage'] == generation.RC5_BASELINE_IMAGE
+    effective = generation.effective_profile(profile, policy)
+    old = tmp_path / 'tenant-pilot-cutover-rc4-v3.json'
+    old.write_bytes(b'old journal')
+    effective['workRoot'] = tmp_path
+    assert journal_path(effective).name == 'tenant-pilot-cutover-rc5-v4.json'
+    assert old.read_bytes() == b'old journal'
+
+
+@pytest.mark.parametrize(('index', 'key', 'value'), [
+    (2, 'approvedImage', generation.ACTIVE_BASELINE_IMAGE), (2, 'recoveryRequired', True),
+    (3, 'phase', 'PILOT_ROLLED_BACK'), (3, 'binding', {}), (3, 'checkpoint', None),
+    (3, 'activationRun', '123456789'),
+    (1, 'productionBotId', generation.COHORT['applicationId']),
+])
+def test_rc5_rejects_unverified_rc4_baseline(index, key, value):
+    packet = rc5_documents()
+    packet[index][key] = value
+    with pytest.raises(Denied):
+        rc5_upgrade(packet)
+
+
+def test_rc5_rejects_moving_candidate_or_fallback():
+    policy, _, _ = rc5_upgrade(rc5_documents())
+    for key in ('tenantPilotActivation', 'tenantPilotCutover'):
+        modified = copy.deepcopy(policy)
+        target = modified[key] if key == 'tenantPilotActivation' else modified[key]['fallback']
+        target['commit'] = 'f' * 40
+        with pytest.raises(Denied):
+            generation.validate_generation(modified)
