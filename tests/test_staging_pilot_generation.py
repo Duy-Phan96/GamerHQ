@@ -418,7 +418,7 @@ def rc5_documents():
                 'containerRollbackRehearsal': 'PASS', 'fallbackRollbackRehearsal': 'PASS'}
     state.update(approvedImage=generation.RC5_BASELINE_IMAGE, tenantPilotActivationPrepared=prepared,
                  usedTokens={'rc4-token': 999}, challenge={'old': True})
-    journal = {'phase': 'PILOT_ACTIVE', 'activationRun': '123456789', 'baselineContainer': 'd' * 64, 'checkpoint': {},
+    journal = {'phase': 'PILOT_ACTIVE', 'activationRun': '45964257925', 'baselineContainer': 'd' * 64, 'checkpoint': {},
                'binding': {'preparedSha256': digest(prepared), 'generation': generation.ACTIVE_GENERATION['id'],
                            'baselineImage': generation.ACTIVE_BASELINE_IMAGE, 'fallbackImage': generation.ACTIVE_BASELINE_IMAGE,
                            'candidateImage': generation.RC5_BASELINE_IMAGE}}
@@ -454,6 +454,7 @@ def test_rc5_preserves_rc4_history_and_replay_state(tmp_path):
 @pytest.mark.parametrize(('index', 'key', 'value'), [
     (2, 'approvedImage', generation.ACTIVE_BASELINE_IMAGE), (2, 'recoveryRequired', True),
     (3, 'phase', 'PILOT_ROLLED_BACK'), (3, 'binding', {}), (3, 'checkpoint', None),
+    (3, 'activationRun', '123456789'),
     (1, 'productionBotId', generation.COHORT['applicationId']),
 ])
 def test_rc5_rejects_unverified_rc4_baseline(index, key, value):

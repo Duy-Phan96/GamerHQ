@@ -40,8 +40,10 @@ def assert_active_epoch_image(backend, state):
 def execute(operation, payload, policy, state, backend, save, *, verifier=verify, now=None):
     now = int(time.time() if now is None else now)
     charge(state, operation, now); save(state)
-    from .pilot_generation import is_active_upgrade
-    active_upgrade = is_active_upgrade(policy)
+    active_upgrade = False
+    if 'tenantPilotGeneration' in policy:
+        from .pilot_generation import is_active_upgrade
+        active_upgrade = is_active_upgrade(policy)
     cutover = 'tenantPilotCutover' in policy
     path = Path(backend.profile['workRoot']) / 'tenant-pilot-cutover.json' if cutover else None
     if cutover and backend.profile.get('pilotGeneration'):
