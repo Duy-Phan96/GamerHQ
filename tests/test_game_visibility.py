@@ -437,3 +437,50 @@ class VisibilityTests(unittest.IsolatedAsyncioTestCase):
         summary = await visibility.sync_preview(self.guild, self.actor)
         self.assertTrue(any(p['game']['id'] == game['id'] and p['role_action'] == 'create' for p in summary['plans']))
         self.assertTrue(any('Broken role' in item and 'role is missing' in item for item in summary['blocked']))
+
+    async def test_missing_chats_overflow_preserves_existing_and_role_access(self):
+        first = await self.set_visible(True)
+        first.messages[8123] = SimpleNamespace(content='history')
+        second = await self.make_game('Ark')
+        third = await self.make_game('Valheim')
+        with patch.object(visibility, 'CATEGORY_LIMIT', len(self.gaming.channels)):
+            draft = await visibility.preview_missing_chats(self.guild, self.actor)
+            self.assertEqual(draft['plans'][0]['category_slot'], 2)
+            self.assertEqual(draft['plans'][0]['category_action'], 'create')
+            self.assertEqual(draft['plans'][0]['parent_name'], '🎮 Games 2')
+            self.guild.create_category.assert_not_awaited()
+        # Use a real full category to exercise creation and capacity.
+        while len(self.gaming.channels) < visibility.CATEGORY_LIMIT:
+            self.guild.add_channel('unrelated-' + str(len(self.gaming.channels)), self.gaming)
+        draft = await visibility.preview_missing_chats(self.guild, self.actor)
+        self.assertEqual(len(draft['plans']), 2)
+        results = await visibility.apply_missing_chats(self.guild, self.actor, draft)
+        self.assertTrue(all(row['ok'] for row in results), results)
+        self.guild.create_category.assert_awaited_once()
+        overflow = channels.overflow_categories(self.guild)[0][1]
+        self.assertEqual(len(overflow.channels), 2)
+        self.assertEqual(first.category_id, self.gaming.id)
+        self.assertIn(8123, first.messages)
+        for game in (second, third):
+            stored = db.get_game_by_id(game['id'])
+            room = self.guild.get_channel(stored['channel_id'])
+            self.assertEqual(room.category_id, overflow.id)
+            self.assertFalse(room.overwrites_for(self.guild.default_role).view_channel)
+            self.assertTrue(room.overwrites_for(self.guild.get_role(game['role_id'])).view_channel)
+            self.assertTrue(room.overwrites_for(self.guild.mod).view_channel)
+            plan = await visibility.preview(self.guild, self.actor, game['id'], True)
+            self.assertEqual(plan['parent_id'], overflow.id)
+        self.assertEqual((await visibility.preview_missing_chats(self.guild, self.actor))['plans'], [])
+
+    async def test_missing_chats_preserves_hidden_and_existing_chat(self):
+        await self.set_visible(True)
+        hidden = await self.make_game('Ark')
+        db.set_setting(channels.hidden_key(self.guild, hidden['id']), '1')
+        reviewed = await self.make_game('Valheim')
+        draft = await visibility.preview_missing_chats(self.guild, self.actor)
+        self.assertEqual([p['game']['id'] for p in draft['plans']], [reviewed['id']])
+        db.set_setting(channels.hidden_key(self.guild, reviewed['id']), '1')
+        results = await visibility.apply_missing_chats(self.guild, self.actor, draft)
+        self.assertFalse(results[0]['ok'])
+        self.assertIsNone(db.get_game_by_id(reviewed['id'])['channel_id'])
+        self.assertIsNone(db.get_game_by_id(hidden['id'])['channel_id'])
