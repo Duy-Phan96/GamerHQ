@@ -398,10 +398,28 @@ class NativeOnboardingChannelsView(Menu):
         super().__init__(guild, actor_id)
         self.add_item(NativeOnboardingChannelSelect())
         self.action("Review Existing Defaults", self.existing, row=1)
+        self.action("Review Recovery", self.recovery, row=1)
         self.action("Back", self.back, row=1)
 
     async def existing(self, interaction):
         await self.review(interaction, None)
+
+    async def recovery(self, interaction):
+        from services.member_onboarding_service import preview_native_recovery
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.defer()
+        try:
+            review = await preview_native_recovery(self.guild, interaction.user.id)
+        except (ValueError, discord.HTTPException) as exc:
+            notice = str(exc) if isinstance(exc, ValueError) else f"Discord read failed (HTTP {exc.status})."
+            return await interaction.edit_original_response(content=notice, view=self)
+        outcome = ("Discord applied the reviewed change." if review["outcome"] == "APPLIED"
+                   else "Discord did not apply the reviewed change.")
+        await interaction.edit_original_response(
+            content="# Review Native Recovery\n" + outcome + "\nConfirm reconciles the saved operation only. No Discord write.",
+            view=NativeOnboardingRecoveryView(self.guild, self.admin_id, review),
+        )
 
     async def review(self, interaction, channel_ids):
         from services.member_onboarding_service import preview_native, native_review_token
@@ -422,11 +440,41 @@ class NativeOnboardingChannelsView(Menu):
         await open_member_onboarding(interaction, self.guild, self.admin_id)
 
 
+class NativeOnboardingRecoveryView(Menu):
+    def __init__(self, guild, actor_id, reviewed):
+        super().__init__(guild, actor_id)
+        self.reviewed, self.used = reviewed, False
+        self.action("Confirm Recovery", self.confirm, style=discord.ButtonStyle.success)
+        self.action("Cancel", self.cancel)
+
+    async def confirm(self, interaction):
+        from services.member_onboarding_service import confirm_native_recovery
+        if not await self.interaction_check(interaction):
+            return
+        if self.used:
+            return await interaction.response.send_message("Review already used.", ephemeral=True)
+        self.used = True
+        await interaction.response.defer()
+        try:
+            notice = await confirm_native_recovery(self.guild, interaction.user.id, self.reviewed)
+        except (ValueError, discord.HTTPException) as exc:
+            notice = str(exc) if isinstance(exc, ValueError) else f"Discord read failed (HTTP {exc.status})."
+        await interaction.edit_original_response(content=notice, view=NativeOnboardingChannelsView(self.guild, self.admin_id))
+        self.stop()
+
+    async def cancel(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        self.used = True
+        self.stop()
+        await interaction.response.edit_message(content="Native recovery cancelled.", view=NativeOnboardingChannelsView(self.guild, self.admin_id))
+
+
 class NativeOnboardingConfirmView(Menu):
     def __init__(self, guild, actor_id, reviewed, page=0):
         super().__init__(guild, actor_id)
         self.reviewed, self.used, self.page = reviewed, False, page
-        self.pages = list(reviewed["desired"])
+        self.pages = list(reviewed["desired"]) + list(reviewed["removals"])
         if page > 0:
             self.action("Previous", self.previous)
         if page < len(self.pages):
@@ -438,22 +486,35 @@ class NativeOnboardingConfirmView(Menu):
     async def render(self, interaction):
         if self.page == 0:
             lines = ["# Review Native Onboarding",
-                     "Existing questions and channels are preserved.",
+                     "Foreign questions and existing default channels are preserved.",
                      "Onboarding will be enabled. Review each question before confirming.",
                      f"**Questions to add:** {len(self.reviewed['additions'])}",
-                     f"**Existing questions retained:** {len(self.reviewed['before']['prompts'])}",
+                     f"**Questions to update:** {len(self.reviewed['updates'])}",
+                     f"**Managed questions to remove:** {len(self.reviewed['removals'])}",
+                     "Changing or removing answers may affect existing Discord selections.",
                      "**Default channels:** " + " · ".join(f"<#{cid}>" for cid in self.reviewed["channels"])]
         else:
             key = self.pages[self.page - 1]
-            _, title, single, required, before_join, options = self.reviewed["desired"][key]
-            lines = ["# " + discord.utils.escape_markdown(title),
-                     ("New question" if key in self.reviewed["additions"] else "Already matches"),
+            removing = key in self.reviewed["removals"]
+            _, title, single, required, before_join, options = (self.reviewed["removals"][key] if removing
+                                                                else self.reviewed["desired"][key])
+            status = ("Remove managed question" if removing else "New question" if key in self.reviewed["additions"]
+                      else "Update managed question" if key in self.reviewed["updates"] else "Already matches")
+            lines = ["# " + discord.utils.escape_markdown(title), status,
                      " · ".join(("Required" if required else "Optional",
                                  "Single answer" if single else "Multiple answers",
                                  "Before join" if before_join else "Channels & Roles"))]
             for label, description, emoji, roles, channels in options:
                 targets = [f"<@&{rid}>" for rid in roles] + [f"<#{cid}>" for cid in channels]
                 lines.append("• " + discord.utils.escape_markdown(label) + " → " + ", ".join(targets))
+            if key in self.reviewed["updates"]:
+                pid = self.reviewed["managed"][key]
+                old = next(row[2] for row in self.reviewed["before"]["prompts"] if row[0] == pid)
+                lines.append("**Previously:** " + discord.utils.escape_markdown(old[1]))
+                lines.append(" · ".join(("Required" if old[3] else "Optional", "Single answer" if old[2] else "Multiple answers", "Before join" if old[4] else "Channels & Roles")))
+                for label, description, emoji, roles, channels in old[5]:
+                    targets = [f"<@&{rid}>" for rid in roles] + [f"<#{cid}>" for cid in channels]
+                    lines.append("• " + discord.utils.escape_markdown(label) + " → " + ", ".join(targets))
         lines.append(f"\nPage {self.page + 1}/{len(self.pages) + 1}")
         await interaction.edit_original_response(content="\n".join(lines), view=self,
                                                  allowed_mentions=discord.AllowedMentions.none())
