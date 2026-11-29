@@ -14,7 +14,7 @@ Owner observations on 2026-11-29, Staging RC5 `509e547c6e95c3d3f9d08ea9de98ada9f
 ## Execution rules
 
 - Work on one functional slice at a time, starting with personal role UX. Each slice records source change versus actual configuration action, CI and live evidence separately. Do not close issues based on CI alone.
-- Discord native onboarding is currently stored as a desired design; the current owner UI explicitly offers manual publishing, not synchronization. Confirm supported official integration before adding a native writer. Configure Community onboarding only with owner approval; do not guess channel IDs, add privileged roles or alter access just to meet Discord's default-channel requirements.
+- Official Discord Get/Modify Guild Onboarding and the locked discord.py 2.7.1 Guild.onboarding()/edit_onboarding() are verified in the public documentation. The existing owner UI now reads native state; publication is not implemented. Configure Community onboarding only with owner approval; do not guess channel IDs, add privileged roles or alter access just to meet Discord's default-channel requirements.
 - Existing deployed RC5 source already has reviewed role initialization, EVENTS placement and public card paths. Source presence does not prove setup has been applied to either guild. Use current owner review/confirm flows, inspect exact failing resource and safe permission checks before writing new provisioners.
 - Avoid repeated broad audits and new features; use focused actionable failure evidence. No automatic production writes, no secret/private ticket content, no new skill system.
 - Keep RC5 deployment frozen; changes enter Develop via reviewed PR. Consolidate functional source fixes into the next candidate once tested; apply reviewed Staging configuration independently when safe. No premature production promotion.
@@ -22,3 +22,13 @@ Owner observations on 2026-11-29, Staging RC5 `509e547c6e95c3d3f9d08ea9de98ada9f
 ## Initial slice
 
 Personal member preference response uses existing persistent role IDs and toggle service; renders a member-bound ephemeral selection from freshly fetched roles. Shared channel buttons remain neutral (Discord message state is shared). Preserve direct single-click role grant and existing Update Profile. CI and live validation pending.
+
+## Phase 1 checkpoint — 2026-11-29
+
+| Work point | Issue | Cause / source status | Evidence | Staging and live status | Next action |
+| --- | --- | --- | --- | --- | --- |
+| Personal role buttons (P0) | #134 | Original personal view toggled on each click, including repeated stale clicks; explicit desired state and role ID checks now added under existing per-member lock. IMPLEMENTED. | 7363451, db55e5c, 4d7c0cf; first-slice commit 83b1c3768 passed Offline tests run 46275376307 (five jobs); new commits require fresh CI. | Not deployed or live verified; owner RC5 failure remains authoritative. | Verify new CI, then confirm two members' independent green/grey state, add/remove and reopen. |
+| Native onboarding (P0) | #134 | Existing desired-state management had no native publication path and incorrectly reported no official API. Read-only inspection and corrected guide IMPLEMENTED; writer remains PLANNED. | 5968797, fc110f4; official [Discord Guild API](https://docs.discord.com/developers/resources/guild#modify-guild-onboarding) and [discord.py API](https://discordpy.readthedocs.io/en/stable/api.html#discord.Guild.edit_onboarding). | CONFIGURED/LIVE_VERIFIED not established. | Add managed platform question, resolve role/channel IDs, preview current vs desired, preserve external prompt IDs, bind confirmation to reviewed revision/state, persist ownership and recovery; validate Discord default-channel constraints without permission widening. |
+| Game library (P0, next phase) | #357 | Owner reports one selectable game; exact live initialization/binding failure not established. Existing Initialize Default Games review/confirm remains the repair path to inspect. | RC5 owner observation; no new live evidence. | Pending phase 1. | Trace setup/repair call path and actual catalog counts; do not create mass game channels. |
+
+Phase 1 remains open. No Production or Staging runtime changes were performed in this checkpoint. Issue #329 remains frozen. Local pytest could not be run via the repository connector; use the exact new head's Offline tests before promotion. No claim of live acceptance.
