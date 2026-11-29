@@ -536,6 +536,10 @@ async def preview_native_recovery(guild, actor_id):
     snapshot = _native_snapshot(actual)
     if snapshot == pending["before"]:
         outcome = "NOT_APPLIED"
+    elif pending.get("operation") == "undo":
+        if snapshot != pending["restore"]:
+            raise ValueError("Discord differs from both reviewed undo states. Manual owner review required.")
+        outcome = "APPLIED"
     else:
         # Older pending records lack sufficient evidence for automatic adoption.
         if "expected" not in pending:
@@ -565,5 +569,68 @@ async def confirm_native_recovery(guild, actor_id, reviewed):
         actual = await guild.onboarding()
         if _native_snapshot(actual) != fresh["actual"]:
             raise ValueError("Discord state changed during recovery. Review again.")
-        _save_native(guild.id, _verified_result(pending, actual))
+        if pending.get("operation") == "undo":
+            _restore_record(guild.id, pending["restore_record"])
+        else:
+            _save_native(guild.id, _verified_result(pending, actual))
         return "Discord applied the reviewed change. Ownership recovered without another write."
+
+
+def _restore_record(guild_id, record):
+    if record:
+        _save_native(guild_id, record)
+    else:
+        db.set_setting(_native_key(guild_id), "")
+
+
+async def preview_native_undo(guild, actor_id):
+    """Restore an additive publication only when every previous ID still exists."""
+    _owner_check(guild, actor_id)
+    record = _native_record(guild.id)
+    if not record or record["state"] != "applied" or "previous" not in record:
+        raise ValueError("No verified native setup is available to undo.")
+    current = await guild.onboarding()
+    snapshot = _native_snapshot(current)
+    if snapshot != record["after"]:
+        raise ValueError("Discord onboarding changed since publication. Undo requires manual review.")
+    before = record["before"]
+    if any(row not in snapshot["prompts"] for row in before["prompts"]):
+        raise ValueError("This change modified or removed previous question IDs or answers. Restore manually; exact automatic undo is unavailable.")
+    if before["enabled"]:
+        _public_default_channels(guild, before["channels"])
+    else:
+        for cid in before["channels"]:
+            channel = guild.get_channel(cid)
+            if (not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id
+                    or channel.is_nsfw()
+                    or not channel.permissions_for(guild.default_role).view_channel):
+                raise ValueError("A previous default channel is no longer public and safe.")
+    return {"guild": guild.id, "actor": actor_id, "record": record,
+            "current": snapshot, "restore": before}
+
+
+async def confirm_native_undo(guild, actor_id, reviewed):
+    async with _native_locks.setdefault(guild.id, asyncio.Lock()):
+        fresh = await preview_native_undo(guild, actor_id)
+        if fresh != reviewed:
+            raise ValueError("Onboarding changed since undo review. Review again.")
+        actual = await guild.onboarding()
+        if _native_snapshot(actual) != fresh["current"]:
+            raise ValueError("Discord state changed during undo. Review again.")
+        record = fresh["record"]
+        target = fresh["restore"]
+        by_id = {prompt.id: prompt for prompt in actual.prompts}
+        pending = {"state": "pending", "operation": "undo", "guild": guild.id,
+                   "before": fresh["current"], "restore": target,
+                   "previous": record, "restore_record": record["previous"]}
+        _save_native(guild.id, pending)
+        await guild.edit_onboarding(
+            prompts=[by_id[row[0]] for row in target["prompts"]],
+            default_channels=[discord.Object(id=cid) for cid in target["channels"]],
+            enabled=target["enabled"], mode=discord.OnboardingMode(target["mode"]),
+            reason="GamerHQ owner-confirmed native onboarding undo",
+        )
+        if _native_snapshot(await guild.onboarding()) != target:
+            raise ValueError("Discord undo could not be verified. Use Review Recovery.")
+        _restore_record(guild.id, pending["restore_record"])
+        return "Previous native onboarding configuration restored and verified. Member selections may need review."
