@@ -226,6 +226,71 @@ def build_choose_roles_view() -> discord.ui.View:
     return ChooseRolesHubView()
 
 
+class PersonalPreferenceView(discord.ui.View):
+    """Member-private live role state. Never edit a shared channel message."""
+    def __init__(self, member, group):
+        super().__init__(timeout=300)
+        import asyncio
+        self.guild_id, self.member_id = member.guild.id, member.id
+        self.group = group
+        self._lock = asyncio.Lock()
+        self.rebuild(member)
+
+    def rebuild(self, member):
+        from services.role_panel_service import panel_groups
+        from services.role_service import preference_role
+        held = {role.id for role in member.roles}
+        self.clear_items()
+        for group in panel_groups(self.group):
+            for option in ROLE_GROUPS[group]:
+                try:
+                    role = preference_role(member.guild, 'base', option.key)
+                    selected, available = role.id in held, True
+                except ValueError:
+                    selected, available = False, False
+                button = discord.ui.Button(label=option.label, emoji=option.emoji,
+                    style=discord.ButtonStyle.success if selected else discord.ButtonStyle.secondary,
+                    disabled=not available)
+                async def callback(interaction, key=option.key):
+                    await self.update(interaction, key)
+                button.callback = callback
+                self.add_item(button)
+
+    async def interaction_check(self, interaction):
+        if (not interaction.guild or interaction.guild.id != self.guild_id
+                or interaction.user.id != self.member_id
+                or not isinstance(interaction.user, discord.Member)):
+            await interaction.response.send_message('This selection belongs to another member.', ephemeral=True)
+            return False
+        return True
+
+    async def update(self, interaction, key):
+        from services.role_service import toggle_preference
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.defer()
+        async with self._lock:
+            try:
+                await toggle_preference(interaction.user, 'base', key)
+                member = await interaction.guild.fetch_member(self.member_id)
+                self.rebuild(member)
+                await interaction.edit_original_response(content=self.text(), view=self)
+            except (ValueError, discord.HTTPException):
+                await interaction.edit_original_response(
+                    content='Could not confirm the current selection. Reopen the role panel to review your roles.',
+                    view=None)
+                self.stop()
+
+    def text(self):
+        return f'# {self.group} — Your selection\n\nGreen = selected. Grey = not selected. Changes apply immediately.'
+
+
+def personal_preference_group(key):
+    from services.role_panel_service import PANEL_GROUPS, panel_groups
+    return next((group for group in PANEL_GROUPS
+                 if any(option.key == key for name in panel_groups(group) for option in ROLE_GROUPS[name])), None)
+
+
 class RoleToggleView(discord.ui.View):
     def __init__(self, group):
         super().__init__(timeout=None)
@@ -250,7 +315,17 @@ class RoleToggleView(discord.ui.View):
                         raise ValueError('Use these settings inside GamerHQ.')
                     enabled = await toggle_preference(interaction.user, 'base', key)
                     text = 'Gender hidden. No visible gender role is selected.' if key == 'gender-unspecified' else f'{"✅" if enabled else "❌"} {label} {"enabled" if enabled else "disabled"}.'
-                    await interaction.followup.send(text, ephemeral=True)
+                    personal_group = personal_preference_group(key)
+                    if personal_group:
+                        try:
+                            member = await interaction.guild.fetch_member(interaction.user.id)
+                            view = PersonalPreferenceView(member, personal_group)
+                        except (ValueError, discord.HTTPException):
+                            return await interaction.followup.send(
+                                text + ' Reopen the role panel to check your current selection.', ephemeral=True)
+                        await interaction.followup.send(view.text() + '\n\n' + text, view=view, ephemeral=True)
+                    else:
+                        await interaction.followup.send(text, ephemeral=True)
                 except (ValueError, discord.HTTPException) as exc:
                     logging.getLogger(__name__).warning('Preference update failed for %s (%s)', key, type(exc).__name__)
                     await interaction.followup.send('Please try again shortly, or ask staff for help with this setting.', ephemeral=True)

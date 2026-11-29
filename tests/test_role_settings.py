@@ -240,3 +240,32 @@ class RoleSettingsTests(unittest.IsolatedAsyncioTestCase):
         self.board.history = forbidden
         issues = await panels.diagnostics(self.guild, messages=True)
         self.assertTrue(any('inspection incomplete' in item for item in issues))
+
+
+    async def test_personal_platform_buttons_reflect_actual_role_and_leave_shared_board_neutral(self):
+        from cogs.roles import PersonalPreferenceView
+        public = RoleToggleView('🎮 Gaming Setup')
+        nintendo = next(b for b in public.children if b.label == 'Nintendo')
+        interaction = self.interaction()
+        await nintendo.callback(interaction)
+        view = interaction.followup.send.call_args.kwargs['view']
+        self.assertIsInstance(view, PersonalPreferenceView)
+        self.assertTrue(interaction.followup.send.call_args.kwargs['ephemeral'])
+        self.assertEqual(nintendo.style, discord.ButtonStyle.secondary)
+        current = next(b for b in view.children if b.label == 'Nintendo')
+        self.assertEqual(current.style, discord.ButtonStyle.success)
+        self.assertEqual(next(b for b in view.children if b.label == 'PC').style, discord.ButtonStyle.secondary)
+        await current.callback(self.interaction())
+        self.assertEqual(next(b for b in view.children if b.label == 'Nintendo').style, discord.ButtonStyle.secondary)
+        self.assertNotIn(roles.preference_role(self.guild, 'base', 'nintendo'), self.member.roles)
+        self.assertEqual(nintendo.style, discord.ButtonStyle.secondary)
+
+    async def test_personal_panel_rejects_other_members(self):
+        from cogs.roles import PersonalPreferenceView
+        view = PersonalPreferenceView(self.member, '🎮 Gaming Setup')
+        interaction = self.interaction()
+        interaction.user = SimpleNamespace(id=999)
+        await next(b for b in view.children if b.label == 'Nintendo').callback(interaction)
+        self.member.add_roles.assert_not_called()
+        self.member.remove_roles.assert_not_called()
+        interaction.response.send_message.assert_awaited_once()
