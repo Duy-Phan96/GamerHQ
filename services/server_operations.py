@@ -222,6 +222,17 @@ def target(guild, row):
         adopted = guild.get_channel(int(state['category_id']))
         if isinstance(adopted, discord.CategoryChannel):
             parent = adopted
+    if row.get('game_id'):
+        from services.game_channel_service import all_categories
+        game = db.get_game_by_id(row['game_id'])
+        room = guild.get_channel(game['channel_id']) if game and game.get('channel_id') else None
+        try:
+            known = all_categories(guild)
+        except ValueError as exc:
+            raise ServerMessageError('Game category mappings need review.') from exc
+        existing_parent = next((p for p in known if room and room.category_id == p.id), None)
+        if existing_parent:
+            parent = existing_parent
     from services.channel_adoption_service import supported, placement
     if row['name'] in supported() and not state:
         _, parent = placement(guild, row['name'], row['label'], parent)
