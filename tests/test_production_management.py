@@ -233,16 +233,20 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
 
         text = _member_onboarding_text(self.guild)
         self.assertIn('Under 18 · 18–20 · 21–22 · 23–24 · 25+', text)
-        self.assertIn('not applied automatically', text)
+        self.assertIn('Preview Native Setup', text)
+        self.assertIn('server owner', text)
 
         preview = _member_questions_text(self.guild)
         self.assertIn("What's your age group?", preview)
         self.assertIn('What games do you play?', preview)
+        self.assertIn('Which platforms do you play on?', preview)
         self.assertIn('Nothing changes in Discord', preview)
 
         view = MemberOnboardingView(self.guild, owner.id)
         actions = [child.label for child in view.children if isinstance(child, discord.ui.Button)]
-        self.assertEqual(actions, ['Manage Questions', 'Preview Questions', 'Review Profile Repair', 'Discord Setup Guide', 'Back to Management'])
+        self.assertEqual(actions, ['Manage Questions', 'Preview Questions', 'Review Profile Repair', 'Discord Setup Guide', 'Preview Native Setup', 'Back to Management'])
+        nonowner = MemberOnboardingView(self.guild, owner.id + 1)
+        self.assertNotIn('Preview Native Setup', [child.label for child in nonowner.children if isinstance(child, discord.ui.Button)])
 
     async def test_member_onboarding_question_management_supports_edit_and_flags(self):
         from cogs.server_management import (
@@ -285,7 +289,7 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         landing_labels = [child.label for child in landing.children if isinstance(child, discord.ui.Button)]
         self.assertEqual(
             landing_labels,
-            ['Manage Questions', 'Preview Questions', 'Review Profile Repair', 'Discord Setup Guide', 'Back to Management'],
+            ['Manage Questions', 'Preview Questions', 'Review Profile Repair', 'Discord Setup Guide', 'Preview Native Setup', 'Back to Management'],
         )
 
     async def test_server_boosters_are_in_main_admin_flow_and_require_native_role(self):
