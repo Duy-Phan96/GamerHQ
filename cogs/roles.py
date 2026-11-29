@@ -246,32 +246,36 @@ class PersonalPreferenceView(discord.ui.View):
                 try:
                     role = preference_role(member.guild, 'base', option.key)
                     selected, available = role.id in held, True
+                    role_id = role.id
                 except ValueError:
-                    selected, available = False, False
+                    selected, available, role_id = False, False, None
                 button = discord.ui.Button(label=option.label, emoji=option.emoji,
                     style=discord.ButtonStyle.success if selected else discord.ButtonStyle.secondary,
                     disabled=not available)
-                async def callback(interaction, key=option.key):
-                    await self.update(interaction, key)
+                async def callback(interaction, key=option.key, expected_id=role_id, desired=not selected):
+                    await self.update(interaction, key, expected_id, desired)
                 button.callback = callback
                 self.add_item(button)
 
     async def interaction_check(self, interaction):
-        if (not interaction.guild or interaction.guild.id != self.guild_id
+        if (self.is_finished() or not interaction.guild or interaction.guild.id != self.guild_id
                 or interaction.user.id != self.member_id
                 or not isinstance(interaction.user, discord.Member)):
             await interaction.response.send_message('This selection belongs to another member.', ephemeral=True)
             return False
         return True
 
-    async def update(self, interaction, key):
+    async def update(self, interaction, key, expected_id, desired):
         from services.role_service import toggle_preference
         if not await self.interaction_check(interaction):
             return
         await interaction.response.defer()
         async with self._lock:
             try:
-                await toggle_preference(interaction.user, 'base', key)
+                if self.is_finished() or expected_id is None:
+                    raise ValueError('This selection is no longer available.')
+                await toggle_preference(interaction.user, 'base', key,
+                                        expected_role_id=expected_id, desired_enabled=desired)
                 member = await interaction.guild.fetch_member(self.member_id)
                 self.rebuild(member)
                 await interaction.edit_original_response(content=self.text(), view=self)
