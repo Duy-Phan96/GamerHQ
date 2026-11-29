@@ -350,10 +350,10 @@ async def _scan(guild, bot=None, *, messages=True):
         bots=[m for m in members if getattr(m,'bot',False) and role in m.roles]
         add('Music bot membership','PASS' if bots else 'WARN',f'{len(bots)} cached bot members carry the role; third-party playback is not tested.')
     from services import game_channel_service as game_channels
-    game_parent = None
+    game_parent_ids = set()
     try:
-        game_parent = game_channels.category(guild)
-        add('Gaming category', 'PASS', 'Shared managed category found.')
+        game_parent_ids = {p.id for p in game_channels.all_categories(guild)}
+        add('Gaming category', 'PASS', f'{len(game_parent_ids)} shared managed Games categories found.')
     except ValueError:
         add('Gaming category', 'REPAIRABLE', 'Review/add the shared GAMING category in Server Structure.')
     add('Games log', 'PASS' if game_channels.log_channel(guild) else 'REPAIRABLE', 'Private STAFF games-log must be linked and writable by GamerHQ.')
@@ -365,7 +365,11 @@ async def _scan(guild, bot=None, *, messages=True):
     verified = sum(bool(g.get('role_id') and assignable(guild.get_role(g['role_id']), guild)) for g in selected)
     add('Game selection readiness', 'MANUAL_REVIEW' if untouched or verified != len(selected) else 'PASS',
         f'{verified}/{len(selected)} selectable game roles verified; {untouched} untouched defaults. '
-        'Use Initialize Default Games for role-only setup; dedicated chats are optional.')
+        'Use Initialize Default Games for role setup.')
+    missing_chats = sum(not g.get('channel_id') for g in selected)
+    add('Game chat coverage', 'MANUAL_REVIEW' if missing_chats else 'PASS',
+        f'{len(selected)-missing_chats}/{len(selected)} selectable games have mapped chats. '
+        'Use Initialize Missing Chats to review additional role-gated chats.')
     channel_ids = set()
     for game in games:
         if game.get('channel_id'):
@@ -374,7 +378,7 @@ async def _scan(guild, bot=None, *, messages=True):
             if game['channel_id'] in channel_ids:
                 add('Game channel duplicate', 'MANUAL_REVIEW', 'A channel is linked to multiple games.')
             channel_ids.add(game['channel_id'])
-            valid = (isinstance(channel, discord.TextChannel) and game_parent and channel.category_id == game_parent.id and role)
+            valid = (isinstance(channel, discord.TextChannel) and channel.category_id in game_parent_ids and role)
             valid = valid and channel.overwrites == game_channels.overwrites(guild, role, channel)
             add('Game channel', 'PASS' if valid else 'MANUAL_REVIEW', f'Game {game["id"]}: shared category and role-gated access checked.')
         if game_channels.legacy_hints(game):
@@ -396,7 +400,7 @@ async def _scan(guild, bot=None, *, messages=True):
         elif game.get('area_enabled'): add('Game Area','MANUAL_REVIEW',f'Game {game["id"]}: enabled area lacks category ID.')
     if not any(f.name.startswith('Game') and f.state!='PASS' for f in findings): add('Game Areas','PASS',f'{len(mapped)} area mappings checked.')
     known_categories={'gaming','start-here','community','events','staff','staff-area','moderators','moderator','mods','mod','team','streamers','gamerhq-streamers','voice-channels','support-gamerhq','support-tickets','partners-benefits','marketplace'}
-    unknown=[c for c in guild.categories if c.id not in mapped and alias(c.name) not in known_categories]
+    unknown=[c for c in guild.categories if c.id not in mapped and c.id not in game_parent_ids and alias(c.name) not in known_categories]
     if unknown: add('Unknown categories','MANUAL_REVIEW',f'{len(unknown)} unmapped categories retained; may include legitimate custom/Streamer areas.')
     for row in temps:
         ch=guild.get_channel(row['channel_id'])
