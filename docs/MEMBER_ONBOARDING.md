@@ -53,13 +53,17 @@ The canonical initial design is:
    - optional
    - single answer
    - available in Channels & Roles rather than required before join
-3. What games do you play?
+3. Which platforms do you play on?
+   - optional
+   - multiple answers
+   - before join
+4. What games do you play?
    - optional
    - multiple answers
    - before join
    - bounded popular-game subset only
    - More Games points members toward GamerHQ's full game selector
-4. What would you like to hear about?
+5. What would you like to hear about?
    - optional
    - multiple answers
    - notification/content interests
@@ -89,13 +93,12 @@ Current server-side management supports:
 Question settings are stored in GamerHQ with a revision number so stale editors
 fail closed.
 
-Answer lists are not copied into the settings payload. Age/Gender/Community
+Answer lists are not copied into the settings payload. Age/Gender/Platform/Community
 answers are generated from current GamerHQ-managed role definitions, while the
 Games question uses the current bounded popular-game subset. This keeps role/game
 changes from creating a second stale onboarding catalog.
 
-These settings do not currently modify Discord's native Community Onboarding
-configuration.
+Changing desired settings does not automatically modify native onboarding. The owner must separately review and confirm publication.
 
 ## Discord sync boundary
 
@@ -115,21 +118,32 @@ onboarding requires seven qualifying channels, five writable by @everyone,
 with the counting rules depending on mode. Do not create channels or weaken
 overwrites solely to satisfy these constraints.
 
-Native publication remains open. Until the reviewed writer is available,
-the owner can use Discord Server Settings → Onboarding to select existing
-public default channels and configure the reviewed questions with existing
-safe roles. Preserve foreign questions, keep age/gender optional, and run a
-new-member join test. Do not use undocumented endpoints or desktop automation.
+## Initial native setup
 
-Future sync must include:
+After the reviewed source has been deployed to Staging:
 
-- Preview;
-- stale-state detection;
-- explicit confirmation;
-- bounded answer counts;
-- role/channel ownership validation;
-- idempotent update;
-- safe handling when Discord onboarding is disabled or unavailable.
+1. Open `/server manage → Member Onboarding → Preview Native Setup` as the owner.
+2. Select existing public default text channels, or review existing defaults.
+   The first implementation conservatively requires seven public text channels,
+   five writable by @everyone, even in advanced mode. All previously configured
+   defaults must be retained; no channels or permissions are changed.
+3. Review each question and its role/channel mappings. Age and gender must remain
+   optional, single-answer questions. The native gender question can be skipped;
+   its no-role "Prefer not to say" option is not published. More Games is offered
+   only if the existing Choose Your Games channel resolves to a public text channel.
+4. Confirm Native Setup. The service re-reads Discord and validates the reviewed
+   revision, guild, actor, resource mappings and current configuration.
+5. The service reads the result back and persists the returned managed question
+   IDs and before/after configuration. Repeat publication of an unchanged review
+   does not perform another Discord write.
+6. Test a new member's join, selected roles and independent profile/role controls.
+
+This is an additive initial-publication implementation. Existing questions are
+preserved, same-title conflicts fail closed, and changing or removing previously
+published questions requires a future managed update workflow or manual owner
+review. A persistent pending operation blocks blind retries after an uncertain
+write. Automated recovery/undo, permission and live acceptance remain open.
+No undocumented Discord endpoints are used.
 
 ## UX standard
 
