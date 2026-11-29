@@ -238,8 +238,7 @@ def _member_onboarding_text(guild):
         "Gender and age remain optional profile choices.",
         "Games onboarding uses a small popular subset; the full library stays in Choose Your Games.",
         "",
-        "Discord onboarding sync is not applied automatically from this screen yet. "
-        "Use Preview Questions to review GamerHQ's desired state first.",
+        "Use Preview Native Setup to review and publish native onboarding as the server owner.",
     ]
     if legacy:
         lines.append(
@@ -289,6 +288,8 @@ class MemberOnboardingView(Menu):
         self.action("Preview Questions", self.preview_questions)
         self.action("Review Profile Repair", self.review_repair)
         self.action("Discord Setup Guide", self.discord_guide)
+        if actor_id == guild.owner_id:
+            self.action("Preview Native Setup", self.native_setup)
         self.action("Back to Management", self.back)
 
     async def manage_questions(self, interaction):
@@ -298,6 +299,16 @@ class MemberOnboardingView(Menu):
         await interaction.response.edit_message(
             content=_member_questions_text(self.guild),
             view=MemberOnboardingPreviewView(self.guild, self.admin_id),
+        )
+
+    async def native_setup(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        if interaction.user.id != self.guild.owner_id:
+            return await interaction.response.send_message("Only the server owner can publish onboarding.", ephemeral=True)
+        await interaction.response.edit_message(
+            content="# Native Onboarding Setup\nSelect existing public default text channels (at least 7, including 5 writable by everyone), or review the existing defaults. No changes until confirmation.",
+            view=NativeOnboardingChannelsView(self.guild, self.admin_id),
         )
 
     async def discord_guide(self, interaction):
@@ -317,7 +328,7 @@ class MemberOnboardingView(Menu):
                 "# 🔗 Discord Community Onboarding\n"
                 + status + "\n\n"
                 "Discord supports native onboarding through its official API. "
-                "GamerHQ publication is not yet implemented.\n\n"
+                "The server owner can use Preview Native Setup for initial publication.\n\n"
                 "**Apply manually in Discord Desktop:**\n"
                 "Server Settings → Onboarding → Questions\n"
                 "Review Community settings and public default channels first. "
@@ -370,6 +381,88 @@ class MemberOnboardingView(Menu):
             view=ManagementView(self.guild, self.admin_id),
         )
 
+
+
+class NativeOnboardingChannelSelect(discord.ui.ChannelSelect):
+    def __init__(self):
+        super().__init__(placeholder="Choose public default channels",
+                         channel_types=[discord.ChannelType.text, discord.ChannelType.news],
+                         min_values=7, max_values=25, row=0)
+
+    async def callback(self, interaction):
+        await self.view.review(interaction, tuple(channel.id for channel in self.values))
+
+
+class NativeOnboardingChannelsView(Menu):
+    def __init__(self, guild, actor_id):
+        super().__init__(guild, actor_id)
+        self.add_item(NativeOnboardingChannelSelect())
+        self.action("Review Existing Defaults", self.existing, row=1)
+        self.action("Back", self.back, row=1)
+
+    async def existing(self, interaction):
+        await self.review(interaction, None)
+
+    async def review(self, interaction, channel_ids):
+        from services.member_onboarding_service import preview_native, native_review_token
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.defer()
+        try:
+            plan = await preview_native(self.guild, interaction.user.id, channel_ids)
+        except (ValueError, discord.HTTPException) as exc:
+            notice = str(exc) if isinstance(exc, ValueError) else f"Discord read failed (HTTP {exc.status})."
+            await interaction.edit_original_response(content=notice, view=NativeOnboardingChannelsView(self.guild, self.admin_id))
+            return
+        lines = ["# Review Native Onboarding", "Existing questions and channels are preserved.",
+                 "Onboarding will be enabled. No changes until confirmation.",
+                 f"**Questions to add:** {len(plan['additions'])}",
+                 f"**Existing questions retained:** {len(plan['before']['prompts'])}",
+                 "**New questions:**"]
+        for key in plan["additions"]:
+            prompt = plan["new_prompts"][key]
+            lines.append(f"• {discord.utils.escape_markdown(prompt.title)} ({len(prompt.options)} answers)")
+        lines.append("**Default channels:** " + " · ".join(f"<#{cid}>" for cid in plan["channels"]))
+        await interaction.edit_original_response(
+            content="\n".join(lines),
+            view=NativeOnboardingConfirmView(self.guild, self.admin_id, native_review_token(plan)),
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
+
+    async def back(self, interaction):
+        await open_member_onboarding(interaction, self.guild, self.admin_id)
+
+
+class NativeOnboardingConfirmView(Menu):
+    def __init__(self, guild, actor_id, reviewed):
+        super().__init__(guild, actor_id)
+        self.reviewed, self.used = reviewed, False
+        self.action("Confirm Native Setup", self.confirm, style=discord.ButtonStyle.success)
+        self.action("Cancel", self.cancel)
+
+    async def confirm(self, interaction):
+        from services.member_onboarding_service import confirm_native
+        if not await self.interaction_check(interaction):
+            return
+        if self.used:
+            return await interaction.response.send_message("This review was already used.", ephemeral=True)
+        self.used = True
+        await interaction.response.defer()
+        try:
+            notice = await confirm_native(self.guild, interaction.user.id, self.reviewed)
+        except ValueError as exc:
+            notice = str(exc)
+        except discord.HTTPException as exc:
+            notice = f"Discord could not confirm native onboarding (HTTP {exc.status}). Review the current state before retrying."
+        await interaction.edit_original_response(
+            content=notice, view=MemberOnboardingView(self.guild, self.admin_id),
+        )
+        self.stop()
+
+    async def cancel(self, interaction):
+        self.used = True
+        self.stop()
+        await open_member_onboarding(interaction, self.guild, self.admin_id)
 
 
 def _onboarding_question_detail_text(question):
