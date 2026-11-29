@@ -124,7 +124,7 @@ After the reviewed source has been deployed to Staging:
 
 1. Open `/server manage → Member Onboarding → Preview Native Setup` as the owner.
 2. Select existing public default text channels, or review existing defaults.
-   The first implementation conservatively requires seven public text channels,
+   The implementation conservatively requires seven public text channels,
    five writable by @everyone, even in advanced mode. All previously configured
    defaults must be retained; no channels or permissions are changed.
 3. Review each question and its role/channel mappings. Age and gender must remain
@@ -138,12 +138,32 @@ After the reviewed source has been deployed to Staging:
    does not perform another Discord write.
 6. Test a new member's join, selected roles and independent profile/role controls.
 
-This is an additive initial-publication implementation. Existing questions are
-preserved, same-title conflicts fail closed, and changing or removing previously
-published questions requires a future managed update workflow or manual owner
-review. A persistent pending operation blocks blind retries after an uncertain
-write. Automated recovery/undo, permission and live acceptance remain open.
-No undocumented Discord endpoints are used.
+## Synchronization and recovery
+
+Repeat Preview Native Setup after changing desired questions. Only previously
+published, verified GamerHQ-owned prompt IDs may be updated or removed.
+Existing foreign questions are preserved, even when an exact match satisfies
+the desired design. Conflicting titles or externally changed managed prompts
+require manual review. Prompt IDs and unchanged role/channel answer IDs are
+retained. Review previous and proposed options separately before confirming
+updates; disabling a managed question removes it from the native prompt list.
+Discord may affect existing member selections when answers are removed.
+
+The Review Recovery action classifies a persistent pending write against its
+exact before state or its verified expected result. Confirm Recovery reconciles
+the local ownership record without replaying the Discord request. Any ambiguous
+or divergent result remains blocked for manual owner review.
+
+Review Undo restores the exact prior configuration of an additive publication
+when the current native state still equals the verified result and all prior
+questions and answers are unchanged. Confirm Undo is an explicit Discord write.
+It does not promise to restore member selections; previously removed or
+modified question/answer IDs cannot be guaranteed recoverable through this path.
+Changes with missing IDs or drift require manual restoration. A failed undo is
+also recoverable through Review Recovery. One undo level is supported.
+
+All operations use the official Discord API. Live permission and member
+acceptance remain open.
 
 ## UX standard
 
