@@ -99,16 +99,27 @@ configuration.
 
 ## Discord sync boundary
 
-The current public Discord developer documentation does not provide a supported
-bot endpoint for publishing Community Onboarding questions. GamerHQ therefore
-does not call undocumented/private Discord endpoints.
+Discord documents Get Guild Onboarding and Modify Guild Onboarding:
+https://docs.discord.com/developers/resources/guild#modify-guild-onboarding
+. The locked discord.py 2.7.1 supports Guild.onboarding() and
+Guild.edit_onboarding() (introduced in 2.6):
+https://discordpy.readthedocs.io/en/stable/api.html#discord.Guild.edit_onboarding
+.
 
-Do not scrape or automate the Discord desktop UI.
+The existing Discord Setup Guide now reads the real native configuration and
+reports enabled state, prompt count and default-channel count. A failed GET
+is not evidence that onboarding is absent. This inspection makes no writes.
 
-The management screen provides a Discord Setup Guide so an administrator can
-apply the reviewed desired state manually in Discord Desktop today. If Discord
-publishes a supported API later, add a native adapter behind the existing
-Preview/Review/Confirm boundary rather than changing the desired-state model.
+The supported write endpoint requires Manage Guild and Manage Roles. Enabling
+onboarding requires seven qualifying channels, five writable by @everyone,
+with the counting rules depending on mode. Do not create channels or weaken
+overwrites solely to satisfy these constraints.
+
+Native publication remains open. Until the reviewed writer is available,
+the owner can use Discord Server Settings → Onboarding to select existing
+public default channels and configure the reviewed questions with existing
+safe roles. Preserve foreign questions, keep age/gender optional, and run a
+new-member join test. Do not use undocumented endpoints or desktop automation.
 
 Future sync must include:
 
