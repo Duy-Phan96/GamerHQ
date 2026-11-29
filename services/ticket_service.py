@@ -234,6 +234,25 @@ async def audit(guild,item,actor_id,action):
         log.exception('Ticket log delivery failed ticket=%s; DB audit retained.',item['id'])
 
 
+def creation_problem(guild, category):
+    """Shared read-only check for the existing private ticket destination."""
+    if not category:
+        return 'Tickets are not set up yet. Please contact an admin.'
+    saved = db.get_setting(f'managed_category:{guild.id}:support-tickets')
+    if not saved or str(saved) != str(category.id):
+        return 'Ticket category binding needs owner review. No ticket was created.'
+    try:
+        check_private(category)
+    except ServerMessageError as exc:
+        return str(exc)
+    issue = resource_issues(guild, category, TICKET_WRITE)
+    if issue:
+        return 'Ticket creation unavailable. ' + issue
+    if len(category.channels) >= 50:
+        return 'The ticket area is full. Please contact staff to review retained tickets.'
+    return None
+
+
 async def open_support_chat(guild, member):
     """Reuse the same durable private-ticket writer and per-type open limit."""
     return await open_ticket(guild, member, SUPPORT_CHAT_SUBJECT, SUPPORT_CHAT_DESCRIPTION,
@@ -266,11 +285,9 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
                 return dict(rows[0]),False
             same=next((r for r in rows if r['subject']==subject and r['description']==description and r['created_at']>=now-30),None)
             if same:return dict(same),False
-            issue = resource_issues(guild, category, TICKET_WRITE)
-            if issue:
-                raise ServerMessageError('Ticket creation unavailable. ' + issue)
-            if len(category.channels)>=50:
-                raise ServerMessageError('The ticket area is full. Please contact staff to review retained tickets.')
+            problem = creation_problem(guild, category)
+            if problem:
+                raise ServerMessageError(problem)
             cursor=conn.execute('INSERT INTO support_tickets(guild_id,creator_discord_id,subject,description,category,created_at,updated_at,ticket_type) VALUES(?,?,?,?,?,?,?,?)',(guild.id,member.id,subject,description,feature,now,now,ticket_type))
             ticket_id=cursor.lastrowid
         # Reservation remains on uncertain API failure; retry/recovery must not
