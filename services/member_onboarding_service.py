@@ -253,9 +253,7 @@ def profile_status(guild) -> dict:
     }
 
 
-# Native publication is deliberately additive for the first live recovery slice.
-# Unknown prompts are preserved; previously published content is never replaced
-# or removed merely because its desired title or flags changed.
+# Native publication only edits questions proven to be GamerHQ-owned by ID.
 _native_locks = {}
 
 
@@ -360,8 +358,7 @@ def _native_prompts(guild):
     return prompts
 
 
-async def preview_native(guild, actor_id, channel_ids=None):
-    """Read-only initial publication plan, bound to the owner and live guild."""
+def _owner_check(guild, actor_id):
     from database import tenants
     if tenants.current() is not None:
         tenants.require_guild(guild.id)
@@ -372,48 +369,137 @@ async def preview_native(guild, actor_id, channel_ids=None):
     permissions = guild.me.guild_permissions
     if not permissions.manage_guild or not permissions.manage_roles:
         raise ValueError("The bot needs Manage Server and Manage Roles for native onboarding.")
+
+
+def _prompt_row(prompt):
+    return [prompt.id, [option.id for option in prompt.options], _prompt_content(prompt)]
+
+
+def _preserve_option_ids(old, new):
+    # A role/channel mapping is the identity of an answer, not its mutable label.
+    def identity(option):
+        return (tuple(sorted(option.role_ids)), tuple(sorted(option.channel_ids)))
+    by_target = {}
+    for option in old.options:
+        key = identity(option)
+        if key in by_target:
+            raise ValueError("Ambiguous existing answer mapping. Review manually.")
+        by_target[key] = option.id
+    seen = set()
+    for option in new.options:
+        key = identity(option)
+        if key in seen:
+            raise ValueError("Duplicate desired answer mapping. Review roles.")
+        seen.add(key)
+        if key in by_target:
+            option.id = by_target[key]
+    new.id = old.id
+    return new
+
+
+async def preview_native(guild, actor_id, channel_ids=None):
+    """Read-only plan; edit/remove only unchanged, recorded managed IDs."""
+    _owner_check(guild, actor_id)
     current = await guild.onboarding()
     snapshot = _native_snapshot(current)
     record = _native_record(guild.id)
     if record and record["state"] == "pending":
-        raise ValueError("A prior publication is unconfirmed. Review Discord onboarding before retrying.")
+        raise ValueError("A prior publication is unconfirmed. Use Review Recovery before retrying.")
     desired = _native_prompts(guild)
     channels = _public_default_channels(
         guild, current.default_channel_ids if channel_ids is None else channel_ids)
-    # Preserve all previously selected channels, including foreign configuration.
     if not set(current.default_channel_ids) <= {channel.id for channel in channels}:
-        raise ValueError("Keep all existing default channels in this initial publication.")
+        raise ValueError("Keep all existing default channels during synchronization.")
     content = {key: _prompt_content(prompt) for key, prompt in desired.items()}
     if len({prompt.title.casefold() for prompt in desired.values()}) != len(desired):
         raise ValueError("Onboarding question titles must be unique.")
-    if record and record["desired"] != content:
-        raise ValueError("Published question design changed. Review in Discord; managed updates are not yet supported.")
+    managed = dict(record["managed"]) if record else {}
+    if len(set(managed.values())) != len(managed):
+        raise ValueError("Native ownership record needs review.")
+    by_id = {prompt.id: prompt for prompt in current.prompts}
     if record:
-        by_id = {prompt.id: _prompt_content(prompt) for prompt in current.prompts}
-        if any(by_id.get(prompt_id) != content[key]
-               for key, prompt_id in record["managed"].items()):
-            raise ValueError("A published managed question changed or disappeared. Owner review required.")
-    additions = {}
+        previous = {row[0]: row for row in record["after"]["prompts"]}
+        for prompt_id in managed.values():
+            if prompt_id not in by_id or _prompt_row(by_id[prompt_id]) != previous.get(prompt_id):
+                raise ValueError("A published managed question changed or disappeared. Owner review required.")
+    foreign = [p for p in current.prompts if p.id not in managed.values()]
+    additions, updates, removals = {}, {}, {}
     for key, prompt in desired.items():
-        same_title = [existing for existing in current.prompts
-                      if existing.title.casefold() == prompt.title.casefold()]
-        if same_title:
+        same_title = [p for p in foreign if p.title.casefold() == prompt.title.casefold()]
+        if key in managed:
+            if same_title:
+                raise ValueError(f"Existing foreign question conflicts with {key}. Review manually.")
+            old = by_id[managed[key]]
+            if _prompt_content(old) != content[key]:
+                updates[key] = _preserve_option_ids(old, prompt)
+        elif same_title:
+            # An exact existing foreign question can satisfy the design, but is
+            # never adopted as owned and therefore cannot later be modified.
             if len(same_title) != 1 or _prompt_content(same_title[0]) != content[key]:
                 raise ValueError(f"Existing question conflicts with {key}. Preserve it and review manually.")
         else:
             additions[key] = prompt
+    for key, prompt_id in managed.items():
+        if key not in desired:
+            removals[key] = by_id[prompt_id]
+    replacements = {p.id: p for p in updates.values()}
+    removed_ids = {p.id for p in removals.values()}
+    retained = [replacements.get(p.id, p) for p in current.prompts if p.id not in removed_ids]
+    target = [*retained, *additions.values()]
     return {
         "guild": guild.id, "actor": actor_id, "revision": load_config(guild.id)["revision"],
         "before": snapshot, "desired": content,
         "channels": [channel.id for channel in channels],
-        "additions": list(additions), "current": current, "new_prompts": additions,
+        "additions": list(additions), "updates": list(updates),
+        "removals": {key: _prompt_content(prompt) for key, prompt in removals.items()},
+        "managed": {key: pid for key, pid in managed.items() if key not in removals},
+        "expected": [_prompt_row(p) for p in target],
+        "current": current, "target": target,
         "channel_names": [channel.name for channel in channels],
     }
 
 
 def native_review_token(plan):
     return {key: plan[key] for key in
-            ("guild", "actor", "revision", "before", "desired", "channels", "additions", "channel_names")}
+            ("guild", "actor", "revision", "before", "desired", "channels", "additions",
+             "updates", "removals", "managed", "expected", "channel_names")}
+
+
+def _verified_result(pending, actual):
+    snapshot = _native_snapshot(actual)
+    before_ids = {row[0] for row in pending["before"]["prompts"]}
+    expected = pending["expected"]
+    if (not actual.enabled or snapshot["channels"] != pending["channels"]
+            or snapshot["mode"] != pending["before"]["mode"]
+            or len(snapshot["prompts"]) != len(expected)):
+        raise ValueError("Discord result differs from the review. Use Review Recovery.")
+    unmatched = list(snapshot["prompts"])
+    matched = []
+    for expected_id, option_ids, content in expected:
+        matches = [row for row in unmatched if row[2] == content
+                   and (row[0] == expected_id if expected_id else row[0] not in before_ids)
+                   and len(row[1]) == len(option_ids)
+                   and all(actual_id and (not expected_option or actual_id == expected_option)
+                           for expected_option, actual_id in zip(option_ids, row[1]))]
+        if len(matches) != 1 or not matches[0][0]:
+            raise ValueError("Discord question/answer IDs could not be verified. Use Review Recovery.")
+        row = matches[0]
+        unmatched.remove(row)
+        matched.append(row)
+    managed = dict(pending["managed"])
+    for key in pending["additions"]:
+        matches = [row for row in matched if row[0] not in before_ids
+                   and row[2] == pending["desired"][key]]
+        if len(matches) != 1:
+            raise ValueError("New question ownership could not be verified. Use Review Recovery.")
+        managed[key] = matches[0][0]
+    return {**pending, "state": "applied", "managed": managed, "after": snapshot}
+
+
+def _prior_record(old):
+    if old is None:
+        return None
+    return {key: old[key] for key in ("state", "guild", "before", "desired", "managed", "after")}
 
 
 async def confirm_native(guild, actor_id, reviewed):
@@ -423,34 +509,61 @@ async def confirm_native(guild, actor_id, reviewed):
         if native_review_token(fresh) != reviewed:
             raise ValueError("Onboarding changed since preview. Review again.")
         current = fresh["current"]
-        if (not fresh["additions"] and current.enabled
-                and set(fresh["channels"]) == current.default_channel_ids):
+        if (not fresh["additions"] and not fresh["updates"] and not fresh["removals"]
+                and current.enabled and set(fresh["channels"]) == current.default_channel_ids):
             return "Native onboarding already matches this review."
         old = _native_record(guild.id)
-        pending = {"state": "pending", "guild": guild.id, "before": fresh["before"],
-                   "desired": fresh["desired"], "channels": fresh["channels"],
-                   "managed": old["managed"] if old else {}}
+        pending = {**native_review_token(fresh), "state": "pending",
+                   "previous": _prior_record(old)}
         _save_native(guild.id, pending)
         await guild.edit_onboarding(
-            prompts=[*current.prompts, *fresh["new_prompts"].values()],
+            prompts=fresh["target"],
             default_channels=[discord.Object(id=channel_id) for channel_id in fresh["channels"]],
             enabled=True, mode=current.mode, reason="GamerHQ owner-confirmed native onboarding",
         )
         actual = await guild.onboarding()
-        snapshot = _native_snapshot(actual)
-        actual_by_id = {row[0]: row for row in snapshot["prompts"]}
-        if (not actual.enabled or snapshot["channels"] != fresh["channels"]
-                or snapshot["mode"] != fresh["before"]["mode"]
-                or any(actual_by_id.get(row[0]) != row for row in fresh["before"]["prompts"])):
-            raise ValueError("Discord result differs from the review. Owner inspection required before retry.")
-        managed = dict(pending["managed"])
-        for key in fresh["additions"]:
-            matches = [p for p in actual.prompts if _prompt_content(p) == fresh["desired"][key]
-                       and p.id not in {row[0] for row in fresh["before"]["prompts"]}]
-            if len(matches) != 1 or not matches[0].id or not all(o.id for o in matches[0].options):
-                raise ValueError("New Discord question IDs could not be verified. Owner inspection required.")
-            managed[key] = matches[0].id
-        if len(snapshot["prompts"]) != len(fresh["before"]["prompts"]) + len(fresh["additions"]):
-            raise ValueError("Unexpected Discord questions after publication. Owner inspection required.")
-        _save_native(guild.id, {**pending, "state": "applied", "managed": managed, "after": snapshot})
+        _save_native(guild.id, _verified_result(pending, actual))
         return "Native onboarding published and read back. A new-member join test is still required."
+
+
+async def preview_native_recovery(guild, actor_id):
+    """Classify a pending operation without modifying Discord or the database."""
+    _owner_check(guild, actor_id)
+    pending = _native_record(guild.id)
+    if not pending or pending["state"] != "pending":
+        raise ValueError("There is no pending native onboarding operation.")
+    actual = await guild.onboarding()
+    snapshot = _native_snapshot(actual)
+    if snapshot == pending["before"]:
+        outcome = "NOT_APPLIED"
+    else:
+        # Older pending records lack sufficient evidence for automatic adoption.
+        if "expected" not in pending:
+            raise ValueError("Legacy pending operation requires manual owner review.")
+        _verified_result(pending, actual)
+        outcome = "APPLIED"
+    return {"guild": guild.id, "actor": actor_id, "pending": pending,
+            "actual": snapshot, "outcome": outcome}
+
+
+async def confirm_native_recovery(guild, actor_id, reviewed):
+    """Reconcile only exact before/after evidence; never replay a Discord PUT."""
+    async with _native_locks.setdefault(guild.id, asyncio.Lock()):
+        fresh = await preview_native_recovery(guild, actor_id)
+        if fresh != reviewed:
+            raise ValueError("Recovery state changed. Review again.")
+        pending = fresh["pending"]
+        if fresh["outcome"] == "NOT_APPLIED":
+            previous = pending.get("previous")
+            if previous is None and pending.get("managed"):
+                raise ValueError("Prior ownership evidence is incomplete. Review manually.")
+            if previous:
+                _save_native(guild.id, previous)
+            else:
+                db.set_setting(_native_key(guild.id), "")
+            return "Discord did not apply the change. Pending state cleared; review setup again."
+        actual = await guild.onboarding()
+        if _native_snapshot(actual) != fresh["actual"]:
+            raise ValueError("Discord state changed during recovery. Review again.")
+        _save_native(guild.id, _verified_result(pending, actual))
+        return "Discord applied the reviewed change. Ownership recovered without another write."
