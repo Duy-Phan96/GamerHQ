@@ -414,38 +414,72 @@ class NativeOnboardingChannelsView(Menu):
             notice = str(exc) if isinstance(exc, ValueError) else f"Discord read failed (HTTP {exc.status})."
             await interaction.edit_original_response(content=notice, view=NativeOnboardingChannelsView(self.guild, self.admin_id))
             return
-        lines = ["# Review Native Onboarding", "Existing questions and channels are preserved.",
-                 "Onboarding will be enabled. No changes until confirmation.",
-                 f"**Questions to add:** {len(plan['additions'])}",
-                 f"**Existing questions retained:** {len(plan['before']['prompts'])}",
-                 "**New questions:**"]
-        for key in plan["additions"]:
-            prompt = plan["new_prompts"][key]
-            lines.append(f"• {discord.utils.escape_markdown(prompt.title)} ({len(prompt.options)} answers)")
-        lines.append("**Default channels:** " + " · ".join(f"<#{cid}>" for cid in plan["channels"]))
-        await interaction.edit_original_response(
-            content="\n".join(lines),
-            view=NativeOnboardingConfirmView(self.guild, self.admin_id, native_review_token(plan)),
-            allowed_mentions=discord.AllowedMentions.none(),
-        )
+        await NativeOnboardingConfirmView(
+            self.guild, self.admin_id, native_review_token(plan)
+        ).render(interaction)
 
     async def back(self, interaction):
         await open_member_onboarding(interaction, self.guild, self.admin_id)
 
 
 class NativeOnboardingConfirmView(Menu):
-    def __init__(self, guild, actor_id, reviewed):
+    def __init__(self, guild, actor_id, reviewed, page=0):
         super().__init__(guild, actor_id)
-        self.reviewed, self.used = reviewed, False
-        self.action("Confirm Native Setup", self.confirm, style=discord.ButtonStyle.success)
+        self.reviewed, self.used, self.page = reviewed, False, page
+        self.pages = list(reviewed["desired"])
+        if page > 0:
+            self.action("Previous", self.previous)
+        if page < len(self.pages):
+            self.action("Next", self.next)
+        else:
+            self.action("Confirm Native Setup", self.confirm, style=discord.ButtonStyle.success)
         self.action("Cancel", self.cancel)
+
+    async def render(self, interaction):
+        if self.page == 0:
+            lines = ["# Review Native Onboarding",
+                     "Existing questions and channels are preserved.",
+                     "Onboarding will be enabled. Review each question before confirming.",
+                     f"**Questions to add:** {len(self.reviewed['additions'])}",
+                     f"**Existing questions retained:** {len(self.reviewed['before']['prompts'])}",
+                     "**Default channels:** " + " · ".join(f"<#{cid}>" for cid in self.reviewed["channels"])]
+        else:
+            key = self.pages[self.page - 1]
+            _, title, single, required, before_join, options = self.reviewed["desired"][key]
+            lines = ["# " + discord.utils.escape_markdown(title),
+                     ("New question" if key in self.reviewed["additions"] else "Already matches"),
+                     " · ".join(("Required" if required else "Optional",
+                                 "Single answer" if single else "Multiple answers",
+                                 "Before join" if before_join else "Channels & Roles"))]
+            for label, description, emoji, roles, channels in options:
+                targets = [f"<@&{rid}>" for rid in roles] + [f"<#{cid}>" for cid in channels]
+                lines.append("• " + discord.utils.escape_markdown(label) + " → " + ", ".join(targets))
+        lines.append(f"\nPage {self.page + 1}/{len(self.pages) + 1}")
+        await interaction.edit_original_response(content="\n".join(lines), view=self,
+                                                 allowed_mentions=discord.AllowedMentions.none())
+
+    async def _move(self, interaction, page):
+        if not await self.interaction_check(interaction):
+            return
+        if self.used:
+            return await interaction.response.send_message("This review was already used.", ephemeral=True)
+        self.used = True
+        await interaction.response.defer()
+        await NativeOnboardingConfirmView(self.guild, self.admin_id, self.reviewed, page).render(interaction)
+        self.stop()
+
+    async def previous(self, interaction):
+        await self._move(interaction, self.page - 1)
+
+    async def next(self, interaction):
+        await self._move(interaction, self.page + 1)
 
     async def confirm(self, interaction):
         from services.member_onboarding_service import confirm_native
         if not await self.interaction_check(interaction):
             return
-        if self.used:
-            return await interaction.response.send_message("This review was already used.", ephemeral=True)
+        if self.used or self.page != len(self.pages):
+            return await interaction.response.send_message("Finish a fresh review before confirming.", ephemeral=True)
         self.used = True
         await interaction.response.defer()
         try:
@@ -460,6 +494,8 @@ class NativeOnboardingConfirmView(Menu):
         self.stop()
 
     async def cancel(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
         self.used = True
         self.stop()
         await open_member_onboarding(interaction, self.guild, self.admin_id)
