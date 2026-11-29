@@ -384,4 +384,39 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(before,[c.id for c in self.guild.channels])
         self.assertEqual(tickets.get(item['id'])['status'],'CLOSED')
 
+    async def test_creation_response_used_before_gateway_cache_converges(self):
+        category = tickets.mapped(self.guild, 'support-tickets', True)
+        create = category.create_text_channel
+        returned = []
+        async def detached(*args, **kwargs):
+            channel = await create(*args, **kwargs)
+            returned.append(channel)
+            self.guild.text_channels.remove(channel)
+            return channel
+        with patch.object(category, 'create_text_channel', side_effect=detached):
+            item = await self.create()
+        self.assertEqual(item['channel_id'], returned[0].id)
+        self.assertIsNone(self.guild.get_channel(item['channel_id']))
+        self.assertTrue(item['opening_message_id'])
+        self.assertTrue(returned[0].messages[item['opening_message_id']].pinned)
+        self.assertEqual(len(tickets.list_tickets(self.guild.id)), 1)
+
+    async def test_stale_category_mapping_does_not_create_under_name_match(self):
+        category = tickets.mapped(self.guild, 'support-tickets', True)
+        db.set_setting(f'managed_category:{self.guild.id}:support-tickets', 999999)
+        self.assertIn('binding', tickets.creation_problem(self.guild, category))
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'binding'):
+            await self.create()
+        self.assertEqual(tickets.list_tickets(self.guild.id), [])
+        self.assertEqual(category.text_channels, [])
+
+    async def test_cached_channel_with_wrong_marker_never_receives_ticket_publication(self):
+        item = await self.create()
+        channel = self.guild.get_channel(item['channel_id'])
+        channel.topic = 'unrelated'
+        before = channel.sends
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'ownership'):
+            await tickets.publish(self.guild, item)
+        self.assertEqual(channel.sends, before)
+
 if __name__=='__main__': unittest.main()
