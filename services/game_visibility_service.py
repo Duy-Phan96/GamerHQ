@@ -172,6 +172,14 @@ def _plan(guild, actor, game_id, visible, *, allow_overflow=False):
         raise ValueError('The bot needs Manage Channels and Manage Roles for game-channel visibility.')
     role, role_action = _role(guild, game, visible)
     channel, hints = _channel(guild, game)
+    if allow_overflow:
+        if (actor.id != guild.owner_id or not game['active'] or not game['selectable']
+                or channel is not None or hints or role_action != 'keep' or role is None
+                or db.get_setting(channels.hidden_key(guild, game_id)) == '1'):
+            raise ValueError('Game or owner policy changed. Review missing chats again.')
+        if any(isinstance(c, discord.TextChannel) and c.name == channels.slug(game['name'])
+               for c in guild.channels):
+            raise ValueError('A matching chat name exists. Review its ownership individually.')
     _validate_access(guild, role, channel)
     slot, parent, category_action, mappings = _destination(guild, channel, allow_overflow=allow_overflow) if visible else (1, None, 'keep', ())
     if visible and channel is None and db.get_setting(f'game_channel_removed:{guild.id}:{game_id}') == '1':
@@ -312,8 +320,8 @@ async def apply(guild, actor, plan, *, override=False, _batch_parent=None):
             if not assignable(role, fresh):
                 raise ValueError('The game role is no longer assignable. Some setup steps may have completed; review again.')
             db.set_game_role(game_id, role.id)
-        if not authorized(guild, actor):
-            raise ValueError('Administrator access changed. No game visibility change was applied.')
+        if not authorized(guild, actor) or (plan.get('allow_overflow') and actor.id != guild.owner_id):
+            raise ValueError('Administrator or owner access changed. No game visibility change was applied.')
         # Save the requested policy before the remote change. A failure is
         # explicit/pending, and repair must not reopen a deliberately hidden room.
         db.set_game_selectable(game_id, visible)
@@ -632,6 +640,8 @@ async def preview_missing_chats(guild, actor, *, limit=20):
     """One explicitly reviewed capacity-bounded wave of existing selectable games."""
     if not authorized(guild, actor) or actor.id != guild.owner_id:
         raise ValueError('Only the server owner can initialize all game chats.')
+    if type(limit) is not int or not 1 <= limit <= 20:
+        raise ValueError('Review between 1 and 20 missing chats per batch.')
     fresh = await _snapshot(guild)
     plans, blocked = [], []
     ready = 0
