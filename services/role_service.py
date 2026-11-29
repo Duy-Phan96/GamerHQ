@@ -88,7 +88,7 @@ def preference_role(guild, kind, key):
 
 
 @measured('role_service_toggle_preference')
-async def toggle_preference(member, kind, key, *, exclusive=None):
+async def toggle_preference(member, kind, key, *, exclusive=None, expected_role_id=None, desired_enabled=None):
     async with _preference_locks.setdefault((member.guild.id, member.id), asyncio.Lock()):
         # Refresh memberships, so repeated clicks cannot race the gateway cache.
         member = await member.guild.fetch_member(member.id)
@@ -102,7 +102,12 @@ async def toggle_preference(member, kind, key, *, exclusive=None):
             exclusive = next((group for group in ('Gender', 'Age group')
                               if any(o.key == key for o in ROLE_GROUPS[group])), exclusive)
         role = preference_role(member.guild, kind, key)
-        enabled = role not in member.roles
+        if expected_role_id is not None and role.id != expected_role_id:
+            raise ValueError('A role mapping changed. Reopen the selection.')
+        held = role in member.roles
+        enabled = not held if desired_enabled is None else desired_enabled
+        if enabled == held:
+            return enabled
         if enabled:
             if exclusive:
                 others = [r for k, r in profile_roles(member.guild).items()
