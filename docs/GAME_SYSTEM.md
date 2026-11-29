@@ -29,7 +29,7 @@ After a successful game-role grant, only that game's count is checked. At the th
 
 Creating manually works below threshold. Every creation/migration/removal opens an actor-bound expiring preview and confirmation. Permission, stored IDs and resource signatures are rechecked; simultaneous submissions serialize. A durable creation reservation blocks retries after uncertain delivery: inspect Discord and the stored state privately rather than clearing it blindly. Missing/stale stored channel IDs require review and are never replaced by guessing names.
 
-Channels use normalized names and alphabetical ordering within the shared category, reusing the absolute positions already occupied by game channels rather than resetting them to server-wide zero-based positions. Everyone is denied visibility; the game role can read and chat; staff and GamerHQ retain access. Repair uses stored channel IDs and scoped permissions; no new per-game category, LFG or create-voice resource is generated. Other channels retain their relative order.
+Channels use normalized names and alphabetical ordering within each managed Games category, reusing the absolute positions already occupied by game channels rather than resetting them to server-wide zero-based positions. Everyone is denied visibility; the game role can read and chat; staff and GamerHQ retain access. Repair uses stored channel IDs and scoped permissions; no new per-game category, LFG or create-voice resource is generated. Other channels retain their relative order.
 
 Removal only targets the persisted managed channel after dependency checks and explicit confirmation. Discord channel history is deleted with the channel as the preview warns; the game, role, selection and stored event records remain. Export/archive wanted Discord history before confirming. No routine test or startup deletes live channels. Games-log records administrative actions; high-level channel changes also use server-log. Normal member toggles do not spam either log.
 
@@ -219,3 +219,31 @@ adopts a channel merely because its name looks similar.
 Recovery previews are read-only, actor-bound and short-lived. Confirmation
 rechecks the game and stored evidence before any mapping write. No LFG/voice
 channel, unrelated legacy resource, member role or message history is deleted.
+
+## GamerHQ community launch policy — 2026-11-29
+
+Owner acceptance confirmed 60 selectable games after 59/59 missing game roles
+were initialized on RC5 Staging. The member selector was reported functional.
+The owner clarified that every selectable game should also have a dedicated
+role-gated text chat: the role reveals that chat, removing the role hides it
+without deleting history, and administrators/staff retain access.
+
+The new owner-only **Initialize Missing Chats** action in Game Management
+reviews up to 20 already selectable games per pass. Existing mapped chats
+are retained, hidden games and explicit removal tombstones are not recreated,
+and unsafe role mappings, legacy chats or matching unowned names need review.
+The review lists the exact game names and destination. Approve the configured
+soft-limit override explicitly if required. Repeat fresh reviews until the
+missing count is zero; there is no member-triggered or startup mass creation.
+
+Discord categories hold at most 50 channels, including shared/hidden rooms.
+The reviewed bulk setup fills available capacity in the existing Games
+category, then creates numbered managed overflow categories (Games 2, etc.).
+Their exact IDs are stored, and existing game chat placement is retained.
+The health report separates role readiness and mapped chat coverage.
+Existing single-game previews and the three-game setup remain supported.
+
+The former role-only initialization remains a prerequisite, not the final
+launch acceptance. This scope does not delete or move an existing game chat
+to fill another category, widen member permissions, or bypass protected
+Staging deployment. Source and live acceptance must be recorded separately.
