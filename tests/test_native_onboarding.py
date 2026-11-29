@@ -111,3 +111,87 @@ class NativeOnboardingTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "conflicts"):
             await self.preview()
         self.guild.edit_onboarding.assert_not_awaited()
+
+    async def publish(self):
+        return await native.confirm_native(self.guild, 77, native.native_review_token(await self.preview()))
+
+    async def test_managed_title_edit_retains_prompt_and_answer_ids(self):
+        from dataclasses import replace
+        await self.publish()
+        prompt_id, option_id = self.state.prompts[0].id, self.state.prompts[0].options[0].id
+        self.question = replace(self.question, prompt="Which platforms do you play on?",
+                                multiple=True)
+        review = await self.preview()
+        self.assertEqual(review["updates"], ["platform"])
+        self.assertEqual(review["additions"], [])
+        await native.confirm_native(self.guild, 77, native.native_review_token(review))
+        self.assertEqual(self.state.prompts[0].id, prompt_id)
+        self.assertEqual(self.state.prompts[0].options[0].id, option_id)
+        self.assertEqual(self.state.prompts[0].title, self.question.prompt)
+        self.assertFalse(self.state.prompts[0].single_select)
+
+    async def test_external_managed_question_edit_blocks_sync(self):
+        await self.publish()
+        self.state.prompts[0].title = "External edit"
+        with self.assertRaisesRegex(ValueError, "changed or disappeared"):
+            await self.preview()
+        self.guild.edit_onboarding.assert_awaited_once()
+
+    async def test_disable_only_removes_proven_managed_prompt(self):
+        from dataclasses import replace
+        await self.publish()
+        foreign = discord.OnboardingPrompt(
+            type=discord.OnboardingPromptType.multiple_choice, title="External",
+            options=[discord.OnboardingPromptOption(title="External", roles=[999])])
+        foreign.id, foreign.options[0].id = 400, 401
+        self.state.prompts.append(foreign)
+        # Keep a different desired question enabled.
+        self.question = replace(self.question, key="other", prompt="New question")
+        review = await self.preview()
+        self.assertEqual(list(review["removals"]), ["platform"])
+        await native.confirm_native(self.guild, 77, native.native_review_token(review))
+        self.assertEqual(len(self.state.prompts), 2)
+        self.assertEqual(self.state.prompts[0].id, 400)
+        self.assertEqual(self.state.prompts[1].title, "New question")
+
+    async def test_recovery_not_applied_clears_pending_without_discord_write(self):
+        self.guild.edit_onboarding.side_effect = RuntimeError("simulated timeout")
+        with self.assertRaises(RuntimeError):
+            await self.publish()
+        review = await native.preview_native_recovery(self.guild, 77)
+        self.assertEqual(review["outcome"], "NOT_APPLIED")
+        await native.confirm_native_recovery(self.guild, 77, review)
+        self.assertIsNone(native._native_record(self.guild.id))
+        self.guild.edit_onboarding.assert_awaited_once()
+
+    async def test_recovery_applied_records_ids_without_replay(self):
+        async def applied_then_failed(**kwargs):
+            await self.write(**kwargs)
+            raise RuntimeError("simulated lost response")
+        self.guild.edit_onboarding.side_effect = applied_then_failed
+        with self.assertRaises(RuntimeError):
+            await self.publish()
+        review = await native.preview_native_recovery(self.guild, 77)
+        self.assertEqual(review["outcome"], "APPLIED")
+        await native.confirm_native_recovery(self.guild, 77, review)
+        self.assertEqual(native._native_record(self.guild.id)["managed"]["platform"],
+                         self.state.prompts[0].id)
+        self.guild.edit_onboarding.assert_awaited_once()
+
+    async def test_additive_undo_restores_exact_previous_state(self):
+        before = native._native_snapshot(self.state)
+        await self.publish()
+        review = await native.preview_native_undo(self.guild, 77)
+        self.guild.edit_onboarding.assert_awaited_once()
+        await native.confirm_native_undo(self.guild, 77, review)
+        self.assertEqual(native._native_snapshot(self.state), before)
+        self.assertIsNone(native._native_record(self.guild.id))
+        self.assertEqual(self.guild.edit_onboarding.await_count, 2)
+
+    async def test_undo_rejects_drift(self):
+        await self.publish()
+        review = await native.preview_native_undo(self.guild, 77)
+        self.state.prompts[0].title = "External edit"
+        with self.assertRaises(ValueError):
+            await native.confirm_native_undo(self.guild, 77, review)
+        self.guild.edit_onboarding.assert_awaited_once()
