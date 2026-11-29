@@ -190,13 +190,20 @@ def opening_text(item):
 
 async def publish(guild,item, *, channel=None):
     from cogs.tickets import TicketActions
+    if item['guild_id'] != guild.id:
+        raise ServerMessageError('Ticket ownership changed; publication blocked.')
     if channel is None:
         channel = guild.get_channel(item['channel_id']) if item['channel_id'] else None
-    elif (channel.guild.id != guild.id or channel.id != item['channel_id']
-          or channel.topic != marker(guild.id, item['id'])):
-        raise ServerMessageError('Ticket ownership changed; publication blocked.')
+        if channel is None and item['channel_id']:
+            try:
+                channel = await guild.fetch_channel(item['channel_id'])
+            except discord.NotFound:
+                channel = None
     if not channel:
         raise ServerMessageError('Ticket channel is unavailable. Staff can review the saved ticket.')
+    if (channel.guild.id != guild.id or channel.id != item['channel_id']
+            or getattr(channel, 'topic', None) != marker(guild.id, item['id'])):
+        raise ServerMessageError('Ticket ownership changed; publication blocked.')
     # Privacy is repaired before posting submitted content or closed-ticket state.
     creator = creator_target(guild,item,channel)
     desired = private(guild,channel,creator,item['status']=='CLOSED')
@@ -247,6 +254,9 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
         category=mapped(guild,'support-tickets',True)
         if not category:
             raise ServerMessageError('Tickets are not set up yet. Please contact an admin.')
+        saved = db.get_setting(f'managed_category:{guild.id}:support-tickets')
+        if not saved or str(saved) != str(category.id):
+            raise ServerMessageError('Ticket category binding needs owner review. No ticket was created.')
         check_private(category)
         now=int(time.time())
         with db.connect() as conn:
@@ -259,7 +269,7 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
             issue = resource_issues(guild, category, TICKET_WRITE)
             if issue:
                 raise ServerMessageError('Ticket creation unavailable. ' + issue)
-            if len(category.text_channels)>=50:
+            if len(category.channels)>=50:
                 raise ServerMessageError('The ticket area is full. Please contact staff to review retained tickets.')
             cursor=conn.execute('INSERT INTO support_tickets(guild_id,creator_discord_id,subject,description,category,created_at,updated_at,ticket_type) VALUES(?,?,?,?,?,?,?,?)',(guild.id,member.id,subject,description,feature,now,now,ticket_type))
             ticket_id=cursor.lastrowid
@@ -272,7 +282,8 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
                 with db.connect() as conn:
                     conn.execute('UPDATE support_tickets SET channel_id=? WHERE id=?',(channel.id,ticket_id))
                 item=get(ticket_id)
-                await publish(guild,item)
+                # Use the confirmed REST creation result; Gateway cache may lag.
+                await publish(guild,item,channel=channel)
                 await audit(guild,get(ticket_id),member.id,'created')
             except Exception:
                 log.exception('Ticket creation incomplete guild=%s ticket=%s; reservation retained.',guild.id,ticket_id)
