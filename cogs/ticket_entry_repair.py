@@ -29,6 +29,14 @@ class EntryChecks(SafeView):
                     return
                 await interaction.response.defer(ephemeral=True)
                 draft = await entries.preview(interaction.guild, interaction.user, selected, hint=hint)
+                # Entry identity and actual ticket creation are separate gates.
+                from services import ticket_service as tickets
+                try:
+                    category = tickets.mapped(interaction.guild, 'support-tickets', True)
+                    problem = tickets.creation_problem(interaction.guild, category)
+                except tickets.ServerMessageError as exc:
+                    problem = str(exc)
+                draft['ticket_destination'] = problem or 'Private category binding, permissions and capacity passed.'
                 if not await self.still_owner(interaction):
                     return
                 await interaction.edit_original_response(content=render(draft),
@@ -98,6 +106,9 @@ class EntryReview(EntryChecks):
 def render(draft):
     title = 'Ready' if draft['ready'] else 'Repair available' if draft['repairable'] else 'Needs review'
     lines = [f'# {draft["label"]} — {title}', '', *draft['checks'], '', safe(draft['reason'])]
+    if 'ticket_destination' in draft:
+        lines += ['', '**Ticket creation destination:**', safe(draft['ticket_destination'], 500),
+                  'This is a configuration check, not a live ticket creation.']
     if draft['repairable']:
         lines += ['', 'Confirmation updates only the saved entry bindings. No content or access changes.']
     return '\n'.join(lines)
