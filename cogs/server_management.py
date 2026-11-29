@@ -301,17 +301,30 @@ class MemberOnboardingView(Menu):
         )
 
     async def discord_guide(self, interaction):
-        await interaction.response.edit_message(
+        # The existing owner menu is the entry point; this inspection is read-only.
+        await interaction.response.defer()
+        try:
+            current = await self.guild.onboarding()
+            enabled = "Enabled" if current.enabled else "Disabled"
+            status = (
+                f"**Discord state:** {enabled} · {len(current.prompts)} questions · "
+                f"{len(current.default_channel_ids)} default channels"
+            )
+        except discord.HTTPException as exc:
+            status = f"**Discord state:** Could not read onboarding (HTTP {exc.status})."
+        await interaction.edit_original_response(
             content=(
                 "# 🔗 Discord Community Onboarding\n"
-                "GamerHQ stores the desired question design, but Discord does not currently expose "
-                "a documented bot API that GamerHQ can safely use to publish these native onboarding questions.\n\n"
+                + status + "\n\n"
+                "Discord supports native onboarding through its official API. "
+                "GamerHQ publication is not yet implemented.\n\n"
                 "**Apply manually in Discord Desktop:**\n"
-                "Server Settings → Onboarding → Questions\n\n"
-                "Use **Preview Questions** as the source for prompts and flags. "
-                "Age/profile answers map to GamerHQ-managed roles; Games uses a small popular subset.\n\n"
-                "Do not use unofficial/private Discord endpoints. A native Sync action can be added later "
-                "if Discord publishes a supported API."
+                "Server Settings → Onboarding → Questions\n"
+                "Review Community settings and public default channels first. "
+                "Use Preview Questions for prompts and flags; select the existing managed roles. "
+                "Age and gender are optional. Keep existing custom questions.\n\n"
+                "Discord requires sufficient public default channels and send access under the selected mode. "
+                "After publishing, test with a new member before treating onboarding as complete."
             )[:1950],
             view=MemberOnboardingPreviewView(self.guild, self.admin_id),
         )
