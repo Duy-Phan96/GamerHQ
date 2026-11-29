@@ -269,3 +269,35 @@ class RoleSettingsTests(unittest.IsolatedAsyncioTestCase):
         self.member.add_roles.assert_not_called()
         self.member.remove_roles.assert_not_called()
         interaction.response.send_message.assert_awaited_once()
+
+    async def test_personal_duplicate_click_is_idempotent(self):
+        import asyncio
+        from cogs.roles import PersonalPreferenceView
+        view = PersonalPreferenceView(self.member, '🎮 Gaming Setup')
+        button = next(b for b in view.children if b.label == 'Nintendo')
+        await asyncio.gather(button.callback(self.interaction()), button.callback(self.interaction()))
+        self.member.add_roles.assert_awaited_once()
+        self.member.remove_roles.assert_not_called()
+        self.assertEqual(next(b for b in view.children if b.label == 'Nintendo').style,
+                         discord.ButtonStyle.success)
+
+    async def test_personal_stale_mapping_cannot_grant_replacement_role(self):
+        from cogs.roles import PersonalPreferenceView
+        view = PersonalPreferenceView(self.member, '🎮 Gaming Setup')
+        button = next(b for b in view.children if b.label == 'Nintendo')
+        original = roles.preference_role(self.guild, 'base', 'nintendo')
+        replacement = await self.guild.create_role(name='Replacement Nintendo')
+        db.delete_managed_role(original.id)
+        db.upsert_managed_role(role_id=replacement.id, role_kind='base', role_key='nintendo')
+        await button.callback(self.interaction())
+        self.member.add_roles.assert_not_called()
+        self.member.remove_roles.assert_not_called()
+
+    async def test_personal_finished_view_cannot_mutate_roles(self):
+        from cogs.roles import PersonalPreferenceView
+        view = PersonalPreferenceView(self.member, '🎮 Gaming Setup')
+        button = next(b for b in view.children if b.label == 'Nintendo')
+        view.stop()
+        await button.callback(self.interaction())
+        self.member.add_roles.assert_not_called()
+        self.member.remove_roles.assert_not_called()
