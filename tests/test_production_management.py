@@ -218,6 +218,24 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Full Report could not finish', interaction.response.send_message.call_args.args[0])
         self.assertNotIn('private payload', interaction.response.send_message.call_args.args[0])
 
+    def test_host_permission_check_is_owner_only_and_links_current_bot_guild(self):
+        from cogs.server_management import HostPermissionView, ManagementView, ServerTemplatesView
+        from urllib.parse import parse_qs, urlparse
+
+        owner = self.actor()
+        self.assertIn('Host Permission Check', [b.label for b in ManagementView(self.guild, owner.id).children])
+        self.assertNotIn('Host Permission Check', [b.label for b in ManagementView(self.guild, owner.id + 1).children])
+        self.assertIn('Host Permission Check', [b.label for b in ServerTemplatesView(self.guild, owner.id).children])
+        report = dict(state='MISSING', reason='Manage Messages missing', missing=('manage_messages',),
+                      features=(('Support tickets', ('manage_messages',)),))
+        panel = HostPermissionView(self.guild, owner.id, report)
+        link = next(b for b in panel.children if b.url)
+        query = parse_qs(urlparse(link.url).query)
+        self.assertEqual(query['client_id'], [str(self.guild.me.id)])
+        self.assertEqual(query['guild_id'], [str(self.guild.id)])
+        self.assertIn('Manage Messages', panel.text())
+        self.assertIn('No permissions were changed', panel.text())
+
     def test_member_onboarding_is_in_main_admin_flow_and_explains_current_limits(self):
         from cogs.server_management import (
             ManagementView,
