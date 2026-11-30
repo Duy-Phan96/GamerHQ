@@ -58,6 +58,10 @@ async def _scan(guild, bot=None, *, messages=True):
     except sqlite3.Error:
         add('Database','CRITICAL','Storage unavailable or schema incomplete; check runtime logs before repair.')
         return findings
+    from services.discord_permissions import core_permission_report
+    permission_report = await core_permission_report(guild)
+    add('Host permissions', 'PASS' if permission_report['state'] == 'PASS' else 'MANUAL_REVIEW',
+        permission_report['reason'] + ' Owner: /server manage → Host Permission Check.')
     from services.server_log_service import channel as server_log_channel
     add('Server Log', 'PASS' if server_log_channel(guild) else 'REPAIRABLE',
         'Private operational log ready.' if server_log_channel(guild) else 'Private STAFF server log needs review in /server manage.')
