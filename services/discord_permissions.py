@@ -111,6 +111,8 @@ async def fresh_guild_permissions(guild):
     """One REST role/member inventory; never infer an absent grant from a failed read."""
     if not guild.me:
         return None, 'Bot identity could not be verified. Confirm GamerHQ is installed in this server.'
+    if not callable(getattr(guild, 'fetch_roles', None)) or not callable(getattr(guild, 'fetch_member', None)):
+        return None, 'Discord role/member inventory is unavailable.'
     try:
         roles = await read_once(('roles', guild.id), guild.fetch_roles)
         member = await read_once(('permission-preflight-member', guild.id),
