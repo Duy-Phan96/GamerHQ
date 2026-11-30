@@ -38,6 +38,8 @@ class GlobalVoiceJourneyTests(unittest.IsolatedAsyncioTestCase):
             patch.object(db, 'get_setting', side_effect=self.settings.get),
             patch.object(db, 'set_setting', side_effect=self.settings.__setitem__),
             patch.object(db, 'get_temp_voice_ids', side_effect=lambda: list(self.rooms)),
+            patch.object(db, 'get_area_games', return_value=[]),
+            patch.object(db, 'get_streamer_profile_by_create_voice', return_value=None),
             patch.object(db, 'get_temp_voice', side_effect=self.rooms.get),
             patch.object(db, 'add_temp_voice', side_effect=self.store_room),
             patch.object(db, 'remove_temp_voice', side_effect=lambda cid: self.rooms.pop(cid, None)),
