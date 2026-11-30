@@ -366,8 +366,8 @@ def _owner_check(guild, actor_id):
         raise ValueError("Only the server owner can publish native onboarding.")
     if "COMMUNITY" not in guild.features:
         raise ValueError("Enable Community in Discord Server Settings first.")
-    permissions = guild.me.guild_permissions
-    if not permissions.manage_guild or not permissions.manage_roles:
+    from services.discord_permissions import NATIVE_ONBOARDING, missing
+    if guild.me is None or missing(guild.me.guild_permissions, NATIVE_ONBOARDING):
         raise ValueError("The bot needs Manage Server and Manage Roles for native onboarding.")
 
 
