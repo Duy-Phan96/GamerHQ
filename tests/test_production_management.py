@@ -120,7 +120,7 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         view = interaction.response.send_message.call_args.kwargs['view']
         self.assertIsInstance(view, ServerTemplatesView)
         self.assertEqual([child.label for child in view.children],
-                         ['Use Template', 'Advanced Settings', 'Optional Modules', 'Manage Skills'])
+                         ['Use Template', 'Advanced Settings', 'Optional Modules', 'Manage Skills', 'Host Permission Check'])
         with patch('cogs.server_management.open_skills', new_callable=AsyncMock) as skills:
             await view.children[-1].callback(interaction)
             skills.assert_awaited_once_with(interaction, self.guild, owner.id)
