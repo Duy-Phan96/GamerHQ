@@ -71,12 +71,9 @@ def creation_issue(guild, generator):
         issue = resource_issues(guild, resource, VOICE_CREATE)
         if issue:
             return issue
-    # A representative member target is sufficient for checking the requested bits.
-    overwrites = creation_overwrites(guild.me, generator, music=False)
-    # The bot and member are the same target here: include the separate owner bits.
-    overwrites[object()] = discord.PermissionOverwrite(
-        view_channel=True, connect=True, speak=True, manage_channels=False, move_members=False)
-    unsupported = unsupported_overwrite_bits(guild.me.guild_permissions, overwrites)
+    # VOICE_CREATE already checks every bit in the new owner/bot overrides.
+    # Inherited category flags are the remaining part of the required payload.
+    unsupported = unsupported_overwrite_bits(guild.me.guild_permissions, generator.category.overwrites)
     if unsupported.value:
         return 'Temporary voice cannot copy category overwrite flags: ' + ', '.join(
             flag for flag, enabled in unsupported if enabled) + '. Review Host permissions and category overrides.'
