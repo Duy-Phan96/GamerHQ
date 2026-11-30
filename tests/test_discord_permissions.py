@@ -124,3 +124,12 @@ def test_core_report_groups_missing_permissions_and_scopes_authorization():
     assert query['client_id'] == ['123']
     assert query['guild_id'] == ['456']
     assert query['disable_guild_select'] == ['true']
+
+
+def test_template_missing_permission_prevents_apply_and_completion():
+    from services import server_templates
+    draft = dict(install_permissions='Manage Messages missing',
+                 structure={'rows': []}, choices={}, boards={'rows': []}, deferred=[])
+    assert not server_templates.can_apply(draft)
+    assert server_templates.core_remaining(draft) == 1
+    assert list(server_templates.remaining_structure(draft)) == ['Host permissions · Manage Messages missing']
