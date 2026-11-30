@@ -42,12 +42,26 @@ RC5_GENERATION = {'id': 'active-pilot-rc5-v4', 'baselineCommit': RC4_PIN['commit
                   'previousGeneration': ACTIVE_GENERATION['id']}
 
 
+# RC6 is a new fixed epoch, not a reinterpretation of RC5 authorization.
+RC6_BASELINE_IMAGE = 'sha256:f233002ae40337f75f018393036147de1e1d578c9e6ceee1005bcf38d011d0a3'
+RC6_PIN = {'commit': '151acb38cfbea47184ed460525701ed8aeee90ce',
+           'archiveSha256': '159b874d97503e7ede317ab0f7fb430b8fb32f4507da5a7ea3276fc8cf472a14',
+           'ciRun': '46439354261'}
+RC6_GENERATION = {'id': 'active-pilot-rc6-v5', 'baselineCommit': RC5_PIN['commit'],
+                  'baselineImage': RC6_BASELINE_IMAGE, 'baselineAdmission': 'PILOT_ACTIVE',
+                  'previousGeneration': RC5_GENERATION['id']}
+
+
+def is_rc6_upgrade(policy):
+    return policy.get('tenantPilotGeneration') == RC6_GENERATION
+
+
 def is_rc5_upgrade(policy):
     return policy.get('tenantPilotGeneration') == RC5_GENERATION
 
 
 def is_active_upgrade(policy):
-    return policy.get('tenantPilotGeneration') in (ACTIVE_GENERATION, RC5_GENERATION)
+    return policy.get('tenantPilotGeneration') in (ACTIVE_GENERATION, RC5_GENERATION, RC6_GENERATION)
 
 
 def validate_generation(policy):
@@ -56,9 +70,10 @@ def validate_generation(policy):
         cutover = policy.get('tenantPilotCutover', {})
         activation = policy.get('tenantPilotActivation', {})
         rc5 = is_rc5_upgrade(policy)
-        baseline = RC4_PIN if rc5 else {'commit': ACTIVE_BASELINE_COMMIT,
+        rc6 = is_rc6_upgrade(policy)
+        baseline = RC5_PIN if rc6 else RC4_PIN if rc5 else {'commit': ACTIVE_BASELINE_COMMIT,
                                        'archiveSha256': ACTIVE_BASELINE_ARCHIVE, 'ciRun': ACTIVE_BASELINE_CI}
-        candidate = RC5_PIN if rc5 else RC4_PIN
+        candidate = RC6_PIN if rc6 else RC5_PIN if rc5 else RC4_PIN
         if (policy.get('tenantPilot') != COHORT
                 or promotion.get('commit') != baseline['commit']
                 or promotion.get('archiveSha256') != baseline['archiveSha256']
@@ -221,6 +236,58 @@ def rc5_upgrade_documents(policy, profile, state, journal, *, source, preparatio
     new_state = {key: value for key, value in state.items()
                  if key not in {'tenantPilotPreview', 'tenantPilotActivationPrepared', 'challenge'}}
     new_state.update(approvedImage=RC5_BASELINE_IMAGE, pilotGeneration=RC5_GENERATION['id'])
+    validate_generation(new_policy)
+    return new_policy, new_profile, new_state
+
+
+def rc6_upgrade_documents(policy, profile, state, journal, *, source, preparation_digest, cutover_digest):
+    """Construct documents from the terminal RC5 transaction; never authorize activation.
+
+    The protected installer must independently verify the old journal bytes,
+    actual container identity, effective admission, live health and storage
+    before committing these documents under the existing operation lock.
+    """
+    validate_generation(policy)
+    effective_profile(profile, policy)
+    prepared = state.get('tenantPilotActivationPrepared')
+    if (policy.get('tenantPilotGeneration') != RC5_GENERATION
+            or not isinstance(prepared, dict) or not isinstance(journal, dict)
+            or state.get('pilotGeneration') != RC5_GENERATION['id']
+            or state.get('enabled') is not True or state.get('bootstrapVerified') is not True
+            or state.get('recoveryRequired') is not False
+            or state.get('approvedImage') != RC6_BASELINE_IMAGE
+            or profile.get('baseImage') != RC5_BASELINE_IMAGE
+            or profile.get('applicationHostCommit') != RC4_PIN['commit']
+            or prepared.get('candidateCommit') != RC5_PIN['commit']
+            or prepared.get('candidateImage') != RC6_BASELINE_IMAGE
+            or prepared.get('fallbackImage') != RC5_BASELINE_IMAGE
+            or prepared.get('generation') != RC5_GENERATION['id']
+            or prepared.get('state') != 'PILOT_ACTIVATION_PREPARED'
+            or prepared.get('activationAuthorized') is not False
+            or prepared.get('gatewayStarted') is not False
+            or prepared.get('containerRollbackRehearsal') != 'PASS'
+            or prepared.get('fallbackRollbackRehearsal') != 'PASS'
+            or journal.get('phase') != 'PILOT_ACTIVE'
+            or not isinstance(journal.get('checkpoint'), dict)
+            or journal.get('binding') != {
+                'generation': RC5_GENERATION['id'], 'baselineImage': RC5_BASELINE_IMAGE,
+                'candidateImage': RC6_BASELINE_IMAGE, 'fallbackImage': RC5_BASELINE_IMAGE,
+                'preparedSha256': hashlib.sha256(json.dumps(prepared, sort_keys=True,
+                                                    separators=(',', ':')).encode()).hexdigest()}
+            or not re.fullmatch(r'[0-9a-f]{64}', str(journal.get('baselineContainer', '')))
+            or journal.get('activationRun') != '46262609322'
+            or not all(isinstance(value, str) and re.fullmatch(r'[0-9a-f]{' + str(size) + '}', value)
+                       for value, size in ((source, 40), (preparation_digest, 64), (cutover_digest, 64)))):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+    new_policy = {**policy, 'controllerCommit': source, 'tenantPilotGeneration': RC6_GENERATION,
+                  'hostPromotion': {**policy['hostPromotion'], 'commit': RC5_PIN['commit'],
+                                    'archiveSha256': RC5_PIN['archiveSha256']},
+                  'tenantPilotActivation': {**RC6_PIN, 'workflowSha256': preparation_digest},
+                  'tenantPilotCutover': {'workflowSha256': cutover_digest, 'fallback': dict(RC5_PIN)}}
+    new_profile = {**profile, 'applicationHostCommit': RC5_PIN['commit'], 'baseImage': RC6_BASELINE_IMAGE}
+    new_state = {key: value for key, value in state.items()
+                 if key not in {'tenantPilotPreview', 'tenantPilotActivationPrepared', 'challenge'}}
+    new_state.update(approvedImage=RC6_BASELINE_IMAGE, pilotGeneration=RC6_GENERATION['id'])
     validate_generation(new_policy)
     return new_policy, new_profile, new_state
 
