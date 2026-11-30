@@ -472,3 +472,68 @@ def test_rc5_rejects_moving_candidate_or_fallback():
         target['commit'] = 'f' * 40
         with pytest.raises(Denied):
             generation.validate_generation(modified)
+
+
+def rc6_documents():
+    from tools.staging_automation.pilot_cutover import digest
+    policy, profile, state = rc5_upgrade(rc5_documents())
+    prepared = {'generation': generation.RC5_GENERATION['id'], 'candidateCommit': generation.RC5_PIN['commit'],
+                'candidateImage': generation.RC6_BASELINE_IMAGE, 'fallbackImage': generation.RC5_BASELINE_IMAGE,
+                'state': 'PILOT_ACTIVATION_PREPARED', 'activationAuthorized': False, 'gatewayStarted': False,
+                'containerRollbackRehearsal': 'PASS', 'fallbackRollbackRehearsal': 'PASS'}
+    state.update(approvedImage=generation.RC6_BASELINE_IMAGE, tenantPilotActivationPrepared=prepared,
+                 usedTokens={'rc5-token': 999}, challenge={'old': True})
+    journal = {'phase': 'PILOT_ACTIVE', 'activationRun': '46262609322', 'baselineContainer': 'd' * 64, 'checkpoint': {},
+               'binding': {'preparedSha256': digest(prepared), 'generation': generation.RC5_GENERATION['id'],
+                           'baselineImage': generation.RC5_BASELINE_IMAGE, 'fallbackImage': generation.RC5_BASELINE_IMAGE,
+                           'candidateImage': generation.RC6_BASELINE_IMAGE}}
+    return policy, profile, state, journal
+
+
+def rc6_upgrade(packet):
+    return generation.rc6_upgrade_documents(*packet, source='e' * 40,
+                                            preparation_digest='b' * 64, cutover_digest='c' * 64)
+
+
+def test_rc6_preserves_rc5_history_and_replay_state(tmp_path):
+    from tools.staging_automation.pilot_cutover import journal_path
+    packet = rc6_documents()
+    before = copy.deepcopy(packet)
+    policy, profile, state = rc6_upgrade(packet)
+    assert packet == before
+    assert generation.is_active_upgrade(policy) and generation.is_rc6_upgrade(policy)
+    assert policy['tenantPilotActivation']['commit'] == generation.RC6_PIN['commit']
+    assert policy['tenantPilotCutover']['fallback'] == generation.RC5_PIN
+    assert policy['tenantPilot'] == before[0]['tenantPilot']
+    assert state['usedTokens'] == before[2]['usedTokens']
+    assert 'challenge' not in state and 'tenantPilotActivationPrepared' not in state
+    assert profile['baseImage'] == state['approvedImage'] == generation.RC6_BASELINE_IMAGE
+    effective = generation.effective_profile(profile, policy)
+    old = tmp_path / 'tenant-pilot-cutover-rc5-v4.json'
+    old.write_bytes(b'old journal')
+    effective['workRoot'] = tmp_path
+    assert journal_path(effective).name == 'tenant-pilot-cutover-rc6-v5.json'
+    assert old.read_bytes() == b'old journal'
+
+
+@pytest.mark.parametrize(('index', 'key', 'value'), [
+    (2, 'approvedImage', generation.RC5_BASELINE_IMAGE), (2, 'recoveryRequired', True),
+    (3, 'phase', 'PILOT_ROLLED_BACK'), (3, 'binding', {}), (3, 'checkpoint', None),
+    (3, 'activationRun', '123456789'),
+    (1, 'productionBotId', generation.COHORT['applicationId']),
+])
+def test_rc6_rejects_unverified_rc5_baseline(index, key, value):
+    packet = rc6_documents()
+    packet[index][key] = value
+    with pytest.raises(Denied):
+        rc6_upgrade(packet)
+
+
+def test_rc6_rejects_moving_candidate_or_fallback():
+    policy, _, _ = rc6_upgrade(rc6_documents())
+    for key in ('tenantPilotActivation', 'tenantPilotCutover'):
+        modified = copy.deepcopy(policy)
+        target = modified[key] if key == 'tenantPilotActivation' else modified[key]['fallback']
+        target['commit'] = 'f' * 40
+        with pytest.raises(Denied):
+            generation.validate_generation(modified)
