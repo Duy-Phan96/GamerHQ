@@ -103,8 +103,7 @@ class VoiceGenerator(commands.Cog):
                 try:
                     channel = await guild.fetch_channel(cid)
                 except discord.NotFound:
-                    forget(cid)
-                    continue
+                    raise ValueError('Tracked temporary voice channel is missing; review its saved binding.') from None
             if (not isinstance(channel, discord.VoiceChannel) or channel.guild.id != guild.id
                     or channel.category_id != generator.category_id):
                 raise ValueError('Tracked temporary voice ownership or placement needs review.')
@@ -170,7 +169,11 @@ class VoiceGenerator(commands.Cog):
             key = (member.guild.id, member.id)
             async with self._creation_locks.setdefault(key, asyncio.Lock()):
                 # Gateway duplicates and rapid reconnects must not create many rooms.
-                if time.monotonic() - self._last_creation.get(key, float('-inf')) < 5:
+                if global_entry is None or channel.id != global_entry.id:
+                    recent = time.monotonic() - self._last_creation.get(key, float('-inf')) < 5
+                else:
+                    recent = False  # The global room's persisted ownership is the idempotency guard.
+                if recent:
                     if before.channel and db.get_temp_voice(before.channel.id):
                         await empty_cleanup(before.channel)
                     return
