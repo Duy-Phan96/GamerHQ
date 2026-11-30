@@ -4,6 +4,10 @@
 
 ### Added
 
+- Add owner-reviewed native Discord onboarding publication, managed question synchronization, recovery and bounded additive undo in existing Member Onboarding management.
+- Add owner-reviewed missing game chat batches with role-gated access and mapped overflow Games categories, preserving existing chat IDs and hidden game policy.
+- Add a grouped Host Permission Check with guild-bound authorization guidance and core setup prerequisites.
+
 - Added an owner-reviewed staging Host source promotion to the existing scoped controller, retaining the installed Skill and using the shared backup/health/rollback state machine. The one pinned Host commit requires a separate protected deployment-security workflow; production is excluded.
 
 - Integrated Progression 0.2.0 external member signals through the public `progression.record-signal.v1` contract, emitting replay-safe `discord/server_boosted` and `profile/first_game_added` events from trusted Host observations.
@@ -30,6 +34,12 @@
 - Documented independent Host, SDK, Runtime API, external Skill and web versioning/release responsibilities.
 
 ### Fixed
+
+- Make personal role controls use member-bound current state and idempotent explicit selections.
+- Publish support ticket opening messages using the confirmed created channel rather than assuming Gateway cache convergence; report destination and binding failures.
+- Recover saved Event Manager events in degraded resource state without permitting new creation, verify immediate scoped public LFG card synchronization, and keep required EVENTS board conflicts visible in setup.
+- Recognize managed Create Voice by ID, reuse a member's own tracked room after a failed move, recheck current voice state before moving, and retain uncertain creation reservations for review.
+- Derive core install permissions from actual core feature contracts, including Manage Messages, Manage Server and temporary voice rights.
 
 - Read release notes from the exact versioned changelog section for released candidates, retaining the canonical Unreleased fallback for legacy candidates and development.
 

@@ -128,7 +128,41 @@ def _validate_access(guild, role, channel):
         raise ValueError('This chat has additional access grants. Review them before changing game visibility.')
 
 
-def _plan(guild, actor, game_id, visible):
+def _destination(guild, channel, *, allow_overflow=False):
+    primary, action, mappings = _category_plan(guild)
+    extra = channels.overflow_categories(guild)
+    if primary and any(p.id == primary.id for _, p in extra):
+        raise ValueError('Games category mappings conflict.')
+    slots = [(1, primary, action, mappings)] + [
+        (n, p, 'keep', (db.get_setting(channels.overflow_key(guild, n)),))
+        for n, p in extra]
+    # Keep existing managed chat in its own category, even when full.
+    for slot in slots:
+        if channel and slot[1] and channel.category_id == slot[1].id:
+            return slot
+    if not primary or channels.child_count(guild, primary) < CATEGORY_LIMIT:
+        return slots[0]
+    for slot in slots[1:]:
+        if channels.child_count(guild, slot[1]) < CATEGORY_LIMIT:
+            return slot
+    if not allow_overflow:
+        return slots[0]
+    used = {n for n, _, _, _ in slots}
+    for number in range(2, channels.MAX_GAME_CATEGORIES + 1):
+        if number in used:
+            continue
+        logical = f'games-{number}'
+        if (db.get_setting(f'managed_category_removed:{guild.id}:{logical}') == '1'
+                or db.get_setting(f'games_category_creation:{guild.id}:{number}')):
+            raise ValueError('An earlier overflow category was removed or its creation is unverified. Review its mapping.')
+        name = f'{CATEGORY_NAME} {number}'
+        if any(alias(p.name) == alias(name) for p in guild.categories):
+            raise ValueError('A matching overflow category exists without a verified mapping. Review it first.')
+        return number, None, 'create', (None,)
+    raise ValueError('No additional Games category slots are available.')
+
+
+def _plan(guild, actor, game_id, visible, *, allow_overflow=False):
     if not authorized(guild, actor):
         raise ValueError('Administrator access is required.')
     game = db.get_game_by_id(game_id)
@@ -138,17 +172,27 @@ def _plan(guild, actor, game_id, visible):
         raise ValueError('The bot needs Manage Channels and Manage Roles for game-channel visibility.')
     role, role_action = _role(guild, game, visible)
     channel, hints = _channel(guild, game)
+    if allow_overflow:
+        if (actor.id != guild.owner_id or not game['active'] or not game['selectable']
+                or channel is not None or hints or role_action != 'keep' or role is None
+                or db.get_setting(channels.hidden_key(guild, game_id)) == '1'):
+            raise ValueError('Game or owner policy changed. Review missing chats again.')
+        if any(isinstance(c, discord.TextChannel) and c.name == channels.slug(game['name'])
+               for c in guild.channels):
+            raise ValueError('A matching chat name exists. Review its ownership individually.')
     _validate_access(guild, role, channel)
-    parent, category_action, mappings = _category_plan(guild) if visible else (None, 'keep', ())
+    slot, parent, category_action, mappings = _destination(guild, channel, allow_overflow=allow_overflow) if visible else (1, None, 'keep', ())
     if visible and channel is None and db.get_setting(f'game_channel_removed:{guild.id}:{game_id}') == '1':
         raise ValueError('This game chat was deliberately removed. Review explicit recreation before showing it.')
     if visible and channel is None:
         if db.get_setting(f'game_channel_creation:{guild.id}:{game_id}'):
             raise ValueError('A previous channel creation needs review. No duplicate will be created.')
-    if visible and parent and any(c.name == channels.slug(game['name']) and (channel is None or c.id != channel.id) for c in parent.channels):
+    if visible and any(c.name == channels.slug(game['name']) and (channel is None or c.id != channel.id)
+                       for p in ([parent] if parent else []) + [p for _, p in channels.overflow_categories(guild)]
+                       for c in p.channels):
         raise ValueError('A same-named channel is already present. Review its ownership before linking it.')
     entering = visible and (channel is None or parent is None or channel.category_id != parent.id)
-    if entering and parent and len(parent.channels) >= CATEGORY_LIMIT:
+    if entering and parent and channels.child_count(guild, parent) >= CATEGORY_LIMIT:
         raise ValueError('Games already contains 50 channels, including hidden ones. Free space before continuing.')
     if visible and channel is None and len(guild.channels) + int(category_action == 'create') >= SERVER_CHANNEL_LIMIT:
         raise ValueError('The server channel limit leaves no space for this game chat.')
@@ -156,7 +200,8 @@ def _plan(guild, actor, game_id, visible):
     return dict(guild_id=guild.id, actor_id=actor.id, game=game, visible=bool(visible),
                 channel_id=channel.id if channel else None, channel_signature=_signature(channel),
                 hints=hints, parent_id=parent.id if parent else None, parent_signature=_signature(parent),
-                category_action=category_action, parent_name=parent.name if parent else CATEGORY_NAME,
+                category_action=category_action, category_slot=slot, allow_overflow=allow_overflow,
+                parent_name=parent.name if parent else CATEGORY_NAME if slot == 1 else f'{CATEGORY_NAME} {slot}',
                 mappings=mappings, role_action=role_action,
                 role_signature=role_signature, created=time.time(),
                 override=bool(visible and channel is None and
@@ -182,7 +227,7 @@ def description(plan):
                    if plan['channel_id'] else 'No game chat is currently linked; no channel will be created.\n')
                 + 'Messages, channel identity and member roles are preserved. Nothing is deleted.')
     parent_name = discord.utils.escape_mentions(discord.utils.escape_markdown(plan['parent_name']))[:100]
-    destination = {'create': 'Create the shared 🎮 Games category.',
+    destination = {'create': f'Create the shared **{parent_name}** category.',
                    'link': f'Link the existing category **{parent_name}** and name it 🎮 Games.',
                    'keep': f'Reuse the saved **{parent_name}** category.'}[plan['category_action']]
     room = 'Move/reuse the saved text chat; keep its messages and identity.' if plan['channel_id'] else 'Create one role-gated game text channel.'
@@ -215,22 +260,26 @@ def _replace(guild, resource, *, role=False):
 
 async def _ensure_parent(guild, plan):
     parent = guild.get_channel(plan['parent_id']) if plan['parent_id'] else None
-    row = dict(key=f'managed_category:{guild.id}:games', kind='category', name='games',
-               label=CATEGORY_NAME, private=False, parent=None)
+    slot = plan.get('category_slot', 1)
+    logical = 'games' if slot == 1 else f'games-{slot}'
+    label = CATEGORY_NAME if slot == 1 else f'{CATEGORY_NAME} {slot}'
+    row = dict(key=f'managed_category:{guild.id}:{logical}', kind='category', name=logical,
+               label=label, private=False, parent=None)
     if parent is None:
         blank = SimpleNamespace(guild=guild, overwrites={})
         policy = rights(guild, row, blank)
-        parent = await _reserved_create(guild, f'games_category_creation:{guild.id}',
-            lambda: guild.create_category(CATEGORY_NAME, overwrites=policy,
+        reservation = f'games_category_creation:{guild.id}' + (f':{slot}' if slot != 1 else '')
+        parent = await _reserved_create(guild, reservation,
+            lambda: guild.create_category(label, overwrites=policy,
                                           reason='GamerHQ confirmed shared Games setup'))
     persist(guild, row, parent)
     # Do not change existing category permissions or its other child channels.
-    if parent.name != CATEGORY_NAME:
+    if parent.name != label and slot == 1:
         from services.channel_change_service import edit
-        result = await edit(parent, name=CATEGORY_NAME, reason='GamerHQ confirmed Games category name')
+        result = await edit(parent, name=label, reason='GamerHQ confirmed Games category name')
         if result is not None:
             parent = result
-    runtime.save_runtime_state(guild, 'category', 'games', runtime.snapshot_category(parent))
+    runtime.save_runtime_state(guild, 'category', logical, runtime.snapshot_category(parent))
     return parent
 
 
@@ -241,9 +290,9 @@ async def apply(guild, actor, plan, *, override=False, _batch_parent=None):
     game_id, visible = plan['game']['id'], plan['visible']
     async with managed.lock(f'operations:{guild.id}'), channels._guild_locks.setdefault(guild.id, asyncio.Lock()), area_lock(game_id):
         fresh = await _snapshot(guild)
-        current = _plan(fresh, actor, game_id, visible)
+        current = _plan(fresh, actor, game_id, visible, allow_overflow=plan.get('allow_overflow', False))
         for field in ('game', 'channel_id', 'channel_signature', 'hints', 'parent_id', 'parent_signature',
-                      'category_action', 'mappings', 'role_action', 'role_signature'):
+                      'category_action', 'category_slot', 'mappings', 'role_action', 'role_signature'):
             if current[field] != plan[field]:
                 raise ValueError('The game, role or channel changed. Reopen the preview; nothing was overwritten.')
         if current['override'] and not override:
@@ -258,8 +307,9 @@ async def apply(guild, actor, plan, *, override=False, _batch_parent=None):
                 # Save the returned object, not a potentially stale Gateway cache.
                 _batch_parent.update(parent_id=parent.id, parent_signature=_signature(parent),
                     parent_name=parent.name, category_action='keep',
-                    mappings=tuple(db.get_setting(f'managed_category:{guild.id}:{k}')
-                                   for k in ('games', 'gaming')))
+                    mappings=(tuple(db.get_setting(f'managed_category:{guild.id}:{k}')
+                                    for k in ('games', 'gaming')) if plan['category_slot'] == 1
+                              else (db.get_setting(channels.overflow_key(guild, plan['category_slot'])),)))
             fresh = _replace(fresh, parent)
             if role is None:
                 game = plan['game']
@@ -270,8 +320,8 @@ async def apply(guild, actor, plan, *, override=False, _batch_parent=None):
             if not assignable(role, fresh):
                 raise ValueError('The game role is no longer assignable. Some setup steps may have completed; review again.')
             db.set_game_role(game_id, role.id)
-        if not authorized(guild, actor):
-            raise ValueError('Administrator access changed. No game visibility change was applied.')
+        if not authorized(guild, actor) or (plan.get('allow_overflow') and actor.id != guild.owner_id):
+            raise ValueError('Administrator or owner access changed. No game visibility change was applied.')
         # Save the requested policy before the remote change. A failure is
         # explicit/pending, and repair must not reopen a deliberately hidden room.
         db.set_game_selectable(game_id, visible)
@@ -363,7 +413,9 @@ async def preview_batch(guild, actor, requested, *, expected_games=None):
     fresh = await _snapshot(guild)
     plans, blocked = [], []
     count = sum(bool(g.get('channel_id')) for g in db.get_all_games())
-    new_channels = new_roles = entering = 0
+    new_channels = new_roles = 0
+    entering = {}
+    new_categories = set()
     names = set()
     for gid, visible in requested.items():
         game = db.get_game_by_id(gid)
@@ -379,9 +431,11 @@ async def preview_batch(guild, actor, requested, *, expected_games=None):
             adds = int(visible and channel is None)
             enters = int(visible and (channel is None or parent is None or channel.category_id != parent.id))
             role_adds = int(visible and plan['role_action'] == 'create')
-            if visible and (len(parent.channels) if parent else 0) + entering + enters > CATEGORY_LIMIT:
+            slot = plan['category_slot']
+            if visible and (channels.child_count(fresh, parent) if parent else 0) + entering.get(slot, 0) + enters > CATEGORY_LIMIT:
                 raise ValueError('This batch would exceed the 50-channel Games category limit, including hidden chats.')
-            if visible and len(fresh.channels) + new_channels + adds + int(plan['category_action'] == 'create') > SERVER_CHANNEL_LIMIT:
+            creates_category = visible and plan['category_action'] == 'create'
+            if visible and len(fresh.channels) + new_channels + adds + len(new_categories | ({slot} if creates_category else set())) > SERVER_CHANNEL_LIMIT:
                 raise ValueError('This batch would exceed the server channel limit.')
             if len(fresh.roles) + new_roles + role_adds > ROLE_LIMIT:
                 raise ValueError('This batch would exceed the server role limit.')
@@ -393,7 +447,9 @@ async def preview_batch(guild, actor, requested, *, expected_games=None):
             plan['override'] = bool(plan['override'] or (adds and count + new_channels >= config.GAME_CHANNEL_SOFT_LIMIT))
             new_channels += adds
             new_roles += role_adds
-            entering += enters
+            entering[slot] = entering.get(slot, 0) + enters
+            if creates_category:
+                new_categories.add(slot)
             plans.append(plan)
         except ValueError as exc:
             blocked.append(dict(game_id=gid, name=name, visible=visible, reason=str(exc)))
@@ -418,11 +474,12 @@ async def apply_batch(guild, actor, draft, *, override=False, progress=None):
     parent_context, results = {}, []
     for index, original in enumerate(draft['plans']):
         plan = copy.deepcopy(original)
-        if plan['visible'] and parent_context:
-            plan.update(copy.deepcopy(parent_context))
+        context = parent_context.setdefault(plan['category_slot'], {})
+        if plan['visible'] and context:
+            plan.update(copy.deepcopy(context))
         result = dict(game_id=plan['game']['id'], name=plan['game']['name'], visible=plan['visible'])
         try:
-            channel = await apply(guild, actor, plan, override=override, _batch_parent=parent_context)
+            channel = await apply(guild, actor, plan, override=override, _batch_parent=context)
             result.update(ok=True, channel_id=channel.id if channel else None,
                           reason='Shown / channel ready' if plan['visible'] else 'Hidden; messages preserved')
         except (ValueError, discord.HTTPException) as exc:
@@ -577,3 +634,54 @@ async def apply_default_roles(guild, actor, draft):
         await channels.audit(guild, 'Default Game Roles',
             f"{sum(row['ok'] for row in results)} of {len(draft['plans'])} reviewed games initialized; no channels created.")
     return results
+
+
+async def preview_missing_chats(guild, actor, *, limit=20):
+    """One explicitly reviewed capacity-bounded wave of existing selectable games."""
+    if not authorized(guild, actor) or actor.id != guild.owner_id:
+        raise ValueError('Only the server owner can initialize all game chats.')
+    if type(limit) is not int or not 1 <= limit <= 20:
+        raise ValueError('Review between 1 and 20 missing chats per batch.')
+    fresh = await _snapshot(guild)
+    plans, blocked = [], []
+    ready = 0
+    count = sum(bool(g.get('channel_id')) for g in db.get_all_games())
+    slot = None
+    slugs = set()
+    for game in sorted(db.get_all_games(), key=lambda row: row['name'].casefold()):
+        if not game['active'] or not game['selectable']:
+            continue
+        if game.get('channel_id'):
+            ready += 1
+            continue
+        if db.get_setting(channels.hidden_key(guild, game['id'])) == '1':
+            continue
+        try:
+            plan = _plan(fresh, actor, game['id'], True, allow_overflow=True)
+            if plan['role_action'] != 'keep' or plan['channel_id'] or plan['hints']:
+                raise ValueError('Review the existing role or legacy chat individually.')
+            parent = fresh.get_channel(plan['parent_id']) if plan['parent_id'] else None
+            capacity = CATEGORY_LIMIT - (channels.child_count(fresh, parent) if parent else 0)
+            capacity = min(capacity, SERVER_CHANNEL_LIMIT - len(fresh.channels)
+                           - int(plan['category_action'] == 'create'), limit)
+            if len(plans) >= capacity or (slot is not None and slot != plan['category_slot']):
+                continue
+            slug = channels.slug(game['name'])
+            if slug in slugs or any(c.name == slug and isinstance(c, discord.TextChannel)
+                                     for c in fresh.channels):
+                raise ValueError('A matching chat name exists. Review its ownership individually.')
+            slugs.add(slug)
+            slot = plan['category_slot']
+            plan['override'] = count + len(plans) >= config.GAME_CHANNEL_SOFT_LIMIT
+            plans.append(plan)
+        except ValueError as exc:
+            blocked.append(dict(game_id=game['id'], name=game['name'], reason=str(exc)))
+    return dict(guild_id=guild.id, actor_id=actor.id, created=time.time(), used=False,
+                plans=plans, blocked=blocked, ready=ready,
+                override=any(p['override'] for p in plans))
+
+
+async def apply_missing_chats(guild, actor, draft, *, progress=None):
+    if actor.id != guild.owner_id or not authorized(guild, actor):
+        raise ValueError('Only the server owner can initialize all game chats.')
+    return await apply_batch(guild, actor, draft, override=draft['override'], progress=progress)

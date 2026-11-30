@@ -204,12 +204,14 @@ class EventSkillDiscordTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(ValueError, "not authorized"):
                 await call(interaction, "reconcile", {"eventId": "one"})
         self.assertEqual(api.await_count, 2)
-        with patch("cogs.event_manager.db.get_setting", return_value='{"allowPublic": true}'):
+        with patch("cogs.event_manager.db.get_setting", return_value='{"allowPublic": true}'), \
+                patch("services.public_event_cards.sync", AsyncMock(return_value="PUBLISHED")):
             await call(interaction, "reconcile", {"eventId": "one"})
         self.assertEqual(api.await_args.kwargs["contract_id"], "event-manager.reconcile.v1")
         self.assertEqual(api.await_args.kwargs["payload"], {"eventId": "one"})
         interaction.user = self.member(20)
-        with patch("cogs.event_manager.db.get_setting", return_value='{"allowPublic": true}'):
+        with patch("cogs.event_manager.db.get_setting", return_value='{"allowPublic": true}'), \
+                patch("services.public_event_cards.sync", AsyncMock(return_value="PUBLISHED")):
             await call(interaction, "reconcile", {"eventId": "one"}, after_member_change=True)
         self.assertEqual(api.await_args.kwargs["contract_id"], "event-manager.reconcile.v1")
 

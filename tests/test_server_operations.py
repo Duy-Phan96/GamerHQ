@@ -888,10 +888,16 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             before = {channel.id for channel in self.guild.channels}
             for expected in (['GamerHQ Staff'], []):
                 draft = await templates.preview(self.guild, actor, templates.GAMERHQ, self.bot)
-                self.assertEqual(templates.counts(draft)['Skill-owned'], 1)
+                self.assertEqual(templates.counts(draft)['Skill-owned'], 0)
+                blocked_rows = [row for row in draft['structure']['rows']
+                                if templates.template_decision(row, draft['choices']) == 'blocked']
+                self.assertEqual([row['name'] for row in blocked_rows], ['community-events'])
+                self.assertEqual(templates.counts(draft)['Blocked'], 1 + len(draft['deferred']))
                 self.assertEqual(templates.counts(draft)['Optional modules'], 4)
                 self.assertNotIn('community-events', draft['deferred'])
-                result, _, _ = await templates.apply(self.guild, actor, draft, self.bot)
+                result, _, remaining = await templates.apply(self.guild, actor, draft, self.bot)
+                self.assertGreater(remaining, 0)
+                self.assertTrue(any('community-events' in finding for finding in result['remaining']))
                 self.assertEqual(result['created'], expected)
                 self.assertFalse(result['reused'])
             self.assertEqual({channel.id for channel in self.guild.channels}, before)

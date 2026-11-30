@@ -12,11 +12,25 @@ BOARD_READ = ('view_channel', 'read_message_history')
 BOARD_PUBLISH = (*BOARD_READ, 'send_messages', 'pin_messages')
 CORE_BOARD_OVERWRITES = ('add_reactions', 'use_application_commands', 'send_messages_in_threads',
                          'create_public_threads', 'create_private_threads')
-CORE_INSTALL = (*BOARD_PUBLISH, *CORE_BOARD_OVERWRITES, 'embed_links', 'attach_files',
-                'manage_channels', 'manage_roles')
-
 VOICE_CREATE = ('view_channel', 'manage_channels', 'manage_roles', 'connect', 'speak', 'move_members')
 TICKET_WRITE = (*BOARD_PUBLISH, 'manage_channels', 'manage_roles', 'manage_messages', 'attach_files', 'embed_links')
+NATIVE_ONBOARDING = ('manage_guild', 'manage_roles')
+GAMES_SETUP = ('manage_channels', 'manage_roles', 'view_channel', 'send_messages', 'read_message_history')
+# GamerHQ's built-in LFG uses private text chats and optional voice rooms.
+# Native Discord Scheduled Events are a separate Skill capability.
+LFG_WRITE = (*TICKET_WRITE, *VOICE_CREATE, 'create_instant_invite')
+
+CORE_FEATURE_PERMISSIONS = {
+    'Managed messages and setup': (*BOARD_PUBLISH, *CORE_BOARD_OVERWRITES, 'embed_links',
+                                  'attach_files', 'manage_channels', 'manage_roles', 'manage_messages'),
+    'Support tickets': TICKET_WRITE,
+    'Native member onboarding': NATIVE_ONBOARDING,
+    'Game selection and chats': GAMES_SETUP,
+    'Temporary voice': VOICE_CREATE,
+    'Built-in LFG': LFG_WRITE,
+}
+CORE_INSTALL = tuple(dict.fromkeys(flag for required in CORE_FEATURE_PERMISSIONS.values()
+                                   for flag in required))
 
 LABELS = {
     'view_channel': 'View Channel', 'read_message_history': 'Read Message History',
@@ -29,6 +43,8 @@ LABELS = {
     'create_events': 'Create Events', 'manage_events': 'Manage Events',
     'connect': 'Connect', 'speak': 'Speak', 'move_members': 'Move Members',
     'manage_messages': 'Manage Messages',
+    'manage_guild': 'Manage Server',
+    'create_instant_invite': 'Create Invite',
 }
 
 
@@ -36,9 +52,12 @@ class DiscordPermissionPreflightError(PermissionError):
     """An owner-actionable failure from a read-only Discord permission check."""
 
 
-def core_install_url(application_id: int) -> str:
-    query = urlencode(dict(client_id=application_id, scope='bot applications.commands', integration_type=0,
-                           permissions=discord.Permissions(**dict.fromkeys(CORE_INSTALL, True)).value))
+def core_install_url(application_id: int, *, guild_id: int | None = None) -> str:
+    parameters = dict(client_id=application_id, scope='bot applications.commands', integration_type=0,
+                      permissions=discord.Permissions(**dict.fromkeys(CORE_INSTALL, True)).value)
+    if guild_id is not None:
+        parameters.update(guild_id=guild_id, disable_guild_select='true')
+    query = urlencode(parameters)
     return 'https://discord.com/oauth2/authorize?' + query
 
 
@@ -89,27 +108,56 @@ def channel_remediation(guild, channel, member, flags):
     return ' '.join(detail)
 
 
-async def installation_issues(guild, required):
-    """Verify current server role grants without relying on the Gateway cache."""
+async def fresh_guild_permissions(guild):
+    """One REST role/member inventory; never infer an absent grant from a failed read."""
     if not guild.me:
-        return 'Host identity could not be verified. Confirm the bot is installed in this server.'
+        return None, 'Bot identity could not be verified. Confirm GamerHQ is installed in this server.'
+    if not callable(getattr(guild, 'fetch_roles', None)) or not callable(getattr(guild, 'fetch_member', None)):
+        return None, 'Discord role/member inventory is unavailable.'
     try:
         roles = await read_once(('roles', guild.id), guild.fetch_roles)
         member = await read_once(('permission-preflight-member', guild.id),
                                  lambda: guild.fetch_member(guild.me.id))
     except (discord.HTTPException, TimeoutError):
-        return 'Discord permissions could not be verified. Retry the permission check.'
+        return None, 'Discord permissions could not be verified. Retry the permission check.'
     role_map = {role.id: role for role in roles}
     if member.id != guild.me.id or guild.id not in role_map:
-        return 'Host identity or role inventory could not be verified. Refresh server permissions.'
+        return None, 'Bot identity or role inventory could not be verified. Refresh server permissions.'
     member = copy(member)
     member.guild = permission_guild(guild, role_map.get)
-    absent = missing(member.guild_permissions, required)
+    permissions = member.guild_permissions
+    if not isinstance(permissions, discord.Permissions):
+        return None, 'Discord permissions could not be verified.'
+    return permissions, ''
+
+
+async def installation_issues(guild, required):
+    """Verify current server role grants without relying on the Gateway cache."""
+    permissions, error = await fresh_guild_permissions(guild)
+    if error:
+        return error
+    absent = missing(permissions, required)
     return install_remediation(absent) if absent else ''
 
 
+async def core_permission_report(guild):
+    permissions, error = await fresh_guild_permissions(guild)
+    if error:
+        return dict(state='UNVERIFIED', reason=error, missing=(), features=())
+    absent = missing(permissions, CORE_INSTALL)
+    return dict(state='MISSING' if absent else 'PASS',
+                reason=install_remediation(absent) if absent else 'All core server-level bot permissions are granted.',
+                missing=absent,
+                features=tuple((name, missing(permissions, required))
+                               for name, required in CORE_FEATURE_PERMISSIONS.items()))
+
+
 def install_remediation(absent):
-    return 'Host role is missing ' + permission_names(absent) + '. Review Server Settings → Roles → Host bot role.'
+    return ('Host role is missing ' + permission_names(absent) +
+            '. Review Server Settings → Roles → a role assigned to the GamerHQ bot. '
+            'The role does not need to be named Host; grant only the listed permissions.')
+
+
 
 def resource_issues(guild, channel, required):
     """Check both server grants and the current resource's effective grants."""

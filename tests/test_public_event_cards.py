@@ -149,3 +149,41 @@ class PublicCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(cards.load(10, "one"))
         msg.delete.assert_awaited_once()
         self.assertEqual(self.channel.messages, {})
+
+    def runtime(self, snapshot):
+        return SimpleNamespace(
+            registry=SimpleNamespace(contains=lambda _: True),
+            state=SimpleNamespace(is_enabled=AsyncMock(return_value=True)),
+            manager=SimpleNamespace(is_running=lambda **_: True),
+            call_management=AsyncMock(return_value=snapshot),
+        )
+
+    async def test_manual_sync_requires_destination_for_existing_public_event(self):
+        import time
+        snapshot = self.snapshot(event("one"), rows=[occurrence("one", int(time.time()) + 600)])
+        runtime = self.runtime(snapshot)
+        with patch.object(cards, "owns_events", return_value=True), \
+                patch.object(cards, "public_allowed", return_value=True), \
+                patch.object(cards, "destination", AsyncMock(return_value=None)):
+            with self.assertRaisesRegex(cards.PublicCardSyncBlocked, "Looking for Group board is missing"):
+                await cards.sync(runtime, self.guild, only_event_id="one")
+        self.assertIsNone(cards.load(10, "one"))
+        self.assertEqual(self.channel.sends, 0)
+
+    async def test_manual_sync_publishes_only_requested_public_card_and_reuses_id(self):
+        import time
+        start = int(time.time()) + 600
+        snapshot = self.snapshot(event("one"), event("other"), event("private", "private"),
+                                 rows=[occurrence(key, start) for key in ("one", "other", "private")])
+        runtime = self.runtime(snapshot)
+        with patch.object(cards, "owns_events", return_value=True), \
+                patch.object(cards, "public_allowed", return_value=True), \
+                patch.object(cards, "destination", AsyncMock(return_value=self.channel)):
+            self.assertEqual(await cards.sync(runtime, self.guild, only_event_id="one"), "PUBLISHED")
+            mid = cards.load(10, "one")["messageId"]
+            self.assertEqual(await cards.sync(runtime, self.guild, only_event_id="one"), "PUBLISHED")
+            self.assertEqual(cards.load(10, "one")["messageId"], mid)
+            self.assertEqual(await cards.sync(runtime, self.guild, only_event_id="private"), "NO_OPEN_OCCURRENCE")
+        self.assertEqual(self.channel.sends, 1)
+        self.assertIsNone(cards.load(10, "other"))
+        self.assertIsNone(cards.load(10, "private"))

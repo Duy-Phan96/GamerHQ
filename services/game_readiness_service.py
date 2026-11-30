@@ -61,7 +61,7 @@ def _inspect_one(guild, actor, game):
         role, action = visibility._role(guild, game, True)
         if role is not None and action == 'keep':
             _reservation(db.get_setting(f'game_visibility_role_creation:{guild.id}:{gid}'), role.id)
-            return state(READY, 'Selectable game role verified; dedicated text channel is optional.', target=False)
+            return state(READY, 'Selectable game role verified; use Initialize Missing Chats for its dedicated chat.', target=False)
     # Reuse ownership, additional-access, role-hierarchy and tombstone checks.
     plan = visibility._plan(guild, actor, gid, visible)
     channel = guild.get_channel(plan['channel_id']) if plan['channel_id'] else None
@@ -82,7 +82,9 @@ def _inspect_one(guild, actor, game):
     _reservation(db.get_setting(f'game_channel_creation:{guild.id}:{gid}'), channel.id if channel else None)
     _reservation(db.get_setting(f'game_visibility_role_creation:{guild.id}:{gid}'), role.id if role else None)
     if visible:
-        _reservation(db.get_setting(f'games_category_creation:{guild.id}'), plan['parent_id'])
+        slot = plan.get('category_slot', 1)
+        reservation = f'games_category_creation:{guild.id}' + (f':{slot}' if slot != 1 else '')
+        _reservation(db.get_setting(reservation), plan['parent_id'])
     cid = channel.id if channel else None
     if op.get('state') == 'PENDING':
         return state(PENDING, 'A previous change did not finish verification. Review the requested setup again.',

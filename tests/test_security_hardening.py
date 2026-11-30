@@ -214,6 +214,8 @@ class VoiceReplayTests(unittest.IsolatedAsyncioTestCase):
         self.guild.create_voice_channel = AsyncMock(return_value=self.room)
         self.actor.move_to = AsyncMock()
         self.actor.display_name = 'Host'
+        self.actor.voice = SimpleNamespace(channel=self.generator)
+        db.remove_temp_voice(self.room.id)
         cog = VoiceGenerator(SimpleNamespace())
         args = (self.actor, SimpleNamespace(channel=None), SimpleNamespace(channel=self.generator))
         await asyncio.gather(cog.on_voice_state_update(*args), cog.on_voice_state_update(*args))
@@ -223,6 +225,7 @@ class VoiceReplayTests(unittest.IsolatedAsyncioTestCase):
         from cogs.voice import VoiceGenerator
         self.guild.channels.remove(self.category)
         self.actor.display_name = 'Host'
+        self.actor.voice = SimpleNamespace(channel=self.generator)
         self.guild.create_voice_channel = AsyncMock()
         await VoiceGenerator(SimpleNamespace()).on_voice_state_update(
             self.actor, SimpleNamespace(channel=None), SimpleNamespace(channel=self.generator))

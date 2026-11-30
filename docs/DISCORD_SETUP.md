@@ -21,13 +21,12 @@ ID, create a bot token, or configure a database.
    separate previews. Returning owners can reopen their current setup or
    manage Skills without applying a template.
 
-If a permission check fails, read the preview or Skill status. For missing
+Before applying the template, use **Host Permission Check** in `/server setup` or `/server manage`. It groups current server grants by core feature and offers a guild-bound Discord authorization link when required permissions are missing. Recheck after reviewing authorization; no role is modified by the check. If a permission check fails, read the preview or Skill status. For missing
 server permissions, open **Server Settings → Roles**, select the GamerHQ
 bot role and grant the named permission. For hierarchy, move the bot role
 above the roles it manages. For channel overrides, review the affected channel
 or its parent first. Where the preview offers a repair, review its scope and
-confirm it. Reopen the preview or Skill status to recheck. Pin Messages is a
-Core permission. Administrator is excluded from the request.
+confirm it. Reopen the preview or Skill status to recheck. Pin Messages, Manage Messages, Manage Server, Connect, Speak and Move Members are included in the Core permission contract. Administrator is excluded from the request.
 
 This customer path applies where the shared application is available. Staging
 pilot enrollment and deployment use the separate
@@ -37,8 +36,8 @@ pilot enrollment and deployment use the separate
 
 1. Create a separate application/bot for development in the [Discord Developer Portal](https://discord.com/developers/applications). Keep its token private in `.env`; an OAuth client secret is not used by GamerHQ.
 2. Enable **Server Members Intent** in the bot settings. The code uses default intents plus members and voice states; it does not enable privileged Presence or Message Content intents.
-3. Run `python -m tools.discord_install_link YOUR_APPLICATION_ID` and open the resulting Guild Install URL. This requests the reviewed Core permissions, including **Pin Messages**, and uses the bot and application-command scopes. Hosts that distribute the Developer Portal's default link should configure Guild Install with the same [Core permission list](PERMISSIONS.md#discord-install-and-capability-matrix). See [Discord bot authorization](https://docs.discord.com/developers/topics/oauth2#bot-authorization-flow).
-4. Keep the Host bot role above the roles it manages. Open the Gaming Community preview in `/server setup` to see missing guild permissions, role hierarchy and effective destination access. Review channel-specific overrides and grant only the permission needed for an enabled feature. Existing installations can add Pin Messages to the Host role without reinstalling the bot. Granting it at role level also lets synced channels retain category sync, subject to their effective overwrites.
+3. Run `python -m tools.discord_install_link YOUR_APPLICATION_ID` and open the resulting Guild Install URL. This requests the reviewed Core permissions, including **Pin Messages, Manage Messages, Manage Server and temporary voice permissions**, and uses the bot and application-command scopes. Hosts that distribute the Developer Portal's default link should configure Guild Install with the same [Core permission list](PERMISSIONS.md#discord-install-and-capability-matrix). See [Discord bot authorization](https://docs.discord.com/developers/topics/oauth2#bot-authorization-flow).
+4. Keep the Host bot role above the roles it manages. Open the Gaming Community preview in `/server setup` to see missing guild permissions, role hierarchy and effective destination access. Review channel-specific overrides and grant only the permission needed for an enabled feature. Existing installations can grant missing permissions to the actual bot role without deleting or reinstalling the bot. Granting it at role level also lets synced channels retain category sync, subject to their effective overwrites.
 5. Set `DISCORD_TOKEN`, positive `GUILD_ID`, `CHOOSE_GAMES_CHANNEL_ID` and a separate `GAMERHQ_DB_PATH`. IDs are configuration, not example content; no live IDs are included in these docs.
 6. Follow [local setup](SETUP.md). Starting `bot.py` is a real connection and command/resource reconciliation, not a dry run. Never run two copies against the same guild/database.
 7. Run `/server health` and inspect missing resources. Reconcile existing resources first; owner setup creates only missing blueprint resources, and repair fixes known resources. See [production operations](PRODUCTION_OPERATIONS.md).

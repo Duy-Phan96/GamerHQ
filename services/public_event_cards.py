@@ -250,8 +250,12 @@ async def publish(guild, channel, card, state=None):
         save(guild.id, event_id, updated)
 
 
-async def sync(runtime, guild):
-    """Read the authoritative Skill snapshot, then converge the public projection."""
+class PublicCardSyncBlocked(ValueError):
+    """Safe, actionable public projection failure."""
+
+
+async def sync(runtime, guild, *, only_event_id=None):
+    """Converge public projection; a manual event sync verifies its own card."""
     async with guild_lock(guild.id):
         known = records(guild.id)
         enabled = (runtime.registry.contains(SKILL) and owns_events(guild.id)
@@ -259,19 +263,27 @@ async def sync(runtime, guild):
                    and runtime.manager.is_running(guild_id=guild.id, skill_id=SKILL)
                    and public_allowed(guild.id))
         if not enabled:
+            if only_event_id is not None:
+                raise PublicCardSyncBlocked("Public event publication is not enabled. Review Event Manager settings.")
             for event_id, state in known.items():
                 await retire(guild, event_id, state)
             return
         snapshot = await runtime.call_management(guild_id=guild.id, skill_id=SKILL,
             contract_id="event-manager.list.v1", payload={})
         desired = project(snapshot)
+        if only_event_id is not None:
+            known = {key: value for key, value in known.items() if key == only_event_id}
+            desired = {key: value for key, value in desired.items() if key == only_event_id}
         for event_id in known.keys() - desired.keys():
             await retire(guild, event_id, known[event_id])
+        if not desired:
+            return "NO_OPEN_OCCURRENCE"
         channel = await destination(guild)
         if channel is None:
-            return
+            raise PublicCardSyncBlocked("The managed Looking for Group board is missing. Ask the owner to review EVENTS setup.")
         for event_id, card in desired.items():
             await publish(guild, channel, card, known.get(event_id))
+        return "PUBLISHED"
 
 
 async def before_private_update(runtime, guild_id, payload):

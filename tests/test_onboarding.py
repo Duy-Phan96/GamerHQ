@@ -138,6 +138,9 @@ class FakeGuild:
     async def fetch_channels(self):
         return list(self.channels)
 
+    async def fetch_roles(self):
+        return list(self.roles)
+
     async def fetch_channel(self, channel_id):
         channel = self.get_channel(channel_id)
         if channel is None:

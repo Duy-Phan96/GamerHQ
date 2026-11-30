@@ -120,16 +120,16 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         view = interaction.response.send_message.call_args.kwargs['view']
         self.assertIsInstance(view, ServerTemplatesView)
         self.assertEqual([child.label for child in view.children],
-                         ['Use Template', 'Advanced Settings', 'Optional Modules', 'Manage Skills'])
+                         ['Use Template', 'Advanced Settings', 'Optional Modules', 'Manage Skills', 'Host Permission Check'])
         with patch('cogs.server_management.open_skills', new_callable=AsyncMock) as skills:
-            await view.children[-1].callback(interaction)
+            await next(child for child in view.children if child.label == 'Manage Skills').callback(interaction)
             skills.assert_awaited_once_with(interaction, self.guild, owner.id)
         db.set_setting(setup_key(self.guild), '1')
         db.set_setting(templates.progress_key(self.guild, templates.GAMERHQ), '{"state":"applying"}')
         await open_setup(interaction)
         view = interaction.response.send_message.call_args.kwargs['view']
         self.assertEqual([child.label for child in view.children],
-                         ['Resume Setup', 'Advanced Settings', 'Optional Modules', 'Manage Skills'])
+                         ['Resume Setup', 'Advanced Settings', 'Optional Modules', 'Manage Skills', 'Host Permission Check'])
         ordinary = self.interaction(self.actor(43, False))
         await open_manage(ordinary)
         self.assertNotIn('view', ordinary.response.send_message.call_args.kwargs)
@@ -218,6 +218,24 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Full Report could not finish', interaction.response.send_message.call_args.args[0])
         self.assertNotIn('private payload', interaction.response.send_message.call_args.args[0])
 
+    def test_host_permission_check_is_owner_only_and_links_current_bot_guild(self):
+        from cogs.server_management import HostPermissionView, ManagementView, ServerTemplatesView
+        from urllib.parse import parse_qs, urlparse
+
+        owner = self.actor()
+        self.assertIn('Host Permission Check', [b.label for b in ManagementView(self.guild, owner.id).children])
+        self.assertNotIn('Host Permission Check', [b.label for b in ManagementView(self.guild, owner.id + 1).children])
+        self.assertIn('Host Permission Check', [b.label for b in ServerTemplatesView(self.guild, owner.id).children])
+        report = dict(state='MISSING', reason='Manage Messages missing', missing=('manage_messages',),
+                      features=(('Support tickets', ('manage_messages',)),))
+        panel = HostPermissionView(self.guild, owner.id, report)
+        link = next(b for b in panel.children if b.url)
+        query = parse_qs(urlparse(link.url).query)
+        self.assertEqual(query['client_id'], [str(self.guild.me.id)])
+        self.assertEqual(query['guild_id'], [str(self.guild.id)])
+        self.assertIn('Manage Messages', panel.text())
+        self.assertIn('No permissions were changed', panel.text())
+
     def test_member_onboarding_is_in_main_admin_flow_and_explains_current_limits(self):
         from cogs.server_management import (
             ManagementView,
@@ -233,16 +251,20 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
 
         text = _member_onboarding_text(self.guild)
         self.assertIn('Under 18 · 18–20 · 21–22 · 23–24 · 25+', text)
-        self.assertIn('not applied automatically', text)
+        self.assertIn('Preview Native Setup', text)
+        self.assertIn('server owner', text)
 
         preview = _member_questions_text(self.guild)
         self.assertIn("What's your age group?", preview)
         self.assertIn('What games do you play?', preview)
+        self.assertIn('Which platforms do you play on?', preview)
         self.assertIn('Nothing changes in Discord', preview)
 
         view = MemberOnboardingView(self.guild, owner.id)
         actions = [child.label for child in view.children if isinstance(child, discord.ui.Button)]
-        self.assertEqual(actions, ['Manage Questions', 'Preview Questions', 'Review Profile Repair', 'Discord Setup Guide', 'Back to Management'])
+        self.assertEqual(actions, ['Manage Questions', 'Preview Questions', 'Review Profile Repair', 'Discord Setup Guide', 'Preview Native Setup', 'Back to Management'])
+        nonowner = MemberOnboardingView(self.guild, owner.id + 1)
+        self.assertNotIn('Preview Native Setup', [child.label for child in nonowner.children if isinstance(child, discord.ui.Button)])
 
     async def test_member_onboarding_question_management_supports_edit_and_flags(self):
         from cogs.server_management import (
@@ -285,7 +307,7 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         landing_labels = [child.label for child in landing.children if isinstance(child, discord.ui.Button)]
         self.assertEqual(
             landing_labels,
-            ['Manage Questions', 'Preview Questions', 'Review Profile Repair', 'Discord Setup Guide', 'Back to Management'],
+            ['Manage Questions', 'Preview Questions', 'Review Profile Repair', 'Discord Setup Guide', 'Preview Native Setup', 'Back to Management'],
         )
 
     async def test_server_boosters_are_in_main_admin_flow_and_require_native_role(self):

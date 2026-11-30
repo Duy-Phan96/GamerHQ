@@ -134,6 +134,57 @@ class Menu(RoleAdminSession):
         self.add_item(button)
 
 
+async def open_host_permission_check(interaction, *, setup=False):
+    from services.discord_permissions import core_permission_report
+    guild = interaction.guild
+    if not guild or interaction.user.id != guild.owner_id:
+        return await interaction.response.send_message('Only the server owner can review Host authorization.', ephemeral=True)
+    await interaction.response.defer(ephemeral=True)
+    report = await core_permission_report(guild)
+    if interaction.user.id != guild.owner_id:
+        return await interaction.edit_original_response(content='Server ownership changed. Reopen the check.', view=None)
+    view = HostPermissionView(guild, interaction.user.id, report, setup=setup)
+    await interaction.edit_original_response(content=view.text(), view=view,
+                                             allowed_mentions=discord.AllowedMentions.none())
+
+
+class HostPermissionView(Menu):
+    def __init__(self, guild, actor_id, report, *, setup=False):
+        super().__init__(guild, actor_id)
+        self.report, self.setup = report, setup
+        if report['state'] == 'MISSING' and guild.me:
+            from services.discord_permissions import core_install_url
+            self.add_item(discord.ui.Button(label='Review Discord Authorization',
+                url=core_install_url(guild.me.id, guild_id=guild.id)))
+        self.action('Refresh Permissions', self.refresh)
+        self.action('Back', self.back)
+
+    def text(self):
+        from services.discord_permissions import permission_names
+        report = self.report
+        lines = ['# Host Permission Check', 'Server-level grants checked using the current Discord role inventory.',
+                 '**' + report['state'] + '** — ' + report['reason']]
+        for name, absent in report['features']:
+            lines.append(f"• {name}: " + ('Missing ' + permission_names(absent) if absent else 'Granted'))
+        if report['state'] == 'MISSING':
+            lines.append('Review the authorization request in Discord, or grant the listed permissions to a role assigned to this bot. Then refresh. No Administrator grant is requested.')
+        lines.append('This does not verify channel overrides, role hierarchy, Community setup or Skill-specific capabilities. No permissions were changed.')
+        return '\n'.join(lines)
+
+    async def interaction_check(self, interaction):
+        return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id
+
+    async def refresh(self, interaction):
+        if await self.interaction_check(interaction):
+            await open_host_permission_check(interaction, setup=self.setup)
+
+    async def back(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        view = ServerTemplatesView(self.guild, self.admin_id) if self.setup else ManagementView(self.guild, self.admin_id)
+        await interaction.response.edit_message(content=view.text() if self.setup else TITLE, view=view)
+
+
 class ManagementView(Menu):
     def __init__(self, guild, actor_id):
         super().__init__(guild, actor_id)
@@ -145,12 +196,16 @@ class ManagementView(Menu):
         if actor_id == guild.owner_id:
             actions.append(('Owner Change Log', self.owner_changelog))
             actions.append(('Support & Requests', self.support_entries))
+            actions.append(('Host Permission Check', self.host_permissions))
         for label, callback in actions:
             self.action(label, callback)
 
     async def server_check(self, interaction):
         from cogs.health import open_server_check
         await open_server_check(interaction)
+
+    async def host_permissions(self, interaction):
+        await open_host_permission_check(interaction)
 
     async def support_entries(self, interaction):
         from cogs.ticket_entry_repair import open_management
@@ -238,8 +293,7 @@ def _member_onboarding_text(guild):
         "Gender and age remain optional profile choices.",
         "Games onboarding uses a small popular subset; the full library stays in Choose Your Games.",
         "",
-        "Discord onboarding sync is not applied automatically from this screen yet. "
-        "Use Preview Questions to review GamerHQ's desired state first.",
+        "Use Preview Native Setup to review and publish native onboarding as the server owner.",
     ]
     if legacy:
         lines.append(
@@ -289,6 +343,8 @@ class MemberOnboardingView(Menu):
         self.action("Preview Questions", self.preview_questions)
         self.action("Review Profile Repair", self.review_repair)
         self.action("Discord Setup Guide", self.discord_guide)
+        if actor_id == guild.owner_id:
+            self.action("Preview Native Setup", self.native_setup)
         self.action("Back to Management", self.back)
 
     async def manage_questions(self, interaction):
@@ -300,18 +356,41 @@ class MemberOnboardingView(Menu):
             view=MemberOnboardingPreviewView(self.guild, self.admin_id),
         )
 
-    async def discord_guide(self, interaction):
+    async def native_setup(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        if interaction.user.id != self.guild.owner_id:
+            return await interaction.response.send_message("Only the server owner can publish onboarding.", ephemeral=True)
         await interaction.response.edit_message(
+            content="# Native Onboarding Setup\nSelect existing public default text channels (at least 7, including 5 writable by everyone), or review the existing defaults. No changes until confirmation.",
+            view=NativeOnboardingChannelsView(self.guild, self.admin_id),
+        )
+
+    async def discord_guide(self, interaction):
+        # The existing owner menu is the entry point; this inspection is read-only.
+        await interaction.response.defer()
+        try:
+            current = await self.guild.onboarding()
+            enabled = "Enabled" if current.enabled else "Disabled"
+            status = (
+                f"**Discord state:** {enabled} · {len(current.prompts)} questions · "
+                f"{len(current.default_channel_ids)} default channels"
+            )
+        except discord.HTTPException as exc:
+            status = f"**Discord state:** Could not read onboarding (HTTP {exc.status})."
+        await interaction.edit_original_response(
             content=(
                 "# 🔗 Discord Community Onboarding\n"
-                "GamerHQ stores the desired question design, but Discord does not currently expose "
-                "a documented bot API that GamerHQ can safely use to publish these native onboarding questions.\n\n"
+                + status + "\n\n"
+                "Discord supports native onboarding through its official API. "
+                "The server owner can use Preview Native Setup for initial publication.\n\n"
                 "**Apply manually in Discord Desktop:**\n"
-                "Server Settings → Onboarding → Questions\n\n"
-                "Use **Preview Questions** as the source for prompts and flags. "
-                "Age/profile answers map to GamerHQ-managed roles; Games uses a small popular subset.\n\n"
-                "Do not use unofficial/private Discord endpoints. A native Sync action can be added later "
-                "if Discord publishes a supported API."
+                "Server Settings → Onboarding → Questions\n"
+                "Review Community settings and public default channels first. "
+                "Use Preview Questions for prompts and flags; select the existing managed roles. "
+                "Age and gender are optional. Keep existing custom questions.\n\n"
+                "Discord requires sufficient public default channels and send access under the selected mode. "
+                "After publishing, test with a new member before treating onboarding as complete."
             )[:1950],
             view=MemberOnboardingPreviewView(self.guild, self.admin_id),
         )
@@ -357,6 +436,210 @@ class MemberOnboardingView(Menu):
             view=ManagementView(self.guild, self.admin_id),
         )
 
+
+
+class NativeOnboardingChannelSelect(discord.ui.ChannelSelect):
+    def __init__(self):
+        super().__init__(placeholder="Choose public default channels",
+                         channel_types=[discord.ChannelType.text, discord.ChannelType.news],
+                         min_values=7, max_values=25, row=0)
+
+    async def callback(self, interaction):
+        await self.view.review(interaction, tuple(channel.id for channel in self.values))
+
+
+class NativeOnboardingChannelsView(Menu):
+    def __init__(self, guild, actor_id):
+        super().__init__(guild, actor_id)
+        self.add_item(NativeOnboardingChannelSelect())
+        self.action("Review Existing Defaults", self.existing, row=1)
+        self.action("Review Recovery", self.recovery, row=1)
+        self.action("Review Undo", self.undo, row=1)
+        self.action("Back", self.back, row=1)
+
+    async def existing(self, interaction):
+        await self.review(interaction, None)
+
+    async def recovery(self, interaction):
+        from services.member_onboarding_service import preview_native_recovery
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.defer()
+        try:
+            review = await preview_native_recovery(self.guild, interaction.user.id)
+        except (ValueError, discord.HTTPException) as exc:
+            notice = str(exc) if isinstance(exc, ValueError) else f"Discord read failed (HTTP {exc.status})."
+            return await interaction.edit_original_response(content=notice, view=self)
+        outcome = ("Discord applied the reviewed change." if review["outcome"] == "APPLIED"
+                   else "Discord did not apply the reviewed change.")
+        await interaction.edit_original_response(
+            content="# Review Native Recovery\n" + outcome + "\nConfirm reconciles the saved operation only. No Discord write.",
+            view=NativeOnboardingRecoveryView(self.guild, self.admin_id, review),
+        )
+
+    async def undo(self, interaction):
+        from services.member_onboarding_service import preview_native_undo
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.defer()
+        try:
+            review = await preview_native_undo(self.guild, interaction.user.id)
+        except (ValueError, discord.HTTPException) as exc:
+            notice = str(exc) if isinstance(exc, ValueError) else f"Discord read failed (HTTP {exc.status})."
+            return await interaction.edit_original_response(content=notice, view=self)
+        current, restore = review["current"], review["restore"]
+        prior_ids = {row[0] for row in restore["prompts"]}
+        removed = [row[2][1] for row in current["prompts"] if row[0] not in prior_ids]
+        lines = ["# Review Native Undo",
+                 "Restore the exact previous configuration. Existing member selections may be affected.",
+                 "Onboarding: " + ("Enabled" if restore["enabled"] else "Disabled"),
+                 "Remove questions: " + (", ".join(discord.utils.escape_markdown(title) for title in removed) or "None"),
+                 "Previous default channels: " + (" · ".join(f"<#{cid}>" for cid in restore["channels"]) or "None")]
+        await interaction.edit_original_response(
+            content="\n".join(lines), allowed_mentions=discord.AllowedMentions.none(),
+            view=NativeOnboardingRecoveryView(self.guild, self.admin_id, review, undo=True),
+        )
+
+    async def review(self, interaction, channel_ids):
+        from services.member_onboarding_service import preview_native, native_review_token
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.defer()
+        try:
+            plan = await preview_native(self.guild, interaction.user.id, channel_ids)
+        except (ValueError, discord.HTTPException) as exc:
+            notice = str(exc) if isinstance(exc, ValueError) else f"Discord read failed (HTTP {exc.status})."
+            await interaction.edit_original_response(content=notice, view=NativeOnboardingChannelsView(self.guild, self.admin_id))
+            return
+        await NativeOnboardingConfirmView(
+            self.guild, self.admin_id, native_review_token(plan)
+        ).render(interaction)
+
+    async def back(self, interaction):
+        await open_member_onboarding(interaction, self.guild, self.admin_id)
+
+
+class NativeOnboardingRecoveryView(Menu):
+    def __init__(self, guild, actor_id, reviewed, *, undo=False):
+        super().__init__(guild, actor_id)
+        self.reviewed, self.used, self.undo = reviewed, False, undo
+        self.action("Confirm Undo" if undo else "Confirm Recovery", self.confirm,
+                    style=discord.ButtonStyle.danger if undo else discord.ButtonStyle.success)
+        self.action("Cancel", self.cancel)
+
+    async def confirm(self, interaction):
+        from services.member_onboarding_service import confirm_native_recovery, confirm_native_undo
+        if not await self.interaction_check(interaction):
+            return
+        if self.used:
+            return await interaction.response.send_message("Review already used.", ephemeral=True)
+        self.used = True
+        await interaction.response.defer()
+        try:
+            operation = confirm_native_undo if self.undo else confirm_native_recovery
+            notice = await operation(self.guild, interaction.user.id, self.reviewed)
+        except (ValueError, discord.HTTPException) as exc:
+            notice = str(exc) if isinstance(exc, ValueError) else f"Discord read failed (HTTP {exc.status})."
+        await interaction.edit_original_response(content=notice, view=NativeOnboardingChannelsView(self.guild, self.admin_id))
+        self.stop()
+
+    async def cancel(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        self.used = True
+        self.stop()
+        await interaction.response.edit_message(content="Native recovery cancelled.", view=NativeOnboardingChannelsView(self.guild, self.admin_id))
+
+
+class NativeOnboardingConfirmView(Menu):
+    def __init__(self, guild, actor_id, reviewed, page=0):
+        super().__init__(guild, actor_id)
+        self.reviewed, self.used, self.page = reviewed, False, page
+        self.pages = [(key, False) for key in reviewed["desired"]]
+        self.pages += [(key, True) for key in reviewed["updates"]]
+        self.pages += [(key, False) for key in reviewed["removals"]]
+        if page > 0:
+            self.action("Previous", self.previous)
+        if page < len(self.pages):
+            self.action("Next", self.next)
+        else:
+            self.action("Confirm Native Setup", self.confirm, style=discord.ButtonStyle.success)
+        self.action("Cancel", self.cancel)
+
+    async def render(self, interaction):
+        if self.page == 0:
+            lines = ["# Review Native Onboarding",
+                     "Foreign questions and existing default channels are preserved.",
+                     "Onboarding will be enabled. Review each question before confirming.",
+                     f"**Questions to add:** {len(self.reviewed['additions'])}",
+                     f"**Questions to update:** {len(self.reviewed['updates'])}",
+                     f"**Managed questions to remove:** {len(self.reviewed['removals'])}",
+                     "Changing or removing answers may affect existing Discord selections.",
+                     "**Default channels:** " + " · ".join(f"<#{cid}>" for cid in self.reviewed["channels"])]
+        else:
+            key, old_page = self.pages[self.page - 1]
+            removing = key in self.reviewed["removals"]
+            if old_page:
+                pid = self.reviewed["managed"][key]
+                data = next(row[2] for row in self.reviewed["before"]["prompts"] if row[0] == pid)
+            else:
+                data = self.reviewed["removals"][key] if removing else self.reviewed["desired"][key]
+            _, title, single, required, before_join, options = data
+            status = ("Previous configuration" if old_page else "Remove managed question" if removing
+                      else "New question" if key in self.reviewed["additions"]
+                      else "Update managed question" if key in self.reviewed["updates"] else "Already matches")
+            lines = ["# " + discord.utils.escape_markdown(title), status,
+                     " · ".join(("Required" if required else "Optional",
+                                 "Single answer" if single else "Multiple answers",
+                                 "Before join" if before_join else "Channels & Roles"))]
+            for label, description, emoji, roles, channels in options:
+                targets = [f"<@&{rid}>" for rid in roles] + [f"<#{cid}>" for cid in channels]
+                lines.append("• " + discord.utils.escape_markdown(label) + " → " + ", ".join(targets))
+        lines.append(f"\nPage {self.page + 1}/{len(self.pages) + 1}")
+        await interaction.edit_original_response(content="\n".join(lines), view=self,
+                                                 allowed_mentions=discord.AllowedMentions.none())
+
+    async def _move(self, interaction, page):
+        if not await self.interaction_check(interaction):
+            return
+        if self.used:
+            return await interaction.response.send_message("This review was already used.", ephemeral=True)
+        self.used = True
+        await interaction.response.defer()
+        await NativeOnboardingConfirmView(self.guild, self.admin_id, self.reviewed, page).render(interaction)
+        self.stop()
+
+    async def previous(self, interaction):
+        await self._move(interaction, self.page - 1)
+
+    async def next(self, interaction):
+        await self._move(interaction, self.page + 1)
+
+    async def confirm(self, interaction):
+        from services.member_onboarding_service import confirm_native
+        if not await self.interaction_check(interaction):
+            return
+        if self.used or self.page != len(self.pages):
+            return await interaction.response.send_message("Finish a fresh review before confirming.", ephemeral=True)
+        self.used = True
+        await interaction.response.defer()
+        try:
+            notice = await confirm_native(self.guild, interaction.user.id, self.reviewed)
+        except ValueError as exc:
+            notice = str(exc)
+        except discord.HTTPException as exc:
+            notice = f"Discord could not confirm native onboarding (HTTP {exc.status}). Review the current state before retrying."
+        await interaction.edit_original_response(
+            content=notice, view=MemberOnboardingView(self.guild, self.admin_id),
+        )
+        self.stop()
+
+    async def cancel(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        self.used = True
+        self.stop()
+        await open_member_onboarding(interaction, self.guild, self.admin_id)
 
 
 def _onboarding_question_detail_text(question):
@@ -2204,6 +2487,10 @@ class ServerTemplatesView(Menu):
         self.action('Advanced Settings', self.advanced)
         self.action('Optional Modules', self.optional_modules)
         self.action('Manage Skills', self.skills)
+        self.action('Host Permission Check', self.host_permissions)
+
+    async def host_permissions(self, interaction):
+        await open_host_permission_check(interaction, setup=True)
 
     async def skills(self, interaction):
         await open_skills(interaction, self.guild, self.admin_id)

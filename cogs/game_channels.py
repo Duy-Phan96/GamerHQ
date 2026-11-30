@@ -104,6 +104,79 @@ async def open_default_roles(interaction):
         allowed_mentions=discord.AllowedMentions.none())
 
 
+async def open_missing_chats(interaction):
+    if not await check_admin(interaction):
+        return
+    await interaction.response.defer(ephemeral=True)
+    from services import game_visibility_service as visibility
+    try:
+        draft = await visibility.preview_missing_chats(interaction.guild, interaction.user)
+    except (ValueError, discord.HTTPException, TimeoutError) as exc:
+        notice = str(exc) if isinstance(exc, ValueError) else 'Could not verify Games inventory. Nothing changed.'
+        return await interaction.edit_original_response(content=notice, view=None)
+    view = MissingChatsConfirm(interaction.guild, interaction.user.id, draft)
+    await interaction.edit_original_response(content=view.text(), view=view, allowed_mentions=discord.AllowedMentions.none())
+
+
+class MissingChatsConfirm(Menu):
+    def __init__(self, guild, actor_id, draft):
+        super().__init__(guild, actor_id)
+        self.draft = draft
+        if draft['plans']:
+            self.action('Confirm Create Anyway' if draft['override'] else 'Confirm Create Chats', self.confirm)
+        self.action('Back to Games', self.cancel)
+
+    def text(self):
+        d = self.draft
+        lines = ['# Initialize Missing Game Chats',
+                 f"Selectable games with mapped chats: {d['ready']}",
+                 f"New role-gated chats in this batch: {len(d['plans'])}",
+                 'Existing channels, roles and messages are not removed or recreated.']
+        if d['plans']:
+            plan = d['plans'][0]
+            lines.append('Destination: ' + discord.utils.escape_markdown(plan['parent_name']))
+            if plan['category_action'] == 'create':
+                lines.append('Create one new managed Games category.')
+            lines.extend('• ' + discord.utils.escape_markdown(p['game']['name'])[:65] for p in d['plans'])
+        if d['override']:
+            lines.append('This batch exceeds the configured soft limit; explicit Create Anyway approval is required.')
+        if d['blocked']:
+            lines.append(f"{len(d['blocked'])} games need individual review.")
+            lines.extend('• ' + discord.utils.escape_markdown(row['name'])[:50] + ': ' + row['reason'][:100]
+                         for row in d['blocked'][:3])
+        return '\n'.join(lines)[:1950]
+
+    async def confirm(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        if self.draft['used']:
+            return await interaction.response.send_message('This review was already used.', ephemeral=True)
+        await interaction.response.defer(ephemeral=True)
+        from services import game_visibility_service as visibility
+        try:
+            results = await visibility.apply_missing_chats(self.guild, interaction.user, self.draft)
+            count = sum(row['ok'] for row in results)
+            notice = f"Verified {count}/{len(self.draft['plans'])} reviewed game chats."
+            if count != len(self.draft['plans']):
+                failed = next(row for row in results if not row['ok'])
+                notice += '\nFirst unresolved: ' + discord.utils.escape_markdown(failed['name']) + ' — ' + failed['reason']
+            notice += '\nOpen Initialize Missing Chats again for the next batch.'
+        except (ValueError, discord.HTTPException, TimeoutError) as exc:
+            notice = str(exc) if isinstance(exc, ValueError) else 'Could not confirm this batch. Reopen a fresh review.'
+        self.stop()
+        view = GamesMenu(self.guild, self.admin_id)
+        await interaction.edit_original_response(content=(notice + '\n\n' + view.text())[:1950], view=view,
+                                                 allowed_mentions=discord.AllowedMentions.none())
+
+    async def cancel(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        self.draft['used'] = True
+        self.stop()
+        view = GamesMenu(self.guild, self.admin_id)
+        await interaction.response.edit_message(content=view.text(), view=view)
+
+
 class GamesMenu(Menu):
     def __init__(self, guild, actor_id):
         super().__init__(guild, actor_id)
@@ -111,6 +184,8 @@ class GamesMenu(Menu):
         if actor_id == guild.owner_id:
             self.action('Initialize Default Games', self.initialize_defaults)
         self.action('Set up Games Channels', self.visible_setup)
+        if actor_id == guild.owner_id:
+            self.action('Initialize Missing Chats', self.missing_chats)
         self.action('Game System Migration', self.migration)
         for label, mode in [('Game Library', 'library'), ('Game Channels', 'channels'),
                             ('Channel Candidates', 'candidates'), ('Create Game Channel', 'create'),
@@ -128,7 +203,8 @@ class GamesMenu(Menu):
                 f'Selectable Games: {len(db.get_selectable_games())}\n'
                 f'Games with Channels: {sum(bool(g.get("channel_id")) for g in games)}\n'
                 f'Channel Candidates: {sum(c["status"] == "PENDING" for c in service.candidates(self.guild))}\n'
-                'Initialize Default Games makes untouched catalog games selectable without chats. Manage Visible Games reviews game/chat visibility; dedicated channels remain optional. Nothing is deleted.')
+                f'Missing chats for selectable games: {sum(bool(g["active"] and g["selectable"] and not g.get("channel_id")) for g in games)}\n'
+                'Initialize Default Games sets up roles. Initialize Missing Chats reviews role-gated chats for selectable games in capacity-safe batches. Nothing is deleted.')
 
     async def visible_selector(self, interaction):
         from cogs.game_visibility_selector import open_selector
@@ -139,6 +215,10 @@ class GamesMenu(Menu):
 
     async def visible_setup(self, interaction):
         await open_visible_setup(interaction)
+
+    async def missing_chats(self, interaction):
+        if await self.interaction_check(interaction):
+            await open_missing_chats(interaction)
 
     async def migration(self, interaction):
         from services import game_system_migration as migration

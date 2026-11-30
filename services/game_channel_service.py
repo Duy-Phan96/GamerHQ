@@ -36,6 +36,52 @@ def category(guild):
     return result
 
 
+# Additional categories are explicitly owned, never adopted by name alone.
+GAME_CATEGORY_LIMIT = 50
+MAX_GAME_CATEGORIES = 10
+
+
+def overflow_key(guild, number):
+    return f'managed_category:{guild.id}:games-{number}'
+
+
+def overflow_categories(guild):
+    result = []
+    for number in range(2, MAX_GAME_CATEGORIES + 1):
+        raw = db.get_setting(overflow_key(guild, number))
+        if not raw:
+            continue
+        parent = guild.get_channel(int(raw)) if str(raw).isdigit() else None
+        if not isinstance(parent, discord.CategoryChannel):
+            raise ValueError('A saved Games overflow category is unavailable. Review its mapping.')
+        if parent.id in {p.id for _, p in result}:
+            raise ValueError('Games overflow category mappings conflict.')
+        result.append((number, parent))
+    return result
+
+
+def all_categories(guild):
+    primary = category(guild)
+    extra = overflow_categories(guild)
+    if any(parent.id == primary.id for _, parent in extra):
+        raise ValueError('Games category mappings conflict.')
+    return [primary, *(parent for _, parent in extra)]
+
+
+def child_count(guild, parent):
+    # REST snapshots do not necessarily share discord.py's gateway category cache.
+    return max(len(parent.channels), sum(getattr(c, 'category_id', None) == parent.id
+                                        for c in guild.channels))
+
+
+def category_for_game(guild, game):
+    parents = all_categories(guild)
+    room = guild.get_channel(game.get('channel_id')) if game.get('channel_id') else None
+    if room:
+        return next((p for p in parents if p.id == room.category_id), parents[0])
+    return next((p for p in parents if child_count(guild, p) < GAME_CATEGORY_LIMIT), parents[0])
+
+
 def log_channel(guild):
     from services.server_log_service import channel
     return channel(guild, name='games-log')
@@ -173,7 +219,7 @@ def preview(guild, actor, game_id, action='create'):
     if not game:
         raise ValueError('This game is no longer available.')
     role = game_role(guild, game_id, game.get('role_id')) if action != 'remove' else guild.get_role(game.get('role_id'))
-    parent = category(guild)
+    parent = category_for_game(guild, game)
     hints = legacy_hints(game)
     channel = guild.get_channel(game.get('channel_id')) if game.get('channel_id') else None
     if channel and any(g['id'] != game_id and g.get('channel_id') == channel.id for g in db.get_all_games()):
@@ -190,7 +236,9 @@ def preview(guild, actor, game_id, action='create'):
         raise ValueError('The stored channel is unavailable; review its mapping before creating anything.')
     if action == 'create' and not channel and hints.get('chat_channel_id'):
         raise ValueError('An existing chat is recorded. Preview Migration to preserve its history.')
-    if action == 'create' and not channel and any(c.name == slug(game['name']) for c in parent.channels):
+    if action == 'create' and not channel and child_count(guild, parent) >= GAME_CATEGORY_LIMIT:
+        raise ValueError('Games category is full. Use Set up Games Channels to review overflow setup.')
+    if action == 'create' and not channel and any(c.name == slug(game['name']) for p in all_categories(guild) for c in p.channels):
         raise ValueError('A matching channel already exists. Review its ownership before linking it.')
     from services.server_operations import wire
     count = sum(bool(g.get('channel_id')) for g in db.get_all_games())
@@ -265,6 +313,8 @@ async def apply(guild, actor, plan, *, override=False):
         if current['count'] >= config.GAME_CHANNEL_SOFT_LIMIT and not override:
             raise ValueError('Channel soft limit reached. Preview again and explicitly choose Create Anyway.')
         parent = fresh_parent
+        if (plan['action'] == 'create' or (channel and channel.category_id != parent.id)) and child_count(guild, parent) >= GAME_CATEGORY_LIMIT:
+            raise ValueError('Games category is full. Review overflow setup.')
         role = game_role(guild, game_id, current['role'])
         if plan['action'] == 'migrate':
             dependencies(game_id, channel.id)
@@ -295,18 +345,21 @@ async def sort_channels(guild, *, extra=None):
     Only managed game channels in this category are submitted. Staff, unrelated
     channels and shared gaming/LFG rooms keep their existing slots.
     """
-    parent = category(guild)
-    rooms = []
-    for game in sorted(db.get_all_games(), key=lambda g: (g['name'].casefold(), g['id'])):
-        cid = game.get('channel_id')
-        room = extra if extra and cid == extra.id else guild.get_channel(cid) if cid else None
-        if room and room.category_id == parent.id:
-            rooms.append(room)
-    if len({c.id for c in rooms}) != len(rooms):
-        raise ValueError('A game channel is linked twice; review its mapping before sorting.')
-    slots = sorted(c.position for c in rooms)
-    payload = [{'id': c.id, 'position': position} for c, position in zip(rooms, slots)
-               if c.position != position]
+    parents = all_categories(guild)
+    games = sorted(db.get_all_games(), key=lambda g: (g['name'].casefold(), g['id']))
+    payload = []
+    for parent in parents:
+        rooms = []
+        for game in games:
+            cid = game.get('channel_id')
+            room = extra if extra and cid == extra.id else guild.get_channel(cid) if cid else None
+            if room and room.category_id == parent.id:
+                rooms.append(room)
+        if len({c.id for c in rooms}) != len(rooms):
+            raise ValueError('A game channel is linked twice; review its mapping before sorting.')
+        slots = sorted(c.position for c in rooms)
+        payload.extend({'id': c.id, 'position': position} for c, position in zip(rooms, slots)
+                       if c.position != position)
     if payload:
         from services.channel_change_service import bulk_positions
         await bulk_positions(guild, payload, reason='GamerHQ alphabetical Games channels')
@@ -314,13 +367,16 @@ async def sort_channels(guild, *, extra=None):
 
 def order_plan(guild):
     try:
-        parent = category(guild)
+        parents = all_categories(guild)
     except ValueError:
         return []
     games = sorted(db.get_all_games(), key=lambda g: g['name'].casefold())
-    current = sorted([c for c in guild.channels if getattr(c, 'category_id', None) == parent.id], key=lambda c: c.position)
-    managed = [c for g in games if g.get('channel_id') for c in current if c.id == g['channel_id']]
-    return [(current, managed + [c for c in current if c not in managed])]
+    result = []
+    for parent in parents:
+        current = sorted([c for c in guild.channels if getattr(c, 'category_id', None) == parent.id], key=lambda c: c.position)
+        managed = [c for g in games if g.get('channel_id') for c in current if c.id == g['channel_id']]
+        result.append((current, managed + [c for c in current if c not in managed]))
+    return result
 
 
 def ignore(guild, actor, game_id):
