@@ -40,7 +40,9 @@ def test_core_install_url_only_requests_core_mask():
     assert granted.manage_messages
     assert set(access.TICKET_WRITE) <= set(access.CORE_INSTALL)
     assert granted == discord.Permissions(**dict.fromkeys(access.CORE_INSTALL, True))
-    assert not (granted.administrator or granted.move_members or granted.manage_events)
+    assert granted.manage_guild and granted.move_members and granted.connect and granted.speak
+    assert not (granted.administrator or granted.create_events or granted.manage_events)
+    assert all(set(flags) <= set(access.CORE_INSTALL) for flags in access.CORE_FEATURE_PERMISSIONS.values())
 
 
 def test_old_manifest_and_unsupported_permissions():
@@ -96,3 +98,28 @@ def test_permission_remediation_distinguishes_synced_and_independent_overwrites(
     independent = SimpleNamespace(category_id=parent.id, overwrites={90: 'deny'})
     assert 'Synced category' in access.channel_remediation(guild, synced, Member(), ('pin_messages',))
     assert 'independent overrides' in access.channel_remediation(guild, independent, Member(), ('pin_messages',))
+
+
+def test_core_report_groups_missing_permissions_and_scopes_authorization():
+    async def check():
+        guild, host = guild_permissions_fixture(**dict.fromkeys(access.CORE_INSTALL, True))
+        host.permissions.manage_messages = False
+        host.permissions.move_members = False
+        report = await access.core_permission_report(guild)
+        assert report['state'] == 'MISSING'
+        assert set(report['missing']) == {'manage_messages', 'move_members'}
+        groups = dict(report['features'])
+        assert groups['Support tickets'] == ('manage_messages',)
+        assert groups['Temporary voice'] == ('move_members',)
+        assert guild.fetch_roles.await_count == 1
+        assert guild.fetch_member.await_count == 1
+        host.permissions.manage_messages = True
+        host.permissions.move_members = True
+        assert (await access.core_permission_report(guild))['state'] == 'PASS'
+        guild.fetch_roles.side_effect = TimeoutError
+        assert (await access.core_permission_report(guild))['state'] == 'UNVERIFIED'
+    asyncio.run(check())
+    query = parse_qs(urlparse(access.core_install_url(123, guild_id=456)).query)
+    assert query['client_id'] == ['123']
+    assert query['guild_id'] == ['456']
+    assert query['disable_guild_select'] == ['true']
