@@ -410,14 +410,15 @@ async def _scan(guild, bot=None, *, messages=True):
         ch=guild.get_channel(row['channel_id'])
         if not ch: add('Temporary Voice record','MANUAL_REVIEW',f'Channel {row["channel_id"]} absent from this guild cache; verify guild/owner before cleanup.')
         elif not guild.get_member(row['host_id']): add('Temporary Voice owner','WARN',f'Room {ch.id}: owner not cached/present; staff can manage it, occupied room retained.')
-    generators=[c for c in guild.channels if isinstance(c,discord.VoiceChannel) and alias(c.name)=='create-voice']
-    from services.discord_permissions import VOICE_CREATE, resource_issues
-    voice_issues = [issue for generator in generators for resource in (generator.category, generator)
-                    if (issue := resource_issues(guild, resource, VOICE_CREATE))]
-    detail = f'{len(generators)} entry points detected; {len(temps)} tracked room records.'
-    if voice_issues:
-        detail += ' ' + voice_issues[0]
-    add('Create Voice','PASS' if generators and not voice_issues else 'MANUAL_REVIEW',detail)
+    from services.temp_voice_service import global_generator, creation_issue
+    generator, mapping_issue = global_generator(guild)
+    voice_issue = mapping_issue or creation_issue(guild, generator)
+    detail = f'{len(temps)} tracked room records. '
+    if voice_issue:
+        detail += voice_issue
+    else:
+        detail += 'Global generator binding and creation permission payload verified; live member move remains unverified.'
+    add('Create Voice','MANUAL_REVIEW' if voice_issue else 'PASS',detail)
     for event in events:
         if event['status']=='scheduled':
             if not guild.get_member(event['host_id']): add('LFG host','WARN',f'Lobby {event["id"]}: host absent/not cached; admin should review.')
