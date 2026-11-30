@@ -18,7 +18,7 @@ NATIVE_ONBOARDING = ('manage_guild', 'manage_roles')
 GAMES_SETUP = ('manage_channels', 'manage_roles', 'view_channel', 'send_messages', 'read_message_history')
 # GamerHQ's built-in LFG uses private text chats and optional voice rooms.
 # Native Discord Scheduled Events are a separate Skill capability.
-LFG_WRITE = (*TICKET_WRITE, *VOICE_CREATE)
+LFG_WRITE = (*TICKET_WRITE, *VOICE_CREATE, 'create_instant_invite')
 
 CORE_FEATURE_PERMISSIONS = {
     'Managed messages and setup': (*BOARD_PUBLISH, *CORE_BOARD_OVERWRITES, 'embed_links',
@@ -44,6 +44,7 @@ LABELS = {
     'connect': 'Connect', 'speak': 'Speak', 'move_members': 'Move Members',
     'manage_messages': 'Manage Messages',
     'manage_guild': 'Manage Server',
+    'create_instant_invite': 'Create Invite',
 }
 
 
