@@ -557,10 +557,19 @@ class SkillEventEditor(discord.ui.View):
                 self.submitted = True
                 event = result["event"]
                 try:
-                    await api(interaction, "reconcile", {"eventId": event["id"]})
+                    synced = await api(interaction, "reconcile", {"eventId": event["id"]})
                     message = "Event saved and its persistent area synchronized." if event.get("config", {}).get("chatEnabled", True) else "Event saved. Event chat is off."
-                except Exception:
-                    message = "Event saved. Discord synchronization is pending. Open /lfg manage → Sync Event after reviewing Skill health. Do not create another event."
+                    if synced and synced.get("publicCard") == "PUBLISHED":
+                        message += " Public event card published in Looking for Group."
+                    elif synced and synced.get("publicCard") == "NO_OPEN_OCCURRENCE":
+                        message += " No upcoming public occurrence to publish."
+                except Exception as error:
+                    import logging
+                    from services.public_event_cards import PublicCardSyncBlocked
+                    logging.getLogger(__name__).warning("Saved event Discord sync pending guild=%s error=%s",
+                        interaction.guild.id, type(error).__name__)
+                    reason = str(error) if isinstance(error, PublicCardSyncBlocked) else "Review Event Manager Skill health and the managed category."
+                    message = "Event saved. Discord synchronization is pending. " + reason + " Open /lfg manage → Sync Event. Do not create another event."
                 await interaction.edit_original_response(content=message, view=None)
                 self.stop()
                 if "invited" in event:
