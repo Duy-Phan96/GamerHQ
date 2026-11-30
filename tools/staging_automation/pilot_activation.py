@@ -123,7 +123,7 @@ def prepare(backend, preview, approved_image, *, now, read=github):
     require_runtime_lifecycle(retained_state(profile['database'], profile['stagingGuildId']), runtime)
 
     def compatibility(git):
-        from .pilot_generation import is_active_upgrade, is_rc5_upgrade
+        from .pilot_generation import is_active_upgrade, is_rc5_upgrade, is_rc6_upgrade
         paths = ('requirements.txt', 'requirements.lock', 'requirements-skills.lock', 'pyproject.toml')
         if is_active_upgrade(policy):
             paths += ('Dockerfile', 'database', 'skill_runtime', 'skills', 'hosts', 'bot.py', 'config.py',
@@ -137,6 +137,23 @@ def prepare(backend, preview, approved_image, *, now, read=github):
                 changed_hosts = git('diff', '--no-renames', '--name-only', baseline, pin['commit'],
                                     '--', 'hosts').decode().splitlines()
                 if changed_hosts != ['hosts/gamerhq/skill_resources.py', 'hosts/gamerhq/skill_runtime.py']:
+                    raise Denied('MIGRATION_REQUIRES_OWNER')
+            elif is_rc6_upgrade(policy):
+                from .host_promotion import DIRECTORIES, FILES
+                paths += ('tools', 'release_info.py', '.env.example')
+                if git('diff', '--no-renames', '--diff-filter=D', '--name-only', baseline, pin['commit'],
+                       '--', *DIRECTORIES, *FILES):
+                    raise Denied('MIGRATION_REQUIRES_OWNER')
+                expected = ['CHANGELOG.md', 'VERSION', 'cogs/event_editor.py', 'cogs/event_manager.py',
+                            'cogs/game_channels.py', 'cogs/roles.py', 'cogs/server_management.py',
+                            'cogs/ticket_entry_repair.py', 'cogs/voice.py', 'services/discord_permissions.py',
+                            'services/game_channel_service.py', 'services/game_readiness_service.py',
+                            'services/game_visibility_service.py', 'services/health_service.py',
+                            'services/member_onboarding_service.py', 'services/public_event_cards.py',
+                            'services/role_service.py', 'services/server_operations.py', 'services/server_templates.py',
+                            'services/temp_voice_service.py', 'services/ticket_service.py']
+                if git('diff', '--no-renames', '--name-only', baseline, pin['commit'],
+                       '--', *DIRECTORIES, *FILES).decode().splitlines() != expected:
                     raise Denied('MIGRATION_REQUIRES_OWNER')
             elif git('diff', '--no-renames', '--diff-filter=D', '--name-only', baseline, pin['commit'], '--'):
                 raise Denied('MIGRATION_REQUIRES_OWNER')
