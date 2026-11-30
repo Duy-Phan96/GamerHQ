@@ -13,7 +13,7 @@ BOARD_PUBLISH = (*BOARD_READ, 'send_messages', 'pin_messages')
 CORE_BOARD_OVERWRITES = ('add_reactions', 'use_application_commands', 'send_messages_in_threads',
                          'create_public_threads', 'create_private_threads')
 CORE_INSTALL = (*BOARD_PUBLISH, *CORE_BOARD_OVERWRITES, 'embed_links', 'attach_files',
-                'manage_channels', 'manage_roles')
+                'manage_channels', 'manage_roles', 'manage_messages')
 
 VOICE_CREATE = ('view_channel', 'manage_channels', 'manage_roles', 'connect', 'speak', 'move_members')
 TICKET_WRITE = (*BOARD_PUBLISH, 'manage_channels', 'manage_roles', 'manage_messages', 'attach_files', 'embed_links')
