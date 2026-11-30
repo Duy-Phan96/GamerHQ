@@ -42,7 +42,14 @@ def scope_structure(structure, template):
                     or row['kind'] == 'text' and row['name'] in {'support-gamerhq', 'tournaments', 'giveaways'}
                     or parent in OPTIONAL_CATEGORIES)
         if row.get('skill_protected'):
-            row.update(bulk_action='skip', template_boundary='Skill-owned', reason='Skill-owned resource or destination; preserved by Core setup.')
+            mandatory_event = (row['kind'] == 'category' and row['name'] == 'events'
+                               or row['kind'] == 'text' and row['name'] in
+                               {'create-event', 'looking-for-group', 'community-events'})
+            if mandatory_event:
+                row.update(bulk_action='skip', template_boundary='Core event conflict',
+                           reason='Required EVENTS resource conflicts with a Skill-owned binding. Review the shared category and Core board identities; nothing will be overwritten.')
+            else:
+                row.update(bulk_action='skip', template_boundary='Skill-owned', reason='Skill-owned resource or destination; preserved by Core setup.')
         elif optional:
             row.update(bulk_action='skip', template_boundary='Optional module',
                        reason='Optional module; preserved by Core setup. ' + (row.get('reason') or ''))
@@ -234,6 +241,8 @@ def game_findings(draft):
 
 
 def template_decision(row, choices):
+    if row.get('template_boundary') == 'Core event conflict':
+        return 'blocked'
     if row.get('template_boundary') == 'Skill-owned':
         return 'delegated'
     if row.get('template_boundary') == 'Optional module':
