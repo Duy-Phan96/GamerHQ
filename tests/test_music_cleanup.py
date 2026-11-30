@@ -169,6 +169,7 @@ class MusicCleanupTests(unittest.IsolatedAsyncioTestCase):
         category = self.channel(200, voice.GLOBAL_VOICE_CATEGORY, discord.CategoryChannel)
         generator = self.channel(201, voice.GLOBAL_CREATE_VOICE, discord.VoiceChannel, category)
         self.actor.guild = self.guild; self.actor.display_name = 'Host'
+        self.actor.voice = SimpleNamespace(channel=generator)
         self.guild.me.guild_permissions = discord.Permissions(manage_channels=True, manage_roles=True,
             view_channel=True, connect=True, speak=True)
         self.guild.create_voice_channel = AsyncMock()
@@ -179,6 +180,7 @@ class MusicCleanupTests(unittest.IsolatedAsyncioTestCase):
         category = self.channel(200, voice.GLOBAL_VOICE_CATEGORY, discord.CategoryChannel)
         generator = self.channel(201, voice.GLOBAL_CREATE_VOICE, discord.VoiceChannel, category)
         self.actor.guild = self.guild; self.actor.display_name = 'Host'; self.actor.move_to = AsyncMock()
+        self.actor.voice = SimpleNamespace(channel=generator)
         self.guild.me.guild_permissions = discord.Permissions(manage_channels=True, manage_roles=True,
             view_channel=True, connect=True, speak=True, move_members=True, use_voice_activation=True)
         room = self.channel(202, 'Room', discord.VoiceChannel, category)
@@ -192,6 +194,7 @@ class MusicCleanupTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(db.get_temp_voice(room.id)['host_id'], self.actor.id)
         # Existing inherited denies must not be removed to force a successful create.
         category.overwrites[self.music] = discord.PermissionOverwrite(ban_members=False)
+        db.remove_temp_voice(room.id)
         self.guild.create_voice_channel.reset_mock()
         await voice.VoiceGenerator(SimpleNamespace())._create_global_temp_voice(self.actor, generator)
         self.guild.create_voice_channel.assert_not_awaited()
@@ -200,6 +203,7 @@ class MusicCleanupTests(unittest.IsolatedAsyncioTestCase):
         category = self.channel(200, voice.GLOBAL_VOICE_CATEGORY, discord.CategoryChannel)
         generator = self.channel(201, voice.GLOBAL_CREATE_VOICE, discord.VoiceChannel, category)
         member = self.actor; member.guild = self.guild; member.display_name = 'Host'; member.move_to = AsyncMock()
+        member.voice = SimpleNamespace(channel=generator)
         temp = self.channel(202, 'Temporary', discord.VoiceChannel, category)
         self.guild.create_voice_channel = AsyncMock(return_value=temp)
         cog = voice.VoiceGenerator(SimpleNamespace())
@@ -214,6 +218,7 @@ class MusicCleanupTests(unittest.IsolatedAsyncioTestCase):
     async def test_game_temp_voice_contains_music_without_opening_everyone(self):
         member = self.actor; member.guild = self.guild; member.bot = False
         member.display_name = 'Host'; member.move_to = AsyncMock()
+        member.voice = SimpleNamespace(channel=self.generator)
         temp = self.channel(103, 'Temporary', discord.VoiceChannel, self.category)
         self.guild.create_voice_channel = AsyncMock(return_value=temp)
         cog = voice.VoiceGenerator(SimpleNamespace())
