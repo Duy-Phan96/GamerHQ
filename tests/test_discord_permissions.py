@@ -41,6 +41,7 @@ def test_core_install_url_only_requests_core_mask():
     assert set(access.TICKET_WRITE) <= set(access.CORE_INSTALL)
     assert granted == discord.Permissions(**dict.fromkeys(access.CORE_INSTALL, True))
     assert granted.manage_guild and granted.move_members and granted.connect and granted.speak
+    assert granted.create_instant_invite
     assert not (granted.administrator or granted.create_events or granted.manage_events)
     assert all(set(flags) <= set(access.CORE_INSTALL) for flags in access.CORE_FEATURE_PERMISSIONS.values())
 
