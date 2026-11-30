@@ -127,20 +127,28 @@ class VoiceGenerator(commands.Cog):
             return
         if not self._still_joined(member, generator):
             return
+        reservation = f'temp_voice_creation:{guild.id}:{member.id}:{game_id}'
         if temp is None:
+            if db.get_setting(reservation):
+                logging.getLogger(__name__).warning('Temporary voice creation pending; owner review required before another create.')
+                return
             overwrites = creation_overwrites(member, generator, role=role)
             unsupported = unsupported_overwrite_bits(guild.me.guild_permissions, overwrites)
             if unsupported.value:
                 logging.getLogger(__name__).warning('Temporary voice blocked: unsupported overwrite flags.')
                 return
+            db.set_setting(reservation, str(generator.id))
             try:
                 temp = await guild.create_voice_channel(name=name, category=generator.category, overwrites=overwrites,
                     reason="GamerHQ temporary voice")
             except (discord.HTTPException, TimeoutError) as exc:
+                if isinstance(exc, discord.HTTPException) and exc.status in (400, 403, 404):
+                    db.set_setting(reservation, '')
                 logging.getLogger(__name__).warning('Temporary voice creation unconfirmed: %s; review /server health.',
                                                     type(exc).__name__)
                 return
             db.add_temp_voice(temp.id, member.id, game_id)
+        db.set_setting(reservation, '')
         if not self._still_joined(member, generator):
             # Keep the tracked room for occupancy-aware cleanup; no stale forced move.
             return temp
