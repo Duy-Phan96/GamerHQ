@@ -134,6 +134,57 @@ class Menu(RoleAdminSession):
         self.add_item(button)
 
 
+async def open_host_permission_check(interaction, *, setup=False):
+    from services.discord_permissions import core_permission_report
+    guild = interaction.guild
+    if not guild or interaction.user.id != guild.owner_id:
+        return await interaction.response.send_message('Only the server owner can review Host authorization.', ephemeral=True)
+    await interaction.response.defer(ephemeral=True)
+    report = await core_permission_report(guild)
+    if interaction.user.id != guild.owner_id:
+        return await interaction.edit_original_response(content='Server ownership changed. Reopen the check.', view=None)
+    view = HostPermissionView(guild, interaction.user.id, report, setup=setup)
+    await interaction.edit_original_response(content=view.text(), view=view,
+                                             allowed_mentions=discord.AllowedMentions.none())
+
+
+class HostPermissionView(Menu):
+    def __init__(self, guild, actor_id, report, *, setup=False):
+        super().__init__(guild, actor_id)
+        self.report, self.setup = report, setup
+        if report['state'] == 'MISSING' and guild.me:
+            from services.discord_permissions import core_install_url
+            self.add_item(discord.ui.Button(label='Review Discord Authorization',
+                url=core_install_url(guild.me.id, guild_id=guild.id)))
+        self.action('Refresh Permissions', self.refresh)
+        self.action('Back', self.back)
+
+    def text(self):
+        from services.discord_permissions import permission_names
+        report = self.report
+        lines = ['# Host Permission Check', 'Server-level grants checked using the current Discord role inventory.',
+                 '**' + report['state'] + '** — ' + report['reason']]
+        for name, absent in report['features']:
+            lines.append(f"• {name}: " + ('Missing ' + permission_names(absent) if absent else 'Granted'))
+        if report['state'] == 'MISSING':
+            lines.append('Review the authorization request in Discord, or grant the listed permissions to a role assigned to this bot. Then refresh. No Administrator grant is requested.')
+        lines.append('This does not verify channel overrides, role hierarchy, Community setup or Skill-specific capabilities. No permissions were changed.')
+        return '\n'.join(lines)
+
+    async def interaction_check(self, interaction):
+        return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id
+
+    async def refresh(self, interaction):
+        if await self.interaction_check(interaction):
+            await open_host_permission_check(interaction, setup=self.setup)
+
+    async def back(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        view = ServerTemplatesView(self.guild, self.admin_id) if self.setup else ManagementView(self.guild, self.admin_id)
+        await interaction.response.edit_message(content=view.text() if self.setup else TITLE, view=view)
+
+
 class ManagementView(Menu):
     def __init__(self, guild, actor_id):
         super().__init__(guild, actor_id)
@@ -145,12 +196,16 @@ class ManagementView(Menu):
         if actor_id == guild.owner_id:
             actions.append(('Owner Change Log', self.owner_changelog))
             actions.append(('Support & Requests', self.support_entries))
+            actions.append(('Host Permission Check', self.host_permissions))
         for label, callback in actions:
             self.action(label, callback)
 
     async def server_check(self, interaction):
         from cogs.health import open_server_check
         await open_server_check(interaction)
+
+    async def host_permissions(self, interaction):
+        await open_host_permission_check(interaction)
 
     async def support_entries(self, interaction):
         from cogs.ticket_entry_repair import open_management
@@ -2432,6 +2487,10 @@ class ServerTemplatesView(Menu):
         self.action('Advanced Settings', self.advanced)
         self.action('Optional Modules', self.optional_modules)
         self.action('Manage Skills', self.skills)
+        self.action('Host Permission Check', self.host_permissions)
+
+    async def host_permissions(self, interaction):
+        await open_host_permission_check(interaction, setup=True)
 
     async def skills(self, interaction):
         await open_skills(interaction, self.guild, self.admin_id)
