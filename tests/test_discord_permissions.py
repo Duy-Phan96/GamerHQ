@@ -37,6 +37,8 @@ def test_core_install_url_only_requests_core_mask():
     assert query['integration_type'] == ['0']
     assert set(query['scope'][0].split()) == {'bot', 'applications.commands'}
     assert granted.pin_messages
+    assert granted.manage_messages
+    assert set(access.TICKET_WRITE) <= set(access.CORE_INSTALL)
     assert granted == discord.Permissions(**dict.fromkeys(access.CORE_INSTALL, True))
     assert not (granted.administrator or granted.move_members or granted.manage_events)
 
