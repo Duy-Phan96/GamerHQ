@@ -160,9 +160,11 @@ async def preview(guild, owner, template, bot=None):
                        and row['name'] in template.entry_points and row['bulk_action'] == 'create')
     identity = next((row for row in structure['rows'] if row.get('bulk_member')), None)
     absent = discord_permissions.missing(identity['bulk_permissions'], discord_permissions.CORE_INSTALL) if identity else ()
+    install_issue = (discord_permissions.install_remediation(absent) if absent else ''
+                     if identity else 'Core bot identity or role inventory could not be verified.')
     draft = dict(template=template, structure=structure, choices=choices, boards=boards, progress=record,
                 pin_grants=await server_template_pins.plan(boards['rows']),
-                install_permissions=discord_permissions.install_remediation(absent) if absent else '',
+                install_permissions=install_issue,
                 new_boards=new_boards,
                 deferred=[name for name in template.entry_points if name not in inspected and name not in new_boards
                           and not any(row['name'] == name and row.get('skill_protected') for row in structure['rows'])])
@@ -203,6 +205,8 @@ def game_remaining(draft):
 
 
 def can_apply(draft):
+    if draft.get('install_permissions'):
+        return False
     summary = counts(draft)
     return bool(summary['Will create'] or summary['Will reuse'] or
                 (not core_remaining(draft) and (draft.get('game_roles') or {}).get('plans')))
@@ -262,7 +266,9 @@ def report_summary(draft):
         automatic = sum(grant.automatic for grant in grants.values())
         lines.append(f'Pin repair destinations: {len(grants)} channels · {automatic} eligible · {len(grants) - automatic} owner-only in Discord.')
     staff = next((row for row in structure if row['kind'] == 'staff-role'), None)
-    if staff and staff['status'] != 'EXACT_MATCH':
+    if draft.get('install_permissions'):
+        next_action = 'Open Host Permission Check, review Discord authorization and reopen setup.'
+    elif staff and staff['status'] != 'EXACT_MATCH':
         next_action = ('Confirm the reviewed Staff role, then reopen setup for the private areas.'
                        if staff['bulk_action'] in ('create', 'reuse') else 'Review the Staff role finding before creating private areas.')
     elif grants:
@@ -325,6 +331,12 @@ async def apply(guild, owner, draft, bot=None):
     async with managed.lock(key):
         if time.time() - structure['created'] > 240:
             raise ServerMessageError('Open a fresh template preview before applying.')
+        if draft.get('install_permissions'):
+            raise ServerMessageError('Core bot permissions need review. Reopen setup after granting the required permissions.')
+        if db.tenant_scope_required:
+            issue = await discord_permissions.installation_issues(guild, discord_permissions.CORE_INSTALL)
+            if issue:
+                raise ServerMessageError(issue)
         pending = set(progress_record(guild, template).get('pending_creates', ()))
 
         def save(state, remaining=None):
