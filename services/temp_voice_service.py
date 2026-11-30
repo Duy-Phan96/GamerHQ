@@ -37,7 +37,7 @@ def global_generator(guild):
                 or channel.category_id != parent.id or db.get_temp_voice(channel.id)):
             return None, 'Managed Create Voice binding is unavailable or moved; review setup.'
         return channel, ''
-    matches = [c for c in parent.voice_channels if alias(c.name) == 'create-voice' and not db.get_temp_voice(c.id)]
+    matches = [c for c in getattr(parent, 'voice_channels', ()) if alias(c.name) == 'create-voice' and not db.get_temp_voice(c.id)]
     if len(matches) != 1:
         return None, 'Create Voice entry is missing or ambiguous; review setup.'
     return matches[0], ''
@@ -47,7 +47,7 @@ def creation_overwrites(member, generator, *, role=None, music=True):
     """Build the same reviewed permission payload used by creation and health."""
     from services.discord_permissions import unsupported_overwrite_bits
     from services.music_bot_service import music_overwrite
-    guild, category = member.guild, generator.category
+    guild, category = generator.guild, generator.category
     bot_member = guild.me
     overwrites = dict(category.overwrites)
     if role:
