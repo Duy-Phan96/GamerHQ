@@ -14,6 +14,75 @@ log = logging.getLogger(__name__)
 _locks = {}
 
 
+def global_generator(guild):
+    """Resolve the reviewed Core voice entry; never replace a stale mapping by name."""
+    from services.onboarding_service import alias
+    from services.channel_change_service import removed
+    category_raw = db.get_setting(f'managed_category:{guild.id}:voice-channels')
+    channel_raw = db.get_setting(f'managed_channel:{guild.id}:create-voice')
+    if removed(guild, 'create-voice') or db.get_setting(f'managed_category_removed:{guild.id}:voice-channels') == '1':
+        return None, 'Create Voice was intentionally removed; review setup.'
+    if category_raw:
+        parent = guild.get_channel(int(category_raw)) if str(category_raw).isdigit() else None
+        if not isinstance(parent, discord.CategoryChannel) or parent.guild.id != guild.id:
+            return None, 'Managed voice category mapping is unavailable; review setup.'
+    else:
+        matches = [c for c in guild.categories if alias(c.name) == 'voice-channels']
+        if len(matches) != 1:
+            return None, 'Voice category is missing or ambiguous; review setup.'
+        parent = matches[0]
+    if channel_raw:
+        channel = guild.get_channel(int(channel_raw)) if str(channel_raw).isdigit() else None
+        if (not isinstance(channel, discord.VoiceChannel) or channel.guild.id != guild.id
+                or channel.category_id != parent.id or db.get_temp_voice(channel.id)):
+            return None, 'Managed Create Voice binding is unavailable or moved; review setup.'
+        return channel, ''
+    matches = [c for c in parent.voice_channels if alias(c.name) == 'create-voice' and not db.get_temp_voice(c.id)]
+    if len(matches) != 1:
+        return None, 'Create Voice entry is missing or ambiguous; review setup.'
+    return matches[0], ''
+
+
+def creation_overwrites(member, generator, *, role=None, music=True):
+    """Build the same reviewed permission payload used by creation and health."""
+    from services.discord_permissions import unsupported_overwrite_bits
+    from services.music_bot_service import music_overwrite
+    guild, category = member.guild, generator.category
+    bot_member = guild.me
+    overwrites = dict(category.overwrites)
+    if role:
+        overwrites[role] = discord.PermissionOverwrite(view_channel=True, connect=True, speak=True)
+    overwrites[member] = discord.PermissionOverwrite(
+        view_channel=True, connect=True, speak=True, manage_channels=False, move_members=False)
+    overwrites[bot_member] = discord.PermissionOverwrite(
+        view_channel=True, connect=True, manage_channels=True, move_members=True)
+    if music:
+        music_role, _ = resolve_music_role(guild, persist=False)
+        if music_role and not blocked_name(category):
+            candidate = {**overwrites, music_role: music_overwrite('voice')}
+            if not unsupported_overwrite_bits(bot_member.guild_permissions, candidate).value:
+                overwrites = candidate
+    return overwrites
+
+
+def creation_issue(guild, generator):
+    from services.discord_permissions import VOICE_CREATE, resource_issues, unsupported_overwrite_bits
+    for resource in (generator.category, generator):
+        issue = resource_issues(guild, resource, VOICE_CREATE)
+        if issue:
+            return issue
+    # A representative member target is sufficient for checking the requested bits.
+    overwrites = creation_overwrites(guild.me, generator, music=False)
+    # The bot and member are the same target here: include the separate owner bits.
+    overwrites[object()] = discord.PermissionOverwrite(
+        view_channel=True, connect=True, speak=True, manage_channels=False, move_members=False)
+    unsupported = unsupported_overwrite_bits(guild.me.guild_permissions, overwrites)
+    if unsupported.value:
+        return 'Temporary voice cannot copy category overwrite flags: ' + ', '.join(
+            flag for flag, enabled in unsupported if enabled) + '. Review Host permissions and category overrides.'
+    return ''
+
+
 def room_lock(channel_id):
     return _locks.setdefault(channel_id, asyncio.Lock())
 
