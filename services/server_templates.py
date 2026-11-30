@@ -196,7 +196,7 @@ def counts(draft):
 
 def core_remaining(draft):
     summary = counts(draft)
-    return sum(summary[key] for key in ('Will reuse', 'Will create', 'Needs review', 'Blocked'))
+    return sum(summary[key] for key in ('Will reuse', 'Will create', 'Needs review', 'Blocked')) + int(bool(draft.get('install_permissions')))
 
 
 def game_remaining(draft):
@@ -310,6 +310,8 @@ def report_details(draft):
 
 
 def remaining_structure(draft):
+    if draft.get('install_permissions'):
+        yield 'Host permissions · ' + draft['install_permissions']
     defaults = {'reuse': 'Verified resource can be linked on a fresh preview.',
                 'create': 'Eligible for creation on a fresh preview.'}
     for row in draft['structure']['rows']:
