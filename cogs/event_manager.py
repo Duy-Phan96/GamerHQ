@@ -53,14 +53,16 @@ async def notify_invited(guild, users):
                 continue
 
 
-async def require_event_ready(interaction, *, public=False):
+async def require_event_ready(interaction, *, public=False, recovery=False):
     """Guard member writes using the guild's actual lifecycle and Host policy."""
     runtime = interaction.client.skill_runtime
     status = await runtime.status(guild_id=interaction.guild.id, skill_id=SKILL)
     # A freshly installed Skill may become configured on its first event write.
     if not (status.installed and status.enabled and status.running):
         raise ValueError("Event Manager is not running for this server. Ask an admin to enable it under Server Management → Skills.")
-    if status.health != "PASS":
+    if status.health != "PASS" and not (
+            recovery and str(status.health).upper() == "DEGRADED"
+            and not status.missing_capabilities):
         raise ValueError("Event Manager is not ready. Ask an admin to review Skill health.")
     if public:
         import json
@@ -94,7 +96,7 @@ async def call(interaction, operation, payload, *, after_member_change=False):
         # reconciliation uses the saved event visibility, never caller input.
         public = (current["config"]["visibility"] == "public" if operation == "reconcile"
                   else payload.get("visibility") == "public")
-        await require_event_ready(interaction, public=public)
+        await require_event_ready(interaction, public=public, recovery=operation == "reconcile")
     if operation == "attendance-plan":
         current = (await dispatch("get", {"eventId": payload["eventId"]}))["state"]
         payload = {**payload, "manager": can_manage(interaction.user, current)}
@@ -104,6 +106,18 @@ async def call(interaction, operation, payload, *, after_member_change=False):
     if operation in {"attendance-plan", "attendance-save", "invitations", "invite-response", "leave-membership"} and "error" in result:
         error = {"conflict": ManagementConflictError, "forbidden": PermissionError}.get(result["code"], ValueError)
         raise error(result["error"])
+    if operation == "reconcile" and public:
+        try:
+            result = {**result, "publicCard": await public_event_cards.sync(
+                runtime, interaction.guild, only_event_id=event_id)}
+        except public_event_cards.PublicCardSyncBlocked:
+            raise
+        except Exception as exc:
+            logging.getLogger(__name__).warning(
+                "Public LFG card reconciliation pending guild=%s error=%s",
+                interaction.guild.id, type(exc).__name__)
+            raise public_event_cards.PublicCardSyncBlocked(
+                "Public event card could not be verified. Ask staff to check the LFG board and permissions.") from exc
     return result
 
 
@@ -299,9 +313,20 @@ class EventManager(commands.Cog):
         if state["status"] == "deleted":
             raise ValueError("This event has ended.")
         if action == "sync":
-            await call(interaction, "reconcile", {"eventId": event_id})
+            try:
+                result = await call(interaction, "reconcile", {"eventId": event_id})
+            except public_event_cards.PublicCardSyncBlocked as error:
+                return await interaction.followup.send(
+                    "Existing event retained. " + str(error), ephemeral=True)
+            except Exception as error:
+                logging.getLogger(__name__).warning("Manual event synchronization pending guild=%s error=%s",
+                    interaction.guild.id, type(error).__name__)
+                return await interaction.followup.send(
+                    "Existing event retained. Resource synchronization is pending; ask staff to review Skill health and its managed category. Do not create another event.", ephemeral=True)
+            note = (" Public LFG card synchronized." if result.get("publicCard") == "PUBLISHED" else
+                    " No upcoming public occurrence to publish." if result.get("publicCard") == "NO_OPEN_OCCURRENCE" else "")
             return await interaction.followup.send(
-                "Event Discord synchronization completed for the existing event.", ephemeral=True)
+                "Event Discord synchronization completed for the existing event." + note, ephemeral=True)
         if action in ("edit", "players", "convert"):
             if action == "convert" and (not interaction.user.guild_permissions.administrator or not state.get("legacyRecurrence")):
                 raise PermissionError("This imported schedule requires administrator access.")
