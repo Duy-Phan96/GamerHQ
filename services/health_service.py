@@ -51,6 +51,8 @@ async def _scan(guild, bot=None, *, messages=True):
                 conn.execute(f'SELECT 1 FROM {table} LIMIT 1').fetchone()
             events = [dict(r) for r in conn.execute('SELECT * FROM lfg_events WHERE guild_id=?',(guild.id,))]
             temps = [dict(r) for r in conn.execute('SELECT * FROM temp_voice_channels')]
+            pending_voice = conn.execute("SELECT COUNT(*) FROM settings WHERE key LIKE ? AND value != ''",
+                                         (f'temp_voice_creation:{guild.id}:%',)).fetchone()[0]
             suggestions = [dict(r) for r in conn.execute('SELECT * FROM suggestions WHERE guild_id=?',(guild.id,))]
         games = db.get_all_games()
         add('Database','PASS','Required tables readable.')
@@ -419,6 +421,9 @@ async def _scan(guild, bot=None, *, messages=True):
     else:
         detail += 'Global generator binding and creation permission payload verified; live member move remains unverified.'
     add('Create Voice','MANUAL_REVIEW' if voice_issue else 'PASS',detail)
+    if pending_voice:
+        add('Temporary Voice creation', 'MANUAL_REVIEW',
+            f'{pending_voice} unconfirmed creation record(s). Verify Discord rooms before clearing tracking; no automatic retry.')
     for event in events:
         if event['status']=='scheduled':
             if not guild.get_member(event['host_id']): add('LFG host','WARN',f'Lobby {event["id"]}: host absent/not cached; admin should review.')
