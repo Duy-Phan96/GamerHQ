@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc6] - 2026-11-30
+
 ### Added
 
 - Add owner-reviewed native Discord onboarding publication, managed question synchronization, recovery and bounded additive undo in existing Member Onboarding management.
