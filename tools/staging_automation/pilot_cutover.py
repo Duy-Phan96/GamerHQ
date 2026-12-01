@@ -400,7 +400,7 @@ class PilotCutover:
             from .pilot_generation import is_rc6_upgrade
             if is_rc6_upgrade(self.policy):
                 from .pilot_activation import require_backup_capacity, require_candidate_permissions
-                require_backup_capacity(self.backend, 2)
+                require_backup_capacity(self.backend, 3)
                 require_candidate_permissions(self.backend, self.candidate, self.cohort)
                 # Revalidate freshness and identity after the external read, before STOPPING.
                 if (preparation_state(self.prepared, pin, int(time.time())) != 'FRESH'):
@@ -408,7 +408,7 @@ class PilotCutover:
                 checked = self.backend.inspect()
                 if checked['Id'] != current['Id'] or checked['Image'] != self.baseline or self.backend.health()['state'] != 'HOST_READY':
                     raise Denied('PILOT_BASELINE_CHANGED')
-                require_backup_capacity(self.backend, 2)
+                require_backup_capacity(self.backend, 3)
             record = self.save({'binding': self.binding, 'baselineContainer': current['Id'],
                                 'activationRun': self.run_id}, 'STOPPING')
             try:
