@@ -842,3 +842,111 @@ def test_terminal_recovery_reconfirms_running_fallback_without_stopping_or_recap
     tx.confirm_fallback.assert_called_once_with(record)
     tx.compose.assert_not_called()
     tx.prove_rollback_compatibility.assert_not_called()
+
+
+@pytest.mark.parametrize('count,slots,allowed', [
+    (11, 3, True), (12, 3, False), (12, 2, True), (13, 2, False), (14, 2, False),
+])
+def test_rc6_backup_capacity_counts_incomplete_batches(tmp_path, count, slots, allowed):
+    from tools.staging_automation.pilot_activation import require_backup_capacity
+    for i in range(count):
+        (tmp_path / f'tenant-pilot-{i:08d}').mkdir()
+    backend = SimpleNamespace(profile={'backupRoot': tmp_path})
+    if allowed:
+        require_backup_capacity(backend, slots)
+    else:
+        with pytest.raises(Denied, match='DISK_BUDGET_REQUIRES_OWNER'):
+            require_backup_capacity(backend, slots)
+    assert len(list(tmp_path.iterdir())) == count
+
+
+def test_rc6_prepare_capacity_rejection_precedes_capture(tmp_path):
+    from tools.staging_automation.pilot_generation import RC6_GENERATION
+    for i in range(12):
+        (tmp_path / f'tenant-pilot-{i:08d}').mkdir()
+    backend = SimpleNamespace(profile={'backupRoot': tmp_path},
+                              policy={'tenantPilotGeneration': RC6_GENERATION},
+                              _verify_tenant_pilot=Mock())
+    with pytest.raises(Denied, match='DISK_BUDGET_REQUIRES_OWNER'):
+        prepare_session(backend, 'image')
+    backend._verify_tenant_pilot.assert_not_called()
+
+
+@pytest.mark.parametrize('failure', ['capacity', 'permissions'])
+def test_rc6_cutover_preflight_rejects_before_journal_and_stop(tmp_path, monkeypatch, failure):
+    import time
+    from tools.staging_automation import pilot_activation, pilot_generation
+    from tools import staging_tenant_rehearsal as rehearsal
+    from tools.staging_automation.pilot_cutover import PilotCutover
+
+    tx = object.__new__(PilotCutover)
+    tx.policy = {'tenantPilotGeneration': pilot_generation.RC6_GENERATION,
+                 'tenantPilotActivation': {'commit': 'a' * 40}, 'tenantPilot': {}}
+    tx.profile = {'backupRoot': tmp_path}
+    tx.baseline = 'baseline'
+    tx.candidate = 'candidate'
+    tx.cohort = (1, 2)
+    tx.prepared = {'state': 'PILOT_ACTIVATION_PREPARED', 'candidateCommit': 'a' * 40,
+                   'gatewayStarted': False, 'activationAuthorized': False,
+                   'containerRollbackRehearsal': 'PASS',
+                   'preview': {'state': 'PILOT_PREVIEW_VERIFIED', 'verifiedAt': int(time.time())}}
+    tx.backend = SimpleNamespace(inspect=lambda: {'Id': 'container', 'Image': tx.baseline},
+                                 health=lambda: {'state': 'HOST_READY'}, profile=tx.profile)
+    tx.load = lambda: None
+    tx.attest = Mock()
+    tx.save = Mock(side_effect=AssertionError('must not write journal'))
+    tx.compose = Mock(side_effect=AssertionError('must not stop'))
+    monkeypatch.setattr(rehearsal, 'rehearsal_binding', lambda *args: {})
+    monkeypatch.setattr(rehearsal, 'verify_activation_checkpoint', lambda *args, **kwargs: None)
+    if failure == 'capacity':
+        for i in range(13):
+            (tmp_path / f'tenant-pilot-{i:08d}').mkdir()
+        code = 'DISK_BUDGET_REQUIRES_OWNER'
+        permission_check = Mock()
+    else:
+        code = 'PRIVILEGE_EXPANSION_REQUIRES_OWNER'
+        permission_check = Mock(side_effect=Denied(code))
+    monkeypatch.setattr(pilot_activation, 'require_candidate_permissions', permission_check)
+    with pytest.raises(Denied, match=code):
+        tx.run()
+    tx.save.assert_not_called()
+    tx.compose.assert_not_called()
+    if failure == 'capacity':
+        permission_check.assert_not_called()
+    else:
+        permission_check.assert_called_once_with(tx.backend, tx.candidate, tx.cohort)
+
+
+@pytest.mark.parametrize('missing_guild', [None, 1, 2])
+def test_candidate_permission_mask_applies_to_both_guilds(monkeypatch, missing_guild):
+    import discord
+    from hosts.gamerhq import skill_staging
+    from tools.staging_automation.pilot_activation import require_candidate_permissions
+
+    required = discord.Permissions(manage_messages=True, manage_guild=True, move_members=True).value
+    backend = SimpleNamespace(profile={'stagingBotId': '90'}, policy={'tenantPilot': {}},
+                              run=Mock(return_value=str(required)))
+    def read(path, token):
+        guild = int(path.split('/')[2])
+        if path.endswith('/roles'):
+            mask = 0 if guild == missing_guild else required
+            return [{'id': str(guild), 'permissions': '0'}, {'id': '91', 'permissions': str(mask)}]
+        if '/members/' in path:
+            return {'roles': ['91']}
+        return {'id': str(guild)}
+    def verify(profile, *, read, approved_pilot, **kwargs):
+        assert kwargs == {'read_only_artifacts': True, 'probe_storage': False}
+        for g in approved_pilot:
+            for suffix in ('', '/members/90', '/roles'):
+                read(f'/guilds/{g}{suffix}', 'test-token')
+    monkeypatch.setattr(skill_staging, 'discord_read', read)
+    monkeypatch.setattr(skill_staging, 'verify_remote', verify)
+    image = 'sha256:' + 'a' * 64
+    if missing_guild is None:
+        require_candidate_permissions(backend, image, (1, 2))
+    else:
+        with pytest.raises(Denied, match='PRIVILEGE_EXPANSION_REQUIRES_OWNER'):
+            require_candidate_permissions(backend, image, (1, 2))
+    args = backend.run.call_args.args[0]
+    assert args[:8] == ['docker', 'run', '--rm', '--pull', 'never', '--network', 'none', '--read-only']
+    assert image in args and '--env' not in args and 'test-token' not in str(args)
