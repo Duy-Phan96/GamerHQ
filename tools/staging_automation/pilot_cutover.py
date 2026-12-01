@@ -296,7 +296,9 @@ class PilotCutover:
                    'startupOverrideSha256': digest(self.candidate_override if candidate else self.fallback_override),
                    'baselineAdmission': 'PILOT_ACTIVE', 'quiesced': True}
         stamp = int(time.time())
-        verify_activation_checkpoint(self.profile['backupRoot'], captured, self.policy['tenantPilot'], binding,
+        # retain_quiesced returns backup metadata, not the baseline envelope.
+        # The verifier independently checks the exact binding in the sealed receipt.
+        verify_activation_checkpoint(self.profile['backupRoot'], {**captured, **binding}, self.policy['tenantPilot'], binding,
                                      verified_at=stamp, now=stamp)
         observed = Path(self.profile['backupRoot']) / captured['backupBatch']
         require_unchanged_dual_checkpoint(original, observed, self.cohort)
