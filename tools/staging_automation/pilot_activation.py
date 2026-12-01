@@ -41,11 +41,21 @@ def validate_pin(value):
 
 def require_backup_capacity(backend, slots):
     """Reserve the minimum full attempt budget under the existing operation lock."""
-    from tools.staging_tenant_rehearsal import _RETAINED_BATCH_LIMIT
+    from shutil import disk_usage
+    from tools.staging_tenant_rehearsal import (_RETAINED_BATCH_LIMIT, _MINIMUM_FREE_BYTES,
+                                               _TENANT_DATABASE_LIMIT, _CONTAINER_SNAPSHOT_LIMIT)
     root = Path(backend.profile['backupRoot'])
-    if root.is_symlink() or not root.is_dir():
+    scratch = Path(backend.profile['workRoot'])
+    if any(p.is_symlink() or not p.is_dir() for p in (root, scratch)):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+    if type(slots) is not int or not 1 <= slots <= 4:
         raise Denied('PILOT_CHECKPOINT_REJECTED')
     if len(list(root.glob('tenant-pilot-*'))) + slots > _RETAINED_BATCH_LIMIT:
+        raise Denied('DISK_BUDGET_REQUIRES_OWNER')
+    # Budget every reserved batch at its maximum size plus a simultaneous restore,
+    # even if the backup and scratch paths share the same filesystem.
+    required = _MINIMUM_FREE_BYTES + (slots + 1) * (_TENANT_DATABASE_LIMIT + _CONTAINER_SNAPSHOT_LIMIT)
+    if min(disk_usage(p).free for p in (root, scratch)) < required:
         raise Denied('DISK_BUDGET_REQUIRES_OWNER')
 
 
@@ -114,7 +124,7 @@ def prepare_session(backend, approved_image):
     """Called under the protected operation lock after owner-approved OIDC."""
     from .pilot_generation import is_rc6_upgrade
     if is_rc6_upgrade(getattr(backend, 'policy', {})):
-        require_backup_capacity(backend, 3)
+        require_backup_capacity(backend, 4)
     preview = backend._verify_tenant_pilot(expected_image=approved_image)
     if preview.get('state') != 'PILOT_PREVIEW_VERIFIED':
         return preview
