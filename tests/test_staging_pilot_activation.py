@@ -787,3 +787,37 @@ def test_recovery_api_overlay_preserves_original_journal_binding_and_blocks_acti
     with pytest.raises(Denied, match='RECOVERY_REQUIRES_OWNER'):
         transaction.run(recovery_only=False)
     assert prepare.call_count == 1
+
+
+@pytest.mark.parametrize('bad_binding', [False, True])
+def test_rollback_verifies_real_sealed_checkpoint_with_missing_envelope(checkpoint, monkeypatch, bad_binding):
+    from tools import staging_tenant_rehearsal as rehearsal
+    from tools.staging_automation.pilot_cutover import PilotCutover, digest
+
+    root, preview, cohort, _ = checkpoint
+    store = tenants.GuildTenantStore(primary_guild=1, primary_database=root / 'primary.sqlite',
+                                     tenant_directory=root / 'tenants', additional_guilds=(2,))
+    tx = object.__new__(PilotCutover)
+    tx.profile = {'backupRoot': root}
+    tx.policy = {'tenantPilot': cohort, 'tenantPilotActivation': {'commit': 'd' * 40}}
+    tx.backend = object()
+    tx.cohort = (1, 2)
+    tx.candidate = 'sha256:' + 'e' * 64
+    tx.baseline = 'sha256:' + 'b' * 64
+    tx.candidate_override = {'services': {'gamerhq-staging': {'image': tx.candidate}}}
+    tx.verify_checkpoint = lambda record, recovery: root / preview['backupBatch']
+    tx.inspect = lambda: {'Id': 'f' * 64, 'Image': tx.candidate}
+    binding = {'baselineHostCommit': 'd' * 40, 'baselineImage': tx.candidate,
+               'startupOverrideSha256': digest(tx.candidate_override),
+               'baselineAdmission': 'PILOT_ACTIVE', 'quiesced': True}
+    actual = {**binding, **({'baselineHostCommit': 'a' * 40} if bad_binding else {})}
+    # Actual retained receipt and metadata shape of retain_quiesced, not a mock verifier.
+    captured = {**retain(store, root, root, binding=actual), 'quiesced': True}
+    monkeypatch.setattr(rehearsal, 'retain_quiesced', lambda *args, **kwargs: captured)
+    if bad_binding:
+        with pytest.raises(ValueError, match='PILOT_CHECKPOINT_REJECTED'):
+            tx.prove_rollback_compatibility({})
+    else:
+        assert tx.prove_rollback_compatibility({}) == {
+            'state': 'DUAL_LOGICAL_CONTENT_UNCHANGED', 'backupBatch': captured['backupBatch'],
+            'backupReceiptSha256': captured['backupReceiptSha256']}
