@@ -979,3 +979,94 @@ def test_retention_hard_limit_blocks_before_any_capture(tmp_path):
     with pytest.raises(PermissionError, match='retention limit reached'):
         retain(object(), tmp_path, tmp_path)
     assert len(list(tmp_path.iterdir())) == _RETAINED_BATCH_LIMIT
+
+
+def rc6_repair_fixture():
+    from tools import enroll_staging_rc6_repair as repair
+    from tools.staging_automation.pilot_generation import RC6_GENERATION, RC6_PIN
+    baseline = RC6_GENERATION['baselineImage']
+    prepared = {'runId': '46674655263', 'generation': RC6_GENERATION['id'],
+                'state': 'PILOT_ACTIVATION_PREPARED', 'candidateCommit': RC6_PIN['commit'],
+                'candidateImage': 'sha256:022d37d7bdbb8a27337c7d74eb52a56cdf213ae4a1097b4f23779617e69b5b87',
+                'fallbackImage': baseline, 'activationAuthorized': False, 'gatewayStarted': False,
+                'containerRollbackRehearsal': 'PASS', 'fallbackRollbackRehearsal': 'PASS'}
+    state = {'pilotGeneration': RC6_GENERATION['id'], 'approvedImage': baseline,
+             'enabled': True, 'bootstrapVerified': True, 'recoveryRequired': False,
+             'tenantPilotActivationPrepared': prepared}
+    policy = {'tenantPilotGeneration': RC6_GENERATION, 'tenantPilotActivation': RC6_PIN}
+    journal = {'phase': 'PILOT_ROLLED_BACK', 'activationRun': repair.RUN, 'candidateMayHaveStarted': True,
+               'binding': {'generation': RC6_GENERATION['id'], 'baselineImage': baseline,
+                           'candidateImage': prepared['candidateImage'], 'fallbackImage': baseline,
+                           'preparedSha256': repair.canonical(prepared)},
+               'checkpoint': {'backupBatch': 'tenant-pilot-vt5fbj5s',
+                              'backupReceiptSha256': 'e248776ec0cb00299172a2cd6c68f6344330093e3c0e17f379f1e05a454ad983'},
+               'rollbackCompatibility': {'state': 'DUAL_LOGICAL_CONTENT_UNCHANGED', 'backupBatch': 'tenant-pilot-p7dgrrmh',
+                                         'backupReceiptSha256': '6e747c30ecb07772f201514c20462ea1f35b761ce9e414623d3730c58d5065cd'}}
+    return state, policy, journal
+
+
+@pytest.mark.parametrize('change', [None, 'latch', 'phase', 'proof', 'checkpoint', 'prepare', 'image'])
+def test_rc6_repair_requires_exact_recovered_incident(change):
+    import copy
+    from tools import enroll_staging_rc6_repair as repair
+    state, policy, journal = rc6_repair_fixture()
+    if change == 'latch':
+        state['recoveryRequired'] = True
+    elif change == 'phase':
+        journal['phase'] = 'ROLLING_BACK'
+    elif change == 'proof':
+        journal['rollbackCompatibility']['backupReceiptSha256'] = 'a' * 64
+    elif change == 'checkpoint':
+        journal['checkpoint']['backupReceiptSha256'] = 'a' * 64
+    elif change == 'prepare':
+        state['tenantPilotActivationPrepared']['runId'] = '123'
+    elif change == 'image':
+        state['tenantPilotActivationPrepared']['candidateImage'] = 'sha256:' + 'a' * 64
+    before = copy.deepcopy((state, policy, journal))
+    if change:
+        with pytest.raises(ValueError):
+            repair.retry_evidence(state, policy, journal)
+    else:
+        assert repair.retry_evidence(state, policy, journal) == state['tenantPilotActivationPrepared']
+    assert (state, policy, journal) == before
+
+
+def test_rc6_repair_archives_terminal_journal_and_resumes(tmp_path):
+    from pathlib import Path
+    from tools import enroll_staging_rc6_repair as repair
+    original, archive = tmp_path / 'journal.json', tmp_path / 'archive.json'
+    raw = b'original exact evidence'
+    original.write_bytes(raw)
+    repair.archive_journal(original, archive, raw, Path.read_bytes)
+    assert not original.exists() and archive.read_bytes() == raw
+    repair.archive_journal(original, archive, raw, Path.read_bytes)
+    assert archive.read_bytes() == raw
+    original.write_bytes(b'new journal')
+    with pytest.raises(ValueError, match='ARCHIVE_CHANGED'):
+        repair.archive_journal(original, archive, raw, Path.read_bytes)
+    assert original.read_bytes() == b'new journal' and archive.read_bytes() == raw
+
+
+def test_rc6_repair_copy_only_replaces_reviewed_bytes(tmp_path):
+    from pathlib import Path
+    from tools import enroll_staging_rc6_repair as repair
+    previous, target = tmp_path / 'previous', tmp_path / 'target'
+    previous.mkdir()
+    (previous / 'modules').mkdir()
+    (previous / 'modules' / 'reviewed.py').write_bytes(b'old')
+    (previous / 'unchanged.py').write_bytes(b'protected')
+    def directory(path, gid=None):
+        if gid is not None:
+            path.mkdir(exist_ok=True)
+        assert path.is_dir() and not path.is_symlink()
+    helper = SimpleNamespace(directory=directory, checked=Path.read_bytes,
+                             atomic=lambda p, body, gid: p.write_bytes(body))
+    old, new = {'modules/reviewed.py': b'old'}, {'modules/reviewed.py': b'new'}
+    repair.copy_revision(previous, target, helper, 0, old, new)
+    repair.copy_revision(previous, target, helper, 0, old, new)
+    assert (target / 'modules' / 'reviewed.py').read_bytes() == b'new'
+    assert (target / 'unchanged.py').read_bytes() == b'protected'
+    assert (previous / 'modules' / 'reviewed.py').read_bytes() == b'old'
+    (target / 'unexpected.py').write_bytes(b'x')
+    with pytest.raises(ValueError, match='UNEXPECTED_REVISION_FILES'):
+        repair.copy_revision(previous, target, helper, 0, old, new)
