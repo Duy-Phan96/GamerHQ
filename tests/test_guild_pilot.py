@@ -201,7 +201,8 @@ def test_backup_retention_keeps_only_completed_receipts_eligible(pilot, tmp_path
 
 def test_backup_budget_preserves_existing_batches_and_rejects_low_disk(pilot, tmp_path):
     store, _, _ = pilot
-    retained = [tmp_path / f"tenant-pilot-existing-{index}" for index in range(14)]
+    from tools.staging_tenant_rehearsal import _RETAINED_BATCH_LIMIT
+    retained = [tmp_path / f"tenant-pilot-existing-{index}" for index in range(_RETAINED_BATCH_LIMIT)]
     for batch in retained:
         batch.mkdir()
     with pytest.raises(PermissionError, match="retention limit"):
