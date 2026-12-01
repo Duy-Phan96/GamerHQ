@@ -821,3 +821,24 @@ def test_rollback_verifies_real_sealed_checkpoint_with_missing_envelope(checkpoi
         assert tx.prove_rollback_compatibility({}) == {
             'state': 'DUAL_LOGICAL_CONTENT_UNCHANGED', 'backupBatch': captured['backupBatch'],
             'backupReceiptSha256': captured['backupReceiptSha256']}
+
+
+@pytest.mark.parametrize('phase', ['ROLLING_BACK', 'PILOT_ROLLED_BACK'])
+def test_terminal_recovery_reconfirms_running_fallback_without_stopping_or_recapture(phase):
+    from tools.staging_automation.pilot_cutover import PilotCutover
+
+    tx = object.__new__(PilotCutover)
+    tx.active_upgrade = True
+    tx.baseline = tx.fallback = 'sha256:' + 'b' * 64
+    tx.candidate = 'sha256:' + 'c' * 64
+    tx.inspect = lambda: {'Image': tx.fallback, 'State': {'Running': True}}
+    tx.compose = Mock(side_effect=AssertionError('must not stop or recreate fallback'))
+    tx.prove_rollback_compatibility = Mock(side_effect=AssertionError('must not recapture'))
+    tx.confirm_fallback = Mock()
+    tx.save = lambda record, phase, **kwargs: {**record, 'phase': phase, **kwargs}
+    record = {'phase': phase, 'checkpoint': {}, 'candidateMayHaveStarted': True,
+              'rollbackCompatibility': {'state': 'DUAL_LOGICAL_CONTENT_UNCHANGED'}}
+    assert tx.rollback(record)['phase'] == 'PILOT_ROLLED_BACK'
+    tx.confirm_fallback.assert_called_once_with(record)
+    tx.compose.assert_not_called()
+    tx.prove_rollback_compatibility.assert_not_called()
