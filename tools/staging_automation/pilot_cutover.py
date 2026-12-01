@@ -314,7 +314,7 @@ class PilotCutover:
         permitted = (self.baseline, self.candidate, self.fallback, getattr(self, 'original_fallback', self.fallback))
         if current and current['Image'] not in permitted:
             raise Denied('RECOVERY_REQUIRES_OWNER')
-        if (record['phase'] == 'ROLLING_BACK' and 'checkpoint' in record and current
+        if (record['phase'] in {'ROLLING_BACK', 'PILOT_ROLLED_BACK'} and 'checkpoint' in record and current
                 and current['Image'] == self.fallback and current['State'].get('Running')):
             if getattr(self, 'active_upgrade', False) and record.get('candidateMayHaveStarted') is True:
                 if record.get('rollbackCompatibility', {}).get('state') != 'DUAL_LOGICAL_CONTENT_UNCHANGED':
