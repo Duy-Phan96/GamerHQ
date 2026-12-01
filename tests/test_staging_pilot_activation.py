@@ -845,13 +845,14 @@ def test_terminal_recovery_reconfirms_running_fallback_without_stopping_or_recap
 
 
 @pytest.mark.parametrize('count,slots,allowed', [
-    (11, 3, True), (12, 3, False), (12, 2, True), (13, 2, False), (14, 2, False),
+    (14, 4, True), (16, 4, True), (17, 4, False), (17, 3, True), (18, 3, False), (20, 3, False),
 ])
-def test_rc6_backup_capacity_counts_incomplete_batches(tmp_path, count, slots, allowed):
+def test_rc6_backup_capacity_counts_incomplete_batches(tmp_path, monkeypatch, count, slots, allowed):
+    monkeypatch.setattr('shutil.disk_usage', lambda p: SimpleNamespace(free=10 * 1024**3))
     from tools.staging_automation.pilot_activation import require_backup_capacity
     for i in range(count):
         (tmp_path / f'tenant-pilot-{i:08d}').mkdir()
-    backend = SimpleNamespace(profile={'backupRoot': tmp_path})
+    backend = SimpleNamespace(profile={'backupRoot': tmp_path, 'workRoot': tmp_path})
     if allowed:
         require_backup_capacity(backend, slots)
     else:
@@ -860,11 +861,12 @@ def test_rc6_backup_capacity_counts_incomplete_batches(tmp_path, count, slots, a
     assert len(list(tmp_path.iterdir())) == count
 
 
-def test_rc6_prepare_capacity_rejection_precedes_capture(tmp_path):
+def test_rc6_prepare_capacity_rejection_precedes_capture(tmp_path, monkeypatch):
+    monkeypatch.setattr('shutil.disk_usage', lambda p: SimpleNamespace(free=10 * 1024**3))
     from tools.staging_automation.pilot_generation import RC6_GENERATION
-    for i in range(12):
+    for i in range(17):
         (tmp_path / f'tenant-pilot-{i:08d}').mkdir()
-    backend = SimpleNamespace(profile={'backupRoot': tmp_path},
+    backend = SimpleNamespace(profile={'backupRoot': tmp_path, 'workRoot': tmp_path},
                               policy={'tenantPilotGeneration': RC6_GENERATION},
                               _verify_tenant_pilot=Mock())
     with pytest.raises(Denied, match='DISK_BUDGET_REQUIRES_OWNER'):
@@ -882,7 +884,8 @@ def test_rc6_cutover_preflight_rejects_before_journal_and_stop(tmp_path, monkeyp
     tx = object.__new__(PilotCutover)
     tx.policy = {'tenantPilotGeneration': pilot_generation.RC6_GENERATION,
                  'tenantPilotActivation': {'commit': 'a' * 40}, 'tenantPilot': {}}
-    tx.profile = {'backupRoot': tmp_path}
+    tx.profile = {'backupRoot': tmp_path, 'workRoot': tmp_path}
+    monkeypatch.setattr('shutil.disk_usage', lambda p: SimpleNamespace(free=10 * 1024**3))
     tx.baseline = 'baseline'
     tx.candidate = 'candidate'
     tx.cohort = (1, 2)
@@ -899,7 +902,7 @@ def test_rc6_cutover_preflight_rejects_before_journal_and_stop(tmp_path, monkeyp
     monkeypatch.setattr(rehearsal, 'rehearsal_binding', lambda *args: {})
     monkeypatch.setattr(rehearsal, 'verify_activation_checkpoint', lambda *args, **kwargs: None)
     if failure == 'capacity':
-        for i in range(13):
+        for i in range(18):
             (tmp_path / f'tenant-pilot-{i:08d}').mkdir()
         code = 'DISK_BUDGET_REQUIRES_OWNER'
         permission_check = Mock()
@@ -950,3 +953,29 @@ def test_candidate_permission_mask_applies_to_both_guilds(monkeypatch, missing_g
     args = backend.run.call_args.args[0]
     assert args[:8] == ['docker', 'run', '--rm', '--pull', 'never', '--network', 'none', '--read-only']
     assert image in args and '--env' not in args and 'test-token' not in str(args)
+
+
+@pytest.mark.parametrize('which', ['backupRoot', 'workRoot'])
+def test_rc6_backup_reservation_rejects_insufficient_disk(tmp_path, monkeypatch, which):
+    from tools.staging_automation.pilot_activation import require_backup_capacity
+    from tools.staging_tenant_rehearsal import (_MINIMUM_FREE_BYTES, _TENANT_DATABASE_LIMIT,
+                                               _CONTAINER_SNAPSHOT_LIMIT)
+    roots = {key: tmp_path / key for key in ('backupRoot', 'workRoot')}
+    for root in roots.values():
+        root.mkdir()
+    required = _MINIMUM_FREE_BYTES + 5 * (_TENANT_DATABASE_LIMIT + _CONTAINER_SNAPSHOT_LIMIT)
+    monkeypatch.setattr('shutil.disk_usage', lambda p: SimpleNamespace(free=required - 1 if p == roots[which] else required))
+    with pytest.raises(Denied, match='DISK_BUDGET_REQUIRES_OWNER'):
+        require_backup_capacity(SimpleNamespace(profile=roots), 4)
+    monkeypatch.setattr('shutil.disk_usage', lambda p: SimpleNamespace(free=required))
+    require_backup_capacity(SimpleNamespace(profile=roots), 4)
+
+
+def test_retention_hard_limit_blocks_before_any_capture(tmp_path):
+    from tools.staging_tenant_rehearsal import _RETAINED_BATCH_LIMIT
+    assert _RETAINED_BATCH_LIMIT == 20
+    for i in range(_RETAINED_BATCH_LIMIT):
+        (tmp_path / f'tenant-pilot-{i:08d}').mkdir()
+    with pytest.raises(PermissionError, match='retention limit reached'):
+        retain(object(), tmp_path, tmp_path)
+    assert len(list(tmp_path.iterdir())) == _RETAINED_BATCH_LIMIT
