@@ -296,7 +296,9 @@ class PilotCutover:
                    'startupOverrideSha256': digest(self.candidate_override if candidate else self.fallback_override),
                    'baselineAdmission': 'PILOT_ACTIVE', 'quiesced': True}
         stamp = int(time.time())
-        verify_activation_checkpoint(self.profile['backupRoot'], captured, self.policy['tenantPilot'], binding,
+        # retain_quiesced returns backup metadata, not the baseline envelope.
+        # The verifier independently checks the exact binding in the sealed receipt.
+        verify_activation_checkpoint(self.profile['backupRoot'], {**captured, **binding}, self.policy['tenantPilot'], binding,
                                      verified_at=stamp, now=stamp)
         observed = Path(self.profile['backupRoot']) / captured['backupBatch']
         require_unchanged_dual_checkpoint(original, observed, self.cohort)
@@ -312,7 +314,7 @@ class PilotCutover:
         permitted = (self.baseline, self.candidate, self.fallback, getattr(self, 'original_fallback', self.fallback))
         if current and current['Image'] not in permitted:
             raise Denied('RECOVERY_REQUIRES_OWNER')
-        if (record['phase'] == 'ROLLING_BACK' and 'checkpoint' in record and current
+        if (record['phase'] in {'ROLLING_BACK', 'PILOT_ROLLED_BACK'} and 'checkpoint' in record and current
                 and current['Image'] == self.fallback and current['State'].get('Running')):
             if getattr(self, 'active_upgrade', False) and record.get('candidateMayHaveStarted') is True:
                 if record.get('rollbackCompatibility', {}).get('state') != 'DUAL_LOGICAL_CONTENT_UNCHANGED':
@@ -395,6 +397,18 @@ class PilotCutover:
                                          verified_at=preview['verifiedAt'], now=int(time.time()))
             if preparation_state(self.prepared, pin, int(time.time())) != 'FRESH':
                 raise Denied('PILOT_PREVIEW_EXPIRED')
+            from .pilot_generation import is_rc6_upgrade
+            if is_rc6_upgrade(self.policy):
+                from .pilot_activation import require_backup_capacity, require_candidate_permissions
+                require_backup_capacity(self.backend, 3)
+                require_candidate_permissions(self.backend, self.candidate, self.cohort)
+                # Revalidate freshness and identity after the external read, before STOPPING.
+                if (preparation_state(self.prepared, pin, int(time.time())) != 'FRESH'):
+                    raise Denied('PILOT_PREVIEW_EXPIRED')
+                checked = self.backend.inspect()
+                if checked['Id'] != current['Id'] or checked['Image'] != self.baseline or self.backend.health()['state'] != 'HOST_READY':
+                    raise Denied('PILOT_BASELINE_CHANGED')
+                require_backup_capacity(self.backend, 3)
             record = self.save({'binding': self.binding, 'baselineContainer': current['Id'],
                                 'activationRun': self.run_id}, 'STOPPING')
             try:

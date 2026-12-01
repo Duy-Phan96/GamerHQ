@@ -39,8 +39,92 @@ def validate_pin(value):
         raise Denied('PILOT_ACTIVATION_PIN_REJECTED')
 
 
+def require_backup_capacity(backend, slots):
+    """Reserve the minimum full attempt budget under the existing operation lock."""
+    from shutil import disk_usage
+    from tools.staging_tenant_rehearsal import (_RETAINED_BATCH_LIMIT, _MINIMUM_FREE_BYTES,
+                                               _TENANT_DATABASE_LIMIT, _CONTAINER_SNAPSHOT_LIMIT)
+    root = Path(backend.profile['backupRoot'])
+    scratch = Path(backend.profile['workRoot'])
+    if any(p.is_symlink() or not p.is_dir() for p in (root, scratch)):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+    if type(slots) is not int or not 1 <= slots <= 4:
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+    if len(list(root.glob('tenant-pilot-*'))) + slots > _RETAINED_BATCH_LIMIT:
+        raise Denied('DISK_BUDGET_REQUIRES_OWNER')
+    # Budget every reserved batch at its maximum size plus a simultaneous restore,
+    # even if the backup and scratch paths share the same filesystem.
+    required = _MINIMUM_FREE_BYTES + (slots + 1) * (_TENANT_DATABASE_LIMIT + _CONTAINER_SNAPSHOT_LIMIT)
+    if min(disk_usage(p).free for p in (root, scratch)) < required:
+        raise Denied('DISK_BUDGET_REQUIRES_OWNER')
+
+
+def require_candidate_permissions(backend, candidate, cohort):
+    """Read the exact reviewed candidate's mask without credentials or network.
+
+    Apply it to the same fresh REST evidence used by the existing verifier.
+    No token or Discord response crosses into the candidate probe.
+    """
+    import discord
+    from hosts.gamerhq.skill_staging import discord_read, verify_remote
+    from services.tenant_routing import GuildCorePermissionsError
+    from hosts.gamerhq.skill_deployment_docker import IMAGE
+
+    if not IMAGE.fullmatch(candidate):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+    code = ('import sys; sys.path.insert(0,"/app"); import discord; '
+            'from services.discord_permissions import CORE_INSTALL; '
+            'print(discord.Permissions(**dict.fromkeys(CORE_INSTALL, True)).value)')
+    raw = backend.run(['docker', 'run', '--rm', '--pull', 'never', '--network', 'none',
+                       '--read-only', '--cap-drop', 'ALL', '--user', '10001:10001',
+                       '--security-opt', 'no-new-privileges:true', '--memory', '128m',
+                       '--pids-limit', '32', '--entrypoint', 'python', candidate, '-I', '-B', '-c', code])
+    if not re.fullmatch(r'[1-9][0-9]{0,19}', raw):
+        raise Denied('OFFLINE_PROBE_FAILED')
+    mask = int(raw)
+    if mask & discord.Permissions(administrator=True).value or mask & ~discord.Permissions.all().value:
+        raise Denied('PRIVILEGE_EXPANSION_REQUIRES_OWNER')
+    observed = {}
+    application = str(backend.profile['stagingBotId'])
+    paths = {f'/guilds/{g}{suffix}' for g in cohort
+             for suffix in ('', f'/members/{application}', '/roles')}
+
+    def read(path, token):
+        result = discord_read(path, token)
+        if path in paths:
+            observed[path] = result
+        return result
+
+    try:
+        verify_remote({**backend.profile, 'tenantPilot': backend.policy['tenantPilot']},
+                      read=read, approved_pilot=cohort, read_only_artifacts=True, probe_storage=False)
+    except GuildCorePermissionsError:
+        raise Denied('PRIVILEGE_EXPANSION_REQUIRES_OWNER') from None
+    if set(observed) != paths:
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+    for guild in cohort:
+        path = f'/guilds/{guild}'
+        member = observed[path + f'/members/{application}']
+        roles = observed[path + '/roles']
+        try:
+            grants = {str(role['id']): int(role['permissions']) for role in roles}
+            if len(grants) != len(roles):
+                raise ValueError()
+            assigned = {str(guild), *map(str, member['roles'])}
+            flags = 0
+            for role in assigned:
+                flags |= grants[role]
+        except (KeyError, TypeError, ValueError):
+            raise Denied('PILOT_CHECKPOINT_REJECTED') from None
+        if flags & mask != mask:
+            raise Denied('PRIVILEGE_EXPANSION_REQUIRES_OWNER')
+
+
 def prepare_session(backend, approved_image):
     """Called under the protected operation lock after owner-approved OIDC."""
+    from .pilot_generation import is_rc6_upgrade
+    if is_rc6_upgrade(getattr(backend, 'policy', {})):
+        require_backup_capacity(backend, 4)
     preview = backend._verify_tenant_pilot(expected_image=approved_image)
     if preview.get('state') != 'PILOT_PREVIEW_VERIFIED':
         return preview
@@ -162,6 +246,9 @@ def prepare(backend, preview, approved_image, *, now, read=github):
                 raise Denied('MIGRATION_REQUIRES_OWNER')
 
     candidate = build_reviewed_overlay(backend, approved_image, pin['commit'], pin['archiveSha256'], baseline, compatibility)
+    from .pilot_generation import is_rc6_upgrade
+    if is_rc6_upgrade(policy):
+        require_candidate_permissions(backend, candidate, cohort)
     launch = startup_override(profile, policy, candidate)
     canonical = json.dumps(launch, sort_keys=True, separators=(',', ':')).encode()
     # Both variants are checked with no mounts, no credentials and no network.

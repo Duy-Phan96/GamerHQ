@@ -16,7 +16,9 @@ from tools.backup_database import backup_database
 from tools.staging_automation.pilot_activation import PREVIEW_MAX_AGE
 
 
-_RETAINED_BATCH_LIMIT = 14
+# Owner-reviewed controller revision only; existing release and installed controller unchanged.
+# Retain historical receipts in place. Never evict a referenced batch implicitly.
+_RETAINED_BATCH_LIMIT = 20
 _MINIMUM_FREE_BYTES = 1024**3
 _TENANT_DATABASE_LIMIT = 256 * 1024**2
 _CONTAINER_SNAPSHOT_LIMIT = 16 * 1024**2

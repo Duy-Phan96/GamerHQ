@@ -787,3 +787,286 @@ def test_recovery_api_overlay_preserves_original_journal_binding_and_blocks_acti
     with pytest.raises(Denied, match='RECOVERY_REQUIRES_OWNER'):
         transaction.run(recovery_only=False)
     assert prepare.call_count == 1
+
+
+@pytest.mark.parametrize('bad_binding', [False, True])
+def test_rollback_verifies_real_sealed_checkpoint_with_missing_envelope(checkpoint, monkeypatch, bad_binding):
+    from tools import staging_tenant_rehearsal as rehearsal
+    from tools.staging_automation.pilot_cutover import PilotCutover, digest
+
+    root, preview, cohort, _ = checkpoint
+    store = tenants.GuildTenantStore(primary_guild=1, primary_database=root / 'primary.sqlite',
+                                     tenant_directory=root / 'tenants', additional_guilds=(2,))
+    tx = object.__new__(PilotCutover)
+    tx.profile = {'backupRoot': root}
+    tx.policy = {'tenantPilot': cohort, 'tenantPilotActivation': {'commit': 'd' * 40}}
+    tx.backend = object()
+    tx.cohort = (1, 2)
+    tx.candidate = 'sha256:' + 'e' * 64
+    tx.baseline = 'sha256:' + 'b' * 64
+    tx.candidate_override = {'services': {'gamerhq-staging': {'image': tx.candidate}}}
+    tx.verify_checkpoint = lambda record, recovery: root / preview['backupBatch']
+    tx.inspect = lambda: {'Id': 'f' * 64, 'Image': tx.candidate}
+    binding = {'baselineHostCommit': 'd' * 40, 'baselineImage': tx.candidate,
+               'startupOverrideSha256': digest(tx.candidate_override),
+               'baselineAdmission': 'PILOT_ACTIVE', 'quiesced': True}
+    actual = {**binding, **({'baselineHostCommit': 'a' * 40} if bad_binding else {})}
+    # Actual retained receipt and metadata shape of retain_quiesced, not a mock verifier.
+    captured = {**retain(store, root, root, binding=actual), 'quiesced': True}
+    monkeypatch.setattr(rehearsal, 'retain_quiesced', lambda *args, **kwargs: captured)
+    if bad_binding:
+        with pytest.raises(ValueError, match='PILOT_CHECKPOINT_REJECTED'):
+            tx.prove_rollback_compatibility({})
+    else:
+        assert tx.prove_rollback_compatibility({}) == {
+            'state': 'DUAL_LOGICAL_CONTENT_UNCHANGED', 'backupBatch': captured['backupBatch'],
+            'backupReceiptSha256': captured['backupReceiptSha256']}
+
+
+@pytest.mark.parametrize('phase', ['ROLLING_BACK', 'PILOT_ROLLED_BACK'])
+def test_terminal_recovery_reconfirms_running_fallback_without_stopping_or_recapture(phase):
+    from tools.staging_automation.pilot_cutover import PilotCutover
+
+    tx = object.__new__(PilotCutover)
+    tx.active_upgrade = True
+    tx.baseline = tx.fallback = 'sha256:' + 'b' * 64
+    tx.candidate = 'sha256:' + 'c' * 64
+    tx.inspect = lambda: {'Image': tx.fallback, 'State': {'Running': True}}
+    tx.compose = Mock(side_effect=AssertionError('must not stop or recreate fallback'))
+    tx.prove_rollback_compatibility = Mock(side_effect=AssertionError('must not recapture'))
+    tx.confirm_fallback = Mock()
+    tx.save = lambda record, phase, **kwargs: {**record, 'phase': phase, **kwargs}
+    record = {'phase': phase, 'checkpoint': {}, 'candidateMayHaveStarted': True,
+              'rollbackCompatibility': {'state': 'DUAL_LOGICAL_CONTENT_UNCHANGED'}}
+    assert tx.rollback(record)['phase'] == 'PILOT_ROLLED_BACK'
+    tx.confirm_fallback.assert_called_once_with(record)
+    tx.compose.assert_not_called()
+    tx.prove_rollback_compatibility.assert_not_called()
+
+
+@pytest.mark.parametrize('count,slots,allowed', [
+    (14, 4, True), (16, 4, True), (17, 4, False), (17, 3, True), (18, 3, False), (20, 3, False),
+])
+def test_rc6_backup_capacity_counts_incomplete_batches(tmp_path, monkeypatch, count, slots, allowed):
+    monkeypatch.setattr('shutil.disk_usage', lambda p: SimpleNamespace(free=10 * 1024**3))
+    from tools.staging_automation.pilot_activation import require_backup_capacity
+    for i in range(count):
+        (tmp_path / f'tenant-pilot-{i:08d}').mkdir()
+    backend = SimpleNamespace(profile={'backupRoot': tmp_path, 'workRoot': tmp_path})
+    if allowed:
+        require_backup_capacity(backend, slots)
+    else:
+        with pytest.raises(Denied, match='DISK_BUDGET_REQUIRES_OWNER'):
+            require_backup_capacity(backend, slots)
+    assert len(list(tmp_path.iterdir())) == count
+
+
+def test_rc6_prepare_capacity_rejection_precedes_capture(tmp_path, monkeypatch):
+    monkeypatch.setattr('shutil.disk_usage', lambda p: SimpleNamespace(free=10 * 1024**3))
+    from tools.staging_automation.pilot_generation import RC6_GENERATION
+    for i in range(17):
+        (tmp_path / f'tenant-pilot-{i:08d}').mkdir()
+    backend = SimpleNamespace(profile={'backupRoot': tmp_path, 'workRoot': tmp_path},
+                              policy={'tenantPilotGeneration': RC6_GENERATION},
+                              _verify_tenant_pilot=Mock())
+    with pytest.raises(Denied, match='DISK_BUDGET_REQUIRES_OWNER'):
+        prepare_session(backend, 'image')
+    backend._verify_tenant_pilot.assert_not_called()
+
+
+@pytest.mark.parametrize('failure', ['capacity', 'permissions'])
+def test_rc6_cutover_preflight_rejects_before_journal_and_stop(tmp_path, monkeypatch, failure):
+    import time
+    from tools.staging_automation import pilot_activation, pilot_generation
+    from tools import staging_tenant_rehearsal as rehearsal
+    from tools.staging_automation.pilot_cutover import PilotCutover
+
+    tx = object.__new__(PilotCutover)
+    tx.policy = {'tenantPilotGeneration': pilot_generation.RC6_GENERATION,
+                 'tenantPilotActivation': {'commit': 'a' * 40}, 'tenantPilot': {}}
+    tx.profile = {'backupRoot': tmp_path, 'workRoot': tmp_path}
+    monkeypatch.setattr('shutil.disk_usage', lambda p: SimpleNamespace(free=10 * 1024**3))
+    tx.baseline = 'baseline'
+    tx.candidate = 'candidate'
+    tx.cohort = (1, 2)
+    tx.prepared = {'state': 'PILOT_ACTIVATION_PREPARED', 'candidateCommit': 'a' * 40,
+                   'gatewayStarted': False, 'activationAuthorized': False,
+                   'containerRollbackRehearsal': 'PASS',
+                   'preview': {'state': 'PILOT_PREVIEW_VERIFIED', 'verifiedAt': int(time.time())}}
+    tx.backend = SimpleNamespace(inspect=lambda: {'Id': 'container', 'Image': tx.baseline},
+                                 health=lambda: {'state': 'HOST_READY'}, profile=tx.profile)
+    tx.load = lambda: None
+    tx.attest = Mock()
+    tx.save = Mock(side_effect=AssertionError('must not write journal'))
+    tx.compose = Mock(side_effect=AssertionError('must not stop'))
+    monkeypatch.setattr(rehearsal, 'rehearsal_binding', lambda *args: {})
+    monkeypatch.setattr(rehearsal, 'verify_activation_checkpoint', lambda *args, **kwargs: None)
+    if failure == 'capacity':
+        for i in range(18):
+            (tmp_path / f'tenant-pilot-{i:08d}').mkdir()
+        code = 'DISK_BUDGET_REQUIRES_OWNER'
+        permission_check = Mock()
+    else:
+        code = 'PRIVILEGE_EXPANSION_REQUIRES_OWNER'
+        permission_check = Mock(side_effect=Denied(code))
+    monkeypatch.setattr(pilot_activation, 'require_candidate_permissions', permission_check)
+    with pytest.raises(Denied, match=code):
+        tx.run()
+    tx.save.assert_not_called()
+    tx.compose.assert_not_called()
+    if failure == 'capacity':
+        permission_check.assert_not_called()
+    else:
+        permission_check.assert_called_once_with(tx.backend, tx.candidate, tx.cohort)
+
+
+@pytest.mark.parametrize('missing_guild', [None, 1, 2])
+def test_candidate_permission_mask_applies_to_both_guilds(monkeypatch, missing_guild):
+    import discord
+    from hosts.gamerhq import skill_staging
+    from tools.staging_automation.pilot_activation import require_candidate_permissions
+
+    required = discord.Permissions(manage_messages=True, manage_guild=True, move_members=True).value
+    backend = SimpleNamespace(profile={'stagingBotId': '90'}, policy={'tenantPilot': {}},
+                              run=Mock(return_value=str(required)))
+    def read(path, token):
+        guild = int(path.split('/')[2])
+        if path.endswith('/roles'):
+            mask = 0 if guild == missing_guild else required
+            return [{'id': str(guild), 'permissions': '0'}, {'id': '91', 'permissions': str(mask)}]
+        if '/members/' in path:
+            return {'roles': ['91']}
+        return {'id': str(guild)}
+    def verify(profile, *, read, approved_pilot, **kwargs):
+        assert kwargs == {'read_only_artifacts': True, 'probe_storage': False}
+        for g in approved_pilot:
+            for suffix in ('', '/members/90', '/roles'):
+                read(f'/guilds/{g}{suffix}', 'test-token')
+    monkeypatch.setattr(skill_staging, 'discord_read', read)
+    monkeypatch.setattr(skill_staging, 'verify_remote', verify)
+    image = 'sha256:' + 'a' * 64
+    if missing_guild is None:
+        require_candidate_permissions(backend, image, (1, 2))
+    else:
+        with pytest.raises(Denied, match='PRIVILEGE_EXPANSION_REQUIRES_OWNER'):
+            require_candidate_permissions(backend, image, (1, 2))
+    args = backend.run.call_args.args[0]
+    assert args[:8] == ['docker', 'run', '--rm', '--pull', 'never', '--network', 'none', '--read-only']
+    assert image in args and '--env' not in args and 'test-token' not in str(args)
+
+
+@pytest.mark.parametrize('which', ['backupRoot', 'workRoot'])
+def test_rc6_backup_reservation_rejects_insufficient_disk(tmp_path, monkeypatch, which):
+    from tools.staging_automation.pilot_activation import require_backup_capacity
+    from tools.staging_tenant_rehearsal import (_MINIMUM_FREE_BYTES, _TENANT_DATABASE_LIMIT,
+                                               _CONTAINER_SNAPSHOT_LIMIT)
+    roots = {key: tmp_path / key for key in ('backupRoot', 'workRoot')}
+    for root in roots.values():
+        root.mkdir()
+    required = _MINIMUM_FREE_BYTES + 5 * (_TENANT_DATABASE_LIMIT + _CONTAINER_SNAPSHOT_LIMIT)
+    monkeypatch.setattr('shutil.disk_usage', lambda p: SimpleNamespace(free=required - 1 if p == roots[which] else required))
+    with pytest.raises(Denied, match='DISK_BUDGET_REQUIRES_OWNER'):
+        require_backup_capacity(SimpleNamespace(profile=roots), 4)
+    monkeypatch.setattr('shutil.disk_usage', lambda p: SimpleNamespace(free=required))
+    require_backup_capacity(SimpleNamespace(profile=roots), 4)
+
+
+def test_retention_hard_limit_blocks_before_any_capture(tmp_path):
+    from tools.staging_tenant_rehearsal import _RETAINED_BATCH_LIMIT
+    assert _RETAINED_BATCH_LIMIT == 20
+    for i in range(_RETAINED_BATCH_LIMIT):
+        (tmp_path / f'tenant-pilot-{i:08d}').mkdir()
+    with pytest.raises(PermissionError, match='retention limit reached'):
+        retain(object(), tmp_path, tmp_path)
+    assert len(list(tmp_path.iterdir())) == _RETAINED_BATCH_LIMIT
+
+
+def rc6_repair_fixture():
+    from tools import enroll_staging_rc6_repair as repair
+    from tools.staging_automation.pilot_generation import RC6_GENERATION, RC6_PIN
+    baseline = RC6_GENERATION['baselineImage']
+    prepared = {'runId': '46674655263', 'generation': RC6_GENERATION['id'],
+                'state': 'PILOT_ACTIVATION_PREPARED', 'candidateCommit': RC6_PIN['commit'],
+                'candidateImage': 'sha256:022d37d7bdbb8a27337c7d74eb52a56cdf213ae4a1097b4f23779617e69b5b87',
+                'fallbackImage': baseline, 'activationAuthorized': False, 'gatewayStarted': False,
+                'containerRollbackRehearsal': 'PASS', 'fallbackRollbackRehearsal': 'PASS'}
+    state = {'pilotGeneration': RC6_GENERATION['id'], 'approvedImage': baseline,
+             'enabled': True, 'bootstrapVerified': True, 'recoveryRequired': False,
+             'tenantPilotActivationPrepared': prepared}
+    policy = {'tenantPilotGeneration': RC6_GENERATION, 'tenantPilotActivation': RC6_PIN}
+    journal = {'phase': 'PILOT_ROLLED_BACK', 'activationRun': repair.RUN, 'candidateMayHaveStarted': True,
+               'binding': {'generation': RC6_GENERATION['id'], 'baselineImage': baseline,
+                           'candidateImage': prepared['candidateImage'], 'fallbackImage': baseline,
+                           'preparedSha256': repair.canonical(prepared)},
+               'checkpoint': {'backupBatch': 'tenant-pilot-vt5fbj5s',
+                              'backupReceiptSha256': 'e248776ec0cb00299172a2cd6c68f6344330093e3c0e17f379f1e05a454ad983'},
+               'rollbackCompatibility': {'state': 'DUAL_LOGICAL_CONTENT_UNCHANGED', 'backupBatch': 'tenant-pilot-p7dgrrmh',
+                                         'backupReceiptSha256': '6e747c30ecb07772f201514c20462ea1f35b761ce9e414623d3730c58d5065cd'}}
+    return state, policy, journal
+
+
+@pytest.mark.parametrize('change', [None, 'latch', 'phase', 'proof', 'checkpoint', 'prepare', 'image'])
+def test_rc6_repair_requires_exact_recovered_incident(change):
+    import copy
+    from tools import enroll_staging_rc6_repair as repair
+    state, policy, journal = rc6_repair_fixture()
+    if change == 'latch':
+        state['recoveryRequired'] = True
+    elif change == 'phase':
+        journal['phase'] = 'ROLLING_BACK'
+    elif change == 'proof':
+        journal['rollbackCompatibility']['backupReceiptSha256'] = 'a' * 64
+    elif change == 'checkpoint':
+        journal['checkpoint']['backupReceiptSha256'] = 'a' * 64
+    elif change == 'prepare':
+        state['tenantPilotActivationPrepared']['runId'] = '123'
+    elif change == 'image':
+        state['tenantPilotActivationPrepared']['candidateImage'] = 'sha256:' + 'a' * 64
+    before = copy.deepcopy((state, policy, journal))
+    if change:
+        with pytest.raises(ValueError):
+            repair.retry_evidence(state, policy, journal)
+    else:
+        assert repair.retry_evidence(state, policy, journal) == state['tenantPilotActivationPrepared']
+    assert (state, policy, journal) == before
+
+
+def test_rc6_repair_archives_terminal_journal_and_resumes(tmp_path):
+    from pathlib import Path
+    from tools import enroll_staging_rc6_repair as repair
+    original, archive = tmp_path / 'journal.json', tmp_path / 'archive.json'
+    raw = b'original exact evidence'
+    original.write_bytes(raw)
+    repair.archive_journal(original, archive, raw, Path.read_bytes)
+    assert not original.exists() and archive.read_bytes() == raw
+    repair.archive_journal(original, archive, raw, Path.read_bytes)
+    assert archive.read_bytes() == raw
+    original.write_bytes(b'new journal')
+    with pytest.raises(ValueError, match='ARCHIVE_CHANGED'):
+        repair.archive_journal(original, archive, raw, Path.read_bytes)
+    assert original.read_bytes() == b'new journal' and archive.read_bytes() == raw
+
+
+def test_rc6_repair_copy_only_replaces_reviewed_bytes(tmp_path):
+    from pathlib import Path
+    from tools import enroll_staging_rc6_repair as repair
+    previous, target = tmp_path / 'previous', tmp_path / 'target'
+    previous.mkdir()
+    (previous / 'modules').mkdir()
+    (previous / 'modules' / 'reviewed.py').write_bytes(b'old')
+    (previous / 'unchanged.py').write_bytes(b'protected')
+    def directory(path, gid=None):
+        if gid is not None:
+            path.mkdir(exist_ok=True)
+        assert path.is_dir() and not path.is_symlink()
+    helper = SimpleNamespace(directory=directory, checked=Path.read_bytes,
+                             atomic=lambda p, body, gid: p.write_bytes(body))
+    old, new = {'modules/reviewed.py': b'old'}, {'modules/reviewed.py': b'new'}
+    repair.copy_revision(previous, target, helper, 0, old, new)
+    repair.copy_revision(previous, target, helper, 0, old, new)
+    assert (target / 'modules' / 'reviewed.py').read_bytes() == b'new'
+    assert (target / 'unchanged.py').read_bytes() == b'protected'
+    assert (previous / 'modules' / 'reviewed.py').read_bytes() == b'old'
+    (target / 'unexpected.py').write_bytes(b'x')
+    with pytest.raises(ValueError, match='UNEXPECTED_REVISION_FILES'):
+        repair.copy_revision(previous, target, helper, 0, old, new)
