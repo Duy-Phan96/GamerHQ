@@ -15,6 +15,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import types
 import uuid
 
@@ -67,6 +68,7 @@ def retry_evidence(state, policy, journal):
             and prepared.get('generation') == generation['id']
             and prepared.get('state') == 'PILOT_ACTIVATION_PREPARED'
             and prepared.get('candidateCommit') == policy['tenantPilotActivation']['commit']
+            and prepared.get('candidateImage') == 'sha256:022d37d7bdbb8a27337c7d74eb52a56cdf213ae4a1097b4f23779617e69b5b87'
             and prepared.get('fallbackImage') == baseline
             and prepared.get('activationAuthorized') is False
             and prepared.get('gatewayStarted') is False
@@ -80,6 +82,8 @@ def retry_evidence(state, policy, journal):
                 'candidateImage': prepared['candidateImage'], 'fallbackImage': baseline,
                 'preparedSha256': canonical(prepared)}
             and journal.get('checkpoint', {}).get('backupBatch') == 'tenant-pilot-vt5fbj5s'
+            and journal.get('checkpoint', {}).get('backupReceiptSha256') ==
+                'e248776ec0cb00299172a2cd6c68f6344330093e3c0e17f379f1e05a454ad983'
             and journal.get('rollbackCompatibility') == {
                 'state': 'DUAL_LOGICAL_CONTENT_UNCHANGED', 'backupBatch': 'tenant-pilot-p7dgrrmh',
                 'backupReceiptSha256': '6e747c30ecb07772f201514c20462ea1f35b761ce9e414623d3730c58d5065cd'},
@@ -208,7 +212,14 @@ def enroll(source, approval):
             info=os.fstat(lock.fileno())
             require(stat.S_ISREG(info.st_mode) and info.st_uid==uid and info.st_nlink==1
                     and stat.S_IMODE(info.st_mode)==0o600,'OPERATION_LOCK_REJECTED')
-            fcntl.flock(lock,fcntl.LOCK_EX)
+            deadline=time.monotonic()+120
+            while True:
+                try:
+                    fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    require(time.monotonic()<deadline,'CONCURRENT_OPERATION_REJECTED')
+                    time.sleep(1)
             require(not os.path.lexists(worker/'access-revoked'),'ACCESS_REVOKED')
             prior_raw=helper.checked(CONTROL/ANCESTOR)
             prior=json.loads(prior_raw)
@@ -245,6 +256,7 @@ def enroll(source, approval):
                 return {'state':'RC6_CONTROLLER_REPAIR_ENROLLED','alreadyEnrolled':True,
                         'controllerCommit':source,'activationAuthorized':False,'productionChanged':False}
             require(not (os.path.lexists(journal_path) and os.path.lexists(archive_path)),'ARCHIVE_CHANGED')
+            require(existing is not None or not os.path.lexists(archive_path),'UNEXPECTED_ARCHIVE')
             actual_journal=archive_path if os.path.lexists(archive_path) else journal_path
             journal_raw=helper.checked(actual_journal,uid,private=True)
             journal=json.loads(journal_raw)
@@ -309,6 +321,8 @@ def enroll(source, approval):
                 installer.replace(entry_path,new_entry,0,gid,0o640)
             if helper.checked(policy_path)!=policy_after:
                 installer.replace(policy_path,policy_after,0,gid,0o640)
+            require(helper.checked(entry_path)==new_entry and helper.checked(policy_path)==policy_after,
+                    'CONTROLLER_BINDING_CHANGED')
             archive_journal(journal_path,archive_path,journal_raw,lambda p:helper.checked(p,uid,private=True))
             require(helper.checked(worker/'automation-state.json',uid,private=True)==current_state_raw
                     and helper.checked(CONTROL/'settings/profile.json',uid,private=True)==profile_raw,
