@@ -186,6 +186,7 @@ class GamesMenu(Menu):
         self.action('Set up Games Channels', self.visible_setup)
         if actor_id == guild.owner_id:
             self.action('Initialize Missing Chats', self.missing_chats)
+            self.action('Compact Games Layout', self.compact_layout)
         self.action('Game System Migration', self.migration)
         for label, mode in [('Game Library', 'library'), ('Game Channels', 'channels'),
                             ('Channel Candidates', 'candidates'), ('Create Game Channel', 'create'),
@@ -220,6 +221,20 @@ class GamesMenu(Menu):
         if await self.interaction_check(interaction):
             await open_missing_chats(interaction)
 
+    async def compact_layout(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.defer(ephemeral=True)
+        from services import game_visibility_service as visibility
+        try:
+            draft = await visibility.preview_compact_layout(interaction.guild, interaction.user)
+        except (ValueError, discord.HTTPException, TimeoutError) as exc:
+            return await interaction.edit_original_response(content=str(exc) if isinstance(exc, ValueError)
+                else 'Could not verify the current layout. No changes made.', view=None)
+        view = CompactLayoutConfirm(self.guild, self.admin_id, draft)
+        await interaction.edit_original_response(content=view.text(), view=view,
+            allowed_mentions=discord.AllowedMentions.none())
+
     async def migration(self, interaction):
         from services import game_system_migration as migration
         try:
@@ -238,6 +253,61 @@ class GamesMenu(Menu):
     async def back(self, interaction):
         from cogs.server_management import ManagementView, TITLE
         await interaction.response.edit_message(content=TITLE, view=ManagementView(self.guild, self.admin_id))
+
+
+class CompactLayoutConfirm(Menu):
+    def __init__(self, guild, actor_id, draft, page=0):
+        super().__init__(guild, actor_id)
+        self.draft, self.page = draft, page
+        if page > 0:
+            self.action('Previous', self.previous)
+        if (page + 1) * 10 < len(draft['moves']):
+            self.action('Next', self.next)
+        if draft['moves'] or draft['rename']:
+            self.action('Confirm Compact Layout', self.confirm)
+        self.action('Back to Games', self.back)
+
+    def text(self):
+        from services import game_visibility_service as visibility
+        rows = self.draft['moves']
+        paged = {**self.draft, 'moves': rows[self.page*10:(self.page+1)*10]}
+        return visibility.compact_layout_description(paged) + (
+            f"\n{len(rows)} reviewed moves · Page {self.page+1}/{max(1,(len(rows)+9)//10)}")
+
+    async def turn(self, interaction, page):
+        if await self.interaction_check(interaction):
+            view = CompactLayoutConfirm(self.guild, self.admin_id, self.draft, page)
+            await interaction.response.edit_message(content=view.text(), view=view,
+                allowed_mentions=discord.AllowedMentions.none())
+
+    async def previous(self, interaction):
+        await self.turn(interaction, self.page-1)
+
+    async def next(self, interaction):
+        await self.turn(interaction, self.page+1)
+
+    async def confirm(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.defer(ephemeral=True)
+        from services import game_visibility_service as visibility
+        try:
+            count = await visibility.apply_compact_layout(interaction.guild, interaction.user, self.draft)
+            notice = f"Verified compact layout: {count} chats moved. History preserved; no channels deleted."
+        except (ValueError, discord.HTTPException, TimeoutError) as exc:
+            notice = str(exc) if isinstance(exc, ValueError) else 'Layout not fully verified. Reopen review; some steps may be complete.'
+        self.stop()
+        view = GamesMenu(self.guild, self.admin_id)
+        await interaction.edit_original_response(content=(notice+'\n\n'+view.text())[:1950],
+            view=view, allowed_mentions=discord.AllowedMentions.none())
+
+    async def back(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        self.draft['used'] = True
+        self.stop()
+        view = GamesMenu(self.guild, self.admin_id)
+        await interaction.response.edit_message(content=view.text(), view=view)
 
 
 class GamesList(Menu):
