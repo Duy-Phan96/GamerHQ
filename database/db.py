@@ -676,6 +676,10 @@ def get_game_by_name(name):
 
 def upsert_custom_game(name, emoji, display_group):
     with connect() as conn:
+        if any(name.strip().casefold() == source.casefold() and conn.execute(
+                'SELECT 1 FROM settings WHERE key=?', (franchise_key(source),)).fetchone()
+                for source, _, _, _ in GAME_FRANCHISES):
+            raise ValueError('This game name has been grouped into a franchise.')
         conn.execute("DELETE FROM deleted_games WHERE name_key=?", (name.strip().lower(),))
         conn.execute(
             """
