@@ -820,7 +820,9 @@ def test_rc7_enrollment_from_repaired_rc6_preserves_history_and_resumes(active_u
     old=f.root/'automation-controller/revisions'/rc7.PREVIOUS
     old.mkdir(parents=True);os.chown(old,0,gid);old.chmod(0o750)
     for prefix in ('staging_automation','pilot-source/tools/staging_automation'):
-        for name in rc7.MODULES:
+        # The installed revision also carries the unchanged policy dependency
+        # imported by the isolated generation builder. Model those real bytes.
+        for name in rc7.MODULES | {'policy.py'}:
             put(old/prefix/name,git(f.mirror,'show',rc7.PREVIOUS+':tools/staging_automation/'+name))
     retained=put(old/'pilot-source/tools/staging_tenant_rehearsal.py',
                  git(f.mirror,'show',rc7.PREVIOUS+':tools/staging_tenant_rehearsal.py'))
