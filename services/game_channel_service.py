@@ -71,7 +71,10 @@ def archive_category(guild):
     parent = guild.get_channel(int(raw)) if str(raw).isdigit() else None
     if not isinstance(parent, discord.CategoryChannel):
         raise ValueError('The saved Game Archive category is unavailable. Review its mapping.')
-    if parent.overwrites_for(guild.default_role).view_channel is not False:
+    from services.onboarding_service import is_staff
+    known = {guild.me.id, *(r.id for r in guild.roles if is_staff(r))} if guild.me else set()
+    if (parent.overwrites_for(guild.default_role).view_channel is not False
+            or any(o.view_channel is True and t.id not in known for t, o in parent.overwrites.items())):
         raise ValueError('The saved Game Archive category is not private. Review its access.')
     return parent
 
