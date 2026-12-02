@@ -200,11 +200,11 @@ class GamesMenu(Menu):
     def text(self):
         games = db.get_all_games()
         return ('# 🎮 Game Management\n'
-                f'Selectable Games: {len(db.get_selectable_games())}\n'
+                f'Selectable Games: {sum(bool(g["active"] and g["selectable"]) for g in games)}/{config.GAME_SELECTABLE_LIMIT}\n'
                 f'Games with Channels: {sum(bool(g.get("channel_id")) for g in games)}\n'
                 f'Channel Candidates: {sum(c["status"] == "PENDING" for c in service.candidates(self.guild))}\n'
                 f'Missing chats for selectable games: {sum(bool(g["active"] and g["selectable"] and not g.get("channel_id")) for g in games)}\n'
-                'Initialize Default Games sets up roles. Initialize Missing Chats reviews role-gated chats for selectable games in capacity-safe batches. Nothing is deleted.')
+                'Initialize Default Games sets up roles. Initialize Missing Chats reviews role-gated chats in the primary Games category. Existing overflow is preserved for review; hide games first if above the selection limit. Nothing is deleted.')
 
     async def visible_selector(self, interaction):
         from cogs.game_visibility_selector import open_selector
