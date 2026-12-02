@@ -122,8 +122,8 @@ def require_candidate_permissions(backend, candidate, cohort):
 
 def prepare_session(backend, approved_image):
     """Called under the protected operation lock after owner-approved OIDC."""
-    from .pilot_generation import is_rc6_upgrade
-    if is_rc6_upgrade(getattr(backend, 'policy', {})):
+    from .pilot_generation import strict_upgrade_preflight
+    if strict_upgrade_preflight(getattr(backend, 'policy', {})):
         require_backup_capacity(backend, 4)
     preview = backend._verify_tenant_pilot(expected_image=approved_image)
     if preview.get('state') != 'PILOT_PREVIEW_VERIFIED':
@@ -207,7 +207,7 @@ def prepare(backend, preview, approved_image, *, now, read=github):
     require_runtime_lifecycle(retained_state(profile['database'], profile['stagingGuildId']), runtime)
 
     def compatibility(git):
-        from .pilot_generation import is_active_upgrade, is_rc5_upgrade, is_rc6_upgrade
+        from .pilot_generation import is_active_upgrade, is_rc5_upgrade, is_rc6_upgrade, is_rc7_upgrade
         paths = ('requirements.txt', 'requirements.lock', 'requirements-skills.lock', 'pyproject.toml')
         if is_active_upgrade(policy):
             paths += ('Dockerfile', 'database', 'skill_runtime', 'skills', 'hosts', 'bot.py', 'config.py',
@@ -221,6 +221,23 @@ def prepare(backend, preview, approved_image, *, now, read=github):
                 changed_hosts = git('diff', '--no-renames', '--name-only', baseline, pin['commit'],
                                     '--', 'hosts').decode().splitlines()
                 if changed_hosts != ['hosts/gamerhq/skill_resources.py', 'hosts/gamerhq/skill_runtime.py']:
+                    raise Denied('MIGRATION_REQUIRES_OWNER')
+            elif is_rc7_upgrade(policy):
+                from .host_promotion import DIRECTORIES, FILES
+                paths = tuple(p for p in paths if p not in ('database', 'config.py'))
+                paths += ('tools', 'release_info.py', '.env.example')
+                if git('diff', '--no-renames', '--diff-filter=D', '--name-only', baseline, pin['commit'],
+                       '--', *DIRECTORIES, *FILES):
+                    raise Denied('MIGRATION_REQUIRES_OWNER')
+                expected = ['CHANGELOG.md', 'VERSION', 'cogs/game_channels.py', 'config.py',
+                            'database/db.py', 'services/game_channel_service.py',
+                            'services/game_visibility_service.py', 'services/health_service.py']
+                if (git('diff', '--no-renames', '--name-only', baseline, pin['commit'],
+                        '--', *DIRECTORIES, *FILES).decode().splitlines() != expected
+                        or git('rev-parse', pin['commit'] + ':database/db.py').decode().strip() !=
+                        '69353fdcb0464293f54f37595952f1f7e0d8bf78'
+                        or git('rev-parse', pin['commit'] + ':config.py').decode().strip() !=
+                        'fd8b51138b1cdc03ef1038548df08a3f71597967'):
                     raise Denied('MIGRATION_REQUIRES_OWNER')
             elif is_rc6_upgrade(policy):
                 from .host_promotion import DIRECTORIES, FILES
@@ -246,8 +263,8 @@ def prepare(backend, preview, approved_image, *, now, read=github):
                 raise Denied('MIGRATION_REQUIRES_OWNER')
 
     candidate = build_reviewed_overlay(backend, approved_image, pin['commit'], pin['archiveSha256'], baseline, compatibility)
-    from .pilot_generation import is_rc6_upgrade
-    if is_rc6_upgrade(policy):
+    from .pilot_generation import strict_upgrade_preflight
+    if strict_upgrade_preflight(policy):
         require_candidate_permissions(backend, candidate, cohort)
     launch = startup_override(profile, policy, candidate)
     canonical = json.dumps(launch, sort_keys=True, separators=(',', ':')).encode()
