@@ -12,6 +12,7 @@ import logging
 import json
 import time
 from types import SimpleNamespace
+from contextlib import AsyncExitStack
 
 import discord
 import config
@@ -742,3 +743,203 @@ async def apply_missing_chats(guild, actor, draft, *, progress=None):
     if actor.id != guild.owner_id or not authorized(guild, actor):
         raise ValueError('Only the server owner can initialize all game chats.')
     return await apply_batch(guild, actor, draft, override=draft['override'], progress=progress)
+
+
+# Reuse an existing verified overflow category instead of deleting chat history
+# or creating an additional category. Selection changes remain in the existing
+# visibility batch flow; this action only rearranges already-reviewed chats.
+ARCHIVE_NAME = '📁 Game Archive'
+
+
+def _compact_layout(guild, actor):
+    if not authorized(guild, actor) or actor.id != guild.owner_id:
+        raise ValueError('Only the server owner can review the compact Games layout.')
+    if not guild.me or not guild.me.guild_permissions.manage_channels or not guild.me.guild_permissions.manage_roles:
+        raise ValueError('Host channel and role permissions need review.')
+    if _selection_count() > config.GAME_SELECTABLE_LIMIT:
+        raise ValueError('Hide the games you no longer want first; reduce the selectable catalog to the configured limit.')
+    primary, action, mappings = _category_plan(guild)
+    if not primary or action != 'keep':
+        raise ValueError('Link the existing primary Games category before compacting it.')
+    extra = channels.overflow_categories(guild)
+    archive = channels.archive_category(guild)
+    if len(extra) > 1 or (extra and archive):
+        raise ValueError('Multiple overflow/archive destinations need individual owner review.')
+    if extra:
+        slot, archive = extra[0]
+    else:
+        slot = None
+    if not archive or archive.id == primary.id:
+        raise ValueError('No verified separate Games overflow or archive destination is available.')
+    if any(p.id != archive.id and alias(p.name) == alias(ARCHIVE_NAME) for p in guild.categories):
+        raise ValueError('Another Game Archive category exists; review its ownership.')
+    logical = f'games-{slot}' if slot is not None else 'game-archive'
+    if runtime.category_mapping(guild, archive.id) != logical:
+        raise ValueError('The archive destination has conflicting category ownership.')
+    games = db.get_all_games()
+    by_channel = {}
+    for game in games:
+        cid = game.get('channel_id')
+        if cid:
+            if cid in by_channel:
+                raise ValueError('A game chat has duplicate ownership.')
+            by_channel[cid] = game
+    rooms = [c for c in guild.channels if getattr(c, 'category_id', None) in (primary.id, archive.id)]
+    if any(c.id not in by_channel for c in rooms if c.category_id == archive.id):
+        raise ValueError('Overflow contains an unrelated channel; review it individually before compacting.')
+    moves, verified = [], []
+    for room in sorted(rooms, key=lambda c: c.id):
+        game = by_channel.get(room.id)
+        if not game:
+            continue  # preserve unrelated primary utility channels
+        if not isinstance(room, discord.TextChannel):
+            raise ValueError('A mapped game chat is not a text channel.')
+        role, mode = _role(guild, game, _selected(game))
+        if not role or mode != 'keep':
+            raise ValueError(f"{game['name']}: review the game role before compacting.")
+        _validate_access(guild, role, room)
+        selected = _selected(game)
+        hidden = db.get_setting(channels.hidden_key(guild, game['id']))
+        if hidden not in ('0', '1') or (hidden == '1') == selected:
+            raise ValueError(f"{game['name']}: confirm its visibility before moving the chat.")
+        if room.overwrites != channels.overwrites(guild, role, room, visible=selected):
+            raise ValueError(f"{game['name']}: verify its access policy before moving the chat.")
+        target = primary if selected else archive
+        row = dict(game=game, channel_id=room.id, signature=_signature(room),
+                   role_signature=(role.id, role.name, role.permissions.value, role.position),
+                   target=target.id)
+        verified.append(row)
+        if room.category_id != target.id:
+            channels.dependencies(game['id'], room.id)
+            moves.append(row)
+    for game in games:
+        if _selected(game) and game.get('channel_id') and game['channel_id'] not in {r['channel_id'] for r in verified}:
+            raise ValueError(f"{game['name']}: mapped chat outside the reviewed categories.")
+    # Archive hidden rooms first, freeing physical capacity in the primary.
+    moves.sort(key=lambda row: (row['target'] != archive.id, row['game']['name'].casefold()))
+    into_archive = sum(row['target'] == archive.id for row in moves)
+    into_primary = len(moves) - into_archive
+    if (channels.child_count(guild, archive) + into_archive > CATEGORY_LIMIT
+            or channels.child_count(guild, primary) - into_archive + into_primary > CATEGORY_LIMIT):
+        raise ValueError('Physical category capacity is insufficient for a safe move. Review the catalog and unrelated channels.')
+    # Refuse unknown category-level view grants. No new member access is needed.
+    known = {guild.default_role.id, guild.me.id, *(r.id for r in guild.roles if is_staff(r))}
+    if any(o.view_channel is True and t.id not in known for t, o in archive.overwrites.items()):
+        raise ValueError('Overflow has additional category access grants; review them first.')
+    policy = channels.overwrites(guild, None, archive, visible=False)
+    return dict(guild_id=guild.id, actor_id=actor.id, primary_id=primary.id,
+                archive_id=archive.id, overflow_slot=slot, primary_signature=_signature(primary),
+                archive_signature=_signature(archive), mappings=mappings,
+                archive_policy=sorted((t.id, *[p.value for p in o.pair()]) for t, o in policy.items()),
+                children=sorted((c.id, c.category_id) for c in rooms),
+                selected_count=_selection_count(), verified=verified, moves=moves,
+                rename=archive.name != ARCHIVE_NAME or archive.overwrites != policy or slot is not None)
+
+
+async def preview_compact_layout(guild, actor):
+    draft = _compact_layout(await _snapshot(guild), actor)
+    return {**draft, 'created': time.time(), 'used': False}
+
+
+def compact_layout_description(draft):
+    lines = ['# Compact Games layout',
+             f"Selectable games: {draft['selected_count']}/{config.GAME_SELECTABLE_LIMIT}",
+             'Keep one member-facing Games category. Reuse the reviewed overflow as a private Game Archive.',
+             'Existing roles, game IDs, messages and channel IDs stay intact. No channel or category is deleted.']
+    for row in draft['moves']:
+        target = 'Game Archive (staff only)' if row['target'] == draft['archive_id'] else 'Games'
+        lines.append('• ' + discord.utils.escape_markdown(row['game']['name']) + ' → ' + target)
+    if draft['rename']:
+        lines.append('Rename/restrict the reviewed overflow category after all active chats have left.')
+    return '\n'.join(lines)
+
+
+async def apply_compact_layout(guild, actor, draft):
+    if (guild.id != draft['guild_id'] or actor.id != draft['actor_id'] or draft['used']
+            or actor.id != guild.owner_id or not authorized(guild, actor)
+            or time.time() - draft['created'] > 240):
+        raise ValueError('This layout review expired, was used, or owner access changed.')
+    draft['used'] = True
+    async with managed.lock(f'operations:{guild.id}'), channels._guild_locks.setdefault(guild.id, asyncio.Lock()), AsyncExitStack() as locks:
+        for gid in sorted(row['game']['id'] for row in draft['verified']):
+            await locks.enter_async_context(area_lock(gid))
+        fresh = await _snapshot(guild)
+        current = _compact_layout(fresh, actor)
+        if any(current[key] != draft[key] for key in current):
+            raise ValueError('The reviewed Games layout changed. Open a fresh preview.')
+        for row in current['moves']:
+            fresh = await _snapshot(guild)
+            if not authorized(guild, actor) or actor.id != guild.owner_id:
+                raise ValueError('Owner access changed. Open a fresh preview.')
+            game = db.get_game_by_id(row['game']['id'])
+            room = fresh.get_channel(row['channel_id'])
+            parent = fresh.get_channel(row['target'])
+            if (game != row['game'] or not room or _signature(room) != row['signature']
+                    or not isinstance(parent, discord.CategoryChannel)
+                    or channels.child_count(fresh, parent) >= CATEGORY_LIMIT):
+                raise ValueError('A reviewed channel or destination changed. Some moves may be complete; reopen the preview.')
+            role, mode = _role(fresh, game, _selected(game))
+            if mode != 'keep' or not role or (role.id, role.name, role.permissions.value, role.position) != row['role_signature']:
+                raise ValueError('The game role changed. Reopen the preview.')
+            channels.dependencies(game['id'], room.id)
+            policy = channels.overwrites(fresh, role, room, visible=_selected(game))
+            if room.overwrites != policy:
+                raise ValueError('Game access changed. Reopen the preview.')
+            from services.channel_change_service import edit
+            await edit(room, category=parent, sync_permissions=False, overwrites=policy,
+                       reason='GamerHQ confirmed compact Games layout')
+            observed = await guild.fetch_channel(room.id)
+            if (observed.id != room.id or observed.category_id != parent.id
+                    or observed.name != room.name or observed.overwrites != policy):
+                raise ValueError('Discord did not verify the move. Reopen the preview; no channel was deleted.')
+            runtime.save_runtime_state(guild, 'channel', f"game:{game['id']}", runtime.snapshot_channel(observed))
+        fresh = await _snapshot(guild)
+        final = _compact_layout(fresh, actor)
+        if (final['moves'] or final['archive_id'] != current['archive_id']
+                or final['primary_id'] != current['primary_id']
+                or final['archive_signature'] != current['archive_signature']
+                or final['archive_policy'] != current['archive_policy']
+                or final['overflow_slot'] != current['overflow_slot']
+                or final['mappings'] != current['mappings']
+                or final['selected_count'] != current['selected_count']
+                or [(r['game'], r['channel_id'], r['target']) for r in final['verified']]
+                    != [(r['game'], r['channel_id'], r['target']) for r in current['verified']]):
+            raise ValueError('Layout verification changed; review remaining work before retiring overflow.')
+        archive = fresh.get_channel(final['archive_id'])
+        policy = channels.overwrites(fresh, None, archive, visible=False)
+        if final['rename']:
+            from services.channel_change_service import edit
+            await edit(archive, name=ARCHIVE_NAME, overwrites=policy,
+                       reason='GamerHQ confirmed private game archive')
+            verified = await guild.fetch_channel(archive.id)
+            if verified.name != ARCHIVE_NAME or verified.overwrites != policy:
+                raise ValueError('Private archive could not be verified. Reopen the preview.')
+            # Verify all child permissions after potential category sync changes.
+            post = await _snapshot(guild)
+            after = _compact_layout(post, actor)
+            if after['moves'] or after['archive_id'] != archive.id or after['children'] != final['children']:
+                raise ValueError('Archive children changed. Review before retiring the overflow mapping.')
+            if final['overflow_slot'] is not None:
+                key = channels.overflow_key(guild, final['overflow_slot'])
+                with db.connect() as conn:
+                    conn.execute('BEGIN IMMEDIATE')
+                    old = conn.execute('SELECT value FROM settings WHERE key=?', (key,)).fetchone()
+                    if not old or old['value'] != str(archive.id) or conn.execute(
+                            'SELECT 1 FROM settings WHERE key=? AND value!=?', (channels.archive_key(guild), str(archive.id))).fetchone():
+                        raise ValueError('Archive mapping changed. Reopen the preview.')
+                    conn.execute('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+                                 (channels.archive_key(guild), str(archive.id)))
+                    conn.execute('DELETE FROM settings WHERE key=?', (key,))
+                    conn.execute('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+                                 (f"managed_category_removed:{guild.id}:games-{final['overflow_slot']}", '1'))
+            runtime.save_runtime_state(guild, 'category', 'game-archive', runtime.snapshot_category(verified))
+        fresh = await _snapshot(guild)
+        verified = _compact_layout(fresh, actor)
+        if verified['moves'] or verified['rename'] or verified['overflow_slot'] is not None:
+            raise ValueError('Compact layout is not fully verified. Reopen the review.')
+        for row in verified['verified']:
+            room = fresh.get_channel(row['channel_id'])
+            runtime.save_runtime_state(guild, 'channel', f"game:{row['game']['id']}", runtime.snapshot_channel(room))
+        await channels.sort_channels(fresh)
+        await channels.audit(guild, 'Compact Games Layout', f"{len(current['moves'])} reviewed chat moves; history preserved.")
+        return len(current['moves'])
