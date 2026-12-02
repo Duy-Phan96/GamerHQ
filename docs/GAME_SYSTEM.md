@@ -237,9 +237,15 @@ soft-limit override explicitly if required. Repeat fresh reviews until the
 missing count is zero; there is no member-triggered or startup mass creation.
 
 Discord categories hold at most 50 channels, including shared/hidden rooms.
-The reviewed bulk setup fills available capacity in the existing Games
-category, then creates numbered managed overflow categories (Games 2, etc.).
-Their exact IDs are stored, and existing game chat placement is retained.
+Owner direction 2026-12-02 supersedes automatic numbered overflow: GamerHQ's
+compact community default is a maximum of 45 active selectable games and one
+primary Games category. The curated default role initialization selects at most
+45 existing seed titles (Age of Empires II and Call of Duty: Warzone represent
+the proposed franchise groups until reviewed consolidation). The full library
+remains intact. New visibility and missing-chat setup cannot exceed the limit
+or create new overflow categories. Existing over-cap selections and mapped
+overflow rooms are preserved, not silently hidden or deleted; owner-reviewed
+consolidation and archival are still required. Hide alone does not free slots.
 The health report separates role readiness and mapped chat coverage.
 Existing single-game previews and the three-game setup remain supported.
 
