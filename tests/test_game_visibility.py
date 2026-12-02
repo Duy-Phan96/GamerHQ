@@ -620,6 +620,8 @@ class VisibilityTests(unittest.IsolatedAsyncioTestCase):
             db.seed_catalog()
             self.assertIsNone(db.get_game_by_name(source))
             self.assertEqual(db.get_game_by_name(name)['id'], primary['id'])
+            with self.assertRaisesRegex(ValueError, 'grouped into a franchise'):
+                db.upsert_custom_game(source, '🎮', 'Other')
             with self.assertRaisesRegex(ValueError, 'grouped franchise'):
                 await visibility.preview(self.guild, self.actor, variant['id'], True)
 
