@@ -143,7 +143,7 @@ def enroll(source, approval, *, checkpoint=lambda _: None):
         allowed = {'.github/workflows/rc7-source-qualification.yml',
                    '.github/workflows/staging-automation-regression.yml',
                    'tools/enroll_staging_rc7.py', 'tests/test_staging_pilot_generation.py',
-                   'tests/test_staging_pilot_activation.py', 'tests/test_staging_rc7_enrollment.py',
+                   'tests/test_staging_pilot_activation.py', 'tests/test_staging_pilot_enrollment_e2e.py',
                    *('.github/workflows/'+name for name in WORKFLOWS),
                    *('tools/staging_automation/'+name for name in MODULES)}
         if set(git('diff','--name-only',PREVIOUS,source).decode().splitlines()) - allowed:
