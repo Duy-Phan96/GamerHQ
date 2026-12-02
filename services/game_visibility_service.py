@@ -557,6 +557,31 @@ DEFAULT_COMPACT_NAMES = frozenset((
 ))
 
 
+# Only named reserve titles may be proposed for hiding; custom games are never
+# hidden merely because they are absent from the preset.
+COMPACT_RESERVE_NAMES = frozenset((
+    "Age of Empires IV",
+    "Call of Duty: Mobile",
+    "Brawlhalla",
+    "Clash of Clans",
+    "Clash Royale",
+    "Fall Guys",
+    "Formula 1",
+    "Forza Horizon",
+    "Heroes of the Storm",
+    "League of Legends: Wild Rift",
+    "Mobile Legends: Bang Bang",
+    "Party Animals",
+    "Pokémon GO",
+    "SMITE 2",
+    "Wuthering Waves",
+))
+
+
+def compact_selection_requests(games):
+    return {g['id']: False for g in games if _selected(g) and g['name'] in COMPACT_RESERVE_NAMES}
+
+
 def default_catalog_names():
     with db.SEED_PATH.open(encoding='utf-8') as source:
         return DEFAULT_COMPACT_NAMES & {row['name'] for row in json.load(source)['games']}
