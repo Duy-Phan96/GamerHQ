@@ -237,6 +237,7 @@ class GamesMenu(Menu):
                 return await interaction.edit_original_response(content='No selected reserve games remain. Review custom games individually if above the limit.', view=self)
             draft = await visibility.preview_batch(interaction.guild, interaction.user, requested,
                 expected_games={g['id']: g for g in report['games']})
+            draft['owner_only'] = True
             session = AdminGameSelection(self.guild, self.admin_id, report['games'],
                 states=report['states'], checked_at=report['checked_at'])
             session.pending = requested.copy()
