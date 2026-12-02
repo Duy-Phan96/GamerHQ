@@ -1,12 +1,60 @@
 # GamerHQ Community — functionality, launch and growth roadmap
 
-_Owner direction: 2026-11-21. Status: actionable plan, not a claim that all checks passed._
+_Owner direction: 2026-11-21; launch checkpoint and feature register updated 2026-12-02. Status: actionable plan, not a claim that all checks passed._
 
 ## Product goal and priority
 
 **Ship a dependable gaming community people can join and enjoy, then promote it.** The existing Production server is substantially configured. Focus on its remaining Games/channel gap, real member journeys, fixes and operational release acceptance. Do not introduce a new Discord test guild or re-architect multi-guild admission just to complete this roadmap.
 
 GamerHQ's member promise: **Find Games. Find Mates. Play Together.**
+
+## Roadmap maintenance contract
+
+This is the canonical Host product roadmap; [#46](https://github.com/Duy-Phan96/GamerHQ/issues/46) retains the detailed member/Skill backlog. Read this register and the [incident checkpoint](LAUNCH_INCIDENT_LEARNING.md) before selecting work. On every meaningful feature change, new owner requirement, acceptance result or priority change, update the affected row with desired outcome, priority, evidence/issue, status and next dependency. Preserve superseded decisions explicitly, and keep deferred features visible rather than deleting them. Routine no-change checks need no extra commit. Use existing issues and project-local roadmaps rather than duplicate trackers. Keep implementation, CI, configuration and live acceptance separate; DONE requires the intended acceptance, not merely a merge. Changes to other repositories use the handoff queue.
+
+## Current launch register — 2026-12-02
+
+| ID | Desired outcome | Status / evidence | Next gate |
+| --- | --- | --- | --- |
+| L01 | Stable RC6 deployment and recoverable operations | Controller repair installed; RC5 recovery verified; RC6 frozen source CI verified (#367/#368/#370/#371). | Missing permissions before prepare; existing run 46744404398 awaiting owner approval. Verify both test guilds, then fresh prepare/cutover. |
+| L02 | Native onboarding and coherent member profile | CI_VERIFIED source #366; native publication not live verified. | Existing default channels, owner-reviewed questions; age Under 18 / 18–20 / 21–22 / 23–24 / 25+, optional About You, platforms, curated games and community choices. |
+| L03 | Personal role buttons and game selection | RC5 owner confirmed selection works after initializing 59/59 defaults; #366 green/grey personal state CI_VERIFIED; #356/#357. | Two members independently add/remove roles; Popular/A–Z, full catalog, no shared personal button state. |
+| L04 | One role-gated chat per selectable game, staff/admin visibility | RC5 last owner evidence 60 selectable games, one chat; #366 supports capacity-safe overflow categories and reviewed batches. CI_VERIFIED. | Recompute actual missing count; initialize missing chats; member A/B privacy, staff visibility and idempotence. |
+| L05 | Private support tickets | Existing entry ready; #0001 saved but chat unavailable; #361/#366 fixes CI_VERIFIED. | Recover #0001 without duplicate; two member tickets, Staff claim/wait/close, history and revoked access. |
+| L06 | Create Event separate from Looking for Group, public event cards | #358/#359/#366 source CI_VERIFIED. | Apply reviewed existing setup, public cards and join/leave; private invites/tokens never listed; verify installed Event Manager and recurrence path. |
+| L07 | Personal temporary voice | #360/#366 source CI_VERIFIED. | Two members receive separate rooms; owner controls, moves, empty cleanup, restart persistence. |
+| L08 | Safe setup/repair and onboarding for admins | RC6 source CI_VERIFIED; actual setup remains open. | Preserve resource IDs/history; Preview/Confirm, Undo where supported, repeat no duplicates. Servertest fresh/partial install only with scoped approval. |
+| L09 | Complete member journey and restart | #134 OPEN; use [RC6 functional handoff](RC6_CONSOLIDATED_STAGING_HANDOFF.md). | L02–L08 representative acceptance, exact deployed pins, one active instance; record only new failures. |
+| L10 | Production launch | BLOCKED by L01/L09; #329 frozen UNVERIFIED, not a reason to repeat broad audits. | Exact approved candidate, independent Production preflight/backup/rollback, owner approval, scoped smoke. Branch topology decision at release gate. |
+
+Status vocabulary: PLANNED, IMPLEMENTED, CI_VERIFIED, CONFIGURED, LIVE_VERIFIED, DONE; BLOCKED records a concrete prerequisite. Owner-observed partial success is not whole-feature LIVE_VERIFIED. Dates and receipts describe last evidence, not guaranteed current runtime state.
+
+## Preserved product and platform backlog
+
+GamerHQ is the first/reference customer and gaming community, not the boundary of the portable platform. Keep these workstreams visible but do not expand the frozen RC6 launch scope. Priority/order here is a planning choice, not authorization to deploy or implement unrelated features.
+
+| ID | Feature / product goal | Track / status / reference |
+| --- | --- | --- |
+| F01 | Frictionless Guild Install: canonical permission mask, Developer Portal defaults, Add to Discord, scoped repair for older installs | P1 productization; RC6 core install URL and permission check source exist; portal/fresh-install live validation open. See incident guide. |
+| F02 | Tenant/function-level degraded operation when grants missing; healthy unrelated tenants continue | Future platform; PLANNED, preserve fail-closed authorization and tenant isolation. Not a current admission change. |
+| F03 | Server Booster experience: actual Discord boost state, lounge, thanks, perks and cosmetic milestones | #46; planned/live status unverified. No duplicate boost truth or pay-to-win. |
+| F04 | XP, achievements, profile level/badges, meaningful event/voice/first-game/booster signals; private Staff award log | Progression external Skill; #46/#214; actual installed release and acceptance must be verified; no raw-message spam. |
+| F05 | Portable member profile, platform/playstyle and community opt-ins | #46; planned expansion, preserve privacy and native profile. |
+| F06 | Recurring Events and standalone Event Manager V2, one persistent event area and occurrence identity | #152/#153/#172/#208; extraction work exists, live acceptance open. One-time/recurring, weekday choice, timezone/DST, edit/cancel series or occurrence, history and attendance; no parallel authority. |
+| F07 | Tournaments, signups/check-in, brackets, host reputation, reminders and history | #46; deferred, separate legal/payment review before paid entry or prizes. |
+| F08 | Portable scheduler and Recurring Posts, reminders, daily/weekly schedules, persistent retry/DST behavior | Existing external Recurring Posts example; #46; reminders separate semantics, actual live/version status unverified. |
+| F09 | Polls, community decisions, giveaways | #46; planned; auditable draws, eligibility and clear rules. |
+| F10 | Creator/streamer integrations, Twitch/YouTube alerts, creator roles/VIP | #46; planned. |
+| F11 | Game stats integrations (official Riot, Steam, Battle.net APIs) | #46; deferred, API and privacy dependent. |
+| F12 | Affiliate/Deals integrations, separate provider Skills (Awin, Amazon, future supported providers) | #46/#157; Awin reviewed integration exists but live acceptance open; separate Amazon bot is a distinct product/repository. |
+| F13 | Reviewable moderation/reputation, appeals and staff controls | #46; deferred, no opaque punishment. |
+| F14 | Health redesign and private Host Web API for first web alpha | Handoff queue #164/#166; P1 queued, not current P0. |
+| F15 | Public Runtime/SDK, independent Skill repos, versioned capabilities, storage, scheduler, Marketplace and safe Skill management | #46; ongoing separate workstream; existing Recurring Posts/Progression reference pattern; optional permissions per Skill. |
+| F16 | GamerHQ web portal and Discord login, marketplace, future mobile app | Separate web repository/roadmap; future product, use documented handoffs. |
+| F17 | AI integration and assisted Skill authoring through public contracts | Future owner vision; PLANNED, not launch dependency; authorization and review boundaries retained. |
+| F18 | SDK/repository licensing and external developer documentation | #136; owner decision pending before broader external SDK adoption. |
+| F19 | Community polish, TikTok/Twitch acquisition, Discord join funnel | P1 after L09/L10; no automatic publishing. |
+| F20 | Durable audit/undo of managed changes and readable Staff logs | Preserve existing confirmed operations; expand only where needed; #214 for progression awards; do not imply all mutation paths support Undo. |
 
 ## Separate workstreams, shared contracts
 
@@ -37,7 +85,7 @@ A mirror means **functional/configuration parity**, not identical Discord snowfl
 
 **Tracked execution:** [Issue #329 — Production vs Staging Games/Channels read-only audit](https://github.com/Duy-Phan96/GamerHQ/issues/329). Existing member-journey acceptance is [Issue #134](https://github.com/Duy-Phan96/GamerHQ/issues/134). Do not open duplicate Games readiness work when the existing services already cover it.
 
-**Outcome:** one verified, dated matrix comparing Production vs GamerHQ Staging, with actual resource IDs/permissions, deployed Host/Skill pins, feature status and owner-visible discrepancies.
+**Outcome:** one verified, dated matrix comparing Production vs GamerHQ Staging, with actual resource IDs/permissions, deployed Host/Skill pins, feature status and owner-visible discrepancies. **Current decision:** #329 is frozen UNVERIFIED; do not repeat broad audits unless a concrete launch blocker makes it necessary. Use targeted functional evidence instead.
 
 - Use authenticated **read-only** bot/Host inventory and existing `/server health`, Games administration, setup/permissions and release-snapshot tools; prefer automation and redacted evidence to Computer Use.
 - Capture desired vs observed categories, managed messages, game roles, games visible/hidden, canonical game channels, permissions, linked resource IDs, LFG/event/voice destinations, Staff/Support visibility and unresolved setup journals.
@@ -51,9 +99,9 @@ A mirror means **functional/configuration parity**, not identical Discord snowfl
 **Outcome:** players can select the intended games, receive only their game roles, and find the appropriate role-gated text channels without duplicate resources or lost messages.
 
 1. Audit visible/hidden catalog games, game-role mapping, existing Games category, stored channel IDs, linked older channels and missing/blocked channels **on both Production and Staging, read-only first**.
-2. Decide the owner-approved *initial* set of games/channels from observed demand and desired launch catalog. Do **not** automatically create channels for every seed game; role-only games are valid.
+2. Owner clarification 2026-11-29 supersedes the earlier optional-chat policy: every selectable game should have a role-gated chat; hidden games remain hidden. Create only the verified missing chats through reviewed capacity-safe batches, not every seed game indiscriminately.
 3. Reuse existing `/server manage → Games → Manage Visible Games` / `Set up Games Channels` / Show Game flows. Display clear per-game `Ready / Not set up / History kept / Review` states with Preview → Confirm. Use `docs/GAME_SYSTEM.md` for current contract.
-4. Verify that Show creates/reuses a **single shared Games category and one channel per confirmed game**; Hide preserves history and IDs; existing chats are moved/relinked only through reviewed confirmation.
+4. Verify that Show creates/reuses managed Games categories with capacity-safe overflow and one channel per confirmed game; Hide preserves history and IDs; existing chats are moved/relinked only through reviewed confirmation.
 5. Test permissions with an ordinary member, other-game-role member, owner/staff and bot. Selection does not imply notification opt-in. Repeated Show/Hide and restart do not create duplicate categories, channels, roles or messages.
 6. Validate on GamerHQ Staging, then propose **separate, owner-approved Production resource setup/release** with exact preview, backups where state changes, and rollback/repair path.
 
@@ -109,7 +157,7 @@ A mirror means **functional/configuration parity**, not identical Discord snowfl
 
 - **Servertest** was observed with ten pending Gaming Community resources (STAFF and SUPPORT TICKETS categories plus eight private staff channels). This is an incomplete test template, not proof the Production community is broken; apply only in a separately approved template test.
 - Two-guild Staging isolation and read-only previews have bounded acceptance. Live callback registry, full member-role audit, mutation-path tests, fresh OS/backup attestations and Production-readiness evidence require additional checks.
-- Do **not** add a fourth guild or another test environment; no bulk recreation of Production channels, automatic Game-channel creation, public tenant onboarding, unreviewed Skill installs, or immediate website/app launch.
+- Do **not** add a fourth guild or another test environment; no bulk recreation of Production channels, unreviewed Game-channel creation, public tenant onboarding, unreviewed Skill installs, or immediate website/app launch.
 - Long-term Skills, templates, web and app are separate products/tracks, not blockers for completing the current GamerHQ server.
 - No Computer Use/owner desktop control by automation unless explicitly requested.
 
@@ -117,4 +165,4 @@ A mirror means **functional/configuration parity**, not identical Discord snowfl
 
 Work in priority order; close real bugs before new capabilities. For each feature create one narrowly scoped issue/PR on `develop`, show baseline → desired behavior → tests → Staging acceptance → Production impact → exact next owner action. Keep AI/Codex context per project boundary; link cross-repo dependencies through durable handoffs. Do not treat a passing test or merge as permission to deploy.
 
-**Immediate next engineering work:** P0.1 read-only Production-vs-Staging functional/game/channel inventory, then P0.2 targeted game/channel corrections. The roadmap is not approval to perform live writes.
+**Immediate next engineering work:** L01 permission/prepare gate, then RC6 functional acceptance L02–L09. The earlier broad audit-first sequence is superseded by the owner-approved targeted launch path. The roadmap is not approval to perform live writes.
