@@ -584,3 +584,64 @@ class VisibilityTests(unittest.IsolatedAsyncioTestCase):
         overflow.overwrites[self.guild.custom] = discord.PermissionOverwrite(view_channel=True)
         with self.assertRaisesRegex(ValueError, 'not private'):
             channels.archive_category(self.guild)
+
+
+    async def franchise_fixture(self, source='Age of Empires II'):
+        mapping = next(row for row in db.GAME_FRANCHISES if row[0] == source)
+        primary = await self.make_game(source)
+        secondary = await self.make_game(mapping[2])
+        room = await self.set_visible(True, primary)
+        old_room = await self.set_visible(True, secondary)
+        room.messages[8123] = SimpleNamespace(content='canonical history')
+        old_room.messages[8124] = SimpleNamespace(content='variant history')
+        await self.set_visible(False, secondary)
+        return mapping, db.get_game_by_id(primary['id']), db.get_game_by_id(secondary['id']), room, old_room
+
+    async def test_franchise_group_preserves_ids_aliases_and_history_after_seed(self):
+        from services.game_service import search_games
+        for source, name, secondary, _ in db.GAME_FRANCHISES:
+            mapping, primary, variant, room, old_room = await self.franchise_fixture(source)
+            draft = await visibility.preview_franchise(self.guild, self.actor, source)
+            self.assertFalse(draft['complete'])
+            self.assertEqual(await visibility.apply_franchise(self.guild, self.actor, draft), primary['id'])
+            grouped = db.get_game_by_id(primary['id'])
+            self.assertEqual(grouped['name'], name)
+            self.assertEqual(grouped['role_id'], primary['role_id'])
+            self.assertEqual(grouped['channel_id'], room.id)
+            self.assertIn(secondary, json.loads(grouped['aliases_json']))
+            self.assertEqual(db.get_game_by_id(variant['id']), variant)
+            self.assertEqual(room.name, channels.slug(name))
+            self.assertIn(8123, room.messages)
+            self.assertIn(8124, old_room.messages)
+            self.assertEqual(self.guild.get_role(primary['role_id']).name, '🎮 '+name)
+            self.assertFalse(old_room.overwrites_for(self.guild.get_role(variant['role_id'])).view_channel)
+            self.assertEqual(search_games(secondary)[0]['id'], primary['id'])
+            self.assertTrue((await visibility.preview_franchise(self.guild, self.actor, source))['complete'])
+            db.seed_catalog()
+            self.assertIsNone(db.get_game_by_name(source))
+            self.assertEqual(db.get_game_by_name(name)['id'], primary['id'])
+            with self.assertRaisesRegex(ValueError, 'grouped franchise'):
+                await visibility.preview(self.guild, self.actor, variant['id'], True)
+
+    async def test_franchise_group_requires_hidden_secondary(self):
+        mapping, primary, variant, room, old_room = await self.franchise_fixture()
+        await self.set_visible(True, variant)
+        with self.assertRaisesRegex(ValueError, 'Hide the secondary'):
+            await visibility.preview_franchise(self.guild, self.actor, mapping[0])
+        self.assertEqual(db.get_game_by_id(primary['id'])['name'], mapping[0])
+
+    async def test_franchise_group_resumes_after_uncertain_role_rename(self):
+        mapping, primary, variant, room, old_room = await self.franchise_fixture()
+        draft = await visibility.preview_franchise(self.guild, self.actor, mapping[0])
+        role = self.guild.get_role(primary['role_id'])
+        original = role.edit.side_effect
+        role.edit.side_effect = TimeoutError
+        with self.assertRaises(TimeoutError):
+            await visibility.apply_franchise(self.guild, self.actor, draft)
+        self.assertEqual(db.get_game_by_id(primary['id'])['name'], mapping[1])
+        self.assertEqual(room.name, channels.slug(mapping[0]))
+        role.edit.side_effect = original
+        fresh = await visibility.preview_franchise(self.guild, self.actor, mapping[0])
+        self.assertEqual(await visibility.apply_franchise(self.guild, self.actor, fresh), primary['id'])
+        self.assertIn(8123, room.messages)
+        self.assertEqual(room.name, channels.slug(mapping[1]))
