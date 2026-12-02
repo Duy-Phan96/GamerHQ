@@ -78,7 +78,7 @@ def run(backend):
     pin = backend.policy.get('tenantAcceptance')
     validate_pin(pin)
     generation = backend.profile.get('pilotGeneration')
-    if (backend.operation_lock is None or generation not in {'recovered-primary-v2', 'active-pilot-rc4-v3', 'active-pilot-rc5-v4', 'active-pilot-rc6-v5'}
+    if (backend.operation_lock is None or generation not in {'recovered-primary-v2', 'active-pilot-rc4-v3', 'active-pilot-rc5-v4', 'active-pilot-rc6-v5', 'active-pilot-rc7-v6'}
             or journal_status(backend.profile).get('phase') != 'PILOT_ACTIVE'):
         raise Denied('ACCEPTANCE_BASELINE_REJECTED')
     container = backend.inspect()
