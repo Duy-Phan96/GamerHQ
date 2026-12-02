@@ -61,6 +61,14 @@ jobs:
       - name: Focused active-pilot controller and rollback regressions
         run: |
           "$RUNNER_TEMP/enrollment-tests/bin/python" -m pytest -q tests/test_staging_pilot_generation.py tests/test_staging_pilot_activation.py tests/test_staging_host_promotion.py tests/test_staging_rc4_overlay_repair.py tests/test_staging_rc5_enrollment.py
+      - name: Publish exact reviewed RC7 enrollment installer checksum
+        if: github.head_ref == 'chore/rc7-staging-qualification'
+        env:
+          REVIEWED_COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$REVIEWED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          printf 'rc7InstallerSha256=%s\n' "$(git show "$REVIEWED_COMMIT:tools/enroll_staging_rc7.py" | sha256sum | cut -d ' ' -f 1)"
       - name: Publish exact reviewed RC6 enrollment installer checksum
         if: github.head_ref == 'chore/rc6-staging-qualification'
         env:
