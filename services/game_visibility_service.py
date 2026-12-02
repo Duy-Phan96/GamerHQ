@@ -158,6 +158,9 @@ def _plan(guild, actor, game_id, visible, *, missing_chat_only=False):
         raise ValueError('This game is no longer in the library.')
     if not guild.me or not guild.me.guild_permissions.manage_channels or not guild.me.guild_permissions.manage_roles:
         raise ValueError('The bot needs Manage Channels and Manage Roles for game-channel visibility.')
+    if visible and any(game['name'] == secondary and db.franchise_source_id(source)
+                       for source, _, secondary, _ in db.GAME_FRANCHISES):
+        raise ValueError('This variant belongs to the grouped franchise. Use the shared game instead.')
     if visible and not _selected(game) and _selection_count() >= config.GAME_SELECTABLE_LIMIT:
         raise ValueError('The selectable game limit is reached. Hide another game before showing this one.')
     role, role_action = _role(guild, game, visible)
@@ -969,3 +972,115 @@ async def apply_compact_layout(guild, actor, draft):
         await channels.sort_channels(fresh)
         await channels.audit(guild, 'Compact Games Layout', f"{len(current['moves'])} reviewed chat moves; history preserved.")
         return len(current['moves'])
+
+
+def _franchise_plan(guild, actor, source):
+    """Review only fixed franchise pairs; no member role transfer or row deletion."""
+    if not authorized(guild, actor) or actor.id != guild.owner_id:
+        raise ValueError('Only the server owner can review franchise grouping.')
+    mapping = next((row for row in db.GAME_FRANCHISES if row[0] == source), None)
+    if mapping is None:
+        raise ValueError('Unknown franchise.')
+    source, name, secondary, aliases = mapping
+    saved_id = db.franchise_source_id(source)
+    game = db.get_game_by_id(saved_id) if saved_id else db.get_game_by_name(source)
+    if not game or game['name'] != (name if saved_id else source) or not _selected(game):
+        raise ValueError('The canonical game is missing, hidden or its grouping mapping changed.')
+    collision = db.get_game_by_name(name)
+    if collision and collision['id'] != game['id']:
+        raise ValueError('A separate franchise library entry already exists; review it individually.')
+    if saved_id and db.get_game_by_name(source):
+        raise ValueError('The original game name was recreated. Review the duplicate.')
+    variant = db.get_game_by_name(secondary)
+    if variant and variant['selectable']:
+        raise ValueError('Hide the secondary variant using Review Compact Catalog first.')
+    if variant and variant.get('channel_id'):
+        secondary_chat, _ = _channel(guild, variant)
+        secondary_role, _ = _role(guild, variant, False)
+        _validate_access(guild, secondary_role, secondary_chat)
+        if (db.get_setting(channels.hidden_key(guild, variant['id'])) != '1'
+                or secondary_chat.overwrites != channels.overwrites(guild, secondary_role, secondary_chat, visible=False)):
+            raise ValueError('Verify the secondary variant is hidden before grouping.')
+    if not guild.me or not guild.me.guild_permissions.manage_roles or not guild.me.guild_permissions.manage_channels:
+        raise ValueError('Host channel and role permissions need review.')
+    role, mode = _role(guild, game, True)
+    room, hints = _channel(guild, game)
+    if (not role or mode != 'keep' or not room or not game.get('channel_id')
+            or room.id != game['channel_id'] or hints):
+        raise ValueError('Set up the canonical game role and chat before grouping.')
+    if room.category_id not in {p.id for p in channels.all_categories(guild)}:
+        raise ValueError('Canonical chat is outside the verified Games categories.')
+    _validate_access(guild, role, room)
+    if room.overwrites != channels.overwrites(guild, role, room, visible=True):
+        raise ValueError('Verify canonical game access before grouping.')
+    expected_role = f"{game.get('emoji') or '🎮'} {name}"
+    old_role = f"{game.get('emoji') or '🎮'} {source}"
+    expected_channel = channels.slug(name)
+    if role.name not in (old_role, expected_role) or room.name not in (channels.slug(source), expected_channel):
+        raise ValueError('Existing role or chat name differs from the reviewed franchise names.')
+    if any(r.id != role.id and r.name.casefold() == expected_role.casefold() for r in guild.roles):
+        raise ValueError('Another Discord role already uses the franchise name.')
+    if any(c.id != room.id and c.name == expected_channel for c in guild.channels):
+        raise ValueError('Another Discord channel already uses the franchise name.')
+    return dict(guild_id=guild.id, actor_id=actor.id, source=source, name=name,
+                secondary=secondary, aliases=aliases, game=game, variant=variant,
+                saved_id=saved_id, role_signature=(role.id, role.name, role.permissions.value, role.position),
+                channel_signature=_signature(room), role_name=expected_role, channel_name=expected_channel,
+                complete=bool(saved_id and role.name == expected_role and room.name == expected_channel))
+
+
+async def preview_franchise(guild, actor, source):
+    return {**_franchise_plan(await _snapshot(guild), actor, source), 'created': time.time(), 'used': False}
+
+
+async def apply_franchise(guild, actor, draft):
+    if (not authorized(guild, actor) or actor.id != guild.owner_id or actor.id != draft['actor_id']
+            or guild.id != draft['guild_id'] or draft['used'] or time.time()-draft['created'] > 240):
+        raise ValueError('This franchise review expired, was used, or owner access changed.')
+    draft['used'] = True
+    async with managed.lock(f'operations:{guild.id}'), channels._guild_locks.setdefault(guild.id, asyncio.Lock()), AsyncExitStack() as locks:
+        gids = {draft['game']['id']}
+        if draft['variant']:
+            gids.add(draft['variant']['id'])
+        for gid in sorted(gids):
+            await locks.enter_async_context(area_lock(gid))
+        fresh = await _snapshot(guild)
+        current = _franchise_plan(fresh, actor, draft['source'])
+        if any(current[k] != draft[k] for k in current):
+            raise ValueError('The franchise review changed. Open a fresh preview.')
+        if current['complete']:
+            return current['game']['id']
+        # Commit the authoritative tenant-local identity first. A failed
+        # Discord rename can be resumed from the persisted source ID; no role,
+        # channel, membership, event or shared seed file is deleted or replaced.
+        if not current['saved_id']:
+            db.rename_franchise(current['game'], current['source'], current['name'],
+                                current['secondary'], current['aliases'])
+        role = fresh.get_role(current['role_signature'][0])
+        room = fresh.get_channel(current['game']['channel_id'])
+        if not authorized(guild, actor) or actor.id != guild.owner_id:
+            raise ValueError('Owner access changed. Reopen franchise review.')
+        if role.name != current['role_name']:
+            await role.edit(name=current['role_name'], reason='GamerHQ confirmed franchise grouping')
+        fresh = await _snapshot(guild)
+        checked = _franchise_plan(fresh, actor, current['source'])
+        if (checked['role_signature'][1] != current['role_name']
+                or checked['role_signature'][0] != current['role_signature'][0]
+                or checked['role_signature'][2:] != current['role_signature'][2:]
+                or checked['channel_signature'] != current['channel_signature']):
+            raise ValueError('Discord did not verify the role or the chat changed. Reopen franchise review.')
+        room = fresh.get_channel(current['game']['channel_id'])
+        if room.name != current['channel_name']:
+            from services.channel_change_service import edit
+            await edit(room, name=current['channel_name'], reason='GamerHQ confirmed franchise grouping')
+        observed = await guild.fetch_channel(room.id)
+        if (observed.id != room.id or observed.name != current['channel_name']
+                or observed.category_id != current['channel_signature'][2]
+                or _signature(observed)[3] != current['channel_signature'][3]):
+            raise ValueError('Discord did not verify the chat rename. Reopen franchise review.')
+        runtime.save_runtime_state(guild, 'channel', f"game:{current['game']['id']}", runtime.snapshot_channel(observed))
+        final = _franchise_plan(await _snapshot(guild), actor, current['source'])
+        if not final['complete'] or final['game']['id'] != current['game']['id']:
+            raise ValueError('Franchise grouping is incomplete. Reopen the review.')
+        await channels.audit(guild, 'Game Franchise Grouped', current['name'])
+        return final['game']['id']
