@@ -1,0 +1,94 @@
+name: RC7 immutable source qualification
+on:
+  pull_request:
+    branches: [fix/rc6-rollback-checkpoint-binding]
+    paths: ['.github/workflows/rc7-source-qualification.yml']
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify reviewed RC7 source and immutable archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          baseline=151acb38cfbea47184ed460525701ed8aeee90ce
+          candidate=a81e8bbbafdb66c89b0c9de13e1759149d426240
+          for ref in "$baseline" "$candidate"; do
+            git fetch --no-tags origin "$ref"
+            test "$(git rev-parse "$ref^{commit}")" = "$ref"
+          done
+          test "$(git show "$baseline:VERSION")" = 1.0.0-beta.2-rc6
+          test "$(git show "$candidate:VERSION")" = 1.0.0-beta.2-rc7
+          for path in requirements.txt requirements.lock requirements-skills.lock pyproject.toml Dockerfile skill_runtime skills hosts tools bot.py release_info.py .env.example data/games_seed.json data/game_catalog_expansion.json; do
+            test "$(git rev-parse "$baseline:$path")" = "$(git rev-parse "$candidate:$path")"
+          done
+          # Exact RC7 runtime delta. The full database directory is checked by
+          # this path allowlist and the modified db.py is separately pinned.
+          expected="$(cat <<'EOF'
+          CHANGELOG.md
+          VERSION
+          cogs/game_channels.py
+          config.py
+          database/db.py
+          services/game_channel_service.py
+          services/game_visibility_service.py
+          services/health_service.py
+          EOF
+          )"
+          actual="$(git diff --no-renames --name-only "$baseline" "$candidate" -- cogs services hosts database skills skill_runtime tools bot.py config.py VERSION CHANGELOG.md release_info.py .env.example data/games_seed.json data/game_catalog_expansion.json)"
+          test "$actual" = "$expected"
+          test -z "$(git diff --no-renames --diff-filter=D --name-only "$baseline" "$candidate" -- cogs services hosts database skills skill_runtime tools bot.py config.py VERSION CHANGELOG.md release_info.py .env.example data/games_seed.json data/game_catalog_expansion.json)"
+          git diff --check "$baseline" "$candidate" -- cogs services database config.py
+          test "$(git rev-parse "$candidate:database/db.py")" = 69353fdcb0464293f54f37595952f1f7e0d8bf78
+          test "$(git rev-parse "$candidate:config.py")" = fd8b51138b1cdc03ef1038548df08a3f71597967
+          python3 - "$baseline" "$candidate" <<'PY'
+          import ast
+          import subprocess
+          import sys
+
+          def tree(ref, path):
+              return ast.parse(subprocess.check_output(['git', 'show', ref + ':' + path], text=True))
+
+          def named_nodes(module):
+              result = {}
+              for node in module.body:
+                  if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                      key = node.name
+                  elif isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                      key = node.targets[0].id
+                  else:
+                      key = ast.dump(node)
+                  assert key not in result, key
+                  result[key] = ast.dump(node)
+              return result
+
+          old, new = (named_nodes(tree(ref, 'database/db.py')) for ref in sys.argv[1:])
+          changed = {key for key in old.keys() | new.keys() if old.get(key) != new.get(key)}
+          assert changed == {'GAME_FRANCHISES', 'franchise_key', 'franchise_source_id',
+                             'rename_franchise', 'seed_catalog', 'upsert_custom_game'}, changed
+          # Includes exact equality of schema, schema version, init/migrations
+          # and tenant connection/authorization logic.
+          old, new = (named_nodes(tree(ref, 'config.py')) for ref in sys.argv[1:])
+          changed = {key for key in old.keys() | new.keys() if old.get(key) != new.get(key)}
+          assert changed == {'GAME_SELECTABLE_LIMIT'}, changed
+          print('RC7_SCHEMA_AND_CONFIG_COMPATIBILITY_PASS')
+          PY
+          for ref in "$baseline" "$candidate"; do
+            archive="$RUNNER_TEMP/$ref.tar"
+            git archive --format=tar --output="$archive" "$ref"
+            test "$(stat -c %s "$archive")" -le 33554432
+            digest="$(sha256sum "$archive" | cut -d ' ' -f 1)"
+            if [[ "$ref" == "$baseline" ]]; then
+              test "$digest" = 159b874d97503e7ede317ab0f7fb430b8fb32f4507da5a7ea3276fc8cf472a14
+            fi
+            printf 'commit=%s archiveSha256=%s\n' "$ref" "$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          git diff --no-renames --name-status "$baseline" "$candidate"
+          printf '\nSource-only compatibility verified. No Staging access, enrollment or activation authorization.\n' >> "$GITHUB_STEP_SUMMARY"
