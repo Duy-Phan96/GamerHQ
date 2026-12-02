@@ -861,13 +861,14 @@ def test_rc6_backup_capacity_counts_incomplete_batches(tmp_path, monkeypatch, co
     assert len(list(tmp_path.iterdir())) == count
 
 
-def test_rc6_prepare_capacity_rejection_precedes_capture(tmp_path, monkeypatch):
+@pytest.mark.parametrize('generation_name', ['RC6_GENERATION', 'RC7_GENERATION'])
+def test_rc6_prepare_capacity_rejection_precedes_capture(tmp_path, monkeypatch, generation_name):
     monkeypatch.setattr('shutil.disk_usage', lambda p: SimpleNamespace(free=10 * 1024**3))
-    from tools.staging_automation.pilot_generation import RC6_GENERATION
+    from tools.staging_automation import pilot_generation
     for i in range(17):
         (tmp_path / f'tenant-pilot-{i:08d}').mkdir()
     backend = SimpleNamespace(profile={'backupRoot': tmp_path, 'workRoot': tmp_path},
-                              policy={'tenantPilotGeneration': RC6_GENERATION},
+                              policy={'tenantPilotGeneration': getattr(pilot_generation, generation_name)},
                               _verify_tenant_pilot=Mock())
     with pytest.raises(Denied, match='DISK_BUDGET_REQUIRES_OWNER'):
         prepare_session(backend, 'image')
@@ -875,14 +876,15 @@ def test_rc6_prepare_capacity_rejection_precedes_capture(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize('failure', ['capacity', 'permissions'])
-def test_rc6_cutover_preflight_rejects_before_journal_and_stop(tmp_path, monkeypatch, failure):
+@pytest.mark.parametrize('generation_name', ['RC6_GENERATION', 'RC7_GENERATION'])
+def test_rc6_cutover_preflight_rejects_before_journal_and_stop(tmp_path, monkeypatch, failure, generation_name):
     import time
     from tools.staging_automation import pilot_activation, pilot_generation
     from tools import staging_tenant_rehearsal as rehearsal
     from tools.staging_automation.pilot_cutover import PilotCutover
 
     tx = object.__new__(PilotCutover)
-    tx.policy = {'tenantPilotGeneration': pilot_generation.RC6_GENERATION,
+    tx.policy = {'tenantPilotGeneration': getattr(pilot_generation, generation_name),
                  'tenantPilotActivation': {'commit': 'a' * 40}, 'tenantPilot': {}}
     tx.profile = {'backupRoot': tmp_path, 'workRoot': tmp_path}
     monkeypatch.setattr('shutil.disk_usage', lambda p: SimpleNamespace(free=10 * 1024**3))
