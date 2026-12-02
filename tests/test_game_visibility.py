@@ -562,3 +562,25 @@ class VisibilityTests(unittest.IsolatedAsyncioTestCase):
                 await visibility.preview_compact_layout(self.guild, self.actor)
         self.assertEqual(active.category_id, overflow.id)
         self.assertEqual(hidden.category_id, self.gaming.id)
+
+
+    async def test_compact_reserve_review_preserves_custom_games_and_full_library(self):
+        db.seed_catalog()
+        reserves = [g for g in db.get_all_games() if g['name'] in visibility.COMPACT_RESERVE_NAMES]
+        self.assertEqual(len(reserves), 15)
+        for game in reserves:
+            db.set_game_selectable(game['id'], True)
+        custom = await self.make_game('Custom Community Game')
+        before = db.get_all_games()
+        requests = visibility.compact_selection_requests(before)
+        self.assertEqual(requests, {g['id']: False for g in reserves})
+        self.assertNotIn(custom['id'], requests)
+        self.assertEqual(db.get_all_games(), before)
+
+    async def test_compact_archive_rejects_unexpected_grants(self):
+        hidden, other, active, overflow = await self.compact_fixture()
+        draft = await visibility.preview_compact_layout(self.guild, self.actor)
+        await visibility.apply_compact_layout(self.guild, self.actor, draft)
+        overflow.overwrites[self.guild.custom] = discord.PermissionOverwrite(view_channel=True)
+        with self.assertRaisesRegex(ValueError, 'not private'):
+            channels.archive_category(self.guild)
