@@ -46,7 +46,8 @@ def journal_path(profile):
              'recovered-primary-v2': 'tenant-pilot-cutover-v2.json',
              'active-pilot-rc4-v3': 'tenant-pilot-cutover-rc4-v3.json',
              'active-pilot-rc5-v4': 'tenant-pilot-cutover-rc5-v4.json',
-             'active-pilot-rc6-v5': 'tenant-pilot-cutover-rc6-v5.json'}
+             'active-pilot-rc6-v5': 'tenant-pilot-cutover-rc6-v5.json',
+             'active-pilot-rc7-v6': 'tenant-pilot-cutover-rc7-v6.json'}
     if generation not in names:
         raise Denied('PILOT_CHECKPOINT_REJECTED')
     return Path(profile['workRoot']) / names[generation]
@@ -397,8 +398,8 @@ class PilotCutover:
                                          verified_at=preview['verifiedAt'], now=int(time.time()))
             if preparation_state(self.prepared, pin, int(time.time())) != 'FRESH':
                 raise Denied('PILOT_PREVIEW_EXPIRED')
-            from .pilot_generation import is_rc6_upgrade
-            if is_rc6_upgrade(self.policy):
+            from .pilot_generation import strict_upgrade_preflight
+            if strict_upgrade_preflight(self.policy):
                 from .pilot_activation import require_backup_capacity, require_candidate_permissions
                 require_backup_capacity(self.backend, 3)
                 require_candidate_permissions(self.backend, self.candidate, self.cohort)
