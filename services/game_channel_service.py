@@ -60,6 +60,22 @@ def overflow_categories(guild):
     return result
 
 
+def archive_key(guild):
+    return f'managed_category:{guild.id}:game-archive'
+
+
+def archive_category(guild):
+    raw = db.get_setting(archive_key(guild))
+    if not raw:
+        return None
+    parent = guild.get_channel(int(raw)) if str(raw).isdigit() else None
+    if not isinstance(parent, discord.CategoryChannel):
+        raise ValueError('The saved Game Archive category is unavailable. Review its mapping.')
+    if parent.overwrites_for(guild.default_role).view_channel is not False:
+        raise ValueError('The saved Game Archive category is not private. Review its access.')
+    return parent
+
+
 def all_categories(guild):
     primary = category(guild)
     extra = overflow_categories(guild)
@@ -78,6 +94,9 @@ def category_for_game(guild, game):
     parents = all_categories(guild)
     room = guild.get_channel(game.get('channel_id')) if game.get('channel_id') else None
     if room:
+        archive = archive_category(guild)
+        if archive and room.category_id == archive.id and not game['selectable']:
+            return archive
         return next((p for p in parents if p.id == room.category_id), parents[0])
     # New chats belong to the primary Games category only. Existing overflow
     # mappings remain readable until a reviewed consolidation.
