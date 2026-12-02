@@ -186,6 +186,9 @@ class GamesMenu(Menu):
         self.action('Set up Games Channels', self.visible_setup)
         if actor_id == guild.owner_id:
             self.action('Initialize Missing Chats', self.missing_chats)
+            self.action('Review Compact Catalog', self.compact_catalog)
+            self.action('Compact Games Layout', self.compact_layout)
+            self.action('Group Game Franchises', self.group_franchises)
         self.action('Game System Migration', self.migration)
         for label, mode in [('Game Library', 'library'), ('Game Channels', 'channels'),
                             ('Channel Candidates', 'candidates'), ('Create Game Channel', 'create'),
@@ -200,11 +203,11 @@ class GamesMenu(Menu):
     def text(self):
         games = db.get_all_games()
         return ('# 🎮 Game Management\n'
-                f'Selectable Games: {len(db.get_selectable_games())}\n'
+                f'Selectable Games: {sum(bool(g["active"] and g["selectable"]) for g in games)}/{config.GAME_SELECTABLE_LIMIT}\n'
                 f'Games with Channels: {sum(bool(g.get("channel_id")) for g in games)}\n'
                 f'Channel Candidates: {sum(c["status"] == "PENDING" for c in service.candidates(self.guild))}\n'
                 f'Missing chats for selectable games: {sum(bool(g["active"] and g["selectable"] and not g.get("channel_id")) for g in games)}\n'
-                'Initialize Default Games sets up roles. Initialize Missing Chats reviews role-gated chats for selectable games in capacity-safe batches. Nothing is deleted.')
+                'Initialize Default Games sets up roles. Initialize Missing Chats reviews role-gated chats in the primary Games category. Existing overflow is preserved for review; hide games first if above the selection limit. Nothing is deleted.')
 
     async def visible_selector(self, interaction):
         from cogs.game_visibility_selector import open_selector
@@ -219,6 +222,54 @@ class GamesMenu(Menu):
     async def missing_chats(self, interaction):
         if await self.interaction_check(interaction):
             await open_missing_chats(interaction)
+
+    async def compact_catalog(self, interaction):
+        if not await self.interaction_check(interaction) or interaction.user.id != self.guild.owner_id:
+            return
+        await interaction.response.defer(ephemeral=True)
+        from services import game_visibility_service as visibility, game_readiness_service as readiness
+        from cogs.game_visibility_selector import AdminGameSelection, BatchReview
+        try:
+            report = await readiness.inventory(interaction.guild, interaction.user)
+            if report['error']:
+                raise ValueError(report['error'])
+            requested = visibility.compact_selection_requests(report['games'])
+            if not requested:
+                return await interaction.edit_original_response(content='No selected reserve games remain. Review custom games individually if above the limit.', view=self)
+            draft = await visibility.preview_batch(interaction.guild, interaction.user, requested,
+                expected_games={g['id']: g for g in report['games']})
+            draft['owner_only'] = True
+            session = AdminGameSelection(self.guild, self.admin_id, report['games'],
+                states=report['states'], checked_at=report['checked_at'])
+            session.pending = requested.copy()
+            session.draft_games = {g['id']: g for g in report['games'] if g['id'] in requested}
+            session.phase = 'review'
+            panel = BatchReview(session, draft)
+            await interaction.edit_original_response(content=panel.content(), view=panel,
+                allowed_mentions=discord.AllowedMentions.none())
+        except (ValueError, discord.HTTPException, TimeoutError) as exc:
+            await interaction.edit_original_response(content=str(exc) if isinstance(exc, ValueError)
+                else 'Could not verify the compact catalog. Nothing changed.', view=None)
+
+    async def compact_layout(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.defer(ephemeral=True)
+        from services import game_visibility_service as visibility
+        try:
+            draft = await visibility.preview_compact_layout(interaction.guild, interaction.user)
+        except (ValueError, discord.HTTPException, TimeoutError) as exc:
+            return await interaction.edit_original_response(content=str(exc) if isinstance(exc, ValueError)
+                else 'Could not verify the current layout. No changes made.', view=None)
+        view = CompactLayoutConfirm(self.guild, self.admin_id, draft)
+        await interaction.edit_original_response(content=view.text(), view=view,
+            allowed_mentions=discord.AllowedMentions.none())
+
+    async def group_franchises(self, interaction):
+        if not await self.interaction_check(interaction) or interaction.user.id != self.guild.owner_id:
+            return
+        view = FranchiseChoices(self.guild, self.admin_id)
+        await interaction.response.edit_message(content=view.text(), view=view)
 
     async def migration(self, interaction):
         from services import game_system_migration as migration
@@ -238,6 +289,132 @@ class GamesMenu(Menu):
     async def back(self, interaction):
         from cogs.server_management import ManagementView, TITLE
         await interaction.response.edit_message(content=TITLE, view=ManagementView(self.guild, self.admin_id))
+
+
+class FranchiseChoices(Menu):
+    def __init__(self, guild, actor_id):
+        super().__init__(guild, actor_id)
+        for source, name, _, _ in db.GAME_FRANCHISES:
+            async def choose(interaction, source=source):
+                if not await self.interaction_check(interaction):
+                    return
+                await interaction.response.defer(ephemeral=True)
+                from services import game_visibility_service as visibility
+                try:
+                    draft = await visibility.preview_franchise(interaction.guild, interaction.user, source)
+                    view = FranchiseConfirm(self.guild, self.admin_id, draft)
+                    await interaction.edit_original_response(content=view.text(), view=view,
+                        allowed_mentions=discord.AllowedMentions.none())
+                except (ValueError, discord.HTTPException, TimeoutError) as exc:
+                    await interaction.edit_original_response(content=str(exc) if isinstance(exc, ValueError)
+                        else 'Could not verify the franchise. Nothing changed.', view=self)
+            self.action(name, choose)
+        self.action('Back to Games', self.back)
+
+    def text(self):
+        return ('# Group Game Franchises\nHide secondary variants with Review Compact Catalog first. '
+                'Review each shared game name; existing canonical roles and chats are retained.')
+
+    async def back(self, interaction):
+        if await self.interaction_check(interaction):
+            view = GamesMenu(self.guild, self.admin_id)
+            await interaction.response.edit_message(content=view.text(), view=view)
+
+
+class FranchiseConfirm(Menu):
+    def __init__(self, guild, actor_id, draft):
+        super().__init__(guild, actor_id)
+        self.draft = draft
+        if not draft['complete']:
+            self.action('Confirm Grouping', self.confirm)
+        self.action('Back', self.back)
+
+    def text(self):
+        d = self.draft
+        return (f"# {d['name']}\n{d['source']} + {d['secondary']} → {d['name']}\n"
+                f"Reuse canonical role and chat ID: <#{d['game']['channel_id']}>. "
+                f"Chat name: #{d['channel_name']}.\n"
+                'Existing game IDs, messages, roles and event references are preserved. '
+                'Secondary roles remain assigned but their chats stay hidden; those members can select the shared game. '
+                'No automatic membership transfer or history merge.\n'
+                + ('Already verified.' if d['complete'] else 'Confirm the reviewed names to apply.'))
+
+    async def confirm(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.defer(ephemeral=True)
+        from services import game_visibility_service as visibility
+        try:
+            await visibility.apply_franchise(interaction.guild, interaction.user, self.draft)
+            notice = 'Franchise role and chat rename verified; existing IDs preserved.'
+        except (ValueError, discord.HTTPException, TimeoutError) as exc:
+            notice = str(exc) if isinstance(exc, ValueError) else 'Grouping not fully verified. Reopen review; some steps may be complete.'
+        self.stop()
+        view = FranchiseChoices(self.guild, self.admin_id)
+        await interaction.edit_original_response(content=notice+'\n\n'+view.text(), view=view,
+            allowed_mentions=discord.AllowedMentions.none())
+
+    async def back(self, interaction):
+        if await self.interaction_check(interaction):
+            self.draft['used'] = True
+            self.stop()
+            view = FranchiseChoices(self.guild, self.admin_id)
+            await interaction.response.edit_message(content=view.text(), view=view)
+
+
+class CompactLayoutConfirm(Menu):
+    def __init__(self, guild, actor_id, draft, page=0):
+        super().__init__(guild, actor_id)
+        self.draft, self.page = draft, page
+        if page > 0:
+            self.action('Previous', self.previous)
+        if (page + 1) * 10 < len(draft['moves']):
+            self.action('Next', self.next)
+        if draft['moves'] or draft['rename']:
+            self.action('Confirm Compact Layout', self.confirm)
+        self.action('Back to Games', self.back)
+
+    def text(self):
+        from services import game_visibility_service as visibility
+        rows = self.draft['moves']
+        paged = {**self.draft, 'moves': rows[self.page*10:(self.page+1)*10]}
+        return visibility.compact_layout_description(paged) + (
+            f"\n{len(rows)} reviewed moves · Page {self.page+1}/{max(1,(len(rows)+9)//10)}")
+
+    async def turn(self, interaction, page):
+        if await self.interaction_check(interaction):
+            view = CompactLayoutConfirm(self.guild, self.admin_id, self.draft, page)
+            await interaction.response.edit_message(content=view.text(), view=view,
+                allowed_mentions=discord.AllowedMentions.none())
+
+    async def previous(self, interaction):
+        await self.turn(interaction, self.page-1)
+
+    async def next(self, interaction):
+        await self.turn(interaction, self.page+1)
+
+    async def confirm(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.defer(ephemeral=True)
+        from services import game_visibility_service as visibility
+        try:
+            count = await visibility.apply_compact_layout(interaction.guild, interaction.user, self.draft)
+            notice = f"Verified compact layout: {count} chats moved. History preserved; no channels deleted."
+        except (ValueError, discord.HTTPException, TimeoutError) as exc:
+            notice = str(exc) if isinstance(exc, ValueError) else 'Layout not fully verified. Reopen review; some steps may be complete.'
+        self.stop()
+        view = GamesMenu(self.guild, self.admin_id)
+        await interaction.edit_original_response(content=(notice+'\n\n'+view.text())[:1950],
+            view=view, allowed_mentions=discord.AllowedMentions.none())
+
+    async def back(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        self.draft['used'] = True
+        self.stop()
+        view = GamesMenu(self.guild, self.admin_id)
+        await interaction.response.edit_message(content=view.text(), view=view)
 
 
 class GamesList(Menu):

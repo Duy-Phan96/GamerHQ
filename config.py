@@ -104,4 +104,6 @@ DISPLAY_GROUP_ORDER = [
 ]
 GAME_CHANNEL_MEMBER_THRESHOLD = 10
 GAME_CHANNEL_SOFT_LIMIT = 20
+# GamerHQ community defaults; the library itself remains unrestricted.
+GAME_SELECTABLE_LIMIT = 45
 POPULAR_GAMES_COUNT = 25

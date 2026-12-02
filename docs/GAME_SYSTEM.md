@@ -237,9 +237,15 @@ soft-limit override explicitly if required. Repeat fresh reviews until the
 missing count is zero; there is no member-triggered or startup mass creation.
 
 Discord categories hold at most 50 channels, including shared/hidden rooms.
-The reviewed bulk setup fills available capacity in the existing Games
-category, then creates numbered managed overflow categories (Games 2, etc.).
-Their exact IDs are stored, and existing game chat placement is retained.
+Owner direction 2026-12-02 supersedes automatic numbered overflow: GamerHQ's
+compact community default is a maximum of 45 active selectable games and one
+primary Games category. The curated default role initialization selects at most
+45 existing seed titles (Age of Empires II and Call of Duty: Warzone represent
+the proposed franchise groups until reviewed consolidation). The full library
+remains intact. New visibility and missing-chat setup cannot exceed the limit
+or create new overflow categories. Existing over-cap selections and mapped
+overflow rooms are preserved, not silently hidden or deleted; owner-reviewed
+consolidation and archival are still required. Hide alone does not free slots.
 The health report separates role readiness and mapped chat coverage.
 Existing single-game previews and the three-game setup remain supported.
 
@@ -247,3 +253,30 @@ The former role-only initialization remains a prerequisite, not the final
 launch acceptance. This scope does not delete or move an existing game chat
 to fill another category, widen member permissions, or bypass protected
 Staging deployment. Source and live acceptance must be recorded separately.
+
+
+### Reviewed compact migration and franchises
+
+For the existing GamerHQ community, use **Review Compact Catalog** to review
+the 15 named reserve/secondary entries (not every game absent from the preset).
+The full catalog and existing member roles remain. Custom games are never
+hidden by omission. Then **Compact Games Layout** moves hidden mapped rooms to
+the existing verified overflow category, moves selected overflow rooms into
+the primary Games category, and converts the overflow into a private
+Game Archive. No new category or chat deletion. Unknown ownership, extra
+grants, dependencies, insufficient physical capacity or multiple overflow
+categories require individual review.
+
+**Group Game Franchises** reviews Age of Empires II → Age of Empires and
+Call of Duty: Warzone → Call of Duty. Hide the secondary variants (IV/Mobile)
+first. The canonical game row, role and chat IDs stay unchanged; the canonical
+label and search aliases become franchise-wide. The tenant-local settings
+mapping suppresses reseeding/recreating the old canonical source name.
+Secondary game IDs, old roles, chats and historical event references stay
+intact. Members with only the secondary role may select the shared game;
+there is no automatic role transfer or message-history merge. Event titles
+and stored references are not rewritten; no new version-specific matchmaking
+field is introduced. If a Discord rename fails, reopen the exact reviewed
+franchise; the persisted canonical identity makes the remaining rename
+resumable. The shared seed file remains unchanged. These are explicit
+owner-reviewed operations, not automatic startup migrations.

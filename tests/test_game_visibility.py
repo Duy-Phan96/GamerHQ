@@ -64,7 +64,13 @@ class VisibilityTests(unittest.IsolatedAsyncioTestCase):
     async def test_initialize_default_roles_preserves_hidden_games_and_creates_no_channels(self):
         db.seed_catalog()
         defaults = visibility.default_catalog_names()
-        self.assertEqual(len(defaults), 60)
+        self.assertEqual(len(defaults), 45)
+        self.assertIn('Age of Empires II', defaults)
+        self.assertNotIn('Age of Empires IV', defaults)
+        self.assertIn('Call of Duty: Warzone', defaults)
+        self.assertNotIn('Call of Duty: Mobile', defaults)
+        self.assertIsNotNone(db.get_game_by_name('Age of Empires IV'))
+        self.assertIsNotNone(db.get_game_by_name('Call of Duty: Mobile'))
         inactive = [g for g in db.get_all_games() if not g['active'] and g['name'] in defaults]
         hidden = inactive[0]
         db.set_setting(channels.hidden_key(self.guild, hidden['id']), '1')
@@ -438,39 +444,58 @@ class VisibilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any(p['game']['id'] == game['id'] and p['role_action'] == 'create' for p in summary['plans']))
         self.assertTrue(any('Broken role' in item and 'role is missing' in item for item in summary['blocked']))
 
-    async def test_missing_chats_overflow_preserves_existing_and_role_access(self):
+    async def test_full_games_category_blocks_new_chats_without_overflow(self):
         first = await self.set_visible(True)
         first.messages[8123] = SimpleNamespace(content='history')
         second = await self.make_game('Ark')
         third = await self.make_game('Valheim')
-        with patch.object(visibility, 'CATEGORY_LIMIT', len(self.gaming.channels)):
-            draft = await visibility.preview_missing_chats(self.guild, self.actor)
-            self.assertEqual(draft['plans'][0]['category_slot'], 2)
-            self.assertEqual(draft['plans'][0]['category_action'], 'create')
-            self.assertEqual(draft['plans'][0]['parent_name'], '🎮 Games 2')
-            self.guild.create_category.assert_not_awaited()
-        # Use a real full category to exercise creation and capacity.
         while len(self.gaming.channels) < visibility.CATEGORY_LIMIT:
             self.guild.add_channel('unrelated-' + str(len(self.gaming.channels)), self.gaming)
         draft = await visibility.preview_missing_chats(self.guild, self.actor)
-        self.assertEqual(len(draft['plans']), 2)
-        results = await visibility.apply_missing_chats(self.guild, self.actor, draft)
-        self.assertTrue(all(row['ok'] for row in results), results)
-        self.guild.create_category.assert_awaited_once()
-        overflow = channels.overflow_categories(self.guild)[0][1]
-        self.assertEqual(len(overflow.channels), 2)
+        self.assertEqual(draft['plans'], [])
+        self.assertEqual({row['game_id'] for row in draft['blocked']}, {second['id'], third['id']})
+        self.guild.create_category.assert_not_awaited()
         self.assertEqual(first.category_id, self.gaming.id)
         self.assertIn(8123, first.messages)
+        self.assertEqual(channels.overflow_categories(self.guild), [])
+
+    async def test_existing_overflow_is_preserved_but_not_new_destination(self):
+        first = await self.set_visible(True)
+        first.messages[8123] = SimpleNamespace(content='history')
+        overflow = self.guild.add_category('🎮 Games 2')
+        first.category = overflow
+        db.set_setting(channels.overflow_key(self.guild, 2), str(overflow.id))
+        plan = await visibility.preview(self.guild, self.actor, self.game['id'], True)
+        self.assertEqual(plan['parent_id'], overflow.id)
+        self.assertEqual(plan['category_action'], 'keep')
+        second = await self.make_game('Ark')
+        self.assertEqual(channels.category_for_game(self.guild, second).id, self.gaming.id)
+        next_plan = await visibility.preview(self.guild, self.actor, second['id'], True)
+        self.assertEqual(next_plan['parent_id'], self.gaming.id)
+        self.assertIn(8123, first.messages)
+        self.guild.create_category.assert_not_awaited()
+
+    async def test_selection_limit_blocks_new_selection_not_existing_or_hide(self):
+        first = await self.set_visible(True)
+        second = await self.make_game('Ark')
+        db.set_game_selectable(second['id'], False)
+        with patch.object(visibility.config, 'GAME_SELECTABLE_LIMIT', 1):
+            with self.assertRaisesRegex(ValueError, 'selectable game limit'):
+                await visibility.preview(self.guild, self.actor, second['id'], True)
+            self.assertEqual((await visibility.preview(self.guild, self.actor, self.game['id'], True))['channel_id'], first.id)
+            await self.set_visible(False)
+            plan = await visibility.preview(self.guild, self.actor, second['id'], True)
+            self.assertTrue(plan['visible'])
+
+    async def test_selection_batch_projects_capacity_before_confirmation(self):
+        second = await self.make_game('Ark')
+        third = await self.make_game('Valheim')
         for game in (second, third):
-            stored = db.get_game_by_id(game['id'])
-            room = self.guild.get_channel(stored['channel_id'])
-            self.assertEqual(room.category_id, overflow.id)
-            self.assertFalse(room.overwrites_for(self.guild.default_role).view_channel)
-            self.assertTrue(room.overwrites_for(self.guild.get_role(game['role_id'])).view_channel)
-            self.assertTrue(room.overwrites_for(self.guild.mod).view_channel)
-            plan = await visibility.preview(self.guild, self.actor, game['id'], True)
-            self.assertEqual(plan['parent_id'], overflow.id)
-        self.assertEqual((await visibility.preview_missing_chats(self.guild, self.actor))['plans'], [])
+            db.set_game_selectable(game['id'], False)
+        with patch.object(visibility.config, 'GAME_SELECTABLE_LIMIT', 2):
+            draft = await visibility.preview_batch(self.guild, self.actor, {second['id']: True, third['id']: True})
+            self.assertEqual([p['game']['id'] for p in draft['plans']], [second['id']])
+            self.assertEqual([p['game_id'] for p in draft['blocked']], [third['id']])
 
     async def test_missing_chats_preserves_hidden_and_existing_chat(self):
         await self.set_visible(True)
@@ -484,3 +509,141 @@ class VisibilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(results[0]['ok'])
         self.assertIsNone(db.get_game_by_id(reviewed['id'])['channel_id'])
         self.assertIsNone(db.get_game_by_id(hidden['id'])['channel_id'])
+
+
+    async def compact_fixture(self):
+        hidden_room = await self.set_visible(True)
+        hidden_room.messages[8123] = SimpleNamespace(content='retained history')
+        await self.set_visible(False)
+        other = await self.make_game('Ark')
+        other_room = await self.set_visible(True, other)
+        overflow = self.guild.add_category('🎮 Games 2')
+        other_room.category = overflow
+        db.set_setting(channels.overflow_key(self.guild, 2), str(overflow.id))
+        return hidden_room, other, other_room, overflow
+
+    async def test_compact_layout_preserves_ids_and_access_and_retires_overflow(self):
+        hidden, other, active, overflow = await self.compact_fixture()
+        before = db.get_all_games()
+        draft = await visibility.preview_compact_layout(self.guild, self.actor)
+        self.assertEqual([r['channel_id'] for r in draft['moves']], [hidden.id, active.id])
+        self.assertEqual(db.get_all_games(), before)
+        self.assertEqual(await visibility.apply_compact_layout(self.guild, self.actor, draft), 2)
+        self.assertEqual(db.get_all_games(), before)
+        self.assertEqual(hidden.category_id, overflow.id)
+        self.assertEqual(active.category_id, self.gaming.id)
+        self.assertEqual(overflow.name, visibility.ARCHIVE_NAME)
+        self.assertFalse(overflow.overwrites_for(self.guild.default_role).view_channel)
+        self.assertFalse(hidden.overwrites_for(self.guild.get_role(self.game['role_id'])).view_channel)
+        self.assertTrue(active.overwrites_for(self.guild.get_role(other['role_id'])).view_channel)
+        self.assertIn(8123, hidden.messages)
+        self.assertEqual(channels.overflow_categories(self.guild), [])
+        self.assertEqual(channels.archive_category(self.guild).id, overflow.id)
+        self.assertEqual(channels.category_for_game(self.guild, db.get_game_by_id(self.game['id'])).id, overflow.id)
+        self.assertEqual((await visibility.preview_compact_layout(self.guild, self.actor))['moves'], [])
+        self.guild.create_category.assert_not_awaited()
+        self.assertEqual((await visibility.preview(self.guild, self.actor, self.game['id'], True))['parent_id'], self.gaming.id)
+
+    async def test_compact_layout_rejects_unrelated_or_changed_rooms(self):
+        hidden, other, active, overflow = await self.compact_fixture()
+        draft = await visibility.preview_compact_layout(self.guild, self.actor)
+        self.guild.add_channel('unrelated', overflow)
+        with self.assertRaisesRegex(ValueError, 'unrelated channel'):
+            await visibility.apply_compact_layout(self.guild, self.actor, draft)
+        self.assertEqual(hidden.category_id, self.gaming.id)
+        self.assertEqual(active.category_id, overflow.id)
+        self.assertEqual(overflow.name, '🎮 Games 2')
+        self.assertIn(8123, hidden.messages)
+
+    async def test_compact_layout_rejects_over_cap_without_any_move(self):
+        hidden, other, active, overflow = await self.compact_fixture()
+        with patch.object(visibility.config, 'GAME_SELECTABLE_LIMIT', 0):
+            with self.assertRaisesRegex(ValueError, 'Hide the games'):
+                await visibility.preview_compact_layout(self.guild, self.actor)
+        self.assertEqual(active.category_id, overflow.id)
+        self.assertEqual(hidden.category_id, self.gaming.id)
+
+
+    async def test_compact_reserve_review_preserves_custom_games_and_full_library(self):
+        db.seed_catalog()
+        reserves = [g for g in db.get_all_games() if g['name'] in visibility.COMPACT_RESERVE_NAMES]
+        self.assertEqual(len(reserves), 15)
+        for game in reserves:
+            db.set_game_selectable(game['id'], True)
+        custom = await self.make_game('Custom Community Game')
+        before = db.get_all_games()
+        requests = visibility.compact_selection_requests(before)
+        self.assertEqual(requests, {g['id']: False for g in reserves})
+        self.assertNotIn(custom['id'], requests)
+        self.assertEqual(db.get_all_games(), before)
+
+    async def test_compact_archive_rejects_unexpected_grants(self):
+        hidden, other, active, overflow = await self.compact_fixture()
+        draft = await visibility.preview_compact_layout(self.guild, self.actor)
+        await visibility.apply_compact_layout(self.guild, self.actor, draft)
+        overflow.overwrites[self.guild.custom] = discord.PermissionOverwrite(view_channel=True)
+        with self.assertRaisesRegex(ValueError, 'not private'):
+            channels.archive_category(self.guild)
+
+
+    async def franchise_fixture(self, source='Age of Empires II'):
+        mapping = next(row for row in db.GAME_FRANCHISES if row[0] == source)
+        primary = await self.make_game(source)
+        secondary = await self.make_game(mapping[2])
+        room = await self.set_visible(True, primary)
+        old_room = await self.set_visible(True, secondary)
+        room.messages[8123] = SimpleNamespace(content='canonical history')
+        old_room.messages[8124] = SimpleNamespace(content='variant history')
+        await self.set_visible(False, secondary)
+        return mapping, db.get_game_by_id(primary['id']), db.get_game_by_id(secondary['id']), room, old_room
+
+    async def test_franchise_group_preserves_ids_aliases_and_history_after_seed(self):
+        from services.game_service import search_games
+        for source, name, secondary, _ in db.GAME_FRANCHISES:
+            mapping, primary, variant, room, old_room = await self.franchise_fixture(source)
+            draft = await visibility.preview_franchise(self.guild, self.actor, source)
+            self.assertFalse(draft['complete'])
+            self.assertEqual(await visibility.apply_franchise(self.guild, self.actor, draft), primary['id'])
+            grouped = db.get_game_by_id(primary['id'])
+            self.assertEqual(grouped['name'], name)
+            self.assertEqual(grouped['role_id'], primary['role_id'])
+            self.assertEqual(grouped['channel_id'], room.id)
+            self.assertIn(secondary, json.loads(grouped['aliases_json']))
+            self.assertEqual(db.get_game_by_id(variant['id']), variant)
+            self.assertEqual(room.name, channels.slug(name))
+            self.assertIn(8123, room.messages)
+            self.assertIn(8124, old_room.messages)
+            self.assertEqual(self.guild.get_role(primary['role_id']).name, '🎮 '+name)
+            self.assertFalse(old_room.overwrites_for(self.guild.get_role(variant['role_id'])).view_channel)
+            self.assertEqual(search_games(secondary)[0]['id'], primary['id'])
+            self.assertTrue((await visibility.preview_franchise(self.guild, self.actor, source))['complete'])
+            db.seed_catalog()
+            self.assertIsNone(db.get_game_by_name(source))
+            self.assertEqual(db.get_game_by_name(name)['id'], primary['id'])
+            with self.assertRaisesRegex(ValueError, 'grouped into a franchise'):
+                db.upsert_custom_game(source, '🎮', 'Other')
+            with self.assertRaisesRegex(ValueError, 'grouped franchise'):
+                await visibility.preview(self.guild, self.actor, variant['id'], True)
+
+    async def test_franchise_group_requires_hidden_secondary(self):
+        mapping, primary, variant, room, old_room = await self.franchise_fixture()
+        await self.set_visible(True, variant)
+        with self.assertRaisesRegex(ValueError, 'Hide the secondary'):
+            await visibility.preview_franchise(self.guild, self.actor, mapping[0])
+        self.assertEqual(db.get_game_by_id(primary['id'])['name'], mapping[0])
+
+    async def test_franchise_group_resumes_after_uncertain_role_rename(self):
+        mapping, primary, variant, room, old_room = await self.franchise_fixture()
+        draft = await visibility.preview_franchise(self.guild, self.actor, mapping[0])
+        role = self.guild.get_role(primary['role_id'])
+        original = role.edit.side_effect
+        role.edit.side_effect = TimeoutError
+        with self.assertRaises(TimeoutError):
+            await visibility.apply_franchise(self.guild, self.actor, draft)
+        self.assertEqual(db.get_game_by_id(primary['id'])['name'], mapping[1])
+        self.assertEqual(room.name, channels.slug(mapping[0]))
+        role.edit.side_effect = original
+        fresh = await visibility.preview_franchise(self.guild, self.actor, mapping[0])
+        self.assertEqual(await visibility.apply_franchise(self.guild, self.actor, fresh), primary['id'])
+        self.assertIn(8123, room.messages)
+        self.assertEqual(room.name, channels.slug(mapping[1]))
