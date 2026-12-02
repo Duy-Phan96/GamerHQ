@@ -357,9 +357,13 @@ async def _scan(guild, bot=None, *, messages=True):
         add('Music bot membership','PASS' if bots else 'WARN',f'{len(bots)} cached bot members carry the role; third-party playback is not tested.')
     from services import game_channel_service as game_channels
     game_parent_ids = set()
+    game_parent_ids, archive_id = set(), None
     try:
         game_parent_ids = {p.id for p in game_channels.all_categories(guild)}
-        add('Gaming category', 'PASS', f'{len(game_parent_ids)} shared managed Games categories found.')
+        archive = game_channels.archive_category(guild)
+        archive_id = archive.id if archive else None
+        add('Gaming category', 'PASS' if len(game_parent_ids) == 1 else 'MANUAL_REVIEW',
+            f'{len(game_parent_ids)} shared managed Games categories found; target one. Review Compact Games Layout if needed.')
     except ValueError:
         add('Gaming category', 'REPAIRABLE', 'Review/add the shared GAMING category in Server Structure.')
     add('Games log', 'PASS' if game_channels.log_channel(guild) else 'REPAIRABLE', 'Private STAFF games-log must be linked and writable by GamerHQ.')
@@ -372,6 +376,8 @@ async def _scan(guild, bot=None, *, messages=True):
     add('Game selection readiness', 'MANUAL_REVIEW' if untouched or verified != len(selected) else 'PASS',
         f'{verified}/{len(selected)} selectable game roles verified; {untouched} untouched defaults. '
         'Use Initialize Default Games for role setup.')
+    add('Game catalog limit', 'PASS' if len(selected) <= config.GAME_SELECTABLE_LIMIT else 'MANUAL_REVIEW',
+        f'{len(selected)}/{config.GAME_SELECTABLE_LIMIT} selectable games. Hide unwanted entries before compacting.')
     missing_chats = sum(not g.get('channel_id') for g in selected)
     add('Game chat coverage', 'MANUAL_REVIEW' if missing_chats else 'PASS',
         f'{len(selected)-missing_chats}/{len(selected)} selectable games have mapped chats. '
@@ -384,7 +390,10 @@ async def _scan(guild, bot=None, *, messages=True):
             if game['channel_id'] in channel_ids:
                 add('Game channel duplicate', 'MANUAL_REVIEW', 'A channel is linked to multiple games.')
             channel_ids.add(game['channel_id'])
-            valid = (isinstance(channel, discord.TextChannel) and channel.category_id in game_parent_ids and role)
+            valid = (isinstance(channel, discord.TextChannel) and role and
+                     (channel.category_id in game_parent_ids or (archive_id is not None and
+                      channel.category_id == archive_id and not game['selectable'] and
+                      db.get_setting(game_channels.hidden_key(guild, game['id'])) == '1')))
             valid = valid and channel.overwrites == game_channels.overwrites(guild, role, channel)
             add('Game channel', 'PASS' if valid else 'MANUAL_REVIEW', f'Game {game["id"]}: shared category and role-gated access checked.')
         if game_channels.legacy_hints(game):
