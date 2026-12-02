@@ -465,6 +465,7 @@ async def apply_batch(guild, actor, draft, *, override=False, progress=None):
     """
     if (not authorized(guild, actor) or guild.id != draft['guild_id']
             or actor.id != draft['actor_id'] or draft['used']
+            or (draft.get('owner_only') and actor.id != guild.owner_id)
             or time.time() - draft['created'] > 240):
         raise ValueError('This batch review expired, was used, or access changed. Open a fresh review.')
     if draft['override'] and not override:
