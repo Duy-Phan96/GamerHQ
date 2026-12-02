@@ -186,6 +186,7 @@ class GamesMenu(Menu):
         self.action('Set up Games Channels', self.visible_setup)
         if actor_id == guild.owner_id:
             self.action('Initialize Missing Chats', self.missing_chats)
+            self.action('Review Compact Catalog', self.compact_catalog)
             self.action('Compact Games Layout', self.compact_layout)
         self.action('Game System Migration', self.migration)
         for label, mode in [('Game Library', 'library'), ('Game Channels', 'channels'),
@@ -220,6 +221,33 @@ class GamesMenu(Menu):
     async def missing_chats(self, interaction):
         if await self.interaction_check(interaction):
             await open_missing_chats(interaction)
+
+    async def compact_catalog(self, interaction):
+        if not await self.interaction_check(interaction) or interaction.user.id != self.guild.owner_id:
+            return
+        await interaction.response.defer(ephemeral=True)
+        from services import game_visibility_service as visibility, game_readiness_service as readiness
+        from cogs.game_visibility_selector import AdminGameSelection, BatchReview
+        try:
+            report = await readiness.inventory(interaction.guild, interaction.user)
+            if report['error']:
+                raise ValueError(report['error'])
+            requested = visibility.compact_selection_requests(report['games'])
+            if not requested:
+                return await interaction.edit_original_response(content='No selected reserve games remain. Review custom games individually if above the limit.', view=self)
+            draft = await visibility.preview_batch(interaction.guild, interaction.user, requested,
+                expected_games={g['id']: g for g in report['games']})
+            session = AdminGameSelection(self.guild, self.admin_id, report['games'],
+                states=report['states'], checked_at=report['checked_at'])
+            session.pending = requested.copy()
+            session.draft_games = {g['id']: g for g in report['games'] if g['id'] in requested}
+            session.phase = 'review'
+            panel = BatchReview(session, draft)
+            await interaction.edit_original_response(content=panel.content(), view=panel,
+                allowed_mentions=discord.AllowedMentions.none())
+        except (ValueError, discord.HTTPException, TimeoutError) as exc:
+            await interaction.edit_original_response(content=str(exc) if isinstance(exc, ValueError)
+                else 'Could not verify the compact catalog. Nothing changed.', view=None)
 
     async def compact_layout(self, interaction):
         if not await self.interaction_check(interaction):
