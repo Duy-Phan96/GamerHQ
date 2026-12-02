@@ -2,10 +2,14 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc7] - 2026-12-02
+
 ### Added
 
+- Add a compact 45-game default selection, reviewed reserve-game hiding, private archive layout and owner-reviewed franchise grouping for Age of Empires and Call of Duty. Preserve canonical IDs, old roles, chats and historical event references. No new numbered Games categories.
+
 - Add owner-reviewed native Discord onboarding publication, managed question synchronization, recovery and bounded additive undo in existing Member Onboarding management.
-- Add owner-reviewed missing game chat batches with role-gated access and mapped overflow Games categories, preserving existing chat IDs and hidden game policy.
+- Add owner-reviewed missing game chat batches with role-gated access, preserving existing chat IDs and hidden game policy; RC7 supersedes the earlier numbered overflow policy with the compact layout.
 - Add a grouped Host Permission Check with guild-bound authorization guidance and core setup prerequisites.
 
 - Added an owner-reviewed staging Host source promotion to the existing scoped controller, retaining the installed Skill and using the shared backup/health/rollback state machine. The one pinned Host commit requires a separate protected deployment-security workflow; production is excluded.
