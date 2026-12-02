@@ -58,6 +58,7 @@ Apply this policy to Host, Skills, Web and future platform components. See
 - `main` is the intended stable/default branch; `develop` remains feature integration. Explicitly target feature/fix PRs at `develop`; preserve existing PR bases. Never change repository default/protection/environment settings without owner approval. See [default-branch migration](docs/development/MAIN_DEFAULT_MIGRATION.md).
 
 - Start with the acceptance outcome and the evidence that will prove it. Check repository and read-only live evidence before asking for information.
+- On every continuation of release/incident work, read the [launch incident learning and current checkpoint](docs/development/LAUNCH_INCIDENT_LEARNING.md). Compare known failure signatures before retrying; after two failures at one gate, stop blind retries and fix the root cause or record the blocker. Verify latest actual evidence, reuse waiting workflows, consolidate owner actions, and update the durable issue/checkpoint with new reusable findings. Never rerun a passed audit without a changed prerequisite.
 - Batch related changes around a complete, reviewable outcome. Run focused regressions first, then the required matrix on the candidate. Consolidate genuine owner decisions and approvals into one handoff.
 - Follow [docs/development/SDLC.md](docs/development/SDLC.md) for normal/architectural work.
 - Follow [Repository Ownership and Handoffs](docs/development/REPOSITORY_OWNERSHIP_AND_HANDOFFS.md). Cross-repository work is allowed only when the owner explicitly authorizes it; use a dedicated branch/PR in every target repository, preserve that repository's architecture/release rules, and document the source request, target change and resulting commit/PR.
@@ -91,6 +92,7 @@ Start with the relevant row; do not load every document or historical report.
 | Task | Reference |
 | --- | --- |
 | SDLC / Definition of Done | [Software Development Lifecycle](docs/development/SDLC.md) |
+| Launch continuation / repeated failures | [Incident learning and current checkpoint](docs/development/LAUNCH_INCIDENT_LEARNING.md) |
 | Repository ownership / handoffs | [Repository Ownership and Handoffs](docs/development/REPOSITORY_OWNERSHIP_AND_HANDOFFS.md) |
 | GamerHQ server release snapshot | [Server Release Snapshot](docs/development/SERVER_RELEASE_SNAPSHOT.md) |
 | AI-assisted development | [AI Development SOP](docs/sop/SOP-008-ai-assisted-development.md) |
