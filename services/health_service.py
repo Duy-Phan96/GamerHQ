@@ -3,6 +3,7 @@ from dataclasses import dataclass
 import sqlite3
 import time
 import discord
+import config
 from database import db
 from services.onboarding_service import alias
 from services.community_structure_service import core_channel, lfg_target
