@@ -509,3 +509,56 @@ class VisibilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(results[0]['ok'])
         self.assertIsNone(db.get_game_by_id(reviewed['id'])['channel_id'])
         self.assertIsNone(db.get_game_by_id(hidden['id'])['channel_id'])
+
+
+    async def compact_fixture(self):
+        hidden_room = await self.set_visible(True)
+        hidden_room.messages[8123] = SimpleNamespace(content='retained history')
+        await self.set_visible(False)
+        other = await self.make_game('Ark')
+        other_room = await self.set_visible(True, other)
+        overflow = self.guild.add_category('🎮 Games 2')
+        other_room.category = overflow
+        db.set_setting(channels.overflow_key(self.guild, 2), str(overflow.id))
+        return hidden_room, other, other_room, overflow
+
+    async def test_compact_layout_preserves_ids_and_access_and_retires_overflow(self):
+        hidden, other, active, overflow = await self.compact_fixture()
+        before = db.get_all_games()
+        draft = await visibility.preview_compact_layout(self.guild, self.actor)
+        self.assertEqual([r['channel_id'] for r in draft['moves']], [hidden.id, active.id])
+        self.assertEqual(db.get_all_games(), before)
+        self.assertEqual(await visibility.apply_compact_layout(self.guild, self.actor, draft), 2)
+        self.assertEqual(db.get_all_games(), before)
+        self.assertEqual(hidden.category_id, overflow.id)
+        self.assertEqual(active.category_id, self.gaming.id)
+        self.assertEqual(overflow.name, visibility.ARCHIVE_NAME)
+        self.assertFalse(overflow.overwrites_for(self.guild.default_role).view_channel)
+        self.assertFalse(hidden.overwrites_for(self.guild.get_role(self.game['role_id'])).view_channel)
+        self.assertTrue(active.overwrites_for(self.guild.get_role(other['role_id'])).view_channel)
+        self.assertIn(8123, hidden.messages)
+        self.assertEqual(channels.overflow_categories(self.guild), [])
+        self.assertEqual(channels.archive_category(self.guild).id, overflow.id)
+        self.assertEqual(channels.category_for_game(self.guild, db.get_game_by_id(self.game['id'])).id, overflow.id)
+        self.assertEqual((await visibility.preview_compact_layout(self.guild, self.actor))['moves'], [])
+        self.guild.create_category.assert_not_awaited()
+        self.assertEqual((await visibility.preview(self.guild, self.actor, self.game['id'], True))['parent_id'], self.gaming.id)
+
+    async def test_compact_layout_rejects_unrelated_or_changed_rooms(self):
+        hidden, other, active, overflow = await self.compact_fixture()
+        draft = await visibility.preview_compact_layout(self.guild, self.actor)
+        self.guild.add_channel('unrelated', overflow)
+        with self.assertRaisesRegex(ValueError, 'unrelated channel'):
+            await visibility.apply_compact_layout(self.guild, self.actor, draft)
+        self.assertEqual(hidden.category_id, self.gaming.id)
+        self.assertEqual(active.category_id, overflow.id)
+        self.assertEqual(overflow.name, '🎮 Games 2')
+        self.assertIn(8123, hidden.messages)
+
+    async def test_compact_layout_rejects_over_cap_without_any_move(self):
+        hidden, other, active, overflow = await self.compact_fixture()
+        with patch.object(visibility.config, 'GAME_SELECTABLE_LIMIT', 0):
+            with self.assertRaisesRegex(ValueError, 'Hide the games'):
+                await visibility.preview_compact_layout(self.guild, self.actor)
+        self.assertEqual(active.category_id, overflow.id)
+        self.assertEqual(hidden.category_id, self.gaming.id)
