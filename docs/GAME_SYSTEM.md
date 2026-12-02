@@ -253,3 +253,30 @@ The former role-only initialization remains a prerequisite, not the final
 launch acceptance. This scope does not delete or move an existing game chat
 to fill another category, widen member permissions, or bypass protected
 Staging deployment. Source and live acceptance must be recorded separately.
+
+
+### Reviewed compact migration and franchises
+
+For the existing GamerHQ community, use **Review Compact Catalog** to review
+the 15 named reserve/secondary entries (not every game absent from the preset).
+The full catalog and existing member roles remain. Custom games are never
+hidden by omission. Then **Compact Games Layout** moves hidden mapped rooms to
+the existing verified overflow category, moves selected overflow rooms into
+the primary Games category, and converts the overflow into a private
+Game Archive. No new category or chat deletion. Unknown ownership, extra
+grants, dependencies, insufficient physical capacity or multiple overflow
+categories require individual review.
+
+**Group Game Franchises** reviews Age of Empires II → Age of Empires and
+Call of Duty: Warzone → Call of Duty. Hide the secondary variants (IV/Mobile)
+first. The canonical game row, role and chat IDs stay unchanged; the canonical
+label and search aliases become franchise-wide. The tenant-local settings
+mapping suppresses reseeding/recreating the old canonical source name.
+Secondary game IDs, old roles, chats and historical event references stay
+intact. Members with only the secondary role may select the shared game;
+there is no automatic role transfer or message-history merge. Event titles
+and stored references are not rewritten; no new version-specific matchmaking
+field is introduced. If a Discord rename fails, reopen the exact reviewed
+franchise; the persisted canonical identity makes the remaining rename
+resumable. The shared seed file remains unchanged. These are explicit
+owner-reviewed operations, not automatic startup migrations.
