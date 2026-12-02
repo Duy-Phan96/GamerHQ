@@ -572,6 +572,44 @@ def init_db():
         conn.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
 
 
+# Explicit tenant-local franchise names. Existing seed names remain library
+# metadata; a reviewed rename retains the canonical row's identity.
+GAME_FRANCHISES = (
+    ('Age of Empires II', 'Age of Empires', 'Age of Empires IV', ('AoE', 'AoE II', 'AoE IV', 'Age of Empires 2', 'Age of Empires 4')),
+    ('Call of Duty: Warzone', 'Call of Duty', 'Call of Duty: Mobile', ('CoD', 'Warzone', 'COD Mobile')),
+)
+
+
+def franchise_key(source):
+    return 'game_franchise_source:' + source.casefold()
+
+
+def franchise_source_id(source):
+    raw = get_setting(franchise_key(source))
+    return int(raw) if raw and str(raw).isdecimal() else None
+
+
+def rename_franchise(game, source, name, secondary, aliases):
+    """Atomically rename one existing row and suppress reseeding its old name."""
+    if (source, name, secondary, aliases) not in GAME_FRANCHISES:
+        raise ValueError('Unknown franchise mapping.')
+    with connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        row = conn.execute('SELECT * FROM games WHERE id=?', (game['id'],)).fetchone()
+        if not row or dict(row) != game or game['name'] != source or not game['active'] or not game['selectable']:
+            raise ValueError('The reviewed game changed.')
+        if conn.execute('SELECT 1 FROM games WHERE lower(name)=lower(?) AND id!=?', (name, game['id'])).fetchone():
+            raise ValueError('The franchise name already exists.')
+        if conn.execute('SELECT 1 FROM games WHERE lower(name)=lower(?) AND selectable=1', (secondary,)).fetchone():
+            raise ValueError('Hide the secondary variant before grouping.')
+        if conn.execute('SELECT 1 FROM settings WHERE key=?', (franchise_key(source),)).fetchone():
+            raise ValueError('The franchise source mapping needs review.')
+        values = list(dict.fromkeys([*json.loads(game['aliases_json'] or '[]'), source, secondary, *aliases]))
+        conn.execute('UPDATE games SET name=?, aliases_json=? WHERE id=?',
+                     (name, json.dumps(values, ensure_ascii=False), game['id']))
+        conn.execute('INSERT INTO settings(key,value) VALUES(?,?)', (franchise_key(source), str(game['id'])))
+
+
 def seed_catalog():
     with SEED_PATH.open("r", encoding="utf-8") as f:
         games = json.load(f)["games"]
@@ -583,6 +621,11 @@ def seed_catalog():
         }
         for game in games:
             if game["name"].strip().lower() in deleted:
+                continue
+            # Never recreate a seed representative after a reviewed tenant-local
+            # franchise rename. The old ID and its aliases remain authoritative.
+            if any(game["name"] == source for source, _, _, _ in GAME_FRANCHISES) and conn.execute(
+                    'SELECT 1 FROM settings WHERE key=?', (franchise_key(game["name"]),)).fetchone():
                 continue
             conn.execute(
                 """
