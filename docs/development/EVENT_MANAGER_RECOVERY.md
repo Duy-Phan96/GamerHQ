@@ -78,9 +78,26 @@ visibility, policy and resource mappings are not manually rewritten.
 The regular `event-manager.reconcile.v1` management contract performs subsequent
 effects and clears synchronizationPending on success. A failure remains pending
 with `RECONCILIATION_REQUIRED`; a retry neither clears a new claim nor repeats a
-completed effect. Other resources/claims are not cleaned. This slice deliberately
-rejects public events, uncertain resource creation/publication and voice effects
-(including pre-existing occurrence voice bindings) for separate review.
+completed effect. Other resources/claims are not cleaned. This slice deliberately rejects public events and uncertain resource
+creation/publication. A voice-enabled private event may now qualify for a
+text-only preview only with no occurrence voice binding, no active or imminent
+scheduled session (voice lead plus ten-minute margin), and only idle, unbound,
+unreserved managed voice rows. These rows are bound into the snapshot hash.
+The recovery library requires the dedicated TextOnlyRecoveryRuntime for Apply
+in this case. Its registered context factory supplies a resource port that
+rejects every voice effect and every unrelated/public area even if the Skill
+materializes an unexpected occurrence. An unexpected effect remains an explicit
+reconciliation failure; no voice configuration is altered. The protected
+maintenance runner still requires qualification; preview does not authorize Apply.
+
+Owner's latest audit: 18/20 retained batches (two free, four required), 29.76 GiB
+free; capacity is a slot issue, not a disk-space issue. Public event is active
+with no active/future occurrence and voice disabled; its policy conflict is
+separate and must be resolved through a reviewed lifecycle/configuration decision,
+not a blanket public permission change. Private event has voice enabled, 22
+occurrences, 11 future, zero active, zero occurrence voice bindings, two managed
+voice rows without mapped channels. Idle reservation flags and time margin still
+need verification; no live write authorized.
 
 Apply is **not exposed by the preview tool**. After live preview verifies this
 exact supported case, qualify the protected maintenance runner against that

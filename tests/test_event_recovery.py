@@ -3,6 +3,7 @@ import asyncio
 import copy
 import json
 import os
+import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -282,3 +283,74 @@ def test_maintenance_rejects_live_worker_and_closes_session(prepared, tmp_path, 
         with recovery.maintenance(prepared.runtime, operation.fileno()) as session:
             assert session.active and session.writable
         assert not session.active
+
+def seed_idle_voice_case(prepared):
+    event = asyncio.run(prepared.storage.get('event.v2:raid'))
+    event['config'].update(voiceEnabled=True, voiceLeadMinutes=15)
+    asyncio.run(prepared.storage.set('event.v2:raid', event))
+    asyncio.run(prepared.storage.set('occurrence.v2:raid:1',
+        {'status': 'scheduled', 'startAt': int(time.time()) + 86400, 'participants': ['50']}))
+    with db.connect() as conn:
+        for index in range(2):
+            conn.execute('INSERT INTO skill_managed_resources VALUES(?,?,?,?,?,?,?)',
+                (1, 'event-manager', f'voice:raid:{index}', 'voice',
+                 json.dumps({'reserved': False}), '', 0))
+
+
+def test_idle_voice_enabled_preview_preserves_config_and_requires_guarded_runtime(prepared):
+    seed_idle_voice_case(prepared)
+    before = domain()
+    async def scenario():
+        plan = await prepared.session.preview('raid')
+        assert plan['voiceScope'] == 'IDLE_UNBOUND_TEXT_ONLY'
+        assert plan['idleVoiceResourceCount'] == 2
+        with pytest.raises(recovery.RecoveryRejected, match='TEXT_ONLY_MAINTENANCE_RUNTIME_REQUIRED'):
+            await prepared.session.apply(plan, approval='RECOVER STAGING EVENT ' + recovery.fingerprint(plan),
+                                         backup=prepared.backup)
+    asyncio.run(scenario())
+    assert domain() == before and not prepared.backup.exists()
+
+
+@pytest.mark.parametrize('hazard', ['bound', 'reserved', 'pending', 'leased', 'active', 'imminent', 'occurrence-binding'])
+def test_voice_scope_fails_closed_before_plan(prepared, hazard):
+    seed_idle_voice_case(prepared)
+    if hazard in ('active', 'imminent', 'occurrence-binding'):
+        row = asyncio.run(prepared.storage.get('occurrence.v2:raid:1'))
+        if hazard == 'active':
+            row['status'] = 'active'
+        elif hazard == 'imminent':
+            row['startAt'] = int(time.time()) + 60
+        else:
+            row['voice'] = {'channelId': '123'}
+        asyncio.run(prepared.storage.set('occurrence.v2:raid:1', row))
+    else:
+        state = {'reserved': hazard == 'reserved'}
+        if hazard == 'bound':
+            state['channelId'] = 123
+        if hazard == 'pending':
+            state['synchronizationPending'] = True
+        with db.connect() as conn:
+            conn.execute("UPDATE skill_managed_resources SET state_json=?,lease_until=? WHERE resource_key='voice:raid:0'",
+                         (json.dumps(state), int(time.time()) + 1000 if hazard == 'leased' else 0))
+    with pytest.raises(recovery.RecoveryRejected, match='VOICE_EFFECT_REQUIRES_SEPARATE_REVIEW'):
+        asyncio.run(prepared.session.preview('raid'))
+
+
+def test_recovery_resource_port_never_delegates_voice_or_unrelated_area():
+    underlying = SimpleNamespace(ensure_area=AsyncMock(), ensure_voice=AsyncMock(),
+                                 retire_voice=AsyncMock(), health=AsyncMock())
+    port = recovery._TextOnlyPort(underlying, 'event:raid')
+    async def scenario():
+        with pytest.raises(recovery.RecoveryRejected, match='VOICE_EFFECT'):
+            await port.ensure_voice(key='voice:raid:1', name='raid', member_ids=())
+        with pytest.raises(recovery.RecoveryRejected, match='VOICE_EFFECT'):
+            await port.retire_voice(key='voice:raid:1')
+        args = dict(name='raid', member_ids=(), chat_enabled=True, overview='raid')
+        for key, visibility in [('event:other', 'private'), ('event:raid', 'public')]:
+            with pytest.raises(recovery.RecoveryRejected, match='RECOVERY_RESOURCE_SCOPE_REJECTED'):
+                await port.ensure_area(key=key, visibility=visibility, **args)
+        await port.ensure_area(key='event:raid', visibility='private', **args)
+    asyncio.run(scenario())
+    underlying.ensure_voice.assert_not_awaited()
+    underlying.retire_voice.assert_not_awaited()
+    underlying.ensure_area.assert_awaited_once()

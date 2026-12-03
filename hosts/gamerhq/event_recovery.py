@@ -6,6 +6,7 @@ module additionally takes the Host's OS instance lock; claim age is never proof
 of quiescence. Normal Skill management performs all subsequent reconciliation.
 """
 from contextlib import contextmanager, closing
+from dataclasses import replace
 import hashlib
 import json
 import os
@@ -19,6 +20,7 @@ import discord
 from database import db, tenants
 from tools.backup_database import backup_database, verify
 from tools.instance_lock import instance_lock
+from hosts.gamerhq.skill_runtime import GamerHQSkillRuntime
 
 STAGING_GUILD = 1567098041641738331
 STAGING_BOT = 1567098530525351976
@@ -28,10 +30,52 @@ BACKUPS = Path('/app/backups')
 SKILL = 'event-manager'
 MAX_DOMAIN_ROWS = 5000
 MAX_DOMAIN_BYTES = 8 * 1024 * 1024
+VOICE_REVIEW_MARGIN = 600
 
 
 class RecoveryRejected(ValueError):
     pass
+
+
+class _TextOnlyPort:
+    """Maintenance-only resource port: never permit a voice effect or another area."""
+    def __init__(self, resources, key):
+        self._resources, self._key = resources, key
+
+    async def ensure_area(self, *, key, name, visibility, member_ids, chat_enabled, overview):
+        if key != self._key or visibility != 'private':
+            raise RecoveryRejected('RECOVERY_RESOURCE_SCOPE_REJECTED')
+        return await self._resources.ensure_area(key=key, name=name, visibility=visibility,
+            member_ids=member_ids, chat_enabled=chat_enabled, overview=overview)
+
+    async def ensure_voice(self, **kwargs):
+        raise RecoveryRejected('VOICE_EFFECT_REQUIRES_SEPARATE_REVIEW')
+
+    async def retire_voice(self, **kwargs):
+        raise RecoveryRejected('VOICE_EFFECT_REQUIRES_SEPARATE_REVIEW')
+
+    async def health(self):
+        return await self._resources.health()
+
+
+class TextOnlyRecoveryRuntime(GamerHQSkillRuntime):
+    """Dedicated offline runtime; never substitute this for the live Gateway.
+
+    Construct and register the installed Skill using this class BEFORE invoking
+    the existing management contract. Its registration captures this context
+    factory; changing a live runtime's context after registration is not safe.
+    """
+    def __init__(self, bot, event_id):
+        if not isinstance(event_id, str) or not re.fullmatch('[A-Za-z0-9-]{1,64}', event_id):
+            raise RecoveryRejected('EVENT_ID_REJECTED')
+        self.recovery_key = 'event:' + event_id
+        super().__init__(bot)
+
+    async def context(self, guild_id, skill_id):
+        if guild_id != STAGING_GUILD or skill_id != SKILL or self._scheduler_task is not None:
+            raise RecoveryRejected('RECOVERY_RESOURCE_SCOPE_REJECTED')
+        context = await super().context(guild_id, skill_id)
+        return replace(context, resources=_TextOnlyPort(context.resources, self.recovery_key))
 
 
 def fingerprint(value):
@@ -114,9 +158,14 @@ class _RecoverySession:
                 or event.get('status') != 'active' or event.get('config', {}).get('visibility') != 'private'
                 or event['config'].get('chatEnabled') is not True):
             raise RecoveryRejected('EVENT_BINDING_REJECTED')
-        # This recovery slice does not authorize voice effects or changes to
-        # other occurrences/resources. Their ordinary scheduler remains separate.
-        if event['config'].get('voiceEnabled'):
+        # Voice configuration is not itself a live voice effect. Only an idle,
+        # unbound case is eligible; Apply additionally requires a deny-voice port.
+        voice_enabled = event['config'].get('voiceEnabled') is True
+        now = int(time.time())
+        voice_lead = event['config'].get('voiceOpenLeadMinutes')
+        if voice_lead is None:
+            voice_lead = event['config'].get('voiceLeadMinutes', 15)
+        if voice_enabled and (type(voice_lead) is not int or not 0 <= voice_lead <= 120):
             raise RecoveryRejected('VOICE_EFFECT_REQUIRES_SEPARATE_REVIEW')
         row = conn.execute('SELECT kind,state_json,lease_until FROM skill_managed_resources '
                            'WHERE guild_id=? AND skill_id=? AND resource_key=?', (STAGING_GUILD, SKILL, key)).fetchone()
@@ -156,10 +205,31 @@ class _RecoverySession:
                 if count > MAX_DOMAIN_ROWS or size > MAX_DOMAIN_BYTES:
                     raise RecoveryRejected('DOMAIN_PREVIEW_BUDGET_EXCEEDED')
                 domain.update(encoded); domain.update(b'\n')
-                if (storage_row[2].startswith('occurrence.v2:' + event_id + ':')
-                        and json.loads(storage_row[3]).get('voice')):
+                if storage_row[2].startswith('occurrence.v2:' + event_id + ':'):
+                    occurrence = json.loads(storage_row[3])
+                    if occurrence.get('voice'):
+                        raise RecoveryRejected('VOICE_EFFECT_REQUIRES_SEPARATE_REVIEW')
+                    if voice_enabled:
+                        status, start = occurrence.get('status'), occurrence.get('startAt')
+                        if (status not in ('active', 'scheduled', 'completed', 'cancelled')
+                                or type(start) is not int or status == 'active'
+                                or (status == 'scheduled' and start <= now + voice_lead * 60 + VOICE_REVIEW_MARGIN)):
+                            raise RecoveryRejected('VOICE_EFFECT_REQUIRES_SEPARATE_REVIEW')
+        voice_rows = []
+        if voice_enabled:
+            prefix = 'voice:' + event_id + ':'
+            for voice_row in conn.execute('SELECT resource_key,kind,state_json,lease_until FROM skill_managed_resources '
+                    'WHERE guild_id=? AND skill_id=? AND substr(resource_key,1,?)=? ORDER BY resource_key LIMIT ?',
+                    (STAGING_GUILD, SKILL, len(prefix), prefix, MAX_DOMAIN_ROWS + 1)):
+                voice = json.loads(voice_row[2])
+                if (len(voice_rows) >= MAX_DOMAIN_ROWS or voice_row[1] != 'voice'
+                        or voice_row[3] > now or voice.get('channelId') or voice.get('messageId')
+                        or voice.get('reserved') is not False
+                        or any(voice.get(flag) for flag in ('creating', 'messagePending', 'synchronizationPending', 'retiring'))):
                     raise RecoveryRejected('VOICE_EFFECT_REQUIRES_SEPARATE_REVIEW')
-        return {'event': event, 'claim': claim, 'resource': state, 'policy': policy, 'domain': domain.hexdigest()}
+                voice_rows.append(fingerprint(tuple(voice_row)))
+        return {'event': event, 'claim': claim, 'resource': state, 'policy': policy, 'domain': domain.hexdigest(),
+                'idleVoiceRows': voice_rows}
 
     async def _owned(self, snapshot):
         state, policy = snapshot['resource'], snapshot['policy']
@@ -199,7 +269,9 @@ class _RecoverySession:
             raise RecoveryRejected('NO_INTERRUPTED_CLAIM')
         return {'version': 1, 'guildId': STAGING_GUILD, 'eventId': event_id,
                 'snapshotHash': fingerprint(snapshot), 'ownership': ownership,
-                'expiresAt': int(time.time()) + 600, 'action': 'CLEAR_ONE_CLAIM_THEN_RECONCILE'}
+                'expiresAt': int(time.time()) + 600, 'action': 'CLEAR_ONE_CLAIM_THEN_RECONCILE',
+                'voiceScope': 'IDLE_UNBOUND_TEXT_ONLY' if snapshot['event']['config'].get('voiceEnabled') is True else 'DISABLED',
+                'idleVoiceResourceCount': len(snapshot['idleVoiceRows'])}
 
     async def apply(self, plan, *, approval, backup):
         self._require()
@@ -207,6 +279,7 @@ class _RecoverySession:
             raise RecoveryRejected('MAINTENANCE_SESSION_REQUIRED')
         if (approval != 'RECOVER STAGING EVENT ' + fingerprint(plan)
                 or plan.get('guildId') != STAGING_GUILD or plan.get('version') != 1
+                or plan.get('action') != 'CLEAR_ONE_CLAIM_THEN_RECONCILE'
                 or not int(time.time()) <= plan.get('expiresAt', 0) <= int(time.time()) + 600):
             raise RecoveryRejected('OWNER_APPROVAL_REQUIRED')
         event_id = plan['eventId']
@@ -215,6 +288,12 @@ class _RecoverySession:
             conn.execute('BEGIN')
             snapshot = self._snapshot(event_id, conn)
             prior = conn.execute('SELECT value FROM settings WHERE key=?', (receipt_key,)).fetchone()
+        if snapshot['event']['config'].get('voiceEnabled') is True:
+            if (type(self.runtime) is not TextOnlyRecoveryRuntime
+                    or self.runtime.recovery_key != 'event:' + event_id
+                    or self.runtime._scheduler_task is not None
+                    or plan.get('voiceScope') != 'IDLE_UNBOUND_TEXT_ONLY'):
+                raise RecoveryRejected('TEXT_ONLY_MAINTENANCE_RUNTIME_REQUIRED')
         if snapshot['claim'] is None and prior:
             # A retry cannot clear a new claim, create another backup or run a
             # second effect. A failed/incomplete reconcile stays explicit.
