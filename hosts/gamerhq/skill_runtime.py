@@ -14,7 +14,7 @@ from skill_runtime.runtime.event_bus import EventBus
 from skill_runtime.runtime.management_router import SkillManagementRouter
 from skill_runtime.runtime.manager import SkillManager
 from skill_runtime.runtime.registry import SkillRegistry
-from skill_runtime.runtime.scheduler import SchedulerEngine, ScopedScheduler
+from skill_runtime.runtime.scheduler import ScopedScheduler
 from skill_runtime.runtime.scoped import ScopedEventBus, ScopedSkillApi
 from skill_runtime.runtime.registration import ScopedSchedulerRegistration, ScopedSkillApiRegistration, ScopedSkillManagementRegistration
 
@@ -27,7 +27,7 @@ from .skill_host import (
     GamerHQSkillStateStore,
     GamerHQSkillStorage,
 )
-from .skill_scheduler import GamerHQSchedulerStore
+from .skill_scheduler import GamerHQSchedulerStore, GamerHQSchedulerEngine
 from .skill_http import GamerHQExternalHttp
 from .skill_secrets import GamerHQSkillSecrets
 from .skill_resources import GamerHQManagedResources
@@ -85,7 +85,7 @@ class GamerHQSkillRuntime:
             self.registry,
             availability=self.state.is_installed,
         )
-        self.scheduler = SchedulerEngine(
+        self.scheduler = GamerHQSchedulerEngine(
             self.registry,
             self.scheduler_store,
             availability=self.state.is_enabled,

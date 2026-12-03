@@ -16,7 +16,7 @@ from hosts.gamerhq.skill_runtime import GamerHQSkillRuntime
 from test_skill_managed_resources import fixture as resources, spec
 from tools.instance_lock import instance_lock
 from skill_runtime.contracts.errors import InvalidHostOperationError
-from skill_runtime.runtime.scheduler import failure_code
+from hosts.gamerhq.skill_scheduler import resource_failure_code as failure_code
 
 
 def test_sanitized_scheduler_reason_never_copies_arbitrary_exception_text():
@@ -25,6 +25,27 @@ def test_sanitized_scheduler_reason_never_copies_arbitrary_exception_text():
     for text in ('secret invite-code abc', 'Host policy does not permit public Skill areas. token=private'):
         assert failure_code(InvalidHostOperationError(text)) == 'InvalidHostOperationError'
     assert failure_code(ValueError('Host policy does not permit public Skill areas.')) == 'ValueError'
+
+
+def test_host_scheduler_persists_reason_without_host_rules_in_portable_engine():
+    from hosts.gamerhq.skill_scheduler import GamerHQSchedulerEngine
+    from skill_runtime.runtime.scheduler import SchedulerEngine
+    from skill_runtime.runtime.registry import SkillRegistry
+    from skill_runtime.contracts.schedule import IntervalSchedule
+    from test_skill_scheduler import FakeSkill, FakeStore
+    async def scenario():
+        for cls, expected in ((SchedulerEngine, 'InvalidHostOperationError'),
+                              (GamerHQSchedulerEngine, 'InvalidHostOperationError:resource_public_policy_denied')):
+            registry = SkillRegistry(); registry.register(FakeSkill())
+            store = FakeStore(); engine = cls(registry, store)
+            async def fail(job):
+                raise InvalidHostOperationError('Host policy does not permit public Skill areas.')
+            engine.register_handler(skill_id='scheduler-skill', handler_id='post.execute.v1', handler=fail)
+            await engine.upsert_job(guild_id=1, skill_id='scheduler-skill', key='post:1',
+                handler_id='post.execute.v1', schedule=IntervalSchedule(60), payload={}, now=100)
+            report = await engine.run_due(now=160)
+            assert report.failed == 1 and store.failures[-1][1] == expected
+    asyncio.run(scenario())
 
 
 def test_worker_lock_is_not_replaceable_by_an_expired_claim(tmp_path):
