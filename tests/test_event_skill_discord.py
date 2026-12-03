@@ -485,3 +485,43 @@ class EventSkillDiscordTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("existing end condition retained", content)
         self.assertFalse(editor.payload()["convertLegacySchedule"])
         self.assertIn("imported schedule", WeekdayView(editor).content())
+
+
+class PublicCardLockRegressionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_join_and_leave_release_card_lock_before_reconcile(self):
+        from services import public_event_cards as cards
+        for action in ("join", "leave"):
+            with self.subTest(action=action):
+                guild = SimpleNamespace(id=900)
+                lock = asyncio.Lock()
+                interaction = SimpleNamespace(
+                    data={"custom_id": f"gamerhq:lfg-card:{action}:" + "a" * 32 + ":123"},
+                    guild=guild, channel=object(), message=object(),
+                    response=SimpleNamespace(is_done=lambda: False, defer=AsyncMock()),
+                    followup=SimpleNamespace(send=AsyncMock()),
+                )
+                cog = MagicMock(spec=EventManager)
+
+                async def member_action(interaction, event_id, requested, *, start_at, defer_finish):
+                    self.assertTrue(lock.locked())
+                    self.assertTrue(defer_finish)
+                    self.assertEqual((event_id, requested, start_at), ("one", action, 123))
+                    return "Attendance saved."
+
+                async def finish(interaction, event_id, message, *, after_member_change):
+                    self.assertFalse(lock.locked())
+                    async with lock:
+                        self.assertTrue(after_member_change)
+                        self.assertEqual((event_id, message), ("one", "Attendance saved."))
+
+                cog.member_action = AsyncMock(side_effect=member_action)
+                cog.finish = AsyncMock(side_effect=finish)
+                with patch.object(cards, "guild_lock", return_value=lock), \
+                        patch.object(cards, "resolve_control", return_value=("one", 123)), \
+                        patch.object(cards, "project", return_value={"one": SimpleNamespace(start_at=123)}), \
+                        patch("cogs.event_manager.require_event_ready", AsyncMock()), \
+                        patch("cogs.event_manager.call", AsyncMock(return_value={})):
+                    await asyncio.wait_for(EventManager.on_interaction(cog, interaction), timeout=1)
+                cog.member_action.assert_awaited_once()
+                cog.finish.assert_awaited_once()
+                self.assertFalse(lock.locked())
