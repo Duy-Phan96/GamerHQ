@@ -203,7 +203,12 @@ def owner_fixture(tmp_path, monkeypatch):
             assert '--property=ProtectSystem=strict' in args
             assert '--property=NoNewPrivileges=yes' in args
             if 'stdin' in kwargs:
-                packet = json.loads(Path(args[-2]).read_bytes())
+                payload = Path(args[-2])
+                assert payload.parent.parent == control
+                assert payload.parent.name.startswith('event-recovery-handoff-')
+                assert payload.parent.stat().st_mode & 0o777 == 0o750
+                assert payload.stat().st_mode & 0o777 == 0o440
+                packet = json.loads(payload.read_bytes())
                 assert owner.sha(Path(args[-2]).read_bytes()) == args[-1]
                 assert os.path.samestat(os.fstat(kwargs['stdin'].fileno()), (worker/'operation.lock').stat())
                 assert args[-3] == str(revision)
@@ -301,3 +306,43 @@ def test_owner_recovery_passes_approved_plan_to_same_locked_worker(owner_fixture
     f = owner_fixture
     assert owner.preview(f.source, mode='recover', confirm=lambda receipt, approval: approval)['state'] == 'RECONCILIATION_REQUIRED'
     assert len(f.external) == 2
+
+
+@pytest.mark.parametrize('case,stage,reason', [
+    ('missing-lock','APPLY_LOCK','APPLY_LOCK_PATH_MISSING'),
+    ('wrong-fd','APPLY_LOCK','APPLY_LOCK_REJECTED'),
+    ('missing-packet','APPLY_PACKET','APPLY_PACKET_MISSING'),
+    ('wrong-hash','APPLY_PACKET','APPLY_PACKET_REJECTED'),
+])
+def test_actual_worker_handoff_failure_is_precise(tmp_path, case, stage, reason):
+    if os.name != 'posix' or os.geteuid() != 0:
+        pytest.skip('disposable POSIX root handoff fixture')
+    import fcntl
+    control = tmp_path/'control'
+    control.mkdir(mode=0o700)
+    handoff = control/'event-recovery-handoff-fixture'
+    handoff.mkdir(mode=0o750)
+    handoff.chmod(0o750)
+    packet = handoff/'packet.json'
+    body = b'{"mode":"qualify"}'
+    if case != 'missing-packet':
+        packet.write_bytes(body)
+        packet.chmod(0o440)
+    lock = tmp_path/'operation.lock'
+    lock.touch(mode=0o600)
+    named = tmp_path/'missing.lock' if case == 'missing-lock' else lock
+    other = tmp_path/'different.lock'
+    other.touch(mode=0o600)
+    # Execute the actual embedded bootstrap; substitute only disposable paths.
+    worker_code = owner.WORKER.replace('/opt/gamerhq-staging/worker/operation.lock', str(named)).replace('/etc/gamerhq-staging',str(control))
+    with lock.open('rb') as held, other.open('rb') as wrong:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        run = subprocess.run([sys.executable,'-I','-B','-c',worker_code,str(tmp_path/'revision'),
+                              str(packet), '0'*64 if case=='wrong-hash' else owner.sha(body)],
+                             stdin=wrong if case=='wrong-fd' else held,
+                             capture_output=True,text=True,timeout=15)
+    assert run.returncode != 0
+    failure = json.loads(run.stdout)['workerFailure']
+    assert failure['stage'] == stage
+    assert failure['reason'] == reason
+    assert str(tmp_path) not in run.stdout

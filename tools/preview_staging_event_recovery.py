@@ -30,10 +30,11 @@ REPOSITORY = 'https://github.com/Duy-Phan96/GamerHQ.git'
 COHORT = {'applicationId': '1567098530525351976', 'guildIds': ['1567098041641738331', '1571908030532948129']}
 _stage = 'OWNER_PREFLIGHT'
 WORKER_STAGES = frozenset(('IMPORT_INSTALLED_SOURCE', 'ROOTLESS_DAEMON', 'ACTIVE_CONTAINER',
-                          'CHECKPOINT', 'BACKUP_CAPACITY', 'GET_ONLY_COLLECTION', 'FINAL_CONTAINER', 'APPLY_LOCK', 'APPLY_QUALIFICATION'))
+                          'CHECKPOINT', 'BACKUP_CAPACITY', 'GET_ONLY_COLLECTION', 'FINAL_CONTAINER', 'APPLY_LOCK', 'APPLY_PACKET', 'APPLY_QUALIFICATION'))
 WORKER_REASONS = frozenset(('SANDBOX_CHECK_FAILED', 'ACTIVE_RC6_REQUIRED', 'PILOT_CHECKPOINT_REJECTED',
                            'STAGING_CONTAINER_CHANGED', 'RECOVERY_REQUIRES_OWNER', 'HOST_OPERATION_FAILED',
                            'IMPORT_ORIGIN_REJECTED', 'APPLY_PACKET_REJECTED', 'APPLY_LOCK_REJECTED',
+                           'APPLY_LOCK_PATH_MISSING', 'APPLY_PACKET_MISSING',
                            'FRESH_PREVIEW_CHANGED', 'CONTAINER_INODE_MISMATCH', 'LIVE_INSTANCE_LOCK_NOT_HELD',
                            'MAINTENANCE_STORAGE_ACCESS_REJECTED', 'HOST_SNAPSHOT_MISMATCH',
                            'RECOVERY_BACKUP_ALREADY_EXISTS', 'OWNER_APPROVAL_REQUIRED', 'RECOVERY_PATH_BINDING_REJECTED',
@@ -89,7 +90,7 @@ def failure(kind,error,trace):
  if code in {'PILOT_CHECKPOINT_REJECTED','RECOVERY_REQUIRES_OWNER','HOST_OPERATION_FAILED'}:reason=code
  if type(error) is ValueError and error.args and error.args[0] in {
   'ACTIVE_RC6_REQUIRED','PILOT_CHECKPOINT_REJECTED','STAGING_CONTAINER_CHANGED','IMPORT_ORIGIN_REJECTED',
-  'APPLY_PACKET_REJECTED','APPLY_LOCK_REJECTED'}:reason=error.args[0]
+  'APPLY_PACKET_REJECTED','APPLY_LOCK_REJECTED','APPLY_LOCK_PATH_MISSING','APPLY_PACKET_MISSING'}:reason=error.args[0]
  if type(error).__name__=='MaintenanceRejected' and error.args and error.args[0] in {
   'FRESH_PREVIEW_CHANGED','CONTAINER_INODE_MISMATCH','LIVE_INSTANCE_LOCK_NOT_HELD','MAINTENANCE_STORAGE_ACCESS_REJECTED',
   'HOST_SNAPSHOT_MISMATCH','RECOVERY_BACKUP_ALREADY_EXISTS','OWNER_APPROVAL_REQUIRED','RECOVERY_PATH_BINDING_REJECTED',
@@ -105,14 +106,27 @@ if apply_mode:
  import fcntl,stat,hashlib,types
  stage='APPLY_LOCK'
  path=Path(sys.argv[2])
- named=Path('/opt/gamerhq-staging/worker/operation.lock').lstat()
+ try:named=Path('/opt/gamerhq-staging/worker/operation.lock').lstat()
+ except FileNotFoundError:raise ValueError('APPLY_LOCK_PATH_MISSING') from None
  actual=os.fstat(0)
  if (not stat.S_ISREG(named.st_mode) or named.st_uid!=os.geteuid()
      or named.st_nlink!=1 or stat.S_IMODE(named.st_mode)!=0o600 or not os.path.samestat(named,actual)):
   raise ValueError('APPLY_LOCK_REJECTED')
  try:fcntl.flock(0,fcntl.LOCK_EX|fcntl.LOCK_NB)
  except BlockingIOError:raise ValueError('APPLY_LOCK_REJECTED') from None
- with os.fdopen(os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK),'rb') as stream:
+ stage='APPLY_PACKET'
+ # Use the protected Staging tree, not the caller's TMPDIR or /tmp namespace.
+ parent=path.parent
+ if (parent.parent!=Path('/etc/gamerhq-staging') or not parent.name.startswith('event-recovery-handoff-')
+     or path.name!='packet.json'):
+  raise ValueError('APPLY_PACKET_REJECTED')
+ try:
+  parent_info=parent.lstat()
+  if not stat.S_ISDIR(parent_info.st_mode) or parent_info.st_uid!=0 or stat.S_IMODE(parent_info.st_mode)!=0o750:
+   raise ValueError('APPLY_PACKET_REJECTED')
+  descriptor=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+ except FileNotFoundError:raise ValueError('APPLY_PACKET_MISSING') from None
+ with os.fdopen(descriptor,'rb') as stream:
   info=os.fstat(stream.fileno())
   if not stat.S_ISREG(info.st_mode) or info.st_uid!=0 or info.st_nlink!=1 or stat.S_IMODE(info.st_mode)!=0o440 or info.st_size>2*1024**2:
    raise ValueError('APPLY_PACKET_REJECTED')
@@ -386,7 +400,7 @@ def preview(source, *, mode='preview', confirm=None):
                 raise ValueError('CONTROL_STATE_CHANGED')
             if os.path.lexists(worker/'access-revoked') or os.path.lexists(CONTROL/'pilot-rc7-upgrade-transition.json'):
                 raise ValueError('BASELINE_CHANGED_OR_REVOKED')
-            with tempfile.TemporaryDirectory(prefix='gamerhq-event-apply-') as handoff:
+            with tempfile.TemporaryDirectory(prefix='event-recovery-handoff-', dir=CONTROL) as handoff:
                 handoff = Path(handoff)
                 os.chown(handoff, 0, account.pw_gid)
                 handoff.chmod(0o750)

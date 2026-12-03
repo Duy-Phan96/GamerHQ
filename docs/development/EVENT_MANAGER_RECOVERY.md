@@ -190,6 +190,22 @@ lock. A systemd/host crash may interrupt restart; inspect the exact container
 before retrying an unconfirmed outcome. No automatic DB restore or Production
 operation is introduced.
 
+## Live launcher handoff failure
+
+The owner qualification on 4db61a2 returned APPLY_LOCK / FileNotFoundError,
+before the stop/restart envelope. The previous bootstrap used one stage for
+both the named operation lock and an ephemeral packet under the default
+temporary directory; the exact missing file was not preserved. The next
+revision uses a short-lived root-owned, mode-0750 directory under the existing
+protected /etc/gamerhq-staging tree, group-readable only by the Staging account
+with the packet mode 0440. This removes dependency on the caller's TMPDIR and
+a shared /tmp mount namespace. No existing directory permissions or sandbox
+settings are changed. Lock and packet checks now report separate stages and
+fixed missing-file reasons; the inherited open-description flock, hash and
+ownership checks remain mandatory. Offline regressions execute the actual
+embedded worker bootstrap for missing lock, incorrect FD, missing packet and
+bad packet hash. Live qualification remains required before any stop or Apply.
+
 ## Verification and release continuation
 
 Offline regressions cover intact-resource recovery, active-worker exclusion,
