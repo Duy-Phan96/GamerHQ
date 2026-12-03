@@ -144,6 +144,27 @@ Apply. No additional privileges or credentials and no mutation of the
 historical RC6/RC7 controls. A fresh approved plan is required after that
 qualification. Public event lifecycle requires separate scoped review.
 
+## Simplified claim-only maintenance path
+
+Prefer the new host-side claim-only path to installing another Discord-capable
+Skill runtime on the VPS. The same shared stdlib snapshot implementation is
+used by the GET-only in-container preview and the stopped-host transaction.
+The claim release rechecks the exact RC6 identity, existing operation lock,
+database/instance-lock identities, plan expiry, full snapshot and consistent
+exclusive backup; it atomically removes only the reviewed claim and persists
+RECONCILIATION_REQUIRED. No resource flag, policy, voice configuration,
+occurrence or Discord object is modified. After the same RC6 restarts, the
+already installed ordinary scheduler owns reconciliation and any normal voice
+effects. A failed scheduler or pending resource remains a failed acceptance
+gate; the claim-only receipt is never a health PASS.
+
+The owner launcher must still prove the host files are the same inodes as the
+running container mounts, verify fresh ownership and the approved plan under
+the operation lock, and qualify the complete stop/restart integration before
+any live Apply. No extra credentials, network permissions, wheel installation
+or direct Discord writer is needed for this path. Keep the existing guarded
+management primitive for offline regression coverage; do not invoke it ad hoc.
+
 ## Verification and release continuation
 
 Offline regressions cover intact-resource recovery, active-worker exclusion,

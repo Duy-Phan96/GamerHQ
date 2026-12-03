@@ -24,7 +24,7 @@ CONTROLLER = '15e8fc890cf903d1e46a0d5b40bcb81fb3a6ab5e'
 REPAIR = 'pilot-rc6-controller-repair-transition.json'
 ORIGINAL = 'pilot-rc6-upgrade-transition.json'
 JOURNAL = 'tenant-pilot-cutover-rc6-v5.json'
-FILES = ('hosts/gamerhq/event_recovery.py', 'tools/event_recovery_collect.py')
+FILES = ('tools/event_recovery_snapshot.py', 'hosts/gamerhq/event_recovery.py', 'tools/event_recovery_collect.py')
 REPOSITORY = 'https://github.com/Duy-Phan96/GamerHQ.git'
 COHORT = {'applicationId': '1567098530525351976', 'guildIds': ['1567098041641738331', '1571908030532948129']}
 _stage = 'OWNER_PREFLIGHT'
@@ -54,7 +54,7 @@ sys.path.insert(0,'/app')
 import dotenv
 dotenv.load_dotenv=lambda *a,**k:False
 packet=json.load(sys.stdin)
-for path in ('hosts/gamerhq/event_recovery.py','tools/event_recovery_collect.py'):
+for path in ('tools/event_recovery_snapshot.py','hosts/gamerhq/event_recovery.py','tools/event_recovery_collect.py'):
  body=packet['sources'][path]
  if hashlib.sha256(body.encode()).hexdigest()!=packet['hashes'][path]:raise ValueError('SOURCE_REJECTED')
  name=path[:-3].replace('/','.')
