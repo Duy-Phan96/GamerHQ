@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -22,6 +23,89 @@ def test_container_bootstraps_compile_and_have_no_gateway_start():
     assert "'docker','exec'" in owner.WORKER
     assert '.health()' not in owner.WORKER
     assert 'tx.verify_checkpoint(record,recovery=True)' in owner.WORKER
+
+
+@pytest.fixture
+def installed_namespace_layout(tmp_path):
+    """Match the enrolled overlay plus the copied tools namespace, without a tools/__init__.py."""
+    revision = tmp_path / 'revision'
+    bundle = revision / 'pilot-source'
+
+    def write(path, content):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding='utf-8')
+
+    write(bundle / 'tools/staging_dispatch.py', "def environment(): return {}\n")
+    write(bundle / 'hosts/gamerhq/staging_rootless.py',
+          "def verify_rootless(profile):\n assert profile == {'overlay': True}\n raise ValueError('synthetic rootless boundary')\n")
+    modules = {
+        'backend': 'class HostBackend: pass\n',
+        'pilot_generation': "def effective_profile(profile, policy): return {'overlay': True}\n",
+        'pilot_cutover': 'class PilotCutover: pass\n',
+        'pilot_activation': 'def require_backup_capacity(*args): pass\n',
+        'policy': 'class Denied(Exception): pass\n',
+    }
+    write(revision / 'staging_automation/__init__.py', '')
+    write(bundle / 'tools/staging_automation/__init__.py', '')
+    for name, body in modules.items():
+        write(revision / 'staging_automation' / (name + '.py'), body)
+        write(bundle / 'tools/staging_automation' / (name + '.py'),
+              "raise AssertionError('bundled copy must not shadow the installed overlay')\n")
+    assert not (bundle / 'tools/__init__.py').exists()
+    return revision, write
+
+
+def run_embedded_worker(revision):
+    # Execute the real embedded worker in a new isolated Python interpreter.
+    # Host modules are stand-ins; the import machinery and bootstrap are not mocked.
+    run = subprocess.run([sys.executable, '-I', '-B', '-c', owner.WORKER, str(revision)],
+                         input=json.dumps({'profile': {}, 'policy': {}}),
+                         capture_output=True, text=True, timeout=15)
+    assert run.returncode != 0
+    return json.loads(run.stdout)['workerFailure'], run.stdout
+
+
+def test_worker_bootstrap_handles_real_namespace_and_prefers_overlay(installed_namespace_layout):
+    revision, _ = installed_namespace_layout
+    failure, stdout = run_embedded_worker(revision)
+    assert failure == {'stage': 'ROOTLESS_DAEMON', 'reason': 'SANDBOX_CHECK_FAILED',
+                       'exceptionType': 'ValueError'}
+    assert 'synthetic rootless boundary' not in stdout
+
+
+def test_worker_reports_safe_import_step(installed_namespace_layout):
+    revision, write = installed_namespace_layout
+    write(revision / 'pilot-source/tools/staging_dispatch.py',
+          "def environment(): raise PermissionError('synthetic-private-value')\n")
+    failure, stdout = run_embedded_worker(revision)
+    assert failure == {'stage': 'IMPORT_INSTALLED_SOURCE', 'reason': 'SANDBOX_CHECK_FAILED',
+                       'exceptionType': 'PermissionError', 'importStep': 'ENVIRONMENT'}
+    assert 'synthetic-private-value' not in stdout
+
+
+def test_worker_rejects_non_overlay_controller_origin(installed_namespace_layout):
+    revision, write = installed_namespace_layout
+    # Deliberately redirect the package to the bundled copy. Import succeeds,
+    # but the direct controller origin check must fail closed.
+    write(revision / 'staging_automation/__init__.py',
+          "from pathlib import Path\n__path__ = [str(Path(__file__).parents[1] / 'pilot-source/tools/staging_automation')]\n")
+    write(revision / 'pilot-source/tools/staging_automation/backend.py', 'class HostBackend: pass\n')
+    failure, _ = run_embedded_worker(revision)
+    assert failure == {'stage': 'IMPORT_INSTALLED_SOURCE', 'reason': 'IMPORT_ORIGIN_REJECTED',
+                       'exceptionType': 'ValueError', 'importStep': 'BACKEND'}
+
+
+def test_main_preserves_allowlisted_worker_import_diagnostic(monkeypatch, capsys):
+    monkeypatch.setattr(owner.sys, 'argv', ['preview', '--source', '1'*40])
+    def fail(source):
+        raise owner.SandboxFailure('SANDBOX_CHECK_FAILED', 'IMPORT_INSTALLED_SOURCE',
+                                   exception_type='AttributeError', import_step='TOOLS_NAMESPACE')
+    monkeypatch.setattr(owner, 'preview', fail)
+    assert owner.main() == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report['exceptionType'] == 'AttributeError'
+    assert report['importStep'] == 'TOOLS_NAMESPACE'
+    assert report['applyAuthorized'] is False and report['productionChanged'] is False
 
 
 def test_collector_uses_get_only_rest_and_discloses_separate_source_predicates(prepared, monkeypatch):

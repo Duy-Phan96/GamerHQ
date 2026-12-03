@@ -31,13 +31,21 @@ _stage = 'OWNER_PREFLIGHT'
 WORKER_STAGES = frozenset(('IMPORT_INSTALLED_SOURCE', 'ROOTLESS_DAEMON', 'ACTIVE_CONTAINER',
                           'CHECKPOINT', 'BACKUP_CAPACITY', 'GET_ONLY_COLLECTION', 'FINAL_CONTAINER'))
 WORKER_REASONS = frozenset(('SANDBOX_CHECK_FAILED', 'ACTIVE_RC6_REQUIRED', 'PILOT_CHECKPOINT_REJECTED',
-                           'STAGING_CONTAINER_CHANGED', 'RECOVERY_REQUIRES_OWNER', 'HOST_OPERATION_FAILED'))
+                           'STAGING_CONTAINER_CHANGED', 'RECOVERY_REQUIRES_OWNER', 'HOST_OPERATION_FAILED',
+                           'IMPORT_ORIGIN_REJECTED'))
+WORKER_IMPORT_STEPS = frozenset(('PACKET', 'TOOLS_NAMESPACE', 'DISPATCH', 'ENVIRONMENT', 'ROOTLESS_IMPORT',
+                                 'BACKEND', 'GENERATION', 'CUTOVER', 'ACTIVATION', 'POLICY', 'PROFILE'))
+WORKER_EXCEPTION_TYPES = frozenset(('AttributeError', 'ImportError', 'ModuleNotFoundError', 'OSError',
+                                    'PermissionError', 'FileNotFoundError', 'ValueError', 'TypeError', 'KeyError',
+                                    'RuntimeError', 'AssertionError', 'OtherError'))
 
 
 class SandboxFailure(ValueError):
-    def __init__(self, reason, stage):
+    def __init__(self, reason, stage, *, exception_type=None, import_step=None):
         super().__init__(reason)
         self.stage = stage
+        self.exception_type = exception_type
+        self.import_step = import_step
 
 CONTAINER = r'''
 import sys,json,hashlib,types
@@ -69,27 +77,59 @@ import sys,json,os
 from pathlib import Path
 sys.dont_write_bytecode=True
 stage='IMPORT_INSTALLED_SOURCE'
+step='PACKET'
 def failure(kind,error,trace):
  reason='SANDBOX_CHECK_FAILED'
  code=getattr(error,'code',None)
  if code in {'PILOT_CHECKPOINT_REJECTED','RECOVERY_REQUIRES_OWNER','HOST_OPERATION_FAILED'}:reason=code
  if type(error) is ValueError and error.args and error.args[0] in {
-  'ACTIVE_RC6_REQUIRED','PILOT_CHECKPOINT_REJECTED','STAGING_CONTAINER_CHANGED'}:reason=error.args[0]
- print(json.dumps({'workerFailure':{'stage':stage,'reason':reason}}))
+  'ACTIVE_RC6_REQUIRED','PILOT_CHECKPOINT_REJECTED','STAGING_CONTAINER_CHANGED','IMPORT_ORIGIN_REJECTED'}:reason=error.args[0]
+ allowed={'AttributeError','ImportError','ModuleNotFoundError','OSError','PermissionError',
+          'FileNotFoundError','ValueError','TypeError','KeyError','RuntimeError','AssertionError'}
+ detail={'stage':stage,'reason':reason,'exceptionType':kind.__name__ if kind.__name__ in allowed else 'OtherError'}
+ if stage=='IMPORT_INSTALLED_SOURCE':detail['importStep']=step
+ print(json.dumps({'workerFailure':detail}))
 sys.excepthook=failure
 packet=json.load(sys.stdin)
 revision=Path(sys.argv[1])
-sys.path[:0]=[str(revision/'pilot-source'),'/opt/gamerhq-staging/deployment-worker']
+legacy=Path('/opt/gamerhq-staging/deployment-worker')
+bundle=revision/'pilot-source'
+step='TOOLS_NAMESPACE'
+sys.path[:0]=[str(revision),str(bundle),str(legacy)]
 import tools
-tools.__path__.insert(0,str(revision))
+# tools is a PEP 420 namespace package on the enrolled Host; _NamespacePath
+# has no insert(). Use a plain, explicit search path, retaining overlay priority.
+tools.__path__=[str(revision),str(bundle/'tools'),str(legacy/'tools')]
+def origin(name,*expected):
+ actual=getattr(sys.modules[name],'__file__',None)
+ if actual is None or Path(actual).resolve() not in {path.resolve() for path in expected}:
+  raise ValueError('IMPORT_ORIGIN_REJECTED')
+def controller_origin(name):
+ origin('tools.staging_automation.'+name,revision/'staging_automation'/(name+'.py'))
+step='DISPATCH'
 from tools.staging_dispatch import environment
+origin('tools.staging_dispatch',revision/'staging_dispatch.py',bundle/'tools/staging_dispatch.py',legacy/'tools/staging_dispatch.py')
+step='ENVIRONMENT'
 values=environment();os.environ.clear();os.environ.update(values)
+step='ROOTLESS_IMPORT'
 from hosts.gamerhq.staging_rootless import verify_rootless
+origin('hosts.gamerhq.staging_rootless',bundle/'hosts/gamerhq/staging_rootless.py',legacy/'hosts/gamerhq/staging_rootless.py')
+step='BACKEND'
 from tools.staging_automation.backend import HostBackend
+controller_origin('backend')
+step='GENERATION'
 from tools.staging_automation.pilot_generation import effective_profile
+controller_origin('pilot_generation')
+step='CUTOVER'
 from tools.staging_automation.pilot_cutover import PilotCutover
+controller_origin('pilot_cutover')
+step='ACTIVATION'
 from tools.staging_automation.pilot_activation import require_backup_capacity
+controller_origin('pilot_activation')
+step='POLICY'
 from tools.staging_automation.policy import Denied
+controller_origin('policy')
+step='PROFILE'
 p=effective_profile(packet['profile'],packet['policy'])
 stage='ROOTLESS_DAEMON'
 verify_rootless(p)
@@ -255,9 +295,14 @@ def preview(source):
             receipt = json.loads(result.stdout)
             if result.returncode != 0:
                 failure = receipt.get('workerFailure', {})
-                if (set(receipt) == {'workerFailure'} and failure.get('stage') in WORKER_STAGES
-                        and failure.get('reason') in WORKER_REASONS):
-                    raise SandboxFailure(failure['reason'], failure['stage'])
+                if (set(receipt) == {'workerFailure'} and isinstance(failure, dict)
+                        and set(failure) <= {'stage', 'reason', 'exceptionType', 'importStep'}
+                        and failure.get('stage') in WORKER_STAGES and failure.get('reason') in WORKER_REASONS
+                        and ('exceptionType' not in failure or failure['exceptionType'] in WORKER_EXCEPTION_TYPES)
+                        and ('importStep' not in failure or (failure['stage'] == 'IMPORT_INSTALLED_SOURCE'
+                             and failure['importStep'] in WORKER_IMPORT_STEPS))):
+                    raise SandboxFailure(failure['reason'], failure['stage'],
+                                         exception_type=failure.get('exceptionType'), import_step=failure.get('importStep'))
                 raise ValueError('SANDBOX_EXECUTION_REJECTED')
             if any(receipt.get(key) is not False for key in ('databaseChanged', 'discordResourcesChanged',
                     'gatewayChanged', 'productionChanged', 'applyAuthorized', 'activationAuthorized', 'controllerChanged')):
@@ -289,9 +334,15 @@ def main():
     except Exception as error:
         # Never echo subprocess output, credentials, event data or private paths.
         reason = error.args[0] if isinstance(error, ValueError) and error.args and re.fullmatch('[A-Z_]{1,80}', str(error.args[0])) else 'PREVIEW_COLLECTION_FAILED'
-        print(json.dumps({'state': 'EVENT_RECOVERY_PREVIEW_REJECTED', 'reason': reason,
-                          'stage': getattr(error, 'stage', _stage),
-                          'applyAuthorized': False, 'productionChanged': False}))
+        report = {'state': 'EVENT_RECOVERY_PREVIEW_REJECTED', 'reason': reason,
+                  'stage': getattr(error, 'stage', _stage),
+                  'applyAuthorized': False, 'productionChanged': False}
+        if isinstance(error, SandboxFailure):
+            if error.exception_type in WORKER_EXCEPTION_TYPES:
+                report['exceptionType'] = error.exception_type
+            if error.stage == 'IMPORT_INSTALLED_SOURCE' and error.import_step in WORKER_IMPORT_STEPS:
+                report['importStep'] = error.import_step
+        print(json.dumps(report))
         return 1
 
 

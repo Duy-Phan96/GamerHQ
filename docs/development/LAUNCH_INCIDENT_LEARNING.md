@@ -29,6 +29,8 @@ Owner direction, 2026-12-02: work more efficiently, recognize previous failures 
 | RC6 -> main PR comparison returned no common history | Current branch topology differs; not a runtime fault. | Preserve existing release PR target develop; defer integration decision to Production release gate, no unrelated-history merge or history rewriting. |
 | [46744369519](https://github.com/Duy-Phan96/GamerHQ/actions/runs/46744369519): PRIVILEGE_EXPANSION_REQUIRES_OWNER during prepare | New preflight rejected permissions before activation; exact missing guild/flags not emitted by current code. | Check both Staging and Servertest, use exact current CORE_INSTALL authorization link. Verify live grants with existing read-only check, reuse waiting prepare; no new deployment cycle or controller rewrite merely to retry. |
 
+| #378 owner preview: SANDBOX_CHECK_FAILED / IMPORT_INSTALLED_SOURCE | Live failure stage confirmed; PEP 420 namespace path has no insert() (reproduced in isolated Python); exact original VPS exception was not retained. | Replace namespace path with explicit enrolled paths, verify controller module origins, report allowlisted exception type/import step, execute embedded worker in a real isolated interpreter with a namespace layout before another preview. Keep the sandbox and owner gates unchanged. |
+
 ## Current launch checkpoint (2026-12-02)
 
 2026-12-03 targeted continuation: [RC6 cutover 46886969484](https://github.com/Duy-Phan96/GamerHQ/actions/runs/46886969484)
