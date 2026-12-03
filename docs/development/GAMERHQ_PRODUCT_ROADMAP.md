@@ -10,6 +10,10 @@ Host owns reusable installation, authorization, review/apply/recovery and Skill 
 
 First-template acceptance: install/review on an approved clean or partial Servertest, verify repeat setup does not duplicate resources or erase owner changes, and use Staging for representative member workflows. The owner performs the one-time Discord Community setup (rules and private updates channels); use reviewed automatic default channels/questions where supported. Existing GamerHQ Production launch remains a separate protected deployment after acceptance.
 
+### Release-first scope freeze (owner clarification, 2026-12-03)
+
+Deliver the first genuinely productive release of the first template and the GamerHQ reference installation in the same milestone, so the owner can promote the community. The template must be ready to use, not feature-complete for all future use cases. Required: functioning installation/resume, safe permissions, roles/game chats, native onboarding, existing basic public/private events and LFG, temporary voice and private support flows, representative restart/no-duplicate evidence and protected Production preflight/backup/rollback/owner approval. Keep the current RC7 acceptance baseline; bundle concrete corrections into the next qualified candidate instead of creating a release for each small issue. Additional templates, Skills, visual polish, game catalog tuning and customer-specific optimization are post-launch parallel tracks. No new architecture work unless necessary to remove a demonstrated launch blocker. Release naming follows the existing versioning policy; this decision does not itself authorize a deployment.
+
 GamerHQ's member promise: **Find Games. Find Mates. Play Together.**
 
 ## Roadmap maintenance contract
