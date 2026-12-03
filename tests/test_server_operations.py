@@ -88,7 +88,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             install.pin_messages = True
             first = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertEqual(templates.counts(first), {
-                'Already configured': 0, 'Will reuse': 0, 'Will create': 42, 'Needs review': 2,
+                'Already configured': 0, 'Will reuse': 0, 'Will create': 43, 'Needs review': 2,
                 'Blocked': 8, 'Optional/Skipped': 1, 'Optional modules': 15, 'Skill-owned': 0,
             })
             self.assertIn('create-event', first['new_boards'])
@@ -97,11 +97,11 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             optional = [row for row in first['structure']['rows']
                         if templates.template_decision(row, first['choices']) == 'optional']
             result, counts, remaining = await templates.apply(self.guild, owner, first, self.bot)
-            self.assertEqual((counts['Already configured'], remaining), (54, 10))
+            self.assertEqual((counts['Already configured'], remaining), (55, 10))
             self.assertFalse(result['failed'])
             resumed = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             result, counts, remaining = await templates.apply(self.guild, owner, resumed, self.bot)
-            self.assertEqual(counts['Already configured'], 64)
+            self.assertEqual(counts['Already configured'], 65)
             self.assertEqual(len(result['created']), 10)
             game_draft = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertTrue(templates.can_apply(game_draft))
@@ -127,6 +127,10 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             lfg = structure.core_channel(self.guild, 'looking-for-group')
             self.assertIsNotNone(create)
             self.assertIsNotNone(lfg)
+            public = structure.core_channel(self.guild, 'public-events')
+            self.assertIsNotNone(public)
+            self.assertEqual(public.category_id, create.category_id)
+            self.assertIs(public.overwrites_for(self.guild.default_role).send_messages, False)
             self.assertEqual(create.category_id, lfg.category_id)
             self.assertEqual(create.category_id, structure.core_category(self.guild, 'events').id)
             self.assertTrue(structure.lfg_layout_migrated(self.guild, lfg))

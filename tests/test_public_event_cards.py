@@ -74,7 +74,7 @@ class PublicCardTests(unittest.IsolatedAsyncioTestCase):
         self.guild = SimpleNamespace(id=10, me=SimpleNamespace(id=99))
         self.channel = FakeChannel(self.guild)
         self.guild.fetch_channel = AsyncMock(return_value=self.channel)
-        db.set_setting("managed_channel:10:looking-for-group", self.channel.id)
+        db.set_setting("managed_channel:10:public-events", self.channel.id)
 
     def snapshot(self, *events, rows):
         return {"events": list(events), "occurrences": list(rows)}
@@ -165,7 +165,7 @@ class PublicCardTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(cards, "owns_events", return_value=True), \
                 patch.object(cards, "public_allowed", return_value=True), \
                 patch.object(cards, "destination", AsyncMock(return_value=None)):
-            with self.assertRaisesRegex(cards.PublicCardSyncBlocked, "Looking for Group board is missing"):
+            with self.assertRaisesRegex(cards.PublicCardSyncBlocked, "Public Events board is missing"):
                 await cards.sync(runtime, self.guild, only_event_id="one")
         self.assertIsNone(cards.load(10, "one"))
         self.assertEqual(self.channel.sends, 0)
@@ -187,3 +187,23 @@ class PublicCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.channel.sends, 1)
         self.assertIsNone(cards.load(10, "other"))
         self.assertIsNone(cards.load(10, "private"))
+
+
+    async def test_move_existing_verified_public_card_to_new_board(self):
+        card = cards.project(self.snapshot(event("one"), rows=[occurrence("one", 11000)]),
+                             now=10000)["one"]
+        await cards.publish(self.guild, self.channel, card)
+        state = cards.load(10, "one")
+        original = self.channel.messages[state["messageId"]]
+        new_board = FakeChannel(self.guild, channel_id=21)
+        db.set_setting("managed_channel:10:public-events", new_board.id)
+        self.guild.fetch_channel.side_effect = lambda cid: {20: self.channel, 21: new_board}[cid]
+        await cards.publish(self.guild, new_board, card, state)
+        original.delete.assert_awaited_once()
+        self.assertEqual(self.channel.messages, {})
+        self.assertEqual(new_board.sends, 1)
+        self.assertEqual(cards.load(10, "one")["channelId"], 21)
+        self.assertIsNone(cards.resolve_control(self.guild, self.channel, original,
+                                                cards.card_token(10, "one"), 11000))
+        await cards.publish(self.guild, new_board, card, cards.load(10, "one"))
+        self.assertEqual(new_board.sends, 1)

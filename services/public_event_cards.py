@@ -164,7 +164,7 @@ def public_allowed(guild_id):
 
 
 async def destination(guild):
-    raw = db.get_setting(f"managed_channel:{guild.id}:looking-for-group")
+    raw = db.get_setting(f"managed_channel:{guild.id}:public-events")
     if not raw or not raw.isdecimal():
         return None
     channel = await guild.fetch_channel(int(raw))
@@ -177,6 +177,9 @@ async def destination(guild):
         raise ValueError("Public LFG destination is Skill-owned.")
     if channel.nsfw or guild.me is None or channel.category_id is None:
         raise ValueError("Public LFG destination is not a verified public board.")
+    events_id = db.get_setting(f"managed_category:{guild.id}:events")
+    if not events_id or events_id != str(channel.category_id):
+        raise ValueError("Public Events must use the mapped EVENTS category.")
     parent = await guild.fetch_channel(channel.category_id)
     if not isinstance(parent, discord.CategoryChannel) or parent.guild.id != guild.id:
         raise ValueError("Public LFG parent identity could not be verified.")
@@ -280,7 +283,7 @@ async def sync(runtime, guild, *, only_event_id=None):
             return "NO_OPEN_OCCURRENCE"
         channel = await destination(guild)
         if channel is None:
-            raise PublicCardSyncBlocked("The managed Looking for Group board is missing. Ask the owner to review EVENTS setup.")
+            raise PublicCardSyncBlocked("The managed Public Events board is missing. Ask the owner to review EVENTS setup.")
         for event_id, card in desired.items():
             await publish(guild, channel, card, known.get(event_id))
         return "PUBLISHED"
@@ -302,7 +305,7 @@ async def before_private_update(runtime, guild_id, payload):
 
 def resolve_control(guild, channel, message, token, start_at):
     if (not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id
-            or db.get_setting(f"managed_channel:{guild.id}:looking-for-group") != str(channel.id)):
+            or db.get_setting(f"managed_channel:{guild.id}:public-events") != str(channel.id)):
         return None
     for event_id, state in records(guild.id).items():
         if (card_token(guild.id, event_id) == token and state.get("channelId") == channel.id
