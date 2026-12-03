@@ -1,0 +1,168 @@
+"""Read-only collector and immutable owner preview, all external effects replaced."""
+import asyncio
+import json
+import os
+from pathlib import Path
+import subprocess
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+
+from database import db
+from hosts.gamerhq import event_recovery
+from tools import event_recovery_collect as collector
+from tools import preview_staging_event_recovery as owner
+from test_event_recovery import prepared, resources
+
+
+def test_container_bootstraps_compile_and_have_no_gateway_start():
+    compile(owner.CONTAINER, '<container-preview>', 'exec')
+    compile(owner.WORKER, '<sandbox-preview>', 'exec')
+    assert "'docker','exec'" in owner.WORKER
+    assert '.health()' not in owner.WORKER
+    assert 'tx.verify_checkpoint(record,recovery=True)' in owner.WORKER
+
+
+def test_collector_uses_get_only_rest_and_discloses_separate_source_predicates(prepared, monkeypatch):
+    monkeypatch.setattr(collector, 'STAGING_GUILD', 1)
+    monkeypatch.setattr(collector, 'STAGING_BOT', 999)
+    monkeypatch.setattr(collector, 'DATABASE', db.DB_PATH)
+    monkeypatch.setenv('DISCORD_TOKEN', 'synthetic-not-a-credential')
+    calls = []
+    class Rest:
+        def __init__(self, *args):
+            pass
+        async def request(self, route, **kwargs):
+            calls.append(route.method)
+            assert route.method == 'GET'
+            return {
+                '/users/@me': {'id': '999', 'bot': True},
+                '/guilds/{guild_id}': {'id': '1', 'owner_id': '50'},
+                '/guilds/{guild_id}/roles': [],
+                '/guilds/{guild_id}/channels': [{'id': '100', 'guild_id': '1'}],
+                '/guilds/{guild_id}/members/{user_id}': {},
+            }[route.path]
+    monkeypatch.setattr(collector, 'ReadOnlyDiscord', Rest)
+    monkeypatch.setattr(collector.discord, 'ClientUser', lambda **kwargs: SimpleNamespace(id=999))
+    monkeypatch.setattr(collector.discord, 'Guild', lambda **kwargs: prepared.guild)
+    # A second event proves that a public-policy denial and the interrupted
+    # private event can coexist; neither is attributed to the other by inference.
+    with db.connect() as conn:
+        conn.execute('INSERT INTO skill_storage VALUES(?,?,?,?,?)', (1, 'event-manager', 'event.v2:public',
+            json.dumps({'id': 'public', 'config': {'visibility': 'public'}, 'privateInvite': 'NEVER_OUTPUT'}), 1))
+    before = event_recovery.contents(db.DB_PATH)
+    receipt = asyncio.run(collector.collect())
+    assert receipt['state'] == 'EVENT_RECOVERY_PREVIEW'
+    assert receipt['pendingResources'] == receipt['effectClaims'] == 1
+    assert len(receipt['sourceFindings']) == 2
+    assert receipt['quiescenceVerified'] is False and receipt['applyAuthorized'] is False
+    assert 'NEVER_OUTPUT' not in json.dumps(receipt)
+    assert event_recovery.contents(db.DB_PATH) == before
+    assert set(calls) == {'GET'}
+
+
+@pytest.fixture
+def owner_fixture(tmp_path, monkeypatch):
+    if os.environ.get('GAMERHQ_EVENT_RECOVERY_E2E') != 'true':
+        pytest.skip('Explicit disposable Linux root fixture only')
+    assert os.name == 'posix' and os.geteuid() == 0
+    import pwd
+    root = tmp_path/'staging'; control = tmp_path/'control'
+    monkeypatch.setattr(owner, 'ROOT', root)
+    monkeypatch.setattr(owner, 'CONTROL', control)
+    monkeypatch.setattr(owner, 'COHORT', {'applicationId': '999', 'guildIds': ['1', '3']})
+    monkeypatch.setattr(pwd, 'getpwnam', lambda _: SimpleNamespace(pw_uid=0, pw_name='synthetic-staging', pw_dir='/nonexistent'))
+    worker = root/'worker'
+    revision = root/'automation-controller/revisions'/owner.CONTROLLER
+    for path in (worker, root/'data', root/'backups', control/'settings', revision):
+        path.mkdir(parents=True, mode=0o700)
+    (root/'data/gamerhq.db').touch(mode=0o600)
+    repository = Path(__file__).resolve().parents[1]
+    def git(*args):
+        return subprocess.run(['git', '-c', 'safe.directory='+str(repository), '-C', str(repository), *args],
+                              capture_output=True, check=True).stdout
+    source = git('rev-parse', 'HEAD').decode().strip()
+    for name in ('pilot_generation.py', 'pilot_cutover.py', 'pilot_activation.py', 'policy.py'):
+        body = git('show', owner.CONTROLLER+':tools/staging_automation/'+name)
+        for directory in (revision/'staging_automation', revision/'pilot-source/tools/staging_automation'):
+            directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+            (directory/name).write_bytes(body)
+    def write(path, value):
+        body = value if isinstance(value, bytes) else (json.dumps(value, sort_keys=True)+'\n').encode()
+        path.write_bytes(body); path.chmod(0o600)
+        return body
+    policy = {'repository': 'Duy-Phan96/GamerHQ', 'controllerCommit': owner.CONTROLLER, 'tenantPilot': owner.COHORT}
+    profile = {'environment': 'staging', 'container': 'gamerhq-staging-bot', 'stagingGuildId': '1', 'stagingBotId': '999',
+               'productionGuildId': '2', 'productionBotId': '888', 'database': str(root/'data/gamerhq.db'),
+               'workRoot': str(worker), 'backupRoot': str(root/'backups')}
+    p = write(control/'settings/profile.json', profile)
+    original = write(control/owner.ORIGINAL, {'phase': 'COMMITTED', 'plan': {'files': [{'name': 'profile', 'after': p.hex()}]}})
+    policy_raw = write(control/'automation-policy.json', policy)
+    entry = write(root/'automation-controller/entry.py', b'# synthetic existing gate\n')
+    write(control/owner.REPAIR, {'source': owner.CONTROLLER, 'phase': 'COMMITTED',
+        'ancestorSha256': {owner.ORIGINAL: owner.sha(original)}, 'policyAfter': policy_raw.hex(), 'entryAfter': entry.hex()})
+    write(worker/'automation-state.json', {'enabled': True, 'bootstrapVerified': True, 'recoveryRequired': False,
+                                          'approvedImage': 'sha256:'+'1'*64})
+    write(worker/owner.JOURNAL, {'phase': 'PILOT_ACTIVE', 'activationRun': '123'})
+    write(worker/'operation.lock', b'0')
+    real_run = subprocess.run
+    external = []
+    receipt = {'state': 'EVENT_RECOVERY_PREVIEW', **{key: False for key in ('databaseChanged', 'discordResourcesChanged',
+        'gatewayChanged', 'productionChanged', 'applyAuthorized', 'activationAuthorized', 'controllerChanged')}}
+    receipt.update(hostCommit=owner.HOST, controllerCommit=owner.CONTROLLER, checkpointVerified=True,
+                   capacityReady=True, rc7EnrollmentAttempted=False, plan={'synthetic': True},
+                   planHash=event_recovery.fingerprint({'synthetic': True}), quiescenceVerified=False)
+    def run(args, **kwargs):
+        if args[0] == '/usr/sbin/runuser':
+            external.append(args)
+            assert '--property=ProtectSystem=strict' in args
+            assert '--property=NoNewPrivileges=yes' in args
+            assert args[-1] == str(revision)
+            packet = json.loads(kwargs['input'])
+            assert set(packet['sources']) == set(owner.FILES)
+            assert packet['host'] == owner.HOST
+            for name, body in packet['sources'].items():
+                assert owner.sha(body.encode()) == packet['hashes'][name]
+            return SimpleNamespace(stdout=json.dumps(receipt))
+        args = [str(repository) if value == owner.REPOSITORY else value for value in args]
+        # Fetch immutable objects from the local checkout, never the network.
+        if args[0] == 'git':
+            args = [args[0], '-c', 'safe.directory='+str(repository), *args[1:]]
+        return real_run(args, **kwargs)
+    monkeypatch.setattr(owner.subprocess, 'run', run)
+    return SimpleNamespace(source=source, root=root, control=control, worker=worker, revision=revision,
+                           external=external, receipt=receipt, write=write)
+
+
+def test_owner_preview_preserves_real_immutable_controls(owner_fixture):
+    f = owner_fixture
+    before = {str(p): p.read_bytes() for root in (f.root, f.control) for p in root.rglob('*') if p.is_file()}
+    assert owner.preview(f.source)['state'] == 'EVENT_RECOVERY_PREVIEW'
+    assert len(f.external) == 1
+    assert before == {str(p): p.read_bytes() for root in (f.root, f.control) for p in root.rglob('*') if p.is_file()}
+
+
+@pytest.mark.parametrize('tamper', ['entry', 'history', 'controller', 'rc7', 'lock', 'false-receipt'])
+def test_owner_preview_rejects_tampering_and_concurrent_operations(owner_fixture, tamper):
+    f = owner_fixture
+    if tamper == 'entry':
+        f.write(f.root/'automation-controller/entry.py', b'changed')
+    elif tamper == 'history':
+        f.write(f.control/owner.ORIGINAL, {'phase': 'changed'})
+    elif tamper == 'controller':
+        f.write(f.revision/'staging_automation/pilot_cutover.py', b'changed')
+    elif tamper == 'rc7':
+        f.write(f.control/'pilot-rc7-upgrade-transition.json', {})
+    elif tamper == 'false-receipt':
+        f.receipt['productionChanged'] = True
+    if tamper == 'lock':
+        import fcntl
+        with (f.worker/'operation.lock').open('rb') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX|fcntl.LOCK_NB)
+            with pytest.raises(BlockingIOError):
+                owner.preview(f.source)
+    else:
+        with pytest.raises(ValueError):
+            owner.preview(f.source)
+    assert len(f.external) == (1 if tamper == 'false-receipt' else 0)

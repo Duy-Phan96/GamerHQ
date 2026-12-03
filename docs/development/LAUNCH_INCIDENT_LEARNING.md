@@ -31,6 +31,17 @@ Owner direction, 2026-12-02: work more efficiently, recognize previous failures 
 
 ## Current launch checkpoint (2026-12-02)
 
+2026-12-03 targeted continuation: [RC6 cutover 46886969484](https://github.com/Duy-Phan96/GamerHQ/actions/runs/46886969484)
+returned PILOT_ACTIVE; the older prepare-only checkpoint below is historical.
+Owner diagnosis now reports RC7 enrollment blocked by Event Manager 0.1.2 pending
+private-resource synchronization plus a durable effect claim. A claim produces
+ManagementConflictError while the scheduler retains InvalidHostOperationError;
+Skill.tick raises the first error across all events, so do not equate these failures.
+Use the [targeted recovery procedure](EVENT_MANAGER_RECOVERY.md) for source evidence,
+GET-only owner preview and maintenance safeguards. Do not change sealed checkpoints,
+weaken HOST_READY or re-enroll the controller merely to bypass this blocker.
+RC7 stays the release target; Apply and activation remain separate owner gates.
+
 - RC6 frozen application commit `151acb38cfbea47184ed460525701ed8aeee90ce`, release PR #367, qualification #368, source fix #366 merged into develop. Do not change the frozen application for documentation-only work.
 - RC5 recovery protected run [46714240070](https://github.com/Duy-Phan96/GamerHQ/actions/runs/46714240070) verified rollback; no production change. Controller repair #371 exact installed commit `15e8fc890cf903d1e46a0d5b40bcb81fb3a6ab5e`. Offline [46728944813](https://github.com/Duy-Phan96/GamerHQ/actions/runs/46728944813) and scoped [46728944846](https://github.com/Duy-Phan96/GamerHQ/actions/runs/46728944846) passed. Owner installation receipt: RC6_CONTROLLER_REPAIR_ENROLLED, retention 20, previous journal and preparation preserved, baseline HOST_READY, activationAuthorized false, no Gateway/DB/Discord/Production changes.
 - Protected prepare [46744404398](https://github.com/Duy-Phan96/GamerHQ/actions/runs/46744404398) PASS on 2026-12-02 with exact RC6 candidate, both tenant restores, candidate permission/capacity preflight, container and fallback rollback rehearsal. Routine reconcile 46865691742 PASS. Preview verified at 10:49:54 UTC, expires 11:49:54 UTC (12:49:54 CET). **Next:** owner-protected cutover while fresh; check actual activation result. Do not reinstall the controller or generate another backup while the existing preparation remains valid. If expired, use the protected prepare path again only after checking capacity. No Production change.

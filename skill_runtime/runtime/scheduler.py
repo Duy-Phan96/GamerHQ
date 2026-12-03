@@ -16,6 +16,32 @@ from .registry import SkillRegistry
 JOB_KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 HANDLER_ID = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:\.[a-z][a-z0-9-]*)*\.v[1-9][0-9]*$")
 
+# Only fixed, reviewed Host messages become persisted diagnostics. Never store
+# arbitrary exception text (which may contain event content, tokens or URLs).
+_HOST_FAILURES = {
+    'Host policy does not permit public Skill areas.': 'resource_public_policy_denied',
+    'Invalid managed area policy.': 'resource_policy_invalid',
+    'Invalid managed area content.': 'resource_content_invalid',
+    'Ambiguous managed resource ownership; manual reconciliation required.': 'resource_ownership_ambiguous',
+    'Stored resource ownership or parent changed; manual review required.': 'resource_binding_changed',
+    'Stored resource ownership marker changed.': 'resource_marker_changed',
+    'Overview message is not Host-owned.': 'resource_message_owner_changed',
+    'The previously bound event channel is missing; Host review required.': 'resource_channel_missing',
+    'Managed resource kind cannot change.': 'resource_kind_changed',
+    'Managed resource quota reached.': 'resource_quota_reached',
+    'Resource members must belong to this guild.': 'resource_cross_guild_member',
+}
+
+
+def failure_code(error):
+    from ..contracts.errors import InvalidHostOperationError
+    name = type(error).__name__[:80] or 'job_failed'
+    if isinstance(error, InvalidHostOperationError):
+        reason = _HOST_FAILURES.get(str(error))
+        if reason:
+            return (name + ':' + reason)[:80]
+    return name
+
 
 @dataclass(frozen=True, slots=True)
 class ScheduledJob:
@@ -213,7 +239,7 @@ class SchedulerEngine:
             except Exception as exc:
                 await self.store.finish_failure(
                     job,
-                    error_code=type(exc).__name__[:80] or "job_failed",
+                    error_code=failure_code(exc),
                     next_run_at=next_run if next_run is not None else now + 60,
                 )
                 failed += 1
