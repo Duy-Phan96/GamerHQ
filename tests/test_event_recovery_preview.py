@@ -124,7 +124,7 @@ def owner_fixture(tmp_path, monkeypatch):
             assert packet['host'] == owner.HOST
             for name, body in packet['sources'].items():
                 assert owner.sha(body.encode()) == packet['hashes'][name]
-            return SimpleNamespace(stdout=json.dumps(receipt))
+            return SimpleNamespace(stdout=json.dumps(receipt), returncode=1 if 'workerFailure' in receipt else 0)
         args = [str(repository) if value == owner.REPOSITORY else value for value in args]
         # Fetch immutable objects from the local checkout, never the network.
         if args[0] == 'git':
@@ -143,7 +143,7 @@ def test_owner_preview_preserves_real_immutable_controls(owner_fixture):
     assert before == {str(p): p.read_bytes() for root in (f.root, f.control) for p in root.rglob('*') if p.is_file()}
 
 
-@pytest.mark.parametrize('tamper', ['entry', 'history', 'controller', 'rc7', 'lock', 'false-receipt'])
+@pytest.mark.parametrize('tamper', ['entry', 'history', 'controller', 'rc7', 'lock', 'false-receipt', 'sandbox-failure'])
 def test_owner_preview_rejects_tampering_and_concurrent_operations(owner_fixture, tamper):
     f = owner_fixture
     if tamper == 'entry':
@@ -156,6 +156,9 @@ def test_owner_preview_rejects_tampering_and_concurrent_operations(owner_fixture
         f.write(f.control/'pilot-rc7-upgrade-transition.json', {})
     elif tamper == 'false-receipt':
         f.receipt['productionChanged'] = True
+    elif tamper == 'sandbox-failure':
+        f.receipt.clear()
+        f.receipt.update(workerFailure={'stage': 'CHECKPOINT', 'reason': 'PILOT_CHECKPOINT_REJECTED'})
     if tamper == 'lock':
         import fcntl
         with (f.worker/'operation.lock').open('rb') as lock:
@@ -165,4 +168,15 @@ def test_owner_preview_rejects_tampering_and_concurrent_operations(owner_fixture
     else:
         with pytest.raises(ValueError):
             owner.preview(f.source)
-    assert len(f.external) == (1 if tamper == 'false-receipt' else 0)
+    assert len(f.external) == (1 if tamper in ('false-receipt', 'sandbox-failure') else 0)
+
+
+def test_sandbox_failure_retains_safe_stage_without_subprocess_output(monkeypatch, capsys):
+    monkeypatch.setattr(owner.sys, 'argv', ['preview', '--source', '1'*40])
+    def fail(source):
+        raise owner.SandboxFailure('PILOT_CHECKPOINT_REJECTED', 'CHECKPOINT')
+    monkeypatch.setattr(owner, 'preview', fail)
+    assert owner.main() == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report['stage'] == 'CHECKPOINT' and report['reason'] == 'PILOT_CHECKPOINT_REJECTED'
+    assert report['applyAuthorized'] is False

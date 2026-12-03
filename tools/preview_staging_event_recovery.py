@@ -27,6 +27,17 @@ JOURNAL = 'tenant-pilot-cutover-rc6-v5.json'
 FILES = ('hosts/gamerhq/event_recovery.py', 'tools/event_recovery_collect.py')
 REPOSITORY = 'https://github.com/Duy-Phan96/GamerHQ.git'
 COHORT = {'applicationId': '1567098530525351976', 'guildIds': ['1567098041641738331', '1571908030532948129']}
+_stage = 'OWNER_PREFLIGHT'
+WORKER_STAGES = frozenset(('IMPORT_INSTALLED_SOURCE', 'ROOTLESS_DAEMON', 'ACTIVE_CONTAINER',
+                          'CHECKPOINT', 'BACKUP_CAPACITY', 'GET_ONLY_COLLECTION', 'FINAL_CONTAINER'))
+WORKER_REASONS = frozenset(('SANDBOX_CHECK_FAILED', 'ACTIVE_RC6_REQUIRED', 'PILOT_CHECKPOINT_REJECTED',
+                           'STAGING_CONTAINER_CHANGED', 'RECOVERY_REQUIRES_OWNER', 'HOST_OPERATION_FAILED'))
+
+
+class SandboxFailure(ValueError):
+    def __init__(self, reason, stage):
+        super().__init__(reason)
+        self.stage = stage
 
 CONTAINER = r'''
 import sys,json,hashlib,types
@@ -57,6 +68,15 @@ WORKER = r'''
 import sys,json,os
 from pathlib import Path
 sys.dont_write_bytecode=True
+stage='IMPORT_INSTALLED_SOURCE'
+def failure(kind,error,trace):
+ reason='SANDBOX_CHECK_FAILED'
+ code=getattr(error,'code',None)
+ if code in {'PILOT_CHECKPOINT_REJECTED','RECOVERY_REQUIRES_OWNER','HOST_OPERATION_FAILED'}:reason=code
+ if type(error) is ValueError and error.args and error.args[0] in {
+  'ACTIVE_RC6_REQUIRED','PILOT_CHECKPOINT_REJECTED','STAGING_CONTAINER_CHANGED'}:reason=error.args[0]
+ print(json.dumps({'workerFailure':{'stage':stage,'reason':reason}}))
+sys.excepthook=failure
 packet=json.load(sys.stdin)
 revision=Path(sys.argv[1])
 sys.path[:0]=[str(revision/'pilot-source'),'/opt/gamerhq-staging/deployment-worker']
@@ -71,26 +91,32 @@ from tools.staging_automation.pilot_cutover import PilotCutover
 from tools.staging_automation.pilot_activation import require_backup_capacity
 from tools.staging_automation.policy import Denied
 p=effective_profile(packet['profile'],packet['policy'])
+stage='ROOTLESS_DAEMON'
 verify_rootless(p)
 b=HostBackend(p,packet['policy'])
+stage='ACTIVE_CONTAINER'
 c=b.inspect()
 if (c['State'].get('Running') is not True or c['State'].get('Health',{}).get('Status')!='healthy'
  or c['Image']!=packet['state']['approvedImage']
  or c['Config'].get('Labels',{}).get('org.opencontainers.image.revision')!=packet['host']):
  raise ValueError('ACTIVE_RC6_REQUIRED')
+stage='CHECKPOINT'
 tx=PilotCutover(b,packet['state']['tenantPilotActivationPrepared'],p['baseImage'],packet['journal']['activationRun'])
 record=tx.load()
-if record!=packet['journal'] or record.get('phase')!='PILOT_ACTIVE':raise ValueError('PILOT_CHECKPOINT_REJECTED')
+if record!=packet['journal'] or record.get('phase')!='PILOT_ACTIVE' or c['Image']!=tx.candidate:raise ValueError('PILOT_CHECKPOINT_REJECTED')
 tx.verify_checkpoint(record,recovery=True)
+stage='BACKUP_CAPACITY'
 try:
  require_backup_capacity(b,4);capacity=True
 except Denied as error:
  if error.code!='DISK_BUDGET_REQUIRES_OWNER':raise
  capacity=False
+stage='GET_ONLY_COLLECTION'
 raw=b.run(['docker','exec','--interactive','--user','10001:10001',c['Id'],
  'python','-I','-B','-c',packet['containerCode']],timeout=180,
  stdin=json.dumps({'sources':packet['sources'],'hashes':packet['hashes']}))
 result=json.loads(raw)
+stage='FINAL_CONTAINER'
 after=b.inspect()
 if after['Id']!=c['Id'] or after['Image']!=c['Image'] or after['State'].get('Running') is not True:
  raise ValueError('STAGING_CONTAINER_CHANGED')
@@ -140,8 +166,10 @@ def binding(policy, profile, state):
 
 
 def preview(source):
+    global _stage
     import fcntl
     import pwd
+    _stage = 'OWNER_PREFLIGHT'
     if os.geteuid() != 0 or not re.fullmatch('[0-9a-f]{40}', source):
         raise ValueError('OWNER_LOCAL_SOURCE_REQUIRED')
     account = pwd.getpwnam('gamerhq-staging-bridge')
@@ -152,6 +180,7 @@ def preview(source):
         directory(path)
     directory(worker, uid)
     with tempfile.TemporaryDirectory(prefix='gamerhq-event-preview-') as scratch:
+        _stage = 'SOURCE_VERIFICATION'
         env = {'PATH': '/usr/bin:/bin', 'HOME': '/nonexistent', 'GIT_CONFIG_GLOBAL': '/dev/null',
                'GIT_CONFIG_NOSYSTEM': '1', 'GIT_TERMINAL_PROMPT': '0'}
         def git(*args):
@@ -178,6 +207,7 @@ def preview(source):
             for name in names:
                 checked(Path(folder)/name)
         with os.fdopen(os.open(worker/'operation.lock', os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK), 'rb') as lock:
+            _stage = 'ENROLLED_STATE'
             info = os.fstat(lock.fileno())
             if (not stat.S_ISREG(info.st_mode) or info.st_uid != uid or info.st_nlink != 1
                     or stat.S_IMODE(info.st_mode) != 0o600):
@@ -218,10 +248,17 @@ def preview(source):
                 '--property=ReadWritePaths='+str(worker)+' '+str(ROOT/'backups'),
                 '--property=RestrictSUIDSGID=yes', '--property=RuntimeMaxSec=240s',
                 str(ROOT/'deployment-worker/.venv/bin/python'), '-I', '-B', '-c', WORKER, str(revision)]
-            result = subprocess.run(command, input=json.dumps(packet), capture_output=True, text=True, check=True, timeout=270)
+            _stage = 'SANDBOX_PREVIEW'
+            result = subprocess.run(command, input=json.dumps(packet), capture_output=True, text=True, check=False, timeout=270)
             if len(result.stdout.encode()) > 32768:
                 raise ValueError('PREVIEW_OUTPUT_LIMIT')
             receipt = json.loads(result.stdout)
+            if result.returncode != 0:
+                failure = receipt.get('workerFailure', {})
+                if (set(receipt) == {'workerFailure'} and failure.get('stage') in WORKER_STAGES
+                        and failure.get('reason') in WORKER_REASONS):
+                    raise SandboxFailure(failure['reason'], failure['stage'])
+                raise ValueError('SANDBOX_EXECUTION_REJECTED')
             if any(receipt.get(key) is not False for key in ('databaseChanged', 'discordResourcesChanged',
                     'gatewayChanged', 'productionChanged', 'applyAuthorized', 'activationAuthorized', 'controllerChanged')):
                 raise ValueError('PREVIEW_RESPONSE_REJECTED')
@@ -253,6 +290,7 @@ def main():
         # Never echo subprocess output, credentials, event data or private paths.
         reason = error.args[0] if isinstance(error, ValueError) and error.args and re.fullmatch('[A-Z_]{1,80}', str(error.args[0])) else 'PREVIEW_COLLECTION_FAILED'
         print(json.dumps({'state': 'EVENT_RECOVERY_PREVIEW_REJECTED', 'reason': reason,
+                          'stage': getattr(error, 'stage', _stage),
                           'applyAuthorized': False, 'productionChanged': False}))
         return 1
 
