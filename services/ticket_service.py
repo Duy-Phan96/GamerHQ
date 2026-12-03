@@ -121,6 +121,17 @@ def mapped(guild, name, category=False):
     return named
 
 
+def creator_has_manage_roles(guild, creator):
+    # Owners/administrators already bypass channel overwrites. For a normal
+    # creator, guild role grants are the upper bound for a newly made ticket.
+    if creator.id == guild.owner_id:
+        return False
+    grants = [role.permissions for role in getattr(creator, 'roles', ())]
+    if any(rights.administrator for rights in grants):
+        return False
+    return any(rights.manage_roles for rights in grants)
+
+
 def private(guild, channel=None, creator=None, closed=False, *, parent=None):
     result = private_overwrites(guild,channel)
     role = staff_access.mapped_role(guild)
@@ -131,10 +142,21 @@ def private(guild, channel=None, creator=None, closed=False, *, parent=None):
     if guild.me:
         result[guild.me].manage_channels = True
     if creator:
-        result[creator] = discord.PermissionOverwrite(view_channel=True,read_message_history=True,
-            send_messages=not closed,attach_files=not closed,embed_links=not closed,
+        # Discord's Create Guild Channel endpoint restricts MANAGE_ROLES
+        # overwrites to administrators, even when the intent is a deny.
+        # Preserve any existing explicit deny; do not grant the permission.
+        prior_deny = channel is not None and channel.overwrites_for(creator).manage_roles is False
+        can_deny = guild.me is not None and guild.me.guild_permissions.administrator
+        restricted = creator_has_manage_roles(guild, creator) and not (prior_deny or can_deny)
+        if restricted and channel is None:
+            raise ServerMessageError('Ticket creator has Manage Roles. Staff must review access before creating a private ticket.')
+        # If a previously ordinary creator gains Manage Roles, revoke their
+        # explicit channel access rather than grant an unprotected ticket.
+        result[creator] = discord.PermissionOverwrite(view_channel=not restricted,
+            read_message_history=not restricted, send_messages=not closed and not restricted,
+            attach_files=not closed and not restricted, embed_links=not closed and not restricted,
             send_messages_in_threads=False,create_public_threads=False,create_private_threads=False,
-            manage_channels=False,manage_roles=False,manage_messages=False)
+            manage_channels=False,manage_roles=False if prior_deny or can_deny else None,manage_messages=False)
     return result
 
 
@@ -288,6 +310,9 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
             problem = creation_problem(guild, category)
             if problem:
                 raise ServerMessageError(problem)
+            desired = private(guild, creator=member, parent=category)
+            if unsupported_overwrite_bits(guild.me.guild_permissions, desired).value:
+                raise ServerMessageError('Ticket overwrite permissions require owner review. No ticket was created.')
             cursor=conn.execute('INSERT INTO support_tickets(guild_id,creator_discord_id,subject,description,category,created_at,updated_at,ticket_type) VALUES(?,?,?,?,?,?,?,?)',(guild.id,member.id,subject,description,feature,now,now,ticket_type))
             ticket_id=cursor.lastrowid
         # Reservation remains on uncertain API failure; retry/recovery must not
@@ -295,7 +320,7 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
         item=get(ticket_id)
         async with _ticket_locks.setdefault(ticket_id,asyncio.Lock()):
             try:
-                channel=await category.create_text_channel(f'ticket-{ticket_id:04d}',topic=marker(guild.id,ticket_id),overwrites=private(guild,creator=member,parent=category),reason=f'GamerHQ ticket #{ticket_id:04d}')
+                channel=await category.create_text_channel(f'ticket-{ticket_id:04d}',topic=marker(guild.id,ticket_id),overwrites=desired,reason=f'GamerHQ ticket #{ticket_id:04d}')
                 with db.connect() as conn:
                     conn.execute('UPDATE support_tickets SET channel_id=? WHERE id=?',(channel.id,ticket_id))
                 item=get(ticket_id)
@@ -408,9 +433,19 @@ async def confirm_recovery(guild, actor, reviewed):
             # create on another click or after restart. A unique marker can
             # still be adopted on a later reviewed attempt.
             db.set_setting(recovery_checkpoint(guild.id, ticket_id), 'pending')
-            channel = await category.create_text_channel(
-                f'ticket-{ticket_id:04d}', topic=marker(guild.id,ticket_id),
-                overwrites=desired, reason=f'GamerHQ reviewed ticket recovery #{ticket_id:04d}')
+            try:
+                channel = await category.create_text_channel(
+                    f'ticket-{ticket_id:04d}', topic=marker(guild.id,ticket_id),
+                    overwrites=desired, reason=f'GamerHQ reviewed ticket recovery #{ticket_id:04d}')
+            except discord.Forbidden as error:
+                # A definitive permission rejection of THIS POST is not a
+                # lost response. Preserve the reservation; a new owner review
+                # is still required. Never clear a historical uncertain POST.
+                if error.code == 50013:
+                    db.set_setting(recovery_checkpoint(guild.id, ticket_id), '')
+                log.warning('Ticket recovery create rejected guild=%s ticket=%s status=%s code=%s',
+                            guild.id, ticket_id, error.status, error.code)
+                raise
         if (channel.guild.id != guild.id or channel.category_id != category.id or
                 channel.topic != marker(guild.id, ticket_id)):
             raise ServerMessageError('Recovered channel identity could not be verified.')

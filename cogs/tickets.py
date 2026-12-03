@@ -376,7 +376,13 @@ class TicketRecoveryConfirmView(SafeView):
         await interaction.response.defer(ephemeral=True)
         try:
             item = await tickets.confirm_recovery(interaction.guild, interaction.user, self.reviewed)
-        except (discord.HTTPException, TimeoutError):
+        except discord.Forbidden as error:
+            log.warning('Ticket recovery forbidden guild=%s ticket=%s status=%s code=%s',
+                        interaction.guild.id, self.reviewed['ticket_id'], error.status, error.code)
+            return await interaction.followup.send('Discord denied ticket recovery. Review the Host role and private ticket permissions before another owner review.', ephemeral=True)
+        except (discord.HTTPException, TimeoutError) as error:
+            log.warning('Ticket recovery outcome unconfirmed guild=%s ticket=%s error=%s',
+                        interaction.guild.id, self.reviewed['ticket_id'], type(error).__name__)
             return await interaction.followup.send('Recovery could not be confirmed. Review the saved ticket before retrying.', ephemeral=True)
         except (ValueError, tickets.ServerMessageError) as error:
             return await reply_error(interaction, error)
