@@ -4,6 +4,7 @@ on:
     paths:
       - hosts/gamerhq/event_recovery.py
       - tools/event_recovery_collect.py
+      - tools/event_recovery_maintenance.py
       - tools/preview_staging_event_recovery.py
       - tests/test_event_recovery*.py
       - .github/workflows/event-recovery-offline.yml
@@ -30,4 +31,4 @@ jobs:
       - name: Exercise actual Git, ownership, no-follow files and operation locks
         env:
           PYTHON: ${{ env.pythonLocation }}/bin/python
-        run: sudo env GAMERHQ_EVENT_RECOVERY_E2E=true "$PYTHON" -m pytest -q tests/test_event_recovery_preview.py tests/test_event_recovery.py tests/test_skill_scheduler.py tests/test_skill_managed_resources.py
+        run: sudo env GAMERHQ_EVENT_RECOVERY_E2E=true "$PYTHON" -m pytest -q tests/test_event_recovery_preview.py tests/test_event_recovery.py tests/test_event_recovery_maintenance.py tests/test_skill_scheduler.py tests/test_skill_managed_resources.py

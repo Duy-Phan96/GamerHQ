@@ -116,6 +116,34 @@ binding, review its stop/restart and rollback evidence, obtain explicit owner
 Apply approval, and then invoke the primitive. Do not execute ad-hoc SQL or import
 the private session class to bypass maintenance admission.
 
+## Live preview passed; qualify maintenance boundary
+
+Owner receipt for 43e1563: EVENT_RECOVERY_PREVIEW, one pending resource and one
+claim, IDLE_UNBOUND_TEXT_ONLY with two idle rows, verified checkpoint and
+capacity, no mutations. Both exact-commit offline workflows passed. The plan
+expires after ten minutes; do not reuse it for a later Apply. Scheduler failure
+count 357 and public policy conflict remain separate.
+
+The new host-side maintenance envelope in tools/event_recovery_maintenance.py
+holds the actual inherited operation lock; verifies Staging, exact original
+RC6 container/image, owner plan and preflight before stopping; requires the
+container exited with no PID before running the maintenance callback; always
+attempts restart of only the same verified container after a stop/apply
+failure. It never restores an old DB, starts a fallback image or treats
+Docker readiness as Skill health. Unit regressions simulate stop errors after
+exit, failure in Apply, changed container identity, bad receipts, restart
+failure, active operation lock and invalid/expired approval.
+
+This is a library slice, not an installed launcher or live Apply admission.
+The remaining launcher must use the exact installed RC6 Host sources and
+verified 0.1.2 Skill artifact, inherit the real lock FD in the host-side
+maintenance process (Docker exec/run cannot inherit arbitrary host FDs),
+and verify actual same-inode DB instance-lock exclusion. It must qualify the
+scoped REST adapter and backup on a disposable installation before exposing
+Apply. No additional privileges or credentials and no mutation of the
+historical RC6/RC7 controls. A fresh approved plan is required after that
+qualification. Public event lifecycle requires separate scoped review.
+
 ## Verification and release continuation
 
 Offline regressions cover intact-resource recovery, active-worker exclusion,
