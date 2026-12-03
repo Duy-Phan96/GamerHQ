@@ -165,6 +165,31 @@ any live Apply. No extra credentials, network permissions, wheel installation
 or direct Discord writer is needed for this path. Keep the existing guarded
 management primitive for offline regression coverage; do not invoke it ad hoc.
 
+## Owner launcher integration
+
+The immutable owner-local preview now has a qualification-only mode and an
+interactive recovery mode. It first obtains the normal GET-only plan, then
+retains its real operation flock throughout a second sandbox invocation. The
+root-owned mode-0440 handoff packet is hash-pinned; the sandbox requires stdin
+to be the exact same open lock description (verified by fstat and reacquiring
+the flock), not a newly opened file or pipe. The second invocation rechecks
+rootless/RC6/checkpoint/capacity, obtains a fresh matching Discord ownership
+snapshot, proves the host database and instance-lock inodes equal those
+observed inside the live container, checks the running Host's held lock and
+host-side access, and compares the same SQLite snapshot.
+
+Qualification mode never stops the Host or writes SQLite. Recovery mode
+requires the exact fresh owner-approved plan hash and only then calls the
+existing stop/restart envelope and claim transaction. The sandbox receives
+write access only to the existing Staging data directory in these modes.
+The normal scheduler owns subsequent Discord synchronization. A recovery
+receipt is not proof of Skill health. Real systemd stdin descriptor forwarding
+and actual host storage access are not verified by mocked CI: run the live
+qualification first. If it rejects, do not stop the container or bypass the
+lock. A systemd/host crash may interrupt restart; inspect the exact container
+before retrying an unconfirmed outcome. No automatic DB restore or Production
+operation is introduced.
+
 ## Verification and release continuation
 
 Offline regressions cover intact-resource recovery, active-worker exclusion,

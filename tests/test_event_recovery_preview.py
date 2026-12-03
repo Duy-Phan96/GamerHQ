@@ -156,7 +156,7 @@ def owner_fixture(tmp_path, monkeypatch):
     monkeypatch.setattr(owner, 'ROOT', root)
     monkeypatch.setattr(owner, 'CONTROL', control)
     monkeypatch.setattr(owner, 'COHORT', {'applicationId': '999', 'guildIds': ['1', '3']})
-    monkeypatch.setattr(pwd, 'getpwnam', lambda _: SimpleNamespace(pw_uid=0, pw_name='synthetic-staging', pw_dir='/nonexistent'))
+    monkeypatch.setattr(pwd, 'getpwnam', lambda _: SimpleNamespace(pw_uid=0, pw_gid=0, pw_name='synthetic-staging', pw_dir='/nonexistent'))
     worker = root/'worker'
     revision = root/'automation-controller/revisions'/owner.CONTROLLER
     for path in (worker, root/'data', root/'backups', control/'settings', revision):
@@ -202,6 +202,22 @@ def owner_fixture(tmp_path, monkeypatch):
             external.append(args)
             assert '--property=ProtectSystem=strict' in args
             assert '--property=NoNewPrivileges=yes' in args
+            if 'stdin' in kwargs:
+                packet = json.loads(Path(args[-2]).read_bytes())
+                assert owner.sha(Path(args[-2]).read_bytes()) == args[-1]
+                assert os.path.samestat(os.fstat(kwargs['stdin'].fileno()), (worker/'operation.lock').stat())
+                assert args[-3] == str(revision)
+                assert packet['approval'] == 'RECOVER STAGING EVENT ' + receipt['planHash']
+                assert set(packet['applySources']) == {owner.FILES[0], *owner.APPLY_FILES}
+                assert packet['approvedPlan'] == receipt['plan']
+                for name, body in packet['applySources'].items():
+                    assert owner.sha(body.encode()) == packet['applyHashes'][name]
+                result = {'state': 'EVENT_RECOVERY_LAUNCHER_QUALIFIED' if packet['mode']=='qualify' else 'RECONCILIATION_REQUIRED',
+                          'hostCommit': owner.HOST, 'controllerCommit': owner.CONTROLLER,
+                          'checkpointVerified': True, 'capacityReady': True, 'skillHealthVerified': False,
+                          'sameRC6ContainerHealthy': True, 'productionChanged': False, 'activationAuthorized': False,
+                          'controllerChanged': False, 'rc7EnrollmentAttempted': False}
+                return SimpleNamespace(stdout=json.dumps(result), returncode=0)
             assert args[-1] == str(revision)
             packet = json.loads(kwargs['input'])
             assert set(packet['sources']) == set(owner.FILES)
@@ -264,3 +280,24 @@ def test_sandbox_failure_retains_safe_stage_without_subprocess_output(monkeypatc
     report = json.loads(capsys.readouterr().out)
     assert report['stage'] == 'CHECKPOINT' and report['reason'] == 'PILOT_CHECKPOINT_REJECTED'
     assert report['applyAuthorized'] is False
+
+
+def test_owner_qualification_retains_lock_and_immutable_controls(owner_fixture):
+    f = owner_fixture
+    before = {str(p): p.read_bytes() for root in (f.root,f.control) for p in root.rglob('*') if p.is_file()}
+    assert owner.preview(f.source, mode='qualify')['state'] == 'EVENT_RECOVERY_LAUNCHER_QUALIFIED'
+    assert len(f.external) == 2
+    assert before == {str(p): p.read_bytes() for root in (f.root,f.control) for p in root.rglob('*') if p.is_file()}
+
+
+def test_recovery_requires_exact_interactive_approval(owner_fixture):
+    f = owner_fixture
+    with pytest.raises(ValueError, match='OWNER_APPROVAL_REQUIRED'):
+        owner.preview(f.source, mode='recover', confirm=lambda *args: 'wrong')
+    assert len(f.external) == 1
+
+
+def test_owner_recovery_passes_approved_plan_to_same_locked_worker(owner_fixture):
+    f = owner_fixture
+    assert owner.preview(f.source, mode='recover', confirm=lambda receipt, approval: approval)['state'] == 'RECONCILIATION_REQUIRED'
+    assert len(f.external) == 2

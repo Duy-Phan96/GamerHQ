@@ -25,14 +25,19 @@ REPAIR = 'pilot-rc6-controller-repair-transition.json'
 ORIGINAL = 'pilot-rc6-upgrade-transition.json'
 JOURNAL = 'tenant-pilot-cutover-rc6-v5.json'
 FILES = ('tools/event_recovery_snapshot.py', 'hosts/gamerhq/event_recovery.py', 'tools/event_recovery_collect.py')
+APPLY_FILES = ('tools/event_recovery_maintenance.py', 'tools/event_recovery_claim.py', 'tools/event_recovery_launcher.py')
 REPOSITORY = 'https://github.com/Duy-Phan96/GamerHQ.git'
 COHORT = {'applicationId': '1567098530525351976', 'guildIds': ['1567098041641738331', '1571908030532948129']}
 _stage = 'OWNER_PREFLIGHT'
 WORKER_STAGES = frozenset(('IMPORT_INSTALLED_SOURCE', 'ROOTLESS_DAEMON', 'ACTIVE_CONTAINER',
-                          'CHECKPOINT', 'BACKUP_CAPACITY', 'GET_ONLY_COLLECTION', 'FINAL_CONTAINER'))
+                          'CHECKPOINT', 'BACKUP_CAPACITY', 'GET_ONLY_COLLECTION', 'FINAL_CONTAINER', 'APPLY_LOCK', 'APPLY_QUALIFICATION'))
 WORKER_REASONS = frozenset(('SANDBOX_CHECK_FAILED', 'ACTIVE_RC6_REQUIRED', 'PILOT_CHECKPOINT_REJECTED',
                            'STAGING_CONTAINER_CHANGED', 'RECOVERY_REQUIRES_OWNER', 'HOST_OPERATION_FAILED',
-                           'IMPORT_ORIGIN_REJECTED'))
+                           'IMPORT_ORIGIN_REJECTED', 'APPLY_PACKET_REJECTED', 'APPLY_LOCK_REJECTED',
+                           'FRESH_PREVIEW_CHANGED', 'CONTAINER_INODE_MISMATCH', 'LIVE_INSTANCE_LOCK_NOT_HELD',
+                           'MAINTENANCE_STORAGE_ACCESS_REJECTED', 'HOST_SNAPSHOT_MISMATCH',
+                           'RECOVERY_BACKUP_ALREADY_EXISTS', 'OWNER_APPROVAL_REQUIRED', 'RECOVERY_PATH_BINDING_REJECTED',
+                           'RC6_RUNNING_REQUIRED', 'INSTANCE_LOCK_BINDING_REJECTED'))
 WORKER_IMPORT_STEPS = frozenset(('PACKET', 'TOOLS_NAMESPACE', 'DISPATCH', 'ENVIRONMENT', 'ROOTLESS_IMPORT',
                                  'BACKEND', 'GENERATION', 'CUTOVER', 'ACTIVATION', 'POLICY', 'PROFILE'))
 WORKER_EXCEPTION_TYPES = frozenset(('AttributeError', 'ImportError', 'ModuleNotFoundError', 'OSError',
@@ -83,14 +88,41 @@ def failure(kind,error,trace):
  code=getattr(error,'code',None)
  if code in {'PILOT_CHECKPOINT_REJECTED','RECOVERY_REQUIRES_OWNER','HOST_OPERATION_FAILED'}:reason=code
  if type(error) is ValueError and error.args and error.args[0] in {
-  'ACTIVE_RC6_REQUIRED','PILOT_CHECKPOINT_REJECTED','STAGING_CONTAINER_CHANGED','IMPORT_ORIGIN_REJECTED'}:reason=error.args[0]
+  'ACTIVE_RC6_REQUIRED','PILOT_CHECKPOINT_REJECTED','STAGING_CONTAINER_CHANGED','IMPORT_ORIGIN_REJECTED',
+  'APPLY_PACKET_REJECTED','APPLY_LOCK_REJECTED'}:reason=error.args[0]
+ if type(error).__name__=='MaintenanceRejected' and error.args and error.args[0] in {
+  'FRESH_PREVIEW_CHANGED','CONTAINER_INODE_MISMATCH','LIVE_INSTANCE_LOCK_NOT_HELD','MAINTENANCE_STORAGE_ACCESS_REJECTED',
+  'HOST_SNAPSHOT_MISMATCH','RECOVERY_BACKUP_ALREADY_EXISTS','OWNER_APPROVAL_REQUIRED','RECOVERY_PATH_BINDING_REJECTED',
+  'RC6_RUNNING_REQUIRED','INSTANCE_LOCK_BINDING_REJECTED'}:reason=error.args[0]
  allowed={'AttributeError','ImportError','ModuleNotFoundError','OSError','PermissionError',
           'FileNotFoundError','ValueError','TypeError','KeyError','RuntimeError','AssertionError'}
  detail={'stage':stage,'reason':reason,'exceptionType':kind.__name__ if kind.__name__ in allowed else 'OtherError'}
  if stage=='IMPORT_INSTALLED_SOURCE':detail['importStep']=step
  print(json.dumps({'workerFailure':detail}))
 sys.excepthook=failure
-packet=json.load(sys.stdin)
+apply_mode=len(sys.argv)==4
+if apply_mode:
+ import fcntl,stat,hashlib,types
+ stage='APPLY_LOCK'
+ path=Path(sys.argv[2])
+ named=Path('/opt/gamerhq-staging/worker/operation.lock').lstat()
+ actual=os.fstat(0)
+ if (not stat.S_ISREG(named.st_mode) or named.st_uid!=os.geteuid()
+     or named.st_nlink!=1 or stat.S_IMODE(named.st_mode)!=0o600 or not os.path.samestat(named,actual)):
+  raise ValueError('APPLY_LOCK_REJECTED')
+ try:fcntl.flock(0,fcntl.LOCK_EX|fcntl.LOCK_NB)
+ except BlockingIOError:raise ValueError('APPLY_LOCK_REJECTED') from None
+ with os.fdopen(os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK),'rb') as stream:
+  info=os.fstat(stream.fileno())
+  if not stat.S_ISREG(info.st_mode) or info.st_uid!=0 or info.st_nlink!=1 or stat.S_IMODE(info.st_mode)!=0o440 or info.st_size>2*1024**2:
+   raise ValueError('APPLY_PACKET_REJECTED')
+  body=stream.read(2*1024**2+1)
+ if hashlib.sha256(body).hexdigest()!=sys.argv[3]:raise ValueError('APPLY_PACKET_REJECTED')
+ packet=json.loads(body)
+ if packet.get('mode') not in ('qualify','recover'):raise ValueError('APPLY_PACKET_REJECTED')
+ stage='IMPORT_INSTALLED_SOURCE'
+else:
+ packet=json.load(sys.stdin)
 revision=Path(sys.argv[1])
 legacy=Path('/opt/gamerhq-staging/deployment-worker')
 bundle=revision/'pilot-source'
@@ -163,6 +195,19 @@ if after['Id']!=c['Id'] or after['Image']!=c['Image'] or after['State'].get('Run
 result.update(hostCommit=packet['host'],controllerCommit=packet['controller'],
  checkpointVerified=True,capacityReady=capacity,controllerChanged=False,
  rc7EnrollmentAttempted=False,activationAuthorized=False)
+if apply_mode:
+ stage='APPLY_QUALIFICATION'
+ if not capacity:raise ValueError('APPLY_PACKET_REJECTED')
+ for name in ('tools/event_recovery_snapshot.py','tools/event_recovery_maintenance.py','tools/event_recovery_claim.py','tools/event_recovery_launcher.py'):
+  body=packet['applySources'][name]
+  if hashlib.sha256(body.encode()).hexdigest()!=packet['applyHashes'][name]:raise ValueError('APPLY_PACKET_REJECTED')
+  module_name=name[:-3].replace('/','.')
+  module=types.ModuleType(module_name);module.__file__='<verified:'+name+'>';sys.modules[module_name]=module
+  exec(compile(body,module.__file__,'exec'),module.__dict__)
+ result=sys.modules['tools.event_recovery_launcher'].execute(b,c,packet['approvedPlan'],packet['approval'],result,
+     operation_lock=0,qualification_only=packet['mode']=='qualify')
+ result.update(hostCommit=packet['host'],controllerCommit=packet['controller'],checkpointVerified=True,
+               capacityReady=True,controllerChanged=False,rc7EnrollmentAttempted=False)
 print(json.dumps(result,separators=(',',':')))
 '''
 
@@ -205,11 +250,13 @@ def binding(policy, profile, state):
         raise ValueError('BASELINE_IMAGE_REJECTED')
 
 
-def preview(source):
+def preview(source, *, mode='preview', confirm=None):
     global _stage
     import fcntl
     import pwd
     _stage = 'OWNER_PREFLIGHT'
+    if mode not in ('preview', 'qualify', 'recover'):
+        raise ValueError('OWNER_MODE_REJECTED')
     if os.geteuid() != 0 or not re.fullmatch('[0-9a-f]{40}', source):
         raise ValueError('OWNER_LOCAL_SOURCE_REQUIRED')
     account = pwd.getpwnam('gamerhq-staging-bridge')
@@ -320,23 +367,104 @@ def preview(source):
             if any(checked(path, owner, private=private) != raw[name]
                    for name, (path, owner, private) in paths.items()):
                 raise ValueError('CONTROL_STATE_CHANGED')
-            return receipt
+            if mode == 'preview' or receipt['state'] != 'EVENT_RECOVERY_PREVIEW':
+                return receipt
+            if receipt['capacityReady'] is not True:
+                raise ValueError('BACKUP_CAPACITY_REQUIRED')
+            approval = 'RECOVER STAGING EVENT ' + receipt['planHash']
+            if mode == 'recover':
+                if confirm is None or confirm(receipt, approval) != approval:
+                    raise ValueError('OWNER_APPROVAL_REQUIRED')
+            # Keep the original root-held flock through both sandbox calls.
+            apply_sources = {name: git('show', source + ':' + name).decode()
+                             for name in (FILES[0], *APPLY_FILES)}
+            packet.update(mode=mode, approvedPlan=receipt['plan'], approval=approval,
+                          applySources=apply_sources,
+                          applyHashes={name: sha(body.encode()) for name, body in apply_sources.items()})
+            if any(checked(path, owner, private=private) != raw[name]
+                   for name, (path, owner, private) in paths.items()):
+                raise ValueError('CONTROL_STATE_CHANGED')
+            if os.path.lexists(worker/'access-revoked') or os.path.lexists(CONTROL/'pilot-rc7-upgrade-transition.json'):
+                raise ValueError('BASELINE_CHANGED_OR_REVOKED')
+            with tempfile.TemporaryDirectory(prefix='gamerhq-event-apply-') as handoff:
+                handoff = Path(handoff)
+                os.chown(handoff, 0, account.pw_gid)
+                handoff.chmod(0o750)
+                payload = handoff/'packet.json'
+                body = json.dumps(packet).encode()
+                if len(body) > 2*1024**2:
+                    raise ValueError('APPLY_PACKET_REJECTED')
+                payload.write_bytes(body)
+                os.chown(payload, 0, account.pw_gid)
+                payload.chmod(0o440)
+                apply_command = [
+                    '--unit=gamerhq-staging-event-apply-'+uuid.uuid4().hex if item.startswith('--unit=') else
+                    '--property=RuntimeMaxSec=900s' if item.startswith('--property=RuntimeMaxSec=') else
+                    item+' '+str(ROOT/'data') if item.startswith('--property=ReadWritePaths=') else item
+                    for item in command
+                ]
+                _stage = 'APPLY_SANDBOX'
+                result = subprocess.run([*apply_command, str(payload), sha(body)], stdin=lock,
+                                        capture_output=True, text=True, check=False, timeout=960)
+            if len(result.stdout.encode()) > 32768:
+                raise ValueError('APPLY_OUTPUT_LIMIT')
+            applied = json.loads(result.stdout)
+            if result.returncode != 0:
+                failure = applied.get('workerFailure', {})
+                if (set(applied) == {'workerFailure'} and isinstance(failure, dict)
+                        and set(failure) <= {'stage', 'reason', 'exceptionType', 'importStep'}
+                        and failure.get('stage') in WORKER_STAGES and failure.get('reason') in WORKER_REASONS
+                        and ('exceptionType' not in failure or failure['exceptionType'] in WORKER_EXCEPTION_TYPES)
+                        and ('importStep' not in failure or (failure['stage'] == 'IMPORT_INSTALLED_SOURCE'
+                             and failure['importStep'] in WORKER_IMPORT_STEPS))):
+                    raise SandboxFailure(failure['reason'], failure['stage'],
+                                         exception_type=failure.get('exceptionType'), import_step=failure.get('importStep'))
+                raise ValueError('APPLY_OUTCOME_UNCONFIRMED')
+            allowed = {'EVENT_RECOVERY_LAUNCHER_QUALIFIED'} if mode == 'qualify' else {
+                'RECONCILIATION_REQUIRED', 'RECOVERY_APPLY_UNCONFIRMED', 'RECOVERY_RESTART_REQUIRES_OWNER'}
+            if (applied.get('state') not in allowed or applied.get('hostCommit') != HOST
+                    or applied.get('controllerCommit') != CONTROLLER
+                    or applied.get('checkpointVerified') is not True or applied.get('capacityReady') is not True
+                    or applied.get('skillHealthVerified') is not False
+                    or type(applied.get('sameRC6ContainerHealthy')) is not bool
+                    or any(applied.get(key) is not False for key in ('productionChanged', 'activationAuthorized',
+                              'controllerChanged', 'rc7EnrollmentAttempted'))):
+                raise ValueError('APPLY_RECEIPT_REJECTED')
+            if any(checked(path, owner, private=private) != raw[name]
+                   for name, (path, owner, private) in paths.items()):
+                raise ValueError('CONTROL_STATE_CHANGED')
+            return applied
+
+
+def confirm_owner(receipt, approval):
+    print(json.dumps(receipt), flush=True)
+    print('Type the exact approval to stop RC6, back up and release one claim:', flush=True)
+    print(approval, flush=True)
+    with open('/dev/tty', 'r') as tty:
+        return tty.readline().strip()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--qualify', action='store_true', help='Verify live lock/inode binding without stopping RC6')
+    modes.add_argument('--recover', action='store_true', help='Interactive owner-approved claim-only maintenance')
     args = parser.parse_args()
+    mode = 'recover' if args.recover else 'qualify' if args.qualify else 'preview'
     try:
-        receipt = preview(args.source)
+        receipt = preview(args.source) if mode == 'preview' else preview(args.source, mode=mode, confirm=confirm_owner)
         print(json.dumps(receipt))
-        return 0 if receipt.get('state') == 'EVENT_RECOVERY_PREVIEW' else 1
+        return 0 if receipt.get('state') in ('EVENT_RECOVERY_PREVIEW', 'EVENT_RECOVERY_LAUNCHER_QUALIFIED',
+                                              'RECONCILIATION_REQUIRED') else 1
     except Exception as error:
         # Never echo subprocess output, credentials, event data or private paths.
         reason = error.args[0] if isinstance(error, ValueError) and error.args and re.fullmatch('[A-Z_]{1,80}', str(error.args[0])) else 'PREVIEW_COLLECTION_FAILED'
-        report = {'state': 'EVENT_RECOVERY_PREVIEW_REJECTED', 'reason': reason,
-                  'stage': getattr(error, 'stage', _stage),
+        report = {'state': 'EVENT_RECOVERY_PREVIEW_REJECTED' if mode != 'recover' else 'EVENT_RECOVERY_OWNER_ACTION_REQUIRED',
+                  'reason': reason, 'stage': getattr(error, 'stage', _stage),
                   'applyAuthorized': False, 'productionChanged': False}
+        if mode == 'recover':
+            report['recoveryOutcomeVerified'] = False
         if isinstance(error, SandboxFailure):
             if error.exception_type in WORKER_EXCEPTION_TYPES:
                 report['exceptionType'] = error.exception_type
