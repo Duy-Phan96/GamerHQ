@@ -14,6 +14,17 @@ This is the canonical Host product roadmap; [#46](https://github.com/Duy-Phan96/
 
 ## Current launch register — 2026-12-02
 
+2026-12-03 owner direction: RC6 activation is evidenced by
+[46886969484](https://github.com/Duy-Phan96/GamerHQ/actions/runs/46886969484).
+The active P0 gate is now targeted Event Manager recovery (#359), followed by the
+already prepared RC7 enrollment; see [bounded recovery](EVENT_MANAGER_RECOVERY.md).
+Source and offline implementation are distinct from live recovery acceptance.
+After RC7, consolidate the catalog in one Games structure, consider removing
+obscure games and grouping appropriate series (Age of Empires, Call of Duty),
+then accept onboarding/Game Selector, events/LFG and temporary voice before the
+separate Production launch gate. Do not add a second Games category. #361 remains
+separate and #329 stays frozen; neither is reopened by this slice.
+
 | ID | Desired outcome | Status / evidence | Next gate |
 | --- | --- | --- | --- |
 | L01 | Stable RC6 deployment and recoverable operations | Controller repair installed; RC5 recovery verified; RC6 frozen source CI verified (#367/#368/#370/#371). Protected prepare [46744404398](https://github.com/Duy-Phan96/GamerHQ/actions/runs/46744404398) PASS on 2026-12-02; both tenant restores and candidate permission/capacity preflight passed. | Owner-protected cutover while preview fresh (expires 12:49:54 CET on 2026-12-02); inspect actual activation result before functional acceptance. |

@@ -16,7 +16,6 @@ from .registry import SkillRegistry
 JOB_KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 HANDLER_ID = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:\.[a-z][a-z0-9-]*)*\.v[1-9][0-9]*$")
 
-
 @dataclass(frozen=True, slots=True)
 class ScheduledJob:
     guild_id: int
@@ -81,6 +80,10 @@ class SchedulerEngine:
         self.availability = availability
         self.lease_seconds = lease_seconds
         self._handlers: dict[tuple[str, str], JobHandler] = {}
+
+    @staticmethod
+    def _failure_code(error):
+        return type(error).__name__[:80] or "job_failed"
 
     def _require_scheduler_capability(self, skill_id: str) -> None:
         skill = self.registry.get(skill_id)
@@ -213,7 +216,7 @@ class SchedulerEngine:
             except Exception as exc:
                 await self.store.finish_failure(
                     job,
-                    error_code=type(exc).__name__[:80] or "job_failed",
+                    error_code=self._failure_code(exc),
                     next_run_at=next_run if next_run is not None else now + 60,
                 )
                 failed += 1

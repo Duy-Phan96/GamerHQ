@@ -29,7 +29,20 @@ Owner direction, 2026-12-02: work more efficiently, recognize previous failures 
 | RC6 -> main PR comparison returned no common history | Current branch topology differs; not a runtime fault. | Preserve existing release PR target develop; defer integration decision to Production release gate, no unrelated-history merge or history rewriting. |
 | [46744369519](https://github.com/Duy-Phan96/GamerHQ/actions/runs/46744369519): PRIVILEGE_EXPANSION_REQUIRES_OWNER during prepare | New preflight rejected permissions before activation; exact missing guild/flags not emitted by current code. | Check both Staging and Servertest, use exact current CORE_INSTALL authorization link. Verify live grants with existing read-only check, reuse waiting prepare; no new deployment cycle or controller rewrite merely to retry. |
 
+| #378 owner preview: SANDBOX_CHECK_FAILED / IMPORT_INSTALLED_SOURCE | Live failure stage confirmed; PEP 420 namespace path has no insert() (reproduced in isolated Python); exact original VPS exception was not retained. | Replace namespace path with explicit enrolled paths, verify controller module origins, report allowlisted exception type/import step, execute embedded worker in a real isolated interpreter with a namespace layout before another preview. Keep the sandbox and owner gates unchanged. |
+
 ## Current launch checkpoint (2026-12-02)
+
+2026-12-03 targeted continuation: [RC6 cutover 46886969484](https://github.com/Duy-Phan96/GamerHQ/actions/runs/46886969484)
+returned PILOT_ACTIVE; the older prepare-only checkpoint below is historical.
+Owner diagnosis now reports RC7 enrollment blocked by Event Manager 0.1.2 pending
+private-resource synchronization plus a durable effect claim. A claim produces
+ManagementConflictError while the scheduler retains InvalidHostOperationError;
+Skill.tick raises the first error across all events, so do not equate these failures.
+Use the [targeted recovery procedure](EVENT_MANAGER_RECOVERY.md) for source evidence,
+GET-only owner preview and maintenance safeguards. Do not change sealed checkpoints,
+weaken HOST_READY or re-enroll the controller merely to bypass this blocker.
+RC7 stays the release target; Apply and activation remain separate owner gates.
 
 - RC6 frozen application commit `151acb38cfbea47184ed460525701ed8aeee90ce`, release PR #367, qualification #368, source fix #366 merged into develop. Do not change the frozen application for documentation-only work.
 - RC5 recovery protected run [46714240070](https://github.com/Duy-Phan96/GamerHQ/actions/runs/46714240070) verified rollback; no production change. Controller repair #371 exact installed commit `15e8fc890cf903d1e46a0d5b40bcb81fb3a6ab5e`. Offline [46728944813](https://github.com/Duy-Phan96/GamerHQ/actions/runs/46728944813) and scoped [46728944846](https://github.com/Duy-Phan96/GamerHQ/actions/runs/46728944846) passed. Owner installation receipt: RC6_CONTROLLER_REPAIR_ENROLLED, retention 20, previous journal and preparation preserved, baseline HOST_READY, activationAuthorized false, no Gateway/DB/Discord/Production changes.

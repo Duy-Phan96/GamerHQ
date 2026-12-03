@@ -8,10 +8,42 @@ from types import MappingProxyType
 
 from database import db, tenants
 from skill_runtime.contracts.schedule import schedule_from_dict, schedule_to_dict
-from skill_runtime.runtime.scheduler import ScheduledJob, StaleSchedulerClaimError
+from skill_runtime.runtime.scheduler import ScheduledJob, StaleSchedulerClaimError, SchedulerEngine
 from .skill_host import _valid_identity
 
 _MAX_JOB_JSON_BYTES = 64 * 1024
+
+
+# Only fixed, reviewed Host messages become persisted diagnostics. Never store
+# arbitrary exception text (which may contain event content, tokens or URLs).
+_HOST_FAILURES = {
+    'Host policy does not permit public Skill areas.': 'resource_public_policy_denied',
+    'Invalid managed area policy.': 'resource_policy_invalid',
+    'Invalid managed area content.': 'resource_content_invalid',
+    'Ambiguous managed resource ownership; manual reconciliation required.': 'resource_ownership_ambiguous',
+    'Stored resource ownership or parent changed; manual review required.': 'resource_binding_changed',
+    'Stored resource ownership marker changed.': 'resource_marker_changed',
+    'Overview message is not Host-owned.': 'resource_message_owner_changed',
+    'The previously bound event channel is missing; Host review required.': 'resource_channel_missing',
+    'Managed resource kind cannot change.': 'resource_kind_changed',
+    'Managed resource quota reached.': 'resource_quota_reached',
+    'Resource members must belong to this guild.': 'resource_cross_guild_member',
+}
+
+
+def resource_failure_code(error):
+    from skill_runtime.contracts.errors import InvalidHostOperationError
+    name = type(error).__name__[:80] or 'job_failed'
+    if isinstance(error, InvalidHostOperationError):
+        reason = _HOST_FAILURES.get(str(error))
+        if reason:
+            return (name + ':' + reason)[:80]
+    return name
+
+
+class GamerHQSchedulerEngine(SchedulerEngine):
+    """Host resource diagnostics; the portable engine retains generic errors."""
+    _failure_code = staticmethod(resource_failure_code)
 
 
 def _encode_json(value, *, label: str) -> str:
