@@ -5,7 +5,7 @@ import discord
 
 from database import db, tenants
 
-BOARDS = frozenset(("create-event", "looking-for-group", "community-events", "tournaments", "giveaways"))
+BOARDS = frozenset(("create-event", "public-events", "looking-for-group", "community-events", "tournaments", "giveaways"))
 
 
 def owned_ids(guild):

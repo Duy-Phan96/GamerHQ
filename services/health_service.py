@@ -82,7 +82,7 @@ async def _scan(guild, bot=None, *, messages=True):
         'start-here': ['welcome','rules','announcements','choose-your-games','choose-your-roles','guide','need-support'],
         'games': ['gaming-chat'],
         'community': ['newbies','general','introductions','suggestions','bot-commands'],
-        'events': ['create-event','looking-for-group','community-events','tournaments','giveaways'],
+        'events': ['create-event','public-events','looking-for-group','community-events','tournaments','giveaways'],
     }
     channels = {}
     from services.channel_change_service import removed
@@ -115,7 +115,7 @@ async def _scan(guild, bot=None, *, messages=True):
                 if name == 'gaming-chat':
                     add(name, 'INFO', 'Optional community channel is absent.')
                     continue
-                add(name,'REPAIRABLE' if name in {'guide','suggestions','bot-commands','welcome','newbies','community-events','create-event'} else 'MANUAL_REVIEW','Expected channel is missing.'); continue
+                add(name,'REPAIRABLE' if name in {'guide','suggestions','bot-commands','welcome','newbies','community-events','create-event','public-events'} else 'MANUAL_REVIEW','Expected channel is missing.'); continue
             if not db.get_setting(f'managed_channel:{guild.id}:{name}') and name not in {'welcome', 'newbies', 'rules', 'announcements', 'general', 'introductions'}:
                 add(f'{name} mapping', 'RECONCILE', 'Existing channel needs linking. Run /server reconcile; no duplicate will be created.')
             default_parent = categories[0] if len(categories) == 1 else channel.category
@@ -132,7 +132,7 @@ async def _scan(guild, bot=None, *, messages=True):
         current, ordered = event_order(guild, guild.channels)
         correct = [c.id for c in current] == [c.id for c in ordered]
         add('EVENTS order', 'PASS' if correct else 'REPAIRABLE',
-            'Create Event, Looking for Group, Community Events, Tournaments, Giveaways order OK.' if correct else 'Owner Repair restores managed event order.')
+            'Create Event, Public Events, Community Events, Tournaments, Giveaways order OK (LFG placement follows its own policy).' if correct else 'Owner Repair restores managed event order.')
     except ServerMessageError:
         add('EVENTS order', 'MANUAL_REVIEW', 'Ambiguous event channels; no automatic merge.')
     from services.support_service import resolve as support_resource, CHANNEL_NAME
