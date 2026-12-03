@@ -148,17 +148,17 @@ class _RecoverySession:
         # must not materialize an entire runtime database in container memory.
         domain = hashlib.sha256()
         size = 0
-        rows = conn.execute('SELECT * FROM skill_storage WHERE guild_id=? AND skill_id=? '
-                            'ORDER BY storage_key LIMIT ?', (STAGING_GUILD, SKILL, MAX_DOMAIN_ROWS + 1))
-        for count, storage_row in enumerate(rows, 1):
-            encoded = json.dumps(tuple(storage_row), separators=(',', ':'), allow_nan=False).encode()
-            size += len(encoded)
-            if count > MAX_DOMAIN_ROWS or size > MAX_DOMAIN_BYTES:
-                raise RecoveryRejected('DOMAIN_PREVIEW_BUDGET_EXCEEDED')
-            domain.update(encoded); domain.update(b'\n')
-            if (storage_row[2].startswith('occurrence.v2:' + event_id + ':')
-                    and json.loads(storage_row[3]).get('voice')):
-                raise RecoveryRejected('VOICE_EFFECT_REQUIRES_SEPARATE_REVIEW')
+        with closing(conn.execute('SELECT * FROM skill_storage WHERE guild_id=? AND skill_id=? '
+                'ORDER BY storage_key LIMIT ?', (STAGING_GUILD, SKILL, MAX_DOMAIN_ROWS + 1))) as rows:
+            for count, storage_row in enumerate(rows, 1):
+                encoded = json.dumps(tuple(storage_row), separators=(',', ':'), allow_nan=False).encode()
+                size += len(encoded)
+                if count > MAX_DOMAIN_ROWS or size > MAX_DOMAIN_BYTES:
+                    raise RecoveryRejected('DOMAIN_PREVIEW_BUDGET_EXCEEDED')
+                domain.update(encoded); domain.update(b'\n')
+                if (storage_row[2].startswith('occurrence.v2:' + event_id + ':')
+                        and json.loads(storage_row[3]).get('voice')):
+                    raise RecoveryRejected('VOICE_EFFECT_REQUIRES_SEPARATE_REVIEW')
         return {'event': event, 'claim': claim, 'resource': state, 'policy': policy, 'domain': domain.hexdigest()}
 
     async def _owned(self, snapshot):
