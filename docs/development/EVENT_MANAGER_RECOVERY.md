@@ -64,8 +64,10 @@ Staging database/bot/guild and the same exclusive OS instance lock as `bot.py`.
 An active old worker prevents entry even after all leases expire. Locks remain
 held during backup, atomic claim removal and regular asynchronous reconciliation.
 
-Preview binds the exact event, claim, resource, policy, complete domain-state
+Preview binds the exact event, claim, resource, policy, tenant Skill domain-state
 fingerprint, authoritative channel/category/unique marker and bot-owned message.
+The live observer streams this namespace within 5,000 rows/8 MiB and inspects at
+most 100 events; an oversized scan fails closed instead of exhausting Host memory.
 It expires after ten minutes. Apply requires the owner approval string containing
 the preview hash and revalidates the state. A consistent SQLite backup is checked
 for integrity and logical equality and fsynced before a BEGIN IMMEDIATE transaction

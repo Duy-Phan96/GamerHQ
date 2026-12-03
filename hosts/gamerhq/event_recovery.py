@@ -26,6 +26,8 @@ DATABASE = Path('/app/runtime/data/gamerhq.db')
 OPERATION_LOCK = Path('/opt/gamerhq-staging/worker/operation.lock')
 BACKUPS = Path('/app/backups')
 SKILL = 'event-manager'
+MAX_DOMAIN_ROWS = 5000
+MAX_DOMAIN_BYTES = 8 * 1024 * 1024
 
 
 class RecoveryRejected(ValueError):
@@ -40,7 +42,10 @@ def fingerprint(value):
 def contents(path):
     """Logical, WAL-aware fingerprint, also used to verify the consistent backup."""
     with closing(sqlite3.connect(Path(path).resolve().as_uri() + '?mode=ro', uri=True)) as conn:
-        return fingerprint(list(conn.iterdump()))
+        digest = hashlib.sha256()
+        for line in conn.iterdump():
+            digest.update(line.encode()); digest.update(b'\n')
+        return digest.hexdigest()
 
 
 @contextmanager
@@ -138,15 +143,23 @@ class _RecoverySession:
         if claim is not None and (set(claim) != {'token', 'startedAt'} or not isinstance(claim['token'], str)
                 or type(claim['startedAt']) is not int or state.get('synchronizationPending') is not True):
             raise RecoveryRejected('CLAIM_SHAPE_REJECTED')
-        # Bind ALL domain records, including roster/history/occurrences and other
-        # events; concurrent state changes invalidate the reviewed operation.
-        domain = [tuple(row) for row in conn.execute('SELECT * FROM skill_storage ORDER BY guild_id,skill_id,storage_key')]
-        for storage_row in domain:
-            if (storage_row[0] == STAGING_GUILD and storage_row[1] == SKILL
-                    and storage_row[2].startswith('occurrence.v2:' + event_id + ':')
+        # Bind this tenant's Skill domain, including roster/history/occurrences.
+        # Stream within a hard budget: preview runs beside the real Host and
+        # must not materialize an entire runtime database in container memory.
+        domain = hashlib.sha256()
+        size = 0
+        rows = conn.execute('SELECT * FROM skill_storage WHERE guild_id=? AND skill_id=? '
+                            'ORDER BY storage_key LIMIT ?', (STAGING_GUILD, SKILL, MAX_DOMAIN_ROWS + 1))
+        for count, storage_row in enumerate(rows, 1):
+            encoded = json.dumps(tuple(storage_row), separators=(',', ':'), allow_nan=False).encode()
+            size += len(encoded)
+            if count > MAX_DOMAIN_ROWS or size > MAX_DOMAIN_BYTES:
+                raise RecoveryRejected('DOMAIN_PREVIEW_BUDGET_EXCEEDED')
+            domain.update(encoded); domain.update(b'\n')
+            if (storage_row[2].startswith('occurrence.v2:' + event_id + ':')
                     and json.loads(storage_row[3]).get('voice')):
                 raise RecoveryRejected('VOICE_EFFECT_REQUIRES_SEPARATE_REVIEW')
-        return {'event': event, 'claim': claim, 'resource': state, 'policy': policy, 'domain': fingerprint(domain)}
+        return {'event': event, 'claim': claim, 'resource': state, 'policy': policy, 'domain': domain.hexdigest()}
 
     async def _owned(self, snapshot):
         state, policy = snapshot['resource'], snapshot['policy']

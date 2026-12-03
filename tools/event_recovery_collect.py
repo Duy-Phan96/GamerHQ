@@ -48,12 +48,14 @@ async def collect():
                               state=client._connection)
         with db.read_only(), db.connect() as conn:
             candidates = conn.execute("SELECT resource_key FROM skill_managed_resources WHERE guild_id=? "
-                "AND skill_id='event-manager' AND kind='text' AND json_extract(state_json,'$.synchronizationPending')=1",
+                "AND skill_id='event-manager' AND kind='text' AND json_extract(state_json,'$.synchronizationPending')=1 LIMIT 2",
                 (STAGING_GUILD,)).fetchall()
             events = conn.execute("SELECT storage_key,value_json FROM skill_storage WHERE guild_id=? "
-                "AND skill_id='event-manager' AND storage_key LIKE 'event.v2:%' ORDER BY storage_key", (STAGING_GUILD,)).fetchall()
+                "AND skill_id='event-manager' AND storage_key LIKE 'event.v2:%' ORDER BY storage_key LIMIT 101", (STAGING_GUILD,)).fetchall()
             claims = {r[0] for r in conn.execute("SELECT storage_key FROM skill_storage WHERE guild_id=? "
-                "AND skill_id='event-manager' AND storage_key LIKE 'effect.v1:%'", (STAGING_GUILD,))}
+                "AND skill_id='event-manager' AND storage_key LIKE 'effect.v1:%' LIMIT 101", (STAGING_GUILD,))}
+            if len(events) > 100 or len(claims) > 100:
+                raise ValueError('EVENT_PREVIEW_BUDGET_EXCEEDED')
             raw = conn.execute('SELECT value FROM settings WHERE key=?',
                                (f'skill_resources:{STAGING_GUILD}:event-manager',)).fetchone()
             policy = json.loads(raw[0]) if raw else {}

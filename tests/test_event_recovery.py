@@ -251,6 +251,15 @@ def test_preview_only_session_cannot_apply(prepared):
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize('limit', ['MAX_DOMAIN_ROWS', 'MAX_DOMAIN_BYTES'])
+def test_live_preview_domain_scan_is_bounded(prepared, monkeypatch, limit):
+    monkeypatch.setattr(recovery, limit, 1)
+    before = domain()
+    with pytest.raises(recovery.RecoveryRejected, match='DOMAIN_PREVIEW_BUDGET_EXCEEDED'):
+        asyncio.run(prepared.session.preview('raid'))
+    assert domain() == before and not prepared.backup.exists()
+
+
 @pytest.mark.skipif(os.name != 'posix', reason='real protected deployment lock is POSIX-only')
 def test_maintenance_rejects_live_worker_and_closes_session(prepared, tmp_path, monkeypatch):
     lock_path = tmp_path / 'operation.lock'
