@@ -195,3 +195,64 @@ class NativeOnboardingTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await native.confirm_native_undo(self.guild, 77, review)
         self.guild.edit_onboarding.assert_awaited_once()
+
+
+class RecommendedOnboardingTests(unittest.IsolatedAsyncioTestCase):
+    write = NativeOnboardingTests.write
+
+    def setUp(self):
+        NativeOnboardingTests.setUp(self)
+        from services import structure_adoption_service as structure, shared_event_category, channel_change_service
+        self.category = MagicMock(spec=discord.CategoryChannel)
+        self.category.id, self.category.guild = 900, self.guild
+        self.category.permissions_for.return_value = discord.Permissions(view_channel=True)
+        self.channels[900] = self.category
+        names = ("welcome", "rules", "announcements", "choose-your-games",
+                 "choose-your-roles", "guide", "looking-for-group")
+        self.mapping = {}
+        for cid, name in zip(range(200, 207), names):
+            self.channels[cid].category_id = 900
+            self.channels[cid].topic = None
+            self.mapping[cid] = name
+            self.store[f"managed_channel:{self.guild.id}:{name}"] = str(cid)
+        self.skill_owned = set()
+        for item in (
+            patch.object(structure, "channel_mapping", side_effect=lambda guild, cid: self.mapping.get(cid)),
+            patch.object(structure, "category_mapping", side_effect=lambda guild, cid: "start-here" if cid == 900 else None),
+            patch.object(shared_event_category, "owned_ids", side_effect=lambda guild: self.skill_owned),
+            patch.object(channel_change_service, "removed", return_value=False),
+        ):
+            item.start()
+            self.addCleanup(item.stop)
+
+    async def test_recommendation_is_read_only_and_publishes_all_qualifying_defaults(self):
+        self.store["managed_channel:101:test"] = "900"
+        plan = await native.preview_native(self.guild, 77, recommended=True)
+        self.assertEqual(plan["channels"], list(range(200, 207)))
+        self.assertTrue(plan["recommended"])
+        self.guild.edit_onboarding.assert_not_awaited()
+        await native.confirm_native(self.guild, 77, native.native_review_token(plan))
+        self.assertEqual(self.state.default_channel_ids, set(range(200, 207)))
+
+    async def test_recommendation_rechecks_ownership_before_write(self):
+        plan = await native.preview_native(self.guild, 77, recommended=True)
+        self.skill_owned.add(206)
+        with self.assertRaisesRegex(ValueError, "Recommended channels"):
+            await native.confirm_native(self.guild, 77, native.native_review_token(plan))
+        self.guild.edit_onboarding.assert_not_awaited()
+
+    async def test_recommendation_never_silently_replaces_existing_defaults(self):
+        self.state.default_channel_ids = {999}
+        with self.assertRaisesRegex(ValueError, "outside the recommendation"):
+            await native.preview_native(self.guild, 77, recommended=True)
+        self.guild.edit_onboarding.assert_not_awaited()
+
+    async def test_recommendation_excludes_private_or_conflicting_mapped_channels(self):
+        self.channels[206].permissions_for.return_value = discord.Permissions.none()
+        with self.assertRaisesRegex(ValueError, "6 public"):
+            native.recommended_default_channels(self.guild)
+        self.channels[206].permissions_for.return_value = discord.Permissions(view_channel=True)
+        self.mapping[206] = "game:1"
+        with self.assertRaisesRegex(ValueError, "6 public"):
+            native.recommended_default_channels(self.guild)
+        self.guild.edit_onboarding.assert_not_awaited()

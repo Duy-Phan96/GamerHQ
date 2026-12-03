@@ -312,6 +312,49 @@ def _public_default_channels(guild, channel_ids):
     return channels
 
 
+def recommended_default_channels(guild):
+    """Use only uniquely mapped public Core boards, never name-only discovery."""
+    from services.server_setup_service import SERVER_BLUEPRINT, normalize_name
+    from services import structure_adoption_service as structure
+    from services.shared_event_category import owned_ids, is_skill_channel
+    from services.channel_change_service import removed
+
+    allowed_categories = {"start-here", "community", "partners-benefits", "events"}
+    board_names = set()
+    for category in SERVER_BLUEPRINT:
+        logical = normalize_name(category.name)
+        logical = "partners-benefits" if logical == "marketplace" else logical
+        if logical in allowed_categories and not category.private:
+            board_names.update(normalize_name(spec.name) for spec in category.channels
+                               if spec.kind == "text")
+    owned = owned_ids(guild)
+    channels = []
+    for name in sorted(board_names):
+        if removed(guild, name):
+            continue
+        raw = db.get_setting(f"managed_channel:{guild.id}:{name}")
+        if not raw or not str(raw).isdecimal():
+            continue
+        channel = guild.get_channel(int(raw))
+        if (not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id
+                or channel.is_nsfw() or is_skill_channel(channel, owned)
+                or structure.channel_mapping(guild, channel.id) != name
+                or not channel.permissions_for(guild.default_role).view_channel):
+            continue
+        parent = guild.get_channel(channel.category_id)
+        if (not isinstance(parent, discord.CategoryChannel) or parent.guild.id != guild.id
+                or structure.category_mapping(guild, parent.id) not in allowed_categories
+                or not parent.permissions_for(guild.default_role).view_channel):
+            continue
+        channels.append(channel)
+    writable = sum(channel.permissions_for(guild.default_role).send_messages for channel in channels)
+    if len(channels) < 7 or writable < 5:
+        raise ValueError(f"Recommended channels: {len(channels)} public, {writable} writable by @everyone. "
+                         "Discord requires at least 7 public and 5 writable. Review missing Core channels "
+                         "or use manual defaults; no permissions were changed.")
+    return tuple(sorted(channel.id for channel in channels))
+
+
 def _native_prompts(guild):
     prompts = {}
     for question in questions_for_guild(guild):
@@ -397,7 +440,7 @@ def _preserve_option_ids(old, new):
     return new
 
 
-async def preview_native(guild, actor_id, channel_ids=None):
+async def preview_native(guild, actor_id, channel_ids=None, *, recommended=False):
     """Read-only plan; edit/remove only unchanged, recorded managed IDs."""
     _owner_check(guild, actor_id)
     current = await guild.onboarding()
@@ -406,6 +449,11 @@ async def preview_native(guild, actor_id, channel_ids=None):
     if record and record["state"] == "pending":
         raise ValueError("A prior publication is unconfirmed. Use Review Recovery before retrying.")
     desired = _native_prompts(guild)
+    if recommended:
+        channel_ids = recommended_default_channels(guild)
+        if not set(current.default_channel_ids) <= set(channel_ids):
+            raise ValueError("Existing default channels outside the recommendation must be reviewed manually. "
+                             "GamerHQ will not silently remove or add them.")
     channels = _public_default_channels(
         guild, current.default_channel_ids if channel_ids is None else channel_ids)
     if not set(current.default_channel_ids) <= {channel.id for channel in channels}:
@@ -456,13 +504,14 @@ async def preview_native(guild, actor_id, channel_ids=None):
         "expected": [_prompt_row(p) for p in target],
         "current": current, "target": target,
         "channel_names": [channel.name for channel in channels],
+        "recommended": recommended,
     }
 
 
 def native_review_token(plan):
     return {key: plan[key] for key in
             ("guild", "actor", "revision", "before", "desired", "channels", "additions",
-             "updates", "removals", "managed", "expected", "channel_names")}
+             "updates", "removals", "managed", "expected", "channel_names", "recommended")}
 
 
 def _verified_result(pending, actual):
@@ -505,7 +554,8 @@ def _prior_record(old):
 async def confirm_native(guild, actor_id, reviewed):
     """Explicit owner confirmation; no blind retry after an ambiguous API write."""
     async with _native_locks.setdefault(guild.id, asyncio.Lock()):
-        fresh = await preview_native(guild, actor_id, reviewed["channels"])
+        fresh = await preview_native(guild, actor_id, reviewed["channels"],
+                                     recommended=reviewed.get("recommended", False))
         if native_review_token(fresh) != reviewed:
             raise ValueError("Onboarding changed since preview. Review again.")
         current = fresh["current"]

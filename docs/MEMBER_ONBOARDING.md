@@ -120,10 +120,19 @@ overwrites solely to satisfy these constraints.
 
 ## Initial native setup
 
-After the reviewed source has been deployed to Staging:
+After the reviewed source has been deployed:
 
-1. Open `/server manage → Member Onboarding → Preview Native Setup` as the owner.
-2. Select existing public default text channels, or review existing defaults.
+1. Once per server, enable Community in Discord Server Settings. Choose the existing
+   rules channel for Rules and a private staff channel for Community Updates.
+   Complete Discord's safety requirements as the owner. GamerHQ does not request
+   Administrator or alter Community safety settings just to enable onboarding.
+2. Open `/server manage → Member Onboarding → Preview Native Setup` as the owner.
+   Choose **Review Recommended Channels**. GamerHQ resolves existing, uniquely mapped
+   public Core text boards in START HERE, COMMUNITY, MARKETPLACE and EVENTS. It
+   excludes private, age-restricted, unmanaged/test, game-specific and Skill-owned
+   channels. The full catalog stays role-gated. If existing defaults are outside
+   the recommendation, review them manually rather than silently removing them.
+   Manual selection and Review Existing Defaults remain available.
    The implementation conservatively requires seven public text channels,
    five writable by @everyone, even in advanced mode. All previously configured
    defaults must be retained; no channels or permissions are changed.
