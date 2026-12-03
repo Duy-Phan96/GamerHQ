@@ -319,7 +319,10 @@ def recommended_default_channels(guild):
     from services.shared_event_category import owned_ids, is_skill_channel
     from services.channel_change_service import removed
 
-    allowed_categories = {"start-here", "community", "partners-benefits", "events"}
+    # The first Gaming Community template is the only recommendation policy
+    # currently offered. Other templates can declare their own defaults later.
+    from services.server_templates import GAMERHQ
+    allowed_categories = set(GAMERHQ.recommended_onboarding_categories)
     board_names = set()
     for category in SERVER_BLUEPRINT:
         logical = normalize_name(category.name)

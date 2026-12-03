@@ -1,10 +1,14 @@
 # GamerHQ Community — functionality, launch and growth roadmap
 
-_Owner direction: 2026-11-21; launch checkpoint and feature register updated 2026-12-02. Status: actionable plan, not a claim that all checks passed._
+_Owner direction clarified 2026-12-03; actionable plan, not a claim that all checks passed._
 
 ## Product goal and priority
 
-**Ship a dependable gaming community people can join and enjoy, then promote it.** The existing Production server is substantially configured. Focus on its remaining Games/channel gap, real member journeys, fixes and operational release acceptance. Do not introduce a new Discord test guild or re-architect multi-guild admission just to complete this roadmap.
+**Ship a ready-to-use reusable Gaming Community template on the Discord Host.** GamerHQ is the owner's first reference installation, not the product boundary. The first usable template includes coherent core structure, entry messages, roles/game selection, reviewed onboarding and the existing basic member journeys. Support independent optional Skill selection and later expansion, not a mandatory all-features bundle. Keep the existing deployment and privacy gates.
+
+Host owns reusable installation, authorization, review/apply/recovery and Skill lifecycle. Template owns starter layout, catalog, role defaults, recommended onboarding channels and default copy; the installed guild owns its IDs, configuration, permissions and content. Preserve existing compatibility and customer overrides. No new test guild, speculative generic framework, extra template or feature expansion is necessary for this milestone.
+
+First-template acceptance: install/review on an approved clean or partial Servertest, verify repeat setup does not duplicate resources or erase owner changes, and use Staging for representative member workflows. The owner performs the one-time Discord Community setup (rules and private updates channels); use reviewed automatic default channels/questions where supported. Existing GamerHQ Production launch remains a separate protected deployment after acceptance.
 
 GamerHQ's member promise: **Find Games. Find Mates. Play Together.**
 
@@ -12,20 +16,20 @@ GamerHQ's member promise: **Find Games. Find Mates. Play Together.**
 
 This is the canonical Host product roadmap; [#46](https://github.com/Duy-Phan96/GamerHQ/issues/46) retains the detailed member/Skill backlog. Read this register and the [incident checkpoint](LAUNCH_INCIDENT_LEARNING.md) before selecting work. On every meaningful feature change, new owner requirement, acceptance result or priority change, update the affected row with desired outcome, priority, evidence/issue, status and next dependency. Preserve superseded decisions explicitly, and keep deferred features visible rather than deleting them. Routine no-change checks need no extra commit. Use existing issues and project-local roadmaps rather than duplicate trackers. Keep implementation, CI, configuration and live acceptance separate; DONE requires the intended acceptance, not merely a merge. Changes to other repositories use the handoff queue.
 
-## Current launch register — 2026-12-02
+## Current launch register — 2026-12-03
 
 | ID | Desired outcome | Status / evidence | Next gate |
 | --- | --- | --- | --- |
-| L01 | Stable RC6 deployment and recoverable operations | Controller repair installed; RC5 recovery verified; RC6 frozen source CI verified (#367/#368/#370/#371). Protected prepare [46744404398](https://github.com/Duy-Phan96/GamerHQ/actions/runs/46744404398) PASS on 2026-12-02; both tenant restores and candidate permission/capacity preflight passed. | Owner-protected cutover while preview fresh (expires 12:49:54 CET on 2026-12-02); inspect actual activation result before functional acceptance. |
-| L02 | Native onboarding and coherent member profile | CI_VERIFIED source #366; native publication not live verified. | Existing default channels, owner-reviewed questions; age Under 18 / 18–20 / 21–22 / 23–24 / 25+, optional About You, platforms, curated games and community choices. |
-| L03 | Personal role buttons and game selection | RC5 owner confirmed selection works after initializing 59/59 defaults; #366 green/grey personal state CI_VERIFIED; #356/#357. | Two members independently add/remove roles; Popular/A–Z, full catalog, no shared personal button state. |
-| L04 | One role-gated chat per selectable game, staff/admin visibility | RC5 last owner evidence 60 selectable games, one chat; #366 supports capacity-safe overflow categories and reviewed batches. CI_VERIFIED. | Recompute actual missing count; initialize missing chats; member A/B privacy, staff visibility and idempotence. |
+| L01 | Stable RC7 deployment and recoverable operations | LIVE_VERIFIED Staging: RC6 claim recovery, zero pending resources/claims and Scheduler PASS; RC7 protected [prepare](https://github.com/Duy-Phan96/GamerHQ/actions/runs/47192772573) and [cutover](https://github.com/Duy-Phan96/GamerHQ/actions/runs/47194034046) PASS, PILOT_ACTIVE (#375/#378). Production unchanged. | Preserve qualified RC7 baseline; batch necessary fixes; exact candidate verification for subsequent release. |
+| L02 | Native onboarding and coherent member profile | RC7 owner confirms Update Profile works; Community now enabled on Staging. Native publication and join test open. Automatic mapped default-channel recommendation and one-time Community setup guide in #379, CI pending. | Review recommended public template boards, preserve permissions and foreign questions/defaults; publish and test a fresh member. |
+| L03 | Personal role buttons and game selection | RC7 owner confirms green role buttons, multi-game selection and profile updates work. | Independent two-member and restart evidence remains separate; no redesign. |
+| L04 | One role-gated chat per selectable game, staff/admin visibility | RC7 Staging owner confirms 45/45 selectable, 60 retained chats, one visible Games category, grouped AoE/CoD and 15 archived chats; repeat preview zero moves; normal-member view hides archive (#375). | Preserve compact starter defaults and verified existing IDs. Additional cross-member/restart checks in L09. |
 | L05 | Private support tickets | Existing entry ready; #0001 saved but chat unavailable; #361/#366 fixes CI_VERIFIED. | Recover #0001 without duplicate; two member tickets, Staff claim/wait/close, history and revoked access. |
-| L06 | Create Event separate from Looking for Group, public event cards | #358/#359/#366 source CI_VERIFIED. | Apply reviewed existing setup, public cards and join/leave; private invites/tokens never listed; verify installed Event Manager and recurrence path. |
+| L06 | Create Event separate from Looking for Group, public event cards | RC7 Event Manager Health and scheduler verified after recovery. Owner requires global LFG in START HERE, not EVENTS/GAMES (#358); create-event stays EVENTS. | Verify actual existing LFG placement and durable template/repair policy; test public join/leave, private invite isolation and recurring event lifecycle. |
 | L07 | Personal temporary voice | #360/#366 source CI_VERIFIED. | Two members receive separate rooms; owner controls, moves, empty cleanup, restart persistence. |
-| L08 | Safe setup/repair and onboarding for admins | RC6 source CI_VERIFIED; actual setup remains open. | Preserve resource IDs/history; Preview/Confirm, Undo where supported, repeat no duplicates. Servertest fresh/partial install only with scoped approval. |
+| L08 | Ready-to-use first reusable server template | RC7 compact layout and member selectors verified on Staging; onboarding recommendation #379 in development. Owner clarified template-first scope on 2026-12-03. | Verify default setup/resume/repeat on existing Servertest with scoped approval; no private/optional resource leakage, no mandatory extra Skills or customer-specific IDs. |
 | L09 | Complete member journey and restart | #134 OPEN; use [RC6 functional handoff](RC6_CONSOLIDATED_STAGING_HANDOFF.md). | L02–L08 representative acceptance, exact deployed pins, one active instance; record only new failures. |
-| L10 | Production launch | BLOCKED by L01/L09; #329 frozen UNVERIFIED, not a reason to repeat broad audits. | Exact approved candidate, independent Production preflight/backup/rollback, owner approval, scoped smoke. Branch topology decision at release gate. |
+| L10 | Production launch of reference installation | BLOCKED by remaining L02/L05–L09 acceptance; #329 frozen unless concrete release impact. | Exact approved candidate, independent Production preflight/backup/rollback, owner approval, scoped smoke. Branch topology decision at release gate. |
 
 Status vocabulary: PLANNED, IMPLEMENTED, CI_VERIFIED, CONFIGURED, LIVE_VERIFIED, DONE; BLOCKED records a concrete prerequisite. Owner-observed partial success is not whole-feature LIVE_VERIFIED. Dates and receipts describe last evidence, not guaranteed current runtime state.
 
@@ -62,7 +66,7 @@ GamerHQ is the first/reference customer and gaming community, not the boundary o
 | --- | --- | --- |
 | **GamerHQ Community (P0)** | Finish the Production server, fix bugs, improve member UX, prepare launch and ongoing operations | Owns Gaming Community flows and Host integration, not private implementations of external Skills |
 | **Skills / Runtime (P1, separate)** | Reliable independently installable/upgradable Skills and SDK contracts | Separate package lifecycle; GamerHQ consumes reviewed pinned versions |
-| **Server templates (P1, separate)** | Optional templates, first installation, Preview/Apply/Repair, idempotence and permission safety | Tested on Servertest; does not modify Production without owner review |
+| **Server templates (P0 first template)** | Ready-to-use Gaming Community starter, Preview/Apply/Repair, reviewed onboarding, idempotence and permission safety | Template-specific defaults; tested on Servertest; no Production writes without owner review |
 | **TikTok growth/content (P1 once join path passes)** | Create short-form video content with clear invite/onboarding funnel and measurable outcomes | Content scripts, capture/edit/publish plan; owner approval required for publishing |
 | **Website (future)** | Public portal / management experience for server owners and gaming communities | Separate web project; no production web feature commitment here |
 | **Mobile app (future)** | Companion experience if member demand and contracts justify it | Separate future project; not a dependency for current launch |

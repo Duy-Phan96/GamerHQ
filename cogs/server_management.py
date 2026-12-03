@@ -362,7 +362,7 @@ class MemberOnboardingView(Menu):
         if interaction.user.id != self.guild.owner_id:
             return await interaction.response.send_message("Only the server owner can publish onboarding.", ephemeral=True)
         await interaction.response.edit_message(
-            content="# Native Onboarding Setup\nReview Recommended Channels to select managed public Core boards automatically. You may instead select channels manually (at least 7, including 5 writable by everyone) or review existing defaults. No changes until confirmation.",
+            content="# Native Onboarding Setup\nReview Recommended Channels to select managed public Gaming Community template boards automatically. You may instead select channels manually (at least 7, including 5 writable by everyone) or review existing defaults. No changes until confirmation.",
             view=NativeOnboardingChannelsView(self.guild, self.admin_id),
         )
 

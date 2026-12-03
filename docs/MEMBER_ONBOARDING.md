@@ -127,7 +127,8 @@ After the reviewed source has been deployed:
    Complete Discord's safety requirements as the owner. GamerHQ does not request
    Administrator or alter Community safety settings just to enable onboarding.
 2. Open `/server manage → Member Onboarding → Preview Native Setup` as the owner.
-   Choose **Review Recommended Channels**. GamerHQ resolves existing, uniquely mapped
+   Choose **Review Recommended Channels**. The first Gaming Community template defines
+   the recommendation policy; the Host resolves existing, uniquely mapped
    public Core text boards in START HERE, COMMUNITY, MARKETPLACE and EVENTS. It
    excludes private, age-restricted, unmanaged/test, game-specific and Skill-owned
    channels. The full catalog stays role-gated. If existing defaults are outside
