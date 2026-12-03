@@ -99,6 +99,17 @@ occurrences, 11 future, zero active, zero occurrence voice bindings, two managed
 voice rows without mapped channels. Idle reservation flags and time margin still
 need verification; no live write authorized.
 
+The subsequent live preview verified capacity and checkpoint but returned the
+generic voice rejection again. Source comparison against installed 0.1.2
+`EventService.current_session` identified a conservative false rejection:
+a persisted scheduled occurrence that has already ended cannot be a current
+voice session. Match the exact end-time condition (occurrence configSnapshot
+duration, falling back to event configuration); retain the active/imminent
+session, binding, reservation and pending guards. Fixed diagnostic codes now
+identify each voice predicate without printing private content. The original
+live voice predicate is not yet confirmed; do not assume the source defect
+explains it. The deny-voice runtime remains mandatory for Apply.
+
 Apply is **not exposed by the preview tool**. After live preview verifies this
 exact supported case, qualify the protected maintenance runner against that
 binding, review its stop/restart and rollback evidence, obtain explicit owner

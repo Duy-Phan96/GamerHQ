@@ -78,6 +78,28 @@ class TextOnlyRecoveryRuntime(GamerHQSkillRuntime):
         return replace(context, resources=_TextOnlyPort(context.resources, self.recovery_key))
 
 
+def _check_voice_occurrence(occurrence, config, *, now, voice_lead):
+    """Match 0.1.2 current_session's end-time predicate for scheduled rows.
+
+    Expired scheduled rows are not candidates for ensure_voice. An active row,
+    unknown schema, or any persisted voice binding still fails closed.
+    """
+    if occurrence.get('voice'):
+        raise RecoveryRejected('VOICE_EFFECT_OCCURRENCE_BINDING')
+    status, start = occurrence.get('status'), occurrence.get('startAt')
+    if status not in ('active', 'scheduled', 'completed', 'cancelled') or type(start) is not int:
+        raise RecoveryRejected('VOICE_EFFECT_OCCURRENCE_SHAPE')
+    if status == 'active':
+        raise RecoveryRejected('VOICE_EFFECT_ACTIVE_OCCURRENCE')
+    if status == 'scheduled':
+        snapshot = occurrence.get('configSnapshot', config)
+        duration = snapshot.get('durationMinutes') if isinstance(snapshot, dict) else None
+        if type(duration) is not int or not 1 <= duration <= 1440:
+            raise RecoveryRejected('VOICE_EFFECT_OCCURRENCE_SHAPE')
+        if start + duration * 60 > now and start <= now + voice_lead * 60 + VOICE_REVIEW_MARGIN:
+            raise RecoveryRejected('VOICE_EFFECT_IMMINENT_OCCURRENCE')
+
+
 def fingerprint(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'),
                                      allow_nan=False).encode()).hexdigest()
@@ -166,7 +188,7 @@ class _RecoverySession:
         if voice_lead is None:
             voice_lead = event['config'].get('voiceLeadMinutes', 15)
         if voice_enabled and (type(voice_lead) is not int or not 0 <= voice_lead <= 120):
-            raise RecoveryRejected('VOICE_EFFECT_REQUIRES_SEPARATE_REVIEW')
+            raise RecoveryRejected('VOICE_EFFECT_LEAD_INVALID')
         row = conn.execute('SELECT kind,state_json,lease_until FROM skill_managed_resources '
                            'WHERE guild_id=? AND skill_id=? AND resource_key=?', (STAGING_GUILD, SKILL, key)).fetchone()
         if not row or row[0] != 'text':
@@ -208,13 +230,9 @@ class _RecoverySession:
                 if storage_row[2].startswith('occurrence.v2:' + event_id + ':'):
                     occurrence = json.loads(storage_row[3])
                     if occurrence.get('voice'):
-                        raise RecoveryRejected('VOICE_EFFECT_REQUIRES_SEPARATE_REVIEW')
+                        raise RecoveryRejected('VOICE_EFFECT_OCCURRENCE_BINDING')
                     if voice_enabled:
-                        status, start = occurrence.get('status'), occurrence.get('startAt')
-                        if (status not in ('active', 'scheduled', 'completed', 'cancelled')
-                                or type(start) is not int or status == 'active'
-                                or (status == 'scheduled' and start <= now + voice_lead * 60 + VOICE_REVIEW_MARGIN)):
-                            raise RecoveryRejected('VOICE_EFFECT_REQUIRES_SEPARATE_REVIEW')
+                        _check_voice_occurrence(occurrence, event['config'], now=now, voice_lead=voice_lead)
         voice_rows = []
         if voice_enabled:
             prefix = 'voice:' + event_id + ':'
@@ -222,11 +240,16 @@ class _RecoverySession:
                     'WHERE guild_id=? AND skill_id=? AND substr(resource_key,1,?)=? ORDER BY resource_key LIMIT ?',
                     (STAGING_GUILD, SKILL, len(prefix), prefix, MAX_DOMAIN_ROWS + 1)):
                 voice = json.loads(voice_row[2])
-                if (len(voice_rows) >= MAX_DOMAIN_ROWS or voice_row[1] != 'voice'
-                        or voice_row[3] > now or voice.get('channelId') or voice.get('messageId')
-                        or voice.get('reserved') is not False
-                        or any(voice.get(flag) for flag in ('creating', 'messagePending', 'synchronizationPending', 'retiring'))):
-                    raise RecoveryRejected('VOICE_EFFECT_REQUIRES_SEPARATE_REVIEW')
+                if len(voice_rows) >= MAX_DOMAIN_ROWS or voice_row[1] != 'voice':
+                    raise RecoveryRejected('VOICE_EFFECT_RESOURCE_SHAPE')
+                if voice_row[3] > now:
+                    raise RecoveryRejected('VOICE_EFFECT_RESOURCE_LEASED')
+                if voice.get('channelId') or voice.get('messageId'):
+                    raise RecoveryRejected('VOICE_EFFECT_RESOURCE_BOUND')
+                if voice.get('reserved') is not False:
+                    raise RecoveryRejected('VOICE_EFFECT_RESOURCE_RESERVED')
+                if any(voice.get(flag) for flag in ('creating', 'messagePending', 'synchronizationPending', 'retiring')):
+                    raise RecoveryRejected('VOICE_EFFECT_RESOURCE_PENDING')
                 voice_rows.append(fingerprint(tuple(voice_row)))
         return {'event': event, 'claim': claim, 'resource': state, 'policy': policy, 'domain': domain.hexdigest(),
                 'idleVoiceRows': voice_rows}

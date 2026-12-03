@@ -286,7 +286,7 @@ def test_maintenance_rejects_live_worker_and_closes_session(prepared, tmp_path, 
 
 def seed_idle_voice_case(prepared):
     event = asyncio.run(prepared.storage.get('event.v2:raid'))
-    event['config'].update(voiceEnabled=True, voiceLeadMinutes=15)
+    event['config'].update(voiceEnabled=True, voiceLeadMinutes=15, durationMinutes=120)
     asyncio.run(prepared.storage.set('event.v2:raid', event))
     asyncio.run(prepared.storage.set('occurrence.v2:raid:1',
         {'status': 'scheduled', 'startAt': int(time.time()) + 86400, 'participants': ['50']}))
@@ -332,7 +332,12 @@ def test_voice_scope_fails_closed_before_plan(prepared, hazard):
         with db.connect() as conn:
             conn.execute("UPDATE skill_managed_resources SET state_json=?,lease_until=? WHERE resource_key='voice:raid:0'",
                          (json.dumps(state), int(time.time()) + 1000 if hazard == 'leased' else 0))
-    with pytest.raises(recovery.RecoveryRejected, match='VOICE_EFFECT_REQUIRES_SEPARATE_REVIEW'):
+    expected = {
+        'bound': 'RESOURCE_BOUND', 'reserved': 'RESOURCE_RESERVED', 'pending': 'RESOURCE_PENDING',
+        'leased': 'RESOURCE_LEASED', 'active': 'ACTIVE_OCCURRENCE', 'imminent': 'IMMINENT_OCCURRENCE',
+        'occurrence-binding': 'OCCURRENCE_BINDING',
+    }[hazard]
+    with pytest.raises(recovery.RecoveryRejected, match='VOICE_EFFECT_' + expected):
         asyncio.run(prepared.session.preview('raid'))
 
 
@@ -354,3 +359,33 @@ def test_recovery_resource_port_never_delegates_voice_or_unrelated_area():
     underlying.ensure_voice.assert_not_awaited()
     underlying.retire_voice.assert_not_awaited()
     underlying.ensure_area.assert_awaited_once()
+
+@pytest.mark.parametrize('age,duration,expected', [
+    (7200, 60, None),               # ended long ago, still scheduled
+    (3600, 60, None),               # exact end boundary
+    (3600, 120, 'IMMINENT_OCCURRENCE'),  # started but not ended
+    (0, 120, 'IMMINENT_OCCURRENCE'),
+    (-1500, 120, 'IMMINENT_OCCURRENCE'), # 15 minute lead + 10 minute margin
+    (-1501, 120, None),
+    (7200, None, 'OCCURRENCE_SHAPE'),
+])
+def test_voice_occurrence_uses_installed_skill_end_time(age, duration, expected):
+    now = 100000
+    row = {'status': 'scheduled', 'startAt': now - age,
+           'configSnapshot': {'durationMinutes': duration}, 'voice': None}
+    config = {'durationMinutes': 120}
+    if expected is None:
+        recovery._check_voice_occurrence(row, config, now=now, voice_lead=15)
+    else:
+        with pytest.raises(recovery.RecoveryRejected, match='VOICE_EFFECT_' + expected):
+            recovery._check_voice_occurrence(row, config, now=now, voice_lead=15)
+
+
+def test_expired_scheduled_occurrence_does_not_block_idle_voice_preview(prepared):
+    seed_idle_voice_case(prepared)
+    row = {'status': 'scheduled', 'startAt': int(time.time()) - 86400,
+           'configSnapshot': {'durationMinutes': 120}, 'voice': None}
+    asyncio.run(prepared.storage.set('occurrence.v2:raid:expired', row))
+    plan = asyncio.run(prepared.session.preview('raid'))
+    assert plan['voiceScope'] == 'IDLE_UNBOUND_TEXT_ONLY'
+    assert asyncio.run(prepared.storage.get('occurrence.v2:raid:expired')) == row
