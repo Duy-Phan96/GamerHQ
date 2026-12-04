@@ -20,7 +20,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 from services.tenant_routing import tenant_cycle
 from database import tenants
-from services import public_event_cards
+from services import public_event_cards, my_event_channels
 
 from cogs.event_editor import SkillEventEditor, safe
 
@@ -222,6 +222,11 @@ class EventManager(commands.Cog):
                 await public_event_cards.sync(self.bot.skill_runtime, guild)
             except Exception as error:
                 logging.getLogger(__name__).warning("Public LFG synchronization pending guild=%s error=%s",
+                    guild.id, type(error).__name__)
+            try:
+                await my_event_channels.sync(self.bot.skill_runtime, guild)
+            except Exception as error:
+                logging.getLogger(__name__).warning("My Events synchronization pending guild=%s error=%s",
                     guild.id, type(error).__name__)
 
     @public_cards.before_loop
