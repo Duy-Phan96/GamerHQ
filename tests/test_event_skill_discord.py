@@ -150,7 +150,7 @@ class EventSkillDiscordTests(unittest.IsolatedAsyncioTestCase):
         stamp = 1900000000
         view = EventActions(cog, interaction, event, [{"startAt": stamp, "status": "scheduled",
                                                        "participants": ["10"]}], False)
-        button = next(item for item in view.children if item.label == "Leave This Session")
+        button = next(item for item in view.children if item.label in ("Leave Event", "Skip Session"))
         await button.callback(interaction)
         cog.member_action.assert_awaited_once_with(interaction, "internal", "leave", start_at=stamp)
 
