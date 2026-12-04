@@ -108,11 +108,12 @@ class EventActions(EventView):
         attending = self.session and user in self.session["participants"]
         actions = []
         if attending:
-            actions.append(("leave", "Leave This Session"))
+            actions.append(("leave", "Skip Session" if event["config"].get("kind") == "recurring" else "Leave Event"))
         elif event["status"] == "active" and (event["config"]["visibility"] == "public"
                 or user in event["members"] or user == event.get("ownerId")):
             actions.append(("join", "Join"))
-        if user in event["members"] and user != event.get("ownerId"):
+        if event["config"].get("kind") == "recurring" and (
+                user in event["members"] or user == event.get("ownerId") or attending):
             actions.append(("leave-series", "Leave Event Permanently"))
         if attendance:
             actions.append(("attendance-plan", "My Attendance"))

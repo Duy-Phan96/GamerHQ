@@ -20,7 +20,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 from services.tenant_routing import tenant_cycle
 from database import tenants
-from services import public_event_cards
+from services import public_event_cards, my_event_channels
 
 from cogs.event_editor import SkillEventEditor, safe
 
@@ -223,6 +223,11 @@ class EventManager(commands.Cog):
             except Exception as error:
                 logging.getLogger(__name__).warning("Public LFG synchronization pending guild=%s error=%s",
                     guild.id, type(error).__name__)
+            try:
+                await my_event_channels.sync(self.bot.skill_runtime, guild)
+            except Exception as error:
+                logging.getLogger(__name__).warning("My Events synchronization pending guild=%s error=%s",
+                    guild.id, type(error).__name__)
 
     @public_cards.before_loop
     async def before_public_cards(self):
@@ -292,8 +297,11 @@ class EventManager(commands.Cog):
             action = "manage"
         if action == "leave-series":
             actor = str(interaction.user.id)
-            if actor not in state["members"] or actor == state.get("ownerId"):
-                raise PermissionError("Only a current member can leave their membership.")
+            participating = any(row["status"] in ("scheduled", "active")
+                and actor in row["participants"] for row in result.get("history", {}).get("occurrences", ()))
+            if actor != state.get("ownerId") and actor not in state["members"] and not (
+                    participating and actor not in state.get("revokedAccess", ())):
+                raise PermissionError("Only a current event member or participant can leave.")
             view = LeaveMembershipView(self, interaction, event_id, state)
             return await interaction.followup.send(view.content(), view=view, ephemeral=True)
         if action == "manage":
@@ -356,7 +364,7 @@ class EventManager(commands.Cog):
             await call(interaction, "reconcile", {"eventId": event_id}, after_member_change=after_member_change)
         except Exception:
             logging.getLogger(__name__).warning("Event Discord reconciliation is pending", exc_info=True)
-            message += " The Discord card will refresh when synchronization resumes."
+            message += " Discord access and resource synchronization are pending. Ask staff to review Event Manager health."
         await interaction.followup.send(message, ephemeral=True)
 
     @lfg.command(name="edit", description="Edit the current event or pick one from My Events.")
@@ -438,7 +446,7 @@ class EventManager(commands.Cog):
         await interaction.response.defer(ephemeral=True)
         await self.navigate(interaction, "join")
 
-    @lfg.command(name="leave", description="Leave the next session of the current or selected event.")
+    @lfg.command(name="leave", description="Leave a one-time event or skip the next session of a recurring event.")
     async def leave(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
         await self.navigate(interaction, "leave")

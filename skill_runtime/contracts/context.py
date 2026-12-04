@@ -170,6 +170,18 @@ class ManagedResourcePort(Protocol):
     async def health(self) -> Mapping[str, Any]: ...
 
 
+class ManagedAreaRetirementPort(ManagedResourcePort, Protocol):
+    """Optional SDK 0.3.1 extension. Older managed-resource ports remain valid."""
+
+    async def retire_area(self, *, key: str) -> bool:
+        """Retire only an authorized owned area; refuse ambiguous or protected resources.
+
+        True means the area is absent; False means retirement is deferred.
+        Implementations must be idempotent and preserve an ownership record.
+        """
+        ...
+
+
 @dataclass(frozen=True, slots=True)
 class SkillContext:
     """Only supported boundary through which a portable Skill reaches its host."""

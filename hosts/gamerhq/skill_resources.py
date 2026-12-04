@@ -1,6 +1,6 @@
 """Trusted, durable Discord resource adapter. Portable Skills receive no client.
 
-Text resources have no delete operation. Ambiguous or uncertain remote effects
+Only explicitly retired native Event Manager areas may be deleted. Ambiguous or uncertain remote effects
 fail closed. Deployment-owned policy selects the only allowed parent category.
 """
 from __future__ import annotations
@@ -156,6 +156,8 @@ class GamerHQManagedResources:
             if row and row["lease_until"] > int(self.clock()):
                 raise TransientHostError("Managed resource reconciliation is already in progress.")
             old_state = json.loads(row["state_json"]) if row else None
+            if reserve and kind == "text" and old_state and (old_state.get("retired") or old_state.get("retiring")):
+                raise InvalidHostOperationError("Retired or retiring event areas cannot be recreated.")
             if reserve and (row is None or (not old_state.get("channelId") and old_state.get("reserved") is False)):
                 count = conn.execute("SELECT count(*) FROM skill_managed_resources WHERE guild_id=? AND skill_id=? "
                     "AND (json_extract(state_json,'$.channelId') IS NOT NULL OR coalesce(json_extract(state_json,'$.reserved'),1)=1)", identity[:2]).fetchone()[0]
@@ -255,6 +257,8 @@ class GamerHQManagedResources:
         area_visibility = "private" if self.skill_id == "event-manager" else visibility
         members = await self._members(member_ids)
         with self._claim(key, "text") as (state, save):
+            if state.get("retired") or state.get("retiring"):
+                raise InvalidHostOperationError("Retired or retiring event areas cannot be recreated.")
             channel = await self._channel(state, "text", parent, name, members, area_visibility, chat_enabled, save)
             state["channelId"] = channel.id
             state.pop("creating", None)
@@ -310,6 +314,37 @@ class GamerHQManagedResources:
             state["synchronizationPending"] = False
             save()
             return {"channelId": str(channel.id), "messageId": str(message.id), "resourceKey": key}
+
+    async def retire_area(self, *, key):
+        """Retire only this Skill's native, identity-bound event area."""
+        parent = self._policy()
+        if self.skill_id != "event-manager" or not isinstance(key, str) or not key.startswith("event:"):
+            raise InvalidHostOperationError("Automatic text retirement is limited to managed Event Manager areas.")
+        with self._claim(key, "text", reserve=False) as (state, save):
+            if state.get("retired"):
+                return True
+            if state.get("creating") or state.get("messagePending"):
+                raise TransientHostError("Event area creation or publication requires reconciliation before retirement.")
+            marker = state["marker"]
+            if state.get("retainLegacy") or not re.fullmatch(r"skill-resource:[0-9a-f]{48}", marker):
+                raise InvalidHostOperationError("Imported or unverified event areas require separate owner review.")
+            channels = await self.guild.fetch_channels()
+            marked = [c for c in channels if isinstance(c, discord.TextChannel) and c.topic == marker]
+            channel = next((c for c in channels if c.id == state.get("channelId")), None)
+            if len(marked) > 1 or (marked and (channel is None or marked[0].id != channel.id)):
+                raise InvalidHostOperationError("Ambiguous event area ownership; manual review required.")
+            if channel is not None:
+                if (not isinstance(channel, discord.TextChannel) or channel.guild.id != self.guild.id
+                        or channel.category_id != parent.id or channel.topic != marker):
+                    raise InvalidHostOperationError("Event area ownership or parent changed; manual review required.")
+                state["retiring"] = True
+                save()
+                await channel.delete(reason="Retire empty or expired Host-owned Event Manager area")
+            for field in ("channelId", "messageId", "retiring", "synchronizationPending", "messagePending"):
+                state.pop(field, None)
+            state.update(retired=True, reserved=False, members={})
+            save()
+            return True
 
     async def ensure_voice(self, *, key, name, member_ids):
         parent = self._policy(voice=True)
