@@ -462,6 +462,79 @@ async def confirm_recovery(guild, actor, reviewed):
         return get(ticket_id)
 
 
+async def _review_staff_close(guild, actor, ticket_id):
+    """Review closure, including a reservation with no actual Discord chat."""
+    tenants.require_guild(guild.id)
+    item = get(ticket_id)
+    authorize(guild, actor, item, staff_only=True)
+    current_actor = await guild.fetch_member(actor.id)
+    if current_actor.id != actor.id or current_actor.guild.id != guild.id or not staff(current_actor):
+        raise ValueError('Current staff access is required.')
+    if item['status'] == 'CLOSED':
+        raise ValueError('This ticket is already closed.')
+    inventory = await guild.fetch_channels()
+    if len(inventory) > 600 or any(ch.guild.id != guild.id for ch in inventory):
+        raise ValueError('Discord channel inventory could not be verified.')
+    expected = marker(guild.id, ticket_id)
+    matches = [ch for ch in inventory if getattr(ch, 'topic', None) == expected]
+    bound = [ch for ch in inventory if ch.id == item['channel_id']]
+    if len(matches) > 1 or len(bound) > 1:
+        raise ValueError('Ambiguous ticket channel; review ownership before closing.')
+    channel = matches[0] if matches else None
+    if channel is not None:
+        category = db.get_setting(f'managed_category:{guild.id}:support-tickets')
+        if (not isinstance(channel, discord.TextChannel) or not item['channel_id']
+                or channel.id != item['channel_id'] or str(channel.category_id) != category
+                or len(bound) != 1):
+            raise ValueError('Ticket channel binding requires recovery review before closing.')
+        check_private(channel, item['creator_discord_id'])
+        issue = resource_issues(guild, channel, TICKET_WRITE)
+        if issue:
+            raise ServerMessageError(issue)
+        mode = 'close-chat'
+    else:
+        if bound or any(ch.name == f'ticket-{ticket_id:04d}' for ch in inventory):
+            raise ValueError('Possible ticket channel without verified ownership; review before closing.')
+        mode = 'close-record'
+    # Preserve the uncertainty checkpoint even when closing an obsolete
+    # reservation. No subsequent recovery may create a channel for a closed ID.
+    signature = (guild.id, actor.id, ticket_id, item['status'], item['updated_at'],
+                 item['assigned_staff_id'], item['creator_discord_id'], item['channel_id'],
+                 item['opening_message_id'], db.get_setting(recovery_checkpoint(guild.id, ticket_id)),
+                 channel.id if channel else None, mode)
+    return {'ticket_id': ticket_id, 'mode': mode, 'signature': signature}, channel
+
+
+async def review_staff_close(guild, actor, ticket_id):
+    reviewed, _ = await _review_staff_close(guild, actor, ticket_id)
+    return reviewed
+
+
+async def confirm_staff_close(guild, actor, reviewed):
+    ticket_id = reviewed['ticket_id']
+    async with _ticket_locks.setdefault(ticket_id, asyncio.Lock()):
+        current, channel = await _review_staff_close(guild, actor, ticket_id)
+        if current != reviewed:
+            raise ValueError('Ticket closure state changed. Review it again.')
+        now = int(time.time())
+        with db.connect() as conn:
+            result = conn.execute(
+                "UPDATE support_tickets SET status='CLOSED',updated_at=?,closed_at=? "
+                "WHERE guild_id=? AND id=? AND status!='CLOSED'",
+                (now, now, guild.id, ticket_id))
+            if result.rowcount != 1:
+                raise ValueError('Ticket closure state changed. Review it again.')
+        item = get(ticket_id)
+        await audit(guild, item, actor.id, 'close')
+        if channel is not None:
+            try:
+                await publish(guild, item, channel=channel)
+            except (discord.HTTPException, TimeoutError, ServerMessageError):
+                log.exception('Closed ticket chat synchronization pending ticket=%s', ticket_id)
+                return item, False
+        return item, True
+
+
 async def change(guild,actor,ticket_id,action):
     async with _ticket_locks.setdefault(ticket_id,asyncio.Lock()):
         item=get(ticket_id)
