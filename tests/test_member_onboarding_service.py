@@ -10,6 +10,15 @@ class MemberOnboardingServiceTests(unittest.IsolatedAsyncioTestCase):
     setUp = fixtures.RoleSettingsTests.setUp
     asyncSetUp = fixtures.RoleSettingsTests.asyncSetUp
 
+    def test_community_question_and_profile_share_public_events_preference(self):
+        question = next(q for q in onboarding.questions_for_guild(self.guild) if q.key == "community")
+        self.assertEqual([answer.key for answer in question.answers],
+                         ["community-events", "public-events", "giveaways", "gaming-news", "gaming-deals"])
+        self.assertTrue(question.multiple)
+        self.assertFalse(question.required)
+        self.assertNotIn("stream-updates", roles._expected_base_keys())
+        self.assertIn("public-events", roles._expected_base_keys())
+
     def test_age_question_uses_narrow_optional_bands(self):
         question = next(q for q in onboarding.questions_for_guild(self.guild) if q.key == "age")
         self.assertFalse(question.required)

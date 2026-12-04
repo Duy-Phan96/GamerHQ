@@ -193,7 +193,7 @@ ROLE_GROUPS: dict[str, tuple[RoleOption, ...]] = {
     ),
     "🔔 Notifications": (
         RoleOption("community-events", "Community Events", "🏆", ("events", "event notifications")),
-        RoleOption("stream-updates", "Stream Updates", "🔴", ("stream notifications", "streams")),
+        RoleOption("public-events", "Public Events", "🌐", ("public event notifications",)),
         RoleOption("giveaways", "Giveaways", "🎁", ("giveaway notifications",)),
     ),
 }
