@@ -131,7 +131,8 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNotNone(public)
             self.assertEqual(public.category_id, create.category_id)
             self.assertIs(public.overwrites_for(self.guild.default_role).send_messages, False)
-            self.assertEqual(create.category_id, lfg.category_id)
+            self.assertEqual(lfg.category_id, structure.core_category(self.guild, 'start-here').id)
+            self.assertNotEqual(create.category_id, lfg.category_id)
             self.assertEqual(create.category_id, structure.core_category(self.guild, 'events').id)
             self.assertTrue(structure.lfg_layout_migrated(self.guild, lfg))
             before = ({resource.id for resource in self.guild.channels + self.guild.roles},

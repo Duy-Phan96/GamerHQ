@@ -105,7 +105,7 @@ class StructureAdoptionTests(unittest.IsolatedAsyncioTestCase):
     async def test_public_move_is_adopted_and_restart_bootstrap_does_not_restore_old_parent(self):
         channel = community.core_channel(self.guild, 'looking-for-group')
         self.assertTrue(community.lfg_layout_migrated(self.guild, channel))
-        self.assertIs(channel.category, community.core_category(self.guild, 'events'))
+        self.assertIs(channel.category, self.start)
         before = clone_channel(channel)
         channel.category = self.community
 
@@ -122,7 +122,7 @@ class StructureAdoptionTests(unittest.IsolatedAsyncioTestCase):
         change = runtime.recent_changes(self.guild, 1)[0]
         await runtime.undo_change(self.guild, self.owner, change['id'])
         await setup.repair_server(self.guild, self.bot)
-        self.assertIs(channel.category, community.core_category(self.guild, 'events'))
+        self.assertIs(channel.category, self.start)
 
     async def test_intentionally_deleted_optional_channel_stays_removed_after_repair(self):
         channel = community.core_channel(self.guild, 'suggestions')
