@@ -353,3 +353,38 @@ def test_other_skill_public_area_contract_is_unchanged(fixture):
         assert channel.test_overrides[fixture.guild.default_role].send_messages is True
 
     asyncio.run(scenario())
+
+
+def test_retire_native_area_is_retry_safe_and_cannot_recreate(fixture):
+    async def scenario():
+        adapter = fixture.adapter()
+        await adapter.ensure_area(**spec())
+        channel = fixture.channels[0]
+        async def delete(**kwargs):
+            fixture.channels.remove(channel)
+            raise TimeoutError("Synthetic lost deletion response")
+        channel.delete.side_effect = delete
+        with pytest.raises(TimeoutError):
+            await adapter.retire_area(key="event:raid")
+        assert (await adapter.health())["state"] == "DEGRADED"
+        assert await adapter.retire_area(key="event:raid") is True
+        assert await adapter.retire_area(key="event:raid") is True
+        channel.delete.assert_awaited_once()
+        with pytest.raises(InvalidHostOperationError, match="cannot be recreated"):
+            await adapter.ensure_area(**spec())
+        assert (await adapter.health())["state"] == "PASS"
+    asyncio.run(scenario())
+
+
+def test_retire_area_refuses_changed_marker_and_other_skills(fixture):
+    async def scenario():
+        adapter = fixture.adapter()
+        await adapter.ensure_area(**spec())
+        channel = fixture.channels[0]
+        channel.topic = "Unmanaged content"
+        with pytest.raises(InvalidHostOperationError, match="ownership"):
+            await adapter.retire_area(key="event:raid")
+        channel.delete.assert_not_awaited()
+        with pytest.raises(InvalidHostOperationError, match="limited"):
+            await fixture.adapter(skill_id="other-skill").retire_area(key="event:raid")
+    asyncio.run(scenario())
