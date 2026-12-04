@@ -1,0 +1,66 @@
+name: RC8 immutable source qualification
+on:
+  pull_request:
+    branches: [chore/rc7-staging-qualification]
+    paths: ['.github/workflows/rc8-source-qualification.yml']
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify reviewed RC8 source and immutable archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          baseline=a81e8bbbafdb66c89b0c9de13e1759149d426240
+          candidate=f62782f8ac5bb0bcbd1f220753ce19865de5c242
+          for ref in "$baseline" "$candidate"; do
+            git fetch --no-tags origin "$ref"
+            test "$(git rev-parse "$ref^{commit}")" = "$ref"
+          done
+          test "$(git show "$baseline:VERSION")" = 1.0.0-beta.2-rc7
+          test "$(git show "$candidate:VERSION")" = 1.0.0-beta.2-rc8
+          for path in requirements.txt requirements.lock requirements-skills.lock pyproject.toml Dockerfile database skill_runtime skills hosts tools bot.py config.py release_info.py .env.example data/games_seed.json data/game_catalog_expansion.json; do
+            test "$(git rev-parse "$baseline:$path")" = "$(git rev-parse "$candidate:$path")"
+          done
+          expected="$(cat <<'EOF'
+          CHANGELOG.md
+          VERSION
+          cogs/event_manager.py
+          cogs/server.py
+          cogs/server_management.py
+          cogs/tickets.py
+          services/community_structure_service.py
+          services/health_service.py
+          services/member_onboarding_service.py
+          services/onboarding_service.py
+          services/public_event_cards.py
+          services/server_operations.py
+          services/server_setup_service.py
+          services/server_templates.py
+          services/shared_event_category.py
+          services/ticket_service.py
+          EOF
+          )"
+          actual="$(git diff --no-renames --name-only "$baseline" "$candidate" -- cogs services hosts database skills skill_runtime tools bot.py config.py VERSION CHANGELOG.md release_info.py .env.example data/games_seed.json data/game_catalog_expansion.json)"
+          test "$actual" = "$expected"
+          test -z "$(git diff --no-renames --diff-filter=D --name-only "$baseline" "$candidate" -- cogs services hosts database skills skill_runtime tools bot.py config.py VERSION CHANGELOG.md release_info.py .env.example data/games_seed.json data/game_catalog_expansion.json)"
+          git diff --check "$baseline" "$candidate" -- cogs services
+          for ref in "$baseline" "$candidate"; do
+            archive="$RUNNER_TEMP/$ref.tar"
+            git archive --format=tar --output="$archive" "$ref"
+            test "$(stat -c %s "$archive")" -le 33554432
+            digest="$(sha256sum "$archive" | cut -d ' ' -f 1)"
+            if [[ "$ref" == "$baseline" ]]; then
+              test "$digest" = ca51bb4f63e5a73a6c8b7aa74a5821eb3514f60593776a357eb1640ecee922e2
+            fi
+            printf 'commit=%s archiveSha256=%s\n' "$ref" "$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          git diff --no-renames --name-status "$baseline" "$candidate"
+          printf '\nRC8_SOURCE_COMPATIBILITY_PASS. No Staging access, enrollment or activation authorization.\n' | tee -a "$GITHUB_STEP_SUMMARY"
