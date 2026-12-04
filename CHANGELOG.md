@@ -2,10 +2,34 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc9] - 2026-12-04
+
 ### Added
 
+- Add owner-reviewed staff closure of verified ticket records, including historical reservations without a bound chat; preserve existing recovery evidence.
+- Add an owner-reviewed Gaming Community system-message destination pointing to the mapped public COMMUNITY/newbies channel.
+
+### Changed
+
+- Replace the Stream Updates preference with Public Events, without moving existing opt-ins or implementing notification delivery.
+- Include verified permanent Chill Lounge, AFK and Create Voice channels in recommended native onboarding defaults; exclude dynamic rooms and retain the text-channel minimum.
+
+### Fixed
+
+- Separate Event Manager public discovery from participant-only text-room visibility; preserve existing managed IDs, membership reconciliation and unrelated Skills.
+- Preserve Discord notification flags and unrelated server settings when configuring system messages.
+
+
+## [1.0.0-beta.2-rc8] - 2026-12-04
+
+### Added
+
+- Add a compact 45-game starter catalog, reviewed reserve hiding, private archive and canonical Age of Empires/Call of Duty grouping (RC7 baseline retained).
+- Recommend uniquely mapped public default channels for native member onboarding, with reviewed publication and guided Community prerequisites.
+- Introduce a dedicated managed Public Events board in EVENTS; retain the central Looking for Group entry in START HERE.
+
 - Add owner-reviewed native Discord onboarding publication, managed question synchronization, recovery and bounded additive undo in existing Member Onboarding management.
-- Add owner-reviewed missing game chat batches with role-gated access and mapped overflow Games categories, preserving existing chat IDs and hidden game policy.
+- Add owner-reviewed missing game chat batches with role-gated access and compact catalog and private archive, preserving existing chat IDs and hidden game policy.
 - Add a grouped Host Permission Check with guild-bound authorization guidance and core setup prerequisites.
 
 - Added an owner-reviewed staging Host source promotion to the existing scoped controller, retaining the installed Skill and using the shared backup/health/rollback state machine. The one pinned Host commit requires a separate protected deployment-security workflow; production is excluded.
@@ -34,6 +58,10 @@
 - Documented independent Host, SDK, Runtime API, external Skill and web versioning/release responsibilities.
 
 ### Fixed
+
+- Release the public-card lock before attendance reconciliation to avoid deadlocking Join/Leave.
+- Avoid administrator-only Manage Roles overwrite in new ordinary-member support tickets for non-admin bots, preserve privacy checks and report recovery rejection without silently clearing older uncertain attempts.
+- Migrate the former EVENTS default LFG destination to START HERE once, preserving other reviewed custom placements and unrelated event order slots.
 
 - Make personal role controls use member-bound current state and idempotent explicit selections.
 - Publish support ticket opening messages using the confirmed created channel rather than assuming Gateway cache convergence; report destination and binding failures.
