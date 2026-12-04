@@ -156,6 +156,8 @@ class GamerHQManagedResources:
             if row and row["lease_until"] > int(self.clock()):
                 raise TransientHostError("Managed resource reconciliation is already in progress.")
             old_state = json.loads(row["state_json"]) if row else None
+            if reserve and kind == "text" and old_state and (old_state.get("retired") or old_state.get("retiring")):
+                raise InvalidHostOperationError("Retired or retiring event areas cannot be recreated.")
             if reserve and (row is None or (not old_state.get("channelId") and old_state.get("reserved") is False)):
                 count = conn.execute("SELECT count(*) FROM skill_managed_resources WHERE guild_id=? AND skill_id=? "
                     "AND (json_extract(state_json,'$.channelId') IS NOT NULL OR coalesce(json_extract(state_json,'$.reserved'),1)=1)", identity[:2]).fetchone()[0]
