@@ -13,6 +13,10 @@ ID, create a bot token, or configure a database.
    **Resume Setup**. Check the preview and Full Report, then choose **Apply
    Template** to approve the listed changes. The completion summary shows
    progress and any items that need review. Reopen the preview to continue.
+   After Core setup, choose **Review System Messages** in Server Templates.
+   GamerHQ recommends the mapped public COMMUNITY/newbies channel and shows
+   the current destination. Confirm to change only that native Discord setting;
+   notification flags, Community rules/updates and existing messages are preserved.
 3. To keep your existing layout or start with an individual Skill, choose
    **Manage Skills** instead. Select an available Skill, review its status and
    choose **Review Enable**. Confirm to enable it for this server. Some Skills
