@@ -207,7 +207,7 @@ def prepare(backend, preview, approved_image, *, now, read=github):
     require_runtime_lifecycle(retained_state(profile['database'], profile['stagingGuildId']), runtime)
 
     def compatibility(git):
-        from .pilot_generation import is_active_upgrade, is_rc5_upgrade, is_rc6_upgrade, is_rc7_upgrade, is_rc8_upgrade
+        from .pilot_generation import is_active_upgrade, is_rc5_upgrade, is_rc6_upgrade, is_rc7_upgrade, is_rc8_upgrade, is_rc9_upgrade
         paths = ('requirements.txt', 'requirements.lock', 'requirements-skills.lock', 'pyproject.toml')
         if is_active_upgrade(policy):
             paths += ('Dockerfile', 'database', 'skill_runtime', 'skills', 'hosts', 'bot.py', 'config.py',
@@ -221,6 +221,19 @@ def prepare(backend, preview, approved_image, *, now, read=github):
                 changed_hosts = git('diff', '--no-renames', '--name-only', baseline, pin['commit'],
                                     '--', 'hosts').decode().splitlines()
                 if changed_hosts != ['hosts/gamerhq/skill_resources.py', 'hosts/gamerhq/skill_runtime.py']:
+                    raise Denied('MIGRATION_REQUIRES_OWNER')
+            elif is_rc9_upgrade(policy):
+                from .host_promotion import DIRECTORIES, FILES
+                # One explicitly qualified Host adapter change; every other
+                # runtime path remains subject to exact equality or allowlist.
+                paths = tuple(path for path in paths if path != 'hosts')
+                paths += ('tools', 'release_info.py', '.env.example')
+                if git('diff', '--no-renames', '--diff-filter=D', '--name-only', baseline, pin['commit'],
+                       '--', *DIRECTORIES, *FILES):
+                    raise Denied('MIGRATION_REQUIRES_OWNER')
+                expected = ["CHANGELOG.md","VERSION","cogs/server_management.py","cogs/tickets.py","hosts/gamerhq/skill_resources.py","services/member_onboarding_service.py","services/role_panel_service.py","services/role_service.py","services/server_templates.py","services/template_system_messages.py","services/ticket_service.py"]
+                if git('diff', '--no-renames', '--name-only', baseline, pin['commit'],
+                       '--', *DIRECTORIES, *FILES).decode().splitlines() != expected:
                     raise Denied('MIGRATION_REQUIRES_OWNER')
             elif is_rc8_upgrade(policy):
                 from .host_promotion import DIRECTORIES, FILES
