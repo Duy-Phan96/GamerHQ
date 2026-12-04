@@ -3,7 +3,9 @@ from database import db
 from services.onboarding_service import alias, unique, set_read_only, set_writable
 from services.server_service import ServerMessageError, upsert_fixed_message
 
-EVENT_BOARDS = ('create-event', 'public-events', 'looking-for-group', 'community-events', 'tournaments', 'giveaways')
+EVENT_ORDER_BOARDS = ('create-event', 'public-events', 'community-events', 'tournaments', 'giveaways')
+# LFG remains a managed public entry point but is not part of EVENTS order.
+EVENT_BOARDS = (*EVENT_ORDER_BOARDS, 'looking-for-group')
 EVENTS_INTRO = (
     '# 🎉 Community Events\n\n'
     'Join or create GamerHQ game nights, community sessions and casual events here. '
@@ -34,8 +36,8 @@ def event_order(guild, snapshot):
     by_id = {c.id: c for c in current}
     # edit() returns a new object before the gateway necessarily updates the cache.
     # Resolve identity from mappings, but placement from the fresh REST snapshot.
-    ids = [c.id for name in EVENT_BOARDS if name != "looking-for-group"
-           and (c := core_channel(guild, name)) and c.id in by_id] if events else []
+    ids = [c.id for name in EVENT_ORDER_BOARDS
+           if (c := core_channel(guild, name)) and c.id in by_id] if events else []
     managed = iter(by_id[cid] for cid in ids if cid in by_id)
     return current, [next(managed) if c.id in ids else c for c in current]
 
@@ -295,7 +297,7 @@ async def migrate_boards(guild, changed, failed):
     current, ordered = event_order(guild, await guild.fetch_channels())
     if [c.id for c in current] != [c.id for c in ordered]:
         from services.channel_change_service import bulk_positions
-        managed_ids = {channel.id for name in EVENT_BOARDS if (channel := channels.get(name))}
+        managed_ids = {channel.id for name in EVENT_ORDER_BOARDS if (channel := channels.get(name))}
         await bulk_positions(guild, [{'id': c.id, 'position': i} for i, c in enumerate(ordered) if c.id in managed_ids],
                              reason='GamerHQ community events before tournaments and giveaways')
     from services.support_service import repair_support
