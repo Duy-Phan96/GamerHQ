@@ -154,12 +154,16 @@ async def publish(guild, parent, member, events, state, channels):
         save(guild.id, owner, state)
         channel = await guild.create_text_channel("my-events", category=parent, topic=state["marker"],
             overwrites=expected, reason="Private event owner overview")
+    if (not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id
+            or channel.topic != state["marker"] or channel.category_id != parent.id):
+        raise ValueError("My Events channel identity could not be verified.")
     state.update(channelId=channel.id, creating=False)
     save(guild.id, owner, state)
     if acl_signature(channel.overwrites) != acl_signature(expected):
         await channel.edit(overwrites=expected, reason="Restore private My Events access")
         channel = await guild.fetch_channel(channel.id)
-        if (channel.guild.id != guild.id or channel.topic != state["marker"] or channel.category_id != parent.id
+        if (not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id
+                or channel.topic != state["marker"] or channel.category_id != parent.id
                 or acl_signature(channel.overwrites) != acl_signature(expected)):
             raise ValueError("My Events privacy could not be verified.")
     message = None
