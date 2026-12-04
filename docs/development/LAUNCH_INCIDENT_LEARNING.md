@@ -46,3 +46,7 @@ Current RC6 already provides core_install_url and an owner-facing Host Permissio
 ## Status vocabulary
 
 PLANNED -> IMPLEMENTED -> CI_VERIFIED -> CONFIGURED -> LIVE_VERIFIED -> DONE. A blocked state includes the next actionable prerequisite. Preserve earlier evidence; only invalidate what changed. Report owner action only when needed and do not claim a write, approval, CI run or deployment that has not actually happened.
+
+## SDK release incident — 2026-12-04
+
+- SDK 0.3.1 tag points to merged Host `02e1f57ee983818a9d01e728f5af7b41a8259b22`; ordinary post-merge CI 47408318467 passed. Release run [47409693093](https://github.com/Duy-Phan96/GamerHQ/actions/runs/47409693093) failed on Python 3.12 (2149 passed, 15 failed, 35 skipped) and 3.14 (2147 passed, 15 failed, 37 skipped). All 15 failures on both interpreters are history-dependent git show/diff/archive/ls-tree exit 128. No wheel published; publish job skipped. Release checkout omitted fetch-depth: 0 whereas ordinary CI includes it. Fix the release workflow and match the ordinary CI locked dependencies, keep the full test suite, keep failed tag immutable, use SDK 0.3.2 for the corrected release. Requalify exact new candidate and published artifact pin before Skill release. Do not retry the old tag or treat passing earlier CI as publication. Staging and Production remain unchanged.
