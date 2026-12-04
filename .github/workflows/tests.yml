@@ -174,4 +174,4 @@ jobs:
         run: |
           umask 077
           image=$(docker image inspect gamerhq-bot:local --format '{{.Id}}')
-          python -m tools.skill_stage_smoke --base-image "$image" --sdk-version 0.3.1 --sdk-wheel /tmp/gamerhq-sdk-dist/gamerhq_skill_sdk-0.3.1-py3-none-any.whl
+          python -m tools.skill_stage_smoke --base-image "$image" --sdk-version 0.3.2 --sdk-wheel /tmp/gamerhq-sdk-dist/gamerhq_skill_sdk-0.3.2-py3-none-any.whl
