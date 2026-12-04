@@ -89,3 +89,8 @@ Keep private tokens, invite codes, participant data and notification state in ru
 
 
 Public creation may mention the selected game's independent LFG opt-in role once; private events and dashboard refreshes never role-ping. Global Competitive/Casual and LFG Pings roles are not event dependencies. See [role preferences](ROLE_SETTINGS.md).
+
+
+### Event discovery and participant access (owner clarification, 2026-12-04)
+
+Public visibility controls discoverability and join eligibility, not permission to read the individual event conversation. The Host-owned Public Events board shows public event cards; the Event Manager's managed text area must deny `@everyone` access even for public events. Participants get explicit access; membership reconciliation removes the Host-managed grant on departure. Existing owned event channels are corrected in place by reconciliation, never recreated by name. Verify effective access for non-administrator nonparticipants and departed members, including any independently granted role/member overwrites; owner/admin Discord bypass is not proof of public exposure. Voice areas remain participant-only. Private events do not publish public cards. The current patch does not change the generic public-area contract for other Skills or their permissions. Live acceptance is required.

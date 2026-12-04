@@ -229,7 +229,7 @@ class GamerHQManagedResources:
             raise TransientHostError("Channel creation outcome is uncertain; Host reconciliation required.")
         if kind == "text" and self.skill_id == "event-manager" and state.get("channelId"):
             raise InvalidHostOperationError("The previously bound event channel is missing; Host review required.")
-        overwrites = {self.guild.default_role: discord.PermissionOverwrite(view_channel=visibility == "public", send_messages=chat)}
+        overwrites = {self.guild.default_role: discord.PermissionOverwrite(view_channel=visibility == "public", send_messages=chat if visibility == "public" else False)}
         overwrites[self.guild.me] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
         state["creating"] = True
         state["reserved"] = True
@@ -248,15 +248,20 @@ class GamerHQManagedResources:
             raise InvalidHostOperationError("Invalid managed area content.")
         if self.skill_id == "event-manager":
             name = re.sub(r"\s+", "-", name.strip().lower())[:100]
+        # Public Event Manager discovery lives in the Host-owned Public Events
+        # board. Its individual conversation area is always participant-only.
+        # Keep allowPublic as the existing discovery authorization; do not
+        # change the public-area contract for unrelated Skills.
+        area_visibility = "private" if self.skill_id == "event-manager" else visibility
         members = await self._members(member_ids)
         with self._claim(key, "text") as (state, save):
-            channel = await self._channel(state, "text", parent, name, members, visibility, chat_enabled, save)
+            channel = await self._channel(state, "text", parent, name, members, area_visibility, chat_enabled, save)
             state["channelId"] = channel.id
             state.pop("creating", None)
             state["synchronizationPending"] = True
             save()
             overwrite = channel.overwrites_for(self.guild.default_role)
-            overwrite.view_channel, overwrite.send_messages = visibility == "public", chat_enabled if visibility == "public" else False
+            overwrite.view_channel, overwrite.send_messages = area_visibility == "public", chat_enabled if area_visibility == "public" else False
             await channel.set_permissions(self.guild.default_role, overwrite=overwrite, reason="Host resource visibility policy")
             # Restore only fields previously managed by this adapter. Unrelated
             # role/member overwrites and every other permission bit are retained.

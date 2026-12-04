@@ -112,7 +112,7 @@ def test_owner_review_authorizes_only_bound_event_public_policy(fixture):
         adapter = fixture.adapter(policy=policy)
         await adapter.ensure_area(**spec(key="event:public", visibility="public"))
         await adapter.ensure_area(**spec(key="event:private"))
-        assert fixture.channels[0].test_overrides[guild.default_role].view_channel is True
+        assert fixture.channels[0].test_overrides[guild.default_role].view_channel is False
         assert fixture.channels[1].test_overrides[guild.default_role].view_channel is False
         with pytest.raises(InvalidHostOperationError):
             await fixture.adapter(skill_id="other-skill").ensure_area(**spec(visibility="public"))
@@ -310,4 +310,46 @@ def test_adopted_legacy_voice_uses_its_original_category_and_is_never_automatica
         assert await adapter.retire_voice(key="voice:legacy") is False
         voice.delete.assert_not_awaited()
         assert (await adapter.health())["state"] == "PASS"
+    asyncio.run(scenario())
+
+
+def test_public_event_discovery_never_opens_participant_text_area(fixture):
+    async def scenario():
+        policy = {"categoryId": 10, "allowPublic": True, "maxResources": 10}
+        adapter = fixture.adapter(policy=policy)
+        first = await adapter.ensure_area(**spec(visibility="public"))
+        channel = fixture.channels[0]
+        everyone = fixture.guild.default_role
+        # Inspect actual create request, not just the subsequent repair.
+        creation = fixture.guild.create_text_channel.call_args.kwargs["overwrites"]
+        assert creation[everyone].view_channel is False
+        assert creation[everyone].send_messages is False
+        assert channel.test_overrides[fixture.member].view_channel is True
+        # Simulate a previously created RC8 public channel, then reconcile
+        # with the same event/resource identity and no remaining participant.
+        channel.test_overrides[everyone] = discord.PermissionOverwrite(
+            view_channel=True, send_messages=True)
+        assert await fixture.adapter(policy=policy).ensure_area(
+            **spec(visibility="public", member_ids=())) == first
+        assert channel.test_overrides[everyone].view_channel is False
+        assert channel.test_overrides[everyone].send_messages is False
+        assert channel.test_overrides[fixture.member].view_channel is None
+        assert await fixture.adapter(policy=policy).ensure_area(
+            **spec(visibility="public")) == first
+        assert channel.test_overrides[fixture.member].view_channel is True
+        assert fixture.guild.create_text_channel.await_count == 1
+        assert channel.send.await_count == 1
+
+    asyncio.run(scenario())
+
+
+def test_other_skill_public_area_contract_is_unchanged(fixture):
+    async def scenario():
+        adapter = fixture.adapter(skill_id="other-skill",
+            policy={"categoryId": 10, "allowPublic": True, "maxResources": 10})
+        await adapter.ensure_area(**spec(visibility="public"))
+        channel = fixture.channels[0]
+        assert channel.test_overrides[fixture.guild.default_role].view_channel is True
+        assert channel.test_overrides[fixture.guild.default_role].send_messages is True
+
     asyncio.run(scenario())
