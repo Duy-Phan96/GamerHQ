@@ -164,13 +164,22 @@ class ManagedResourcePort(Protocol):
     async def ensure_area(self, *, key: str, name: str, visibility: str,
                           member_ids: tuple[int, ...], chat_enabled: bool, overview: str) -> Mapping[str, Any]: ...
     async def ensure_voice(self, *, key: str, name: str, member_ids: tuple[int, ...]) -> Mapping[str, Any]: ...
-    async def retire_area(self, *, key: str) -> bool:
-        """Retire a specifically authorized owned text area; refuse ambiguous or legacy resources."""
-        ...
     async def retire_voice(self, *, key: str) -> bool:
         """Delete only an owned empty temporary voice channel; occupied returns False."""
         ...
     async def health(self) -> Mapping[str, Any]: ...
+
+
+class ManagedAreaRetirementPort(ManagedResourcePort, Protocol):
+    """Optional SDK 0.3.1 extension. Older managed-resource ports remain valid."""
+
+    async def retire_area(self, *, key: str) -> bool:
+        """Retire only an authorized owned area; refuse ambiguous or protected resources.
+
+        True means the area is absent; False means retirement is deferred.
+        Implementations must be idempotent and preserve an ownership record.
+        """
+        ...
 
 
 @dataclass(frozen=True, slots=True)
