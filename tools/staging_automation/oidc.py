@@ -78,16 +78,18 @@ def verify(token, policy, operation, challenge, *, read=read_url, now=None):
             filename = 'staging-tenant-pilot-preview.yml'
             digest = policy['tenantPilotWorkflowSha256']
         elif operation == 'tenant-pilot-activation-prepare':
-            from .pilot_generation import is_active_upgrade, is_rc5_upgrade, is_rc6_upgrade, is_rc7_upgrade
-            filename = ('staging-rc7-pilot-prepare.yml' if is_rc7_upgrade(policy) else
+            from .pilot_generation import is_active_upgrade, is_rc5_upgrade, is_rc6_upgrade, is_rc7_upgrade, is_rc8_upgrade
+            filename = ('staging-rc8-pilot-prepare.yml' if is_rc8_upgrade(policy) else
+                        'staging-rc7-pilot-prepare.yml' if is_rc7_upgrade(policy) else
                         'staging-rc6-pilot-prepare.yml' if is_rc6_upgrade(policy) else
                         'staging-rc5-pilot-prepare.yml' if is_rc5_upgrade(policy) else
                         'staging-rc4-pilot-prepare.yml' if is_active_upgrade(policy) else
                         'staging-tenant-pilot-activation-prepare.yml')
             digest = policy['tenantPilotActivation']['workflowSha256']
         elif operation == 'tenant-pilot-cutover':
-            from .pilot_generation import is_active_upgrade, is_rc5_upgrade, is_rc6_upgrade, is_rc7_upgrade
-            filename = ('staging-rc7-pilot-cutover.yml' if is_rc7_upgrade(policy) else
+            from .pilot_generation import is_active_upgrade, is_rc5_upgrade, is_rc6_upgrade, is_rc7_upgrade, is_rc8_upgrade
+            filename = ('staging-rc8-pilot-cutover.yml' if is_rc8_upgrade(policy) else
+                        'staging-rc7-pilot-cutover.yml' if is_rc7_upgrade(policy) else
                         'staging-rc6-pilot-cutover.yml' if is_rc6_upgrade(policy) else
                         'staging-rc5-pilot-cutover.yml' if is_rc5_upgrade(policy) else
                         'staging-rc4-pilot-cutover.yml' if is_active_upgrade(policy) else

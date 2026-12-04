@@ -804,6 +804,8 @@ def test_rc7_enrollment_from_repaired_rc6_preserves_history_and_resumes(active_u
     from test_staging_pilot_generation import rc7_documents
     import pwd
     f=active_upgrade_installed
+    f.source='33d194e73147f3d9fe59dd6afee01f7c49fde52b'
+    git(f.mirror,'update-ref','refs/heads/main',f.source)
     account=pwd.getpwnam('gamerhq-staging-bridge')
     uid,gid=account.pw_uid,account.pw_gid
     control=f.marker.parent
@@ -893,3 +895,96 @@ def test_rc7_enrollment_from_repaired_rc6_preserves_history_and_resumes(active_u
     assert all(p.read_bytes()==body for p,body in preserved.items())
     assert not (f.root/'worker'/rc7.RC7_JOURNAL).exists()
     assert rc7.enroll(f.source,rc7.APPROVAL)['alreadyEnrolled'] is True
+
+
+@pytest.mark.parametrize('boundary',[None,'PREPARED','entry','profile','state','policy','COMMITTED','capacity'])
+def test_rc8_enrollment_from_active_rc7_preserves_history_and_resumes(active_upgrade_installed,monkeypatch,boundary):
+    from tools import enroll_staging_rc8 as rc8
+    from test_staging_pilot_generation import rc8_documents
+    import pwd
+    f=active_upgrade_installed
+    account=pwd.getpwnam('gamerhq-staging-bridge')
+    uid,gid=account.pw_uid,account.pw_gid
+    control=f.marker.parent
+    def put(path,body,owner=0,mode=0o640):
+        path.parent.mkdir(parents=True,exist_ok=True)
+        for parent in path.parents:
+            if parent == f.root or parent == control or parent == f.root.parent:
+                break
+            if parent.is_dir():
+                os.chown(parent,uid if parent==f.root/'worker' else 0,gid)
+                parent.chmod(0o750)
+        path.write_bytes(body);os.chown(path,owner,gid);path.chmod(mode)
+        return path
+    old=f.root/'automation-controller/revisions'/rc8.PREVIOUS
+    old.mkdir(parents=True);os.chown(old,0,gid);old.chmod(0o750)
+    for prefix in ('staging_automation','pilot-source/tools/staging_automation'):
+        # The installed revision also carries the unchanged policy dependency
+        # imported by the isolated generation builder. Model those real bytes.
+        for name in rc8.MODULES | {'policy.py'}:
+            put(old/prefix/name,git(f.mirror,'show',rc8.PREVIOUS+':tools/staging_automation/'+name))
+    retained=put(old/'pilot-source/tools/staging_tenant_rehearsal.py',
+                 git(f.mirror,'show',rc8.PREVIOUS+':tools/staging_tenant_rehearsal.py'))
+    collector=put(old/'pilot-source/services/tenant_acceptance.py',b'unchanged collector')
+    policy,profile,state,journal=rc8_documents()
+    policy.update(controllerCommit=rc8.PREVIOUS,legacyWorkerCommit=previous.WORKER)
+    policy['tenantAcceptance']={'sourceSha256':{'services/tenant_acceptance.py':digest(collector.read_bytes())}}
+    entry=b'committed rc7 entry'
+    original={'entry':entry,'policy':generation.encode(policy),'profile':generation.encode(profile),
+              'state':generation.encode(state)}
+    ancestor=put(control/'pilot-rc7-fixture-ancestor.json',generation.encode({
+        'source':'a'*40,'phase':'COMMITTED'}))
+    prior=put(control/rc8.RC7_MARKER,generation.encode({
+        'source':rc8.PREVIOUS,'phase':'COMMITTED',
+        'ancestorSha256':{ancestor.name:digest(ancestor.read_bytes())},
+        'plan':rc8.enrollment_plan(original,original)}))
+    put(f.entry,entry)
+    put(f.policy,generation.encode(policy))
+    put(f.profile,generation.encode(profile),uid,0o600)
+    put(f.state,generation.encode(state),uid,0o600)
+    journalfile=put(f.root/'worker'/rc8.RC7_JOURNAL,generation.encode(journal),uid,0o600)
+    preserved={p:p.read_bytes() for p in (ancestor,prior,journalfile,retained,collector)}
+    before={p:p.read_bytes() for p in (f.entry,f.profile,f.policy,f.state)}
+    monkeypatch.setattr(rc8,'ROOT',f.root)
+    monkeypatch.setattr(rc8,'CONTROL',control)
+    monkeypatch.setattr(rc8,'REPOSITORY',f.mirror.as_uri())
+    native_run=subprocess.run
+    capacity=[boundary!='capacity']
+    def run(command,*args,**kwargs):
+        if command[0]=='/usr/sbin/runuser' and any('rc8-enrollment-' in part for part in command):
+            packet=json.loads(kwargs['input'])
+            assert packet['profile']['pilotGeneration']==generation.RC8_GENERATION['id']
+            assert packet['profile']['baseImage']==generation.RC8_BASELINE_IMAGE
+            assert packet['oldPolicy']==policy and packet['journal']==journal
+            assert packet['policy']['tenantPilotCutover']['fallback']==generation.RC7_PIN
+            assert '--property=ProtectSystem=strict' in command
+            assert 'tx.verify_checkpoint(record,recovery=True)' in command[-2]
+            assert 'require_backup_capacity(b,4)' in command[-2]
+            proof={'state':'ACTIVE_PILOT_VERIFIED','admissionPreserved':True,
+                   'hostCommit':generation.RC7_PIN['commit'],'checkpointVerified':True,
+                   'backupCount':16 if capacity[0] else 17,'capacityReady':capacity[0]}
+            return subprocess.CompletedProcess(command,0,json.dumps(proof),'')
+        return native_run(command,*args,**kwargs)
+    monkeypatch.setattr(subprocess,'run',run)
+    def interrupt(phase):
+        if phase==boundary:raise PowerLoss()
+    marker=control/rc8.MARKER
+    if boundary=='capacity':
+        with pytest.raises(ValueError,match='DISK_BUDGET_REQUIRES_OWNER'):
+            rc8.enroll(f.source,rc8.APPROVAL)
+        assert not marker.exists()
+        assert all(p.read_bytes()==body for p,body in before.items())
+        capacity[0]=True
+    elif boundary:
+        with pytest.raises(PowerLoss):
+            rc8.enroll(f.source,rc8.APPROVAL,checkpoint=interrupt)
+        assert json.loads(marker.read_bytes())['phase']==('COMMITTED' if boundary=='COMMITTED' else 'PREPARED')
+    result=rc8.enroll(f.source,rc8.APPROVAL)
+    assert result['state']=='RC8_ACTIVE_GENERATION_ENROLLED'
+    assert result['activationAuthorized'] is False
+    assert json.loads(f.policy.read_bytes())['tenantPilotGeneration']==generation.RC8_GENERATION
+    assert json.loads(f.state.read_bytes())['usedTokens']==state['usedTokens']
+    assert json.loads(f.profile.read_bytes())['baseImage']==generation.RC8_BASELINE_IMAGE
+    assert all(p.read_bytes()==body for p,body in preserved.items())
+    assert not (f.root/'worker'/rc8.RC8_JOURNAL).exists()
+    assert rc8.enroll(f.source,rc8.APPROVAL)['alreadyEnrolled'] is True
