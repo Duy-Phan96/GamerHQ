@@ -297,18 +297,54 @@ def _native_snapshot(current):
     }
 
 
+def _static_voice_default(guild, channel, *, owned=None):
+    """Only explicitly mapped, canonical permanent voice rooms are eligible."""
+    from services.server_templates import GAMERHQ
+    from services.server_setup_service import normalize_name
+    from services import structure_adoption_service as structure
+    from services.shared_event_category import owned_ids, is_skill_channel
+    from services.channel_change_service import removed
+
+    if not isinstance(channel, discord.VoiceChannel) or channel.guild.id != guild.id:
+        return False
+    name = normalize_name(channel.name)
+    if name not in GAMERHQ.recommended_onboarding_voice or removed(guild, name):
+        return False
+    if (str(db.get_setting(f"managed_channel:{guild.id}:{name}")) != str(channel.id)
+            or structure.channel_mapping(guild, channel.id) != name
+            or db.get_temp_voice(channel.id)
+            or is_skill_channel(channel, owned if owned is not None else owned_ids(guild))
+            or getattr(channel, "nsfw", False)):
+        return False
+    parent = guild.get_channel(channel.category_id)
+    if (not isinstance(parent, discord.CategoryChannel) or parent.guild.id != guild.id
+            or str(db.get_setting(f"managed_category:{guild.id}:voice-channels")) != str(parent.id)
+            or structure.category_mapping(guild, parent.id) != "voice-channels"
+            or db.get_setting(f"managed_category_removed:{guild.id}:voice-channels") == "1"):
+        return False
+    rights = channel.permissions_for(guild.default_role)
+    parent_rights = parent.permissions_for(guild.default_role)
+    return bool(rights.view_channel and rights.connect and parent_rights.view_channel)
+
+
 def _public_default_channels(guild, channel_ids):
-    channels = []
+    channels, text_channels = [], []
     for channel_id in sorted(set(channel_ids)):
         channel = guild.get_channel(channel_id)
-        if (not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id
-                or channel.is_nsfw()
-                or not channel.permissions_for(guild.default_role).view_channel):
-            raise ValueError("Default channels must be existing public, non-age-restricted text channels.")
+        if isinstance(channel, discord.VoiceChannel):
+            if not _static_voice_default(guild, channel):
+                raise ValueError("Default voice channels must be verified public permanent template rooms.")
+        else:
+            if (not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id
+                    or channel.is_nsfw()
+                    or not channel.permissions_for(guild.default_role).view_channel):
+                raise ValueError("Default channels must be existing public, non-age-restricted text channels.")
+            text_channels.append(channel)
         channels.append(channel)
-    if len(channels) < 7 or sum(
-            channel.permissions_for(guild.default_role).send_messages for channel in channels) < 5:
-        raise ValueError("Select at least 7 public default channels, including 5 writable by @everyone.")
+    # Voice defaults never count toward the conservative text/writable minimum.
+    if len(text_channels) < 7 or sum(
+            channel.permissions_for(guild.default_role).send_messages for channel in text_channels) < 5:
+        raise ValueError("Select at least 7 public default text channels, including 5 writable by @everyone.")
     return channels
 
 
@@ -355,6 +391,12 @@ def recommended_default_channels(guild):
         raise ValueError(f"Recommended channels: {len(channels)} public, {writable} writable by @everyone. "
                          "Discord requires at least 7 public and 5 writable. Review missing Core channels "
                          "or use manual defaults; no permissions were changed.")
+    for name in GAMERHQ.recommended_onboarding_voice:
+        raw = db.get_setting(f"managed_channel:{guild.id}:{name}")
+        if raw and str(raw).isdecimal():
+            channel = guild.get_channel(int(raw))
+            if _static_voice_default(guild, channel, owned=owned):
+                channels.append(channel)
     return tuple(sorted(channel.id for channel in channels))
 
 

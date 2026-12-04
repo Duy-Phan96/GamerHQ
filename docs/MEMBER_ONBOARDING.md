@@ -129,9 +129,11 @@ After the reviewed source has been deployed:
 2. Open `/server manage → Member Onboarding → Preview Native Setup` as the owner.
    Choose **Review Recommended Channels**. The first Gaming Community template defines
    the recommendation policy; the Host resolves existing, uniquely mapped
-   public Core text boards in START HERE, COMMUNITY, MARKETPLACE and EVENTS. It
-   excludes private, age-restricted, unmanaged/test, game-specific and Skill-owned
-   channels. The full catalog stays role-gated. If existing defaults are outside
+   public Core text boards in START HERE, COMMUNITY, MARKETPLACE and EVENTS,
+   plus the verified permanent Chill Lounge, AFK and Create Voice channels in
+   the mapped VOICE CHANNELS category. Voice defaults require public view/connect,
+   canonical names and exact mappings; no dynamic, temporary, event, private,
+   age-restricted, unmanaged/test, game-specific or Skill-owned rooms are added. The full catalog stays role-gated. If existing defaults are outside
    the recommendation, review them manually rather than silently removing them.
    Manual selection and Review Existing Defaults remain available.
    The implementation conservatively requires seven public text channels,

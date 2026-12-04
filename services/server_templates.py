@@ -20,6 +20,7 @@ class ServerTemplate:
     entry_points: tuple[str, ...]
     staff_access: bool = False
     recommended_onboarding_categories: tuple[str, ...] = ()
+    recommended_onboarding_voice: tuple[str, ...] = ()
 
 
 GAMERHQ = ServerTemplate('gamerhq-gaming-community', 'GamerHQ Gaming Community', (
@@ -27,7 +28,7 @@ GAMERHQ = ServerTemplate('gamerhq-gaming-community', 'GamerHQ Gaming Community',
     'community-events', 'suggestions', 'need-support',
 ), staff_access=True, recommended_onboarding_categories=(
     'start-here', 'community', 'partners-benefits', 'events',
-))
+), recommended_onboarding_voice=('chill-lounge', 'afk', 'create-voice'))
 TEMPLATES = (GAMERHQ,)
 AFFILIATE_RESOURCES = frozenset({'affiliate-stats', 'ig-purchases', 'ig-buyer-ranking'})
 OPTIONAL_CATEGORIES = frozenset({'partners-benefits', 'affiliate-stats'})
