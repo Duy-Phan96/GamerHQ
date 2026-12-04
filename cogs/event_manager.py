@@ -292,8 +292,11 @@ class EventManager(commands.Cog):
             action = "manage"
         if action == "leave-series":
             actor = str(interaction.user.id)
-            if actor not in state["members"] or actor == state.get("ownerId"):
-                raise PermissionError("Only a current member can leave their membership.")
+            participating = any(row["status"] in ("scheduled", "active")
+                and actor in row["participants"] for row in result.get("history", {}).get("occurrences", ()))
+            if actor != state.get("ownerId") and actor not in state["members"] and not (
+                    participating and actor not in state.get("revokedAccess", ())):
+                raise PermissionError("Only a current event member or participant can leave.")
             view = LeaveMembershipView(self, interaction, event_id, state)
             return await interaction.followup.send(view.content(), view=view, ephemeral=True)
         if action == "manage":
@@ -356,7 +359,7 @@ class EventManager(commands.Cog):
             await call(interaction, "reconcile", {"eventId": event_id}, after_member_change=after_member_change)
         except Exception:
             logging.getLogger(__name__).warning("Event Discord reconciliation is pending", exc_info=True)
-            message += " The Discord card will refresh when synchronization resumes."
+            message += " Discord access and resource synchronization are pending. Ask staff to review Event Manager health."
         await interaction.followup.send(message, ephemeral=True)
 
     @lfg.command(name="edit", description="Edit the current event or pick one from My Events.")
@@ -438,7 +441,7 @@ class EventManager(commands.Cog):
         await interaction.response.defer(ephemeral=True)
         await self.navigate(interaction, "join")
 
-    @lfg.command(name="leave", description="Leave the next session of the current or selected event.")
+    @lfg.command(name="leave", description="Leave a one-time event or skip the next session of a recurring event.")
     async def leave(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
         await self.navigate(interaction, "leave")
