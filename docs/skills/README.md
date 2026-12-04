@@ -148,3 +148,7 @@ generation or AI-assisted Skill creation.
 ## Platform direction
 
 - [Platform Neutrality & GamerHQ Reference Customer Model](platform-neutrality.md)
+
+## SDK 0.3.1 candidate: optional managed-area retirement
+
+The existing Runtime API 1 and base `ManagedResourcePort` are unchanged. Hosts may implement the optional `ManagedAreaRetirementPort` protocol in `skill_runtime.contracts.context`. Under an explicitly reviewed Host policy, `retire_area(key=...)` requests retirement of a namespace-owned text area. True means verified absence, False means deferred, and uncertain ownership/effects must fail closed. Calls must be idempotent and must not affect unrelated resources. Consumers feature-detect the operation and report pending synchronization if it is unavailable; existing 0.3.0 adapters do not gain deletion authority by installing a new SDK wheel. GamerHQ's implementation is limited to verified native Event Manager areas. This candidate is not a published release or deployment approval.
