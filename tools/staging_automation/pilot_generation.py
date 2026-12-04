@@ -73,6 +73,20 @@ RC8_GENERATION = {'id': 'active-pilot-rc8-v7', 'baselineCommit': RC7_PIN['commit
                   'previousGeneration': RC7_GENERATION['id']}
 
 
+# RC9 is a distinct immutable epoch with the successful RC8 fallback.
+RC9_BASELINE_IMAGE = 'sha256:c7a4df468f7823ca4af113156de5f19e39a23b9dafc68c1c1b3de222f5d7b722'
+RC9_PIN = {'commit': '3c8a728823566915228bf732e9140d384f812ee8',
+           'archiveSha256': '94a87e77cfa58e2a0ff7762df50970e4aa871d64ec7d3510832c64dc7ad7b197',
+           'ciRun': '47357190182'}
+RC9_GENERATION = {'id': 'active-pilot-rc9-v8', 'baselineCommit': RC8_PIN['commit'],
+                  'baselineImage': RC9_BASELINE_IMAGE, 'baselineAdmission': 'PILOT_ACTIVE',
+                  'previousGeneration': RC8_GENERATION['id']}
+
+
+def is_rc9_upgrade(policy):
+    return policy.get('tenantPilotGeneration') == RC9_GENERATION
+
+
 def is_rc8_upgrade(policy):
     return policy.get('tenantPilotGeneration') == RC8_GENERATION
 
@@ -82,7 +96,7 @@ def is_rc7_upgrade(policy):
 
 
 def strict_upgrade_preflight(policy):
-    return is_rc6_upgrade(policy) or is_rc7_upgrade(policy) or is_rc8_upgrade(policy)
+    return is_rc6_upgrade(policy) or is_rc7_upgrade(policy) or is_rc8_upgrade(policy) or is_rc9_upgrade(policy)
 
 
 def is_rc6_upgrade(policy):
@@ -94,7 +108,7 @@ def is_rc5_upgrade(policy):
 
 
 def is_active_upgrade(policy):
-    return policy.get('tenantPilotGeneration') in (ACTIVE_GENERATION, RC5_GENERATION, RC6_GENERATION, RC7_GENERATION, RC8_GENERATION)
+    return policy.get('tenantPilotGeneration') in (ACTIVE_GENERATION, RC5_GENERATION, RC6_GENERATION, RC7_GENERATION, RC8_GENERATION, RC9_GENERATION)
 
 
 def validate_generation(policy):
@@ -106,9 +120,10 @@ def validate_generation(policy):
         rc6 = is_rc6_upgrade(policy)
         rc7 = is_rc7_upgrade(policy)
         rc8 = is_rc8_upgrade(policy)
-        baseline = RC7_PIN if rc8 else RC6_PIN if rc7 else RC5_PIN if rc6 else RC4_PIN if rc5 else {'commit': ACTIVE_BASELINE_COMMIT,
+        rc9 = is_rc9_upgrade(policy)
+        baseline = RC8_PIN if rc9 else RC7_PIN if rc8 else RC6_PIN if rc7 else RC5_PIN if rc6 else RC4_PIN if rc5 else {'commit': ACTIVE_BASELINE_COMMIT,
                                        'archiveSha256': ACTIVE_BASELINE_ARCHIVE, 'ciRun': ACTIVE_BASELINE_CI}
-        candidate = RC8_PIN if rc8 else RC7_PIN if rc7 else RC6_PIN if rc6 else RC5_PIN if rc5 else RC4_PIN
+        candidate = RC9_PIN if rc9 else RC8_PIN if rc8 else RC7_PIN if rc7 else RC6_PIN if rc6 else RC5_PIN if rc5 else RC4_PIN
         if (policy.get('tenantPilot') != COHORT
                 or promotion.get('commit') != baseline['commit']
                 or promotion.get('archiveSha256') != baseline['archiveSha256']
@@ -427,6 +442,58 @@ def rc8_upgrade_documents(policy, profile, state, journal, *, source, preparatio
     new_state = {key: value for key, value in state.items()
                  if key not in {'tenantPilotPreview', 'tenantPilotActivationPrepared', 'challenge'}}
     new_state.update(approvedImage=RC8_BASELINE_IMAGE, pilotGeneration=RC8_GENERATION['id'])
+    validate_generation(new_policy)
+    return new_policy, new_profile, new_state
+
+
+def rc9_upgrade_documents(policy, profile, state, journal, *, source, preparation_digest, cutover_digest):
+    """Construct documents from the terminal RC8 transaction; never authorize activation.
+
+    The protected installer must independently verify the old journal bytes,
+    actual container identity, effective admission, live health and storage
+    before committing these documents under the existing operation lock.
+    """
+    validate_generation(policy)
+    effective_profile(profile, policy)
+    prepared = state.get('tenantPilotActivationPrepared')
+    if (policy.get('tenantPilotGeneration') != RC8_GENERATION
+            or not isinstance(prepared, dict) or not isinstance(journal, dict)
+            or state.get('pilotGeneration') != RC8_GENERATION['id']
+            or state.get('enabled') is not True or state.get('bootstrapVerified') is not True
+            or state.get('recoveryRequired') is not False
+            or state.get('approvedImage') != RC9_BASELINE_IMAGE
+            or profile.get('baseImage') != RC8_BASELINE_IMAGE
+            or profile.get('applicationHostCommit') != RC7_PIN['commit']
+            or prepared.get('candidateCommit') != RC8_PIN['commit']
+            or prepared.get('candidateImage') != RC9_BASELINE_IMAGE
+            or prepared.get('fallbackImage') != RC8_BASELINE_IMAGE
+            or prepared.get('generation') != RC8_GENERATION['id']
+            or prepared.get('state') != 'PILOT_ACTIVATION_PREPARED'
+            or prepared.get('activationAuthorized') is not False
+            or prepared.get('gatewayStarted') is not False
+            or prepared.get('containerRollbackRehearsal') != 'PASS'
+            or prepared.get('fallbackRollbackRehearsal') != 'PASS'
+            or journal.get('phase') != 'PILOT_ACTIVE'
+            or not isinstance(journal.get('checkpoint'), dict)
+            or journal.get('binding') != {
+                'generation': RC8_GENERATION['id'], 'baselineImage': RC8_BASELINE_IMAGE,
+                'candidateImage': RC9_BASELINE_IMAGE, 'fallbackImage': RC8_BASELINE_IMAGE,
+                'preparedSha256': hashlib.sha256(json.dumps(prepared, sort_keys=True,
+                                                    separators=(',', ':')).encode()).hexdigest()}
+            or not re.fullmatch(r'[0-9a-f]{64}', str(journal.get('baselineContainer', '')))
+            or journal.get('activationRun') != '47335411739'
+            or not all(isinstance(value, str) and re.fullmatch(r'[0-9a-f]{' + str(size) + '}', value)
+                       for value, size in ((source, 40), (preparation_digest, 64), (cutover_digest, 64)))):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+    new_policy = {**policy, 'controllerCommit': source, 'tenantPilotGeneration': RC9_GENERATION,
+                  'hostPromotion': {**policy['hostPromotion'], 'commit': RC8_PIN['commit'],
+                                    'archiveSha256': RC8_PIN['archiveSha256']},
+                  'tenantPilotActivation': {**RC9_PIN, 'workflowSha256': preparation_digest},
+                  'tenantPilotCutover': {'workflowSha256': cutover_digest, 'fallback': dict(RC8_PIN)}}
+    new_profile = {**profile, 'applicationHostCommit': RC8_PIN['commit'], 'baseImage': RC9_BASELINE_IMAGE}
+    new_state = {key: value for key, value in state.items()
+                 if key not in {'tenantPilotPreview', 'tenantPilotActivationPrepared', 'challenge'}}
+    new_state.update(approvedImage=RC9_BASELINE_IMAGE, pilotGeneration=RC9_GENERATION['id'])
     validate_generation(new_policy)
     return new_policy, new_profile, new_state
 
