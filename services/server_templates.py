@@ -19,12 +19,15 @@ class ServerTemplate:
     name: str
     entry_points: tuple[str, ...]
     staff_access: bool = False
+    recommended_onboarding_categories: tuple[str, ...] = ()
 
 
 GAMERHQ = ServerTemplate('gamerhq-gaming-community', 'GamerHQ Gaming Community', (
     'welcome', 'guide', 'choose-your-roles', 'choose-your-games', 'create-event', 'looking-for-group',
     'community-events', 'suggestions', 'need-support',
-), staff_access=True)
+), staff_access=True, recommended_onboarding_categories=(
+    'start-here', 'community', 'partners-benefits', 'events',
+))
 TEMPLATES = (GAMERHQ,)
 AFFILIATE_RESOURCES = frozenset({'affiliate-stats', 'ig-purchases', 'ig-buyer-ranking'})
 OPTIONAL_CATEGORIES = frozenset({'partners-benefits', 'affiliate-stats'})
@@ -44,7 +47,7 @@ def scope_structure(structure, template):
         if row.get('skill_protected'):
             mandatory_event = (row['kind'] == 'category' and row['name'] == 'events'
                                or row['kind'] == 'text' and row['name'] in
-                               {'create-event', 'looking-for-group', 'community-events'})
+                               {'create-event', 'public-events', 'looking-for-group', 'community-events'})
             if mandatory_event:
                 row.update(bulk_action='skip', template_boundary='Core event conflict',
                            reason='Required EVENTS resource conflicts with a Skill-owned binding. Review the shared category and Core board identities; nothing will be overwritten.')

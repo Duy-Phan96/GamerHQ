@@ -34,11 +34,11 @@ def default_copy_for(channel: discord.TextChannel) -> str:
                 "Plan a one-time or recurring event, with or without a game.\n"
                 "**Public:** visible to the community. **Private:** invite only.\n"
                 "Use Create Event to start, or My Events to manage your events.\n"
-                "Find public events in {looking-for-group}.")
+                "Find public events in {public-events}.")
     if _channel_alias(channel.name) == "looking-for-group":
         return ("# 🎯 Looking for Group\n\n"
                 "**Find Games. Find Mates. Play Together.**\n"
-                "Browse current public events and choose one to see its details or join. "
+                "Browse current public events in {public-events}, or use the controls below to find a session. "
                 "Private events are never included in this list.\n"
                 "To organize an event, visit {create-event}.")
     title = channel.name.replace("-", " ").title()

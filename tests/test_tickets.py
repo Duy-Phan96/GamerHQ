@@ -420,3 +420,60 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(channel.sends, before)
 
 if __name__=='__main__': unittest.main()
+
+
+class NonAdministratorTicketTests(unittest.IsolatedAsyncioTestCase):
+    member = TicketTests.member
+    create = TicketTests.create
+    reserve_without_channel = TicketTests.reserve_without_channel
+
+    async def asyncSetUp(self):
+        await TicketTests.asyncSetUp(self)
+        self.guild.me.guild_permissions.administrator = False
+
+    async def test_non_admin_create_never_submits_manage_roles_overwrite(self):
+        category = tickets.mapped(self.guild, 'support-tickets', True)
+        original = category.create_text_channel
+
+        async def create(name, **kwargs):
+            self.assertTrue(all(value.manage_roles is None for value in kwargs['overwrites'].values()))
+            return await original(name, **kwargs)
+
+        with patch.object(category, 'create_text_channel', side_effect=create):
+            item = await self.create()
+        channel = self.guild.get_channel(item['channel_id'])
+        self.assertIsNone(channel.overwrites_for(self.a).manage_roles)
+        self.assertFalse(channel.overwrites_for(self.guild.default_role).view_channel)
+        self.assertTrue(channel.overwrites_for(self.a).view_channel)
+        tickets.check_private(channel, self.a.id)
+        self.assertTrue(item['opening_message_id'])
+
+    async def test_elevated_non_admin_creator_blocked_before_reservation(self):
+        self.guild.custom.permissions.manage_roles = True
+        self.a.roles.append(self.guild.custom)
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'creator has Manage Roles'):
+            await self.create()
+        self.assertEqual(tickets.list_tickets(self.guild.id), [])
+
+    async def test_new_manage_roles_grant_revokes_unprotected_creator_access(self):
+        item = await self.create()
+        channel = self.guild.get_channel(item['channel_id'])
+        self.guild.custom.permissions.manage_roles = True
+        self.a.roles.append(self.guild.custom)
+        await tickets.publish(self.guild, item, channel=channel)
+        self.assertFalse(channel.overwrites_for(self.a).view_channel)
+        self.assertFalse(channel.overwrites_for(self.a).send_messages)
+
+    async def test_definitive_recovery_rejection_allows_fresh_review(self):
+        item, category = await self.reserve_without_channel()
+        self.guild.owner_id = self.mod.id
+        denied = discord.Forbidden(SimpleNamespace(status=403, reason='Forbidden'),
+                                   {'code': 50013, 'message': 'Missing Permissions'})
+        with patch.object(discord, 'TextChannel', fixtures.FakeChannel):
+            review = await tickets.review_recovery(self.guild, self.mod, item['id'])
+            with patch.object(category, 'create_text_channel', side_effect=denied):
+                with self.assertRaises(discord.Forbidden):
+                    await tickets.confirm_recovery(self.guild, self.mod, review)
+            self.assertFalse(db.get_setting(tickets.recovery_checkpoint(self.guild.id, item['id'])))
+            self.assertEqual((await tickets.review_recovery(self.guild, self.mod, item['id']))['mode'], 'create')
+            self.assertEqual(category.text_channels, [])

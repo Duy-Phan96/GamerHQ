@@ -395,10 +395,12 @@ class EventManager(commands.Cog):
         db.set_setting(f"event_manager_default_reminder:{interaction.guild.id}", minutes)
         await interaction.response.send_message("Default event reminder saved.", ephemeral=True)
 
-    async def member_action(self, interaction, event_id, action, *, start_at=None):
+    async def member_action(self, interaction, event_id, action, *, start_at=None, defer_finish=False):
         manifest = interaction.client.skill_runtime.registry.get(SKILL).manifest
         if any(contract.id == "event-manager.attendance.v1" for contract in manifest.management_apis.exposes):
             result = await call(interaction, "attendance", {"eventId": event_id, "action": action, "startAt": start_at})
+            if defer_finish:
+                return result["message"]
             return await self.finish(interaction, event_id, result["message"], after_member_change=True)
         # Existing 0.1.0 hosts can stage the adapter ahead of the Skill update.
         if action == "leave-series":
@@ -426,7 +428,10 @@ class EventManager(commands.Cog):
         members = members | {actor} if action == "join" else members - {actor}
         await call(interaction, "participate", {"eventId": event_id, "startAt": row["startAt"],
             "members": sorted(members), "revision": row["revision"]})
-        await self.finish(interaction, event_id, "You joined the next session." if action == "join" else "You left the next session.", after_member_change=True)
+        message = "You joined the next session." if action == "join" else "You left the next session."
+        if defer_finish:
+            return message
+        await self.finish(interaction, event_id, message, after_member_change=True)
 
     @lfg.command(name="join", description="Join the next session of the current or selected event.")
     async def join(self, interaction: discord.Interaction):
@@ -477,6 +482,7 @@ class EventManager(commands.Cog):
         if public and not interaction.response.is_done() and interaction.guild and interaction.message:
             await interaction.response.defer(ephemeral=True)
             try:
+                member_message = None
                 async with public_event_cards.guild_lock(interaction.guild.id):
                     identity = public_event_cards.resolve_control(interaction.guild, interaction.channel,
                         interaction.message, public[2], int(public[3]))
@@ -488,12 +494,18 @@ class EventManager(commands.Cog):
                     if event_id not in cards or cards[event_id].start_at != start_at:
                         raise ValueError("This session has changed. Use the updated public event card.")
                     if public[1] in ("join", "leave"):
-                        await self.member_action(interaction, event_id, public[1], start_at=start_at)
+                        # Keep identity/visibility and the attendance write serialized.
+                        # finish() reconciles the public projection and takes this same
+                        # non-reentrant lock, so it must run after we release it.
+                        member_message = await self.member_action(
+                            interaction, event_id, public[1], start_at=start_at, defer_finish=True)
                     elif public[1] == "details":
                         await self.action(interaction, event_id, "browse-public")
                     else:
                         await interaction.followup.send(interaction.message.jump_url, ephemeral=True,
                             allowed_mentions=discord.AllowedMentions.none())
+                if member_message is not None:
+                    await self.finish(interaction, event_id, member_message, after_member_change=True)
             except (ValueError, PermissionError, RuntimeError, ManagementConflictError):
                 await interaction.followup.send("This public event is no longer available or the action could not be completed.",
                     ephemeral=True, allowed_mentions=discord.AllowedMentions.none())

@@ -67,7 +67,10 @@ class InteractiveBoardTests(unittest.IsolatedAsyncioTestCase):
         lfg = structure.core_channel(self.guild, 'looking-for-group')
         self.assert_interactive(create)
         self.assert_interactive(lfg)
-        self.assertEqual([c.id for c in ordered], [create.id, lfg.id, event.id, tournament.id, giveaway.id])
+        public = structure.core_channel(self.guild, 'public-events')
+        self.assert_interactive(public)
+        self.assertIs(lfg.category, self.start)
+        self.assertEqual([c.id for c in ordered], [create.id, public.id, event.id, tournament.id, giveaway.id])
         self.assertEqual(tournament.overwrites, {self.guild.custom: custom})
         self.assertFalse(history.deleted)
         self.assertEqual(event.sends, 1)
@@ -158,12 +161,31 @@ class InteractiveBoardTests(unittest.IsolatedAsyncioTestCase):
         current, ordered = structure.event_order(self.guild, await self.guild.fetch_channels())
         self.assertEqual([c.id for c in ordered if c in (extra1, extra2)], [extra1.id, extra2.id])
         self.assertEqual([c.id for c in ordered if c not in (extra1, extra2)],
-                         [structure.core_channel(self.guild, n).id for n in structure.EVENT_BOARDS])
+                         [structure.core_channel(self.guild, n).id for n in structure.EVENT_ORDER_BOARDS])
+
+    async def test_event_order_leaves_custom_lfg_slot_untouched(self):
+        await setup.repair_server(self.guild, self.bot)
+        lfg = structure.core_channel(self.guild, 'looking-for-group')
+        event = structure.core_channel(self.guild, 'community-events')
+        extra = self.guild.add_channel('custom-board', event.category)
+        # A customer may choose to place LFG back in EVENTS. Ordering the
+        # event feed must not include it among the managed ordering slots.
+        lfg.category = event.category
+        lfg.position = 2
+        event.position = 500
+        current, ordered = structure.event_order(self.guild, await self.guild.fetch_channels())
+        self.assertEqual(len(current), len(ordered))
+        self.assertEqual({c.id for c in current}, {c.id for c in ordered})
+        for untouched in (lfg, extra):
+            self.assertEqual(current.index(untouched), ordered.index(untouched))
+        self.assertEqual([c.id for c in ordered if c not in (lfg, extra)],
+                         [structure.core_channel(self.guild, n).id
+                          for n in structure.EVENT_ORDER_BOARDS])
 
     async def test_event_order_uses_fresh_placement_before_gateway_cache_catches_up(self):
         events = self.guild.add_category('🏆 EVENTS')
         snapshots = []
-        for i, name in enumerate(structure.EVENT_BOARDS):
+        for i, name in enumerate(structure.EVENT_ORDER_BOARDS):
             cached = structure.core_channel(self.guild, name) or self.guild.add_channel(name, self.start)
             db.set_setting(structure.resource_key(self.guild, name), cached.id)
             fresh = copy.copy(cached)

@@ -32,6 +32,21 @@ This customer path applies where the shared application is available. Staging
 pilot enrollment and deployment use the separate
 [operations runbook](../deploy/staging/HOST_PROMOTION.md).
 
+## Native Community Onboarding (optional)
+
+After completing the Gaming Community template, enable Community once in Discord
+**Server Settings → Enable Community → Get Started**. Select the existing
+`rules` channel as the Rules channel and a private `staff-chat` (or equivalent)
+as Community Updates. Review Discord's required safety settings and finish setup.
+Do not grant Administrator to the bot simply for this step.
+
+Then use **`/server manage` → Member Onboarding → Preview Native Setup →
+Review Recommended Channels**. GamerHQ resolves public managed Core boards,
+reviews the default channels and questions, and publishes them only after the
+owner confirms. If Discord's minimum channel requirements are not met, review
+the existing channel inventory; the bot does not widen permissions to qualify.
+See [Member Onboarding](MEMBER_ONBOARDING.md) for manual fallback and recovery.
+
 ## Developer and self-hosted setup
 
 1. Create a separate application/bot for development in the [Discord Developer Portal](https://discord.com/developers/applications). Keep its token private in `.env`; an OAuth client secret is not used by GamerHQ.

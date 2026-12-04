@@ -3,7 +3,9 @@ from database import db
 from services.onboarding_service import alias, unique, set_read_only, set_writable
 from services.server_service import ServerMessageError, upsert_fixed_message
 
-EVENT_BOARDS = ('create-event', 'looking-for-group', 'community-events', 'tournaments', 'giveaways')
+EVENT_ORDER_BOARDS = ('create-event', 'public-events', 'community-events', 'tournaments', 'giveaways')
+# LFG remains a managed public entry point but is not part of EVENTS order.
+EVENT_BOARDS = (*EVENT_ORDER_BOARDS, 'looking-for-group')
 EVENTS_INTRO = (
     '# 🎉 Community Events\n\n'
     'Join or create GamerHQ game nights, community sessions and casual events here. '
@@ -34,7 +36,8 @@ def event_order(guild, snapshot):
     by_id = {c.id: c for c in current}
     # edit() returns a new object before the gateway necessarily updates the cache.
     # Resolve identity from mappings, but placement from the fresh REST snapshot.
-    ids = [c.id for name in EVENT_BOARDS if (c := core_channel(guild, name)) and c.id in by_id] if events else []
+    ids = [c.id for name in EVENT_ORDER_BOARDS
+           if (c := core_channel(guild, name)) and c.id in by_id] if events else []
     managed = iter(by_id[cid] for cid in ids if cid in by_id)
     return current, [next(managed) if c.id in ids else c for c in current]
 
@@ -44,7 +47,7 @@ def resource_key(guild, name):
 
 
 def lfg_migration_key(guild):
-    return f'events_lfg_layout_v1:{guild.id}'
+    return f'events_lfg_layout_v2:{guild.id}'
 
 
 def lfg_layout_migrated(guild, channel):
@@ -52,14 +55,22 @@ def lfg_layout_migrated(guild, channel):
 
 
 def lfg_target(guild, channel, default):
-    """Apply the new default once per channel identity, then honor adopted layout."""
+    """Replace the old EVENTS default once, preserving other reviewed custom placements."""
     from services.structure_adoption_service import desired_channel_parent
-    return desired_channel_parent(guild, 'looking-for-group', default) if lfg_layout_migrated(guild, channel) else default
+    if lfg_layout_migrated(guild, channel):
+        return desired_channel_parent(guild, 'looking-for-group', default)
+    if channel is not None and db.get_setting(f'events_lfg_layout_v1:{guild.id}') == str(channel.id):
+        adopted = desired_channel_parent(guild, 'looking-for-group', default)
+        old_default = core_category(guild, 'events')
+        if adopted is not None and (old_default is None or adopted.id != old_default.id):
+            return adopted
+    return default
 
 
-def mark_lfg_layout(guild, channel, events):
-    """Record only a completed migration or a verified setup in EVENTS."""
-    if events is None or channel.category_id != events.id or lfg_layout_migrated(guild, channel):
+def mark_lfg_layout(guild, channel, start):
+    """Record only a verified new layout or preserved reviewed custom destination."""
+    expected = lfg_target(guild, channel, start)
+    if expected is None or channel.category_id != expected.id or lfg_layout_migrated(guild, channel):
         return
     from services.structure_adoption_service import save_runtime_state, snapshot_channel
     save_runtime_state(guild, 'channel', 'looking-for-group', snapshot_channel(channel))
@@ -105,7 +116,7 @@ def guide_text(guild):
     return (
         '# 📘 GamerHQ Guide\n\nHere are GamerHQ’s main features and how to use them.\n\n'
         f'## 🎮 Games & Roles\nChoose games in **{mention(guild, "choose-your-games")}** and optional notifications, languages and profile settings in **{mention(guild, "choose-your-roles")}**. \n\n'
-        f'## 🎯 Looking for Group\nCreate events in **{mention(guild, "create-event")}** and browse public events in **{mention(guild, "looking-for-group")}**.\n'
+        f'## 🎯 Looking for Group\nFind teammates in **{mention(guild, "looking-for-group")}**. Create events in **{mention(guild, "create-event")}** and browse public events in **{mention(guild, "public-events")}**.\n'
         '`/lfg create` — create a scheduled event\n`/lfg manage` — manage events you created\n`/lfg join-code` — join a private event\nEvents do not require a game selection; event posts include a Google Calendar link.\n\n'
         f'## 🤖 Bot Commands\nUse **{mention(guild, "bot-commands")}** for bot commands.\n\n'
         '## 🎵 Music Bots\n**Jockie Music** — mainly Apple Music · `m!`\n**Pancake** — mainly Spotify · `p!`\nJoin a voice channel, then use a prefix with:\n'
@@ -163,7 +174,7 @@ async def migrate_boards(guild, changed, failed):
         raise ServerMessageError('MANUAL_REVIEW: GAMES category is private; public adoption refused.')
     # Resolve all targets before mutating; never adopt a per-game LFG channel.
     channels = {name: core_channel(guild, name) for name in ('guide', 'suggestions', *EVENT_BOARDS, 'introductions')}
-    for name in ('guide', 'suggestions', 'create-event', 'community-events'):
+    for name in ('guide', 'suggestions', 'create-event', 'public-events', 'community-events'):
         if not channels[name] and unique(guild.text_channels, name):
             raise ServerMessageError(f'#{name} exists outside the core categories; review its location before setup. No duplicate was created.')
     event = channels['community-events']
@@ -183,7 +194,7 @@ async def migrate_boards(guild, changed, failed):
         owned = {int(row[0]) for row in conn.execute(
             "SELECT json_extract(state_json, '$.channelId') FROM skill_managed_resources WHERE guild_id=?",
             (guild.id,)) if row[0]}
-    for name in ('looking-for-group', 'create-event'):
+    for name in ('looking-for-group', 'create-event', 'public-events'):
         board = channels[name]
         raw = db.get_setting(resource_key(guild, name))
         if raw and (board is None or str(board.id) != str(raw)):
@@ -221,7 +232,7 @@ async def migrate_boards(guild, changed, failed):
         changed.append('Created EVENTS')
     db.set_setting(f'managed_category:{guild.id}:events', events.id)
     from services.structure_adoption_service import desired_channel_parent, desired_channel_name
-    for name, default_target in [('looking-for-group', events), ('tournaments', events), ('giveaways', events), ('introductions', community)]:
+    for name, default_target in [('looking-for-group', start), ('tournaments', events), ('giveaways', events), ('introductions', community)]:
         channel = channels[name]
         target = lfg_target(guild, channel, default_target) if name == 'looking-for-group' else desired_channel_parent(guild, name, default_target)
         if name == 'looking-for-group' and target.overwrites_for(guild.default_role).view_channel is False:
@@ -236,8 +247,8 @@ async def migrate_boards(guild, changed, failed):
         elif not channel:
             failed.append(f'Existing #{name} not found; no replacement/history created.')
         if name == 'looking-for-group' and channels[name]:
-            mark_lfg_layout(guild, channels[name], events)
-    for name, target in [('guide', start), ('suggestions', community), ('create-event', events), ('community-events', events)]:
+            mark_lfg_layout(guild, channels[name], start)
+    for name, target in [('guide', start), ('suggestions', community), ('create-event', events), ('public-events', events), ('community-events', events)]:
         channel = channels[name]
         if removed(guild, name):
             continue
@@ -248,7 +259,7 @@ async def migrate_boards(guild, changed, failed):
             from services.onboarding_service import guide_overwrites
             empty = SimpleNamespace(guild=guild, name=name, overwrites={}, overwrites_for=lambda target: discord.PermissionOverwrite())
             overwrites = guide_overwrites(empty)
-            display = {'guide': '📘・guide', 'create-event': '📅・create-event', 'community-events': '🎉・community-events'}.get(name, name)
+            display = {'guide': '📘・guide', 'create-event': '📅・create-event', 'public-events': '🌐・public-events', 'community-events': '🎉・community-events'}.get(name, name)
             channel = await target.create_text_channel(display, overwrites=overwrites, reason='GamerHQ managed board')
             channels[name] = channel
             db.set_setting(resource_key(guild, name), channel.id)
@@ -264,7 +275,7 @@ async def migrate_boards(guild, changed, failed):
         channels['community-events'] = await channels['community-events'].edit(name=events_name, reason='GamerHQ persisted community events naming')
     if channels['looking-for-group'] and channels['looking-for-group'].name != lfg_name:
         channels['looking-for-group'] = await channels['looking-for-group'].edit(name=lfg_name, reason='GamerHQ persisted LFG naming')
-    for name in ('looking-for-group', 'create-event', 'guide', 'suggestions', 'community-events'):
+    for name in ('looking-for-group', 'create-event', 'public-events', 'guide', 'suggestions', 'community-events'):
         if channels[name]:
             await set_read_only(channels[name])
     if channels['introductions']:
@@ -286,7 +297,7 @@ async def migrate_boards(guild, changed, failed):
     current, ordered = event_order(guild, await guild.fetch_channels())
     if [c.id for c in current] != [c.id for c in ordered]:
         from services.channel_change_service import bulk_positions
-        managed_ids = {channel.id for name in EVENT_BOARDS if (channel := channels.get(name))}
+        managed_ids = {channel.id for name in EVENT_ORDER_BOARDS if (channel := channels.get(name))}
         await bulk_positions(guild, [{'id': c.id, 'position': i} for i, c in enumerate(ordered) if c.id in managed_ids],
                              reason='GamerHQ community events before tournaments and giveaways')
     from services.support_service import repair_support

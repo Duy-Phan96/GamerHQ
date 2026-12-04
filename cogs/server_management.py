@@ -362,7 +362,7 @@ class MemberOnboardingView(Menu):
         if interaction.user.id != self.guild.owner_id:
             return await interaction.response.send_message("Only the server owner can publish onboarding.", ephemeral=True)
         await interaction.response.edit_message(
-            content="# Native Onboarding Setup\nSelect existing public default text channels (at least 7, including 5 writable by everyone), or review the existing defaults. No changes until confirmation.",
+            content="# Native Onboarding Setup\nReview Recommended Channels to select managed public Gaming Community template boards automatically. You may instead select channels manually (at least 7, including 5 writable by everyone) or review existing defaults. No changes until confirmation.",
             view=NativeOnboardingChannelsView(self.guild, self.admin_id),
         )
 
@@ -383,8 +383,11 @@ class MemberOnboardingView(Menu):
                 "# 🔗 Discord Community Onboarding\n"
                 + status + "\n\n"
                 "Discord supports native onboarding through its official API. "
-                "The server owner can use Preview Native Setup for initial publication.\n\n"
-                "**Apply manually in Discord Desktop:**\n"
+                "The server owner can use Preview Native Setup → Review Recommended Channels for initial publication.\n\n"
+                "**One-time Community setup in Discord Desktop:**\n"
+                "Server Settings → Enable Community → Get Started. Select the existing rules channel "
+                "and a private staff channel for Community Updates, then complete Discord's setup.\n\n"
+                "**Manual fallback in Discord Desktop:**\n"
                 "Server Settings → Onboarding → Questions\n"
                 "Review Community settings and public default channels first. "
                 "Use Preview Questions for prompts and flags; select the existing managed roles. "
@@ -452,10 +455,14 @@ class NativeOnboardingChannelsView(Menu):
     def __init__(self, guild, actor_id):
         super().__init__(guild, actor_id)
         self.add_item(NativeOnboardingChannelSelect())
+        self.action("Review Recommended Channels", self.recommended, row=1)
         self.action("Review Existing Defaults", self.existing, row=1)
         self.action("Review Recovery", self.recovery, row=1)
         self.action("Review Undo", self.undo, row=1)
         self.action("Back", self.back, row=1)
+
+    async def recommended(self, interaction):
+        await self.review(interaction, None, recommended=True)
 
     async def existing(self, interaction):
         await self.review(interaction, None)
@@ -500,13 +507,14 @@ class NativeOnboardingChannelsView(Menu):
             view=NativeOnboardingRecoveryView(self.guild, self.admin_id, review, undo=True),
         )
 
-    async def review(self, interaction, channel_ids):
+    async def review(self, interaction, channel_ids, *, recommended=False):
         from services.member_onboarding_service import preview_native, native_review_token
         if not await self.interaction_check(interaction):
             return
         await interaction.response.defer()
         try:
-            plan = await preview_native(self.guild, interaction.user.id, channel_ids)
+            plan = await preview_native(self.guild, interaction.user.id, channel_ids,
+                                        recommended=recommended)
         except (ValueError, discord.HTTPException) as exc:
             notice = str(exc) if isinstance(exc, ValueError) else f"Discord read failed (HTTP {exc.status})."
             await interaction.edit_original_response(content=notice, view=NativeOnboardingChannelsView(self.guild, self.admin_id))
@@ -570,6 +578,8 @@ class NativeOnboardingConfirmView(Menu):
         if self.page == 0:
             lines = ["# Review Native Onboarding",
                      "Foreign questions and existing default channels are preserved.",
+                     ("Recommended public Core boards selected automatically."
+                      if self.reviewed.get("recommended") else "Manually selected or existing default channels."),
                      "Onboarding will be enabled. Review each question before confirming.",
                      f"**Questions to add:** {len(self.reviewed['additions'])}",
                      f"**Questions to update:** {len(self.reviewed['updates'])}",
