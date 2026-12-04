@@ -903,6 +903,10 @@ def test_rc8_enrollment_from_active_rc7_preserves_history_and_resumes(active_upg
     from test_staging_pilot_generation import rc8_documents
     import pwd
     f=active_upgrade_installed
+    # Replay the historical installer against its exact qualified controller,
+    # not the moving RC9 checkout whose extra files must be rejected.
+    f.source='b268ad15dc8623fbdbc0c4fef710ef1231b98bc2'
+    git(f.mirror,'update-ref','refs/heads/main',f.source)
     account=pwd.getpwnam('gamerhq-staging-bridge')
     uid,gid=account.pw_uid,account.pw_gid
     control=f.marker.parent
