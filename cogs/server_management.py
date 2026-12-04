@@ -2498,6 +2498,20 @@ class ServerTemplatesView(Menu):
         self.action('Optional Modules', self.optional_modules)
         self.action('Manage Skills', self.skills)
         self.action('Host Permission Check', self.host_permissions)
+        self.action('Review System Messages', self.system_messages, row=1)
+
+    async def system_messages(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        from services import template_system_messages as system_messages
+        from services.server_templates import GAMERHQ
+        await interaction.response.defer(ephemeral=True)
+        try:
+            plan = await system_messages.review(self.guild, interaction.user, interaction.client, GAMERHQ)
+        except (ServerMessageError, discord.HTTPException, TimeoutError) as error:
+            return await interaction.edit_original_response(content=str(error) if isinstance(error, ServerMessageError) else 'System message settings could not be verified. No changes made.', view=self)
+        view = TemplateSystemMessagesView(self.guild, self.admin_id, plan)
+        await interaction.edit_original_response(content=view.text(), view=view, allowed_mentions=discord.AllowedMentions.none())
 
     async def host_permissions(self, interaction):
         await open_host_permission_check(interaction, setup=True)
@@ -2516,7 +2530,7 @@ class ServerTemplatesView(Menu):
     def text(self):
         return ('# Server Templates\n' + '\n'.join(f'**{template.name}**' for template in self.templates)
                 + '\nReview categories, channels, roles and the existing onboarding, profile, game selection, LFG and Events entry points. '
-                  'Templates are optional. You can manage Skills directly.')
+                  'Templates are optional. You can manage Skills directly. After Core setup, review System Messages to configure the native welcome destination.')
 
     async def advanced(self, interaction):
         await interaction.response.edit_message(content='# Advanced Server Structure', view=StructureView(self.guild, self.admin_id))
@@ -2551,6 +2565,52 @@ class ServerTemplatesView(Menu):
             lines.append(f"The template will also add default entry points in {len(draft['new_boards'])} new channels after verification.")
         await interaction.edit_original_response(content='\n'.join(lines), view=view, attachments=[],
                                                  allowed_mentions=discord.AllowedMentions.none())
+
+
+class TemplateSystemMessagesView(Menu):
+    def __init__(self, guild, actor_id, plan):
+        super().__init__(guild, actor_id)
+        self.plan = plan
+        self.finished = False
+        self.confirm.disabled = plan["before"] == plan["target"]
+
+    def text(self):
+        current = f"<#{self.plan['before']}>" if self.plan["before"] else "Not set"
+        target = f"<#{self.plan['target']}>"
+        status = "Already configured." if self.plan["before"] == self.plan["target"] else "Confirm to update the system message destination."
+        return (f"# Review System Messages\nCurrent: {current}\nRecommended: {target}\n{status}\n"
+                "Existing notification flags, Community settings and channel permissions are preserved. "
+                "No channels or messages are deleted.")
+
+    async def interaction_check(self, interaction):
+        return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id
+
+    @discord.ui.button(label="Confirm System Messages", style=discord.ButtonStyle.success)
+    async def confirm(self, interaction, button):
+        if not await self.interaction_check(interaction):
+            return
+        if self.finished:
+            return await interaction.response.send_message("This review was already used. Reopen setup.", ephemeral=True)
+        self.finished = True
+        from services import template_system_messages as system_messages
+        from services.server_templates import GAMERHQ
+        await interaction.response.defer(ephemeral=True)
+        try:
+            changed = await system_messages.confirm(self.guild, interaction.user, interaction.client, GAMERHQ, self.plan)
+            result = "System message destination updated and read back." if changed else "System message destination already configured."
+        except (ServerMessageError, discord.HTTPException, TimeoutError) as error:
+            result = str(error) if isinstance(error, ServerMessageError) else "Update outcome could not be verified. Reopen review before retrying."
+        view = ServerTemplatesView(self.guild, self.admin_id)
+        await interaction.edit_original_response(content=result, view=view, allowed_mentions=discord.AllowedMentions.none())
+        self.stop()
+
+    @discord.ui.button(label="Back")
+    async def back(self, interaction, button):
+        if not await self.interaction_check(interaction):
+            return
+        view = ServerTemplatesView(self.guild, self.admin_id)
+        await interaction.response.edit_message(content=view.text(), view=view)
+        self.stop()
 
 
 class TemplateModulesView(Menu):

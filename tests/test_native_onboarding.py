@@ -256,3 +256,39 @@ class RecommendedOnboardingTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "6 public"):
             native.recommended_default_channels(self.guild)
         self.guild.edit_onboarding.assert_not_awaited()
+
+
+    async def test_recommendation_adds_only_verified_permanent_voice_defaults(self):
+        from services import structure_adoption_service as structure
+        parent = MagicMock(spec=discord.CategoryChannel)
+        parent.id, parent.guild = 901, self.guild
+        parent.permissions_for.return_value = discord.Permissions(view_channel=True)
+        self.channels[901] = parent
+        self.store["managed_category:101:voice-channels"] = "901"
+        for ident, name, key in (
+            (910, "🔊 Chill Lounge", "chill-lounge"),
+            (911, "😴 AFK", "afk"),
+            (912, "➕ Create Voice", "create-voice"),
+            (913, "Allgemein", "legacy-voice"),
+            (914, "Mavik's Room", "temporary-voice"),
+        ):
+            room = MagicMock(spec=discord.VoiceChannel)
+            room.id, room.guild, room.name, room.category_id = ident, self.guild, name, 901
+            room.nsfw = False
+            room.permissions_for.return_value = discord.Permissions(view_channel=True, connect=True)
+            self.channels[ident] = room
+            self.mapping[ident] = key
+            self.store[f"managed_channel:101:{key}"] = str(ident)
+        with patch.object(structure, "category_mapping",
+                          side_effect=lambda guild, cid: {900: "start-here", 901: "voice-channels"}.get(cid)), \
+                patch.object(native.db, "get_temp_voice", side_effect=lambda cid: {"id": cid} if cid == 914 else None):
+            plan = await native.preview_native(self.guild, 77, recommended=True)
+            self.assertEqual(plan["channels"], [*range(200, 207), 910, 911, 912])
+            await native.confirm_native(self.guild, 77, native.native_review_token(plan))
+            self.assertEqual(self.state.default_channel_ids, {*range(200, 207), 910, 911, 912})
+            self.channels[910].permissions_for.return_value = discord.Permissions(view_channel=True, connect=False)
+            with self.assertRaisesRegex(ValueError, "outside the recommendation"):
+                await native.preview_native(self.guild, 77, recommended=True)
+            self.assertNotIn(913, native.recommended_default_channels(self.guild))
+            self.assertNotIn(914, native.recommended_default_channels(self.guild))
+            self.guild.edit_onboarding.assert_awaited_once()

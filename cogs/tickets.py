@@ -200,7 +200,7 @@ def _overview_text(guild, rows):
     }
     lines = [
         '# 🎫 Ticket Overview',
-        'Read-only staff view of active support tickets.',
+        'Staff view of active support tickets. Changes require explicit confirmation.',
         '',
         f"Open / unassigned: **{counts['OPEN']}** · In progress: **{counts['IN_PROGRESS']}** · Waiting: **{counts['WAITING_FOR_USER']}**",
     ]
@@ -230,7 +230,7 @@ def _ticket_detail(guild, row):
         f"**Assigned to:** {assigned}\n"
         f"**Creator:** {creator}\n"
         f"**Channel:** {channel}\n\n"
-        "This view is read-only. Use the controls inside the private ticket to take, wait or close it."
+        "Use Close Ticket to review closure, or the private chat controls to take or wait."
     )
 
 
@@ -321,11 +321,32 @@ class TicketOverviewDetailView(TicketOverviewView):
             button = discord.ui.Button(label='Review Recovery', style=discord.ButtonStyle.primary)
             button.callback = self.review_recovery
             self.add_item(button)
+        close = discord.ui.Button(label='Close Ticket', style=discord.ButtonStyle.danger)
+        close.callback = self.review_close
+        self.add_item(close)
         if row['channel_ready']:
             self.add_item(discord.ui.Button(
                 label='Open Ticket',
                 url=f"https://discord.com/channels/{guild.id}/{row['channel_id']}",
             ))
+
+    async def review_close(self, interaction):
+        if not await self.authorized(interaction):
+            return
+        await interaction.response.defer(ephemeral=True)
+        try:
+            reviewed = await tickets.review_staff_close(interaction.guild, interaction.user, self.ticket_id)
+        except (discord.HTTPException, TimeoutError):
+            return await interaction.followup.send('Could not verify ticket inventory. No changes made.', ephemeral=True)
+        except (ValueError, tickets.ServerMessageError) as error:
+            return await reply_error(interaction, error)
+        detail = ('Close the verified private chat and retain its history.'
+                  if reviewed['mode'] == 'close-chat' else
+                  'No matching chat found. Close the saved request without creating or deleting a channel.')
+        await interaction.edit_original_response(
+            content=f"# Close ticket #{self.ticket_id:04d}?\n{detail}\nTicket history and recovery evidence are retained.",
+            view=TicketStaffCloseConfirmView(interaction.guild, interaction.user.id, reviewed),
+            allowed_mentions=discord.AllowedMentions.none())
 
     async def review_recovery(self, interaction):
         if not await self.authorized(interaction):
@@ -354,6 +375,49 @@ class TicketOverviewDetailView(TicketOverviewView):
             view=TicketOverviewView(interaction.guild, interaction.user.id),
             allowed_mentions=discord.AllowedMentions.none(),
         )
+
+
+class TicketStaffCloseConfirmView(SafeView):
+    def __init__(self, guild, actor_id, reviewed):
+        super().__init__(timeout=180)
+        self.guild_id, self.actor_id, self.reviewed = guild.id, actor_id, reviewed
+
+    async def authorized(self, interaction):
+        if (interaction.guild is None or interaction.guild.id != self.guild_id
+                or interaction.user.id != self.actor_id
+                or _current_staff(interaction.guild, interaction.user) is None):
+            await interaction.response.send_message('Current staff access is required.', ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label='Confirm Close', style=discord.ButtonStyle.danger)
+    async def confirm(self, interaction, button):
+        if not await self.authorized(interaction):
+            return
+        await interaction.response.defer(ephemeral=True)
+        try:
+            item, synced = await tickets.confirm_staff_close(interaction.guild, interaction.user, self.reviewed)
+        except (discord.HTTPException, TimeoutError):
+            return await interaction.followup.send('Closure could not be verified. Refresh the overview before retrying.', ephemeral=True)
+        except (ValueError, tickets.ServerMessageError) as error:
+            return await reply_error(interaction, error)
+        result = f"Ticket #{item['id']:04d} closed."
+        if not synced:
+            result += " Chat synchronization needs staff review."
+        rows = tickets.active_overview(interaction.guild)
+        await interaction.edit_original_response(content=result + '\n\n' + _overview_text(interaction.guild, rows),
+            view=TicketOverviewView(interaction.guild, interaction.user.id),
+            allowed_mentions=discord.AllowedMentions.none())
+        self.stop()
+
+    @discord.ui.button(label='Cancel', style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction, button):
+        if not await self.authorized(interaction):
+            return
+        rows = tickets.active_overview(interaction.guild)
+        await interaction.response.edit_message(content='Closure cancelled.\n\n' + _overview_text(interaction.guild, rows),
+            view=TicketOverviewView(interaction.guild, interaction.user.id))
+        self.stop()
 
 
 class TicketRecoveryConfirmView(SafeView):
