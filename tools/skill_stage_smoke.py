@@ -18,6 +18,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-image", required=True)
     parser.add_argument("--sdk-wheel", required=True, type=Path)
+    parser.add_argument("--sdk-version", default="0.3.0", help="Reviewed expected SDK version (CI fixture only)")
     parser.add_argument("--candidate-wheel", type=Path)
     parser.add_argument("--candidate-release", type=Path)
     parser.add_argument("--evidence-file", type=Path)
@@ -38,7 +39,7 @@ def main():
             release = {"skillId": "example-skill", "distribution": "gamerhq-skill-example", "version": "0.1.0",
                 "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest(), "capabilities": []}
         backend = DockerSkillDeployment(base_image=args.base_image, sdk_wheel=args.sdk_wheel,
-            sdk_version="0.3.0", sdk_sha256=hashlib.sha256(args.sdk_wheel.read_bytes()).hexdigest(),
+            sdk_version=args.sdk_version, sdk_sha256=hashlib.sha256(args.sdk_wheel.read_bytes()).hexdigest(),
             compose_file=root / "unused-compose.json", service="unused", container="unused", work_root=root / "stage")
         def fixture_run(command):
             # Only this public fixture opts into diagnostics. The production
