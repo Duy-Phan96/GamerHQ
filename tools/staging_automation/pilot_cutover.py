@@ -47,7 +47,8 @@ def journal_path(profile):
              'active-pilot-rc4-v3': 'tenant-pilot-cutover-rc4-v3.json',
              'active-pilot-rc5-v4': 'tenant-pilot-cutover-rc5-v4.json',
              'active-pilot-rc6-v5': 'tenant-pilot-cutover-rc6-v5.json',
-             'active-pilot-rc7-v6': 'tenant-pilot-cutover-rc7-v6.json'}
+             'active-pilot-rc7-v6': 'tenant-pilot-cutover-rc7-v6.json',
+             'active-pilot-rc8-v7': 'tenant-pilot-cutover-rc8-v7.json'}
     if generation not in names:
         raise Denied('PILOT_CHECKPOINT_REJECTED')
     return Path(profile['workRoot']) / names[generation]
