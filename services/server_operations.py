@@ -1173,7 +1173,7 @@ def persist(guild, row, resource):
         db.set_setting(key, resource.id)
     if row['kind'] == 'text' and row['name'] == 'looking-for-group':
         from services.community_structure_service import core_category, mark_lfg_layout
-        mark_lfg_layout(guild, resource, core_category(guild, 'events'))
+        mark_lfg_layout(guild, resource, core_category(guild, 'start-here'))
     aliases = {'welcome': f'onboarding:{guild.id}:welcome', 'bot-commands': 'server_community_commands_channel_id',
                'mod-commands': 'server_staff_commands_channel_id'}
     if row['kind'] == 'text' and row['name'] in aliases:
@@ -1477,7 +1477,7 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                         updated = await edit(resource, **changes, reason='Confirmed GamerHQ repair')
                         if row['name'] == 'looking-for-group':
                             from services.community_structure_service import core_category, mark_lfg_layout
-                            mark_lfg_layout(guild, updated, core_category(guild, 'events'))
+                            mark_lfg_layout(guild, updated, core_category(guild, 'start-here'))
                     elif kind == 'category':
                         if not row['private'] and private(resource):
                             skipped.append(row['label'] + ': private category retained'); continue

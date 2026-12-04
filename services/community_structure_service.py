@@ -34,7 +34,8 @@ def event_order(guild, snapshot):
     by_id = {c.id: c for c in current}
     # edit() returns a new object before the gateway necessarily updates the cache.
     # Resolve identity from mappings, but placement from the fresh REST snapshot.
-    ids = [c.id for name in EVENT_BOARDS if (c := core_channel(guild, name)) and c.id in by_id] if events else []
+    ids = [c.id for name in EVENT_BOARDS if name != "looking-for-group"
+           and (c := core_channel(guild, name)) and c.id in by_id] if events else []
     managed = iter(by_id[cid] for cid in ids if cid in by_id)
     return current, [next(managed) if c.id in ids else c for c in current]
 
@@ -44,7 +45,7 @@ def resource_key(guild, name):
 
 
 def lfg_migration_key(guild):
-    return f'events_lfg_layout_v1:{guild.id}'
+    return f'events_lfg_layout_v2:{guild.id}'
 
 
 def lfg_layout_migrated(guild, channel):
@@ -52,14 +53,22 @@ def lfg_layout_migrated(guild, channel):
 
 
 def lfg_target(guild, channel, default):
-    """Apply the new default once per channel identity, then honor adopted layout."""
+    """Replace the old EVENTS default once, preserving other reviewed custom placements."""
     from services.structure_adoption_service import desired_channel_parent
-    return desired_channel_parent(guild, 'looking-for-group', default) if lfg_layout_migrated(guild, channel) else default
+    if lfg_layout_migrated(guild, channel):
+        return desired_channel_parent(guild, 'looking-for-group', default)
+    if channel is not None and db.get_setting(f'events_lfg_layout_v1:{guild.id}') == str(channel.id):
+        adopted = desired_channel_parent(guild, 'looking-for-group', default)
+        old_default = core_category(guild, 'events')
+        if adopted is not None and (old_default is None or adopted.id != old_default.id):
+            return adopted
+    return default
 
 
-def mark_lfg_layout(guild, channel, events):
-    """Record only a completed migration or a verified setup in EVENTS."""
-    if events is None or channel.category_id != events.id or lfg_layout_migrated(guild, channel):
+def mark_lfg_layout(guild, channel, start):
+    """Record only a verified new layout or preserved reviewed custom destination."""
+    expected = lfg_target(guild, channel, start)
+    if expected is None or channel.category_id != expected.id or lfg_layout_migrated(guild, channel):
         return
     from services.structure_adoption_service import save_runtime_state, snapshot_channel
     save_runtime_state(guild, 'channel', 'looking-for-group', snapshot_channel(channel))
@@ -105,7 +114,7 @@ def guide_text(guild):
     return (
         '# 📘 GamerHQ Guide\n\nHere are GamerHQ’s main features and how to use them.\n\n'
         f'## 🎮 Games & Roles\nChoose games in **{mention(guild, "choose-your-games")}** and optional notifications, languages and profile settings in **{mention(guild, "choose-your-roles")}**. \n\n'
-        f'## 🎯 Looking for Group\nCreate events in **{mention(guild, "create-event")}** and browse public events in **{mention(guild, "public-events")}**.\n'
+        f'## 🎯 Looking for Group\nFind teammates in **{mention(guild, "looking-for-group")}**. Create events in **{mention(guild, "create-event")}** and browse public events in **{mention(guild, "public-events")}**.\n'
         '`/lfg create` — create a scheduled event\n`/lfg manage` — manage events you created\n`/lfg join-code` — join a private event\nEvents do not require a game selection; event posts include a Google Calendar link.\n\n'
         f'## 🤖 Bot Commands\nUse **{mention(guild, "bot-commands")}** for bot commands.\n\n'
         '## 🎵 Music Bots\n**Jockie Music** — mainly Apple Music · `m!`\n**Pancake** — mainly Spotify · `p!`\nJoin a voice channel, then use a prefix with:\n'
@@ -221,7 +230,7 @@ async def migrate_boards(guild, changed, failed):
         changed.append('Created EVENTS')
     db.set_setting(f'managed_category:{guild.id}:events', events.id)
     from services.structure_adoption_service import desired_channel_parent, desired_channel_name
-    for name, default_target in [('looking-for-group', events), ('tournaments', events), ('giveaways', events), ('introductions', community)]:
+    for name, default_target in [('looking-for-group', start), ('tournaments', events), ('giveaways', events), ('introductions', community)]:
         channel = channels[name]
         target = lfg_target(guild, channel, default_target) if name == 'looking-for-group' else desired_channel_parent(guild, name, default_target)
         if name == 'looking-for-group' and target.overwrites_for(guild.default_role).view_channel is False:
@@ -236,7 +245,7 @@ async def migrate_boards(guild, changed, failed):
         elif not channel:
             failed.append(f'Existing #{name} not found; no replacement/history created.')
         if name == 'looking-for-group' and channels[name]:
-            mark_lfg_layout(guild, channels[name], events)
+            mark_lfg_layout(guild, channels[name], start)
     for name, target in [('guide', start), ('suggestions', community), ('create-event', events), ('public-events', events), ('community-events', events)]:
         channel = channels[name]
         if removed(guild, name):
