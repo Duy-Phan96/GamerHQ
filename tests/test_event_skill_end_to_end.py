@@ -179,3 +179,57 @@ def test_compact_discord_builder_uses_public_skill_persistence_without_duplicate
             await runtime.close()
 
     asyncio.run(scenario())
+
+
+def test_installed_skill_departure_transfers_owner_and_retires_native_area(resources):
+    """Actual wheel, SQLite and trusted resource adapter; synthetic Discord."""
+    import discord
+    from unittest.mock import MagicMock
+
+    async def scenario():
+        guild = resources.guild
+        successor = MagicMock(spec=discord.Member)
+        successor.id, successor.guild = 60, guild
+        guild.get_member.side_effect = {50: resources.member, 60: successor}.get
+        bot = SimpleNamespace(guilds=[guild], get_guild=lambda ident: guild if ident == 1 else None)
+        db.set_setting("skill_resources:1:event-manager", json.dumps({"categoryId": 10, "allowPublic": True}))
+        runtime = GamerHQSkillRuntime(bot)
+        load_external_skill_packages(runtime, ("event-manager",))
+        await runtime.register_all()
+        await runtime.install_skill(guild_id=1, skill_id="event-manager")
+        await runtime.enable_skill(guild_id=1, skill_id="event-manager")
+        async def call(op, payload, actor=50):
+            return await runtime.call_management(guild_id=1, skill_id="event-manager",
+                contract_id=f"event-manager.{op}.v1", payload=payload, actor_id=actor)
+        try:
+            draft = (await call("describe", {}))["defaultDraft"]
+            draft.update(name="Departure Raid", visibility="public", kind="once", weekdays=[],
+                         voiceEnabled=False, requestId="departure-raid", members="50")
+            event = (await call("create", draft))["event"]
+            payload = {"eventId": event["id"]}
+            await call("reconcile", payload)
+            channel = resources.channels[0]
+            async def remove(**kwargs):
+                resources.channels.remove(channel)
+            channel.delete.side_effect = remove
+            await call("attendance", {**payload, "action": "join"}, actor=60)
+            await call("reconcile", payload)
+            assert channel.test_overrides[successor].view_channel is True
+            await call("attendance", {**payload, "action": "leave"})
+            await call("reconcile", payload)
+            current = (await call("get", payload))["state"]
+            assert current["ownerId"] == "60"
+            assert channel.test_overrides[resources.member].view_channel is None
+            assert channel.test_overrides[guild.default_role].view_channel is False
+            await call("attendance", {**payload, "action": "leave"}, actor=60)
+            await call("reconcile", payload)
+            await call("reconcile", payload)
+            assert (await call("list", {}))["events"] == []
+            state = (await call("get", payload))["state"]
+            assert state["status"] == "deleted" and state["areaRetired"]
+            assert not resources.channels
+            channel.delete.assert_awaited_once()
+            guild.create_text_channel.assert_awaited_once()
+        finally:
+            await runtime.close()
+    asyncio.run(scenario())
