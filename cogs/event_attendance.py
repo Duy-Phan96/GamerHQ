@@ -208,9 +208,9 @@ class LeaveMembershipView(EventView):
         self.event_id, self.state = event_id, state
 
     def content(self):
-        if self.state["config"]["visibility"] == "private":
-            return "You will leave this event and lose access to its private chat. Your past attendance will remain in the event history."
-        return "You will leave this event and stop automatic registration. Your past attendance will remain in the event history."
+        return ("You will leave this event, lose access to its chat and stop automatic registration. "
+                "If you are the host, the next eligible participant takes over. An empty event will be removed. "
+                "Past attendance remains in the event history.")
 
     @discord.ui.button(label="Leave Event Permanently", style=discord.ButtonStyle.danger)
     async def confirm(self, interaction, button):
@@ -226,7 +226,7 @@ class LeaveMembershipView(EventView):
             return await interaction.followup.send(str(error)[:300], ephemeral=True)
         self.stop()
         await interaction.edit_original_response(content="Membership ended.", view=None)
-        await self.cog.finish(interaction, self.event_id, result["message"])
+        await self.cog.finish(interaction, self.event_id, result["message"], after_member_change=True)
 
     @discord.ui.button(label="Keep Membership")
     async def cancel(self, interaction, button):
