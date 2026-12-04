@@ -1,4 +1,4 @@
-# GamerHQ Community — functionality, launch and growth roadmap
+| L06 | Public discovery, participant-only rooms, host succession, empty/expired event retirement and personal owner overview | RC9 owner confirms Mavik is the departing ordinary member and current host. Skill #15 / PR #16 head 4cae612 portable CI and previous Host integration PASS; Host #388 head f2d7bfb offline CI PASS. Both candidates unmerged. Added private My Events owner projection, ownership/ACL/restart tests and explicit installed-wheel departure integration test on Host branch; new CI pending. | Qualify exact combined candidates, reviewed SDK/release pins, verify effective permissions and owner-channel transfer/removal in Staging. |nity — functionality, launch and growth roadmap
 
 _Owner direction clarified 2026-12-03; actionable plan, not a claim that all checks passed._
 
