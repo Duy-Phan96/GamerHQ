@@ -225,15 +225,7 @@ async def publish(guild, parent, member, events, state, channels):
     if message is None:
         state.update(messagePending=True, digest=None)
         save(guild.id, owner, state)
-        try:
-            message = await channel.send(embed=render(events, state["marker"]), allowed_mentions=discord.AllowedMentions.none())
-        except discord.HTTPException as error:
-            if definitely_rejected(error):
-                matches = [m async for m in channel.history(limit=100) if owned_message(guild, m, state["marker"])]
-                if not matches:
-                    state["messagePending"] = False
-                    save(guild.id, owner, state)
-            raise
+        message = await channel.send(embed=render(events, state["marker"]), allowed_mentions=discord.AllowedMentions.none())
     elif state.get("digest") != digest or state.get("messagePending"):
         await message.edit(embed=render(events, state["marker"]), allowed_mentions=discord.AllowedMentions.none())
     state.update(messageId=message.id, messagePending=False, digest=digest)
