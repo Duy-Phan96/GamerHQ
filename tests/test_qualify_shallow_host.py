@@ -1,10 +1,9 @@
-from copy import deepcopy
 from pathlib import Path
 
 import pytest
 
 from tools.qualify_shallow_host import (
-    BASE, MAX_PUBLIC_LAYERS, locked_packages, reviewed_dockerfile, verify_image,
+    BASE, MAX_PUBLIC_LAYERS, locked_packages, reviewed_dockerfile, verify_image, verify_base_prefix,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -80,3 +79,13 @@ def test_unknown_lock_entry_fails_closed(tmp_path):
     (tmp_path / "requirements-skills.lock").write_text("unreviewed-skill @ https://example.invalid/test.zip\n")
     with pytest.raises(ValueError):
         locked_packages(tmp_path)
+
+
+def test_base_ancestry_must_match():
+    base = image()
+    result = image()
+    result["RootFS"]["Layers"] += ["sha256:" + "b" * 64]
+    assert verify_base_prefix(base, result) == 1
+    base["RootFS"]["Layers"] = ["sha256:" + "c" * 64]
+    with pytest.raises(ValueError, match="pinned Python base"):
+        verify_base_prefix(base, result)
