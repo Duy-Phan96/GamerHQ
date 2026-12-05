@@ -25,6 +25,7 @@ def fixture(tmp_path, *, tags=None):
     pin = {"commit": "a" * 40, "base": shallow.BASE, "image": image,
            "archiveSha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
            "archiveBytes": archive.stat().st_size, "sourceArchiveSha256": "b" * 64,
+           "configSha256": hashlib.sha256(config).hexdigest(),
            "layerCount": 1}
     proof = {"state": "PUBLIC_HOST_BASE_QUALIFIED", "commit": pin["commit"],
              "base": pin["base"], "image": image, "sourceArchiveSha256": pin["sourceArchiveSha256"],
@@ -103,3 +104,13 @@ def test_inspect_valid_config(monkeypatch, tmp_path, layers, user, final):
     backend.run.return_value = json.dumps([row])
     with pytest.raises(Denied):
         shallow.inspect_image(backend, pin["image"], pin["commit"], final=final)
+
+
+def test_separate_image_identity_and_config_digest(tmp_path):
+    archive, pin, _ = fixture(tmp_path)
+    # OCI image identity need not equal config hash; both are reviewed pins.
+    pin["image"] = "sha256:" + "d" * 64
+    shallow.checked_copy(archive, tmp_path / "verified.tar", pin)
+    pin["configSha256"] = "e" * 64
+    with pytest.raises(Denied):
+        shallow.checked_copy(archive, tmp_path / "rejected.tar", pin)
