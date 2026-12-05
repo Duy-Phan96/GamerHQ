@@ -17,7 +17,8 @@ def assert_active_epoch_image(backend, state):
     from tools.staging_dispatch import protected_file
     generation = backend.policy['tenantPilotGeneration']
     image, commit = generation['baselineImage'], generation['baselineCommit']
-    from .pilot_generation import is_rc10_upgrade
+    from .pilot_generation import is_rc10_upgrade, is_rc11_upgrade
+    rc11 = is_rc11_upgrade(backend.policy)
     rc10 = is_rc10_upgrade(backend.policy)
     candidate_active = False
     path = journal_path(backend.profile)
@@ -39,7 +40,16 @@ def assert_active_epoch_image(backend, state):
     current = backend.inspect()
     if current['Image'] != image or current['Config']['Labels'].get('org.opencontainers.image.revision') != commit:
         raise Denied('RECOVERY_REQUIRES_OWNER')
-    if rc10:
+    if rc11:
+        from .shallow_packages import verify_prepared_packages, require_retained_release
+        if state.get('approvedImage') != image:
+            raise Denied('RECOVERY_REQUIRES_OWNER')
+        runtime = backend.skill()
+        if candidate_active:
+            verify_prepared_packages(prepared)
+        release = json.loads(Path(backend.profile['releaseFile']).read_bytes())
+        require_retained_release(release, runtime.get('version'))
+    elif rc10:
         from .host_promotion import require_baseline_skill
         from .rc10_packages import SKILL_VERSION, verify_prepared_packages
         # The profile remains the immutable RC9 rollback binding throughout
