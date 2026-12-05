@@ -1394,3 +1394,127 @@ def test_rc10_receipt_repair_preserves_prior_transitions_and_resumes(active_upgr
             assert (target/prefix/name).read_bytes()==git(f.mirror,'show',source+':tools/staging_automation/'+name)
             assert (old/prefix/name).read_bytes()==git(f.mirror,'show',repair.PREVIOUS+':tools/staging_automation/'+name)
     assert repair.enroll(source,repair.APPROVAL)['alreadyEnrolled'] is True
+
+
+@pytest.mark.parametrize('boundary',[None,'PREPARED','entry','profile','state','policy','COMMITTED','bad-proof','capacity'])
+def test_rc11_enrollment_preserves_rc10_and_resumes(active_upgrade_installed,monkeypatch,boundary):
+    from tools import enroll_staging_rc11 as installer
+    from test_staging_pilot_generation import rc11_documents
+    from test_staging_shallow_packages import package_proof
+    import pwd
+    from unittest.mock import Mock
+    f=active_upgrade_installed
+    account=pwd.getpwnam('gamerhq-staging-bridge')
+    uid,gid=account.pw_uid,account.pw_gid
+    control=f.marker.parent
+    worker=f.root/'worker'
+    def put(path,body,owner=0,mode=0o640):
+        path.parent.mkdir(parents=True,exist_ok=True)
+        for parent in path.parents:
+            if parent in (f.root,control,f.root.parent):
+                break
+            if parent.is_dir():
+                os.chown(parent,uid if parent in (worker,control/'settings') else 0,gid)
+                parent.chmod(0o750 if parent!=control/'settings' else 0o700)
+        path.write_bytes(body);os.chown(path,owner,gid);path.chmod(mode)
+        return path
+    old=f.root/'automation-controller/revisions'/installer.PREVIOUS
+    old.mkdir(parents=True);os.chown(old,0,gid);old.chmod(0o750)
+    for prefix in ('staging_automation','pilot-source/tools/staging_automation'):
+        for name in installer.MODULES:
+            put(old/prefix/name,git(f.mirror,'show',installer.PREVIOUS+':tools/staging_automation/'+name))
+    # Pure generation module imports the existing policy guard. Copy it
+    # unchanged, as the real installed controller does.
+    for prefix in ('staging_automation','pilot-source/tools/staging_automation'):
+        put(old/prefix/'policy.py',git(f.mirror,'show',installer.PREVIOUS+':tools/staging_automation/policy.py'))
+    collector=put(old/'pilot-source/services/tenant_acceptance.py',b'unchanged collector')
+    policy,profile,state,journal=rc11_documents()
+    policy.update(controllerCommit=installer.PREVIOUS,legacyWorkerCommit=previous.WORKER,
+        tenantAcceptance={'sourceSha256':{'services/tenant_acceptance.py':digest(collector.read_bytes())}})
+    profile.update(environment='staging',configurationRoot=str(control),workRoot=str(worker),
+        backupRoot=str(f.root/'backups'),artifactRoot=str(f.root/'artifacts'),
+        releaseFile=str(control/'settings/event-manager.release.json'),
+        sdkReleaseFile=str(control/'settings/sdk.release.json'),
+        approvedCapabilities={'event-manager':list(generation.RC11_SKILL_RELEASE['capabilities'])},
+        trustedRepositories=[generation.RC11_SDK_RELEASE['repository'],generation.RC11_SKILL_RELEASE['repository']])
+    old_release=put(Path(profile['releaseFile']),b'old event descriptor',uid,0o600)
+    old_sdk=put(Path(profile['sdkReleaseFile']),b'old sdk descriptor',uid,0o600)
+    journalfile=put(worker/installer.RC10_JOURNAL,installer.encode(journal),uid,0o600)
+    original={'entry':b'committed rc10 receipt repair entry','policy':installer.encode(policy),
+        'profile':installer.encode(profile),'state':installer.encode(state)}
+    older_policy={**policy,'controllerCommit':'da5e0bce774edd6b992050520b9633cf365ef82e'}
+    enrollment_original={**original,'policy':installer.encode(older_policy)}
+    historical=put(control/installer.RC10_ENROLLMENT,installer.encode({'phase':'COMMITTED',
+        'plan':{'files':[{'name':name,'after':raw.hex()} for name,raw in enrollment_original.items()]}}))
+    receipt=put(control/installer.RC10_MARKER,installer.encode({'source':installer.PREVIOUS,
+        'phase':'COMMITTED','ancestorSha256':{historical.name:digest(historical.read_bytes())},
+        'entryAfter':original['entry'].hex(),'policyAfter':original['policy'].hex()}))
+    put(f.entry,original['entry']);put(f.policy,original['policy'])
+    put(f.profile,original['profile'],uid,0o600);put(f.state,original['state'],uid,0o600)
+    retained={p:p.read_bytes() for p in (historical,receipt,journalfile,old_release,old_sdk,collector)}
+    before={p:p.read_bytes() for p in (f.entry,f.policy,f.profile,f.state)}
+    monkeypatch.setattr(installer,'ROOT',f.root)
+    monkeypatch.setattr(installer,'CONTROL',control)
+    monkeypatch.setattr(installer,'REPOSITORY',f.mirror.as_uri())
+    # Public bytes and isolated runtime are checked in their own actual-import
+    # workflow; this fixture tests the transaction with real Git and file IO.
+    intake=Mock()
+    monkeypatch.setattr(installer,'install_public_inputs',intake)
+    native_run=subprocess.run
+    mode=[boundary]
+    package=package_proof()
+    def run(command,*args,**kwargs):
+        if command[0]=='/usr/sbin/runuser' and any('rc11-enrollment-' in part for part in command):
+            packet=json.loads(kwargs['input'])
+            assert packet['oldProfile']['releaseFile']==str(old_release)
+            assert packet['oldProfile']['sdkReleaseFile']==str(old_sdk)
+            assert packet['profile']['pilotGeneration']==generation.RC11_GENERATION['id']
+            assert packet['profile']['sdkVersion']=='0.3.2'
+            assert packet['profile']['releaseFile']==str(control/'rc11-releases/event-manager.release.json')
+            assert packet['journal']==journal
+            assert '--property=ProtectSystem=strict' in command
+            code=command[-2]
+            compile(code,'<rc11-probe>','exec')
+            assert 'rehearse_restored_tenants(b,staged' in code
+            assert 'tx.verify_checkpoint(record,recovery=True)' in code
+            proof={'state':'ACTIVE_PILOT_VERIFIED','admissionPreserved':True,
+                'hostCommit':generation.RC10_PIN['commit'],'checkpointVerified':True,
+                'backupCount':16 if mode[0]!='capacity' else 18,
+                'capacityReady':mode[0]!='capacity','packageQualification':package['packageQualification'],
+                'restoreStartupRehearsal':{'state':'DUAL_TENANT_SKILL_RESTORE_PASS',
+                    'candidateImage':package['candidateImage'],'fallbackImage':generation.RC11_BASELINE_IMAGE,
+                    'backupReceiptSha256':state['tenantPilotActivationPrepared']['preview']['backupReceiptSha256'],
+                    'tenantCount':2,'candidateVersion':'0.1.4','fallbackVersion':'0.1.4',
+                    'gatewayStarted':False,'schedulerStarted':False}}
+            if mode[0]=='bad-proof':
+                proof['restoreStartupRehearsal']['fallbackVersion']='0.1.2'
+            return subprocess.CompletedProcess(command,0,json.dumps(proof),'')
+        return native_run(command,*args,**kwargs)
+    monkeypatch.setattr(subprocess,'run',run)
+    def interrupt(phase):
+        if phase==boundary:raise PowerLoss()
+    marker=control/installer.MARKER
+    if boundary in ('bad-proof','capacity'):
+        with pytest.raises(ValueError,match='OFFLINE_PROBE_FAILED|DISK_BUDGET_REQUIRES_OWNER'):
+            installer.enroll(f.source,installer.APPROVAL)
+        assert not marker.exists() and all(p.read_bytes()==body for p,body in before.items())
+        mode[0]=None
+    elif boundary:
+        with pytest.raises(PowerLoss):
+            installer.enroll(f.source,installer.APPROVAL,checkpoint=interrupt)
+        assert json.loads(marker.read_bytes())['phase']==('COMMITTED' if boundary=='COMMITTED' else 'PREPARED')
+    result=installer.enroll(f.source,installer.APPROVAL)
+    assert result['state']=='RC11_ACTIVE_GENERATION_ENROLLED'
+    assert result['activationAuthorized'] is False
+    assert all(p.read_bytes()==body for p,body in retained.items())
+    assert not (worker/installer.RC11_JOURNAL).exists()
+    assert json.loads(f.profile.read_bytes())['sdkVersion']=='0.3.2'
+    assert json.loads(f.state.read_bytes())['approvedImage']==generation.RC11_BASELINE_IMAGE
+    target=f.root/'automation-controller/revisions'/f.source
+    for prefix in ('staging_automation','pilot-source/tools/staging_automation'):
+        for name in installer.MODULES | installer.ADDED_MODULES:
+            assert (target/prefix/name).read_bytes()==git(f.mirror,'show',f.source+':tools/staging_automation/'+name)
+        for name in installer.MODULES:
+            assert (old/prefix/name).read_bytes()==git(f.mirror,'show',installer.PREVIOUS+':tools/staging_automation/'+name)
+    assert json.loads(marker.read_bytes())['qualification']['packageQualification']['candidateLayers']==21
+    assert installer.enroll(f.source,installer.APPROVAL)['alreadyEnrolled'] is True
