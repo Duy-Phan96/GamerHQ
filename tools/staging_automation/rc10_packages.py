@@ -239,3 +239,136 @@ def require_runtime_package(backend, image, evidence, retained, runtime):
     else:
         raise Denied('IMMUTABLE_RELEASE_CHANGED')
     require_runtime_lifecycle(retained, runtime)
+
+
+# Exercise actual installed Skill registration and manager start on a streamed
+# copy of each sealed tenant snapshot. No live mounts, secrets, Gateway, or
+# scheduler tick. Discord permission and resource reconciliation are separate
+# live acceptance gates; this is deliberately not a full Discord startup.
+RESTORE_PROBE = r"""
+import asyncio, json, os, shutil, sys, tempfile
+from pathlib import Path
+from types import SimpleNamespace
+sys.path.insert(0, '/app')
+from database import db
+from database.tenants import GuildTenantStore
+from hosts.gamerhq.skill_runtime import GamerHQSkillRuntime
+from hosts.gamerhq.skill_packages import load_external_skill_packages
+from tools.staging_automation.host_promotion import retained_state, require_retained
+
+guild, primary = map(int, sys.argv[1:3])
+version = sys.argv[3]
+with tempfile.TemporaryDirectory(dir='/tmp', prefix='rc10-restore-') as scratch:
+    root = Path(scratch)
+    path = root / (str(guild) + '.sqlite')
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    with os.fdopen(fd, 'wb') as output:
+        shutil.copyfileobj(sys.stdin.buffer, output, length=1024*1024)
+    store = GuildTenantStore(primary_guild=primary,
+        primary_database=root / (str(primary) + '.sqlite'),
+        tenant_directory=root,
+        additional_guilds=() if guild == primary else (guild,))
+    with store.scope(guild):
+        db.verify_pilot_schema()
+        before = retained_state(path, guild, require_event_manager=guild == primary)
+        member = SimpleNamespace(id=guild)
+        bot = SimpleNamespace(guilds=[member], get_guild=lambda i: member if i == guild else None)
+        runtime = GamerHQSkillRuntime(bot)
+        load_external_skill_packages(runtime, ('event-manager',))
+        assert runtime.registry.get('event-manager').manifest.version == version
+
+        async def exercise():
+            await runtime.register_all()
+            enabled = bool(before['installed'] and before['installed'][2])
+            assert await runtime.state.is_enabled(guild_id=guild, skill_id='event-manager') == enabled
+            started = await runtime.manager.start(guild_id=guild, skill_id='event-manager')
+            assert started == enabled
+            assert runtime.manager.is_running(guild_id=guild, skill_id='event-manager') == enabled
+            assert not await runtime.manager.start(guild_id=guild, skill_id='event-manager')
+        asyncio.run(exercise())
+        require_retained(before, retained_state(path, guild, require_event_manager=guild == primary))
+        db.verify_pilot_schema()
+print(json.dumps({'state':'PASS','version':version,'gatewayStarted':False,'schedulerStarted':False}))
+"""
+
+
+def rehearse_restored_tenants(backend, candidate, fallback, preview, *, run=None):
+    """Stream sealed snapshots to disposable, resource-limited local containers."""
+    import hashlib
+    import re
+    import subprocess
+    from .pilot_generation import RC10_BASELINE_IMAGE, COHORT
+    from .host_promotion import BASELINE_SKILL_VERSION
+    if (backend.profile.get('environment') != 'staging'
+            or backend.policy.get('tenantPilot') != COHORT
+            or not isinstance(candidate, str) or not IMAGE.fullmatch(candidate)
+            or candidate == fallback or fallback != RC10_BASELINE_IMAGE):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+    batch = preview.get('backupBatch', '')
+    if not isinstance(batch, str) or not re.fullmatch(r'tenant-pilot-[a-z0-9_]{8}', batch):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+    root = Path(backend.profile['backupRoot']) / batch
+    primary = str(backend.profile['stagingGuildId'])
+    rows = preview.get('tenantRestores')
+    if (not isinstance(rows, list) or len(rows) != 2 or
+            {str(row.get('guildId')) for row in rows} != set(COHORT['guildIds'])
+            or primary != COHORT['guildIds'][0]):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+    runner = run or subprocess.run
+    for row in rows:
+        guild = str(row['guildId'])
+        path = root / (guild + '.sqlite')
+        expected = row.get('backupSha256', '')
+        if (root.is_symlink() or path.is_symlink() or not path.is_file()
+                or row.get('restore') != 'PASS'
+                or not isinstance(expected, str) or not re.fullmatch('[0-9a-f]{64}', expected)
+                or not 0 < path.stat().st_size <= (256 if guild == primary else 16) * 1024**2):
+            raise Denied('PILOT_CHECKPOINT_REJECTED')
+        for image, version in ((candidate, SKILL_VERSION), (fallback, BASELINE_SKILL_VERSION)):
+            argv = ['docker', 'run', '--rm', '--interactive', '--pull', 'never',
+                    '--network', 'none', '--read-only', '--log-driver', 'none',
+                    '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
+                    '--user', '10001:10001', '--memory', '512m', '--cpus', '0.5',
+                    '--pids-limit', '32', '--tmpfs', '/tmp:rw,noexec,nosuid,nodev,size=320m,mode=1777',
+                    '--entrypoint', 'python', image, '-I', '-B', '-c', RESTORE_PROBE,
+                    guild, primary, version]
+            try:
+                with path.open('rb') as stream:
+                    if hashlib.file_digest(stream, 'sha256').hexdigest() != expected:
+                        raise Denied('PILOT_CHECKPOINT_REJECTED')
+                    stream.seek(0)
+                    result = runner(argv, stdin=stream, stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL, timeout=90, check=True)
+                if len(result.stdout) > 1024:
+                    raise ValueError('oversized response')
+                proof = json.loads(result.stdout)
+                if (proof != {'state': 'PASS', 'version': version, 'gatewayStarted': False,
+                              'schedulerStarted': False} or proof.get('gatewayStarted') is not False
+                        or proof.get('schedulerStarted') is not False):
+                    raise ValueError('restore proof mismatch')
+            except (OSError, ValueError, subprocess.SubprocessError):
+                raise Denied('OFFLINE_PROBE_FAILED') from None
+    return {'state': 'DUAL_TENANT_SKILL_RESTORE_PASS', 'candidateImage': candidate,
+            'fallbackImage': fallback, 'backupReceiptSha256': preview['backupReceiptSha256'],
+            'tenantCount': 2, 'candidateVersion': SKILL_VERSION,
+            'fallbackVersion': BASELINE_SKILL_VERSION, 'gatewayStarted': False,
+            'schedulerStarted': False}
+
+
+def verify_restore_rehearsal(prepared):
+    from .pilot_generation import RC10_BASELINE_IMAGE
+    from .host_promotion import BASELINE_SKILL_VERSION
+    proof = prepared.get('restoreStartupRehearsal')
+    preview = prepared.get('preview')
+    if (not isinstance(proof, dict) or not isinstance(preview, dict)
+            or not isinstance(preview.get('backupReceiptSha256'), str)
+            or proof != {'state': 'DUAL_TENANT_SKILL_RESTORE_PASS',
+                         'candidateImage': prepared.get('candidateImage'),
+                         'fallbackImage': RC10_BASELINE_IMAGE,
+                         'backupReceiptSha256': preview['backupReceiptSha256'],
+                         'tenantCount': 2, 'candidateVersion': SKILL_VERSION,
+                         'fallbackVersion': BASELINE_SKILL_VERSION,
+                         'gatewayStarted': False, 'schedulerStarted': False}
+            or proof.get('gatewayStarted') is not False
+            or proof.get('schedulerStarted') is not False):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
