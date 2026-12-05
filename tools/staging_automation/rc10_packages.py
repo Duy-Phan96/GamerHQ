@@ -387,10 +387,26 @@ def rehearse_restored_tenants(backend, candidate, fallback, preview, *, run=None
     root = Path(backend.profile['backupRoot']) / batch
     primary = str(backend.profile['stagingGuildId'])
     rows = preview.get('tenantRestores')
-    if (not isinstance(rows, list) or len(rows) != 2 or
+    # retain() returns a tuple before the protected response is JSON encoded.
+    # A resumed/owner-local receipt supplies a list. Both must match the seal.
+    if (not isinstance(rows, (tuple, list)) or len(rows) != 2 or
+            any(not isinstance(row, dict) for row in rows) or
             {str(row.get('guildId')) for row in rows} != set(COHORT['guildIds'])
             or primary != COHORT['guildIds'][0]):
         raise Denied('PILOT_CHECKPOINT_REJECTED')
+    try:
+        manifest = root / 'verified.json'
+        if root.is_symlink() or manifest.is_symlink() or not manifest.is_file() or manifest.stat().st_size > 16384:
+            raise ValueError('invalid seal')
+        raw = manifest.read_bytes()
+        seal = json.loads(raw)
+        if (hashlib.sha256(raw).hexdigest() != preview.get('backupReceiptSha256')
+                or seal.get('schemaVersion') != 1
+                or seal.get('rollbackRehearsal') != 'ACTIVE_PILOT_PASS'
+                or seal.get('tenants') != list(rows)):
+            raise ValueError('seal mismatch')
+    except (OSError, ValueError, AttributeError):
+        raise Denied('PILOT_CHECKPOINT_REJECTED') from None
     runner = run or subprocess.run
     for row in rows:
         guild = str(row['guildId'])
