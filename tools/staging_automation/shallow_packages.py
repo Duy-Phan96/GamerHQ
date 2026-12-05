@@ -30,6 +30,22 @@ MAX_PUBLIC_LAYERS = 28
 MAX_LAYERS = 32
 BASELINE_IMAGE = "sha256:b8b6bc2a2366411e31307d02a3aa80c867cfd467fbabe3058a62677b2fcaa9e7"
 BASELINE_COMMIT = "bfd25676fd04c16fdaa213f5a935caf88cf2c7d2"
+# Exact candidate PR #400, public qualification run 47550984183.
+# CI independently checks the canonical proof hash against downloaded bytes.
+PUBLIC_RUN = 47550984183
+PUBLIC_PROOF_ARTIFACT = 15945942043
+PUBLIC_IMAGE_ARTIFACT = 15945268866
+PUBLIC_PIN = {
+    "commit": "51649ca374875bd0349ec0ab1059691aded2d341",
+    "base": BASE,
+    "image": "sha256:471c58138ebb967f0cd35468f53c9c8444b68115b7cc1627e37f729d379f6c0d",
+    "archiveSha256": "5cb421d29a7ce70ef49baf8c4a608f3c92750289ac80515975c434caec6bdbff",
+    "archiveBytes": 57162752,
+    "proofSha256": "a7dc4b3423e2beed21bb6f2beec134ae350a476bd11f1fc80a2b04ea6b79990c",
+    "sourceArchiveSha256": "df088f52df19b7555b11328f0911b3329cf287c19af77035396d108d0fa502d0",
+    "layerCount": 18,
+}
+
 
 
 def check_pin(pin):
@@ -147,13 +163,12 @@ def verify_skill_image(backend, image):
         raise Denied("OFFLINE_PROBE_FAILED") from None
 
 
-def stage_shallow_packages(backend, pin):
-    """Local offline intake; immutable pin must come from reviewed policy code."""
+def import_public_image(backend, pin):
+    """Load exact sealed public bytes in a Staging/isolated Docker daemon only."""
     check_pin(pin)
     profile = backend.profile
-    if (profile.get("environment") != "staging" or backend.inspect()["Image"] != BASELINE_IMAGE
-            or source_commit(backend, BASELINE_IMAGE) != BASELINE_COMMIT):
-        raise Denied("PILOT_BASELINE_CHANGED")
+    if profile.get("environment") != "staging":
+        raise Denied("OPERATION_NOT_ALLOWED")
     root = Path(profile["artifactRoot"])
     if root.is_symlink() or not root.is_dir():
         raise Denied("IMMUTABLE_RELEASE_CHANGED")
@@ -161,7 +176,6 @@ def stage_shallow_packages(backend, pin):
     if proof_path.is_symlink() or not proof_path.is_file() or proof_path.stat().st_size > 65536:
         raise Denied("IMMUTABLE_RELEASE_CHANGED")
     verify_public_proof(proof_path.read_bytes(), pin)
-    sdk, skill = package_paths(profile)
     with tempfile.TemporaryDirectory(dir=profile["workRoot"], prefix="shallow-intake-") as directory:
         archive = Path(directory) / "image.tar"
         checked_copy(root / "shallow-host-image.tar", archive, pin)
@@ -169,6 +183,18 @@ def stage_shallow_packages(backend, pin):
     public_layers = inspect_image(backend, pin["image"], pin["commit"])
     if len(public_layers) != pin["layerCount"]:
         raise Denied("IMMUTABLE_RELEASE_CHANGED")
+    return public_layers
+
+
+def stage_shallow_packages(backend, pin):
+    """Local offline intake; immutable pin must come from reviewed policy code."""
+    check_pin(pin)
+    profile = backend.profile
+    if (profile.get("environment") != "staging" or backend.inspect()["Image"] != BASELINE_IMAGE
+            or source_commit(backend, BASELINE_IMAGE) != BASELINE_COMMIT):
+        raise Denied("PILOT_BASELINE_CHANGED")
+    sdk, skill = package_paths(profile)
+    public_layers = import_public_image(backend, pin)
     release = {"skillId": "event-manager", "distribution": "gamerhq-skill-event-manager",
                "version": SKILL_VERSION, "sha256": SKILL_SHA256,
                "reviewedCommit": SKILL_COMMIT, "capabilities": list(CAPABILITIES)}
