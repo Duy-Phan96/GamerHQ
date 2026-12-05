@@ -158,8 +158,11 @@ class EventSkillDiscordTests(unittest.IsolatedAsyncioTestCase):
         response = SimpleNamespace(status=403, reason="Forbidden")
         denied = SimpleNamespace(send=AsyncMock(side_effect=discord.Forbidden(response, "DMs disabled")))
         permitted = SimpleNamespace(send=AsyncMock())
-        guild = SimpleNamespace(name="Fixture", get_member={10: denied, 20: permitted}.get)
-        await notify_invited(guild, {"10", "20"})
+        guild = SimpleNamespace(id=1, name="Fixture", get_member={10: denied, 20: permitted}.get)
+        denied.id, denied.guild, denied.bot = 10, guild, False
+        permitted.id, permitted.guild, permitted.bot = 20, guild, False
+        delivery = await notify_invited(guild, {"10", "20"})
+        self.assertEqual(delivery, {"delivered": 1, "unconfirmed": 1})
         denied.send.assert_awaited_once()
         permitted.send.assert_awaited_once()
         self.assertIn("/lfg invitations", permitted.send.await_args.args[0])

@@ -43,14 +43,20 @@ def supports_attendance(interaction):
 
 
 async def notify_invited(guild, users):
+    """Best-effort private delivery; the Skill's inbox remains authoritative."""
+    tenants.require_guild(guild.id)
+    delivered = 0
     for user in sorted(users)[:25]:
-        member = guild.get_member(int(user))
-        if member is not None:
-            try:
-                await member.send(f"You have an event invitation in **{safe(guild.name, 100)}**. Open /lfg invitations there.",
-                                  allowed_mentions=discord.AllowedMentions.none())
-            except discord.HTTPException:
+        try:
+            member = guild.get_member(int(user)) or await guild.fetch_member(int(user))
+            if member.id != int(user) or member.guild.id != guild.id or member.bot:
                 continue
+            await member.send(f"You have an event invitation in **{safe(guild.name, 100)}**. Open /lfg invitations there.",
+                              allowed_mentions=discord.AllowedMentions.none())
+            delivered += 1
+        except (discord.HTTPException, TimeoutError, OSError):
+            continue
+    return {"delivered": delivered, "unconfirmed": len(users) - delivered}
 
 
 async def require_event_ready(interaction, *, public=False, recovery=False):
@@ -119,6 +125,50 @@ async def call(interaction, operation, payload, *, after_member_change=False):
             raise public_event_cards.PublicCardSyncBlocked(
                 "Public event card could not be verified. Ask staff to check the LFG board and permissions.") from exc
     return result
+
+
+# The reviewed Event Manager 0.1.4 attendance/leave-membership response
+# exposes a message, not a structured transfer result. Only this committed
+# transfer outcome triggers a notice; the destination and new host must still
+# come from the authoritative reconciled event, never the caller or a name.
+HOST_TRANSFER_MESSAGE = "You left the event. Hosting was transferred."
+
+
+async def announce_host_transfer(interaction, event_id, result):
+    event = result.get("event", {})
+    owner = event.get("ownerId")
+    if (event.get("id") != event_id or event.get("status") not in ("active", "paused")
+            or str(interaction.user.id) not in event.get("revokedAccess", ())
+            or not isinstance(owner, str) or not owner.isascii() or not owner.isdecimal()
+            or not 0 < int(owner) < 2**64 or owner == str(interaction.user.id)
+            or owner not in event.get("members", ())):
+        return
+    guild = interaction.guild
+    tenants.require_guild(guild.id)
+    member = await guild.fetch_member(int(owner))
+    if member.id != int(owner) or member.guild.id != guild.id or member.bot:
+        return
+    area = event.get("chat")
+    if not area:
+        # Chat-disabled events still get a best-effort private notice.
+        name = discord.utils.escape_markdown(discord.utils.escape_mentions(event["config"]["name"][:100]))
+        await member.send(f"You are now the host of **{name}** in {discord.utils.escape_markdown(discord.utils.escape_mentions(guild.name))}. "
+                          "The previous host left the event. Use /lfg manage on the server to manage it.",
+                          allowed_mentions=discord.AllowedMentions.none())
+        return
+    channel_id = area.get("channelId")
+    if not isinstance(channel_id, str) or not channel_id.isascii() or not channel_id.isdecimal():
+        return
+    channel = await guild.fetch_channel(int(channel_id))
+    if (event_channel_identity(channel, guild_id=guild.id) != event_id
+            or channel.overwrites_for(guild.default_role).view_channel is not False
+            or channel.overwrites_for(member).view_channel is not True):
+        return
+    await channel.send(
+        f"👑 **Host changed:** {member.mention} is now the event host. "
+        "The previous host left the event. Use `/lfg manage` to manage the event.",
+        allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=[member], replied_user=False)
+    )
 
 
 async def open_editor(interaction, event_id=None, *, players=False, convert=False):
@@ -196,6 +246,19 @@ class EventCreateEntry(EventSkillHubView):
             return await interaction.followup.send("Event Manager is unavailable on this server.", ephemeral=True)
         try:
             await cog.navigate(interaction, "manage", ignore_channel=True)
+        except (ValueError, PermissionError, RuntimeError) as error:
+            await interaction.followup.send(str(error)[:300], ephemeral=True)
+
+
+    @discord.ui.button(label="Invitations", style=discord.ButtonStyle.secondary,
+                       custom_id="gamerhq:events:invitations")
+    async def invitations(self, interaction, button):
+        await interaction.response.defer(ephemeral=True)
+        cog = interaction.client.get_cog("EventManager")
+        if cog is None:
+            return await interaction.followup.send("Event Manager is unavailable on this server.", ephemeral=True)
+        try:
+            await cog.show_invitations(interaction)
         except (ValueError, PermissionError, RuntimeError) as error:
             await interaction.followup.send(str(error)[:300], ephemeral=True)
 
@@ -361,10 +424,19 @@ class EventManager(commands.Cog):
     async def finish(self, interaction, event_id, message, *, after_member_change=False):
         try:
             # Trusted continuation only after the Skill accepted the member mutation.
-            await call(interaction, "reconcile", {"eventId": event_id}, after_member_change=after_member_change)
+            result = await call(interaction, "reconcile", {"eventId": event_id}, after_member_change=after_member_change)
         except Exception:
             logging.getLogger(__name__).warning("Event Discord reconciliation is pending", exc_info=True)
             message += " Discord access and resource synchronization are pending. Ask staff to review Event Manager health."
+        else:
+            if after_member_change and message == HOST_TRANSFER_MESSAGE:
+                try:
+                    await announce_host_transfer(interaction, event_id, result)
+                except Exception as error:
+                    # Notification is not part of the membership transaction.
+                    # Never retry an uncertain send or roll back a valid transfer.
+                    logging.getLogger(__name__).warning("Event host transfer notice unavailable guild=%s error=%s",
+                        interaction.guild.id, type(error).__name__)
         await interaction.followup.send(message, ephemeral=True)
 
     @lfg.command(name="edit", description="Edit the current event or pick one from My Events.")
@@ -387,6 +459,9 @@ class EventManager(commands.Cog):
     @lfg.command(name="invitations", description="Review your pending event invitations in this server.")
     async def invitations(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
+        await self.show_invitations(interaction)
+
+    async def show_invitations(self, interaction):
         if not supports_attendance(interaction):
             return await interaction.followup.send("Event invitations are unavailable on this server.", ephemeral=True)
         rows = (await call(interaction, "invitations", {}))["invitations"]

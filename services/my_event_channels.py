@@ -16,6 +16,7 @@ import discord
 
 from database import db, tenants
 from hosts.gamerhq.event_cutover import owns_events
+from services.discord_permissions import missing
 
 SKILL = "event-manager"
 _LOCKS = {}
@@ -78,14 +79,41 @@ def save(guild_id, owner, state):
     db.set_setting(prefix(guild_id) + str(owner), json.dumps(state, sort_keys=True) if state else "")
 
 
+# Discord's Create Guild Channel endpoint restricts overwrites to the bot's
+# guild grants. MANAGE_ROLES overwrites require Administrator, even for a deny.
+# Neither Manage Webhooks nor Administrator is a My Events dependency.
+REQUIRED = ("view_channel", "send_messages", "read_message_history",
+            "manage_channels", "manage_roles", "embed_links")
+
+
+def restricted_owner(member):
+    # Administrators bypass all channel overwrites anyway. A non-admin who
+    # already holds these guild grants could alter privacy or post via a webhook.
+    permissions = member.guild_permissions
+    return not permissions.administrator and (permissions.manage_roles or permissions.manage_webhooks)
+
+
 def overwrites(guild, member):
+    visible = not restricted_owner(member)
     return {
         guild.default_role: discord.PermissionOverwrite(view_channel=False, send_messages=False,
-            read_message_history=False, manage_channels=False, manage_roles=False, manage_webhooks=False),
+            read_message_history=False, manage_channels=False),
         guild.me: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True,
-            manage_channels=True, manage_roles=True, embed_links=True),
-        member: discord.PermissionOverwrite(view_channel=True, read_message_history=True, send_messages=False),
+            manage_channels=True, embed_links=True),
+        member: discord.PermissionOverwrite(view_channel=visible, read_message_history=visible,
+            send_messages=False, manage_channels=False),
     }
+
+
+def require_permissions(guild, parent):
+    if (missing(guild.me.guild_permissions, REQUIRED)
+            or missing(parent.permissions_for(guild.me), REQUIRED)):
+        raise PermissionError("My Events requires the existing Core channel permissions.")
+
+
+def definitely_rejected(error):
+    # A client error is not equivalent to a timeout or unknown server outcome.
+    return isinstance(error, discord.HTTPException) and error.status in (400, 401, 403, 404)
 
 
 def acl_signature(values):
@@ -150,10 +178,24 @@ async def publish(guild, parent, member, events, state, channels):
     if channel is None:
         if state.get("creating"):
             raise ValueError("My Events creation outcome is uncertain; review required.")
+        if restricted_owner(member):
+            raise PermissionError("My Events owner has elevated channel-management permissions; review required.")
+        require_permissions(guild, parent)
         state.update(creating=True, channelId=None, messageId=None, messagePending=False, digest=None)
         save(guild.id, owner, state)
-        channel = await guild.create_text_channel("my-events", category=parent, topic=state["marker"],
-            overwrites=expected, reason="Private event owner overview")
+        try:
+            channel = await guild.create_text_channel("my-events", category=parent, topic=state["marker"],
+                overwrites=expected, reason="Private event owner overview")
+        except discord.HTTPException as error:
+            if definitely_rejected(error):
+                # If an earlier attempt reached Discord, adopt its exact marker
+                # on the next pass instead of losing identity. If inventory
+                # cannot be verified, keep the pending intent fail-closed.
+                observed = await guild.fetch_channels()
+                if not any(getattr(row, "topic", None) == state["marker"] for row in observed):
+                    state["creating"] = False
+                    save(guild.id, owner, state)
+            raise
     if (not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id
             or channel.topic != state["marker"] or channel.category_id != parent.id):
         raise ValueError("My Events channel identity could not be verified.")
@@ -233,6 +275,7 @@ async def sync(runtime, guild):
                 if failure is None:
                     failure = error
                 logging.getLogger(__name__).warning("My Events reconciliation pending guild=%s error=%s",
-                    guild.id, type(error).__name__)
+                    guild.id, type(error).__name__ + (
+                        f" status={error.status} code={error.code}" if isinstance(error, discord.HTTPException) else ""))
         if failure is not None:
             raise failure
