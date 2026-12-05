@@ -62,11 +62,11 @@ def package_paths(profile):
 
 def stage_rc10_packages(backend, overlay):
     """Build and probe only. Never call Docker stop/activate or a live Skill API."""
-    if not IMAGE.fullmatch(overlay) or source_commit(backend, overlay) != CANDIDATE_COMMIT:
-        raise Denied('IMMUTABLE_RELEASE_CHANGED')
     profile = backend.profile
     if profile.get('environment') != 'staging':
         raise Denied('OPERATION_NOT_ALLOWED')
+    if not IMAGE.fullmatch(overlay) or source_commit(backend, overlay) != CANDIDATE_COMMIT:
+        raise Denied('IMMUTABLE_RELEASE_CHANGED')
     sdk, skill = package_paths(profile)
     release = {'skillId': 'event-manager', 'distribution': 'gamerhq-skill-event-manager',
                'version': SKILL_VERSION, 'sha256': SKILL_SHA256,
