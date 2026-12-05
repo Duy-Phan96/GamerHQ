@@ -4,6 +4,8 @@ No enrollment, policy mutation, profile replacement, DB access or activation.
 The future protected caller must bind the overlay and this result to its exact
 candidate, backup and rollback journal before authorizing a cutover.
 """
+import json
+import os
 from pathlib import Path
 
 from hosts.gamerhq.skill_artifacts import verify_wheel
@@ -45,6 +47,50 @@ print('PASS')
 """
 
 
+SDK_COMMIT = '00d1fd30141b7bd8f1fe52d33d4ac8ac4000ef67'
+
+
+def reviewed_descriptors():
+    common = {'sourceReviewed': True, 'allowPrerelease': True}
+    sdk = {**common, 'repository': 'Duy-Phan96/GamerHQ',
+           'distribution': 'gamerhq-skill-sdk', 'version': SDK_VERSION,
+           'tag': 'skill-sdk-v' + SDK_VERSION, 'reviewedCommit': SDK_COMMIT,
+           'sha256': SDK_SHA256}
+    skill = {**common, 'repository': 'Duy-Phan96/gamerhq-skill-event-manager',
+             'distribution': 'gamerhq-skill-event-manager', 'version': SKILL_VERSION,
+             'tag': 'v' + SKILL_VERSION, 'reviewedCommit': SKILL_COMMIT,
+             'sha256': SKILL_SHA256, 'skillId': 'event-manager',
+             'runtimeApi': '1', 'capabilities': list(CAPABILITIES),
+             'migrationMode': 'backward-compatible'}
+    return sdk, skill
+
+
+def fetch_rc10_packages(profile):
+    """Protected prepare intake: preserve baseline descriptors and existing bytes."""
+    from hosts.gamerhq.skill_release_artifacts import fetch_release
+    from tools.staging_configuration import descriptor
+    if profile.get('environment') != 'staging':
+        raise Denied('OPERATION_NOT_ALLOWED')
+    root = Path(profile['artifactRoot'])
+    if root.is_symlink() or not root.is_dir():
+        raise Denied('IMMUTABLE_RELEASE_CHANGED')
+    sdk, skill = reviewed_descriptors()
+    trusted = profile['trustedRepositories']
+    if (any(item['repository'] not in trusted for item in (sdk, skill))
+            or set(profile['approvedCapabilities'].get('event-manager', [])) != set(CAPABILITIES)):
+        raise Denied('OPERATION_NOT_ALLOWED')
+    # Existing fetch_release checks reviewed tag, publisher checksum and wheel
+    # bytes; only the fixed new wheel names can be created. No profile writes.
+    try:
+        for item, is_sdk in ((sdk, True), (skill, False)):
+            fetch_release(descriptor(item, sdk=is_sdk), artifact_root=root,
+                          trusted_repositories=trusted,
+                          token=os.environ.get(profile['releaseTokenEnv']))
+        return package_paths(profile)
+    except (OSError, ValueError, KeyError) as error:
+        raise Denied('IMMUTABLE_RELEASE_CHANGED') from None
+
+
 def package_paths(profile):
     """Use only the two fixed names beneath the existing protected artifact root."""
     root = Path(profile['artifactRoot']).resolve(strict=True)
@@ -83,12 +129,7 @@ def stage_rc10_packages(backend, overlay):
             or sorted(result.get('capabilities', [])) != sorted(CAPABILITIES)
             or source_commit(backend, image) != CANDIDATE_COMMIT):
         raise Denied('OFFLINE_PROBE_FAILED')
-    probe = ['docker', 'run', '--rm', '--network', 'none', '--read-only', '--cap-drop', 'ALL',
-        '--security-opt', 'no-new-privileges:true', '--user', '10001:10001', '--memory', '128m',
-        '--pids-limit', '32', '--entrypoint', 'python', image, '-I', '-B', '-c', SDK_PROBE,
-        '/opt/skill-release/' + SDK_FILENAME, SDK_VERSION, SDK_SHA256]
-    if backend.run(probe, timeout=60).strip() != 'PASS':
-        raise Denied('OFFLINE_PROBE_FAILED')
+    verify_candidate_sdk(backend, image)
     return {'state': 'RC10_PACKAGES_OFFLINE_VERIFIED', 'candidateImage': image,
             'candidateCommit': CANDIDATE_COMMIT, 'sdkVersion': SDK_VERSION,
             'sdkSha256': SDK_SHA256, 'skillVersion': SKILL_VERSION, 'skillSha256': SKILL_SHA256,
@@ -142,3 +183,59 @@ def verify_prepared_packages(evidence):
                          'skillSha256': SKILL_SHA256,
                          'gatewayStarted': False, 'activationAuthorized': False}):
         raise Denied('PILOT_CHECKPOINT_REJECTED')
+
+
+def verify_candidate_sdk(backend, image):
+    if not isinstance(image, str) or not IMAGE.fullmatch(image):
+        raise Denied('OFFLINE_PROBE_FAILED')
+    probe = ['docker', 'run', '--rm', '--network', 'none', '--read-only', '--cap-drop', 'ALL',
+        '--security-opt', 'no-new-privileges:true', '--user', '10001:10001', '--memory', '128m',
+        '--pids-limit', '32', '--entrypoint', 'python', image, '-I', '-B', '-c', SDK_PROBE,
+        '/opt/skill-release/' + SDK_FILENAME, SDK_VERSION, SDK_SHA256]
+    if backend.run(probe, timeout=60).strip() != 'PASS':
+        raise Denied('OFFLINE_PROBE_FAILED')
+
+
+def verify_candidate_image(backend, evidence):
+    """Re-attest immutable candidate bytes before a future protected start."""
+    verify_prepared_packages(evidence)
+    image = evidence['candidateImage']
+    if backend.profile.get('environment') != 'staging':
+        raise Denied('OPERATION_NOT_ALLOWED')
+    if source_commit(backend, image) != CANDIDATE_COMMIT:
+        raise Denied('IMMUTABLE_RELEASE_CHANGED')
+    verify_candidate_sdk(backend, image)
+    argv = ['docker', 'run', '--rm', '--network', 'none', '--read-only',
+            '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
+            '--user', '10001:10001', '--memory', '128m', '--pids-limit', '32',
+            '--tmpfs', '/tmp:rw,noexec,nosuid,size=32m', '--entrypoint', 'python',
+            image, '-m', 'tools.skill_image_probe', '--skill-id', 'event-manager',
+            '--distribution', 'gamerhq-skill-event-manager', '--version', SKILL_VERSION,
+            '--sha256', SKILL_SHA256, '--wheel', '/opt/skill-release/' + SKILL_FILENAME]
+    try:
+        result = json.loads(backend.run(argv, timeout=60))
+    except (ValueError, TypeError):
+        raise Denied('OFFLINE_PROBE_FAILED') from None
+    if (not isinstance(result, dict) or result.get('healthy') is not True
+            or result.get('gatewayStarted') is not False
+            or result.get('artifactSha256') != SKILL_SHA256
+            or result.get('runtimeApi') != '1'
+            or sorted(result.get('capabilities', [])) != sorted(CAPABILITIES)):
+        raise Denied('OFFLINE_PROBE_FAILED')
+
+
+def require_runtime_package(backend, image, evidence, retained, runtime):
+    """Image-specific confirmation; baseline/fallback still requires old release."""
+    from .host_promotion import require_baseline_skill, require_runtime_lifecycle
+    from .pilot_generation import RC10_BASELINE_IMAGE
+    verify_prepared_packages(evidence)
+    if image == evidence['candidateImage']:
+        if runtime.get('version') != SKILL_VERSION:
+            raise Denied('VERSION_REQUIRES_OWNER')
+        verify_candidate_image(backend, evidence)
+    elif image == RC10_BASELINE_IMAGE:
+        release = json.loads(Path(backend.profile['releaseFile']).read_bytes())
+        require_baseline_skill(release, runtime.get('version'))
+    else:
+        raise Denied('IMMUTABLE_RELEASE_CHANGED')
+    require_runtime_lifecycle(retained, runtime)
