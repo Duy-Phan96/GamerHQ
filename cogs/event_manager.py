@@ -121,6 +121,50 @@ async def call(interaction, operation, payload, *, after_member_change=False):
     return result
 
 
+# The reviewed Event Manager 0.1.4 attendance/leave-membership response
+# exposes a message, not a structured transfer result. Only this committed
+# transfer outcome triggers a notice; the destination and new host must still
+# come from the authoritative reconciled event, never the caller or a name.
+HOST_TRANSFER_MESSAGE = "You left the event. Hosting was transferred."
+
+
+async def announce_host_transfer(interaction, event_id, result):
+    event = result.get("event", {})
+    owner = event.get("ownerId")
+    if (event.get("id") != event_id or event.get("status") not in ("active", "paused")
+            or str(interaction.user.id) not in event.get("revokedAccess", ())
+            or not isinstance(owner, str) or not owner.isascii() or not owner.isdecimal()
+            or not 0 < int(owner) < 2**64 or owner == str(interaction.user.id)
+            or owner not in event.get("members", ())):
+        return
+    guild = interaction.guild
+    tenants.require_guild(guild.id)
+    member = await guild.fetch_member(int(owner))
+    if member.id != int(owner) or member.guild.id != guild.id or member.bot:
+        return
+    area = event.get("chat")
+    if not area:
+        # Chat-disabled events still get a best-effort private notice.
+        name = discord.utils.escape_markdown(discord.utils.escape_mentions(event["config"]["name"][:100]))
+        await member.send(f"You are now the host of **{name}** in {discord.utils.escape_markdown(discord.utils.escape_mentions(guild.name))}. "
+                          "The previous host left the event. Use /lfg manage on the server to manage it.",
+                          allowed_mentions=discord.AllowedMentions.none())
+        return
+    channel_id = area.get("channelId")
+    if not isinstance(channel_id, str) or not channel_id.isascii() or not channel_id.isdecimal():
+        return
+    channel = await guild.fetch_channel(int(channel_id))
+    if (event_channel_identity(channel, guild_id=guild.id) != event_id
+            or channel.overwrites_for(guild.default_role).view_channel is not False
+            or channel.overwrites_for(member).view_channel is not True):
+        return
+    await channel.send(
+        f"👑 **Host changed:** {member.mention} is now the event host. "
+        "The previous host left the event. Use `/lfg manage` to manage the event.",
+        allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=[member], replied_user=False)
+    )
+
+
 async def open_editor(interaction, event_id=None, *, players=False, convert=False):
     if event_id:
         result = await call(interaction, "get", {"eventId": event_id})
@@ -361,10 +405,19 @@ class EventManager(commands.Cog):
     async def finish(self, interaction, event_id, message, *, after_member_change=False):
         try:
             # Trusted continuation only after the Skill accepted the member mutation.
-            await call(interaction, "reconcile", {"eventId": event_id}, after_member_change=after_member_change)
+            result = await call(interaction, "reconcile", {"eventId": event_id}, after_member_change=after_member_change)
         except Exception:
             logging.getLogger(__name__).warning("Event Discord reconciliation is pending", exc_info=True)
             message += " Discord access and resource synchronization are pending. Ask staff to review Event Manager health."
+        else:
+            if after_member_change and message == HOST_TRANSFER_MESSAGE:
+                try:
+                    await announce_host_transfer(interaction, event_id, result)
+                except Exception as error:
+                    # Notification is not part of the membership transaction.
+                    # Never retry an uncertain send or roll back a valid transfer.
+                    logging.getLogger(__name__).warning("Event host transfer notice unavailable guild=%s error=%s",
+                        interaction.guild.id, type(error).__name__)
         await interaction.followup.send(message, ephemeral=True)
 
     @lfg.command(name="edit", description="Edit the current event or pick one from My Events.")
