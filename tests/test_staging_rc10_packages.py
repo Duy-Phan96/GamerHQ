@@ -384,3 +384,71 @@ def test_active_epoch_uses_journaled_package_identity_not_baseline_descriptor(
     with pytest.raises(Denied, match='VERSION_REQUIRES_OWNER'):
         assert_active_epoch_image(backend, {**state, 'approvedImage': baseline})
     assert release.read_bytes() == old_bytes
+
+
+def test_dual_restore_probe_streams_only_sealed_copies_and_binds_receipt(
+        setup, tmp_path):
+    import hashlib
+    import json
+    from types import SimpleNamespace
+    from tools.staging_automation import pilot_generation, host_promotion
+
+    backend, _, _, _, _ = setup
+    cohort = pilot_generation.COHORT
+    batch = 'tenant-pilot-abcd1234'
+    folder = tmp_path / batch
+    folder.mkdir()
+    rows = []
+    original = {}
+    for guild in cohort['guildIds']:
+        file = folder / (guild + '.sqlite')
+        body = ('synthetic fixture for ' + guild).encode()
+        file.write_bytes(body)
+        original[guild] = body
+        rows.append({'guildId': int(guild), 'restore': 'PASS',
+                     'backupSha256': hashlib.sha256(body).hexdigest()})
+    backend.policy = {'tenantPilot': cohort}
+    backend.profile.update(backupRoot=str(tmp_path), stagingGuildId=cohort['guildIds'][0])
+    preview = {'backupBatch': batch, 'tenantRestores': rows, 'backupReceiptSha256': 'a' * 64}
+    fallback = pilot_generation.RC10_BASELINE_IMAGE
+    calls = []
+
+    def run(argv, **kwargs):
+        guild, primary, version = argv[-3:]
+        assert primary == cohort['guildIds'][0]
+        assert kwargs['stdin'].read() == original[guild]
+        assert argv[argv.index('--network') + 1] == 'none'
+        assert '--read-only' in argv and '--log-driver' in argv
+        assert not set(argv) & {'--volume', '--mount', '--env', '-v', '-e'}
+        image = argv[argv.index('--entrypoint') + 2]
+        assert version == (rc.SKILL_VERSION if image == IMAGE else host_promotion.BASELINE_SKILL_VERSION)
+        calls.append((guild, image))
+        return SimpleNamespace(stdout=json.dumps({'state':'PASS', 'version':version,
+            'gatewayStarted':False, 'schedulerStarted':False}).encode())
+
+    proof = rc.rehearse_restored_tenants(backend, IMAGE, fallback, preview, run=run)
+    assert len(calls) == 4 and len(set(calls)) == 4
+    evidence = {'candidateImage': IMAGE, 'preview': preview, 'restoreStartupRehearsal': proof}
+    rc.verify_restore_rehearsal(evidence)
+    assert all((folder / (guild + '.sqlite')).read_bytes() == body for guild, body in original.items())
+    for key, value in (('candidateImage', OVERLAY), ('backupReceiptSha256', 'b' * 64),
+                       ('tenantCount', 1), ('schedulerStarted', True)):
+        with pytest.raises(Denied, match='PILOT_CHECKPOINT_REJECTED'):
+            rc.verify_restore_rehearsal({**evidence, 'restoreStartupRehearsal': {**proof, key: value}})
+    with pytest.raises(Denied, match='PILOT_CHECKPOINT_REJECTED'):
+        rc.verify_restore_rehearsal({'candidateImage': IMAGE, 'preview': preview})
+
+    calls.clear()
+    (folder / (cohort['guildIds'][0] + '.sqlite')).write_bytes(b'tampered')
+    with pytest.raises(Denied, match='PILOT_CHECKPOINT_REJECTED'):
+        rc.rehearse_restored_tenants(backend, IMAGE, fallback, preview, run=run)
+    assert not calls
+
+
+def test_restore_probe_python_is_compilable_and_never_starts_gateway():
+    compile(rc.RESTORE_PROBE, '<restored-tenant-probe>', 'exec')
+    assert 'await runtime.manager.start(' in rc.RESTORE_PROBE
+    assert 'db.verify_pilot_schema()' in rc.RESTORE_PROBE
+    assert 'require_retained(before,' in rc.RESTORE_PROBE
+    assert 'start_scheduler(' not in rc.RESTORE_PROBE
+    assert 'bot.run(' not in rc.RESTORE_PROBE
