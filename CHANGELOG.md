@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc10] - 2026-12-05
+
+### Added
+
+- Private My Events owner overview, created only for owners of open events and retired when no open owned event remains.
+- Optional namespace-owned managed-area retirement SDK contract, preserving Runtime API 1 and older adapters.
+
+### Fixed
+
+- Separate full event departure from recurring session opt-out; transfer ownership to the earliest confirmed remaining member, retire empty event rooms, and remove completed one-time events after 72 hours from scheduled end. Preserve internal history and fail closed for unverified resources.
+- Qualify published SDK 0.3.2 and Event Manager 0.1.4 through exact installed-wheel integration. Correct SDK release history checkout and keep full verification on PRs and tag pushes.
+
 ### Added
 
 - Add owner-reviewed native Discord onboarding publication, managed question synchronization, recovery and bounded additive undo in existing Member Onboarding management.
