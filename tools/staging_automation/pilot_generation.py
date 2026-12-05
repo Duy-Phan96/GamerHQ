@@ -581,6 +581,63 @@ def rc10_upgrade_documents(policy, profile, state, journal, *, source, preparati
     return new_policy, new_profile, new_state
 
 
+# Pure immutable pins: the owner installer uses the OS Python without the
+# application dependencies. CI checks equality with rc10_packages descriptors.
+RC11_SDK_RELEASE = {
+    'sourceReviewed': True, 'allowPrerelease': True, 'repository': 'Duy-Phan96/GamerHQ',
+    'distribution': 'gamerhq-skill-sdk', 'version': '0.3.2', 'tag': 'skill-sdk-v0.3.2',
+    'reviewedCommit': '00d1fd30141b7bd8f1fe52d33d4ac8ac4000ef67',
+    'sha256': 'afd992d56d81eccea2db35ea2fd3e7650842e0c13ce1b3999b2e2e2f235f2f9f'}
+RC11_SKILL_RELEASE = {
+    'sourceReviewed': True, 'allowPrerelease': True,
+    'repository': 'Duy-Phan96/gamerhq-skill-event-manager',
+    'distribution': 'gamerhq-skill-event-manager', 'version': '0.1.4', 'tag': 'v0.1.4',
+    'reviewedCommit': '548f78e57c1a7bc8a4ec2811e9c7f452ac094b30',
+    'sha256': 'df264a8f5c600db33a6d623e5a43fd901dba86d26b7366c970870112a0799c68',
+    'skillId': 'event-manager', 'runtimeApi': '1',
+    'capabilities': ['storage.skill', 'storage.atomic', 'scheduler.jobs', 'discord.resources.manage'],
+    'migrationMode': 'backward-compatible'}
+
+
+def rc11_release_documents(profile, configuration_root):
+    """Advance only the current profile references; retain old release files."""
+    from pathlib import Path
+    root = Path(configuration_root)
+    if (profile.get('environment') != 'staging' or Path(profile['configurationRoot']) != root
+            or not root.is_absolute()
+            or set(profile['approvedCapabilities'].get('event-manager', ())) != set(RC11_SKILL_RELEASE['capabilities'])
+            or not {RC11_SDK_RELEASE['repository'], RC11_SKILL_RELEASE['repository']} <= set(profile['trustedRepositories'])):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+    sdk = root / 'settings/rc11-sdk.release.json'
+    skill = root / 'settings/rc11-event-manager.release.json'
+    if set(map(str, (sdk, skill))) & {profile['releaseFile'], profile['sdkReleaseFile']}:
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+    return {**profile, 'sdkReleaseFile': str(sdk), 'releaseFile': str(skill),
+            'sdkVersion': RC11_SDK_RELEASE['version'],
+            'sdkWheel': 'gamerhq_skill_sdk-0.3.2-py3-none-any.whl',
+            'sdkSha256': RC11_SDK_RELEASE['sha256']}, {
+                'sdkRelease': (sdk, encode(RC11_SDK_RELEASE)),
+                'skillRelease': (skill, encode(RC11_SKILL_RELEASE))}
+
+
+def require_rc10_terminal_packages(prepared):
+    """Pure reproduction of the historical exact package/restore contract."""
+    receipt = prepared.get('preview', {}).get('backupReceiptSha256')
+    if (not isinstance(receipt, str) or not re.fullmatch('[0-9a-f]{64}', receipt)
+            or prepared.get('packageQualification') != {
+                'state': 'RC10_PACKAGES_OFFLINE_VERIFIED', 'candidateImage': RC11_BASELINE_IMAGE,
+                'candidateCommit': RC10_PIN['commit'], 'sdkVersion': RC11_SDK_RELEASE['version'],
+                'sdkSha256': RC11_SDK_RELEASE['sha256'], 'skillVersion': RC11_SKILL_RELEASE['version'],
+                'skillSha256': RC11_SKILL_RELEASE['sha256'], 'gatewayStarted': False,
+                'activationAuthorized': False}
+            or prepared.get('restoreStartupRehearsal') != {
+                'state': 'DUAL_TENANT_SKILL_RESTORE_PASS', 'candidateImage': RC11_BASELINE_IMAGE,
+                'fallbackImage': RC10_BASELINE_IMAGE, 'backupReceiptSha256': receipt,
+                'tenantCount': 2, 'candidateVersion': RC11_SKILL_RELEASE['version'],
+                'fallbackVersion': '0.1.2', 'gatewayStarted': False, 'schedulerStarted': False}):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+
+
 def rc11_upgrade_documents(policy, profile, state, journal, *, source, preparation_digest, cutover_digest):
     """Construct documents from the terminal RC10 transaction; never authorize activation.
 
@@ -622,9 +679,7 @@ def rc11_upgrade_documents(policy, profile, state, journal, *, source, preparati
         raise Denied('PILOT_CHECKPOINT_REJECTED')
     # Require the old generation's full package and restore evidence, not just
     # a terminal journal string. Old descriptors are advanced by the installer.
-    from .rc10_packages import verify_prepared_packages, verify_restore_rehearsal
-    verify_prepared_packages(prepared)
-    verify_restore_rehearsal(prepared)
+    require_rc10_terminal_packages(prepared)
     new_policy = {**policy, 'controllerCommit': source, 'tenantPilotGeneration': RC11_GENERATION,
                   'hostPromotion': {**policy['hostPromotion'], 'commit': RC10_PIN['commit'],
                                     'archiveSha256': RC10_PIN['archiveSha256']},
