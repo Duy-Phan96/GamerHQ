@@ -93,3 +93,50 @@ def stage_rc10_packages(backend, overlay):
             'candidateCommit': CANDIDATE_COMMIT, 'sdkVersion': SDK_VERSION,
             'sdkSha256': SDK_SHA256, 'skillVersion': SKILL_VERSION, 'skillSha256': SKILL_SHA256,
             'gatewayStarted': False, 'activationAuthorized': False}
+
+# Direct tree comparison (not the merge-base comparison used by PR views).
+SOURCE_BASELINE = '3c8a728823566915228bf732e9140d384f812ee8'
+SOURCE_CHANGES = (
+    '.github/workflows/skill-sdk-release.yml', '.github/workflows/tests.yml',
+    'CHANGELOG.md', 'VERSION', 'cogs/event_attendance.py', 'cogs/event_manager.py',
+    'cogs/event_navigation.py', 'docs/LFG_EVENTS.md',
+    'docs/development/GAMERHQ_PRODUCT_ROADMAP.md',
+    'docs/development/LAUNCH_INCIDENT_LEARNING.md',
+    'docs/development/RC10_RELEASE_SNAPSHOT.md', 'docs/development/RC9_RELEASE_SNAPSHOT.md',
+    'docs/skills/README.md', 'hosts/gamerhq/skill_resources.py', 'pyproject.toml',
+    'services/my_event_channels.py', 'skill_runtime/contracts/context.py',
+    'tests/test_event_skill_discord.py', 'tests/test_event_skill_end_to_end.py',
+    'tests/test_my_event_channels.py', 'tests/test_skill_managed_resources.py',
+    'tests/test_skill_sdk_packaging.py', 'tools/skill_stage_smoke.py',
+)
+
+
+def verify_rc10_source_delta(git, baseline, candidate):
+    if (baseline, candidate) != (SOURCE_BASELINE, CANDIDATE_COMMIT):
+        raise Denied('IMMUTABLE_RELEASE_CHANGED')
+    paths = ('requirements.txt', 'requirements.lock', 'requirements-skills.lock',
+             'Dockerfile', 'database', 'skills', 'bot.py', 'config.py',
+             'release_info.py', '.env.example', 'data/games_seed.json',
+             'data/game_catalog_expansion.json')
+    for path in paths:
+        if git('rev-parse', baseline + ':' + path) != git('rev-parse', candidate + ':' + path):
+            raise Denied('MIGRATION_REQUIRES_OWNER')
+    if tuple(git('diff', '--no-renames', '--name-only', baseline, candidate, '--').decode().splitlines()) != SOURCE_CHANGES:
+        raise Denied('MIGRATION_REQUIRES_OWNER')
+    if git('diff', '--no-renames', '--diff-filter=D', '--name-only', baseline, candidate, '--').decode().splitlines() != [
+            'docs/development/RC9_RELEASE_SNAPSHOT.md']:
+        raise Denied('MIGRATION_REQUIRES_OWNER')
+
+
+def verify_prepared_packages(evidence):
+    proof = evidence.get('packageQualification')
+    if (not isinstance(proof, dict)
+            or not isinstance(evidence.get('candidateImage'), str)
+            or not IMAGE.fullmatch(evidence['candidateImage'])
+            or proof != {'state': 'RC10_PACKAGES_OFFLINE_VERIFIED',
+                         'candidateImage': evidence['candidateImage'],
+                         'candidateCommit': CANDIDATE_COMMIT, 'sdkVersion': SDK_VERSION,
+                         'sdkSha256': SDK_SHA256, 'skillVersion': SKILL_VERSION,
+                         'skillSha256': SKILL_SHA256,
+                         'gatewayStarted': False, 'activationAuthorized': False}):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
