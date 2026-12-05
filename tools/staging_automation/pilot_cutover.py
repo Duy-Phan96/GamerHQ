@@ -359,10 +359,13 @@ class PilotCutover:
         return self.save(record, 'PILOT_ROLLED_BACK')
 
     def run(self, *, recovery_only=False):
-        # No RC10 live operation until the owner-local enrollment transaction,
-        # artifact bindings and startup/data-retention rehearsal are qualified.
+        # The repaired controller permits only the existing protected transaction
+        # with exact package and dual-tenant restore proofs. No bypass of fresh
+        # checkpoint, permission, capacity, journal or rollback gates below.
         if getattr(self, 'rc10_upgrade', False):
-            raise Denied('OPERATION_NOT_ALLOWED')
+            from .rc10_packages import verify_prepared_packages, verify_restore_rehearsal
+            verify_prepared_packages(getattr(self, 'prepared', {}))
+            verify_restore_rehearsal(self.prepared)
         from tools.staging_tenant_rehearsal import rehearsal_binding, verify_activation_checkpoint
         from .pilot_activation import preparation_state
 
