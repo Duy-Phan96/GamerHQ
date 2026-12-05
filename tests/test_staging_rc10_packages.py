@@ -386,8 +386,9 @@ def test_active_epoch_uses_journaled_package_identity_not_baseline_descriptor(
     assert release.read_bytes() == old_bytes
 
 
+@pytest.mark.parametrize('representation', [tuple, list])
 def test_dual_restore_probe_streams_only_sealed_copies_and_binds_receipt(
-        setup, tmp_path):
+        setup, tmp_path, representation):
     import hashlib
     import json
     from types import SimpleNamespace
@@ -409,7 +410,10 @@ def test_dual_restore_probe_streams_only_sealed_copies_and_binds_receipt(
                      'backupSha256': hashlib.sha256(body).hexdigest()})
     backend.policy = {'tenantPilot': cohort}
     backend.profile.update(backupRoot=str(tmp_path), stagingGuildId=cohort['guildIds'][0])
-    preview = {'backupBatch': batch, 'tenantRestores': rows, 'backupReceiptSha256': 'a' * 64}
+    receipt = folder / 'verified.json'
+    receipt.write_text(json.dumps({'schemaVersion': 1, 'tenants': rows, 'rollbackRehearsal': 'ACTIVE_PILOT_PASS'}))
+    preview = {'backupBatch': batch, 'tenantRestores': representation(rows),
+               'backupReceiptSha256': hashlib.sha256(receipt.read_bytes()).hexdigest()}
     fallback = pilot_generation.RC10_BASELINE_IMAGE
     calls = []
 
@@ -443,6 +447,13 @@ def test_dual_restore_probe_streams_only_sealed_copies_and_binds_receipt(
         rc.verify_restore_rehearsal({'candidateImage': IMAGE, 'preview': preview})
 
     calls.clear()
+    with pytest.raises(Denied, match='PILOT_CHECKPOINT_REJECTED'):
+        rc.rehearse_restored_tenants(backend, IMAGE, fallback,
+            {**preview, 'backupReceiptSha256': '0' * 64}, run=run)
+    with pytest.raises(Denied, match='PILOT_CHECKPOINT_REJECTED'):
+        rc.rehearse_restored_tenants(backend, IMAGE, fallback,
+            {**preview, 'tenantRestores': representation(reversed(rows))}, run=run)
+    assert not calls
     (folder / (cohort['guildIds'][0] + '.sqlite')).write_bytes(b'tampered')
     with pytest.raises(Denied, match='PILOT_CHECKPOINT_REJECTED'):
         rc.rehearse_restored_tenants(backend, IMAGE, fallback, preview, run=run)
