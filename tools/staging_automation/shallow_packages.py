@@ -1,0 +1,193 @@
+"""Offline shallow-image intake and package staging for the next pilot.
+
+Only a future protected caller may supply the immutable reviewed pin. This
+module does not enroll a generation, change profiles, start a Gateway, or
+authorize a cutover. Private wheels stay in the existing protected artifact root.
+"""
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+import tarfile
+import tempfile
+
+from hosts.gamerhq.skill_deployment_docker import DockerSkillDeployment, IMAGE
+
+from .host_promotion import source_commit
+from .policy import Denied
+from .rc10_packages import (
+    CAPABILITIES, SDK_VERSION, SDK_SHA256, SDK_FILENAME,
+    SKILL_VERSION, SKILL_SHA256, SKILL_COMMIT, SKILL_FILENAME,
+    package_paths, verify_candidate_sdk,
+)
+
+HEX = re.compile(r"[0-9a-f]{64}")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+BASE = "docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
+MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
+MAX_PUBLIC_LAYERS = 28
+MAX_LAYERS = 32
+BASELINE_IMAGE = "sha256:b8b6bc2a2366411e31307d02a3aa80c867cfd467fbabe3058a62677b2fcaa9e7"
+BASELINE_COMMIT = "bfd25676fd04c16fdaa213f5a935caf88cf2c7d2"
+
+
+def check_pin(pin):
+    if (not isinstance(pin, dict) or set(pin) != {
+            "commit", "base", "image", "archiveSha256", "archiveBytes",
+            "proofSha256", "sourceArchiveSha256", "layerCount"}
+            or not COMMIT.fullmatch(str(pin["commit"]))
+            or pin["base"] != BASE
+            or not IMAGE.fullmatch(str(pin["image"]))
+            or pin["image"] == BASELINE_IMAGE
+            or any(not HEX.fullmatch(str(pin[field])) for field in
+                   ("archiveSha256", "proofSha256", "sourceArchiveSha256"))
+            or type(pin["archiveBytes"]) is not int
+            or not 0 < pin["archiveBytes"] <= MAX_ARCHIVE_BYTES
+            or type(pin["layerCount"]) is not int
+            or not 1 <= pin["layerCount"] <= MAX_PUBLIC_LAYERS):
+        raise Denied("IMMUTABLE_RELEASE_CHANGED")
+
+
+def verify_public_proof(raw, pin):
+    check_pin(pin)
+    if len(raw) > 65536 or hashlib.sha256(raw).hexdigest() != pin["proofSha256"]:
+        raise Denied("IMMUTABLE_RELEASE_CHANGED")
+    try:
+        proof = json.loads(raw)
+    except (ValueError, TypeError):
+        raise Denied("IMMUTABLE_RELEASE_CHANGED") from None
+    if not isinstance(proof, dict) or any(proof.get(key) != value for key, value in {
+            "state": "PUBLIC_HOST_BASE_QUALIFIED",
+            "commit": pin["commit"], "base": pin["base"], "image": pin["image"],
+            "sourceArchiveSha256": pin["sourceArchiveSha256"],
+            "layerCount": pin["layerCount"], "maxFinalLayers": MAX_LAYERS,
+            "imageArchiveSha256": pin["archiveSha256"], "imageArchiveBytes": pin["archiveBytes"],
+            "privatePackagesQualified": False, "gatewayStarted": False,
+            "activationAuthorized": False}.items()):
+        raise Denied("IMMUTABLE_RELEASE_CHANGED")
+    return proof
+
+
+def checked_copy(source, destination, pin):
+    """Seal the bytes in the private work directory before Docker sees them."""
+    if source.is_symlink() or not source.is_file() or source.stat().st_size != pin["archiveBytes"]:
+        raise Denied("IMMUTABLE_RELEASE_CHANGED")
+    digest = hashlib.sha256()
+    size = 0
+    with source.open("rb") as incoming, destination.open("xb") as outgoing:
+        while chunk := incoming.read(1024 * 1024):
+            size += len(chunk)
+            if size > pin["archiveBytes"]:
+                raise Denied("IMMUTABLE_RELEASE_CHANGED")
+            digest.update(chunk)
+            outgoing.write(chunk)
+    if size != pin["archiveBytes"] or digest.hexdigest() != pin["archiveSha256"]:
+        raise Denied("IMMUTABLE_RELEASE_CHANGED")
+    # Docker save of a single image ID must not replace any existing tags.
+    try:
+        with tarfile.open(destination, "r:") as archive:
+            rows = archive.getmembers()
+            manifests = [entry for entry in rows if entry.name == "manifest.json"]
+            if len(manifests) != 1 or not manifests[0].isfile() or manifests[0].size > 65536:
+                raise ValueError()
+            manifest = json.load(archive.extractfile(manifests[0]))
+            if (not isinstance(manifest, list) or len(manifest) != 1
+                    or manifest[0].get("RepoTags") not in (None, [])
+                    or len(manifest[0]["Layers"]) != pin["layerCount"]):
+                raise ValueError()
+            config = archive.getmember(manifest[0]["Config"])
+            if not config.isfile() or config.size > 65536:
+                raise ValueError()
+            if "sha256:" + hashlib.sha256(archive.extractfile(config).read()).hexdigest() != pin["image"]:
+                raise ValueError()
+    except (KeyError, ValueError, TypeError, AttributeError, tarfile.TarError):
+        raise Denied("IMMUTABLE_RELEASE_CHANGED") from None
+
+
+def inspect_image(backend, image, commit, *, final=False):
+    if not IMAGE.fullmatch(image):
+        raise Denied("IMMUTABLE_RELEASE_CHANGED")
+    try:
+        row, = json.loads(backend.run(["docker", "image", "inspect", image]))
+        cfg = row["Config"]
+        layers = row["RootFS"]["Layers"]
+        if (row["Id"] != image or row["Os"] != "linux" or row["Architecture"] != "amd64"
+                or not isinstance(layers, list) or not 1 <= len(layers) <= (MAX_LAYERS if final else MAX_PUBLIC_LAYERS)
+                or not all(IMAGE.fullmatch(layer) for layer in layers)
+                or cfg["User"] != ("10001:10001" if final else "gamerhq")
+                or cfg["WorkingDir"] != "/app" or cfg["Cmd"] != ["python", "bot.py"]
+                or cfg.get("Entrypoint") or cfg.get("Volumes") or cfg.get("ExposedPorts")
+                or cfg["Labels"]["org.opencontainers.image.revision"] != commit
+                or cfg["Healthcheck"]["Test"] != ["CMD", "python", "-m", "tools.container_health"]):
+            raise ValueError()
+    except (ValueError, TypeError, KeyError, AttributeError):
+        raise Denied("OFFLINE_PROBE_FAILED") from None
+    if source_commit(backend, image) != commit:
+        raise Denied("IMMUTABLE_RELEASE_CHANGED")
+    return layers
+
+
+def verify_skill_image(backend, image):
+    verify_candidate_sdk(backend, image)
+    argv = ["docker", "run", "--rm", "--network", "none", "--read-only",
+            "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true",
+            "--user", "10001:10001", "--memory", "128m", "--pids-limit", "32",
+            "--tmpfs", "/tmp:rw,noexec,nosuid,size=32m", "--entrypoint", "python",
+            image, "-m", "tools.skill_image_probe", "--skill-id", "event-manager",
+            "--distribution", "gamerhq-skill-event-manager", "--version", SKILL_VERSION,
+            "--sha256", SKILL_SHA256, "--wheel", "/opt/skill-release/" + SKILL_FILENAME]
+    try:
+        result = json.loads(backend.run(argv, timeout=60))
+        if (result["healthy"] is not True or result["gatewayStarted"] is not False
+                or result["artifactSha256"] != SKILL_SHA256 or result["runtimeApi"] != "1"
+                or sorted(result["capabilities"]) != sorted(CAPABILITIES)):
+            raise ValueError()
+    except (KeyError, ValueError, TypeError):
+        raise Denied("OFFLINE_PROBE_FAILED") from None
+
+
+def stage_shallow_packages(backend, pin):
+    """Local offline intake; immutable pin must come from reviewed policy code."""
+    check_pin(pin)
+    profile = backend.profile
+    if (profile.get("environment") != "staging" or backend.inspect()["Image"] != BASELINE_IMAGE
+            or source_commit(backend, BASELINE_IMAGE) != BASELINE_COMMIT):
+        raise Denied("PILOT_BASELINE_CHANGED")
+    root = Path(profile["artifactRoot"])
+    if root.is_symlink() or not root.is_dir():
+        raise Denied("IMMUTABLE_RELEASE_CHANGED")
+    proof_path = root / "shallow-host-proof.json"
+    if proof_path.is_symlink() or not proof_path.is_file() or proof_path.stat().st_size > 65536:
+        raise Denied("IMMUTABLE_RELEASE_CHANGED")
+    verify_public_proof(proof_path.read_bytes(), pin)
+    sdk, skill = package_paths(profile)
+    with tempfile.TemporaryDirectory(dir=profile["workRoot"], prefix="shallow-intake-") as directory:
+        archive = Path(directory) / "image.tar"
+        checked_copy(root / "shallow-host-image.tar", archive, pin)
+        backend.run(["docker", "image", "load", "--input", str(archive)], timeout=600)
+    public_layers = inspect_image(backend, pin["image"], pin["commit"])
+    if len(public_layers) != pin["layerCount"]:
+        raise Denied("IMMUTABLE_RELEASE_CHANGED")
+    release = {"skillId": "event-manager", "distribution": "gamerhq-skill-event-manager",
+               "version": SKILL_VERSION, "sha256": SKILL_SHA256,
+               "reviewedCommit": SKILL_COMMIT, "capabilities": list(CAPABILITIES)}
+    docker = DockerSkillDeployment(base_image=pin["image"], sdk_wheel=sdk, sdk_version=SDK_VERSION,
+        sdk_sha256=SDK_SHA256, compose_file=profile["composeFile"], service=profile["service"],
+        container=profile["container"], work_root=profile["workRoot"],
+        run=lambda args: backend.run(args, timeout=600))
+    staged = docker.stage(release=release, wheel=skill, deployment_id="shallow-package-qualification")
+    image = staged.get("image", "")
+    if (staged.get("healthy") is not True or staged.get("isolated") is not True
+            or staged.get("gatewayStarted") is not False):
+        raise Denied("OFFLINE_PROBE_FAILED")
+    final_layers = inspect_image(backend, image, pin["commit"], final=True)
+    if final_layers[:len(public_layers)] != public_layers or not 1 <= len(final_layers)-len(public_layers) <= 4:
+        raise Denied("OFFLINE_PROBE_FAILED")
+    verify_skill_image(backend, image)
+    return {"state": "SHALLOW_PACKAGES_OFFLINE_VERIFIED", "candidateImage": image,
+            "candidateCommit": pin["commit"], "publicImage": pin["image"],
+            "publicLayers": len(public_layers), "candidateLayers": len(final_layers),
+            "sdkVersion": SDK_VERSION, "sdkSha256": SDK_SHA256,
+            "skillVersion": SKILL_VERSION, "skillSha256": SKILL_SHA256,
+            "gatewayStarted": False, "activationAuthorized": False}
