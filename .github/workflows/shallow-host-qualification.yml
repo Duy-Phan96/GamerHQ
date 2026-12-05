@@ -47,11 +47,23 @@ jobs:
       - name: Build fresh public Host and verify without Gateway
         env:
           BASE: ${{ steps.base.outputs.base }}
+          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          python -m tools.qualify_shallow_host --commit "$(git rev-parse HEAD)" --base "$BASE" --output "$RUNNER_TEMP/shallow-host-proof.json"
+          extra=()
+          if [[ "$EVENT" == workflow_dispatch ]]; then
+            extra+=(--image-archive "$RUNNER_TEMP/shallow-host-image.tar")
+          fi
+          python -m tools.qualify_shallow_host --commit "$(git rev-parse HEAD)" --base "$BASE" --output "$RUNNER_TEMP/shallow-host-proof.json" "${extra[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: shallow-host-proof
           path: ${{ runner.temp }}/shallow-host-proof.json
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: shallow-host-public-image
+          path: ${{ runner.temp }}/shallow-host-image.tar
+          if-no-files-found: error
+          retention-days: 7
