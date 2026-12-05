@@ -112,6 +112,17 @@ def verify_image(row, commit, *, limit=MAX_PUBLIC_LAYERS):
     return len(layers)
 
 
+def verify_base_prefix(base_row, image_row):
+    layers = base_row.get("RootFS", {}).get("Layers")
+    actual = image_row["RootFS"]["Layers"]
+    if (base_row.get("Os") != "linux" or base_row.get("Architecture") != "amd64"
+            or not IMAGE.fullmatch(base_row.get("Id", "")) or not isinstance(layers, list)
+            or not layers or not all(IMAGE.fullmatch(x) for x in layers)
+            or len(actual) <= len(layers) or actual[:len(layers)] != layers):
+        raise ValueError("Image does not descend from the pinned Python base.")
+    return len(layers)
+
+
 def qualify(commit, base, *, output, image_archive=None):
     if not COMMIT.fullmatch(commit) or not BASE.fullmatch(base):
         raise ValueError("Immutable source and official base digest required.")
@@ -131,6 +142,8 @@ def qualify(commit, base, *, output, image_archive=None):
         (context / "Dockerfile").write_text(dockerfile)
         versions, urls = locked_packages(context)
         locks = {name: sha(context / name) for name in ("requirements.lock", "requirements-skills.lock")}
+        run(["docker", "pull", "--platform", "linux/amd64", base], timeout=300)
+        base_row, = json.loads(run(["docker", "image", "inspect", base]))
         iid = root / "image-id"
         # Public dependencies only; Dockerfile and .dockerignore come from the
         # exact git archive, not local working files or private release inputs.
@@ -142,6 +155,7 @@ def qualify(commit, base, *, output, image_archive=None):
             raise ValueError("Build did not return an immutable image ID.")
         row, = json.loads(run(["docker", "image", "inspect", image]))
         count = verify_image(row, commit)
+        base_count = verify_base_prefix(base_row, row)
         if row["Id"] != image:
             raise ValueError("Image ID changed.")
         probe = ["docker", "run", "--rm", "--network", "none", "--read-only",
@@ -155,6 +169,7 @@ def qualify(commit, base, *, output, image_archive=None):
             raise ValueError("Package inventory incomplete.")
         proof = {"state": "PUBLIC_HOST_BASE_QUALIFIED", "commit": commit, "base": base,
                  "sourceArchiveSha256": sha(archive), "image": image, "layerCount": count,
+                 "baseImage": base_row["Id"], "baseLayerCount": base_count,
                  "maxFinalLayers": MAX_LAYERS, "lockSha256": locks, "packages": inventory,
                  "gatewayStarted": False, "privatePackagesQualified": False,
                  "activationAuthorized": False}
