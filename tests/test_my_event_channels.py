@@ -42,14 +42,17 @@ def environment(tmp_path, monkeypatch):
     guild.id = 1
     guild.me = MagicMock(spec=discord.Member)
     guild.me.id = 999
+    guild.me.guild_permissions = discord.Permissions(**dict.fromkeys(channels.REQUIRED, True))
     guild.default_role = MagicMock(spec=discord.Role)
     guild.default_role.id = 1
     parent = MagicMock(spec=discord.CategoryChannel)
     parent.id, parent.guild = 10, guild
+    parent.permissions_for.return_value = guild.me.guild_permissions
     members = {}
     for owner in (50, 60):
         member = MagicMock(spec=discord.Member)
         member.id, member.guild, member.bot = owner, guild, False
+        member.guild_permissions = discord.Permissions(view_channel=True, send_messages=True)
         members[owner] = member
     guild.get_member.side_effect = members.get
     available = []
@@ -174,4 +177,115 @@ def test_privacy_repair_and_changed_ownership_refuses_deletion(environment):
             await channels.sync(env.runtime, env.guild)
         channel.delete.assert_not_awaited()
         assert 50 in channels.records(1)
+    asyncio.run(scenario())
+
+
+def test_create_acl_is_accepted_by_nonadmin_discord_permission_contract(environment):
+    async def scenario():
+        env = environment
+        original = env.guild.create_text_channel.side_effect
+        async def checked(*args, **kwargs):
+            for overwrite in kwargs["overwrites"].values():
+                allow, deny = overwrite.pair()
+                assert not allow.manage_roles and not deny.manage_roles
+                assert not allow.manage_webhooks and not deny.manage_webhooks
+                assert (allow.value | deny.value) & ~env.guild.me.guild_permissions.value == 0
+            return await original(*args, **kwargs)
+        env.guild.create_text_channel.side_effect = checked
+        env.runtime.call_management.return_value = snapshot(event("one"))
+        await channels.sync(env.runtime, env.guild)
+        assert len(env.available) == 1
+        assert env.available[0].overwrites[env.guild.default_role].view_channel is False
+        assert env.available[0].overwrites[env.members[50]].view_channel is True
+        assert env.available[0].overwrites[env.members[50]].send_messages is False
+    asyncio.run(scenario())
+
+
+def forbidden():
+    return discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"),
+                             {"code": 50013, "message": "Missing Permissions"})
+
+
+def test_definitive_create_rejection_retries_without_new_marker(environment):
+    async def scenario():
+        env = environment
+        original = env.guild.create_text_channel.side_effect
+        env.guild.create_text_channel.side_effect = forbidden()
+        env.runtime.call_management.return_value = snapshot(event("one"))
+        with pytest.raises(discord.Forbidden):
+            await channels.sync(env.runtime, env.guild)
+        pending = channels.records(1)[50]
+        assert pending["creating"] is False
+        assert pending["channelId"] is None
+        env.guild.create_text_channel.side_effect = original
+        await channels.sync(env.runtime, env.guild)
+        assert len(env.available) == 1
+        assert env.available[0].topic == pending["marker"]
+        assert channels.records(1)[50]["marker"] == pending["marker"]
+    asyncio.run(scenario())
+
+
+def test_definitive_rejection_with_matching_marker_keeps_intent(environment):
+    async def scenario():
+        env = environment
+        original = env.guild.create_text_channel.side_effect
+        async def uncertain(*args, **kwargs):
+            await original(*args, **kwargs)
+            raise forbidden()
+        env.guild.create_text_channel.side_effect = uncertain
+        env.runtime.call_management.return_value = snapshot(event("one"))
+        with pytest.raises(discord.Forbidden):
+            await channels.sync(env.runtime, env.guild)
+        assert channels.records(1)[50]["creating"]
+        await channels.sync(env.runtime, env.guild)
+        assert len(env.available) == 1
+        env.guild.create_text_channel.assert_awaited_once()
+    asyncio.run(scenario())
+
+
+def test_failed_inventory_check_keeps_create_intent(environment):
+    async def scenario():
+        env = environment
+        env.runtime.call_management.return_value = snapshot(event("one"))
+        env.guild.create_text_channel.side_effect = forbidden()
+        env.guild.fetch_channels.side_effect = [[], TimeoutError("inventory unavailable")]
+        with pytest.raises(TimeoutError):
+            await channels.sync(env.runtime, env.guild)
+        assert channels.records(1)[50]["creating"] is True
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("flag", ["manage_roles", "manage_webhooks"])
+def test_elevated_nonadmin_owner_cannot_modify_private_overview(environment, flag):
+    async def scenario():
+        env = environment
+        env.runtime.call_management.return_value = snapshot(event("one"))
+        await channels.sync(env.runtime, env.guild)
+        owner = env.members[50]
+        setattr(owner.guild_permissions, flag, True)
+        await channels.sync(env.runtime, env.guild)
+        assert env.available[0].overwrites[owner].view_channel is False
+        assert env.available[0].overwrites[owner].send_messages is False
+        setattr(owner.guild_permissions, flag, False)
+        await channels.sync(env.runtime, env.guild)
+        assert env.available[0].overwrites[owner].view_channel is True
+        env.runtime.call_management.return_value = snapshot()
+        await channels.sync(env.runtime, env.guild)
+        setattr(owner.guild_permissions, flag, True)
+        env.runtime.call_management.return_value = snapshot(event("two"))
+        with pytest.raises(PermissionError, match="elevated"):
+            await channels.sync(env.runtime, env.guild)
+        assert not env.available and channels.records(1) == {}
+    asyncio.run(scenario())
+
+
+def test_missing_existing_core_permissions_blocks_before_reservation(environment):
+    async def scenario():
+        env = environment
+        env.guild.me.guild_permissions.manage_roles = False
+        env.runtime.call_management.return_value = snapshot(event("one"))
+        with pytest.raises(PermissionError, match="Core channel permissions"):
+            await channels.sync(env.runtime, env.guild)
+        env.guild.create_text_channel.assert_not_awaited()
+        assert channels.records(1) == {}
     asyncio.run(scenario())
