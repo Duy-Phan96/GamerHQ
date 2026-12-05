@@ -114,3 +114,51 @@ def test_separate_image_identity_and_config_digest(tmp_path):
     pin["configSha256"] = "e" * 64
     with pytest.raises(Denied):
         shallow.checked_copy(archive, tmp_path / "rejected.tar", pin)
+
+
+def package_proof():
+    candidate = "sha256:" + "f" * 64
+    pin = shallow.PUBLIC_PIN
+    return {"candidateImage": candidate, "packageQualification": {
+        "state": "SHALLOW_PACKAGES_OFFLINE_VERIFIED", "candidateImage": candidate,
+        "candidateCommit": pin["commit"], "publicImage": pin["image"],
+        "publicLayers": pin["layerCount"], "candidateLayers": pin["layerCount"] + 3,
+        "sdkVersion": shallow.SDK_VERSION, "sdkSha256": shallow.SDK_SHA256,
+        "skillVersion": shallow.SKILL_VERSION, "skillSha256": shallow.SKILL_SHA256,
+        "gatewayStarted": False, "activationAuthorized": False}}
+
+
+@pytest.mark.parametrize("change", [{"candidateLayers": 497}, {"candidateLayers": True},
+    {"candidateCommit": "d" * 40}, {"skillVersion": "0.1.2"}, {"gatewayStarted": True},
+    {"publicImage": shallow.BASELINE_IMAGE}, {"activationAuthorized": True}])
+def test_prepared_proof_rejects_wrong_pins(change):
+    prepared = package_proof()
+    shallow.verify_prepared_packages(prepared)
+    prepared["packageQualification"].update(change)
+    with pytest.raises(Denied):
+        shallow.verify_prepared_packages(prepared)
+
+
+def test_rc11_fallback_uses_accepted_rc10_version(monkeypatch):
+    from tools.staging_automation import rc10_packages
+    probe = MagicMock(return_value={"state": "PASS"})
+    monkeypatch.setattr(rc10_packages, "_rehearse_restored_tenants", probe)
+    backend, preview, candidate = object(), {}, package_proof()["candidateImage"]
+    shallow.rehearse_restored_tenants(backend, candidate, shallow.BASELINE_IMAGE, preview)
+    probe.assert_called_once_with(backend, candidate, shallow.BASELINE_IMAGE, preview,
+        expected_fallback=shallow.BASELINE_IMAGE, fallback_version="0.1.4", run=None)
+
+
+def test_restore_proof_rejects_rc9_fallback():
+    prepared = package_proof()
+    prepared["preview"] = {"backupReceiptSha256": "b" * 64}
+    prepared["restoreStartupRehearsal"] = {
+        "state": "DUAL_TENANT_SKILL_RESTORE_PASS",
+        "candidateImage": prepared["candidateImage"], "fallbackImage": shallow.BASELINE_IMAGE,
+        "backupReceiptSha256": "b" * 64, "tenantCount": 2,
+        "candidateVersion": "0.1.4", "fallbackVersion": "0.1.4",
+        "gatewayStarted": False, "schedulerStarted": False}
+    shallow.verify_restore_rehearsal(prepared)
+    prepared["restoreStartupRehearsal"]["fallbackVersion"] = "0.1.2"
+    with pytest.raises(Denied):
+        shallow.verify_restore_rehearsal(prepared)
