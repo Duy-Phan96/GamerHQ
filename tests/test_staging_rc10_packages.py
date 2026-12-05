@@ -114,3 +114,45 @@ def test_sdk_probe_and_source_marker_must_pass(setup):
         rc.stage_rc10_packages(backend, OVERLAY)
     backend.run.assert_not_called()
     docker.activate.assert_not_called()
+
+
+def test_exact_source_delta_and_prepared_package_binding(setup):
+    backend, _, _, _, _ = setup
+
+    def git(command, *args):
+        if command == 'rev-parse':
+            return b'unchanged-tree'
+        if '--diff-filter=D' in args:
+            return b'docs/development/RC9_RELEASE_SNAPSHOT.md\n'
+        return ('\n'.join(rc.SOURCE_CHANGES) + '\n').encode()
+
+    rc.verify_rc10_source_delta(git, rc.SOURCE_BASELINE, rc.CANDIDATE_COMMIT)
+    with pytest.raises(Denied, match='IMMUTABLE_RELEASE_CHANGED'):
+        rc.verify_rc10_source_delta(git, '0' * 40, rc.CANDIDATE_COMMIT)
+
+    proof = rc.stage_rc10_packages(backend, OVERLAY)
+    evidence = {'candidateImage': proof['candidateImage'], 'packageQualification': proof}
+    rc.verify_prepared_packages(evidence)
+    for field, value in (('sdkSha256', '0' * 64), ('skillVersion', '0.1.2'),
+                         ('candidateImage', OVERLAY), ('gatewayStarted', True),
+                         ('activationAuthorized', True)):
+        with pytest.raises(Denied, match='PILOT_CHECKPOINT_REJECTED'):
+            rc.verify_prepared_packages({**evidence, 'packageQualification': {**proof, field: value}})
+    with pytest.raises(Denied, match='PILOT_CHECKPOINT_REJECTED'):
+        rc.verify_prepared_packages({'candidateImage': IMAGE})
+
+
+@pytest.mark.parametrize('bad', ['tree', 'extra-file', 'runtime-deletion'])
+def test_exact_source_delta_rejects_unreviewed_changes(bad):
+    def git(command, *args):
+        if command == 'rev-parse':
+            if bad == 'tree' and args[0].startswith(rc.CANDIDATE_COMMIT):
+                return b'changed'
+            return b'unchanged'
+        if '--diff-filter=D' in args:
+            return (b'cogs/event_manager.py\n' if bad == 'runtime-deletion'
+                    else b'docs/development/RC9_RELEASE_SNAPSHOT.md\n')
+        changes = rc.SOURCE_CHANGES + (('config.py',) if bad == 'extra-file' else ())
+        return ('\n'.join(changes) + '\n').encode()
+    with pytest.raises(Denied, match='MIGRATION_REQUIRES_OWNER'):
+        rc.verify_rc10_source_delta(git, rc.SOURCE_BASELINE, rc.CANDIDATE_COMMIT)
