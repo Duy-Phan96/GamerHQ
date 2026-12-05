@@ -263,3 +263,74 @@ def test_failed_release_intake_precedes_new_backup(monkeypatch):
     capacity.assert_called_once_with(backend, 4)
     fetch.assert_called_once_with(backend.profile)
     backend._verify_tenant_pilot.assert_not_called()
+
+
+@pytest.mark.parametrize('candidate', [True, False])
+def test_cutover_confirmation_uses_package_identity_and_retains_both_tenants(
+        setup, tmp_path, monkeypatch, candidate):
+    from services.tenant_routing import PILOT_ENV
+    from tools import staging_tenant_rehearsal
+    from tools.staging_automation import host_promotion, pilot_generation
+    from tools.staging_automation.pilot_cutover import PilotCutover
+
+    backend, _, _, _, _ = setup
+    proof = rc.stage_rc10_packages(backend, OVERLAY)
+    tx = object.__new__(PilotCutover)
+    tx.rc10_upgrade = tx.active_upgrade = True
+    tx.backend = backend
+    tx.prepared = {'candidateImage': IMAGE, 'packageQualification': proof}
+    tx.candidate = IMAGE
+    tx.baseline = tx.fallback = pilot_generation.RC10_BASELINE_IMAGE
+    tx.cohort = (1, 2)
+    tx.profile = {**backend.profile, 'service': 'bot', 'stagingGuildId': '1',
+                  'database': str(tmp_path / 'live.sqlite')}
+    image = tx.candidate if candidate else tx.fallback
+    override = {'services': {'bot': {'environment': {PILOT_ENV: 'fixture'}}}}
+    backend.inspect = Mock(return_value={'Id': 'fixture', 'Image': image,
+        'Config': {'Env': [PILOT_ENV + '=fixture']},
+        'State': {'Running': True, 'Health': {'Status': 'healthy'}}})
+    backend.health = Mock(return_value={'state': 'HOST_READY'})
+    runtime = {'version': rc.SKILL_VERSION if candidate else host_promotion.BASELINE_SKILL_VERSION}
+    backend.skill = Mock(return_value=runtime)
+    tx.attest = Mock()
+    tx.verify_checkpoint = Mock(return_value=tmp_path)
+    retained = Mock(side_effect=lambda path, guild, **kw: {'guild': guild})
+    require = Mock()
+    check = Mock()
+    capture = Mock()
+    monkeypatch.setattr(host_promotion, 'retained_state', retained)
+    monkeypatch.setattr(host_promotion, 'require_retained', require)
+    monkeypatch.setattr(rc, 'require_runtime_package', check)
+    monkeypatch.setattr(staging_tenant_rehearsal, 'capture_container_tenant', capture)
+    record = {'checkpoint': {}}
+    tx.confirm(image, override, record, recovery=not candidate)
+    assert require.call_count == 2
+    assert require.call_args_list[0].args == ({'guild': '1'}, {'guild': '1'})
+    assert require.call_args_list[1].args == ({'guild': 2}, {'guild': 2})
+    check.assert_called_once_with(backend, image, tx.prepared, {'guild': '1'}, runtime)
+    assert capture.call_count == 1
+    tx.verify_checkpoint.assert_called_once_with(record, recovery=not candidate)
+
+    # Legitimate startup changes are NOT exempted from the existing retention
+    # gate. Stop qualification if a prior row cannot be retained.
+    require.reset_mock()
+    require.side_effect = Denied('RECOVERY_REQUIRES_OWNER')
+    check.reset_mock()
+    capture.reset_mock()
+    from tools.staging_automation.pilot_cutover import ConfirmationFailure
+    with pytest.raises(ConfirmationFailure, match='RECOVERY_REQUIRES_OWNER') as error:
+        tx.confirm(image, override, record, recovery=not candidate)
+    assert error.value.stage == 'PRIMARY_DATA_RETENTION'
+    check.assert_not_called()
+    capture.assert_not_called()
+
+
+def test_rc10_live_execution_remains_blocked_before_enrollment_qualification():
+    from tools.staging_automation.pilot_cutover import PilotCutover
+    tx = object.__new__(PilotCutover)
+    tx.rc10_upgrade = True
+    tx.backend = Mock()
+    with pytest.raises(Denied, match='OPERATION_NOT_ALLOWED'):
+        tx.run()
+    tx.backend.assert_not_called()
+    assert tx.backend.method_calls == []
