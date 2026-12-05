@@ -41,6 +41,16 @@ jobs:
           for name, folder in (("shallow-host-proof.json", "shallow-host-proof"),
                                ("shallow-host-image.tar", "shallow-host-public-image")):
               shutil.move(root / folder / name, root / name)
+          # Public archive metadata only, to distinguish format drift from a
+          # tag/config/layer mismatch. Never log private tenant or wheel bytes.
+          import hashlib, tarfile
+          with tarfile.open(root / "shallow-host-image.tar", "r:") as archive:
+              manifest = json.load(archive.extractfile("manifest.json"))
+              print(json.dumps({"archiveManifest": [
+                  {"tags": row.get("RepoTags"), "config": row.get("Config"),
+                   "layers": len(row.get("Layers", [])),
+                   "configSha256": hashlib.sha256(archive.extractfile(row["Config"]).read()).hexdigest()}
+                  for row in manifest]}, sort_keys=True))
           def run(args, timeout=60):
               return subprocess.check_output(args, timeout=timeout, text=True).strip()
           adapter = SimpleNamespace(profile={"environment":"staging",
