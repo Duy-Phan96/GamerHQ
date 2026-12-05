@@ -135,6 +135,78 @@ def stage_rc10_packages(backend, overlay):
             'sdkSha256': SDK_SHA256, 'skillVersion': SKILL_VERSION, 'skillSha256': SKILL_SHA256,
             'gatewayStarted': False, 'activationAuthorized': False}
 
+def build_rc10_candidate(backend, baseline, pin, baseline_commit, compatibility):
+    """Build reviewed Host and both wheels in one layer on the RC9 image."""
+    import hashlib
+    import shutil
+    from .host_promotion import build_reviewed_overlay
+    from .pilot_generation import RC10_BASELINE_IMAGE, RC10_PIN
+    if (backend.profile.get('environment') != 'staging'
+            or baseline != RC10_BASELINE_IMAGE or baseline_commit != SOURCE_BASELINE
+            or any(pin.get(k) != v for k, v in RC10_PIN.items())):
+        raise Denied('IMMUTABLE_RELEASE_CHANGED')
+    sdk, skill = package_paths(backend.profile)
+
+    def layers(image):
+        result = json.loads(backend.run(['docker', 'image', 'inspect',
+                                        '--format', '{{json .RootFS.Layers}}', image]))
+        if not isinstance(result, list) or not result or not all(isinstance(x, str) and IMAGE.fullmatch(x) for x in result):
+            raise Denied('IMMUTABLE_RELEASE_CHANGED')
+        return result
+
+    base_layers = layers(baseline)
+    alias = 'gamerhq-host-promotion-base:' + baseline.split(':')[-1]
+
+    class CombinedBuilder:
+        profile = backend.profile
+
+        def run(self, args, timeout=30, **kwargs):
+            if args[:2] == ['docker', 'build']:
+                context = Path(args[-1])
+                dockerfile = context / 'Dockerfile'
+                if (args != ['docker', 'build', '--network', 'none', '--iidfile',
+                             str(context.parent / 'image-id'), str(context)]
+                        or dockerfile.read_text() != (
+                            f'FROM {alias}\nCOPY --chown=10001:10001 application/ /app/\n'
+                            f'LABEL org.opencontainers.image.revision={CANDIDATE_COMMIT}\nUSER 10001:10001\n')
+                        or not (context / 'application').is_dir()):
+                    raise Denied('IMMUTABLE_RELEASE_CHANGED')
+                wheels = context / 'wheels'
+                wheels.mkdir()
+                for wheel, digest in ((sdk, SDK_SHA256), (skill, SKILL_SHA256)):
+                    target = wheels / wheel.name
+                    shutil.copyfile(wheel, target)
+                    if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+                        raise Denied('IMMUTABLE_RELEASE_CHANGED')
+                dockerfile.write_text(
+                    f'FROM {alias}\nUSER root\n'
+                    'RUN --mount=type=bind,source=.,target=/mnt/rc10,readonly '
+                    'cp -a /mnt/rc10/application/. /app/ '
+                    '&& chown -R 10001:10001 /app '
+                    '&& mkdir -p /opt/skill-release '
+                    f'&& install -m 0644 -o 10001 -g 10001 /mnt/rc10/wheels/{SDK_FILENAME} /opt/skill-release/{SDK_FILENAME} '
+                    f'&& install -m 0644 -o 10001 -g 10001 /mnt/rc10/wheels/{SKILL_FILENAME} /opt/skill-release/{SKILL_FILENAME} '
+                    '&& python -m pip install --no-index --no-deps --no-cache-dir --force-reinstall '
+                    f'/opt/skill-release/{SDK_FILENAME} /opt/skill-release/{SKILL_FILENAME} '
+                    '&& python -m pip check\n'
+                    f'LABEL org.opencontainers.image.revision={CANDIDATE_COMMIT}\n'
+                    'USER 10001:10001\n', encoding='utf-8')
+            return backend.run(args, timeout=timeout, **kwargs)
+
+    image = build_reviewed_overlay(CombinedBuilder(), baseline, pin['commit'],
+                                   pin['archiveSha256'], baseline_commit, compatibility)
+    candidate_layers = layers(image)
+    if candidate_layers[:-1] != base_layers or len(candidate_layers) != len(base_layers) + 1:
+        raise Denied('OFFLINE_PROBE_FAILED')
+    proof = {'state': 'RC10_PACKAGES_OFFLINE_VERIFIED', 'candidateImage': image,
+             'candidateCommit': CANDIDATE_COMMIT, 'sdkVersion': SDK_VERSION,
+             'sdkSha256': SDK_SHA256, 'skillVersion': SKILL_VERSION,
+             'skillSha256': SKILL_SHA256, 'gatewayStarted': False,
+             'activationAuthorized': False}
+    verify_candidate_image(backend, {'candidateImage': image, 'packageQualification': proof})
+    return proof
+
+
 # Direct tree comparison (not the merge-base comparison used by PR views).
 SOURCE_BASELINE = '3c8a728823566915228bf732e9140d384f812ee8'
 SOURCE_CHANGES = (
@@ -254,7 +326,10 @@ from database import db
 from database.tenants import GuildTenantStore
 from hosts.gamerhq.skill_runtime import GamerHQSkillRuntime
 from hosts.gamerhq.skill_packages import load_external_skill_packages
-from tools.staging_automation.host_promotion import retained_state, require_retained
+import sqlite3
+from contextlib import closing
+from tools.staging_automation.policy import Denied
+# RETENTION_HELPER
 
 guild, primary = map(int, sys.argv[1:3])
 version = sys.argv[3]
@@ -298,7 +373,9 @@ def rehearse_restored_tenants(backend, candidate, fallback, preview, *, run=None
     import re
     import subprocess
     from .pilot_generation import RC10_BASELINE_IMAGE, COHORT
-    from .host_promotion import BASELINE_SKILL_VERSION
+    from .host_promotion import BASELINE_SKILL_VERSION, retained_state, require_retained
+    import inspect
+    probe = RESTORE_PROBE.replace('# RETENTION_HELPER', inspect.getsource(retained_state) + '\n' + inspect.getsource(require_retained))
     if (backend.profile.get('environment') != 'staging'
             or backend.policy.get('tenantPilot') != COHORT
             or not isinstance(candidate, str) or not IMAGE.fullmatch(candidate)
@@ -330,11 +407,14 @@ def rehearse_restored_tenants(backend, candidate, fallback, preview, *, run=None
                     '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
                     '--user', '10001:10001', '--memory', '512m', '--cpus', '0.5',
                     '--pids-limit', '32', '--tmpfs', '/tmp:rw,noexec,nosuid,nodev,size=320m,mode=1777',
-                    '--entrypoint', 'python', image, '-I', '-B', '-c', RESTORE_PROBE,
+                    '--entrypoint', 'python', image, '-I', '-B', '-c', probe,
                     guild, primary, version]
             try:
                 with path.open('rb') as stream:
-                    if hashlib.file_digest(stream, 'sha256').hexdigest() != expected:
+                    checksum = hashlib.sha256()
+                    for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                        checksum.update(chunk)
+                    if checksum.hexdigest() != expected:
                         raise Denied('PILOT_CHECKPOINT_REJECTED')
                     stream.seek(0)
                     result = runner(argv, stdin=stream, stdout=subprocess.PIPE,
