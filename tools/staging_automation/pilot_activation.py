@@ -22,6 +22,13 @@ def preparation_state(evidence, pin, now):
             or evidence.get('activationAuthorized') is not False or evidence.get('gatewayStarted') is not False
             or evidence.get('containerRollbackRehearsal') != 'PASS'):
         return 'REJECTED'
+    from .pilot_generation import RC10_PIN
+    if pin.get('commit') == RC10_PIN['commit']:
+        from .rc10_packages import verify_prepared_packages
+        try:
+            verify_prepared_packages(evidence)
+        except Denied:
+            return 'REJECTED'
     verified = preview.get('verifiedAt')
     if type(verified) is not int or now < verified:
         return 'REJECTED'
@@ -206,7 +213,14 @@ def prepare(backend, preview, approved_image, *, now, read=github):
     require_baseline_skill(release, runtime['version'])
     require_runtime_lifecycle(retained_state(profile['database'], profile['stagingGuildId']), runtime)
 
+    from .pilot_generation import is_rc10_upgrade
+    rc10 = is_rc10_upgrade(policy)
+
     def compatibility(git):
+        if rc10:
+            from .rc10_packages import verify_rc10_source_delta
+            verify_rc10_source_delta(git, baseline, pin['commit'])
+            return
         from .pilot_generation import is_active_upgrade, is_rc5_upgrade, is_rc6_upgrade, is_rc7_upgrade, is_rc8_upgrade, is_rc9_upgrade
         paths = ('requirements.txt', 'requirements.lock', 'requirements-skills.lock', 'pyproject.toml')
         if is_active_upgrade(policy):
@@ -292,6 +306,12 @@ def prepare(backend, preview, approved_image, *, now, read=github):
                 raise Denied('MIGRATION_REQUIRES_OWNER')
 
     candidate = build_reviewed_overlay(backend, approved_image, pin['commit'], pin['archiveSha256'], baseline, compatibility)
+    package_evidence = {}
+    if rc10:
+        from .rc10_packages import stage_rc10_packages
+        proof = stage_rc10_packages(backend, candidate)
+        candidate = proof['candidateImage']
+        package_evidence = {'packageQualification': proof}
     from .pilot_generation import strict_upgrade_preflight
     if strict_upgrade_preflight(policy):
         require_candidate_permissions(backend, candidate, cohort)
@@ -342,4 +362,4 @@ def prepare(backend, preview, approved_image, *, now, read=github):
             'preview': preview,
             'backupReceiptSha256': preview['backupReceiptSha256'], 'gatewayStarted': False, 'activationAuthorized': False,
             **({'generation': policy['tenantPilotGeneration']['id']} if 'tenantPilotGeneration' in policy else {}),
-            **fallback_evidence}
+            **package_evidence, **fallback_evidence}
