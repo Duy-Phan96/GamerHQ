@@ -325,12 +325,12 @@ def test_cutover_confirmation_uses_package_identity_and_retains_both_tenants(
     capture.assert_not_called()
 
 
-def test_rc10_live_execution_remains_blocked_before_enrollment_qualification():
+def test_rc10_live_execution_remains_blocked_without_bound_rehearsal():
     from tools.staging_automation.pilot_cutover import PilotCutover
     tx = object.__new__(PilotCutover)
     tx.rc10_upgrade = True
     tx.backend = Mock()
-    with pytest.raises(Denied, match='OPERATION_NOT_ALLOWED'):
+    with pytest.raises(Denied, match='PILOT_CHECKPOINT_REJECTED'):
         tx.run()
     tx.backend.assert_not_called()
     assert tx.backend.method_calls == []
