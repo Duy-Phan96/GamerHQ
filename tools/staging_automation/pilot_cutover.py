@@ -92,7 +92,12 @@ class PilotCutover:
 
         self.backend = backend
         self.policy = backend.policy
-        from .pilot_generation import is_active_upgrade
+        from .pilot_generation import is_active_upgrade, is_rc10_upgrade
+        # RC10 package-aware preparation is qualified separately. Until its
+        # descriptor promotion and rollback confirmation are reviewed, do not
+        # allow a caller to start the candidate through the legacy cutover.
+        if is_rc10_upgrade(self.policy):
+            raise Denied('OPERATION_NOT_ALLOWED')
         self.active_upgrade = is_active_upgrade(self.policy)
         self.profile = {**backend.profile, 'tenantPilot': self.policy['tenantPilot']}
         generation = self.policy.get('tenantPilotGeneration')
