@@ -112,7 +112,7 @@ def verify_image(row, commit, *, limit=MAX_PUBLIC_LAYERS):
     return len(layers)
 
 
-def qualify(commit, base, *, output):
+def qualify(commit, base, *, output, image_archive=None):
     if not COMMIT.fullmatch(commit) or not BASE.fullmatch(base):
         raise ValueError("Immutable source and official base digest required.")
     if run(["git", "rev-parse", commit]) != commit:
@@ -158,6 +158,13 @@ def qualify(commit, base, *, output):
                  "maxFinalLayers": MAX_LAYERS, "lockSha256": locks, "packages": inventory,
                  "gatewayStarted": False, "privatePackagesQualified": False,
                  "activationAuthorized": False}
+        if image_archive is not None:
+            archive_path = Path(image_archive).absolute()
+            if archive_path.exists() or archive_path.is_symlink():
+                raise ValueError("Image archive destination already exists.")
+            run(["docker", "image", "save", "--output", str(archive_path), image], timeout=300)
+            proof["imageArchiveSha256"] = sha(archive_path)
+            proof["imageArchiveBytes"] = archive_path.stat().st_size
         Path(output).write_text(json.dumps(proof, indent=2, sort_keys=True) + "\n")
         return proof
 
@@ -167,8 +174,9 @@ def main():
     parser.add_argument("--commit", required=True)
     parser.add_argument("--base", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--image-archive", help="Export exact public image; protected intake is separate.")
     args = parser.parse_args()
-    print(json.dumps(qualify(args.commit, args.base, output=args.output), sort_keys=True))
+    print(json.dumps(qualify(args.commit, args.base, output=args.output, image_archive=args.image_archive), sort_keys=True))
 
 
 if __name__ == "__main__":
