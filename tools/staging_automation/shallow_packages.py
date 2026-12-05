@@ -170,6 +170,22 @@ def verify_skill_image(backend, image):
         raise Denied("OFFLINE_PROBE_FAILED") from None
 
 
+def preflight_public_inputs(backend, pin):
+    """Check all sealed inputs before allocating a new tenant backup."""
+    check_pin(pin)
+    profile = backend.profile
+    if profile.get("environment") != "staging" or pin != PUBLIC_PIN:
+        raise Denied("OPERATION_NOT_ALLOWED")
+    package_paths(profile)
+    root = Path(profile["artifactRoot"])
+    proof = root / "shallow-host-proof.json"
+    if root.is_symlink() or not root.is_dir() or proof.is_symlink() or not proof.is_file() or proof.stat().st_size > 65536:
+        raise Denied("IMMUTABLE_RELEASE_CHANGED")
+    verify_public_proof(proof.read_bytes(), pin)
+    with tempfile.TemporaryDirectory(dir=profile["workRoot"], prefix="shallow-preflight-") as directory:
+        checked_copy(root / "shallow-host-image.tar", Path(directory) / "image.tar", pin)
+
+
 def import_public_image(backend, pin):
     """Load exact sealed public bytes in a Staging/isolated Docker daemon only."""
     check_pin(pin)
