@@ -314,13 +314,14 @@ def prepare(backend, preview, approved_image, *, now, read=github):
             if git('rev-parse', baseline + ':' + filename) != git('rev-parse', pin['commit'] + ':' + filename):
                 raise Denied('MIGRATION_REQUIRES_OWNER')
 
-    candidate = build_reviewed_overlay(backend, approved_image, pin['commit'], pin['archiveSha256'], baseline, compatibility)
     package_evidence = {}
     if rc10:
-        from .rc10_packages import stage_rc10_packages
-        proof = stage_rc10_packages(backend, candidate)
+        from .rc10_packages import build_rc10_candidate
+        proof = build_rc10_candidate(backend, approved_image, pin, baseline, compatibility)
         candidate = proof['candidateImage']
         package_evidence = {'packageQualification': proof}
+    else:
+        candidate = build_reviewed_overlay(backend, approved_image, pin['commit'], pin['archiveSha256'], baseline, compatibility)
     from .pilot_generation import strict_upgrade_preflight
     if strict_upgrade_preflight(policy):
         require_candidate_permissions(backend, candidate, cohort)
