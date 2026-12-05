@@ -41,6 +41,8 @@ PUBLIC_PIN = {
     "image": "sha256:471c58138ebb967f0cd35468f53c9c8444b68115b7cc1627e37f729d379f6c0d",
     "archiveSha256": "5cb421d29a7ce70ef49baf8c4a608f3c92750289ac80515975c434caec6bdbff",
     "archiveBytes": 57162752,
+    # Observed independently from exact archive manifest in run 47552320022.
+    "configSha256": "ed7e4fb794ea0a5119235e0d0b1a7832fb366ad8bc1abf374727680ae994bb44",
     "proofSha256": "a7dc4b3423e2beed21bb6f2beec134ae350a476bd11f1fc80a2b04ea6b79990c",
     "sourceArchiveSha256": "df088f52df19b7555b11328f0911b3329cf287c19af77035396d108d0fa502d0",
     "layerCount": 18,
@@ -51,13 +53,13 @@ PUBLIC_PIN = {
 def check_pin(pin):
     if (not isinstance(pin, dict) or set(pin) != {
             "commit", "base", "image", "archiveSha256", "archiveBytes",
-            "proofSha256", "sourceArchiveSha256", "layerCount"}
+            "proofSha256", "sourceArchiveSha256", "configSha256", "layerCount"}
             or not COMMIT.fullmatch(str(pin["commit"]))
             or pin["base"] != BASE
             or not IMAGE.fullmatch(str(pin["image"]))
             or pin["image"] == BASELINE_IMAGE
             or any(not HEX.fullmatch(str(pin[field])) for field in
-                   ("archiveSha256", "proofSha256", "sourceArchiveSha256"))
+                   ("archiveSha256", "proofSha256", "sourceArchiveSha256", "configSha256"))
             or type(pin["archiveBytes"]) is not int
             or not 0 < pin["archiveBytes"] <= MAX_ARCHIVE_BYTES
             or type(pin["layerCount"]) is not int
@@ -115,8 +117,14 @@ def checked_copy(source, destination, pin):
             config = archive.getmember(manifest[0]["Config"])
             if not config.isfile() or config.size > 65536:
                 raise ValueError()
-            if "sha256:" + hashlib.sha256(archive.extractfile(config).read()).hexdigest() != pin["image"]:
+            # The save format can identify the image by an OCI manifest/index
+            # digest rather than its config blob. Bind both independently.
+            if hashlib.sha256(archive.extractfile(config).read()).hexdigest() != pin["configSha256"]:
                 raise ValueError()
+            if config.name.startswith("blobs/sha256/") and config.name != "blobs/sha256/" + pin["configSha256"]:
+                raise ValueError()
+            # Exact Docker image ID, layer count and BUILD_COMMIT are also
+            # independently verified after load; this is not an alias fallback.
     except (KeyError, ValueError, TypeError, AttributeError, tarfile.TarError):
         raise Denied("IMMUTABLE_RELEASE_CHANGED") from None
 
