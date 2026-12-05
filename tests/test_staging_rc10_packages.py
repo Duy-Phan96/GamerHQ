@@ -156,3 +156,110 @@ def test_exact_source_delta_rejects_unreviewed_changes(bad):
         return ('\n'.join(changes) + '\n').encode()
     with pytest.raises(Denied, match='MIGRATION_REQUIRES_OWNER'):
         rc.verify_rc10_source_delta(git, rc.SOURCE_BASELINE, rc.CANDIDATE_COMMIT)
+
+
+def test_reviewed_intake_retains_existing_release_descriptors(setup, tmp_path, monkeypatch):
+    from hosts.gamerhq import skill_release_artifacts
+    backend, _, verify, _, _ = setup
+    sdk, skill = rc.reviewed_descriptors()
+    release = tmp_path / 'old-release.json'
+    sdk_release = tmp_path / 'old-sdk.json'
+    release.write_bytes(b'old release descriptor')
+    sdk_release.write_bytes(b'old SDK descriptor')
+    backend.profile.update(
+        releaseFile=str(release), sdkReleaseFile=str(sdk_release),
+        trustedRepositories=[sdk['repository'], skill['repository']],
+        approvedCapabilities={'event-manager': list(rc.CAPABILITIES)},
+        releaseTokenEnv='RC10_TEST_RELEASE_TOKEN')
+    monkeypatch.delenv('RC10_TEST_RELEASE_TOKEN', raising=False)
+    fetch = Mock()
+    monkeypatch.setattr(skill_release_artifacts, 'fetch_release', fetch)
+    before = dict(backend.profile)
+    paths = rc.fetch_rc10_packages(backend.profile)
+    assert paths == (tmp_path / rc.SDK_FILENAME, tmp_path / rc.SKILL_FILENAME)
+    assert [call.args[0] for call in fetch.call_args_list] == [sdk, skill]
+    assert all(call.kwargs['artifact_root'] == tmp_path for call in fetch.call_args_list)
+    assert all(call.kwargs['token'] is None for call in fetch.call_args_list)
+    assert backend.profile == before
+    assert release.read_bytes() == b'old release descriptor'
+    assert sdk_release.read_bytes() == b'old SDK descriptor'
+    assert verify.call_count == 2
+
+    fetch.reset_mock()
+    backend.profile['trustedRepositories'] = [sdk['repository']]
+    with pytest.raises(Denied, match='OPERATION_NOT_ALLOWED'):
+        rc.fetch_rc10_packages(backend.profile)
+    fetch.assert_not_called()
+
+
+def test_candidate_and_fallback_require_distinct_runtime_versions(setup, tmp_path, monkeypatch):
+    import json
+    from tools.staging_automation import host_promotion, pilot_generation
+    backend, _, _, _, _ = setup
+    proof = rc.stage_rc10_packages(backend, OVERLAY)
+    evidence = {'candidateImage': IMAGE, 'packageQualification': proof}
+    release = tmp_path / 'baseline.json'
+    release.write_text(json.dumps({'version': host_promotion.BASELINE_SKILL_VERSION,
+        'reviewedCommit': host_promotion.BASELINE_SKILL_COMMIT,
+        'sha256': host_promotion.BASELINE_SKILL_SHA256}))
+    backend.profile['releaseFile'] = str(release)
+    verify = Mock()
+    monkeypatch.setattr(rc, 'verify_candidate_image', verify)
+    retained = {'installed': (1, 1, 1, host_promotion.BASELINE_SKILL_VERSION)}
+    runtime = {'version': rc.SKILL_VERSION,
+        'state': {'installed': True, 'configured': True, 'enabled': True}}
+    rc.require_runtime_package(backend, IMAGE, evidence, retained, runtime)
+    verify.assert_called_once_with(backend, evidence)
+    with pytest.raises(Denied, match='VERSION_REQUIRES_OWNER'):
+        rc.require_runtime_package(backend, IMAGE, evidence, retained,
+            {**runtime, 'version': host_promotion.BASELINE_SKILL_VERSION})
+    baseline = pilot_generation.RC10_BASELINE_IMAGE
+    rc.require_runtime_package(backend, baseline, evidence, retained,
+        {**runtime, 'version': host_promotion.BASELINE_SKILL_VERSION})
+    with pytest.raises(Denied, match='VERSION_REQUIRES_OWNER'):
+        rc.require_runtime_package(backend, baseline, evidence, retained, runtime)
+    with pytest.raises(Denied, match='IMMUTABLE_RELEASE_CHANGED'):
+        rc.require_runtime_package(backend, OVERLAY, evidence, retained, runtime)
+    with pytest.raises(Denied, match='RECOVERY_REQUIRES_OWNER'):
+        rc.require_runtime_package(backend, IMAGE, evidence, retained,
+            {**runtime, 'state': {**runtime['state'], 'enabled': False}})
+
+
+def test_image_reverification_checks_both_published_wheels(setup):
+    import json
+    backend, _, _, _, _ = setup
+    proof = rc.stage_rc10_packages(backend, OVERLAY)
+    evidence = {'candidateImage': IMAGE, 'packageQualification': proof}
+    result = {'healthy': True, 'gatewayStarted': False,
+              'artifactSha256': rc.SKILL_SHA256, 'runtimeApi': '1',
+              'capabilities': list(rc.CAPABILITIES)}
+    backend.run.reset_mock()
+    backend.run.side_effect = ['PASS', json.dumps(result)]
+    rc.verify_candidate_image(backend, evidence)
+    assert backend.run.call_count == 2
+    for call in backend.run.call_args_list:
+        argv = call.args[0]
+        assert '--network' in argv and argv[argv.index('--network') + 1] == 'none'
+        assert '--read-only' in argv and '--volume' not in argv and '--env' not in argv
+    assert rc.SKILL_SHA256 in backend.run.call_args.args[0]
+    backend.run.side_effect = ['PASS', json.dumps({**result, 'artifactSha256': '0' * 64})]
+    with pytest.raises(Denied, match='OFFLINE_PROBE_FAILED'):
+        rc.verify_candidate_image(backend, evidence)
+
+
+def test_failed_release_intake_precedes_new_backup(monkeypatch):
+    from tools.staging_automation import pilot_activation, pilot_generation
+    backend = Mock()
+    backend.policy = {'tenantPilotGeneration': pilot_generation.RC10_GENERATION}
+    baseline = pilot_generation.RC10_BASELINE_IMAGE
+    backend.inspect.return_value = {'Image': baseline}
+    backend.health.return_value = {'state': 'HOST_READY'}
+    capacity = Mock()
+    monkeypatch.setattr(pilot_activation, 'require_backup_capacity', capacity)
+    fetch = Mock(side_effect=Denied('IMMUTABLE_RELEASE_CHANGED'))
+    monkeypatch.setattr(rc, 'fetch_rc10_packages', fetch)
+    with pytest.raises(Denied, match='IMMUTABLE_RELEASE_CHANGED'):
+        pilot_activation.prepare_session(backend, baseline)
+    capacity.assert_called_once_with(backend, 4)
+    fetch.assert_called_once_with(backend.profile)
+    backend._verify_tenant_pilot.assert_not_called()
