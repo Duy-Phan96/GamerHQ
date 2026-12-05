@@ -1,11 +1,64 @@
 name: Scoped staging automation regression
 on:
   pull_request:
-    paths: ['tools/staging_automation/**', 'tools/enroll_staging_rc7.py', 'tools/enroll_staging_rc8.py', 'tools/enroll_staging_rc9.py', 'tools/enroll_staging_rc10.py', 'tools/enroll_staging_rc10_repair.py', 'tools/enroll_staging_rc10_receipt_repair.py', 'tests/test_staging_rc10_packages.py', 'tests/test_staging_pilot_enrollment_e2e.py', 'tests/test_staging_pilot_generation.py', 'tests/test_staging_pilot_activation.py', 'tools/extend_staging_host_promotion.py', 'hosts/gamerhq/skill_update_controller.py', 'tests/test_staging_host_promotion.py', 'tools/enroll_staging_automation.py', 'tools/staging_automation_smoke.py', 'tools/staging_ssh_router.py', 'tools/repair_staging_ssh_routing.py', 'tools/repair_staging_automation_access.py', 'tests/test_staging_ssh_router.py', '.github/workflows/staging-automation*.yml', '.github/workflows/staging-host-promotion.yml']
+    paths: ['tools/staging_automation/**', 'tools/enroll_staging_rc7.py', 'tools/enroll_staging_rc8.py', 'tools/enroll_staging_rc9.py', 'tools/enroll_staging_rc10.py', 'tools/enroll_staging_rc10_repair.py', 'tools/enroll_staging_rc10_receipt_repair.py', 'tools/enroll_staging_rc11.py', 'tests/test_staging_rc11_enrollment.py', 'tests/test_staging_shallow_packages.py', 'tests/test_staging_rc10_packages.py', 'tests/test_staging_pilot_enrollment_e2e.py', 'tests/test_staging_pilot_generation.py', 'tests/test_staging_pilot_activation.py', 'tools/extend_staging_host_promotion.py', 'hosts/gamerhq/skill_update_controller.py', 'tests/test_staging_host_promotion.py', 'tools/enroll_staging_automation.py', 'tools/staging_automation_smoke.py', 'tools/staging_ssh_router.py', 'tools/repair_staging_ssh_routing.py', 'tools/repair_staging_automation_access.py', 'tests/test_staging_ssh_router.py', '.github/workflows/staging-automation*.yml', '.github/workflows/staging-host-promotion.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  rc11-public-intake:
+    # Only public build artifacts; no deployment environment or VPS access.
+    if: github.head_ref == 'chore/rc11-shallow-controller'
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.lock
+      - name: Fetch exact frozen candidate public artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/rc11-public"
+          gh run download 47550984183 --repo Duy-Phan96/GamerHQ --name shallow-host-proof --name shallow-host-public-image --dir "$RUNNER_TEMP/rc11-public"
+      - name: Rehearse exact archive intake on disposable Docker
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, shutil, subprocess
+          from pathlib import Path
+          from types import SimpleNamespace
+          from tools.staging_automation.shallow_packages import PUBLIC_PIN, import_public_image
+          root = Path(os.environ["RUNNER_TEMP"]) / "rc11-public"
+          for name, folder in (("shallow-host-proof.json", "shallow-host-proof"),
+                               ("shallow-host-image.tar", "shallow-host-public-image")):
+              shutil.move(root / folder / name, root / name)
+          # Public archive metadata only, to distinguish format drift from a
+          # tag/config/layer mismatch. Never log private tenant or wheel bytes.
+          import hashlib, tarfile
+          with tarfile.open(root / "shallow-host-image.tar", "r:") as archive:
+              manifest = json.load(archive.extractfile("manifest.json"))
+              print(json.dumps({"archiveManifest": [
+                  {"tags": row.get("RepoTags"), "config": row.get("Config"),
+                   "layers": len(row.get("Layers", [])),
+                   "configSha256": hashlib.sha256(archive.extractfile(row["Config"]).read()).hexdigest()}
+                  for row in manifest]}, sort_keys=True))
+          def run(args, timeout=60):
+              return subprocess.check_output(args, timeout=timeout, text=True).strip()
+          adapter = SimpleNamespace(profile={"environment":"staging",
+              "artifactRoot":str(root), "workRoot":str(root)}, run=run)
+          layers = import_public_image(adapter, PUBLIC_PIN)
+          print(json.dumps({"state":"EXACT_PUBLIC_INTAKE_PASS", "image":PUBLIC_PIN["image"],
+              "layers":len(layers), "gatewayStarted":False, "activationAuthorized":False}))
+          PY
   rc4-overlay-qualification:
     # Public source only. No protected environment, VPS, secrets or Gateway.
     if: github.head_ref == 'chore/rc4-active-pilot-upgrade-134'
@@ -61,6 +114,14 @@ jobs:
       - name: Focused active-pilot controller and rollback regressions
         run: |
           "$RUNNER_TEMP/enrollment-tests/bin/python" -m pytest -q tests/test_staging_pilot_generation.py tests/test_staging_pilot_activation.py tests/test_staging_host_promotion.py tests/test_staging_rc4_overlay_repair.py tests/test_staging_rc5_enrollment.py
+      - name: Publish exact reviewed RC11 installer checksum
+        if: github.head_ref == 'chore/rc11-shallow-controller'
+        env:
+          REVIEWED_COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$REVIEWED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          printf 'rc11InstallerSha256=%s\n' "$(git show "$REVIEWED_COMMIT:tools/enroll_staging_rc11.py" | sha256sum | cut -d ' ' -f 1)"
       - name: Publish exact reviewed RC10 receipt repair installer checksum
         if: github.head_ref == 'fix/rc10-single-layer-controller'
         env:

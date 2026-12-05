@@ -78,8 +78,9 @@ def verify(token, policy, operation, challenge, *, read=read_url, now=None):
             filename = 'staging-tenant-pilot-preview.yml'
             digest = policy['tenantPilotWorkflowSha256']
         elif operation == 'tenant-pilot-activation-prepare':
-            from .pilot_generation import is_active_upgrade, is_rc5_upgrade, is_rc6_upgrade, is_rc7_upgrade, is_rc8_upgrade, is_rc9_upgrade, is_rc10_upgrade
-            filename = ('staging-rc10-pilot-prepare.yml' if is_rc10_upgrade(policy) else
+            from .pilot_generation import is_active_upgrade, is_rc5_upgrade, is_rc6_upgrade, is_rc7_upgrade, is_rc8_upgrade, is_rc9_upgrade, is_rc10_upgrade, is_rc11_upgrade
+            filename = ('staging-rc11-pilot-prepare.yml' if is_rc11_upgrade(policy) else
+                        'staging-rc10-pilot-prepare.yml' if is_rc10_upgrade(policy) else
                         'staging-rc9-pilot-prepare.yml' if is_rc9_upgrade(policy) else
                         'staging-rc8-pilot-prepare.yml' if is_rc8_upgrade(policy) else
                         'staging-rc7-pilot-prepare.yml' if is_rc7_upgrade(policy) else
@@ -89,8 +90,9 @@ def verify(token, policy, operation, challenge, *, read=read_url, now=None):
                         'staging-tenant-pilot-activation-prepare.yml')
             digest = policy['tenantPilotActivation']['workflowSha256']
         elif operation == 'tenant-pilot-cutover':
-            from .pilot_generation import is_active_upgrade, is_rc5_upgrade, is_rc6_upgrade, is_rc7_upgrade, is_rc8_upgrade, is_rc9_upgrade, is_rc10_upgrade
-            filename = ('staging-rc10-pilot-cutover.yml' if is_rc10_upgrade(policy) else
+            from .pilot_generation import is_active_upgrade, is_rc5_upgrade, is_rc6_upgrade, is_rc7_upgrade, is_rc8_upgrade, is_rc9_upgrade, is_rc10_upgrade, is_rc11_upgrade
+            filename = ('staging-rc11-pilot-cutover.yml' if is_rc11_upgrade(policy) else
+                        'staging-rc10-pilot-cutover.yml' if is_rc10_upgrade(policy) else
                         'staging-rc9-pilot-cutover.yml' if is_rc9_upgrade(policy) else
                         'staging-rc8-pilot-cutover.yml' if is_rc8_upgrade(policy) else
                         'staging-rc7-pilot-cutover.yml' if is_rc7_upgrade(policy) else

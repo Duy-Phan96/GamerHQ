@@ -368,18 +368,26 @@ print(json.dumps({'state':'PASS','version':version,'gatewayStarted':False,'sched
 
 
 def rehearse_restored_tenants(backend, candidate, fallback, preview, *, run=None):
-    """Stream sealed snapshots to disposable, resource-limited local containers."""
+    """Preserve the exact RC10 restore contract and its RC9 fallback."""
+    from .pilot_generation import RC10_BASELINE_IMAGE
+    from .host_promotion import BASELINE_SKILL_VERSION
+    return _rehearse_restored_tenants(backend, candidate, fallback, preview,
+        expected_fallback=RC10_BASELINE_IMAGE, fallback_version=BASELINE_SKILL_VERSION, run=run)
+
+
+def _rehearse_restored_tenants(backend, candidate, fallback, preview, *, expected_fallback, fallback_version, run=None):
+    """Shared sealed-copy probe; only reviewed generation wrappers choose pins."""
     import hashlib
     import re
     import subprocess
-    from .pilot_generation import RC10_BASELINE_IMAGE, COHORT
-    from .host_promotion import BASELINE_SKILL_VERSION, retained_state, require_retained
+    from .pilot_generation import COHORT
+    from .host_promotion import retained_state, require_retained
     import inspect
     probe = RESTORE_PROBE.replace('# RETENTION_HELPER', inspect.getsource(retained_state) + '\n' + inspect.getsource(require_retained))
     if (backend.profile.get('environment') != 'staging'
             or backend.policy.get('tenantPilot') != COHORT
             or not isinstance(candidate, str) or not IMAGE.fullmatch(candidate)
-            or candidate == fallback or fallback != RC10_BASELINE_IMAGE):
+            or candidate == fallback or fallback != expected_fallback):
         raise Denied('PILOT_CHECKPOINT_REJECTED')
     batch = preview.get('backupBatch', '')
     if not isinstance(batch, str) or not re.fullmatch(r'tenant-pilot-[a-z0-9_]{8}', batch):
@@ -417,7 +425,7 @@ def rehearse_restored_tenants(backend, candidate, fallback, preview, *, run=None
                 or not isinstance(expected, str) or not re.fullmatch('[0-9a-f]{64}', expected)
                 or not 0 < path.stat().st_size <= (256 if guild == primary else 16) * 1024**2):
             raise Denied('PILOT_CHECKPOINT_REJECTED')
-        for image, version in ((candidate, SKILL_VERSION), (fallback, BASELINE_SKILL_VERSION)):
+        for image, version in ((candidate, SKILL_VERSION), (fallback, fallback_version)):
             argv = ['docker', 'run', '--rm', '--interactive', '--pull', 'never',
                     '--network', 'none', '--read-only', '--log-driver', 'none',
                     '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
@@ -447,23 +455,28 @@ def rehearse_restored_tenants(backend, candidate, fallback, preview, *, run=None
     return {'state': 'DUAL_TENANT_SKILL_RESTORE_PASS', 'candidateImage': candidate,
             'fallbackImage': fallback, 'backupReceiptSha256': preview['backupReceiptSha256'],
             'tenantCount': 2, 'candidateVersion': SKILL_VERSION,
-            'fallbackVersion': BASELINE_SKILL_VERSION, 'gatewayStarted': False,
+            'fallbackVersion': fallback_version, 'gatewayStarted': False,
             'schedulerStarted': False}
 
 
 def verify_restore_rehearsal(prepared):
     from .pilot_generation import RC10_BASELINE_IMAGE
     from .host_promotion import BASELINE_SKILL_VERSION
+    _verify_restore_rehearsal(prepared, expected_fallback=RC10_BASELINE_IMAGE,
+                              fallback_version=BASELINE_SKILL_VERSION)
+
+
+def _verify_restore_rehearsal(prepared, *, expected_fallback, fallback_version):
     proof = prepared.get('restoreStartupRehearsal')
     preview = prepared.get('preview')
     if (not isinstance(proof, dict) or not isinstance(preview, dict)
             or not isinstance(preview.get('backupReceiptSha256'), str)
             or proof != {'state': 'DUAL_TENANT_SKILL_RESTORE_PASS',
                          'candidateImage': prepared.get('candidateImage'),
-                         'fallbackImage': RC10_BASELINE_IMAGE,
+                         'fallbackImage': expected_fallback,
                          'backupReceiptSha256': preview['backupReceiptSha256'],
                          'tenantCount': 2, 'candidateVersion': SKILL_VERSION,
-                         'fallbackVersion': BASELINE_SKILL_VERSION,
+                         'fallbackVersion': fallback_version,
                          'gatewayStarted': False, 'schedulerStarted': False}
             or proof.get('gatewayStarted') is not False
             or proof.get('schedulerStarted') is not False):

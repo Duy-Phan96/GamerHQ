@@ -1072,3 +1072,48 @@ def test_rc6_repair_copy_only_replaces_reviewed_bytes(tmp_path):
     (target / 'unexpected.py').write_bytes(b'x')
     with pytest.raises(ValueError, match='UNEXPECTED_REVISION_FILES'):
         repair.copy_revision(previous, target, helper, 0, old, new)
+
+
+def test_rc11_prepare_preflights_exact_inputs_before_backup(monkeypatch):
+    from tools.staging_automation import pilot_activation as activation, pilot_generation as generation, shallow_packages as shallow
+    backend = SimpleNamespace(policy={'tenantPilotGeneration': generation.RC11_GENERATION},
+        inspect=Mock(return_value={'Image': generation.RC11_BASELINE_IMAGE}),
+        health=Mock(return_value={'state': 'HOST_READY'}),
+        _verify_tenant_pilot=Mock(return_value={'state': 'CHECKPOINT_NOT_READY'}))
+    capacity = Mock()
+    monkeypatch.setattr(activation, 'require_backup_capacity', capacity)
+    inputs = Mock(side_effect=Denied('IMMUTABLE_RELEASE_CHANGED'))
+    monkeypatch.setattr(shallow, 'preflight_public_inputs', inputs)
+    package = Mock()
+    monkeypatch.setattr(shallow, 'verify_skill_image', package)
+    with pytest.raises(Denied, match='IMMUTABLE_RELEASE_CHANGED'):
+        prepare_session(backend, generation.RC11_BASELINE_IMAGE)
+    capacity.assert_called_once_with(backend, 4)
+    inputs.assert_called_once_with(backend, shallow.PUBLIC_PIN)
+    package.assert_not_called()
+    backend._verify_tenant_pilot.assert_not_called()
+    inputs.side_effect = None
+    assert prepare_session(backend, generation.RC11_BASELINE_IMAGE) == {'state': 'CHECKPOINT_NOT_READY'}
+    package.assert_called_once_with(backend, generation.RC11_BASELINE_IMAGE)
+    backend._verify_tenant_pilot.assert_called_once_with(expected_image=generation.RC11_BASELINE_IMAGE)
+
+
+def test_rc11_prepared_state_requires_both_exact_proofs(monkeypatch):
+    from tools.staging_automation import pilot_generation as generation, shallow_packages as shallow
+    from test_staging_shallow_packages import package_proof
+    proof = package_proof()
+    receipt = 'b' * 64
+    evidence = {**proof, 'state': 'PILOT_ACTIVATION_PREPARED',
+        'candidateCommit': generation.RC11_PIN['commit'], 'activationAuthorized': False,
+        'gatewayStarted': False, 'containerRollbackRehearsal': 'PASS',
+        'preview': {'state': 'PILOT_PREVIEW_VERIFIED', 'verifiedAt': 100, 'backupReceiptSha256': receipt},
+        'restoreStartupRehearsal': {'state': 'DUAL_TENANT_SKILL_RESTORE_PASS',
+            'candidateImage': proof['candidateImage'], 'fallbackImage': shallow.BASELINE_IMAGE,
+            'backupReceiptSha256': receipt, 'tenantCount': 2, 'candidateVersion': '0.1.4',
+            'fallbackVersion': '0.1.4', 'gatewayStarted': False, 'schedulerStarted': False}}
+    assert preparation_state(evidence, generation.RC11_PIN, 101) == 'FRESH'
+    for key in ('packageQualification', 'restoreStartupRehearsal'):
+        invalid = dict(evidence)
+        del invalid[key]
+        assert preparation_state(invalid, generation.RC11_PIN, 101) == 'REJECTED'
+    assert preparation_state(evidence, generation.RC11_PIN, 3701) == 'EXPIRED'
