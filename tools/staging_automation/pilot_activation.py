@@ -24,9 +24,10 @@ def preparation_state(evidence, pin, now):
         return 'REJECTED'
     from .pilot_generation import RC10_PIN
     if pin.get('commit') == RC10_PIN['commit']:
-        from .rc10_packages import verify_prepared_packages
+        from .rc10_packages import verify_prepared_packages, verify_restore_rehearsal
         try:
             verify_prepared_packages(evidence)
+            verify_restore_rehearsal(evidence)
         except Denied:
             return 'REJECTED'
     verified = preview.get('verifiedAt')
@@ -362,6 +363,11 @@ def prepare(backend, preview, approved_image, *, now, read=github):
         rehearse_container_rollback(backend, approved_image, candidate, fallback)
         fallback_evidence = {'fallbackImage': fallback, 'fallbackCommit': pin['commit'],
                              'fallbackStartupOverrideSha256': digest(fallback_override), 'fallbackRollbackRehearsal': 'PASS'}
+    if rc10:
+        from .rc10_packages import rehearse_restored_tenants
+        recheck(now + int(time.monotonic() - started))
+        package_evidence['restoreStartupRehearsal'] = rehearse_restored_tenants(
+            backend, candidate, fallback_evidence['fallbackImage'], preview)
     if backend.inspect()['Id'] != container['Id'] or backend.health()['state'] != 'HOST_READY':
         raise Denied('PILOT_BASELINE_CHANGED')
     recheck(now + int(time.monotonic() - started))
