@@ -1292,6 +1292,10 @@ def test_rc10_receipt_repair_preserves_prior_transitions_and_resumes(active_upgr
     from tools import enroll_staging_rc10_receipt_repair as repair
     import pwd
     f=active_upgrade_installed
+    # Historical installer must be exercised with its exact reviewed repair,
+    # not the unrelated next generation's checkout HEAD.
+    source='dae0f2d5c0e5167610f85c3d7e0d83bc72d81d13'
+    assert git(f.mirror,'show',source+':tools/enroll_staging_rc10_receipt_repair.py')==Path(repair.__file__).read_bytes()
     account=pwd.getpwnam('gamerhq-staging-bridge')
     uid,gid=account.pw_uid,account.pw_gid
     control=f.marker.parent
@@ -1350,7 +1354,7 @@ def test_rc10_receipt_repair_preserves_prior_transitions_and_resumes(active_upgr
         if command[0]=='/usr/sbin/runuser' and any('rc10-receipt-repair-' in part for part in command):
             packet=json.loads(kwargs['input'])
             assert packet['candidate']==repair.CANDIDATE and packet['receipt']==repair.RECEIPT
-            assert packet['policy']=={**policy,'controllerCommit':f.source}
+            assert packet['policy']=={**policy,'controllerCommit':source}
             assert packet['profile']=={**profile,'pilotGeneration':repair.GENERATION}
             assert '--property=ProtectSystem=strict' in command
             assert 'rehearse_restored_tenants(b,candidate' in command[-2]
@@ -1364,25 +1368,29 @@ def test_rc10_receipt_repair_preserves_prior_transitions_and_resumes(active_upgr
     def interrupt(phase):
         if phase==boundary:raise PowerLoss()
     marker=control/repair.MARKER
+    if f.source != source:
+        with pytest.raises(ValueError,match='SOURCE_SCOPE_REJECTED'):
+            repair.enroll(f.source,repair.APPROVAL)
+        assert not marker.exists() and all(p.read_bytes()==body for p,body in before.items())
     if boundary in ('bad-proof','state-changed'):
         with pytest.raises(ValueError,match='REPAIR_PREFLIGHT_REJECTED|STATE_CHANGED'):
-            repair.enroll(f.source,repair.APPROVAL)
+            repair.enroll(source,repair.APPROVAL)
         assert not marker.exists() and all(p.read_bytes()==body for p,body in before.items())
         put(f.state,original['state'],uid,0o600)
         mode[0]=None
     elif boundary:
         with pytest.raises(PowerLoss):
-            repair.enroll(f.source,repair.APPROVAL,checkpoint=interrupt)
+            repair.enroll(source,repair.APPROVAL,checkpoint=interrupt)
         assert json.loads(marker.read_bytes())['phase']==('COMMITTED' if boundary=='COMMITTED' else 'PREPARED')
-    result=repair.enroll(f.source,repair.APPROVAL)
+    result=repair.enroll(source,repair.APPROVAL)
     assert result['state']=='RC10_RECEIPT_REPAIR_ENROLLED'
     assert result['activationAuthorized'] is False
-    assert json.loads(f.policy.read_bytes())=={**policy,'controllerCommit':f.source}
+    assert json.loads(f.policy.read_bytes())=={**policy,'controllerCommit':source}
     assert all(p.read_bytes()==body for p,body in history.items())
     assert not (worker/repair.JOURNAL).exists()
-    target=f.root/'automation-controller/revisions'/f.source
+    target=f.root/'automation-controller/revisions'/source
     for prefix in ('staging_automation','pilot-source/tools/staging_automation'):
         for name in repair.MODULES:
-            assert (target/prefix/name).read_bytes()==git(f.mirror,'show',f.source+':tools/staging_automation/'+name)
+            assert (target/prefix/name).read_bytes()==git(f.mirror,'show',source+':tools/staging_automation/'+name)
             assert (old/prefix/name).read_bytes()==git(f.mirror,'show',repair.PREVIOUS+':tools/staging_automation/'+name)
-    assert repair.enroll(f.source,repair.APPROVAL)['alreadyEnrolled'] is True
+    assert repair.enroll(source,repair.APPROVAL)['alreadyEnrolled'] is True
