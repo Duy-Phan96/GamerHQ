@@ -43,14 +43,20 @@ def supports_attendance(interaction):
 
 
 async def notify_invited(guild, users):
+    """Best-effort private delivery; the Skill's inbox remains authoritative."""
+    tenants.require_guild(guild.id)
+    delivered = 0
     for user in sorted(users)[:25]:
-        member = guild.get_member(int(user))
-        if member is not None:
-            try:
-                await member.send(f"You have an event invitation in **{safe(guild.name, 100)}**. Open /lfg invitations there.",
-                                  allowed_mentions=discord.AllowedMentions.none())
-            except discord.HTTPException:
+        try:
+            member = guild.get_member(int(user)) or await guild.fetch_member(int(user))
+            if member.id != int(user) or member.guild.id != guild.id or member.bot:
                 continue
+            await member.send(f"You have an event invitation in **{safe(guild.name, 100)}**. Open /lfg invitations there.",
+                              allowed_mentions=discord.AllowedMentions.none())
+            delivered += 1
+        except (discord.HTTPException, TimeoutError, OSError):
+            continue
+    return {"delivered": delivered, "unconfirmed": len(users) - delivered}
 
 
 async def require_event_ready(interaction, *, public=False, recovery=False):
@@ -240,6 +246,19 @@ class EventCreateEntry(EventSkillHubView):
             return await interaction.followup.send("Event Manager is unavailable on this server.", ephemeral=True)
         try:
             await cog.navigate(interaction, "manage", ignore_channel=True)
+        except (ValueError, PermissionError, RuntimeError) as error:
+            await interaction.followup.send(str(error)[:300], ephemeral=True)
+
+
+    @discord.ui.button(label="Invitations", style=discord.ButtonStyle.secondary,
+                       custom_id="gamerhq:events:invitations")
+    async def invitations(self, interaction, button):
+        await interaction.response.defer(ephemeral=True)
+        cog = interaction.client.get_cog("EventManager")
+        if cog is None:
+            return await interaction.followup.send("Event Manager is unavailable on this server.", ephemeral=True)
+        try:
+            await cog.show_invitations(interaction)
         except (ValueError, PermissionError, RuntimeError) as error:
             await interaction.followup.send(str(error)[:300], ephemeral=True)
 
@@ -440,6 +459,9 @@ class EventManager(commands.Cog):
     @lfg.command(name="invitations", description="Review your pending event invitations in this server.")
     async def invitations(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
+        await self.show_invitations(interaction)
+
+    async def show_invitations(self, interaction):
         if not supports_attendance(interaction):
             return await interaction.followup.send("Event invitations are unavailable on this server.", ephemeral=True)
         rows = (await call(interaction, "invitations", {}))["invitations"]
