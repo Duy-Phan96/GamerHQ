@@ -334,3 +334,53 @@ def test_rc10_live_execution_remains_blocked_before_enrollment_qualification():
         tx.run()
     tx.backend.assert_not_called()
     assert tx.backend.method_calls == []
+
+
+def test_active_epoch_uses_journaled_package_identity_not_baseline_descriptor(
+        setup, tmp_path, monkeypatch):
+    import json
+    from tools import staging_dispatch
+    from tools.staging_automation import host_promotion, pilot_generation
+    from tools.staging_automation.bridge import assert_active_epoch_image
+    from tools.staging_automation.pilot_cutover import digest, journal_path
+
+    backend, _, _, _, _ = setup
+    proof = rc.stage_rc10_packages(backend, OVERLAY)
+    prepared = {'candidateImage': IMAGE, 'packageQualification': proof}
+    generation = pilot_generation.RC10_GENERATION
+    baseline = generation['baselineImage']
+    backend.policy = {'tenantPilotGeneration': generation,
+                      'tenantPilotActivation': pilot_generation.RC10_PIN}
+    release = tmp_path / 'old-release.json'
+    release.write_text(json.dumps({'version': host_promotion.BASELINE_SKILL_VERSION,
+        'reviewedCommit': host_promotion.BASELINE_SKILL_COMMIT,
+        'sha256': host_promotion.BASELINE_SKILL_SHA256}))
+    backend.profile.update(pilotGeneration=generation['id'], releaseFile=str(release))
+    old_bytes = release.read_bytes()
+    path = journal_path(backend.profile)
+    monkeypatch.setattr(staging_dispatch, 'protected_file', Mock())
+    backend.skill = Mock(return_value={'version': rc.SKILL_VERSION})
+    container = {'Image': IMAGE, 'Config': {'Labels': {
+        'org.opencontainers.image.revision': rc.CANDIDATE_COMMIT}}}
+    backend.inspect = Mock(return_value=container)
+    record = {'phase': 'PILOT_ACTIVE', 'binding': {
+        'generation': generation['id'], 'baselineImage': baseline,
+        'candidateImage': IMAGE, 'fallbackImage': baseline,
+        'preparedSha256': digest(prepared)}}
+    path.write_text(json.dumps(record))
+    state = {'approvedImage': IMAGE, 'tenantPilotActivationPrepared': prepared}
+    assert_active_epoch_image(backend, state)
+    backend.skill.return_value = {'version': host_promotion.BASELINE_SKILL_VERSION}
+    with pytest.raises(Denied, match='VERSION_REQUIRES_OWNER'):
+        assert_active_epoch_image(backend, state)
+    with pytest.raises(Denied, match='RECOVERY_REQUIRES_OWNER'):
+        assert_active_epoch_image(backend, {**state, 'approvedImage': baseline})
+
+    path.write_text(json.dumps({**record, 'phase': 'PILOT_ROLLED_BACK'}))
+    container.update(Image=baseline, Config={'Labels': {
+        'org.opencontainers.image.revision': generation['baselineCommit']}})
+    assert_active_epoch_image(backend, {**state, 'approvedImage': baseline})
+    backend.skill.return_value = {'version': rc.SKILL_VERSION}
+    with pytest.raises(Denied, match='VERSION_REQUIRES_OWNER'):
+        assert_active_epoch_image(backend, {**state, 'approvedImage': baseline})
+    assert release.read_bytes() == old_bytes
