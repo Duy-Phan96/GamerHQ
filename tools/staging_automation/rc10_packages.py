@@ -133,6 +133,8 @@ def verify_prepared_packages(evidence):
     if (not isinstance(proof, dict)
             or not isinstance(evidence.get('candidateImage'), str)
             or not IMAGE.fullmatch(evidence['candidateImage'])
+            or proof.get('gatewayStarted') is not False
+            or proof.get('activationAuthorized') is not False
             or proof != {'state': 'RC10_PACKAGES_OFFLINE_VERIFIED',
                          'candidateImage': evidence['candidateImage'],
                          'candidateCommit': CANDIDATE_COMMIT, 'sdkVersion': SDK_VERSION,
