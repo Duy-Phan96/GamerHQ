@@ -8,7 +8,6 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import shutil
 import tarfile
 import tempfile
 
@@ -225,3 +224,69 @@ def stage_shallow_packages(backend, pin):
             "sdkVersion": SDK_VERSION, "sdkSha256": SDK_SHA256,
             "skillVersion": SKILL_VERSION, "skillSha256": SKILL_SHA256,
             "gatewayStarted": False, "activationAuthorized": False}
+
+
+def require_retained_release(release, installed_version):
+    """RC11 retains the already accepted RC10 package, not the RC9 descriptor."""
+    if (release.get("version") != SKILL_VERSION or release.get("reviewedCommit") != SKILL_COMMIT
+            or release.get("sha256") != SKILL_SHA256 or installed_version != SKILL_VERSION):
+        raise Denied("VERSION_REQUIRES_OWNER")
+
+
+def verify_prepared_packages(prepared):
+    proof = prepared.get("packageQualification")
+    candidate = prepared.get("candidateImage")
+    if (not isinstance(proof, dict) or not isinstance(candidate, str) or not IMAGE.fullmatch(candidate)
+            or candidate in (BASELINE_IMAGE, PUBLIC_PIN["image"])
+            or type(proof.get("candidateLayers")) is not int
+            or not PUBLIC_PIN["layerCount"] < proof["candidateLayers"] <= min(MAX_LAYERS, PUBLIC_PIN["layerCount"] + 4)
+            or proof != {"state": "SHALLOW_PACKAGES_OFFLINE_VERIFIED", "candidateImage": candidate,
+                         "candidateCommit": PUBLIC_PIN["commit"], "publicImage": PUBLIC_PIN["image"],
+                         "publicLayers": PUBLIC_PIN["layerCount"], "candidateLayers": proof["candidateLayers"],
+                         "sdkVersion": SDK_VERSION, "sdkSha256": SDK_SHA256,
+                         "skillVersion": SKILL_VERSION, "skillSha256": SKILL_SHA256,
+                         "gatewayStarted": False, "activationAuthorized": False}):
+        raise Denied("PILOT_CHECKPOINT_REJECTED")
+
+
+def verify_candidate_image(backend, prepared):
+    verify_prepared_packages(prepared)
+    if backend.profile.get("environment") != "staging":
+        raise Denied("OPERATION_NOT_ALLOWED")
+    public = inspect_image(backend, PUBLIC_PIN["image"], PUBLIC_PIN["commit"])
+    candidate = prepared["candidateImage"]
+    layers = inspect_image(backend, candidate, PUBLIC_PIN["commit"], final=True)
+    if (len(public) != PUBLIC_PIN["layerCount"]
+            or len(layers) != prepared["packageQualification"]["candidateLayers"]
+            or layers[:len(public)] != public):
+        raise Denied("OFFLINE_PROBE_FAILED")
+    verify_skill_image(backend, candidate)
+
+
+def rehearse_restored_tenants(backend, candidate, fallback, preview, *, run=None):
+    """RC11 uses the same sealed-copy checks, with RC10 as the fixed fallback."""
+    from .rc10_packages import _rehearse_restored_tenants
+    return _rehearse_restored_tenants(backend, candidate, fallback, preview,
+        expected_fallback=BASELINE_IMAGE, fallback_version=SKILL_VERSION, run=run)
+
+
+def verify_restore_rehearsal(prepared):
+    from .rc10_packages import _verify_restore_rehearsal
+    _verify_restore_rehearsal(prepared, expected_fallback=BASELINE_IMAGE, fallback_version=SKILL_VERSION)
+
+
+def require_runtime_package(backend, image, prepared, retained, runtime):
+    from .host_promotion import require_runtime_lifecycle
+    verify_prepared_packages(prepared)
+    if image == prepared["candidateImage"]:
+        verify_candidate_image(backend, prepared)
+    elif image == BASELINE_IMAGE:
+        # Exact immutable RC10 fallback has the same reviewed package bytes.
+        if source_commit(backend, image) != BASELINE_COMMIT:
+            raise Denied("IMMUTABLE_RELEASE_CHANGED")
+        verify_skill_image(backend, image)
+    else:
+        raise Denied("IMMUTABLE_RELEASE_CHANGED")
+    if runtime.get("version") != SKILL_VERSION:
+        raise Denied("VERSION_REQUIRES_OWNER")
+    require_runtime_lifecycle(retained, runtime)
