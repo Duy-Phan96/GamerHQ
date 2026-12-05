@@ -1096,6 +1096,8 @@ def test_rc10_enrollment_from_active_rc9_preserves_history_and_resumes(active_up
     from test_staging_pilot_generation import rc10_documents
     import pwd
     f=active_upgrade_installed
+    # Replay the original frozen installer, not the later repair source scope.
+    f.source='da5e0bce774edd6b992050520b9633cf365ef82e'
     account=pwd.getpwnam('gamerhq-staging-bridge')
     uid,gid=account.pw_uid,account.pw_gid
     control=f.marker.parent
@@ -1187,3 +1189,200 @@ def test_rc10_enrollment_from_active_rc9_preserves_history_and_resumes(active_up
             assert (target/prefix/name).read_bytes()==git(f.mirror,'show',f.source+':tools/staging_automation/'+name)
             assert not (old/prefix/name).exists()
     assert rc10.enroll(f.source,rc10.APPROVAL)['alreadyEnrolled'] is True
+
+
+@pytest.mark.parametrize('boundary',[None,'PREPARED','entry','policy','COMMITTED','bad-proof','state-changed'])
+def test_rc10_controller_only_repair_preserves_state_and_resumes(active_upgrade_installed,monkeypatch,boundary):
+    from tools import enroll_staging_rc10_repair as repair
+    import pwd
+    f=active_upgrade_installed
+    f.source='c1be74e630900669b509436f8ec24008aa55b16c'
+    account=pwd.getpwnam('gamerhq-staging-bridge')
+    uid,gid=account.pw_uid,account.pw_gid
+    control=f.marker.parent
+    worker=f.root/'worker'
+    def put(path,body,owner=0,mode=0o640):
+        path.parent.mkdir(parents=True,exist_ok=True)
+        for parent in path.parents:
+            if parent in (f.root,control,f.root.parent):
+                break
+            if parent.is_dir():
+                os.chown(parent,uid if parent==worker else 0,gid)
+                parent.chmod(0o750)
+        path.write_bytes(body);os.chown(path,owner,gid);path.chmod(mode)
+        return path
+    old=f.root/'automation-controller/revisions'/repair.PREVIOUS
+    old.mkdir(parents=True);os.chown(old,0,gid);old.chmod(0o750)
+    for prefix in ('staging_automation','pilot-source/tools/staging_automation'):
+        for name in repair.MODULES:
+            put(old/prefix/name,git(f.mirror,'show',repair.PREVIOUS+':tools/staging_automation/'+name))
+    collector=put(old/'pilot-source/services/tenant_acceptance.py',b'unchanged collector')
+    retained=put(old/'pilot-source/tools/staging_tenant_rehearsal.py',b'unchanged rehearsal')
+    git(f.mirror,'update-ref','refs/heads/main',repair.PREVIOUS)
+    policy={'controllerCommit':repair.PREVIOUS,'legacyWorkerCommit':previous.WORKER,
+            'tenantPilotGeneration':generation.RC10_GENERATION,
+            'tenantAcceptance':{'sourceSha256':{'services/tenant_acceptance.py':digest(collector.read_bytes())}}}
+    for name,key in (('staging-rc10-pilot-prepare.yml','tenantPilotActivation'),
+                     ('staging-rc10-pilot-cutover.yml','tenantPilotCutover')):
+        policy[key]={'workflowSha256':digest(git(f.mirror,'show',repair.PREVIOUS+':.github/workflows/'+name))}
+    profile={'environment':'staging','workRoot':str(worker),'backupRoot':str(f.root/'backups'),
+             'baseImage':repair.BASELINE}
+    state={'pilotGeneration':repair.GENERATION,'approvedImage':repair.BASELINE,'enabled':True,
+           'bootstrapVerified':True,'recoveryRequired':False,'usedTokens':{'fixture':123}}
+    original={'entry':b'committed rc10 entry','policy':repair.encode(policy),
+              'profile':repair.encode(profile),'state':repair.encode(state)}
+    ancestor=put(control/'pilot-rc10-fixture-ancestor.json',repair.encode({'phase':'COMMITTED'}))
+    prior=put(control/repair.ANCESTOR,repair.encode({'source':repair.PREVIOUS,'phase':'COMMITTED',
+        'ancestorSha256':{ancestor.name:digest(ancestor.read_bytes())},
+        'plan':{'files':[{'name':name,'after':raw.hex()} for name,raw in original.items()]}}))
+    put(f.entry,original['entry'])
+    put(f.policy,original['policy'])
+    put(f.profile,original['profile'],uid,0o600)
+    put(f.state,original['state'],uid,0o600)
+    history={p:p.read_bytes() for p in (ancestor,prior,collector,retained,f.profile,f.state)}
+    before={p:p.read_bytes() for p in (f.entry,f.policy)}
+    monkeypatch.setattr(repair,'ROOT',f.root)
+    monkeypatch.setattr(repair,'CONTROL',control)
+    monkeypatch.setattr(repair,'REPOSITORY',f.mirror.as_uri())
+    native_run=subprocess.run
+    mode=[boundary]
+    def run(command,*args,**kwargs):
+        if command[0]=='/usr/sbin/runuser' and any('rc10-repair-' in part for part in command):
+            packet=json.loads(kwargs['input'])
+            assert packet['candidate']==repair.CANDIDATE and packet['receipt']==repair.RECEIPT
+            assert packet['policy']=={**policy,'controllerCommit':f.source}
+            assert packet['profile']=={**profile,'pilotGeneration':repair.GENERATION}
+            assert '--property=ProtectSystem=strict' in command
+            assert 'rehearse_restored_tenants(b,candidate' in command[-2]
+            if mode[0]=='state-changed':
+                put(f.state,repair.encode({**state,'usedTokens':{'changed':456}}),uid,0o600)
+            proof=repair.expected_proof() if mode[0]!='bad-proof' else {'state':'FAIL'}
+            return subprocess.CompletedProcess(command,0,json.dumps(proof),'')
+        return native_run(command,*args,**kwargs)
+    monkeypatch.setattr(subprocess,'run',run)
+    def interrupt(phase):
+        if phase==boundary:raise PowerLoss()
+    marker=control/repair.MARKER
+    if boundary in ('bad-proof','state-changed'):
+        with pytest.raises(ValueError,match='REPAIR_PREFLIGHT_REJECTED|STATE_CHANGED'):
+            repair.enroll(f.source,repair.APPROVAL)
+        assert not marker.exists() and all(p.read_bytes()==body for p,body in before.items())
+        put(f.state,original['state'],uid,0o600)
+        mode[0]=None
+    elif boundary:
+        with pytest.raises(PowerLoss):
+            repair.enroll(f.source,repair.APPROVAL,checkpoint=interrupt)
+        assert json.loads(marker.read_bytes())['phase']==('COMMITTED' if boundary=='COMMITTED' else 'PREPARED')
+    result=repair.enroll(f.source,repair.APPROVAL)
+    assert result['state']=='RC10_CONTROLLER_REPAIR_ENROLLED'
+    assert result['activationAuthorized'] is False
+    assert json.loads(f.policy.read_bytes())=={**policy,'controllerCommit':f.source}
+    assert all(p.read_bytes()==body for p,body in history.items())
+    assert not (worker/repair.JOURNAL).exists()
+    target=f.root/'automation-controller/revisions'/f.source
+    for prefix in ('staging_automation','pilot-source/tools/staging_automation'):
+        for name in repair.MODULES:
+            assert (target/prefix/name).read_bytes()==git(f.mirror,'show',f.source+':tools/staging_automation/'+name)
+            assert (old/prefix/name).read_bytes()==git(f.mirror,'show',repair.PREVIOUS+':tools/staging_automation/'+name)
+    assert repair.enroll(f.source,repair.APPROVAL)['alreadyEnrolled'] is True
+
+
+@pytest.mark.parametrize('boundary',[None,'PREPARED','entry','policy','COMMITTED','bad-proof','state-changed'])
+def test_rc10_receipt_repair_preserves_prior_transitions_and_resumes(active_upgrade_installed,monkeypatch,boundary):
+    from tools import enroll_staging_rc10_receipt_repair as repair
+    import pwd
+    f=active_upgrade_installed
+    account=pwd.getpwnam('gamerhq-staging-bridge')
+    uid,gid=account.pw_uid,account.pw_gid
+    control=f.marker.parent
+    worker=f.root/'worker'
+    def put(path,body,owner=0,mode=0o640):
+        path.parent.mkdir(parents=True,exist_ok=True)
+        for parent in path.parents:
+            if parent in (f.root,control,f.root.parent):
+                break
+            if parent.is_dir():
+                os.chown(parent,uid if parent==worker else 0,gid)
+                parent.chmod(0o750)
+        path.write_bytes(body);os.chown(path,owner,gid);path.chmod(mode)
+        return path
+    old=f.root/'automation-controller/revisions'/repair.PREVIOUS
+    old.mkdir(parents=True);os.chown(old,0,gid);old.chmod(0o750)
+    for prefix in ('staging_automation','pilot-source/tools/staging_automation'):
+        for name in repair.MODULES:
+            put(old/prefix/name,git(f.mirror,'show',repair.PREVIOUS+':tools/staging_automation/'+name))
+    collector=put(old/'pilot-source/services/tenant_acceptance.py',b'unchanged collector')
+    retained=put(old/'pilot-source/tools/staging_tenant_rehearsal.py',b'unchanged rehearsal')
+    git(f.mirror,'update-ref','refs/heads/main',repair.PREVIOUS)
+    policy={'controllerCommit':repair.PREVIOUS,'legacyWorkerCommit':previous.WORKER,
+            'tenantPilotGeneration':generation.RC10_GENERATION,
+            'tenantAcceptance':{'sourceSha256':{'services/tenant_acceptance.py':digest(collector.read_bytes())}}}
+    for name,key in (('staging-rc10-pilot-prepare.yml','tenantPilotActivation'),
+                     ('staging-rc10-pilot-cutover.yml','tenantPilotCutover')):
+        policy[key]={'workflowSha256':digest(git(f.mirror,'show',repair.PREVIOUS+':.github/workflows/'+name))}
+    profile={'environment':'staging','workRoot':str(worker),'backupRoot':str(f.root/'backups'),
+             'baseImage':repair.BASELINE}
+    state={'pilotGeneration':repair.GENERATION,'approvedImage':repair.BASELINE,'enabled':True,
+           'bootstrapVerified':True,'recoveryRequired':False,'usedTokens':{'fixture':123}}
+    original={'entry':b'committed rc10 entry','policy':repair.encode(policy),
+              'profile':repair.encode(profile),'state':repair.encode(state)}
+    ancestor=put(control/'pilot-rc10-fixture-ancestor.json',repair.encode({'phase':'COMMITTED'}))
+    enrollment_policy={**policy,'controllerCommit':'da5e0bce774edd6b992050520b9633cf365ef82e'}
+    enrollment_original={**original,'policy':repair.encode(enrollment_policy)}
+    enrollment=put(control/repair.ENROLLMENT,repair.encode({'phase':'COMMITTED',
+        'plan':{'files':[{'name':name,'after':raw.hex()} for name,raw in enrollment_original.items()]}}))
+    prior=put(control/repair.ANCESTOR,repair.encode({'source':repair.PREVIOUS,'phase':'COMMITTED',
+        'ancestorSha256':{ancestor.name:digest(ancestor.read_bytes()),
+                          enrollment.name:digest(enrollment.read_bytes())},
+        'entryAfter':original['entry'].hex(),'policyAfter':original['policy'].hex()}))
+    put(f.entry,original['entry'])
+    put(f.policy,original['policy'])
+    put(f.profile,original['profile'],uid,0o600)
+    put(f.state,original['state'],uid,0o600)
+    history={p:p.read_bytes() for p in (ancestor,enrollment,prior,collector,retained,f.profile,f.state)}
+    before={p:p.read_bytes() for p in (f.entry,f.policy)}
+    monkeypatch.setattr(repair,'ROOT',f.root)
+    monkeypatch.setattr(repair,'CONTROL',control)
+    monkeypatch.setattr(repair,'REPOSITORY',f.mirror.as_uri())
+    native_run=subprocess.run
+    mode=[boundary]
+    def run(command,*args,**kwargs):
+        if command[0]=='/usr/sbin/runuser' and any('rc10-receipt-repair-' in part for part in command):
+            packet=json.loads(kwargs['input'])
+            assert packet['candidate']==repair.CANDIDATE and packet['receipt']==repair.RECEIPT
+            assert packet['policy']=={**policy,'controllerCommit':f.source}
+            assert packet['profile']=={**profile,'pilotGeneration':repair.GENERATION}
+            assert '--property=ProtectSystem=strict' in command
+            assert 'rehearse_restored_tenants(b,candidate' in command[-2]
+            assert "'tenantRestores':tuple(manifest['tenants'])" in command[-2]
+            if mode[0]=='state-changed':
+                put(f.state,repair.encode({**state,'usedTokens':{'changed':456}}),uid,0o600)
+            proof=repair.expected_proof() if mode[0]!='bad-proof' else {'state':'FAIL'}
+            return subprocess.CompletedProcess(command,0,json.dumps(proof),'')
+        return native_run(command,*args,**kwargs)
+    monkeypatch.setattr(subprocess,'run',run)
+    def interrupt(phase):
+        if phase==boundary:raise PowerLoss()
+    marker=control/repair.MARKER
+    if boundary in ('bad-proof','state-changed'):
+        with pytest.raises(ValueError,match='REPAIR_PREFLIGHT_REJECTED|STATE_CHANGED'):
+            repair.enroll(f.source,repair.APPROVAL)
+        assert not marker.exists() and all(p.read_bytes()==body for p,body in before.items())
+        put(f.state,original['state'],uid,0o600)
+        mode[0]=None
+    elif boundary:
+        with pytest.raises(PowerLoss):
+            repair.enroll(f.source,repair.APPROVAL,checkpoint=interrupt)
+        assert json.loads(marker.read_bytes())['phase']==('COMMITTED' if boundary=='COMMITTED' else 'PREPARED')
+    result=repair.enroll(f.source,repair.APPROVAL)
+    assert result['state']=='RC10_RECEIPT_REPAIR_ENROLLED'
+    assert result['activationAuthorized'] is False
+    assert json.loads(f.policy.read_bytes())=={**policy,'controllerCommit':f.source}
+    assert all(p.read_bytes()==body for p,body in history.items())
+    assert not (worker/repair.JOURNAL).exists()
+    target=f.root/'automation-controller/revisions'/f.source
+    for prefix in ('staging_automation','pilot-source/tools/staging_automation'):
+        for name in repair.MODULES:
+            assert (target/prefix/name).read_bytes()==git(f.mirror,'show',f.source+':tools/staging_automation/'+name)
+            assert (old/prefix/name).read_bytes()==git(f.mirror,'show',repair.PREVIOUS+':tools/staging_automation/'+name)
+    assert repair.enroll(f.source,repair.APPROVAL)['alreadyEnrolled'] is True

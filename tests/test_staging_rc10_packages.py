@@ -325,12 +325,12 @@ def test_cutover_confirmation_uses_package_identity_and_retains_both_tenants(
     capture.assert_not_called()
 
 
-def test_rc10_live_execution_remains_blocked_before_enrollment_qualification():
+def test_rc10_live_execution_remains_blocked_without_bound_rehearsal():
     from tools.staging_automation.pilot_cutover import PilotCutover
     tx = object.__new__(PilotCutover)
     tx.rc10_upgrade = True
     tx.backend = Mock()
-    with pytest.raises(Denied, match='OPERATION_NOT_ALLOWED'):
+    with pytest.raises(Denied, match='PILOT_CHECKPOINT_REJECTED'):
         tx.run()
     tx.backend.assert_not_called()
     assert tx.backend.method_calls == []
@@ -386,8 +386,9 @@ def test_active_epoch_uses_journaled_package_identity_not_baseline_descriptor(
     assert release.read_bytes() == old_bytes
 
 
+@pytest.mark.parametrize('representation', [tuple, list])
 def test_dual_restore_probe_streams_only_sealed_copies_and_binds_receipt(
-        setup, tmp_path):
+        setup, tmp_path, representation):
     import hashlib
     import json
     from types import SimpleNamespace
@@ -409,7 +410,10 @@ def test_dual_restore_probe_streams_only_sealed_copies_and_binds_receipt(
                      'backupSha256': hashlib.sha256(body).hexdigest()})
     backend.policy = {'tenantPilot': cohort}
     backend.profile.update(backupRoot=str(tmp_path), stagingGuildId=cohort['guildIds'][0])
-    preview = {'backupBatch': batch, 'tenantRestores': rows, 'backupReceiptSha256': 'a' * 64}
+    receipt = folder / 'verified.json'
+    receipt.write_text(json.dumps({'schemaVersion': 1, 'tenants': rows, 'rollbackRehearsal': 'ACTIVE_PILOT_PASS'}))
+    preview = {'backupBatch': batch, 'tenantRestores': representation(rows),
+               'backupReceiptSha256': hashlib.sha256(receipt.read_bytes()).hexdigest()}
     fallback = pilot_generation.RC10_BASELINE_IMAGE
     calls = []
 
@@ -417,6 +421,10 @@ def test_dual_restore_probe_streams_only_sealed_copies_and_binds_receipt(
         guild, primary, version = argv[-3:]
         assert primary == cohort['guildIds'][0]
         assert kwargs['stdin'].read() == original[guild]
+        probe = argv[argv.index('-c') + 1]
+        compile(probe, '<actual-restore-probe>', 'exec')
+        assert 'def retained_state(path, guild, *, require_event_manager=True):' in probe
+        assert 'from tools.staging_automation.host_promotion import retained_state' not in probe
         assert argv[argv.index('--network') + 1] == 'none'
         assert '--read-only' in argv and '--log-driver' in argv
         assert not set(argv) & {'--volume', '--mount', '--env', '-v', '-e'}
@@ -439,6 +447,13 @@ def test_dual_restore_probe_streams_only_sealed_copies_and_binds_receipt(
         rc.verify_restore_rehearsal({'candidateImage': IMAGE, 'preview': preview})
 
     calls.clear()
+    with pytest.raises(Denied, match='PILOT_CHECKPOINT_REJECTED'):
+        rc.rehearse_restored_tenants(backend, IMAGE, fallback,
+            {**preview, 'backupReceiptSha256': '0' * 64}, run=run)
+    with pytest.raises(Denied, match='PILOT_CHECKPOINT_REJECTED'):
+        rc.rehearse_restored_tenants(backend, IMAGE, fallback,
+            {**preview, 'tenantRestores': representation(reversed(rows))}, run=run)
+    assert not calls
     (folder / (cohort['guildIds'][0] + '.sqlite')).write_bytes(b'tampered')
     with pytest.raises(Denied, match='PILOT_CHECKPOINT_REJECTED'):
         rc.rehearse_restored_tenants(backend, IMAGE, fallback, preview, run=run)
@@ -452,3 +467,73 @@ def test_restore_probe_python_is_compilable_and_never_starts_gateway():
     assert 'require_retained(before,' in rc.RESTORE_PROBE
     assert 'start_scheduler(' not in rc.RESTORE_PROBE
     assert 'bot.run(' not in rc.RESTORE_PROBE
+
+
+@pytest.mark.parametrize('bad_layers', [False, True])
+def test_combined_rc10_build_uses_exact_baseline_and_one_layer(
+        setup, tmp_path, monkeypatch, bad_layers):
+    import hashlib
+    import json
+    from tools.staging_automation import host_promotion, pilot_generation
+    backend, _, _, _, factory = setup
+    baseline = pilot_generation.RC10_BASELINE_IMAGE
+    pin = pilot_generation.RC10_PIN
+    sdk = tmp_path / rc.SDK_FILENAME
+    skill = tmp_path / rc.SKILL_FILENAME
+    monkeypatch.setattr(rc, 'SDK_SHA256', hashlib.sha256(sdk.read_bytes()).hexdigest())
+    monkeypatch.setattr(rc, 'SKILL_SHA256', hashlib.sha256(skill.read_bytes()).hexdigest())
+    context = tmp_path / 'context'
+    context.mkdir()
+    (context / 'application').mkdir()
+    alias = 'gamerhq-host-promotion-base:' + baseline.split(':')[-1]
+    (context / 'Dockerfile').write_text(
+        f'FROM {alias}\nCOPY --chown=10001:10001 application/ /app/\n'
+        f'LABEL org.opencontainers.image.revision={rc.CANDIDATE_COMMIT}\nUSER 10001:10001\n')
+    commands = []
+    base_layers = ['sha256:' + 'c' * 64] * 496
+    def run(args, **kwargs):
+        commands.append(args)
+        if args[:2] == ['docker', 'build']:
+            assert args[2:4] == ['--network', 'none']
+            content = (context / 'Dockerfile').read_text()
+            assert content.count('\nRUN ') == 1
+            assert '\nCOPY ' not in content
+            assert content.startswith(f'FROM {alias}\nUSER root\n')
+            assert content.endswith('USER 10001:10001\n')
+            assert '--mount=type=bind,source=.,target=/mnt/rc10,readonly' in content
+            assert '--no-index --no-deps --no-cache-dir --force-reinstall' in content
+            assert (context / 'wheels' / sdk.name).read_bytes() == sdk.read_bytes()
+            assert (context / 'wheels' / skill.name).read_bytes() == skill.read_bytes()
+            return ''
+        assert args[:3] == ['docker', 'image', 'inspect']
+        return json.dumps(base_layers if args[-1] == baseline else
+                          base_layers + ['sha256:' + 'd' * 64] * (2 if bad_layers else 1))
+    backend.run = run
+    compatibility = Mock()
+    def build(adapter, actual, commit, archive, old, check):
+        assert (actual, commit, archive, old, check) == (
+            baseline, rc.CANDIDATE_COMMIT, pin['archiveSha256'], rc.SOURCE_BASELINE, compatibility)
+        adapter.run(['docker', 'build', '--network', 'none', '--iidfile',
+                     str(tmp_path / 'image-id'), str(context)], timeout=600)
+        return IMAGE
+    monkeypatch.setattr(host_promotion, 'build_reviewed_overlay', build)
+    verify = Mock()
+    monkeypatch.setattr(rc, 'verify_candidate_image', verify)
+    if bad_layers:
+        with pytest.raises(Denied, match='OFFLINE_PROBE_FAILED'):
+            rc.build_rc10_candidate(backend, baseline, pin, rc.SOURCE_BASELINE, compatibility)
+        verify.assert_not_called()
+    else:
+        proof = rc.build_rc10_candidate(backend, baseline, pin, rc.SOURCE_BASELINE, compatibility)
+        assert proof['candidateImage'] == IMAGE and proof['activationAuthorized'] is False
+        verify.assert_called_once_with(backend, {'candidateImage': IMAGE, 'packageQualification': proof})
+    factory.assert_not_called()
+    assert len(commands) == 3
+
+
+def test_combined_build_rejects_wrong_baseline_before_any_docker_call(setup):
+    from tools.staging_automation import pilot_generation
+    backend, _, _, _, _ = setup
+    with pytest.raises(Denied, match='IMMUTABLE_RELEASE_CHANGED'):
+        rc.build_rc10_candidate(backend, OVERLAY, pilot_generation.RC10_PIN, rc.SOURCE_BASELINE, Mock())
+    backend.run.assert_not_called()
