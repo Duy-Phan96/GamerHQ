@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### RC11 launch corrections
+
+- Fix private My Events creation without additional Discord permissions and preserve uncertain resource intents for review.
+- Reconcile accepted invitations for ordinary members, report best-effort DM delivery and add private invitation inbox access.
+- Mention the new host after confirmed succession in the verified participant-only event channel (private fallback when chat is disabled).
+- Qualify fresh digest-pinned shallow Host builds; no inherited historic overlays. SDK 0.3.2 and Event Manager 0.1.4 remain unchanged.
+
 ### Added
 
 - Add owner-reviewed native Discord onboarding publication, managed question synchronization, recovery and bounded additive undo in existing Member Onboarding management.
