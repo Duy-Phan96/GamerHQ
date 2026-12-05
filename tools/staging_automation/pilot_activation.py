@@ -129,9 +129,17 @@ def require_candidate_permissions(backend, candidate, cohort):
 
 def prepare_session(backend, approved_image):
     """Called under the protected operation lock after owner-approved OIDC."""
-    from .pilot_generation import strict_upgrade_preflight
-    if strict_upgrade_preflight(getattr(backend, 'policy', {})):
+    from .pilot_generation import strict_upgrade_preflight, is_rc10_upgrade, RC10_BASELINE_IMAGE
+    policy = getattr(backend, 'policy', {})
+    if strict_upgrade_preflight(policy):
         require_backup_capacity(backend, 4)
+    if is_rc10_upgrade(policy):
+        from .rc10_packages import fetch_rc10_packages
+        if (approved_image != RC10_BASELINE_IMAGE or backend.inspect()['Image'] != approved_image
+                or backend.health()['state'] != 'HOST_READY'):
+            raise Denied('PILOT_BASELINE_CHANGED')
+        # Check the immutable releases before allocating a new backup batch.
+        fetch_rc10_packages(backend.profile)
     preview = backend._verify_tenant_pilot(expected_image=approved_image)
     if preview.get('state') != 'PILOT_PREVIEW_VERIFIED':
         return preview
