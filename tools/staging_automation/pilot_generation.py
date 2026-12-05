@@ -608,8 +608,8 @@ def rc11_release_documents(profile, configuration_root):
             or set(profile['approvedCapabilities'].get('event-manager', ())) != set(RC11_SKILL_RELEASE['capabilities'])
             or not {RC11_SDK_RELEASE['repository'], RC11_SKILL_RELEASE['repository']} <= set(profile['trustedRepositories'])):
         raise Denied('PILOT_CHECKPOINT_REJECTED')
-    sdk = root / 'settings/rc11-sdk.release.json'
-    skill = root / 'settings/rc11-event-manager.release.json'
+    sdk = root / 'rc11-releases/sdk.release.json'
+    skill = root / 'rc11-releases/event-manager.release.json'
     if set(map(str, (sdk, skill))) & {profile['releaseFile'], profile['sdkReleaseFile']}:
         raise Denied('PILOT_CHECKPOINT_REJECTED')
     return {**profile, 'sdkReleaseFile': str(sdk), 'releaseFile': str(skill),
