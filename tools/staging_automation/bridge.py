@@ -17,6 +17,9 @@ def assert_active_epoch_image(backend, state):
     from tools.staging_dispatch import protected_file
     generation = backend.policy['tenantPilotGeneration']
     image, commit = generation['baselineImage'], generation['baselineCommit']
+    from .pilot_generation import is_rc10_upgrade
+    rc10 = is_rc10_upgrade(backend.policy)
+    candidate_active = False
     path = journal_path(backend.profile)
     if os.path.lexists(path):
         protected_file(path, private=True, uid=os.geteuid())
@@ -30,11 +33,28 @@ def assert_active_epoch_image(backend, state):
             raise Denied('RECOVERY_REQUIRES_OWNER')
         if record.get('phase') == 'PILOT_ACTIVE':
             image, commit = prepared['candidateImage'], backend.policy['tenantPilotActivation']['commit']
+            candidate_active = True
         elif record.get('phase') not in {'PILOT_ROLLED_BACK', 'PILOT_STOP_CANCELLED'}:
             raise Denied('RECOVERY_REQUIRES_OWNER')
     current = backend.inspect()
     if current['Image'] != image or current['Config']['Labels'].get('org.opencontainers.image.revision') != commit:
         raise Denied('RECOVERY_REQUIRES_OWNER')
+    if rc10:
+        from .host_promotion import require_baseline_skill
+        from .rc10_packages import SKILL_VERSION, verify_prepared_packages
+        # The profile remains the immutable RC9 rollback binding throughout
+        # this epoch. The terminal journal and approved image identify RC10.
+        # Never use the baseline descriptor as the active package identity.
+        if state.get('approvedImage') != image:
+            raise Denied('RECOVERY_REQUIRES_OWNER')
+        runtime = backend.skill()
+        if candidate_active:
+            verify_prepared_packages(prepared)
+            if runtime.get('version') != SKILL_VERSION:
+                raise Denied('VERSION_REQUIRES_OWNER')
+        else:
+            release = json.loads(Path(backend.profile['releaseFile']).read_bytes())
+            require_baseline_skill(release, runtime.get('version'))
 
 
 def execute(operation, payload, policy, state, backend, save, *, verifier=verify, now=None):

@@ -1000,6 +1000,9 @@ def test_rc9_enrollment_from_active_rc8_preserves_history_and_resumes(active_upg
     from test_staging_pilot_generation import rc9_documents
     import pwd
     f=active_upgrade_installed
+    # Replay the sealed RC9 installer, not the later RC10 source scope.
+    f.source='1ade2b198cd2b479ec9ad2053eaaa1d95ee10010'
+    git(f.mirror,'update-ref','refs/heads/main',f.source)
     account=pwd.getpwnam('gamerhq-staging-bridge')
     uid,gid=account.pw_uid,account.pw_gid
     control=f.marker.parent
@@ -1085,3 +1088,102 @@ def test_rc9_enrollment_from_active_rc8_preserves_history_and_resumes(active_upg
     assert all(p.read_bytes()==body for p,body in preserved.items())
     assert not (f.root/'worker'/rc9.RC9_JOURNAL).exists()
     assert rc9.enroll(f.source,rc9.APPROVAL)['alreadyEnrolled'] is True
+
+
+@pytest.mark.parametrize('boundary',[None,'PREPARED','entry','profile','state','policy','COMMITTED','capacity'])
+def test_rc10_enrollment_from_active_rc9_preserves_history_and_resumes(active_upgrade_installed,monkeypatch,boundary):
+    from tools import enroll_staging_rc10 as rc10
+    from test_staging_pilot_generation import rc10_documents
+    import pwd
+    f=active_upgrade_installed
+    account=pwd.getpwnam('gamerhq-staging-bridge')
+    uid,gid=account.pw_uid,account.pw_gid
+    control=f.marker.parent
+    def put(path,body,owner=0,mode=0o640):
+        path.parent.mkdir(parents=True,exist_ok=True)
+        for parent in path.parents:
+            if parent == f.root or parent == control or parent == f.root.parent:
+                break
+            if parent.is_dir():
+                os.chown(parent,uid if parent==f.root/'worker' else 0,gid)
+                parent.chmod(0o750)
+        path.write_bytes(body);os.chown(path,owner,gid);path.chmod(mode)
+        return path
+    old=f.root/'automation-controller/revisions'/rc10.PREVIOUS
+    old.mkdir(parents=True);os.chown(old,0,gid);old.chmod(0o750)
+    for prefix in ('staging_automation','pilot-source/tools/staging_automation'):
+        # The installed revision also carries the unchanged policy dependency
+        # imported by the isolated generation builder. Model those real bytes.
+        for name in rc10.MODULES | {'policy.py'}:
+            put(old/prefix/name,git(f.mirror,'show',rc10.PREVIOUS+':tools/staging_automation/'+name))
+    retained=put(old/'pilot-source/tools/staging_tenant_rehearsal.py',
+                 git(f.mirror,'show',rc10.PREVIOUS+':tools/staging_tenant_rehearsal.py'))
+    collector=put(old/'pilot-source/services/tenant_acceptance.py',b'unchanged collector')
+    git(f.mirror,'update-ref','refs/heads/main',f.source)
+    policy,profile,state,journal=rc10_documents()
+    policy.update(controllerCommit=rc10.PREVIOUS,legacyWorkerCommit=previous.WORKER)
+    policy['tenantAcceptance']={'sourceSha256':{'services/tenant_acceptance.py':digest(collector.read_bytes())}}
+    entry=b'committed rc9 entry'
+    original={'entry':entry,'policy':generation.encode(policy),'profile':generation.encode(profile),
+              'state':generation.encode(state)}
+    ancestor=put(control/'pilot-rc9-fixture-ancestor.json',generation.encode({
+        'source':'a'*40,'phase':'COMMITTED'}))
+    prior=put(control/rc10.RC9_MARKER,generation.encode({
+        'source':rc10.PREVIOUS,'phase':'COMMITTED',
+        'ancestorSha256':{ancestor.name:digest(ancestor.read_bytes())},
+        'plan':rc10.enrollment_plan(original,original)}))
+    put(f.entry,entry)
+    put(f.policy,generation.encode(policy))
+    put(f.profile,generation.encode(profile),uid,0o600)
+    put(f.state,generation.encode(state),uid,0o600)
+    journalfile=put(f.root/'worker'/rc10.RC9_JOURNAL,generation.encode(journal),uid,0o600)
+    preserved={p:p.read_bytes() for p in (ancestor,prior,journalfile,retained,collector)}
+    before={p:p.read_bytes() for p in (f.entry,f.profile,f.policy,f.state)}
+    monkeypatch.setattr(rc10,'ROOT',f.root)
+    monkeypatch.setattr(rc10,'CONTROL',control)
+    monkeypatch.setattr(rc10,'REPOSITORY',f.mirror.as_uri())
+    native_run=subprocess.run
+    capacity=[boundary!='capacity']
+    def run(command,*args,**kwargs):
+        if command[0]=='/usr/sbin/runuser' and any('rc10-enrollment-' in part for part in command):
+            packet=json.loads(kwargs['input'])
+            assert packet['profile']['pilotGeneration']==generation.RC10_GENERATION['id']
+            assert packet['profile']['baseImage']==generation.RC10_BASELINE_IMAGE
+            assert packet['oldPolicy']==policy and packet['journal']==journal
+            assert packet['policy']['tenantPilotCutover']['fallback']==generation.RC9_PIN
+            assert '--property=ProtectSystem=strict' in command
+            assert 'tx.verify_checkpoint(record,recovery=True)' in command[-2]
+            assert 'require_backup_capacity(b,4)' in command[-2]
+            proof={'state':'ACTIVE_PILOT_VERIFIED','admissionPreserved':True,
+                   'hostCommit':generation.RC9_PIN['commit'],'checkpointVerified':True,
+                   'backupCount':16 if capacity[0] else 17,'capacityReady':capacity[0]}
+            return subprocess.CompletedProcess(command,0,json.dumps(proof),'')
+        return native_run(command,*args,**kwargs)
+    monkeypatch.setattr(subprocess,'run',run)
+    def interrupt(phase):
+        if phase==boundary:raise PowerLoss()
+    marker=control/rc10.MARKER
+    if boundary=='capacity':
+        with pytest.raises(ValueError,match='DISK_BUDGET_REQUIRES_OWNER'):
+            rc10.enroll(f.source,rc10.APPROVAL)
+        assert not marker.exists()
+        assert all(p.read_bytes()==body for p,body in before.items())
+        capacity[0]=True
+    elif boundary:
+        with pytest.raises(PowerLoss):
+            rc10.enroll(f.source,rc10.APPROVAL,checkpoint=interrupt)
+        assert json.loads(marker.read_bytes())['phase']==('COMMITTED' if boundary=='COMMITTED' else 'PREPARED')
+    result=rc10.enroll(f.source,rc10.APPROVAL)
+    assert result['state']=='RC10_ACTIVE_GENERATION_ENROLLED'
+    assert result['activationAuthorized'] is False
+    assert json.loads(f.policy.read_bytes())['tenantPilotGeneration']==generation.RC10_GENERATION
+    assert json.loads(f.state.read_bytes())['usedTokens']==state['usedTokens']
+    assert json.loads(f.profile.read_bytes())['baseImage']==generation.RC10_BASELINE_IMAGE
+    assert all(p.read_bytes()==body for p,body in preserved.items())
+    assert not (f.root/'worker'/rc10.RC10_JOURNAL).exists()
+    target=f.root/'automation-controller/revisions'/f.source
+    for prefix in ('staging_automation','pilot-source/tools/staging_automation'):
+        for name in rc10.ADDED_MODULES:
+            assert (target/prefix/name).read_bytes()==git(f.mirror,'show',f.source+':tools/staging_automation/'+name)
+            assert not (old/prefix/name).exists()
+    assert rc10.enroll(f.source,rc10.APPROVAL)['alreadyEnrolled'] is True

@@ -49,7 +49,8 @@ def journal_path(profile):
              'active-pilot-rc6-v5': 'tenant-pilot-cutover-rc6-v5.json',
              'active-pilot-rc7-v6': 'tenant-pilot-cutover-rc7-v6.json',
              'active-pilot-rc8-v7': 'tenant-pilot-cutover-rc8-v7.json',
-             'active-pilot-rc9-v8': 'tenant-pilot-cutover-rc9-v8.json'}
+             'active-pilot-rc9-v8': 'tenant-pilot-cutover-rc9-v8.json',
+             'active-pilot-rc10-v9': 'tenant-pilot-cutover-rc10-v9.json'}
     if generation not in names:
         raise Denied('PILOT_CHECKPOINT_REJECTED')
     return Path(profile['workRoot']) / names[generation]
@@ -92,7 +93,11 @@ class PilotCutover:
 
         self.backend = backend
         self.policy = backend.policy
-        from .pilot_generation import is_active_upgrade
+        from .pilot_generation import is_active_upgrade, is_rc10_upgrade
+        self.rc10_upgrade = is_rc10_upgrade(self.policy)
+        if self.rc10_upgrade:
+            from .rc10_packages import verify_prepared_packages
+            verify_prepared_packages(prepared)
         self.active_upgrade = is_active_upgrade(self.policy)
         self.profile = {**backend.profile, 'tenantPilot': self.policy['tenantPilot']}
         generation = self.policy.get('tenantPilotGeneration')
@@ -181,6 +186,9 @@ class PilotCutover:
                 or source_commit(self.backend, self.candidate) != pin['commit']
                 or source_commit(self.backend, self.fallback) != expected_fallback):
             raise Denied('PILOT_CHECKPOINT_REJECTED')
+        if getattr(self, 'rc10_upgrade', False):
+            from .rc10_packages import verify_candidate_image
+            verify_candidate_image(self.backend, self.prepared)
         if running_container:
             # A second :Z bind would relabel the live service's private data.
             # Inspect already verified the mounts. Check access from their
@@ -254,9 +262,13 @@ class PilotCutover:
             require_retained(before, after)
         with confirmation_step('EVENT_MANAGER_LIFECYCLE'):
             runtime = self.backend.skill()
-            release = json.loads(Path(self.profile['releaseFile']).read_bytes())
-            require_baseline_skill(release, runtime['version'])
-            require_runtime_lifecycle(after, runtime)
+            if getattr(self, 'rc10_upgrade', False):
+                from .rc10_packages import require_runtime_package
+                require_runtime_package(self.backend, image, self.prepared, after, runtime)
+            else:
+                release = json.loads(Path(self.profile['releaseFile']).read_bytes())
+                require_baseline_skill(release, runtime['version'])
+                require_runtime_lifecycle(after, runtime)
         secondary, = set(self.cohort) - {int(primary)}
         with confirmation_step('SECONDARY_DATA_INTEGRITY'):
             with tempfile.TemporaryDirectory(dir=self.profile['workRoot'], prefix='pilot-health-') as root:
@@ -347,6 +359,10 @@ class PilotCutover:
         return self.save(record, 'PILOT_ROLLED_BACK')
 
     def run(self, *, recovery_only=False):
+        # No RC10 live operation until the owner-local enrollment transaction,
+        # artifact bindings and startup/data-retention rehearsal are qualified.
+        if getattr(self, 'rc10_upgrade', False):
+            raise Denied('OPERATION_NOT_ALLOWED')
         from tools.staging_tenant_rehearsal import rehearsal_binding, verify_activation_checkpoint
         from .pilot_activation import preparation_state
 
