@@ -147,6 +147,81 @@ def enrollment_plan(original, desired):
                       for name in ('entry', 'profile', 'state', 'policy')]}
 
 
+# Public artifacts are pinned by the exact completed candidate build. The
+# service user will recheck both archives before any Docker import.
+PUBLIC_INPUTS = {
+    'shallow-host-proof.json': ('a7dc4b3423e2beed21bb6f2beec134ae350a476bd11f1fc80a2b04ea6b79990c', 65536, False),
+    'shallow-host-image.tar': ('5cb421d29a7ce70ef49baf8c4a608f3c92750289ac80515975c434caec6bdbff', 57162752, True),
+}
+
+
+def checked_public(path, owner, expected, limit, exact, *, output=None):
+    """Bounded, no-follow copy of an exact public file; do not expose contents."""
+    with os.fdopen(os.open(path, os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK), 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != owner or info.st_nlink != 1
+                or info.st_mode & 0o022 or not 0 < info.st_size <= limit
+                or (exact and info.st_size != limit)):
+            raise ValueError('PUBLIC_ARTIFACT_REJECTED')
+        checksum = hashlib.sha256()
+        size = 0
+        while True:
+            chunk = stream.read(1024*1024)
+            if not chunk:
+                break
+            size += len(chunk)
+            if size > limit:
+                raise ValueError('PUBLIC_ARTIFACT_REJECTED')
+            checksum.update(chunk)
+            if output is not None:
+                output.write(chunk)
+        if size != info.st_size or checksum.hexdigest() != expected:
+            raise ValueError('PUBLIC_ARTIFACT_REJECTED')
+
+
+def install_public_inputs(public_dir, artifact_root, uid, gid):
+    """Install only the two exact immutable public files; never replace existing bytes."""
+    root = Path(artifact_root)
+    info = root.lstat()
+    if (root != ROOT/'artifacts' or not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != uid or info.st_mode & 0o077):
+        raise ValueError('ARTIFACT_ROOT_REJECTED')
+    if public_dir is not None:
+        incoming = Path(public_dir)
+        info = incoming.lstat()
+        if (not incoming.is_absolute() or not stat.S_ISDIR(info.st_mode)
+                or info.st_uid != 0 or info.st_mode & 0o022):
+            raise ValueError('PUBLIC_ARTIFACT_REJECTED')
+    for name,(expected,limit,exact) in PUBLIC_INPUTS.items():
+        target = root/name
+        if os.path.lexists(target):
+            checked_public(target,uid,expected,limit,exact)
+            continue
+        if public_dir is None:
+            raise ValueError('PUBLIC_ARTIFACT_REQUIRED')
+        # Temporary file is root-owned while the bytes are checked. Link
+        # without replacement so a concurrent destination cannot be clobbered.
+        with tempfile.NamedTemporaryFile(dir=root,prefix='.rc11-public-',delete=False) as out:
+            pending = Path(out.name)
+            try:
+                checked_public(incoming/name,0,expected,limit,exact,output=out)
+                out.flush()
+                os.fsync(out.fileno())
+                os.fchown(out.fileno(),uid,gid)
+                os.fchmod(out.fileno(),0o600)
+                os.link(pending,target,follow_symlinks=False)
+            finally:
+                pending.unlink(missing_ok=True)
+        if Path('/sys/fs/selinux/enforce').exists():
+            subprocess.run(['/usr/sbin/restorecon','-F',str(target)],capture_output=True,check=True,timeout=45)
+        checked_public(target,uid,expected,limit,exact)
+        fd = os.open(root,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
 def verify_rc11_preflight(evidence, prepared):
     """No root-side import of app packages; verify exact isolated receipt fields."""
     package = evidence.get('packageQualification')
@@ -174,7 +249,7 @@ def verify_rc11_preflight(evidence, prepared):
         raise ValueError('OFFLINE_PROBE_FAILED')
 
 
-def enroll(source, approval, *, checkpoint=lambda _: None):
+def enroll(source, approval, *, public_dir=None, checkpoint=lambda _: None):
     if (os.geteuid() != 0 or approval != APPROVAL or not re.fullmatch('[0-9a-f]{40}', source)
             or source == PREVIOUS):
         raise ValueError('OWNER_APPROVAL_REQUIRED')
@@ -287,6 +362,18 @@ def enroll(source, approval, *, checkpoint=lambda _: None):
                 if record['phase'] == 'COMMITTED':
                     if any(read(row['name']) != bytes.fromhex(row['after']) for row in record['plan']['files'] if row['name'] != 'state'):
                         raise ValueError('GENERATION_STATE_CHANGED')
+                    # Committed retries must preserve the new release descriptors
+                    # and the historic descriptor bytes even after state advances.
+                    before = {row['name']:bytes.fromhex(row['before']) for row in record['plan']['files']}
+                    old_profile = json.loads(before['profile'])
+                    old_state = json.loads(before['state'])
+                    verify_rc11_preflight(record.get('qualification',{}),old_state['tenantPilotActivationPrepared'])
+                    for key,sha in record['previousReleaseSha256'].items():
+                        if digest(helper.checked(Path(old_profile[key]),uid,private=True))!=sha:
+                            raise ValueError('RELEASE_DESCRIPTOR_CHANGED')
+                    for key,name in (('sdkRelease','sdk.release.json'),('skillRelease','event-manager.release.json')):
+                        if digest(helper.checked(CONTROL/'rc11-releases'/name))!=record['releaseSha256'][key]:
+                            raise ValueError('RELEASE_DESCRIPTOR_CHANGED')
                     return {'state':'RC11_ACTIVE_GENERATION_ENROLLED','alreadyEnrolled':True,
                             'controllerCommit':source,'activationAuthorized':False,'productionChanged':False}
                 original = {row['name']:bytes.fromhex(row['before']) for row in record['plan']['files']}
@@ -331,6 +418,7 @@ def enroll(source, approval, *, checkpoint=lambda _: None):
                     raise ValueError('PROFILE_CHANGED')
                 previous_releases[key] = digest(helper.checked(path,uid,private=True))
             profile, releases = generation.rc11_release_documents(profile,CONTROL)
+            install_public_inputs(public_dir,profile['artifactRoot'],uid,gid)
             helper.directory(CONTROL/'rc11-releases',gid)
             for path, body in releases.values():
                 if os.path.lexists(path):
@@ -412,7 +500,7 @@ def enroll(source, approval, *, checkpoint=lambda _: None):
                     helper.checked(worker/RC10_JOURNAL,uid,private=True)!=journal_raw or
                     any(digest(helper.checked(CONTROL/name))!=sha for name,sha in history.items())):
                 raise ValueError('INCIDENT_HISTORY_CHANGED')
-            installer.replace(marker,encode({**expected,'phase':'COMMITTED'}),0,gid,0o640)
+            installer.replace(marker,encode({**expected,'phase':'COMMITTED','qualification':evidence}),0,gid,0o640)
             checkpoint('COMMITTED')
     return {'state':'RC11_ACTIVE_GENERATION_ENROLLED','controllerCommit':source,
             'generation':'active-pilot-rc11-v10','transitionSha256':transition_digest,
@@ -424,9 +512,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--commit', required=True)
     parser.add_argument('--approval', required=True)
+    parser.add_argument('--public-dir',type=Path,help='Root-owned directory with the two exact downloaded public artifacts')
     args = parser.parse_args()
     try:
-        print(json.dumps(enroll(args.commit,args.approval)))
+        print(json.dumps(enroll(args.commit,args.approval,public_dir=args.public_dir)))
     except Exception as error:
         code = error.args[0] if error.args else None
         print(json.dumps({'state':'RC11_ENROLLMENT_REJECTED','exceptionType':type(error).__name__,
