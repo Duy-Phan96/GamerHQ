@@ -88,7 +88,7 @@ Apply this policy to Host, Skills, Web and future platform components. See
 - Use pytest or tools.test, never raw unittest discovery that bypasses isolation. See the workflow and tests/AGENTS.md.
 - Do not hide existing failures. Report what ran, results, limitations and any tests not run.
 - Run git diff --check and git status --short before completion. Check affected documentation links.
-- Do not commit or push unless explicitly requested. Do not deploy or connect a live bot as routine validation.
+- Owner standing authorization (2026-12-06): routine task-scoped development commits, pushes to dedicated feature/fix/docs branches, and draft PR creation are approved without repeated per-change confirmation. Preserve the current review, exact-head CI and protected branch rules. This does not authorize merges into protected branches, release/cutover, live destructive actions, permission expansion or Production changes. Do not deploy or connect a live bot as routine validation.
 - Report changed files, implementation summary, tests/results, architecture/security/migration impact, material assumptions/risks, follow-ups and owner actions.
 - End with OWNER ACTION REQUIRED and exact applicable commands.
 
