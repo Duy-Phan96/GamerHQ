@@ -58,7 +58,12 @@ class MusicCleanupTests(unittest.IsolatedAsyncioTestCase):
         channel.members = []
         channel.channels = []
         channel.overwrites_for.side_effect = lambda role: discord.PermissionOverwrite.from_pair(*channel.overwrites.get(role, discord.PermissionOverwrite()).pair())
-        async def permissions(role, *, overwrite, **kwargs): channel.overwrites[role] = overwrite
+        async def permissions(role, *, overwrite, **kwargs):
+            # Discord set_permissions(overwrite=None) deletes the overwrite.
+            if overwrite is None:
+                channel.overwrites.pop(role, None)
+            else:
+                channel.overwrites[role] = overwrite
         channel.set_permissions = AsyncMock(side_effect=permissions)
         async def delete(**kwargs):
             self.guild.channels.remove(channel)
