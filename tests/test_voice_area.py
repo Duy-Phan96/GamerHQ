@@ -83,7 +83,9 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError): await voice.act(self.guild,self.actor,200,'remove',21)
         self.assertEqual(self.other.move_to.await_count,1)
         await voice.act(self.guild,self.actor,200,'unblock',21)
+        self.assertNotIn(self.other, self.room.overwrites)
         self.assertEqual(self.room.overwrites_for(self.other).pair(), original)
+        self.assertFalse(voice.blocks(200))
         self.assertEqual(self.other.move_to.await_count,1)
 
     async def test_staff_controls_and_nonstaff_panel_denied(self):
