@@ -59,6 +59,63 @@ jobs:
           print(json.dumps({"state":"EXACT_PUBLIC_INTAKE_PASS", "image":PUBLIC_PIN["image"],
               "layers":len(layers), "gatewayStarted":False, "activationAuthorized":False}))
           PY
+  rc12-public-intake:
+    # Only public build artifacts; no deployment environment or VPS access.
+    if: github.head_ref == 'chore/rc12-shallow-controller'
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.lock
+      - name: Verify RC12 package binding regressions
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m pytest -q tests/test_staging_rc12_packages.py tests/test_staging_shallow_packages.py
+      - name: Fetch exact frozen candidate public artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/rc12-public"
+          gh run download 47700788933 --repo Duy-Phan96/GamerHQ --name shallow-host-proof --name shallow-host-public-image --dir "$RUNNER_TEMP/rc12-public"
+      - name: Rehearse exact archive intake on disposable Docker
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, shutil, subprocess
+          from pathlib import Path
+          from types import SimpleNamespace
+          from tools.staging_automation.rc12_packages import PUBLIC_PIN, import_public_image
+          root = Path(os.environ["RUNNER_TEMP"]) / "rc12-public"
+          for name, folder in (("shallow-host-proof.json", "shallow-host-proof"),
+                               ("shallow-host-image.tar", "shallow-host-public-image")):
+              shutil.move(root / folder / name, root / name)
+          # Public archive metadata only, to distinguish format drift from a
+          # tag/config/layer mismatch. Never log private tenant or wheel bytes.
+          import hashlib, tarfile
+          with tarfile.open(root / "shallow-host-image.tar", "r:") as archive:
+              manifest = json.load(archive.extractfile("manifest.json"))
+              print(json.dumps({"archiveManifest": [
+                  {"tags": row.get("RepoTags"), "config": row.get("Config"),
+                   "layers": len(row.get("Layers", [])),
+                   "configSha256": hashlib.sha256(archive.extractfile(row["Config"]).read()).hexdigest()}
+                  for row in manifest]}, sort_keys=True))
+          def run(args, timeout=60):
+              return subprocess.check_output(args, timeout=timeout, text=True).strip()
+          adapter = SimpleNamespace(profile={"environment":"staging",
+              "artifactRoot":str(root), "workRoot":str(root)}, run=run)
+          layers = import_public_image(adapter, PUBLIC_PIN)
+          print(json.dumps({"state":"EXACT_PUBLIC_INTAKE_PASS", "image":PUBLIC_PIN["image"],
+              "layers":len(layers), "gatewayStarted":False, "activationAuthorized":False}))
+          PY
   rc4-overlay-qualification:
     # Public source only. No protected environment, VPS, secrets or Gateway.
     if: github.head_ref == 'chore/rc4-active-pilot-upgrade-134'
