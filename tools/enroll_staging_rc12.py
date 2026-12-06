@@ -355,6 +355,12 @@ def enroll(source, approval, *, public_dir=None, checkpoint=lambda _: None):
                 if Path(name).name != name or digest(helper.checked(CONTROL/name)) != sha:
                     raise ValueError('ANCESTOR_CHANGED')
             original_rc11 = after_map(prior)
+            prior_releases = prior.get('releaseSha256', {})
+            recorded_releases = {'releaseFile': prior_releases.get('skillRelease'),
+                                 'sdkReleaseFile': prior_releases.get('sdkRelease')}
+            if any(not isinstance(sha,str) or not re.fullmatch('[0-9a-f]{64}',sha)
+                   for sha in recorded_releases.values()):
+                raise ValueError('RELEASE_DESCRIPTOR_CHANGED')
             if set(original_rc11) != {'entry','policy','profile','state'}:
                 raise ValueError('GENERATION_BINDING_CHANGED')
             journal_raw = helper.checked(worker/RC11_JOURNAL, uid, private=True)
@@ -381,7 +387,7 @@ def enroll(source, approval, *, public_dir=None, checkpoint=lambda _: None):
                     old_profile = json.loads(before['profile'])
                     old_state = json.loads(before['state'])
                     verify_rc12_preflight(record.get('qualification',{}),old_state['tenantPilotActivationPrepared'])
-                    if release_hashes(old_profile,helper) != record['previousReleaseSha256']:
+                    if release_hashes(old_profile,helper) != record['previousReleaseSha256'] or record['previousReleaseSha256'] != recorded_releases:
                         raise ValueError('RELEASE_DESCRIPTOR_CHANGED')
                     install_public_inputs(public_dir,old_profile['artifactRoot'],uid,gid)
                     return {'state':'RC12_ACTIVE_GENERATION_ENROLLED','alreadyEnrolled':True,
@@ -421,6 +427,8 @@ def enroll(source, approval, *, public_dir=None, checkpoint=lambda _: None):
                 source=source, preparation_digest=hashes[WORKFLOWS[0]], cutover_digest=hashes[WORKFLOWS[1]])
             # Preserve the exact accepted RC11 descriptors and both private wheels.
             previous_releases = release_hashes(old_profile,helper)
+            if previous_releases != recorded_releases:
+                raise ValueError('RELEASE_DESCRIPTOR_CHANGED')
             if any(profile[key] != old_profile[key] for key in ('releaseFile','sdkReleaseFile')):
                 raise ValueError('RELEASE_DESCRIPTOR_CHANGED')
             install_public_inputs(public_dir,profile['artifactRoot'],uid,gid)
