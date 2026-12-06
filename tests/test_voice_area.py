@@ -67,15 +67,23 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(db.get_setting('temp_voice_lock:200'))
         self.category.set_permissions.assert_not_awaited()
 
-    async def test_allow_remove_does_not_kick_ban_or_moderate_another_room(self):
-        await voice.act(self.guild,self.actor,200,'invite',21)
-        self.assertTrue(self.room.overwrites_for(self.other).connect)
+    async def test_invite_remove_does_not_grant_access_or_moderate_another_room(self):
+        self.other.send = AsyncMock()
+        original = self.room.overwrites_for(self.other).pair()
+        with patch.dict(voice._invite_cooldowns, {}, clear=True):
+            result = await voice.act(self.guild,self.actor,200,'invite',21)
+            self.assertIn('sent', result)
+            self.other.send.assert_awaited_once()
+        self.assertEqual(self.room.overwrites_for(self.other).pair(), original)
         await voice.act(self.guild,self.actor,200,'remove',21)
         self.other.move_to.assert_awaited_once_with(None,reason=unittest.mock.ANY)
         self.assertFalse(self.room.overwrites_for(self.other).connect)
         self.other.kick.assert_not_called(); self.other.ban.assert_not_called()
         self.other.voice.channel=self.generator
         with self.assertRaises(ValueError): await voice.act(self.guild,self.actor,200,'remove',21)
+        self.assertEqual(self.other.move_to.await_count,1)
+        await voice.act(self.guild,self.actor,200,'unblock',21)
+        self.assertEqual(self.room.overwrites_for(self.other).pair(), original)
         self.assertEqual(self.other.move_to.await_count,1)
 
     async def test_staff_controls_and_nonstaff_panel_denied(self):
