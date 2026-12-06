@@ -146,3 +146,94 @@ class GlobalVoiceJourneyTests(unittest.IsolatedAsyncioTestCase):
         await self.join(member)
         self.guild.create_voice_channel.assert_not_awaited()
         member.move_to.assert_not_awaited()
+
+
+    async def test_voice_invite_notifies_without_changing_permissions(self):
+        owner, target = self.member(1), self.member(2)
+        owner.roles = target.roles = []
+        self.guild.owner_id = 99
+        self.guild.name = 'Synthetic guild'
+        self.guild.get_member.side_effect = {1: owner, 2: target}.get
+        await self.join(owner)
+        room = owner.voice.channel
+        room.overwrites_for.side_effect = lambda member: room.overwrites.get(member, discord.PermissionOverwrite())
+        room.set_permissions = AsyncMock()
+        target.send = AsyncMock()
+        with patch.dict(voice._invite_cooldowns, {}, clear=True):
+            result = await voice.act(self.guild, owner, room.id, 'invite', target.id)
+            self.assertIn('sent', result)
+            self.assertIn(f'https://discord.com/channels/{self.guild.id}/{room.id}', target.send.await_args.args[0])
+            room.set_permissions.assert_not_awaited()
+            with self.assertRaisesRegex(ValueError, 'wait'):
+                await voice.act(self.guild, owner, room.id, 'invite', target.id)
+            target.send.assert_awaited_once()
+
+    async def test_voice_block_and_unblock_preserve_original_permissions(self):
+        owner, target, outsider = self.member(1), self.member(2), self.member(3)
+        owner.roles = target.roles = outsider.roles = []
+        self.guild.owner_id = 99
+        self.guild.get_member.side_effect = {1: owner, 2: target, 3: outsider}.get
+        await self.join(owner)
+        room = owner.voice.channel
+        room.overwrites[target] = discord.PermissionOverwrite(speak=False)
+        room.overwrites_for.side_effect = lambda member: discord.PermissionOverwrite.from_pair(
+            *room.overwrites.get(member, discord.PermissionOverwrite()).pair())
+        async def set_permissions(member, *, overwrite, reason):
+            if overwrite is None:
+                room.overwrites.pop(member, None)
+            else:
+                room.overwrites[member] = overwrite
+        room.set_permissions = AsyncMock(side_effect=set_permissions)
+        target.voice = SimpleNamespace(channel=room)
+        with self.assertRaises(ValueError):
+            await voice.act(self.guild, outsider, room.id, 'block', target.id)
+        room.set_permissions.assert_not_awaited()
+        voice.review_block(self.guild, owner, room.id, target.id)
+        room.set_permissions.assert_not_awaited()
+        await voice.act(self.guild, owner, room.id, 'block', target.id)
+        self.assertIs(room.overwrites[target].connect, False)
+        target.move_to.assert_awaited_once()
+        self.assertEqual(voice.blocks(room.id), {str(target.id): None})
+        await voice.act(self.guild, owner, room.id, 'unblock', target.id)
+        self.assertIsNone(room.overwrites[target].connect)
+        self.assertIs(room.overwrites[target].speak, False)
+        self.assertEqual(voice.blocks(room.id), {})
+        room.overwrites[target] = discord.PermissionOverwrite(connect=False)
+        with self.assertRaises(ValueError):
+            await voice.act(self.guild, owner, room.id, 'unblock', target.id)
+        self.assertIs(room.overwrites[target].connect, False)
+
+    async def test_voice_block_confirmation_rejects_protected_target(self):
+        owner, target = self.member(1), self.member(2)
+        owner.roles = target.roles = []
+        self.guild.owner_id = target.id
+        self.guild.get_member.side_effect = {1: owner, 2: target}.get
+        await self.join(owner)
+        room = owner.voice.channel
+        room.overwrites_for.return_value = discord.PermissionOverwrite()
+        room.set_permissions = AsyncMock()
+        with self.assertRaisesRegex(ValueError, 'Owner, staff and bots'):
+            voice.review_block(self.guild, owner, room.id, target.id)
+        with self.assertRaisesRegex(ValueError, 'Owner, staff and bots'):
+            await voice.act(self.guild, owner, room.id, 'block', target.id)
+        room.set_permissions.assert_not_awaited()
+
+    async def test_block_confirmation_is_actor_bound_and_cancellable(self):
+        from cogs.voice_controls import VoiceBlockConfirm
+        owner, target = self.member(1), self.member(2)
+        interaction = SimpleNamespace(guild=self.guild, user=owner,
+            response=SimpleNamespace(send_message=AsyncMock(), edit_message=AsyncMock()))
+        view = VoiceBlockConfirm(self.guild.id, owner.id, 100, target.id)
+        forged = SimpleNamespace(guild=self.guild, user=target,
+            response=SimpleNamespace(send_message=AsyncMock()))
+        with patch('cogs.voice_controls.perform', new_callable=AsyncMock) as perform:
+            await view.confirm.callback(forged)
+            perform.assert_not_awaited()
+            await view.cancel.callback(interaction)
+            await view.confirm.callback(interaction)
+            perform.assert_not_awaited()
+            approved = VoiceBlockConfirm(self.guild.id, owner.id, 100, target.id)
+            await approved.confirm.callback(interaction)
+            perform.assert_awaited_once_with(interaction, 100, 'block', target.id)
+            await approved.confirm.callback(interaction)
+            perform.assert_awaited_once()
