@@ -538,7 +538,7 @@ async def confirm_staff_close(guild, actor, reviewed):
 async def change(guild,actor,ticket_id,action):
     async with _ticket_locks.setdefault(ticket_id,asyncio.Lock()):
         item=get(ticket_id)
-        authorize(guild,actor,item,staff_only=action!='close')
+        authorize(guild,actor,item,staff_only=True)
         if item['status']=='CLOSED':
             if action=='close':
                 await publish(guild,item)
