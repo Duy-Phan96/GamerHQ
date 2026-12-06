@@ -84,8 +84,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/rc12-public"
-          gh run download 47700788933 --repo Duy-Phan96/GamerHQ --name shallow-host-proof --name shallow-host-public-image --dir "$RUNNER_TEMP/rc12-public"
+          mkdir -p "$RUNNER_TEMP/rc12-artifacts/rc12-public"
+          gh run download 47700788933 --repo Duy-Phan96/GamerHQ --name shallow-host-proof --name shallow-host-public-image --dir "$RUNNER_TEMP/rc12-artifacts/rc12-public"
       - name: Rehearse exact archive intake on disposable Docker
         run: |
           set -euo pipefail
@@ -94,7 +94,7 @@ jobs:
           from pathlib import Path
           from types import SimpleNamespace
           from tools.staging_automation.rc12_packages import PUBLIC_PIN, import_public_image
-          root = Path(os.environ["RUNNER_TEMP"]) / "rc12-public"
+          root = Path(os.environ["RUNNER_TEMP"]) / "rc12-artifacts" / "rc12-public"
           for name, folder in (("shallow-host-proof.json", "shallow-host-proof"),
                                ("shallow-host-image.tar", "shallow-host-public-image")):
               shutil.move(root / folder / name, root / name)
@@ -111,7 +111,7 @@ jobs:
           def run(args, timeout=60):
               return subprocess.check_output(args, timeout=timeout, text=True).strip()
           adapter = SimpleNamespace(profile={"environment":"staging",
-              "artifactRoot":str(root), "workRoot":str(root)}, run=run)
+              "artifactRoot":str(root.parent), "workRoot":str(root)}, run=run)
           layers = import_public_image(adapter, PUBLIC_PIN)
           print(json.dumps({"state":"EXACT_PUBLIC_INTAKE_PASS", "image":PUBLIC_PIN["image"],
               "layers":len(layers), "gatewayStarted":False, "activationAuthorized":False}))
