@@ -458,6 +458,24 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(tickets.get(item['id']))
         channel.delete.assert_awaited_once()
 
+    async def test_pending_delete_keeps_access_reconciliation_for_surviving_chat(self):
+        item = await self.create()
+        channel = self.guild.get_channel(item['channel_id'])
+        await tickets.change(self.guild, self.mod, item['id'], 'take')
+        await tickets.change(self.guild, self.a, item['id'], 'close')
+        reviewed = await tickets.review_delete(self.guild, self.mod, item['id'])
+        channel.delete = AsyncMock(side_effect=TimeoutError('synthetic failed response'))
+        with self.assertRaises(TimeoutError):
+            await tickets.confirm_delete(self.guild, self.mod, reviewed)
+        self.guild.mod.permissions = discord.Permissions.none()
+        await tickets.recover(self.guild)
+        self.assertIs(self.guild.get_channel(channel.id), channel)
+        self.assertFalse(channel.overwrites_for(self.guild.mod).view_channel)
+        self.assertFalse(channel.overwrites_for(self.a).send_messages)
+        self.assertIsNone(tickets.get(item['id'])['assigned_staff_id'])
+        self.assertEqual(db.get_setting(tickets.deletion_checkpoint(self.guild.id, item['id'])), str(channel.id))
+        channel.delete.assert_awaited_once()
+
     async def test_guide_health_and_worst_case_message_size(self):
         from services.health_service import scan
         text=structure.guide_text(self.guild)
