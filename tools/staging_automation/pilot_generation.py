@@ -104,6 +104,20 @@ RC11_GENERATION = {'id': 'active-pilot-rc11-v10', 'baselineCommit': RC10_PIN['co
                    'previousGeneration': RC10_GENERATION['id']}
 
 
+# RC12 is independently authorized; the successful RC11 image is its fallback.
+RC12_BASELINE_IMAGE = 'sha256:8c9842baa79adbc68f8d1c3194f24a501ee09611c26476049a41847a7119e135'
+RC12_PIN = {'commit': 'fb273085a728e80c5010f26311f18f914b6e3fb0',
+            'archiveSha256': 'e6c11ad37bf72fad07bc225d5b2bc3f80464df4a3c4312f23ecfdf656709ef48',
+            'ciRun': '47700788948'}
+RC12_GENERATION = {'id': 'active-pilot-rc12-v11', 'baselineCommit': RC11_PIN['commit'],
+                   'baselineImage': RC12_BASELINE_IMAGE, 'baselineAdmission': 'PILOT_ACTIVE',
+                   'previousGeneration': RC11_GENERATION['id']}
+
+
+def is_rc12_upgrade(policy):
+    return policy.get('tenantPilotGeneration') == RC12_GENERATION
+
+
 def is_rc11_upgrade(policy):
     return policy.get('tenantPilotGeneration') == RC11_GENERATION
 
@@ -125,7 +139,7 @@ def is_rc7_upgrade(policy):
 
 
 def strict_upgrade_preflight(policy):
-    return is_rc6_upgrade(policy) or is_rc7_upgrade(policy) or is_rc8_upgrade(policy) or is_rc9_upgrade(policy) or is_rc10_upgrade(policy) or is_rc11_upgrade(policy)
+    return is_rc6_upgrade(policy) or is_rc7_upgrade(policy) or is_rc8_upgrade(policy) or is_rc9_upgrade(policy) or is_rc10_upgrade(policy) or is_rc11_upgrade(policy) or is_rc12_upgrade(policy)
 
 
 def is_rc6_upgrade(policy):
@@ -137,7 +151,7 @@ def is_rc5_upgrade(policy):
 
 
 def is_active_upgrade(policy):
-    return policy.get('tenantPilotGeneration') in (ACTIVE_GENERATION, RC5_GENERATION, RC6_GENERATION, RC7_GENERATION, RC8_GENERATION, RC9_GENERATION, RC10_GENERATION, RC11_GENERATION)
+    return policy.get('tenantPilotGeneration') in (ACTIVE_GENERATION, RC5_GENERATION, RC6_GENERATION, RC7_GENERATION, RC8_GENERATION, RC9_GENERATION, RC10_GENERATION, RC11_GENERATION, RC12_GENERATION)
 
 
 def validate_generation(policy):
@@ -152,9 +166,10 @@ def validate_generation(policy):
         rc9 = is_rc9_upgrade(policy)
         rc10 = is_rc10_upgrade(policy)
         rc11 = is_rc11_upgrade(policy)
-        baseline = RC10_PIN if rc11 else RC9_PIN if rc10 else RC8_PIN if rc9 else RC7_PIN if rc8 else RC6_PIN if rc7 else RC5_PIN if rc6 else RC4_PIN if rc5 else {'commit': ACTIVE_BASELINE_COMMIT,
+        rc12 = is_rc12_upgrade(policy)
+        baseline = RC11_PIN if rc12 else RC10_PIN if rc11 else RC9_PIN if rc10 else RC8_PIN if rc9 else RC7_PIN if rc8 else RC6_PIN if rc7 else RC5_PIN if rc6 else RC4_PIN if rc5 else {'commit': ACTIVE_BASELINE_COMMIT,
                                        'archiveSha256': ACTIVE_BASELINE_ARCHIVE, 'ciRun': ACTIVE_BASELINE_CI}
-        candidate = RC11_PIN if rc11 else RC10_PIN if rc10 else RC9_PIN if rc9 else RC8_PIN if rc8 else RC7_PIN if rc7 else RC6_PIN if rc6 else RC5_PIN if rc5 else RC4_PIN
+        candidate = RC12_PIN if rc12 else RC11_PIN if rc11 else RC10_PIN if rc10 else RC9_PIN if rc9 else RC8_PIN if rc8 else RC7_PIN if rc7 else RC6_PIN if rc6 else RC5_PIN if rc5 else RC4_PIN
         if (policy.get('tenantPilot') != COHORT
                 or promotion.get('commit') != baseline['commit']
                 or promotion.get('archiveSha256') != baseline['archiveSha256']
@@ -689,6 +704,84 @@ def rc11_upgrade_documents(policy, profile, state, journal, *, source, preparati
     new_state = {key: value for key, value in state.items()
                  if key not in {'tenantPilotPreview', 'tenantPilotActivationPrepared', 'challenge'}}
     new_state.update(approvedImage=RC11_BASELINE_IMAGE, pilotGeneration=RC11_GENERATION['id'])
+    validate_generation(new_policy)
+    return new_policy, new_profile, new_state
+
+
+def require_rc11_terminal_packages(prepared):
+    """Pure terminal proof check usable by the OS-Python enrollment installer."""
+    receipt = prepared.get('preview', {}).get('backupReceiptSha256')
+    package = prepared.get('packageQualification')
+    if (not isinstance(receipt, str) or not re.fullmatch('[0-9a-f]{64}', receipt)
+            or not isinstance(package, dict) or type(package.get('candidateLayers')) is not int
+            or not 18 < package['candidateLayers'] <= 22
+            or package != {
+                'state': 'SHALLOW_PACKAGES_OFFLINE_VERIFIED', 'candidateImage': RC12_BASELINE_IMAGE,
+                'candidateCommit': RC11_PIN['commit'],
+                'publicImage': 'sha256:471c58138ebb967f0cd35468f53c9c8444b68115b7cc1627e37f729d379f6c0d',
+                'publicLayers': 18, 'candidateLayers': package['candidateLayers'],
+                'sdkVersion': RC11_SDK_RELEASE['version'], 'sdkSha256': RC11_SDK_RELEASE['sha256'],
+                'skillVersion': RC11_SKILL_RELEASE['version'], 'skillSha256': RC11_SKILL_RELEASE['sha256'],
+                'gatewayStarted': False, 'activationAuthorized': False}
+            or prepared.get('restoreStartupRehearsal') != {
+                'state': 'DUAL_TENANT_SKILL_RESTORE_PASS', 'candidateImage': RC12_BASELINE_IMAGE,
+                'fallbackImage': RC11_BASELINE_IMAGE, 'backupReceiptSha256': receipt,
+                'tenantCount': 2, 'candidateVersion': RC11_SKILL_RELEASE['version'],
+                'fallbackVersion': RC11_SKILL_RELEASE['version'], 'gatewayStarted': False, 'schedulerStarted': False}):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+
+
+def rc12_upgrade_documents(policy, profile, state, journal, *, source, preparation_digest, cutover_digest):
+    """Construct documents from the terminal RC11 transaction; never authorize activation.
+
+    The protected installer must independently verify the old journal bytes,
+    actual container identity, effective admission, live health and storage
+    before committing these documents under the existing operation lock.
+    """
+    validate_generation(policy)
+    effective_profile(profile, policy)
+    prepared = state.get('tenantPilotActivationPrepared')
+    if (policy.get('tenantPilotGeneration') != RC11_GENERATION
+            or not isinstance(prepared, dict) or not isinstance(journal, dict)
+            or state.get('pilotGeneration') != RC11_GENERATION['id']
+            or state.get('enabled') is not True or state.get('bootstrapVerified') is not True
+            or state.get('recoveryRequired') is not False
+            or state.get('approvedImage') != RC12_BASELINE_IMAGE
+            or profile.get('baseImage') != RC11_BASELINE_IMAGE
+            or profile.get('applicationHostCommit') != RC10_PIN['commit']
+            or prepared.get('candidateCommit') != RC11_PIN['commit']
+            or prepared.get('candidateImage') != RC12_BASELINE_IMAGE
+            or prepared.get('fallbackImage') != RC11_BASELINE_IMAGE
+            or prepared.get('generation') != RC11_GENERATION['id']
+            or prepared.get('state') != 'PILOT_ACTIVATION_PREPARED'
+            or prepared.get('activationAuthorized') is not False
+            or prepared.get('gatewayStarted') is not False
+            or prepared.get('containerRollbackRehearsal') != 'PASS'
+            or prepared.get('fallbackRollbackRehearsal') != 'PASS'
+            or journal.get('phase') != 'PILOT_ACTIVE'
+            or not isinstance(journal.get('checkpoint'), dict)
+            or journal.get('binding') != {
+                'generation': RC11_GENERATION['id'], 'baselineImage': RC11_BASELINE_IMAGE,
+                'candidateImage': RC12_BASELINE_IMAGE, 'fallbackImage': RC11_BASELINE_IMAGE,
+                'preparedSha256': hashlib.sha256(json.dumps(prepared, sort_keys=True,
+                                                    separators=(',', ':')).encode()).hexdigest()}
+            or not re.fullmatch(r'[0-9a-f]{64}', str(journal.get('baselineContainer', '')))
+            or journal.get('activationRun') != '47690073169'
+            or not all(isinstance(value, str) and re.fullmatch(r'[0-9a-f]{' + str(size) + '}', value)
+                       for value, size in ((source, 40), (preparation_digest, 64), (cutover_digest, 64)))):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+    # Require the old generation's full package and restore evidence, not just
+    # a terminal journal string. Existing private package descriptors remain immutable.
+    require_rc11_terminal_packages(prepared)
+    new_policy = {**policy, 'controllerCommit': source, 'tenantPilotGeneration': RC12_GENERATION,
+                  'hostPromotion': {**policy['hostPromotion'], 'commit': RC11_PIN['commit'],
+                                    'archiveSha256': RC11_PIN['archiveSha256']},
+                  'tenantPilotActivation': {**RC12_PIN, 'workflowSha256': preparation_digest},
+                  'tenantPilotCutover': {'workflowSha256': cutover_digest, 'fallback': dict(RC11_PIN)}}
+    new_profile = {**profile, 'applicationHostCommit': RC11_PIN['commit'], 'baseImage': RC12_BASELINE_IMAGE}
+    new_state = {key: value for key, value in state.items()
+                 if key not in {'tenantPilotPreview', 'tenantPilotActivationPrepared', 'challenge'}}
+    new_state.update(approvedImage=RC12_BASELINE_IMAGE, pilotGeneration=RC12_GENERATION['id'])
     validate_generation(new_policy)
     return new_policy, new_profile, new_state
 
