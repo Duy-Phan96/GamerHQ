@@ -2,7 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc12] - 2026-12-06
+
 ### Added
+
+- Add a paginated Staff archive for closed support tickets, original private history links and reviewed permanent deletion with a persisted recovery checkpoint (#404, #406).
+- Add actual private temporary-voice invitations, explicit confirmed room-scoped player blocks and Unblock restoring previous access without broadening category permissions (#405, #406).
 
 - Add owner-reviewed native Discord onboarding publication, managed question synchronization, recovery and bounded additive undo in existing Member Onboarding management.
 - Add owner-reviewed missing game chat batches with role-gated access and mapped overflow Games categories, preserving existing chat IDs and hidden game policy.
