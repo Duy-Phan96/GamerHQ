@@ -22,9 +22,12 @@ def preparation_state(evidence, pin, now):
             or evidence.get('activationAuthorized') is not False or evidence.get('gatewayStarted') is not False
             or evidence.get('containerRollbackRehearsal') != 'PASS'):
         return 'REJECTED'
-    from .pilot_generation import RC10_PIN, RC11_PIN
-    if pin.get('commit') == RC11_PIN['commit']:
-        from .shallow_packages import verify_prepared_packages, verify_restore_rehearsal
+    from .pilot_generation import RC10_PIN, RC11_PIN, RC12_PIN
+    if pin.get('commit') in (RC11_PIN['commit'], RC12_PIN['commit']):
+        if pin.get('commit') == RC12_PIN['commit']:
+            from .rc12_packages import verify_prepared_packages, verify_restore_rehearsal
+        else:
+            from .shallow_packages import verify_prepared_packages, verify_restore_rehearsal
         try:
             verify_prepared_packages(evidence)
             verify_restore_rehearsal(evidence)
@@ -137,7 +140,7 @@ def require_candidate_permissions(backend, candidate, cohort):
 
 def prepare_session(backend, approved_image):
     """Called under the protected operation lock after owner-approved OIDC."""
-    from .pilot_generation import strict_upgrade_preflight, is_rc10_upgrade, is_rc11_upgrade, RC10_BASELINE_IMAGE, RC11_BASELINE_IMAGE
+    from .pilot_generation import strict_upgrade_preflight, is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade, RC10_BASELINE_IMAGE, RC11_BASELINE_IMAGE, RC12_BASELINE_IMAGE
     policy = getattr(backend, 'policy', {})
     if strict_upgrade_preflight(policy):
         require_backup_capacity(backend, 4)
@@ -148,9 +151,14 @@ def prepare_session(backend, approved_image):
             raise Denied('PILOT_BASELINE_CHANGED')
         # Check the immutable releases before allocating a new backup batch.
         fetch_rc10_packages(backend.profile)
-    if is_rc11_upgrade(policy):
-        from .shallow_packages import preflight_public_inputs, PUBLIC_PIN, verify_skill_image
-        if (approved_image != RC11_BASELINE_IMAGE or backend.inspect()['Image'] != approved_image
+    if is_rc11_upgrade(policy) or is_rc12_upgrade(policy):
+        if is_rc12_upgrade(policy):
+            from .rc12_packages import preflight_public_inputs, PUBLIC_PIN, verify_skill_image
+            expected_baseline = RC12_BASELINE_IMAGE
+        else:
+            from .shallow_packages import preflight_public_inputs, PUBLIC_PIN, verify_skill_image
+            expected_baseline = RC11_BASELINE_IMAGE
+        if (approved_image != expected_baseline or backend.inspect()['Image'] != approved_image
                 or backend.health()['state'] != 'HOST_READY'):
             raise Denied('PILOT_BASELINE_CHANGED')
         preflight_public_inputs(backend, PUBLIC_PIN)
@@ -233,9 +241,10 @@ def prepare(backend, preview, approved_image, *, now, read=github):
     verify_remote(profile, approved_pilot=cohort, read_only_artifacts=True, probe_storage=False)
     release = json.loads(Path(profile['releaseFile']).read_text())
     runtime = backend.skill()
-    from .pilot_generation import is_rc11_upgrade
+    from .pilot_generation import is_rc11_upgrade, is_rc12_upgrade
     rc11 = is_rc11_upgrade(policy)
-    if rc11:
+    rc12 = is_rc12_upgrade(policy)
+    if rc11 or rc12:
         from .shallow_packages import require_retained_release
         require_retained_release(release, runtime['version'])
     else:
@@ -335,8 +344,11 @@ def prepare(backend, preview, approved_image, *, now, read=github):
                 raise Denied('MIGRATION_REQUIRES_OWNER')
 
     package_evidence = {}
-    if rc11:
-        from .shallow_packages import stage_shallow_packages, PUBLIC_PIN
+    if rc11 or rc12:
+        if rc12:
+            from .rc12_packages import stage_shallow_packages, PUBLIC_PIN
+        else:
+            from .shallow_packages import stage_shallow_packages, PUBLIC_PIN
         if pin['commit'] != PUBLIC_PIN['commit'] or pin['archiveSha256'] != PUBLIC_PIN['sourceArchiveSha256']:
             raise Denied('IMMUTABLE_RELEASE_CHANGED')
         proof = stage_shallow_packages(backend, PUBLIC_PIN)
@@ -391,8 +403,11 @@ def prepare(backend, preview, approved_image, *, now, read=github):
         rehearse_container_rollback(backend, approved_image, candidate, fallback)
         fallback_evidence = {'fallbackImage': fallback, 'fallbackCommit': pin['commit'],
                              'fallbackStartupOverrideSha256': digest(fallback_override), 'fallbackRollbackRehearsal': 'PASS'}
-    if rc11:
-        from .shallow_packages import rehearse_restored_tenants
+    if rc11 or rc12:
+        if rc12:
+            from .rc12_packages import rehearse_restored_tenants
+        else:
+            from .shallow_packages import rehearse_restored_tenants
         recheck(now + int(time.monotonic() - started))
         package_evidence['restoreStartupRehearsal'] = rehearse_restored_tenants(
             backend, candidate, fallback_evidence['fallbackImage'], preview)
