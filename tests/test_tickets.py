@@ -93,7 +93,7 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_staff_assignment_status_and_authorization(self):
         item=await self.create()
-        for actor,action in [(self.a,'take'),(self.b,'close'),(self.a,'wait')]:
+        for actor,action in [(self.a,'take'),(self.a,'close'),(self.b,'close'),(self.a,'wait')]:
             with self.assertRaises(ValueError): await tickets.change(self.guild,actor,item['id'],action)
         with self.assertRaises(ValueError): await tickets.change(self.guild,self.mod,item['id'],'wait')
         taken=await tickets.change(self.guild,self.mod,item['id'],'take')
@@ -104,7 +104,7 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await tickets.change(self.guild,self.mod,item['id'],'take'))['status'],'IN_PROGRESS')
 
     async def test_close_requires_confirmation_keeps_history_and_durable_lock(self):
-        item=await self.create();interaction=self.interaction(self.a,item)
+        item=await self.create();interaction=self.interaction(self.mod,item)
         await TicketActions().act(interaction,'close')
         self.assertEqual(tickets.get(item['id'])['status'],'OPEN')
         confirmation=interaction.followup.send.call_args.kwargs['view']
@@ -118,11 +118,44 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(channel.sends,1)
         await tickets.recover(self.guild)
         self.assertEqual(tickets.get(item['id'])['status'],'CLOSED')
-        await tickets.change(self.guild,self.a,item['id'],'close')
+        await tickets.change(self.guild,self.mod,item['id'],'close')
         with self.assertRaises(ValueError): await tickets.change(self.guild,self.mod,item['id'],'take')
         with db.connect() as conn:
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM ticket_audit WHERE action='close'").fetchone()[0],1)
         self.assertGreaterEqual(tickets.mapped(self.guild,'ticket-logs').sends,2)
+
+    async def test_creator_cannot_close_via_button_or_stale_confirmation(self):
+        item=await self.create()
+        interaction=self.interaction(self.a,item)
+        await TicketActions().act(interaction,'close')
+        reply=interaction.followup.send.call_args
+        self.assertIn('Staff only.',reply.args[0])
+        self.assertNotIn('view',reply.kwargs)
+        self.assertTrue(reply.kwargs['ephemeral'])
+        # Simulate a confirmation issued by the previous creator-close policy.
+        stale=CloseConfirmation(self.a.id,item['id'])
+        await stale.confirm.callback(interaction)
+        self.assertIn('Staff only.',interaction.followup.send.call_args.args[0])
+        self.assertEqual(tickets.get(item['id']),item)
+        with db.connect() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM ticket_audit WHERE action='close'").fetchone()[0],0)
+        self.assertTrue(self.guild.get_channel(item['channel_id']).overwrites_for(self.a).send_messages)
+
+    async def test_staff_close_confirmation_rechecks_revoked_staff_role(self):
+        item=await self.create()
+        interaction=self.interaction(self.mod,item)
+        await TicketActions().act(interaction,'close')
+        confirmation=interaction.followup.send.call_args.kwargs['view']
+        self.mod.roles=[self.guild.default_role]
+        await confirmation.confirm.callback(interaction)
+        self.assertIn('Staff only.',interaction.followup.send.call_args.args[0])
+        self.assertEqual(tickets.get(item['id']),item)
+
+    async def test_owner_can_close_without_staff_role(self):
+        item=await self.create()
+        owner=self.member(self.guild.owner_id)
+        closed=await tickets.change(self.guild,owner,item['id'],'close')
+        self.assertEqual(closed['status'],'CLOSED')
 
     async def test_staff_can_close_and_cancel_does_not_close(self):
         item=await self.create();interaction=self.interaction(self.mod,item)
@@ -280,7 +313,7 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
     async def test_failed_close_publish_remains_closed_and_recovery_locks(self):
         item=await self.create()
         with patch.object(tickets,'publish',side_effect=tickets.ServerMessageError('Failed')):
-            with self.assertRaises(tickets.ServerMessageError): await tickets.change(self.guild,self.a,item['id'],'close')
+            with self.assertRaises(tickets.ServerMessageError): await tickets.change(self.guild,self.mod,item['id'],'close')
         self.assertEqual(tickets.get(item['id'])['status'],'CLOSED')
         await tickets.recover(self.guild)
         self.assertFalse(self.guild.get_channel(item['channel_id']).overwrites_for(self.a).send_messages)
@@ -424,7 +457,7 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_missing_channel_is_not_recreated_and_closed_stays_closed(self):
         item=await self.create()
-        await tickets.change(self.guild,self.a,item['id'],'close')
+        await tickets.change(self.guild,self.mod,item['id'],'close')
         self.guild.text_channels.remove(self.guild.get_channel(item['channel_id']))
         before=[c.id for c in self.guild.channels]
         await tickets.recover(self.guild)
