@@ -698,9 +698,27 @@ async def _recover(guild, member_id=None):
         if member_id is not None and member_id not in (item['creator_discord_id'],item['assigned_staff_id']):continue
         async with _ticket_locks.setdefault(item['id'],asyncio.Lock()):
             item=get(item['id'])
-            if not item or db.get_setting(deletion_checkpoint(guild.id, item['id'])):
+            if not item:
                 continue
             try:
+                pending_channel = None
+                pending = db.get_setting(deletion_checkpoint(guild.id, item['id']))
+                if pending:
+                    # An interrupted DELETE may leave a real private chat behind.
+                    # Keep its access reconciliation, without adopting/recreating anything.
+                    if (item['status'] != 'CLOSED' or not item['channel_id']
+                            or pending != str(item['channel_id'])):
+                        continue
+                    try:
+                        pending_channel = await guild.fetch_channel(item['channel_id'])
+                    except discord.NotFound:
+                        continue
+                    if (not isinstance(pending_channel, discord.TextChannel)
+                            or pending_channel.guild.id != guild.id
+                            or pending_channel.id != item['channel_id']
+                            or pending_channel.category_id != category.id
+                            or pending_channel.topic != marker(guild.id, item['id'])):
+                        continue
                 if not item['channel_id']:
                     matches=[c for c in category.text_channels if getattr(c,'topic',None)==marker(guild.id,item['id'])]
                     if len(matches)!=1:
@@ -713,8 +731,8 @@ async def _recover(guild, member_id=None):
                 updated=get(item['id'])
                 if updated['creator_left']!=item['creator_left'] or updated['assigned_staff_id']!=item['assigned_staff_id']:
                     await audit(guild,updated,None,'membership/access updated')
-                await publish(guild,updated)
-            except (discord.HTTPException,ServerMessageError):
+                await publish(guild,updated,channel=pending_channel)
+            except (discord.HTTPException,TimeoutError,ServerMessageError):
                 log.exception('Ticket recovery failed ticket=%s; history retained.',item['id'])
 
 
