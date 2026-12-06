@@ -373,6 +373,7 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('Close Ticket',labels)
         self.assertFalse(any(value in {'gamerhq:tickets:take','gamerhq:tickets:close'} for value in custom_ids))
 
+    @patch.object(discord, 'TextChannel', fixtures.FakeChannel)
     async def test_closed_overview_preserves_chat_and_paginates(self):
         item = await self.create()
         channel = self.guild.get_channel(item['channel_id'])
@@ -394,6 +395,7 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(view.next_page.disabled)
             self.assertFalse(view.previous.disabled)
 
+    @patch.object(discord, 'TextChannel', fixtures.FakeChannel)
     async def test_delete_closed_ticket_staff_only_and_rechecks_confirmation(self):
         item = await self.create()
         channel = self.guild.get_channel(item['channel_id'])
@@ -436,6 +438,7 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         with db.connect() as conn:
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM ticket_audit WHERE ticket_id=? AND action='permanently deleted'", (item['id'],)).fetchone()[0], 1)
 
+    @patch.object(discord, 'TextChannel', fixtures.FakeChannel)
     async def test_uncertain_ticket_deletion_is_reviewable_and_never_recreates_chat(self):
         item = await self.create()
         channel = self.guild.get_channel(item['channel_id'])
@@ -458,6 +461,7 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(tickets.get(item['id']))
         channel.delete.assert_awaited_once()
 
+    @patch.object(discord, 'TextChannel', fixtures.FakeChannel)
     async def test_pending_delete_keeps_access_reconciliation_for_surviving_chat(self):
         item = await self.create()
         channel = self.guild.get_channel(item['channel_id'])
