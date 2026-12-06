@@ -373,6 +373,113 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('Close Ticket',labels)
         self.assertFalse(any(value in {'gamerhq:tickets:take','gamerhq:tickets:close'} for value in custom_ids))
 
+    @patch.object(discord, 'TextChannel', fixtures.FakeChannel)
+    async def test_closed_overview_preserves_chat_and_paginates(self):
+        item = await self.create()
+        channel = self.guild.get_channel(item['channel_id'])
+        await tickets.change(self.guild, self.a, item['id'], 'close')
+        self.assertEqual(tickets.active_overview(self.guild), [])
+        await tickets.recover(self.guild)
+        rows = tickets.closed_overview(self.guild)
+        self.assertEqual([row['id'] for row in rows], [item['id']])
+        self.assertEqual(rows[0]['channel_id'], channel.id)
+        self.assertIsNotNone(rows[0]['closed_at'])
+        self.assertFalse(channel.overwrites_for(self.a).send_messages)
+        self.assertIn('View History', _ticket_detail(self.guild, rows[0]))
+        expanded = [dict(rows[0], id=i) for i in range(1, 57)]
+        with patch.object(tickets, 'closed_overview', return_value=expanded):
+            view = TicketOverviewView(self.guild, self.mod.id, closed=True, page=2)
+            self.assertIn('Page 3 of 3', view.content(self.guild))
+            selector = next(c for c in view.children if isinstance(c, discord.ui.Select))
+            self.assertEqual(len(selector.options), 6)
+            self.assertTrue(view.next_page.disabled)
+            self.assertFalse(view.previous.disabled)
+
+    @patch.object(discord, 'TextChannel', fixtures.FakeChannel)
+    async def test_delete_closed_ticket_staff_only_and_rechecks_confirmation(self):
+        item = await self.create()
+        channel = self.guild.get_channel(item['channel_id'])
+        channel.delete = AsyncMock()
+        with self.assertRaises(ValueError):
+            await tickets.review_delete(self.guild, self.mod, item['id'])
+        await tickets.change(self.guild, self.a, item['id'], 'close')
+        with self.assertRaises(ValueError):
+            await tickets.review_delete(self.guild, self.a, item['id'])
+        reviewed = await tickets.review_delete(self.guild, self.mod, item['id'])
+        self.assertIsNotNone(tickets.get(item['id']))
+        channel.delete.assert_not_awaited()
+        with self.assertRaises(ValueError):
+            await tickets.confirm_delete(self.guild, self.other_mod, reviewed)
+        self.mod.roles = [self.guild.default_role]
+        with self.assertRaises(ValueError):
+            await tickets.confirm_delete(self.guild, self.mod, reviewed)
+        channel.delete.assert_not_awaited()
+        self.mod.roles = [self.guild.default_role, self.guild.mod]
+        original_topic = channel.topic
+        channel.topic = 'unrelated channel'
+        with self.assertRaises(ValueError):
+            await tickets.confirm_delete(self.guild, self.mod, reviewed)
+        channel.delete.assert_not_awaited()
+        channel.topic = original_topic
+        # Fake both Discord inventory collections to model actual deletion.
+        async def delete(**kwargs):
+            self.guild.text_channels.remove(channel)
+            if channel in self.guild.channels:
+                self.guild.channels.remove(channel)
+        channel.delete.side_effect = delete
+        await tickets.confirm_delete(self.guild, self.mod, reviewed)
+        channel.delete.assert_awaited_once()
+        self.assertIsNone(tickets.get(item['id']))
+        self.assertEqual(tickets.closed_overview(self.guild), [])
+        await tickets.recover(self.guild)
+        self.assertIsNone(tickets.get(item['id']))
+        with self.assertRaises(ValueError):
+            await tickets.confirm_delete(self.guild, self.mod, reviewed)
+        with db.connect() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM ticket_audit WHERE ticket_id=? AND action='permanently deleted'", (item['id'],)).fetchone()[0], 1)
+
+    @patch.object(discord, 'TextChannel', fixtures.FakeChannel)
+    async def test_uncertain_ticket_deletion_is_reviewable_and_never_recreates_chat(self):
+        item = await self.create()
+        channel = self.guild.get_channel(item['channel_id'])
+        await tickets.change(self.guild, self.a, item['id'], 'close')
+        reviewed = await tickets.review_delete(self.guild, self.mod, item['id'])
+        async def uncertain(**kwargs):
+            self.guild.text_channels.remove(channel)
+            if channel in self.guild.channels:
+                self.guild.channels.remove(channel)
+            raise TimeoutError('synthetic lost response')
+        channel.delete = AsyncMock(side_effect=uncertain)
+        with self.assertRaises(TimeoutError):
+            await tickets.confirm_delete(self.guild, self.mod, reviewed)
+        self.assertIsNotNone(tickets.get(item['id']))
+        await tickets.recover(self.guild)
+        self.assertIsNone(self.guild.get_channel(channel.id))
+        retry = await tickets.review_delete(self.guild, self.mod, item['id'])
+        self.assertEqual(retry['mode'], 'finish-record')
+        await tickets.confirm_delete(self.guild, self.mod, retry)
+        self.assertIsNone(tickets.get(item['id']))
+        channel.delete.assert_awaited_once()
+
+    @patch.object(discord, 'TextChannel', fixtures.FakeChannel)
+    async def test_pending_delete_keeps_access_reconciliation_for_surviving_chat(self):
+        item = await self.create()
+        channel = self.guild.get_channel(item['channel_id'])
+        await tickets.change(self.guild, self.mod, item['id'], 'take')
+        await tickets.change(self.guild, self.a, item['id'], 'close')
+        reviewed = await tickets.review_delete(self.guild, self.mod, item['id'])
+        channel.delete = AsyncMock(side_effect=TimeoutError('synthetic failed response'))
+        with self.assertRaises(TimeoutError):
+            await tickets.confirm_delete(self.guild, self.mod, reviewed)
+        self.guild.mod.permissions = discord.Permissions.none()
+        await tickets.recover(self.guild)
+        self.assertIs(self.guild.get_channel(channel.id), channel)
+        self.assertFalse(channel.overwrites_for(self.guild.mod).view_channel)
+        self.assertFalse(channel.overwrites_for(self.a).send_messages)
+        self.assertIsNone(tickets.get(item['id'])['assigned_staff_id'])
+        self.assertEqual(db.get_setting(tickets.deletion_checkpoint(self.guild.id, item['id'])), str(channel.id))
+        channel.delete.assert_awaited_once()
+
     async def test_guide_health_and_worst_case_message_size(self):
         from services.health_service import scan
         text=structure.guide_text(self.guild)

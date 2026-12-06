@@ -71,11 +71,11 @@ def list_tickets(guild_id):
         return [dict(r) for r in conn.execute('SELECT * FROM support_tickets WHERE guild_id=? ORDER BY id',(guild_id,))]
 
 
-def active_overview(guild):
+def _overview(guild, *, closed):
     """Read-only staff dashboard projection; never repairs channels or assignments."""
     rows = []
     for item in list_tickets(guild.id):
-        if item['status'] == 'CLOSED':
+        if (item['status'] == 'CLOSED') != closed:
             continue
         channel = guild.get_channel(item['channel_id']) if item.get('channel_id') else None
         assigned = guild.get_member(item['assigned_staff_id']) if item.get('assigned_staff_id') else None
@@ -99,8 +99,19 @@ def active_overview(guild):
             'creator_id': item['creator_discord_id'],
             'creator_name': creator.display_name if creator else None,
             'updated_at': item['updated_at'],
+            'created_at': item['created_at'],
+            'closed_at': item['closed_at'],
         })
     return rows
+
+
+def active_overview(guild):
+    return _overview(guild, closed=False)
+
+
+def closed_overview(guild):
+    return sorted(_overview(guild, closed=True),
+                  key=lambda row: (row['closed_at'] or 0, row['id']), reverse=True)
 
 
 def limit(guild):
@@ -535,10 +546,101 @@ async def confirm_staff_close(guild, actor, reviewed):
         return item, True
 
 
+def deletion_checkpoint(guild_id, ticket_id):
+    return f'ticket_delete_pending:{guild_id}:{ticket_id}'
+
+
+async def _review_delete(guild, actor, ticket_id):
+    """Verify live staff authority and the exact persisted channel binding."""
+    tenants.require_guild(guild.id)
+    item = get(ticket_id)
+    authorize(guild, actor, item, staff_only=True)
+    current_actor = await guild.fetch_member(actor.id)
+    if (current_actor.id != actor.id or current_actor.guild.id != guild.id
+            or not staff(current_actor)):
+        raise ValueError('Current staff access is required.')
+    if item['status'] != 'CLOSED':
+        raise ValueError('Close the ticket before permanently deleting it.')
+    if not item['channel_id'] or not item['opening_message_id']:
+        raise ValueError('Ticket channel was not verified. Manual review required.')
+    inventory = await guild.fetch_channels()
+    if len(inventory) > 600 or any(ch.guild.id != guild.id for ch in inventory):
+        raise ValueError('Discord channel inventory could not be verified.')
+    expected = marker(guild.id, ticket_id)
+    matches = [ch for ch in inventory if getattr(ch, 'topic', None) == expected]
+    bound = [ch for ch in inventory if ch.id == item['channel_id']]
+    checkpoint = db.get_setting(deletion_checkpoint(guild.id, ticket_id))
+    if checkpoint and checkpoint != str(item['channel_id']):
+        raise ValueError('Pending deletion binding conflicts. Manual review required.')
+    if len(matches) == len(bound) == 1 and matches[0].id == bound[0].id:
+        channel = bound[0]
+        category = db.get_setting(f'managed_category:{guild.id}:support-tickets')
+        if (not isinstance(channel, discord.TextChannel) or not category
+                or str(channel.category_id) != category):
+            raise ValueError('Ticket channel ownership or category is inconsistent.')
+        check_private(channel, item['creator_discord_id'])
+        if not channel.permissions_for(guild.me).manage_channels:
+            raise ServerMessageError('Bot needs Manage Channels to delete this ticket.')
+        mode = 'delete-chat'
+    elif not matches and not bound and checkpoint == str(item['channel_id']):
+        if any(ch.name == f'ticket-{ticket_id:04d}' for ch in inventory):
+            raise ValueError('Possible conflicting ticket channel. Manual review required.')
+        channel = None
+        mode = 'finish-record'
+    else:
+        raise ValueError('Ticket channel is missing or ambiguous. Manual review required.')
+    signature = (guild.id, actor.id, ticket_id, item['status'], item['updated_at'],
+                 item['closed_at'], item['channel_id'], item['opening_message_id'],
+                 checkpoint, mode)
+    return {'ticket_id': ticket_id, 'mode': mode, 'signature': signature}, channel
+
+
+async def review_delete(guild, actor, ticket_id):
+    reviewed, _ = await _review_delete(guild, actor, ticket_id)
+    return reviewed
+
+
+async def confirm_delete(guild, actor, reviewed):
+    """Delete only reviewed closed chat; retain a retry checkpoint on uncertainty."""
+    ticket_id = reviewed['ticket_id']
+    async with _ticket_locks.setdefault(ticket_id, asyncio.Lock()):
+        current, channel = await _review_delete(guild, actor, ticket_id)
+        if current != reviewed:
+            raise ValueError('Ticket deletion state changed. Review it again.')
+        item = get(ticket_id)
+        key = deletion_checkpoint(guild.id, ticket_id)
+        if channel is not None:
+            # Persist before Discord DELETE. Never recreate the channel on restart.
+            db.set_setting(key, item['channel_id'])
+            await channel.delete(reason=f'GamerHQ reviewed ticket deletion #{ticket_id:04d}')
+        # A fresh inventory and staff check also covers interrupted deletions.
+        verified, _ = await _review_delete(guild, actor, ticket_id)
+        if verified['mode'] != 'finish-record':
+            raise ValueError('Channel deletion not verified. Review the ticket again.')
+        now = int(time.time())
+        with db.connect() as conn:
+            result = conn.execute(
+                "DELETE FROM support_tickets WHERE guild_id=? AND id=? AND status='CLOSED' AND channel_id=?",
+                (guild.id, ticket_id, item['channel_id']))
+            if result.rowcount != 1:
+                raise ValueError('Ticket binding changed. Manual review required.')
+            # Keep operational audit metadata, never a copy of the conversation.
+            conn.execute('INSERT INTO ticket_audit(ticket_id,actor_id,action,created_at) VALUES(?,?,?,?)',
+                         (ticket_id, actor.id, 'permanently deleted', now))
+            conn.execute('DELETE FROM settings WHERE key IN (?,?,?)',
+                         (key, recovery_checkpoint(guild.id, ticket_id),
+                          f'ticket_opening:{guild.id}:{ticket_id}'))
+        log.warning('ticket timestamp=%s actor=%s ticket=%s action=permanently deleted',
+                    now, actor.id, ticket_id)
+        return ticket_id
+
+
 async def change(guild,actor,ticket_id,action):
     async with _ticket_locks.setdefault(ticket_id,asyncio.Lock()):
         item=get(ticket_id)
         authorize(guild,actor,item,staff_only=action!='close')
+        if db.get_setting(deletion_checkpoint(guild.id, ticket_id)):
+            raise ValueError('Ticket deletion is pending staff review.')
         if item['status']=='CLOSED':
             if action=='close':
                 await publish(guild,item)
@@ -596,7 +698,27 @@ async def _recover(guild, member_id=None):
         if member_id is not None and member_id not in (item['creator_discord_id'],item['assigned_staff_id']):continue
         async with _ticket_locks.setdefault(item['id'],asyncio.Lock()):
             item=get(item['id'])
+            if not item:
+                continue
             try:
+                pending_channel = None
+                pending = db.get_setting(deletion_checkpoint(guild.id, item['id']))
+                if pending:
+                    # An interrupted DELETE may leave a real private chat behind.
+                    # Keep its access reconciliation, without adopting/recreating anything.
+                    if (item['status'] != 'CLOSED' or not item['channel_id']
+                            or pending != str(item['channel_id'])):
+                        continue
+                    try:
+                        pending_channel = await guild.fetch_channel(item['channel_id'])
+                    except discord.NotFound:
+                        continue
+                    if (not isinstance(pending_channel, discord.TextChannel)
+                            or pending_channel.guild.id != guild.id
+                            or pending_channel.id != item['channel_id']
+                            or pending_channel.category_id != category.id
+                            or pending_channel.topic != marker(guild.id, item['id'])):
+                        continue
                 if not item['channel_id']:
                     matches=[c for c in category.text_channels if getattr(c,'topic',None)==marker(guild.id,item['id'])]
                     if len(matches)!=1:
@@ -609,8 +731,8 @@ async def _recover(guild, member_id=None):
                 updated=get(item['id'])
                 if updated['creator_left']!=item['creator_left'] or updated['assigned_staff_id']!=item['assigned_staff_id']:
                     await audit(guild,updated,None,'membership/access updated')
-                await publish(guild,updated)
-            except (discord.HTTPException,ServerMessageError):
+                await publish(guild,updated,channel=pending_channel)
+            except (discord.HTTPException,TimeoutError,ServerMessageError):
                 log.exception('Ticket recovery failed ticket=%s; history retained.',item['id'])
 
 

@@ -15,6 +15,8 @@ async def perform(interaction, channel_id, action, value=None):
         result = str(exc)
     except discord.HTTPException:
         result = '❌ Discord could not apply this change. Check bot permissions and retry.'
+    except TimeoutError:
+        result = 'The change could not be confirmed. Review the current room before retrying.'
     await interaction.followup.send(result, ephemeral=True)
 
 
@@ -58,18 +60,63 @@ class VoicePanel(SafeView):
     async def unlock(self, interaction, button):
         await perform(interaction, self.channel_id, 'unlock')
 
-    @discord.ui.select(cls=discord.ui.UserSelect, placeholder='Invite / allow a player', row=1)
+    @discord.ui.select(cls=discord.ui.UserSelect, placeholder='Invite a player', row=1)
     async def invite(self, interaction, select):
         await perform(interaction, self.channel_id, 'invite', select.values[0].id)
 
-    @discord.ui.select(cls=discord.ui.UserSelect, placeholder='Remove a player from this room', row=2)
+    @discord.ui.select(cls=discord.ui.UserSelect, placeholder='Block / Remove a player', row=2)
     async def remove(self, interaction, select):
-        await perform(interaction, self.channel_id, 'remove', select.values[0].id)
+        target_id = select.values[0].id
+        try:
+            member = service.review_block(interaction.guild, interaction.user, self.channel_id, target_id)
+        except ValueError as exc:
+            return await interaction.response.send_message(str(exc), ephemeral=True)
+        view = VoiceBlockConfirm(interaction.guild.id, interaction.user.id, self.channel_id, target_id)
+        await interaction.response.send_message(
+            f'Block {discord.utils.escape_markdown(member.display_name)} from this room? '
+            'They will be disconnected if present and cannot rejoin until unblocked.',
+            view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
-    @discord.ui.button(label='Close Voice', style=discord.ButtonStyle.danger, row=3)
+    @discord.ui.select(cls=discord.ui.UserSelect, placeholder='Unblock a player', row=3)
+    async def unblock(self, interaction, select):
+        await perform(interaction, self.channel_id, 'unblock', select.values[0].id)
+
+    @discord.ui.button(label='Close Voice', style=discord.ButtonStyle.danger, row=4)
     async def close(self, interaction, button):
         view = VoiceClose(self.channel_id)
         await interaction.response.send_message('Delete this temporary room and disconnect its remaining occupants?', view=view, ephemeral=True)
+
+
+
+class VoiceBlockConfirm(SafeView):
+    def __init__(self, guild_id, actor_id, channel_id, target_id):
+        super().__init__(timeout=60)
+        self.guild_id, self.actor_id = guild_id, actor_id
+        self.channel_id, self.target_id = channel_id, target_id
+        self.used = False
+
+    async def interaction_check(self, interaction):
+        if (not interaction.guild or interaction.guild.id != self.guild_id
+                or interaction.user.id != self.actor_id or self.used):
+            await interaction.response.send_message('This confirmation is no longer available.', ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label='Confirm Block', style=discord.ButtonStyle.danger)
+    async def confirm(self, interaction, button):
+        if not await self.interaction_check(interaction):
+            return
+        self.used = True
+        await perform(interaction, self.channel_id, 'block', self.target_id)
+        self.stop()
+
+    @discord.ui.button(label='Cancel')
+    async def cancel(self, interaction, button):
+        if not await self.interaction_check(interaction):
+            return
+        self.used = True
+        await interaction.response.edit_message(content='Cancelled. No changes made.', view=None)
+        self.stop()
 
 
 class VoiceClose(SafeView):
