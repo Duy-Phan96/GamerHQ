@@ -108,6 +108,7 @@ def resolve(guild, actor, channel_id):
 def forget(channel_id):
     db.remove_temp_voice(channel_id)
     db.set_setting(f'temp_voice_lock:{channel_id}', '')
+    db.set_setting(block_key(channel_id), '')
 
 
 async def restrict_legacy_owner(channel):
@@ -133,11 +134,128 @@ async def empty_cleanup(channel):
         forget(channel.id)
 
 
+def block_key(channel_id):
+    return f'temp_voice_blocks:{channel_id}'
+
+
+def blocks(channel_id):
+    raw = db.get_setting(block_key(channel_id))
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except (ValueError, TypeError):
+        raise ValueError('Saved room exclusions need staff review.')
+    if (not isinstance(data, dict) or any(not k.isdecimal() or
+            (v is not None and type(v) is not bool) for k, v in data.items())):
+        raise ValueError('Saved room exclusions need staff review.')
+    return data
+
+
+def save_blocks(channel_id, data):
+    db.set_setting(block_key(channel_id), json.dumps(data) if data else '')
+
+
+def block_target(guild, row, member):
+    if member is None or member.guild.id != guild.id:
+        raise ValueError('Select a current server member.')
+    if member.id == row['host_id'] or member.bot or staff(member):
+        raise ValueError('Owner, staff and bots cannot be removed with these controls.')
+
+
+def review_block(guild, actor, channel_id, target_id):
+    channel, row = resolve(guild, actor, channel_id)
+    member = guild.get_member(int(target_id))
+    block_target(guild, row, member)
+    if not channel.permissions_for(member).view_channel and str(member.id) not in blocks(channel.id):
+        raise ValueError('That member cannot access this room.')
+    return member
+
+
+_invite_cooldowns = {}
+
+
+def reserve_invitation(guild_id, actor_id, target_id):
+    # Bounded per-guild sender/recipient cooldown, shared across temporary rooms.
+    now = time.monotonic()
+    for key, until in list(_invite_cooldowns.items()):
+        if until <= now:
+            _invite_cooldowns.pop(key, None)
+    keys = ((guild_id, 'sender', actor_id), (guild_id, 'recipient', target_id))
+    if any(key in _invite_cooldowns for key in keys) or len(_invite_cooldowns) > 2046:
+        raise ValueError('Please wait before sending another voice invitation.')
+    _invite_cooldowns[keys[0]] = now + 30
+    _invite_cooldowns[keys[1]] = now + 300
+
+
+async def notify_player(guild, actor, channel, member):
+    if member.bot or member.id == actor.id:
+        raise ValueError('Select another server member.')
+    permissions = channel.permissions_for(member)
+    if not permissions.view_channel or not permissions.connect:
+        raise ValueError('This player cannot currently join the room. Review its access settings first.')
+    if str(member.id) in blocks(channel.id):
+        raise ValueError('Unblock this player before inviting them.')
+    reserve_invitation(guild.id, actor.id, member.id)
+    try:
+        await member.send(
+            f'You have been invited to a temporary voice room by a member of {guild.name}.\n'
+            f'https://discord.com/channels/{guild.id}/{channel.id}',
+            allowed_mentions=discord.AllowedMentions.none())
+    except discord.Forbidden:
+        return 'Could not deliver a private invitation. Share the room link manually.'
+    except (discord.HTTPException, TimeoutError):
+        return 'Invitation delivery could not be confirmed. Please do not retry immediately.'
+    return '✅ Private voice invitation sent.'
+
+
+async def apply_exclusion(guild, row, channel, member, action, reason):
+    target = str(member.id)
+    data = blocks(channel.id)
+    overwrite = channel.overwrites_for(member)
+    if action == 'unblock':
+        if target not in data:
+            raise ValueError('This player has no GamerHQ-managed block in this room.')
+        original = data[target]
+        if overwrite.connect is not False and overwrite.connect is not original:
+            raise ValueError('The player’s permissions changed. Staff review is required.')
+        if overwrite.connect is False:
+            if original is True and (not channel.category or
+                    not channel.category.permissions_for(member).view_channel or
+                    not channel.category.permissions_for(member).connect):
+                raise ValueError('Original explicit access needs staff review.')
+            overwrite.connect = original
+            await channel.set_permissions(member, overwrite=None if overwrite.is_empty() else overwrite, reason=reason)
+        data.pop(target)
+        save_blocks(channel.id, data)
+        return '✅ Player unblocked. Normal room permissions apply.'
+    block_target(guild, row, member)
+    if action == 'remove' and (not member.voice or not member.voice.channel or member.voice.channel.id != channel.id):
+        raise ValueError('That member is not in this temporary room.')
+    if target not in data:
+        if not channel.permissions_for(member).view_channel or overwrite.connect is False:
+            raise ValueError('That player has no access or is already restricted by another permission.')
+        data[target] = overwrite.connect
+        # Write before the permission mutation so retry/unblock retain the original value.
+        save_blocks(channel.id, data)
+    elif overwrite.connect is not False and overwrite.connect is not data[target]:
+        raise ValueError('The player’s permissions changed. Staff review is required.')
+    if overwrite.connect is not False:
+        overwrite.connect = False
+        await channel.set_permissions(member, overwrite=overwrite, reason=reason)
+    current = guild.get_member(member.id)
+    if current and current.id != row['host_id'] and not current.bot and not staff(current):
+        if current.voice and current.voice.channel and current.voice.channel.id == channel.id:
+            await current.move_to(None, reason=reason)
+    return '✅ Player blocked from this room until unblocked.'
+
+
 @measured('temp_voice_service_act')
 async def act(guild, actor, channel_id, action, value=None):
     async with room_lock(channel_id):
         channel, row = resolve(guild, actor, channel_id)
-        await restrict_legacy_owner(channel)
+        if action != 'invite':
+            await restrict_legacy_owner(channel)
         reason = f'GamerHQ temporary voice {action}: actor {actor.id}'
         if action == 'rename':
             name = str(value).strip()
@@ -192,24 +310,16 @@ async def act(guild, actor, channel_id, action, value=None):
                         overwrites[target] = overwrite
                 await channel.edit(overwrites=overwrites, reason=reason)
                 db.set_setting(setting, '')
-        elif action in {'invite', 'remove'}:
+        elif action in {'invite', 'remove', 'block', 'unblock'}:
             member = guild.get_member(int(value))
-            if member is None:
+            if member is None or member.guild.id != guild.id:
                 raise ValueError('Select a current server member.')
-            if action == 'remove':
-                if member.id == row['host_id'] or member.bot or staff(member):
-                    raise ValueError('Owner, staff and bots cannot be removed with these controls.')
-                if not member.voice or not member.voice.channel or member.voice.channel.id != channel.id:
-                    raise ValueError('That member is not in this temporary room.')
-                overwrite = channel.overwrites_for(member); overwrite.connect = False
-                await channel.set_permissions(member, overwrite=overwrite, reason=reason)
-                # Recheck location after the permission request; never disconnect another room.
-                if member.voice and member.voice.channel and member.voice.channel.id == channel.id:
-                    await member.move_to(None, reason=reason)
-            else:
-                overwrite = channel.overwrites_for(member)
-                overwrite.view_channel = overwrite.connect = True
-                await channel.set_permissions(member, overwrite=overwrite, reason=reason)
+            if action == 'invite':
+                return await notify_player(guild, actor, channel, member)
+            result = await apply_exclusion(guild, row, channel, member, action, reason)
+            log.warning('GamerHQ voice timestamp=%s actor=%s channel=%s action=%s target=%s',
+                        int(time.time()), actor.id, channel.id, action, member.id)
+            return result
         elif action == 'close':
             await channel.delete(reason=reason)
             forget(channel.id)
