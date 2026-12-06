@@ -85,7 +85,7 @@ class SupportChatTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(channel.overwrites_for(self.a).send_messages)
             self.assertTrue(channel.overwrites_for(self.guild.mod).send_messages)
             await tickets.change(self.guild, self.mod, item['id'], 'wait')
-            await tickets.change(self.guild, self.a, item['id'], 'close')
+            await tickets.change(self.guild, self.mod, item['id'], 'close')
             self.assertEqual(channel.messages[original_message].view.children, [])
             self.assertTrue(channel.overwrites_for(self.a).view_channel)
             self.assertFalse(channel.overwrites_for(self.a).send_messages)
@@ -94,7 +94,7 @@ class SupportChatTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_closed_old_controls_do_not_reopen_or_reassign(self):
         item, _ = await tickets.open_support_chat(self.guild, self.a)
-        await tickets.change(self.guild, self.a, item['id'], 'close')
+        await tickets.change(self.guild, self.mod, item['id'], 'close')
         request = self.interaction(self.mod, item)
         await controls.TicketActions().act(request, 'take')
         self.assertEqual(tickets.get(item['id'])['status'], 'CLOSED')
@@ -153,7 +153,7 @@ class SupportChatTests(unittest.IsolatedAsyncioTestCase):
         item, _ = await tickets.open_support_chat(self.guild, self.a)
         await tickets.change(self.guild, self.mod, item['id'], 'take')
         second, _ = await tickets.open_support_chat(self.guild, self.b)
-        await tickets.change(self.guild, self.b, second['id'], 'close')
+        await tickets.change(self.guild, self.mod, second['id'], 'close')
         before = [(row['id'], row['channel_id'], row['opening_message_id']) for row in tickets.list_tickets(self.guild.id)]
         await tickets.recover(self.guild)
         registered = []
