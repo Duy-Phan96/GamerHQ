@@ -135,7 +135,7 @@ class TicketActions(SafeView):
         await interaction.response.defer(ephemeral=True)
         try:
             item=bound_ticket(interaction)
-            tickets.authorize(interaction.guild,interaction.user,item,staff_only=action!='close')
+            tickets.authorize(interaction.guild,interaction.user,item,staff_only=True)
             if action=='close':
                 if item['status']=='CLOSED': raise ValueError('This ticket is already closed.')
                 await interaction.followup.send('Close this support ticket? Its history will be kept.',view=CloseConfirmation(interaction.user.id,item['id']),ephemeral=True)
