@@ -4,6 +4,7 @@ Reuse the established sealed archive, image inspection and package checks.
 No generation enrollment, Gateway, profile mutation or activation here.
 """
 from pathlib import Path
+from types import SimpleNamespace
 import tempfile
 
 from .shallow_packages import (
@@ -40,9 +41,21 @@ def check_pin(pin):
         raise Denied("IMMUTABLE_RELEASE_CHANGED")
 
 
+def public_root(profile):
+    root = Path(profile["artifactRoot"])
+    target = root / "rc12-public"
+    if root.is_symlink() or not root.is_dir() or target.is_symlink() or not target.is_dir():
+        raise Denied("IMMUTABLE_RELEASE_CHANGED")
+    return target
+
+
 def import_public_image(backend, pin):
     check_pin(pin)
-    return _import_public_image(backend, pin)
+    if backend.profile.get("environment") != "staging":
+        raise Denied("OPERATION_NOT_ALLOWED")
+    adapter = SimpleNamespace(profile={**backend.profile, "artifactRoot": str(public_root(backend.profile))},
+                              run=backend.run)
+    return _import_public_image(adapter, pin)
 
 
 def preflight_public_inputs(backend, pin):
@@ -52,7 +65,7 @@ def preflight_public_inputs(backend, pin):
     if profile.get("environment") != "staging" or pin != PUBLIC_PIN:
         raise Denied("OPERATION_NOT_ALLOWED")
     package_paths(profile)
-    root = Path(profile["artifactRoot"])
+    root = public_root(profile)
     proof = root / "shallow-host-proof.json"
     if root.is_symlink() or not root.is_dir() or proof.is_symlink() or not proof.is_file() or proof.stat().st_size > 65536:
         raise Denied("IMMUTABLE_RELEASE_CHANGED")
