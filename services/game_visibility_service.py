@@ -18,6 +18,7 @@ import discord
 import config
 from database import db
 from services import game_channel_service as channels
+from services import channel_inventory
 from services import managed_message_service as managed
 from services import structure_adoption_service as runtime
 from services.authorization_service import authorized
@@ -97,7 +98,7 @@ def _category_plan(guild):
                 raise ValueError('The matching category belongs to another managed area.')
         if any(g.get('category_id') == parent.id for g in db.get_all_games()):
             raise ValueError('The matching category belongs to a legacy game area. Review it before linking.')
-    elif len(guild.channels) >= SERVER_CHANNEL_LIMIT:
+    elif channel_inventory.total_count(guild) >= SERVER_CHANNEL_LIMIT:
         raise ValueError('The server channel limit is reached. The Games category cannot be created.')
     return parent, 'link' if parent else 'create', tuple(saved)
 
@@ -189,7 +190,7 @@ def _plan(guild, actor, game_id, visible, *, missing_chat_only=False):
     entering = visible and (channel is None or parent is None or channel.category_id != parent.id)
     if entering and parent and channels.child_count(guild, parent) >= CATEGORY_LIMIT:
         raise ValueError('Games already contains 50 channels, including hidden ones. Free space before continuing.')
-    if visible and channel is None and len(guild.channels) + int(category_action == 'create') >= SERVER_CHANNEL_LIMIT:
+    if visible and channel is None and channel_inventory.total_count(guild) + int(category_action == 'create') >= SERVER_CHANNEL_LIMIT:
         raise ValueError('The server channel limit leaves no space for this game chat.')
     role_signature = (role.id, role.name, role.permissions.value, role.position) if role else None
     return dict(guild_id=guild.id, actor_id=actor.id, game=game, visible=bool(visible),
@@ -205,7 +206,13 @@ def _plan(guild, actor, game_id, visible, *, missing_chat_only=False):
 
 async def _snapshot(guild):
     # Configuration inventory only. No chat history or member-list scans.
-    return GuildSnapshot(guild, await guild.fetch_channels(), await guild.fetch_roles())
+    inventory = await channel_inventory.fetch(guild)
+    if inventory.opaque_ids:
+        from services.message_reconciliation import runtime_reference_locations
+        if any(runtime_reference_locations(ident, '', localized_channel_guild=guild.id)
+               for ident in inventory.opaque_ids):
+            raise ValueError('Opaque Discord resource has a saved reference; manual review required.')
+    return GuildSnapshot(guild, inventory, await guild.fetch_roles())
 
 
 async def preview(guild, actor, game_id, visible):
@@ -250,7 +257,7 @@ async def _reserved_create(guild, reservation, create):
 def _replace(guild, resource, *, role=False):
     rooms = guild.channels if role else [c for c in guild.channels if c.id != resource.id] + [resource]
     roles = [r for r in guild.roles if r.id != resource.id] + [resource] if role else guild.roles
-    return GuildSnapshot(guild.original, rooms, roles)
+    return GuildSnapshot(guild.original, rooms, roles, opaque_ids=guild.opaque_channel_ids)
 
 
 async def _ensure_parent(guild, plan):
@@ -436,7 +443,7 @@ async def preview_batch(guild, actor, requested, *, expected_games=None):
             if visible and (channels.child_count(fresh, parent) if parent else 0) + entering.get(slot, 0) + enters > CATEGORY_LIMIT:
                 raise ValueError('This batch would exceed the 50-channel Games category limit, including hidden chats.')
             creates_category = visible and plan['category_action'] == 'create'
-            if visible and len(fresh.channels) + new_channels + adds + len(new_categories | ({slot} if creates_category else set())) > SERVER_CHANNEL_LIMIT:
+            if visible and channel_inventory.total_count(fresh) + new_channels + adds + len(new_categories | ({slot} if creates_category else set())) > SERVER_CHANNEL_LIMIT:
                 raise ValueError('This batch would exceed the server channel limit.')
             if len(fresh.roles) + new_roles + role_adds > ROLE_LIMIT:
                 raise ValueError('This batch would exceed the server role limit.')
@@ -749,7 +756,7 @@ async def preview_missing_chats(guild, actor, *, limit=20):
                 raise ValueError('Review the existing role or legacy chat individually.')
             parent = fresh.get_channel(plan['parent_id']) if plan['parent_id'] else None
             capacity = CATEGORY_LIMIT - (channels.child_count(fresh, parent) if parent else 0)
-            capacity = min(capacity, SERVER_CHANNEL_LIMIT - len(fresh.channels)
+            capacity = min(capacity, SERVER_CHANNEL_LIMIT - channel_inventory.total_count(fresh)
                            - int(plan['category_action'] == 'create'), limit)
             if len(plans) >= capacity or (slot is not None and slot != plan['category_slot']):
                 continue

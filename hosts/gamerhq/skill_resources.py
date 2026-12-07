@@ -13,6 +13,7 @@ import secrets
 import time
 
 import discord
+from services import channel_inventory
 
 from database import db, tenants
 from skill_runtime.contracts.errors import CapabilityUnavailableError, InvalidHostOperationError, TransientHostError
@@ -211,7 +212,7 @@ class GamerHQManagedResources:
 
     async def _channel(self, state, kind, parent, name, members, visibility="private", chat=True, save=None):
         # Fetch the authoritative channel inventory before creating/recovering.
-        channels = await self.guild.fetch_channels()
+        channels = await channel_inventory.fetch(self.guild, bound_ids=(parent.id, state.get('channelId')))
         owned = [c for c in channels if c.id == state.get("channelId")]
         if kind == "text":
             marked = [c for c in channels if isinstance(c, discord.TextChannel) and c.topic == state["marker"]]
@@ -231,6 +232,9 @@ class GamerHQManagedResources:
             raise TransientHostError("Channel creation outcome is uncertain; Host reconciliation required.")
         if kind == "text" and self.skill_id == "event-manager" and state.get("channelId"):
             raise InvalidHostOperationError("The previously bound event channel is missing; Host review required.")
+        if (channels.total_count >= 500 or
+                sum(getattr(c, 'category_id', None) == parent.id for c in channels) >= 50):
+            raise InvalidHostOperationError('Managed resource channel capacity reached.')
         overwrites = {self.guild.default_role: discord.PermissionOverwrite(view_channel=visibility == "public", send_messages=chat if visibility == "public" else False)}
         overwrites[self.guild.me] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
         state["creating"] = True
@@ -328,7 +332,7 @@ class GamerHQManagedResources:
             marker = state["marker"]
             if state.get("retainLegacy") or not re.fullmatch(r"skill-resource:[0-9a-f]{48}", marker):
                 raise InvalidHostOperationError("Imported or unverified event areas require separate owner review.")
-            channels = await self.guild.fetch_channels()
+            channels = await channel_inventory.fetch(self.guild, bound_ids=(parent.id, state.get('channelId')))
             marked = [c for c in channels if isinstance(c, discord.TextChannel) and c.topic == marker]
             channel = next((c for c in channels if c.id == state.get("channelId")), None)
             if len(marked) > 1 or (marked and (channel is None or marked[0].id != channel.id)):
@@ -378,7 +382,7 @@ class GamerHQManagedResources:
     async def retire_voice(self, *, key):
         parent = self._policy(voice=True)
         with self._claim(key, "voice", reserve=False) as (state, save):
-            channel = next((channel for channel in await self.guild.fetch_channels() if channel.id == state.get("channelId")), None)
+            channel = next((channel for channel in await channel_inventory.fetch(self.guild, bound_ids=(parent.id, state.get('channelId'))) if channel.id == state.get("channelId")), None)
             if channel is None:
                 state.pop("channelId", None)
                 state.pop("retiring", None)
