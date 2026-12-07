@@ -15,8 +15,10 @@ PATTERNS = {
 ASSIGNMENT = re.compile(r'''(?im)^[ \t]*["']?([\w.-]*(?:token|password|passwd|secret|api_key|apikey|credential)[\w.-]*)["']?[ \t]*[:=][ \t]*["']?([^\s"'#,}\r\n]+)''')
 PLACEHOLDERS = {'', 'none','null','false','true','0','your_token_here','changeme','example','placeholder','test','test-secret','secrets.skill','fake','dummy'}
 PRIVATE_PARTS = {'runtime','backups','logs','transcripts','tickets','exports','uploads','storage','node_modules','.venv','venv','env','__pycache__','.pytest_cache','.mypy_cache','.ruff_cache','.idea','.vscode','htmlcov','dist','build'}
-# Exact non-secret lines in the published Staging diagnostic history.
+# Exact reviewed non-secret lines in diagnostic and test history.
 REVIEWED_ASSIGNMENTS = {
+    # Historical offline fixture only; current fixture uses an existing placeholder.
+    'tests/test_production_reviewed_update.py': '"DISCORD_TOKEN": "synthetic"}',
     'tests/test_staging_pilot_activation.py': "secret = 'synthetic-value-for-health-check-12345'",
     'tools/staging_pilot_cutover_diagnostics.py': "secret_prefix = 'GAMERHQ_WEB_API_SECRET='",
 }
