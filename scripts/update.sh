@@ -24,6 +24,35 @@ main() {
     [[ -d ../data && -d ../backups ]] || { echo 'Create private persistent directories first.' >&2; return 1; }
     docker compose version
     docker compose config --quiet 2>/dev/null || { echo 'Compose configuration invalid; inspect privately with production_doctor.' >&2; return 1; }
+    # Resolve the effective Compose environment privately. Do not fetch source,
+    # retag images or restart when the standard Dockerfile would omit a Skill.
+    docker compose config --format json 2>/dev/null | python3 -m tools.production_update_guard || {
+        echo 'Update paused before any changes. Use a reviewed immutable Skill-bearing release.' >&2
+        return 1
+    }
+    # The current container can carry a reviewed external overlay even if its
+    # environment was subsequently edited. Preserve it until explicitly reviewed.
+    if docker container inspect gamerhq-bot >/dev/null 2>&1; then
+        local running_image
+        running_image="$(docker inspect gamerhq-bot --format '{{.Image}}')"
+        docker run --rm --pull never --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges:true --entrypoint python "$running_image" -c '
+from importlib.metadata import distributions
+names = {str(d.metadata["Name"]).lower().replace("_", "-") for d in distributions()}
+if "gamerhq-skill-sdk" in names or any(
+    n.startswith("gamerhq-skill-") and n not in {
+        "gamerhq-skill-recurring-posts", "gamerhq-skill-xp-progression", "gamerhq-skill-awin-affiliate"
+    } for n in names
+):
+    raise SystemExit(1)
+' || {
+            echo 'Update paused: existing external Skill overlay or package inventory unverified.' >&2
+            return 1
+        }
+    elif (( ! first )); then
+        echo 'Update paused: existing container identity unavailable.' >&2
+        return 1
+    fi
     if (( ! first )); then
         docker image tag gamerhq-bot:local gamerhq-bot:previous
         git rev-parse HEAD > /opt/gamerhq/previous-commit

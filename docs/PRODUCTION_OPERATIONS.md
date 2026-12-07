@@ -312,3 +312,7 @@ Uncertain candidate deliveries or channel-creation reservations are retained to
 prevent duplicates. Inspect Games → Candidates and private diagnostics rather than
 clearing state or repeatedly retrying. These changes do not start a bot or migrate
 production by themselves.
+
+### External Skill image safety (Production incident, 2026-12-07)
+
+The standard Dockerfile contains the three reviewed bundled Skill packages, not every installed external Skill or the private SDK overlay. Do not use the ordinary rebuild path for a Skill-bearing Production container. The guard checks resolved Compose configuration and the existing container image before any changes; if either cannot be verified it stops rather than dropping an overlay. A deployed older copy of `update.sh` does not yet have this guard. This is a protective stop, not an implemented automatic deployment: the reviewed immutable Host/Skill image update path must verify source and exact package pins, rehearse against a fresh database copy, retain the previous image and backup, then switch the one approved Gateway. No public wheel upload, blind rebuild or automatic database replacement.
