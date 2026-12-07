@@ -5,9 +5,10 @@ import discord
 from discord.ext import commands
 
 from database import db
-from services.music_bot_service import with_music_access
+from services.discord_permissions import unsupported_overwrite_bits
 from services.game_area_safety import area_lock
-from services.temp_voice_service import empty_cleanup, forget, restrict_legacy_owner
+from services.temp_voice_service import (empty_cleanup, forget, restrict_legacy_owner,
+    global_generator, creation_issue, creation_overwrites)
 
 
 GLOBAL_VOICE_CATEGORY = "🔊 VOICE CHANNELS"
@@ -81,49 +82,98 @@ class VoiceGenerator(commands.Cog):
             forget(channel.id)
 
     async def _create_global_temp_voice(self, member: discord.Member, generator: discord.VoiceChannel):
-        category = generator.category
-        bot_member = member.guild.me
-        overwrites = dict(category.overwrites) if isinstance(category, discord.CategoryChannel) else {}
-        overwrites[member] = discord.PermissionOverwrite(
-            view_channel=True,
-            connect=True,
-            speak=True,
-            manage_channels=False,
-            move_members=False,
-        )
-        if bot_member:
-            overwrites[bot_member] = discord.PermissionOverwrite(
-                view_channel=True,
-                connect=True,
-                manage_channels=True,
-                move_members=True,
-            )
+        return await self._create_room(member, generator, 0, f"🔊 {member.display_name}'s Room")
 
-        overwrites = with_music_access(member.guild, overwrites, 'voice', parent=category)
-        temp = await member.guild.create_voice_channel(
-            name=f"🔊 {member.display_name}'s Room",
-            category=category,
-            overwrites=overwrites,
-            reason="GamerHQ global temporary voice",
-        )
-        # game_id=0 marks a global temporary room; the existing table does not
-        # enforce a foreign key and cleanup only needs channel_id/host_id.
-        db.add_temp_voice(temp.id, member.id, 0)
-        await member.move_to(temp, reason="GamerHQ global Create Voice")
+    @staticmethod
+    def _still_joined(member, generator):
+        # Voice-state dispatch can be queued behind the member creation lock.
+        # Read the current gateway state, not only the original event payload.
+        state = member.voice
+        return state is not None and state.channel is not None and state.channel.id == generator.id
+
+    async def _existing_room(self, member, generator, game_id):
+        """Reuse only the member's own tracked room in this exact area."""
+        guild = member.guild
+        for cid in db.get_temp_voice_ids():
+            row = db.get_temp_voice(cid)
+            if not row or row['host_id'] != member.id or row['game_id'] != game_id:
+                continue
+            channel = guild.get_channel(cid)
+            if channel is None:
+                try:
+                    channel = await guild.fetch_channel(cid)
+                except discord.NotFound:
+                    raise ValueError('Tracked temporary voice channel is missing; review its saved binding.') from None
+            if (not isinstance(channel, discord.VoiceChannel) or channel.guild.id != guild.id
+                    or channel.category_id != generator.category_id):
+                raise ValueError('Tracked temporary voice ownership or placement needs review.')
+            return channel
+        return None
+
+    async def _create_room(self, member, generator, game_id, name, *, role=None):
+        """Reuse tracked rooms on retry; never move someone who left the generator."""
+        guild = member.guild
+        if not self._still_joined(member, generator):
+            return
+        issue = creation_issue(guild, generator)
+        if issue:
+            logging.getLogger(__name__).warning('Temporary voice blocked: %s', issue)
+            return
+        try:
+            temp = await self._existing_room(member, generator, game_id)
+        except (ValueError, discord.HTTPException, TimeoutError) as exc:
+            logging.getLogger(__name__).warning('Temporary voice tracking needs review: %s', type(exc).__name__)
+            return
+        if not self._still_joined(member, generator):
+            return
+        reservation = f'temp_voice_creation:{guild.id}:{member.id}:{game_id}'
+        if temp is None:
+            if db.get_setting(reservation):
+                logging.getLogger(__name__).warning('Temporary voice creation pending; owner review required before another create.')
+                return
+            overwrites = creation_overwrites(member, generator, role=role)
+            unsupported = unsupported_overwrite_bits(guild.me.guild_permissions, overwrites)
+            if unsupported.value:
+                logging.getLogger(__name__).warning('Temporary voice blocked: unsupported overwrite flags.')
+                return
+            db.set_setting(reservation, str(generator.id))
+            try:
+                temp = await guild.create_voice_channel(name=name, category=generator.category, overwrites=overwrites,
+                    reason="GamerHQ temporary voice")
+            except (discord.HTTPException, TimeoutError) as exc:
+                if isinstance(exc, discord.HTTPException) and exc.status in (400, 403, 404):
+                    db.set_setting(reservation, '')
+                logging.getLogger(__name__).warning('Temporary voice creation unconfirmed: %s; review /server health.',
+                                                    type(exc).__name__)
+                return
+            db.add_temp_voice(temp.id, member.id, game_id)
+        db.set_setting(reservation, '')
+        if not self._still_joined(member, generator):
+            # Keep the tracked room for occupancy-aware cleanup; no stale forced move.
+            return temp
+        try:
+            await member.move_to(temp, reason="GamerHQ Create Voice")
+        except (discord.HTTPException, TimeoutError):
+            logging.getLogger(__name__).warning('Temporary voice move failed; room tracking retained for recovery.')
+        return temp
 
     @commands.Cog.listener()
     async def on_voice_state_update(self, member, before, after):
         channel = after.channel
+        global_entry, _ = global_generator(member.guild) if channel and not member.bot else (None, '')
         generator = channel and (
-            (channel.name.casefold() == GLOBAL_CREATE_VOICE.casefold() and channel.category
-             and channel.category.name.casefold() == GLOBAL_VOICE_CATEGORY.casefold())
+            (global_entry is not None and channel.id == global_entry.id)
             or db.get_streamer_profile_by_create_voice(member.guild.id, channel.id)
             or any(g['create_voice_channel_id'] == channel.id for g in db.get_area_games()))
         if not member.bot and generator and before.channel != channel:
             key = (member.guild.id, member.id)
             async with self._creation_locks.setdefault(key, asyncio.Lock()):
                 # Gateway duplicates and rapid reconnects must not create many rooms.
-                if time.monotonic() - self._last_creation.get(key, float('-inf')) < 5:
+                if global_entry is None or channel.id != global_entry.id:
+                    recent = time.monotonic() - self._last_creation.get(key, float('-inf')) < 5
+                else:
+                    recent = False  # The global room's persisted ownership is the idempotency guard.
+                if recent:
                     if before.channel and db.get_temp_voice(before.channel.id):
                         await empty_cleanup(before.channel)
                     return
@@ -143,11 +193,8 @@ class VoiceGenerator(commands.Cog):
         # Joined a Create Voice generator.
         if after.channel:
             # Global public generator in VOICE CHANNELS.
-            if (
-                after.channel.name.casefold() == GLOBAL_CREATE_VOICE.casefold()
-                and after.channel.category
-                and after.channel.category.name.casefold() == GLOBAL_VOICE_CATEGORY.casefold()
-            ):
+            global_entry, _ = global_generator(member.guild)
+            if global_entry is not None and after.channel.id == global_entry.id:
                 await self._create_global_temp_voice(member, after.channel)
             else:
                 # Optional Streamer-area Create Voice generator.
@@ -177,37 +224,8 @@ class VoiceGenerator(commands.Cog):
                                 or after.channel.category_id != category.id):
                             logging.getLogger(__name__).warning('Temporary voice skipped: stale game area mapping game=%s', game['id'])
                             return
-                        bot_member = member.guild.me
-
-                        overwrites = dict(category.overwrites) if isinstance(category, discord.CategoryChannel) else {}
-                        if role:
-                            overwrites[role] = discord.PermissionOverwrite(
-                                view_channel=True, connect=True, speak=True
-                            )
-                        overwrites[member] = discord.PermissionOverwrite(
-                            view_channel=True,
-                            connect=True,
-                            speak=True,
-                            manage_channels=False,
-                            move_members=False,
-                        )
-                        if bot_member:
-                            overwrites[bot_member] = discord.PermissionOverwrite(
-                                view_channel=True,
-                                connect=True,
-                                manage_channels=True,
-                                move_members=True,
-                            )
-
-                        overwrites = with_music_access(member.guild, overwrites, 'voice', parent=category)
-                        temp = await member.guild.create_voice_channel(
-                            name=f"🔊 {member.display_name}'s Party",
-                            category=category if isinstance(category, discord.CategoryChannel) else None,
-                            overwrites=overwrites,
-                            reason=f"GamerHQ temporary voice for {game['name']}",
-                        )
-                        db.add_temp_voice(temp.id, member.id, game["id"])
-                        await member.move_to(temp, reason="GamerHQ Create Voice")
+                        await self._create_room(member, after.channel, game["id"],
+                            f"🔊 {member.display_name}'s Party", role=role)
 
         # Remove any tracked temporary channel once empty.
         if before.channel and before.channel.id in set(db.get_temp_voice_ids()):

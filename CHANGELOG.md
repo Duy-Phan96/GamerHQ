@@ -2,8 +2,20 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc12] - 2026-12-06
+
 ### Added
 
+- Add a paginated Staff archive for closed support tickets, original private history links and reviewed permanent deletion with a persisted recovery checkpoint (#404, #406).
+- Add actual private temporary-voice invitations, explicit confirmed room-scoped player blocks and Unblock restoring previous access without broadening category permissions (#405, #406).
+
+- Add owner-reviewed native Discord onboarding publication, managed question synchronization, recovery and bounded additive undo in existing Member Onboarding management.
+- Add owner-reviewed missing game chat batches with role-gated access and mapped overflow Games categories, preserving existing chat IDs and hidden game policy.
+- Add a grouped Host Permission Check with guild-bound authorization guidance and core setup prerequisites.
+
+- Added an owner-reviewed staging Host source promotion to the existing scoped controller, retaining the installed Skill and using the shared backup/health/rollback state machine. The one pinned Host commit requires a separate protected deployment-security workflow; production is excluded.
+
+- Integrated Progression 0.2.0 external member signals through the public `progression.record-signal.v1` contract, emitting replay-safe `discord/server_boosted` and `profile/first_game_added` events from trusted Host observations.
 - Added `/tickets overview`, a staff-only active ticket overview showing assignment/status and safe links to existing private ticket channels without mutating ticket state.
 - Integrated the reviewed standalone Awin Affiliate 0.9.0 Skill as an immutable bundled external package with host-side setup, Creative Library, preview-confirmed Post Now, campaign management/history and safe diagnostics through public Management contracts only.
 - Added public `http.external` and `secrets.skill` Skill capabilities with host-mediated HTTPS access and encrypted, guild-and-Skill-scoped secret storage.
@@ -19,11 +31,24 @@
 
 ### Changed
 
+- Restored the compact Discord event builder for installed Event Manager creation and editing, reusing date/time/player controls, weekday toggles and preview/confirmation. Player pickers and advanced settings retain the public Skill API, revision checks and retry-safe resource identity.
+- Established progressive enhancement guidance across Host, Skills and Web: preserve working behavior and established UX by default.
+
+- Updated the reviewed immutable XP & Progression Skill pin from the 0.1.0 baseline to the released 0.2.0 commit and documented explicitly authorized cross-repository work with target-repository branches/PRs and independent release ownership.
 - Standardized new branch and commit naming guidance while preserving existing branch history.
 - Documented independent Host, SDK, Runtime API, external Skill and web versioning/release responsibilities.
 
 ### Fixed
 
+- Make personal role controls use member-bound current state and idempotent explicit selections.
+- Publish support ticket opening messages using the confirmed created channel rather than assuming Gateway cache convergence; report destination and binding failures.
+- Recover saved Event Manager events in degraded resource state without permitting new creation, verify immediate scoped public LFG card synchronization, and keep required EVENTS board conflicts visible in setup.
+- Recognize managed Create Voice by ID, reuse a member's own tracked room after a failed move, recheck current voice state before moving, and retain uncertain creation reservations for review.
+- Derive core install permissions from actual core feature contracts, including Manage Messages, Manage Server and temporary voice rights.
+
+- Read release notes from the exact versioned changelog section for released candidates, retaining the canonical Unreleased fallback for legacy candidates and development.
+
+- Progression first-game observation now works for existing community members: adding any new selectable game after Progression is enabled emits the same stable one-time `first_game_added` signal, so pre-existing game roles no longer block the achievement.
 - Fixed `/server health` area selection so rebuilding the dashboard no longer detaches the active selector before the response is rendered.
 - Reduced Owner Change Log noise by grouping only unambiguous category deletions with their pure child-channel moves while preserving every history row.
 

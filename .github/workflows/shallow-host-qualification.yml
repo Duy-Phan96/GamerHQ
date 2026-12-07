@@ -1,0 +1,75 @@
+name: Shallow Host qualification
+on:
+  pull_request:
+    paths:
+      - tools/qualify_shallow_host.py
+      - tests/test_qualify_shallow_host.py
+      - .github/workflows/shallow-host-qualification.yml
+      - Dockerfile
+      - .dockerignore
+      - requirements.lock
+      - requirements-skills.lock
+      - VERSION
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Reviewed docker.io/library/python@sha256 digest
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Resolve discovery digest or use explicitly reviewed base
+        id: base
+        shell: bash
+        env:
+          REVIEWED_BASE: ${{ inputs.base }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          if [[ "$HEAD_BRANCH" == release/1.0.0-beta.2-rc12 ]]; then
+            REVIEWED_BASE="docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
+          fi
+          if [[ -z "$REVIEWED_BASE" ]]; then
+            docker pull --platform linux/amd64 python:3.12-slim
+            digest=$(docker image inspect python:3.12-slim --format '{{index .RepoDigests 0}}')
+            digest=${digest##*@}
+            REVIEWED_BASE="docker.io/library/python@$digest"
+          fi
+          [[ "$REVIEWED_BASE" =~ ^docker\.io/library/python@sha256:[0-9a-f]{64}$ ]]
+          echo "base=$REVIEWED_BASE" >> "$GITHUB_OUTPUT"
+      - name: Build fresh public Host and verify without Gateway
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+          EVENT: ${{ github.event_name }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          extra=()
+          if [[ "$EVENT" == workflow_dispatch || "$HEAD_BRANCH" == release/1.0.0-beta.2-rc12 ]]; then
+            extra+=(--image-archive "$RUNNER_TEMP/shallow-host-image.tar")
+          fi
+          python -m tools.qualify_shallow_host --commit "$(git rev-parse HEAD)" --base "$BASE" --output "$RUNNER_TEMP/shallow-host-proof.json" "${extra[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shallow-host-proof
+          path: ${{ runner.temp }}/shallow-host-proof.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' || github.head_ref == 'release/1.0.0-beta.2-rc12'
+        with:
+          name: shallow-host-public-image
+          path: ${{ runner.temp }}/shallow-host-image.tar
+          if-no-files-found: error
+          retention-days: 7

@@ -1,4 +1,5 @@
 from services.response_service import SafeView, command_error, check_admin
+from services.tenant_routing import add_shared_entry_view
 import re
 
 import discord
@@ -6,6 +7,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from config import INTRODUCTIONS_CHANNEL_ID
+from cogs.report_views import ReportErrors
 from services.server_service import ServerMessageError, upsert_fixed_message
 
 
@@ -27,22 +29,18 @@ def default_copy_for(channel: discord.TextChannel) -> str:
     if _channel_alias(channel.name) == "choose-your-roles":
         from services.role_panel_service import INTRO
         return INTRO
+    if _channel_alias(channel.name) == "create-event":
+        return ("# 📅 Create Event\n\n"
+                "Plan a one-time or recurring event, with or without a game.\n"
+                "**Public:** visible to the community. **Private:** invite only.\n"
+                "Use Create Event to start, or My Events to manage your events.\n"
+                "Find public events in {public-events}.")
     if _channel_alias(channel.name) == "looking-for-group":
-        return (
-            "# 🎮 Looking for Group\n\n"
-            "**Find Games. Find Mates. Play Together.**\n\n"
-            "Plan public or private events with GamerHQ. An event does not need to be tied to a specific game.\n\n"
-            "## 🚀 CREATE AN EVENT\n"
-            "Use **Create Event** below or `/lfg create`. Choose a title, date, time, player limit and voice reminder.\n\n"
-            "🌐 **Public** — posted here so the community can discover and join it.\n"
-            "🔒 **Private** — invite only. GamerHQ creates a private event channel for the host and invited/joined players.\n\n"
-            "## 👥 INVITES & SHARING\n"
-            "Invite specific players during creation or share the event afterwards.\n"
-            "Public events can be shared with their Discord link. Private events use the host's private invite flow.\n\n"
-            "## 📅 CALENDAR & EVENT SPACE\n"
-            "Event posts include **Google Calendar** so members can add the schedule in one click. Event voice is created automatically before the start under **VOICE CHANNELS**.\n\n"
-            "Only the event creator can manage or change the event through `/lfg manage`."
-        )
+        return ("# 🎯 Looking for Group\n\n"
+                "**Find Games. Find Mates. Play Together.**\n"
+                "Browse current public events in {public-events}, or use the controls below to find a session. "
+                "Private events are never included in this list.\n"
+                "To organize an event, visit {create-event}.")
     title = channel.name.replace("-", " ").title()
     return f"# 📌 {title}\n\nAdd the official GamerHQ channel information here."
 
@@ -97,8 +95,11 @@ def managed_channel_view(channel: discord.TextChannel):
         from cogs.roles import build_choose_roles_view
         return build_choose_roles_view()
     if _channel_alias(channel.name) == "looking-for-group":
-        from cogs.lfg import build_lfg_hub_view
-        return build_lfg_hub_view()
+        from cogs.event_manager import EventBrowseEntry
+        return EventBrowseEntry()
+    if _channel_alias(channel.name) == "create-event":
+        from cogs.event_manager import EventCreateEntry
+        return EventCreateEntry()
     return None
 
 
@@ -754,16 +755,16 @@ class ServerAdmin(commands.Cog):
             await interaction.edit_original_response(content=str(exc), view=None)
 
 
-async def open_operation(interaction, mode, *, replace=False, friendly=False):
+async def open_operation(interaction, mode, *, replace=False, friendly=False, scope=None):
     from services.server_operations import preview
     if not await check_admin(interaction, interaction.guild): return
     await interaction.response.defer(ephemeral=True)
     titles = {'reconcile': 'Reviewing existing resources', 'repair': 'Checking common issues', 'setup': 'Checking missing resources'}
-    await interaction.edit_original_response(content=f'🔄 {titles[mode]}…\nChecking existing channels, roles and managed messages.', view=None)
+    await interaction.edit_original_response(content=f'🔄 {titles[mode]}…\nChecking the selected resources.', view=None)
     try:
-        draft = await preview(interaction.guild, interaction.user, mode, interaction.client)
+        draft = await preview(interaction.guild, interaction.user, mode, interaction.client, scope=scope)
         view = OperationsView(interaction.guild, draft, interaction.client, friendly=friendly)
-        await interaction.edit_original_response(content=view.text(), view=view, allowed_mentions=discord.AllowedMentions.none())
+        await interaction.edit_original_response(**view.preview_message(include_report=True))
     except TimeoutError:
         await interaction.edit_original_response(content='Checks could not finish while Discord was busy. Nothing was changed; open a fresh preview later.', view=None)
     except (ServerMessageError, discord.HTTPException) as exc:
@@ -788,6 +789,9 @@ class ResourceChoice(discord.ui.Select):
                 lines.append(f"• {getattr(resource, 'name', 'Managed message')} in {getattr(category, 'name', 'this server')} · {'available' if resource.id in row['safe'] else 'protected; cannot link'}")
             else:
                 lines.append(f"ID {resource.id} · {getattr(category, 'name', 'No category')} · Created {discord.utils.snowflake_time(resource.id).date()} · {'eligible' if resource.id in row['safe'] else 'protected; cannot link'}")
+            if row['kind'] in ('text', 'voice') and row['name'] in ('general', 'chill-lounge'):
+                history = ' · existing message recorded' if getattr(resource, 'last_message_id', None) else ''
+                lines.append(f"  ID {resource.id} · {len(resource.overwrites)} permission overwrites retained{history}")
         await interaction.response.edit_message(content='\n'.join(lines)[:1900], view=view, allowed_mentions=discord.AllowedMentions.none())
 
 
@@ -799,7 +803,7 @@ class CandidateChoice(discord.ui.Select):
 
     async def callback(self, interaction):
         self.view.parent.choices[self.view.row['key']] = int(self.values[0])
-        await interaction.response.edit_message(content=self.view.parent.text(), view=self.view.parent)
+        await interaction.response.edit_message(**self.view.parent.preview_message(include_report=True))
         self.view.stop()
 
 
@@ -816,7 +820,7 @@ class MappingChoiceView(RoleAdminSession):
     @discord.ui.button(label='Ignore for now')
     async def ignore(self, interaction, button):
         self.parent.choices[self.row['key']] = 0
-        await interaction.response.edit_message(content=self.parent.text(), view=self.parent)
+        await interaction.response.edit_message(**self.parent.preview_message(include_report=True))
         self.stop()
 
     @discord.ui.button(label='Cancel')
@@ -826,13 +830,37 @@ class MappingChoiceView(RoleAdminSession):
         self.stop()
 
 
-class OperationsView(RoleAdminSession):
+class OperationsView(ReportErrors, RoleAdminSession):
     def __init__(self, guild, draft, bot, *, friendly=False):
         super().__init__(timeout=240)
         self.guild, self.admin_id, self.draft, self.bot = guild, draft['actor_id'], draft, bot
-        self.page, self.choices, self.finished = 0, {}, False
+        self.bulk = draft.get('scope') == 'bulk'
+        self.page, self.choices, self.finished = (None if self.bulk else 0), {}, False
         self.friendly = friendly
+        self.page_size = 6 if self.bulk else 8
+        if self.bulk:
+            self.confirm_preview.label = 'Confirm Setup'
         self.refresh_choices()
+
+    @property
+    def page_count(self):
+        return max(1, (len(self.draft['rows']) + self.page_size - 1) // self.page_size)
+
+    def page_rows(self):
+        start = self.page * self.page_size
+        return self.draft['rows'][start:start + self.page_size]
+
+    def preview_message(self, *, include_report=False):
+        from services.server_operations import bulk_decision, bulk_preview_report
+        payload = {'content': self.text(), 'view': self, 'allowed_mentions': discord.AllowedMentions.none()}
+        if self.bulk:
+            self.confirm_preview.disabled = not any(
+                bulk_decision(row, self.choices) in ('create', 'reuse') for row in self.draft['rows'])
+            if include_report:
+                from io import BytesIO
+                report = bulk_preview_report(self.draft, self.choices)
+                payload['attachments'] = [discord.File(BytesIO(report.encode('utf-8')), filename='bulk-setup-preview.txt')]
+        return payload
 
     async def interaction_check(self, interaction):
         if self.finished:
@@ -840,14 +868,42 @@ class OperationsView(RoleAdminSession):
             return False
         return await super().interaction_check(interaction)
 
+    @discord.ui.button(label='Copy Report', row=3, custom_id='gamerhq:report:copy')
+    async def copy_report(self, interaction, button):
+        from cogs.report_views import copy_report
+        from services.server_operations import bulk_preview_report
+        if interaction.user.id != self.guild.owner_id:
+            await interaction.response.send_message('Only the server owner can copy this report.', ephemeral=True)
+            return
+        if self.bulk:
+            report = bulk_preview_report(self.draft, self.choices)
+        else:
+            lines = [f"GamerHQ {self.draft['mode'].title()} Preview", 'Review the listed actions before confirming.']
+            lines.extend(f"{row['label']} — {row['status']}. {row.get('reason') or ''}".rstrip()
+                         for row in self.draft['rows'])
+            report = '\n'.join(lines)
+        await copy_report(interaction, report)
+
     def refresh_choices(self):
         for child in list(self.children):
             if isinstance(child, ResourceChoice): self.remove_item(child)
-        rows = [r for r in self.draft['rows'][self.page*8:(self.page+1)*8] if r['candidates'] and r['status'] != 'EXACT_MATCH']
-        if self.draft['mode'] == 'reconcile' and rows: self.add_item(ResourceChoice(rows, self.friendly))
+        if self.bulk:
+            rows = [row for row in self.draft['rows'] if row['bulk_action'] == 'choose']
+            if self.page is None:
+                self.next_page.label = 'Browse details'
+            else:
+                self.next_page.label = 'Back to summary' if self.page + 1 == self.page_count else 'Next Page'
+        elif self.draft['mode'] == 'reconcile':
+            rows = [row for row in self.page_rows() if row['candidates'] and row['status'] != 'EXACT_MATCH']
+        else:
+            return
+        if rows:
+            self.add_item(ResourceChoice(rows, self.friendly))
 
     def text(self):
         mode = self.draft['mode']
+        if self.bulk:
+            return self.bulk_text()
         if self.friendly:
             from cogs.server_management import friendly_plan
             return friendly_plan(self)
@@ -860,23 +916,64 @@ class OperationsView(RoleAdminSession):
                   'AMBIGUOUS': 'Needs your review', 'MISSING': 'Not found', 'STALE': 'Stored resource no longer found'}
         counts = {status: sum(r['status'] == status for r in self.draft['rows']) for status in ('EXACT_MATCH', 'SAFE_ADOPTION', 'AMBIGUOUS', 'MISSING', 'STALE')}
         lines.append(' · '.join(f'{labels[k]}: {v}' for k, v in counts.items()))
-        for row in self.draft['rows'][self.page*8:(self.page+1)*8]:
+        for row in self.page_rows():
             state = labels[row['status']]
             if mode == 'repair' and needs_repair(self.guild, row): state = 'Repair name/placement/order/permissions/pin/content'
             selected = f" → {self.choices[row['key']] or 'ignored'}" if row['key'] in self.choices else ''
             lines.append(f"• {discord.utils.escape_markdown(row['label'])[:75]}: {state}{selected}")
-        lines.append(f"Page {self.page+1}/{max(1,(len(self.draft['rows'])+7)//8)}. Review pages/matches, then Preview Changes. Safe single matches are linked only on confirmation.")
+        lines.append(f"Page {self.page+1}/{self.page_count}. Review pages/matches, then Preview Changes. Safe single matches are linked only on confirmation.")
+        return '\n'.join(lines)[:1950]
+
+    def bulk_text(self):
+        from services.server_operations import BULK_DECISIONS, bulk_decision
+        rows = self.draft['rows']
+        decisions = [bulk_decision(row, self.choices) for row in rows]
+        kinds = {'category': 'categories', 'text': 'text channels', 'voice': 'voice channels',
+                 'role': 'profile roles', 'bot-role': 'bot grouping roles'}
+        creates = [row for row, decision in zip(rows, decisions) if decision == 'create']
+        lines = ['# Setup All Missing',
+                 'Download **bulk-setup-preview.txt** for every resource, reason, dependency, and verified ID.',
+                 ' · '.join(f'{label} {decisions.count(state)}' for state, label in BULK_DECISIONS.items()),
+                 'Create by type · ' + ', '.join(f"{sum(r['kind'] == kind for r in creates)} {label}"
+                                                  for kind, label in kinds.items())]
+        if self.page is None:
+            lines.append('Review the complete preview before confirming. Use the selector for any offered existing channels.')
+            return '\n'.join(lines)
+        for row in self.page_rows():
+            state = bulk_decision(row, self.choices)
+            name = discord.utils.escape_mentions(discord.utils.escape_markdown(row['label']))[:75]
+            detail = BULK_DECISIONS[state]
+            if state == 'create' and row.get('private'):
+                allowed = [discord.utils.escape_mentions(discord.utils.escape_markdown(str(principal.name)))[:20]
+                           for principal, overwrite in row['create_overwrites'].items() if overwrite.view_channel is True]
+                detail += ' · private' + (' · access ' + ', '.join(sorted(allowed)[:3]) if allowed else '')
+            if state in ('skip', 'blocked', 'review') and row.get('reason'):
+                detail += ' · ' + row['reason']
+            if state in ('reuse', 'choose', 'configured') and row.get('bulk_id'):
+                candidate = next(item for item in row['candidates'] if item.id == row['bulk_id'])
+                detail += ' · ' + discord.utils.escape_mentions(discord.utils.escape_markdown(candidate.name))[:40]
+                detail += f' · ID `{candidate.id}`'
+            lines.append(f'• {name} · {detail}')
+        lines.append(f'Page {self.page + 1}/{self.page_count}')
         return '\n'.join(lines)[:1950]
 
     @discord.ui.button(label='Next Page')
     async def next_page(self, interaction, button):
-        self.page = (self.page + 1) % max(1, (len(self.draft['rows'])+7)//8)
+        if self.page is None:
+            self.page = 0
+        else:
+            self.page = (self.page + 1) % self.page_count
+            if self.bulk and self.page == 0:
+                self.page = None
         self.refresh_choices()
-        await interaction.response.edit_message(content=self.text(), view=self)
+        await interaction.response.edit_message(**self.preview_message())
 
     @discord.ui.button(label='Preview Changes', style=discord.ButtonStyle.primary)
     async def confirm_preview(self, interaction, button):
         view = ConfirmOperationsView(self)
+        if self.draft.get('scope') == 'bulk':
+            await view.apply_confirmed(interaction)
+            return
         await interaction.response.edit_message(content=self.text()[:1800] + '\n**Confirm to apply this reviewed plan. Changed resources will be skipped.**', view=view)
 
     @discord.ui.button(label='Cancel')
@@ -894,19 +991,33 @@ class ConfirmOperationsView(RoleAdminSession):
 
     @discord.ui.button(label='Confirm Changes', style=discord.ButtonStyle.success)
     async def confirm(self, interaction, button):
+        await self.apply_confirmed(interaction)
+
+    async def apply_confirmed(self, interaction):
         from services.server_operations import apply
         if self.parent.finished or not await self.interaction_check(interaction): return
         self.parent.finished = True
         await interaction.response.defer(ephemeral=True)
         await interaction.edit_original_response(content='🔄 Applying your reviewed changes…\nChecking the affected resources before making changes.', view=None)
         try:
-            done, skipped = await apply(self.guild, interaction.user, self.parent.draft, self.parent.bot,
-                                        confirmed=True, choices=self.choices)
+            result = await apply(self.guild, interaction.user, self.parent.draft, self.parent.bot,
+                                 confirmed=True, choices=self.choices)
+            if self.parent.draft.get('scope') == 'bulk':
+                from io import BytesIO
+                sections = [(label.replace('_', ' ').title(), items) for label, items in result.items()]
+                counts = ' · '.join(f'{label} {len(items)}' for label, items in sections)
+                details = '\n\n'.join(label + '\n' + '\n'.join(items) for label, items in sections if items)
+                report = discord.File(BytesIO(details.encode()), filename='bulk-setup-results.txt')
+                await interaction.edit_original_response(content=counts, attachments=[report], view=None,
+                                                         allowed_mentions=discord.AllowedMentions.none())
+                self.stop()
+                return
+            done, skipped = result
             text = f'Applied {len(done)} changes; {len(skipped)} need another review.\n' + '\n'.join(skipped[:8])
             text += '\nRun /server health. After linking channels, rescan reconciliation for their messages. Use /server setup only for missing resources.'
             if self.parent.friendly:
                 text = f'Applied {len(done)} changes; {len(skipped)} items need another review.\nOpen `/server manage` to continue. After linking channels, review their messages before adding missing resources.'
-            if done:
+            if done and self.parent.draft.get('scope') not in ('structure', 'foundations', 'channels', 'placement'):
                 from services.server_log_service import emit
                 await emit(self.guild, f"fixes:{self.parent.draft['created']}:{self.admin_id}", '🔧 Server Management Updated',
                     f'{len(done)} reviewed changes applied; {len(skipped)} items need review. Open `/server manage`.')
@@ -1078,7 +1189,7 @@ class DuplicateMessageView(RoleAdminSession):
 async def setup(bot: commands.Bot):
     await bot.add_cog(ServerAdmin(bot))
     from cogs.server_management import OpenManagementView
-    bot.add_view(OpenManagementView())
+    add_shared_entry_view(bot, OpenManagementView())
 
 
 def future_community_copies():

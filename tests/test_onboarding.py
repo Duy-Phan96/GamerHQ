@@ -138,6 +138,9 @@ class FakeGuild:
     async def fetch_channels(self):
         return list(self.channels)
 
+    async def fetch_roles(self):
+        return list(self.roles)
+
     async def fetch_channel(self, channel_id):
         channel = self.get_channel(channel_id)
         if channel is None:
@@ -149,11 +152,12 @@ class FakeGuild:
         self.categories, self.text_channels = [], []
         self.position_updates = []
         self._state = SimpleNamespace(http=SimpleNamespace(bulk_channel_update=self.bulk_channel_update))
-        self.default_role = self.role(1, default=True)
+        self.default_role = self.role(1, default=True, view_channel=True, read_message_history=True)
         self.mod = self.role(2, manage_messages=True)
         self.custom = self.role(3)
         self.roles = [self.default_role, self.mod, self.custom]
         self.me = MagicMock(spec=discord.Member); self.me.id = 900
+        self.me.guild_permissions = discord.Permissions.all()
     @staticmethod
     def role(rid, default=False, **permissions):
         result = MagicMock(spec=discord.Role)
@@ -171,6 +175,12 @@ class FakeGuild:
         return result
     def get_role(self, rid): return next((r for r in self.roles if r.id == rid), None)
     def get_member(self, uid): return next((m for m in getattr(self, 'members', []) if m.id == uid), None)
+
+    async def fetch_member(self, uid):
+        member = self.me if self.me and uid == self.me.id else self.get_member(uid)
+        if member is None:
+            raise missing()
+        return member
     async def create_role(self, *, name, **kwargs):
         self.sequence += 1
         role = self.role(self.sequence)
@@ -194,6 +204,10 @@ class FakeGuild:
     def add_category(self, name):
         self.sequence += 1
         category = FakeCategory(self, name, self.sequence)
+        # Only support fixtures need the new ticket permission preflight.
+        # Other categories retain the existing lightweight snapshot contract.
+        if onboarding.alias(name) == 'support-tickets':
+            category.permissions_for = lambda target: target.guild_permissions
         self.categories.append(category)
         return category
     def add_channel(self, name, category):

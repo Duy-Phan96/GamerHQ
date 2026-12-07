@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextvars import ContextVar
 from dataclasses import dataclass
 import logging
 
@@ -29,18 +30,25 @@ from .skill_host import (
 from .skill_scheduler import GamerHQSchedulerStore
 from .skill_http import GamerHQExternalHttp
 from .skill_secrets import GamerHQSkillSecrets
+from .skill_resources import GamerHQManagedResources
+from database import db, tenants
+from services.discord_permissions import DiscordPermissionPreflightError, installation_issues
+import json
 
 
 HOST_CAPABILITIES = frozenset({
     *DISCORD_HOST_CAPABILITIES,
     SkillCapability.SCHEDULER_JOBS.value,
     SkillCapability.STORAGE_SKILL.value,
+    SkillCapability.STORAGE_ATOMIC.value,
+    SkillCapability.DISCORD_RESOURCES_MANAGE.value,
     SkillCapability.EVENTS_EMIT.value,
     SkillCapability.EVENTS_SUBSCRIBE.value,
     SkillCapability.SKILL_API_CALL.value,
     SkillCapability.AUDIT_WRITE.value,
     SkillCapability.HTTP_EXTERNAL.value,
 })
+_MANAGEMENT_ACTOR = ContextVar("skill_management_actor", default=None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,7 +175,14 @@ class GamerHQSkillRuntime:
             logger=logging.getLogger(f"gamerhq.skill.{skill_id}"),
         )
 
+    def _require_scope(self, guild_id: int):
+        tenants.require_guild(guild_id)
+        routes = getattr(self.bot, "guild_routes", None)
+        if routes is not None:
+            routes.require_runtime_scope(guild_id)
+
     def _guild(self, guild_id: int):
+        self._require_scope(guild_id)
         guild = self.bot.get_guild(int(guild_id))
         if guild is None:
             raise ResourceNotFoundError("Guild is not available to the GamerHQ host.")
@@ -181,6 +196,8 @@ class GamerHQSkillRuntime:
         guild = self._guild(guild_id)
         permissions = self.permissions(skill_id)
         permissions.require_all_declared()
+        policy_raw = db.get_setting(f"skill_resources:{guild.id}:{skill_id}") if permissions.allows("discord.resources.manage") else None
+        policy = json.loads(policy_raw) if policy_raw else {}
         return SkillContext(
             guild_id=guild.id,
             skill_id=skill_id,
@@ -225,6 +242,9 @@ class GamerHQSkillRuntime:
                 skill_id=skill_id,
             ),
             logger=logging.getLogger(f"gamerhq.skill.{skill_id}"),
+            resources=GamerHQManagedResources(guild=guild, skill_id=skill_id, permissions=permissions, policy=policy,
+                user_lookup=getattr(self.bot, "fetch_user", None)),
+            actor_id=_MANAGEMENT_ACTOR.get(),
         )
 
     def management_ui_schema(self, skill_id: str):
@@ -262,13 +282,24 @@ class GamerHQSkillRuntime:
         skill_id: str,
         contract_id: str,
         payload,
+        actor_id=None,
     ):
-        result = await self.management.call(
-            guild_id=guild_id,
-            skill_id=skill_id,
-            contract_id=contract_id,
-            payload=payload,
-        )
+        self._require_scope(guild_id)
+        if skill_id == "event-manager" and contract_id not in ("event-manager.migrate-plan.v1", "event-manager.list.v1", "event-manager.get.v1", "event-manager.history.v1"):
+            self._require_event_authority(guild_id)
+        if actor_id is not None and (type(actor_id) is not int or not 0 < actor_id < 2**64):
+            raise ValueError("Invalid trusted management actor identity.")
+        token = _MANAGEMENT_ACTOR.set(actor_id)
+        try:
+            if skill_id == "event-manager" and contract_id == "event-manager.update.v1":
+                from services import public_event_cards
+                async with public_event_cards.guild_lock(guild_id):
+                    await public_event_cards.before_private_update(self, guild_id, payload)
+                    result = await self.management.call(guild_id=guild_id, skill_id=skill_id, contract_id=contract_id, payload=payload)
+            else:
+                result = await self.management.call(guild_id=guild_id, skill_id=skill_id, contract_id=contract_id, payload=payload)
+        finally:
+            _MANAGEMENT_ACTOR.reset(token)
         if contract_id in self._configuration_mutation_contracts(skill_id):
             skill = self.registry.get(skill_id)
             await self.state.set_configured(
@@ -280,14 +311,25 @@ class GamerHQSkillRuntime:
         return result
 
     async def install_skill(self, *, guild_id: int, skill_id: str) -> bool:
+        self._require_scope(guild_id)
         skill = self.registry.get(skill_id)
-        return await self.state.install(
+        changed = await self.state.install(
             guild_id=guild_id,
             skill_id=skill_id,
             version=skill.manifest.version,
         )
+        if skill_id == "event-manager":
+            from .event_cutover import claim_empty_tenant
+            claim_empty_tenant(guild_id)
+        return changed
 
     async def enable_skill(self, *, guild_id: int, skill_id: str) -> bool:
+        self._require_scope(guild_id)
+        issue = await self.discord_permission_issue(guild_id, self.registry.get(skill_id).manifest)
+        if issue:
+            raise DiscordPermissionPreflightError(issue)
+        if skill_id == "event-manager":
+            self._require_event_authority(guild_id)
         # Context creation validates every required capability before lifecycle
         # code or persistent enabled state is touched.
         await self.context(guild_id, skill_id)
@@ -300,12 +342,23 @@ class GamerHQSkillRuntime:
             raise
         return changed
 
+    async def discord_permission_issue(self, guild_id, manifest):
+        required = getattr(manifest, "discord_guild_permissions", ())
+        return await installation_issues(self._guild(guild_id), required) if required else ""
+
+    def _require_event_authority(self, guild_id):
+        from .event_cutover import claim_empty_tenant
+        if not claim_empty_tenant(guild_id):
+            raise ValueError("Legacy Event Manager data requires verified migration and authority cutover first.")
+
     async def disable_skill(self, *, guild_id: int, skill_id: str) -> bool:
+        self._require_scope(guild_id)
         changed = await self.manager.disable(guild_id=guild_id, skill_id=skill_id)
         await self.events.unsubscribe_skill(guild_id=guild_id, skill_id=skill_id)
         return changed
 
     async def restore_guild(self, *, guild_id: int) -> tuple[str, ...]:
+        self._require_scope(guild_id)
         started: list[str] = []
         for skill_id in await self.state.enabled_skill_ids(guild_id=guild_id):
             if not self.registry.contains(skill_id):
@@ -316,6 +369,11 @@ class GamerHQSkillRuntime:
                 )
                 continue
             try:
+                issue = await self.discord_permission_issue(guild_id, self.registry.get(skill_id).manifest)
+                if issue:
+                    self.log.warning("Skill restore blocked by Discord permission preflight guild=%s skill=%s: %s",
+                                     guild_id, skill_id, issue)
+                    continue
                 if await self.manager.start(guild_id=guild_id, skill_id=skill_id):
                     started.append(skill_id)
             except Exception:
@@ -331,8 +389,11 @@ class GamerHQSkillRuntime:
         if self._scheduler_task and not self._scheduler_task.done():
             return False
         self._scheduler_stop = asyncio.Event()
+        routes = getattr(self.bot, "guild_routes", None)
+        work = (routes.serve_scheduler(self, self._scheduler_stop, poll_seconds) if routes is not None else
+                self.scheduler.serve(self._scheduler_stop, poll_seconds=poll_seconds))
         self._scheduler_task = asyncio.create_task(
-            self.scheduler.serve(self._scheduler_stop, poll_seconds=poll_seconds),
+            work,
             name="gamerhq-skill-scheduler",
         )
         return True
@@ -350,13 +411,21 @@ class GamerHQSkillRuntime:
 
     async def close(self) -> None:
         await self.stop_scheduler()
-        for guild in tuple(getattr(self.bot, "guilds", ())):
+        routes = getattr(self.bot, "guild_routes", None)
+        guild_ids = (sorted(routes.allowed) if routes is not None else
+                     [guild.id for guild in getattr(self.bot, "guilds", ())])
+        for guild_id in guild_ids:
             try:
-                await self.manager.stop_guild(guild_id=guild.id)
+                if routes is None:
+                    await self.manager.stop_guild(guild_id=guild_id)
+                else:
+                    with routes.scope(guild_id):
+                        await self.manager.stop_guild(guild_id=guild_id)
             except Exception:
-                self.log.exception("Skill shutdown failed guild=%s", guild.id)
+                self.log.exception("Skill shutdown failed guild=%s", guild_id)
 
     async def status(self, *, guild_id: int, skill_id: str) -> GuildSkillStatus:
+        self._require_scope(guild_id)
         if not self.registry.contains(skill_id) and skill_id in self._unavailable_external:
             return self._unavailable_status(skill_id)
         skill = self.registry.get(skill_id)
@@ -366,6 +435,7 @@ class GamerHQSkillRuntime:
         configured = await self.state.is_configured(guild_id=guild_id, skill_id=skill_id)
         enabled = await self.state.is_enabled(guild_id=guild_id, skill_id=skill_id)
         running = self.manager.is_running(guild_id=guild_id, skill_id=skill_id)
+        discord_issue = await self.discord_permission_issue(guild_id, skill.manifest) if installed else ""
 
         if not installed:
             health = "NOT_INSTALLED"
@@ -373,6 +443,9 @@ class GamerHQSkillRuntime:
         elif missing:
             health = "UNAVAILABLE"
             detail = "Required host capabilities are unavailable."
+        elif discord_issue:
+            health = "UNAVAILABLE"
+            detail = discord_issue
         elif not enabled:
             health = "DISABLED"
             detail = "Skill is disabled for this guild."

@@ -68,6 +68,11 @@ class RepositorySafetyTests(unittest.TestCase):
         self.assertFalse(secret_findings('shared_secret = "test-secret"'))
         self.assertFalse(secret_findings('SECRETS_SKILL = "secrets.skill"'))
         self.assertTrue(secret_findings('secret = "literal-production-credential-value"'))
+        self.assertFalse(secret_findings('"GamerHQSkillSecrets": "skill_secrets"'))
+        self.assertFalse(secret_findings('"healthSecretEnv": "GAMERHQ_STAGING_WEB_API_SECRET"'))
+        self.assertFalse(secret_findings('"releaseTokenEnv": "GAMERHQ_SKILL_RELEASE_TOKEN"'))
+        self.assertTrue(secret_findings('"healthSecretEnv": "literal-production-credential-value"'))
+        self.assertTrue(secret_findings('"GamerHQSkillSecrets": "literal-production-credential-value"'))
         self.assertTrue(private_path('transcripts/private.txt'))
         self.assertFalse(private_path('.env.example'))
         self.assertFalse(private_path('skill_runtime/runtime/manager.py'))
@@ -91,5 +96,14 @@ class RepositorySafetyTests(unittest.TestCase):
             self.assertEqual(result.exception.code,1)
             self.assertIn('staged: synthetic_config.txt',output.getvalue())
             self.assertNotIn(value,output.getvalue())
+
+    def test_staging_audit_exceptions_only_match_reviewed_lines_and_paths(self):
+        from tools.repository_audit import REVIEWED_ASSIGNMENTS
+
+        for path, line in REVIEWED_ASSIGNMENTS.items():
+            self.assertFalse(secret_findings(line, repository_path=path))
+            self.assertTrue(secret_findings(line, repository_path='other.py'))
+            updated = line.split('=', 1)[0] + "= 'synthetic-unreviewed-assignment'"
+            self.assertTrue(secret_findings(updated, repository_path=path))
 
 if __name__=='__main__':unittest.main()

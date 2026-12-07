@@ -109,20 +109,132 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
             followup=SimpleNamespace(send=AsyncMock()), edit_original_response=AsyncMock())
 
     async def test_manage_fast_and_authorized_setup_state(self):
-        from cogs.server_management import open_manage, open_setup, SetupWizard, SetupCompleteView, setup_key
+        from cogs.server_management import open_manage, open_setup, ServerTemplatesView, setup_key
+        from services import server_templates as templates
         owner = self.actor()
         interaction = self.interaction(owner)
         with patch('services.server_operations.scan', new_callable=AsyncMock) as scan:
             await open_manage(interaction)
             scan.assert_not_awaited()
         await open_setup(interaction)
-        self.assertIsInstance(interaction.response.send_message.call_args.kwargs['view'], SetupWizard)
+        view = interaction.response.send_message.call_args.kwargs['view']
+        self.assertIsInstance(view, ServerTemplatesView)
+        self.assertEqual([child.label for child in view.children],
+                         ['Use Template', 'Advanced Settings', 'Optional Modules', 'Manage Skills', 'Host Permission Check', 'Review System Messages'])
+        with patch('cogs.server_management.open_skills', new_callable=AsyncMock) as skills:
+            await next(child for child in view.children if child.label == 'Manage Skills').callback(interaction)
+            skills.assert_awaited_once_with(interaction, self.guild, owner.id)
         db.set_setting(setup_key(self.guild), '1')
+        db.set_setting(templates.progress_key(self.guild, templates.GAMERHQ), '{"state":"applying"}')
         await open_setup(interaction)
-        self.assertIsInstance(interaction.response.send_message.call_args.kwargs['view'], SetupCompleteView)
+        view = interaction.response.send_message.call_args.kwargs['view']
+        self.assertEqual([child.label for child in view.children],
+                         ['Resume Setup', 'Advanced Settings', 'Optional Modules', 'Manage Skills', 'Host Permission Check', 'Review System Messages'])
         ordinary = self.interaction(self.actor(43, False))
         await open_manage(ordinary)
         self.assertNotIn('view', ordinary.response.send_message.call_args.kwargs)
+
+    async def test_copy_report_is_private_and_paginated_without_losing_text(self):
+        from cogs.report_views import copy_report, pages
+
+        owner = self.actor()
+        interaction = self.interaction(owner)
+        interaction.guild_id = self.guild.id
+        report = 'Header\n' + '😀' * 2100 + '\nNext: review the setup.'
+        chunks = list(pages(report))
+        self.assertEqual(''.join(chunks), report)
+        self.assertTrue(all(len(chunk.encode('utf-16-le')) // 2 <= 1850 for chunk in chunks))
+        self.assertNotIn('```', ''.join(pages('Role ``` @everyone')))
+        await copy_report(interaction, report)
+        payload = interaction.response.send_message.call_args.kwargs
+        self.assertTrue(payload['ephemeral'])
+        self.assertFalse(payload['allowed_mentions'].everyone)
+        view = payload['view']
+        self.assertTrue(await view.interaction_check(interaction))
+        await view.turn(interaction, len(chunks))
+        self.assertIn('Next: review the setup.', interaction.response.edit_message.call_args.kwargs['content'])
+        stranger = self.interaction(self.actor(43, True))
+        stranger.guild_id = self.guild.id
+        self.assertFalse(await view.interaction_check(stranger))
+        self.assertEqual(stranger.response.send_message.call_args.args, ('This report is private.',))
+
+    async def test_report_buttons_use_one_private_response_and_do_not_write_setup_state(self):
+        from cogs.server_management import TemplatePreviewView, TemplateResultView
+        from services import server_templates as templates
+
+        owner = self.actor()
+        preview = TemplatePreviewView(self.guild, owner.id, {})
+        result = TemplateResultView(self.guild, owner.id, 'Summary', 'Details')
+        for view in (preview, result):
+            for button, is_file in ((view.copy, False), (view.full, True)):
+                interaction = self.interaction(owner)
+                with patch.object(templates, 'report_summary', return_value='Summary'), patch.object(
+                    templates, 'report_details', return_value='Details'
+                ), patch.object(db, 'set_setting') as save:
+                    self.assertTrue(await view.interaction_check(interaction))
+                    await button.callback(interaction)
+                    save.assert_not_called()
+                interaction.response.send_message.assert_awaited_once()
+                interaction.followup.send.assert_not_awaited()
+                payload = interaction.response.send_message.call_args.kwargs
+                self.assertTrue(payload['ephemeral'])
+                if is_file:
+                    self.assertEqual(payload['file'].fp.getvalue(), b'Details')
+                    payload['file'].close()
+                    copy_view = payload['view']
+                    interaction.guild_id = self.guild.id
+                    self.assertTrue(await copy_view.interaction_check(interaction))
+                    interaction.response.send_message.reset_mock()
+                    await copy_view.copy.callback(interaction)
+                    self.assertIn('Details', interaction.response.send_message.call_args.kwargs['content'])
+                else:
+                    self.assertIn('Summary', payload['content'])
+        self.assertFalse(preview.finished)
+        non_owner = self.interaction(self.actor(43))
+        self.assertFalse(await TemplatePreviewView(self.guild, 43, {}).interaction_check(non_owner))
+
+    async def test_report_errors_do_not_send_followups_after_acknowledgement_or_expiry(self):
+        from cogs.server_management import TemplatePreviewView
+
+        owner = self.actor()
+        view = TemplatePreviewView(self.guild, owner.id, {})
+        for code in (10062, 40060):
+            interaction = self.interaction(owner)
+            error = discord.HTTPException(SimpleNamespace(status=404, reason='Discord error'), {'code': code})
+            await view.on_error(interaction, error, view.copy)
+            interaction.response.send_message.assert_not_awaited()
+            interaction.followup.send.assert_not_awaited()
+        interaction = self.interaction(owner)
+        interaction.response.is_done = lambda: True
+        with self.assertLogs('cogs.report_views', level='WARNING') as captured:
+            await view.on_error(interaction, RuntimeError('private failure'), view.full)
+        self.assertIn('Full Report', captured.output[0])
+        self.assertNotIn('private failure', captured.output[0])
+        interaction.response.send_message.assert_not_awaited()
+        interaction.followup.send.assert_not_awaited()
+        interaction = self.interaction(owner)
+        await view.on_error(interaction, ValueError('private payload'), view.full)
+        interaction.response.send_message.assert_awaited_once()
+        self.assertIn('Full Report could not finish', interaction.response.send_message.call_args.args[0])
+        self.assertNotIn('private payload', interaction.response.send_message.call_args.args[0])
+
+    def test_host_permission_check_is_owner_only_and_links_current_bot_guild(self):
+        from cogs.server_management import HostPermissionView, ManagementView, ServerTemplatesView
+        from urllib.parse import parse_qs, urlparse
+
+        owner = self.actor()
+        self.assertIn('Host Permission Check', [b.label for b in ManagementView(self.guild, owner.id).children])
+        self.assertNotIn('Host Permission Check', [b.label for b in ManagementView(self.guild, owner.id + 1).children])
+        self.assertIn('Host Permission Check', [b.label for b in ServerTemplatesView(self.guild, owner.id).children])
+        report = dict(state='MISSING', reason='Manage Messages missing', missing=('manage_messages',),
+                      features=(('Support tickets', ('manage_messages',)),))
+        panel = HostPermissionView(self.guild, owner.id, report)
+        link = next(b for b in panel.children if b.url)
+        query = parse_qs(urlparse(link.url).query)
+        self.assertEqual(query['client_id'], [str(self.guild.me.id)])
+        self.assertEqual(query['guild_id'], [str(self.guild.id)])
+        self.assertIn('Manage Messages', panel.text())
+        self.assertIn('No permissions were changed', panel.text())
 
     def test_member_onboarding_is_in_main_admin_flow_and_explains_current_limits(self):
         from cogs.server_management import (
@@ -139,16 +251,20 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
 
         text = _member_onboarding_text(self.guild)
         self.assertIn('Under 18 · 18–20 · 21–22 · 23–24 · 25+', text)
-        self.assertIn('not applied automatically', text)
+        self.assertIn('Preview Native Setup', text)
+        self.assertIn('server owner', text)
 
         preview = _member_questions_text(self.guild)
         self.assertIn("What's your age group?", preview)
         self.assertIn('What games do you play?', preview)
+        self.assertIn('Which platforms do you play on?', preview)
         self.assertIn('Nothing changes in Discord', preview)
 
         view = MemberOnboardingView(self.guild, owner.id)
         actions = [child.label for child in view.children if isinstance(child, discord.ui.Button)]
-        self.assertEqual(actions, ['Manage Questions', 'Preview Questions', 'Review Profile Repair', 'Discord Setup Guide', 'Back to Management'])
+        self.assertEqual(actions, ['Manage Questions', 'Preview Questions', 'Review Profile Repair', 'Discord Setup Guide', 'Preview Native Setup', 'Back to Management'])
+        nonowner = MemberOnboardingView(self.guild, owner.id + 1)
+        self.assertNotIn('Preview Native Setup', [child.label for child in nonowner.children if isinstance(child, discord.ui.Button)])
 
     async def test_member_onboarding_question_management_supports_edit_and_flags(self):
         from cogs.server_management import (
@@ -191,7 +307,7 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         landing_labels = [child.label for child in landing.children if isinstance(child, discord.ui.Button)]
         self.assertEqual(
             landing_labels,
-            ['Manage Questions', 'Preview Questions', 'Review Profile Repair', 'Discord Setup Guide', 'Back to Management'],
+            ['Manage Questions', 'Preview Questions', 'Review Profile Repair', 'Discord Setup Guide', 'Preview Native Setup', 'Back to Management'],
         )
 
     async def test_server_boosters_are_in_main_admin_flow_and_require_native_role(self):

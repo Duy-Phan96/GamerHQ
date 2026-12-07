@@ -6,10 +6,23 @@ from contextlib import contextmanager
 from collections.abc import Iterable
 
 from config import DB_PATH, SEED_PATH
+from database import tenants
 
 SCHEMA_VERSION = 1  # 0 is the historical additive-migration schema.
+tenant_scope_required = False
 _read_only = ContextVar('database_read_only', default=False)
 _read_session = ContextVar('database_read_session', default=None)
+
+
+def in_read_only_scope():
+    return _read_only.get()
+
+
+def current_path():
+    tenant = tenants.current()
+    if tenant is None and tenant_scope_required:
+        raise PermissionError("Tenant storage requires a verified guild scope.")
+    return tenant.database if tenant else DB_PATH
 
 
 @contextmanager
@@ -190,6 +203,40 @@ CREATE TABLE IF NOT EXISTS skill_secrets (
     PRIMARY KEY (guild_id, skill_id, secret_key)
 );
 
+CREATE TABLE IF NOT EXISTS skill_managed_resources (
+    guild_id INTEGER NOT NULL,
+    skill_id TEXT NOT NULL,
+    resource_key TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    state_json TEXT NOT NULL,
+    lease_token TEXT,
+    lease_until INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(guild_id,skill_id,resource_key)
+);
+CREATE TABLE IF NOT EXISTS skill_domain_authority (
+    guild_id INTEGER NOT NULL,
+    domain TEXT NOT NULL,
+    skill_id TEXT NOT NULL,
+    source_hash TEXT NOT NULL,
+    target_hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY(guild_id,domain)
+);
+CREATE TABLE IF NOT EXISTS skill_deployments (
+    id TEXT PRIMARY KEY,
+    skill_id TEXT NOT NULL,
+    version TEXT NOT NULL,
+    state TEXT NOT NULL,
+    image TEXT,
+    previous_image TEXT,
+    evidence_json TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS skill_deployments_single_application
+ON skill_deployments(state) WHERE state='APPLYING';
+
 CREATE TABLE IF NOT EXISTS skill_jobs (
     guild_id INTEGER NOT NULL,
     skill_id TEXT NOT NULL,
@@ -262,6 +309,29 @@ CREATE TABLE IF NOT EXISTS managed_roles (
     UNIQUE(role_kind, role_key)
 );
 
+CREATE TABLE IF NOT EXISTS lfg_event_series (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    host_id INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    timezone_name TEXT NOT NULL,
+    frequency TEXT NOT NULL CHECK(frequency IN ('daily','weekly','weekdays')),
+    weekdays_json TEXT NOT NULL DEFAULT '[]',
+    first_start_at INTEGER NOT NULL,
+    occurrence_limit INTEGER,
+    until_at INTEGER,
+    max_players INTEGER NOT NULL,
+    invite_lead_minutes INTEGER NOT NULL DEFAULT 15,
+    duration_minutes INTEGER NOT NULL DEFAULT 120,
+    visibility TEXT NOT NULL DEFAULT 'public',
+    note TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','cancelled','completed')),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS lfg_event_series_owner
+ON lfg_event_series(guild_id, host_id, status);
+
 CREATE TABLE IF NOT EXISTS lfg_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     guild_id INTEGER NOT NULL,
@@ -280,7 +350,9 @@ CREATE TABLE IF NOT EXISTS lfg_events (
     visibility TEXT NOT NULL DEFAULT 'public',
     private_channel_id INTEGER,
     share_token TEXT,
-    share_enabled INTEGER NOT NULL DEFAULT 1
+    share_enabled INTEGER NOT NULL DEFAULT 1,
+    series_id INTEGER,
+    occurrence_index INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS lfg_event_members (
@@ -356,26 +428,41 @@ CREATE TABLE IF NOT EXISTS streamer_channels (
 @contextmanager
 def connect():
     from services.operation_context import count
+    path = current_path()
     if _read_only.get():
         session = _read_session.get()
         if session['connection'] is None:
-            conn = sqlite3.connect(DB_PATH.resolve().as_uri() + '?mode=ro', uri=True)
+            conn = sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)
             conn.execute('PRAGMA query_only=ON')
             conn.row_factory = sqlite3.Row
             conn.set_trace_callback(lambda _: count('db_queries'))
             session['connection'] = conn
         yield session['connection']
         return
+    if tenants.current() is not None:
+        conn = sqlite3.connect(path.as_uri() + '?mode=rw', uri=True)
     else:
-        DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(DB_PATH)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(path)
     conn.set_trace_callback(lambda _: count('db_queries'))
     conn.row_factory = sqlite3.Row
     try:
         yield conn
+        tenants.current()
         conn.commit()
     finally:
         conn.close()
+
+
+def verify_pilot_schema():
+    """Require the installed schema during an owner-reviewed pilot startup."""
+    with read_only(), connect() as conn:
+        if conn.execute('PRAGMA user_version').fetchone()[0] != SCHEMA_VERSION:
+            raise ValueError('Pilot startup requires the current database schema.')
+        if conn.execute('PRAGMA quick_check').fetchall()[0][0] != 'ok':
+            raise ValueError('Pilot startup requires an intact database.')
+        conn.execute('SELECT installed, configured, enabled FROM skill_guild_state LIMIT 0')
+        conn.execute('SELECT revision, lease_token FROM skill_jobs LIMIT 0')
 
 
 def init_db():
@@ -427,6 +514,8 @@ def init_db():
             "dashboard_channel_id": "INTEGER",
             "dashboard_message_id": "INTEGER",
             "ended_at": "INTEGER",
+            "series_id": "INTEGER",
+            "occurrence_index": "INTEGER",
         }.items():
             if name not in cols:
                 conn.execute(f"ALTER TABLE lfg_events ADD COLUMN {name} {definition}")
@@ -442,6 +531,10 @@ def init_db():
             conn.execute("ALTER TABLE lfg_events ADD COLUMN share_token TEXT")
         if "share_enabled" not in cols:
             conn.execute("ALTER TABLE lfg_events ADD COLUMN share_enabled INTEGER NOT NULL DEFAULT 1")
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS lfg_series_occurrence "
+            "ON lfg_events(series_id, occurrence_index) WHERE series_id IS NOT NULL"
+        )
 
         streamer_cols = {row["name"] for row in conn.execute("PRAGMA table_info(streamer_profiles)").fetchall()}
         if "description" not in streamer_cols:
@@ -479,6 +572,44 @@ def init_db():
         conn.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
 
 
+# Explicit tenant-local franchise names. Existing seed names remain library
+# metadata; a reviewed rename retains the canonical row's identity.
+GAME_FRANCHISES = (
+    ('Age of Empires II', 'Age of Empires', 'Age of Empires IV', ('AoE', 'AoE II', 'AoE IV', 'Age of Empires 2', 'Age of Empires 4')),
+    ('Call of Duty: Warzone', 'Call of Duty', 'Call of Duty: Mobile', ('CoD', 'Warzone', 'COD Mobile')),
+)
+
+
+def franchise_key(source):
+    return 'game_franchise_source:' + source.casefold()
+
+
+def franchise_source_id(source):
+    raw = get_setting(franchise_key(source))
+    return int(raw) if raw and str(raw).isdecimal() else None
+
+
+def rename_franchise(game, source, name, secondary, aliases):
+    """Atomically rename one existing row and suppress reseeding its old name."""
+    if (source, name, secondary, aliases) not in GAME_FRANCHISES:
+        raise ValueError('Unknown franchise mapping.')
+    with connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        row = conn.execute('SELECT * FROM games WHERE id=?', (game['id'],)).fetchone()
+        if not row or dict(row) != game or game['name'] != source or not game['active'] or not game['selectable']:
+            raise ValueError('The reviewed game changed.')
+        if conn.execute('SELECT 1 FROM games WHERE lower(name)=lower(?) AND id!=?', (name, game['id'])).fetchone():
+            raise ValueError('The franchise name already exists.')
+        if conn.execute('SELECT 1 FROM games WHERE lower(name)=lower(?) AND selectable=1', (secondary,)).fetchone():
+            raise ValueError('Hide the secondary variant before grouping.')
+        if conn.execute('SELECT 1 FROM settings WHERE key=?', (franchise_key(source),)).fetchone():
+            raise ValueError('The franchise source mapping needs review.')
+        values = list(dict.fromkeys([*json.loads(game['aliases_json'] or '[]'), source, secondary, *aliases]))
+        conn.execute('UPDATE games SET name=?, aliases_json=? WHERE id=?',
+                     (name, json.dumps(values, ensure_ascii=False), game['id']))
+        conn.execute('INSERT INTO settings(key,value) VALUES(?,?)', (franchise_key(source), str(game['id'])))
+
+
 def seed_catalog():
     with SEED_PATH.open("r", encoding="utf-8") as f:
         games = json.load(f)["games"]
@@ -490,6 +621,11 @@ def seed_catalog():
         }
         for game in games:
             if game["name"].strip().lower() in deleted:
+                continue
+            # Never recreate a seed representative after a reviewed tenant-local
+            # franchise rename. The old ID and its aliases remain authoritative.
+            if any(game["name"] == source for source, _, _, _ in GAME_FRANCHISES) and conn.execute(
+                    'SELECT 1 FROM settings WHERE key=?', (franchise_key(game["name"]),)).fetchone():
                 continue
             conn.execute(
                 """
@@ -540,6 +676,10 @@ def get_game_by_name(name):
 
 def upsert_custom_game(name, emoji, display_group):
     with connect() as conn:
+        if any(name.strip().casefold() == source.casefold() and conn.execute(
+                'SELECT 1 FROM settings WHERE key=?', (franchise_key(source),)).fetchone()
+                for source, _, _, _ in GAME_FRANCHISES):
+            raise ValueError('This game name has been grouped into a franchise.')
         conn.execute("DELETE FROM deleted_games WHERE name_key=?", (name.strip().lower(),))
         conn.execute(
             """
@@ -691,6 +831,7 @@ def set_setting(key, value):
 
 
 def get_setting(key):
+    tenants.current()
     session = _read_session.get()
     if session is not None and key in session['settings']: return session['settings'][key]
     with connect() as conn:
@@ -706,6 +847,7 @@ def get_settings(keys: Iterable[str]) -> dict[str, str]:
     Values are reused only inside the current read-only scope. Chunk parameters for SQLite
     builds with the historical 999-variable limit.
     """
+    tenants.current()
     keys = tuple(dict.fromkeys(keys))
     session = _read_session.get()
     cached = session['settings'] if session is not None else {}
@@ -781,7 +923,7 @@ def delete_managed_role(role_id):
         conn.execute("DELETE FROM managed_roles WHERE role_id=?", (role_id,))
 
 
-def create_lfg_event(*, guild_id, game_id=None, host_id, title, start_at, max_players, invite_lead_minutes, duration_minutes=120, visibility="public", share_token=None, enforce_member_limits=False):
+def create_lfg_event(*, guild_id, game_id=None, host_id, title, start_at, max_players, invite_lead_minutes, duration_minutes=120, visibility="public", share_token=None, enforce_member_limits=False, series_id=None, occurrence_index=None):
     from services.game_area_safety import require_available
     normalized_game_id = int(game_id) if game_id else 0
     if normalized_game_id:
@@ -802,10 +944,17 @@ def create_lfg_event(*, guild_id, game_id=None, host_id, title, start_at, max_pl
             conn.execute('INSERT INTO settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', (key, str(now)))
         cur = conn.execute(
             """
-            INSERT INTO lfg_events(guild_id,game_id,host_id,title,start_at,max_players,invite_lead_minutes,duration_minutes,visibility,share_token)
-            VALUES(?,?,?,?,?,?,?,?,?,?)
+            INSERT INTO lfg_events(
+                guild_id,game_id,host_id,title,start_at,max_players,invite_lead_minutes,
+                duration_minutes,visibility,share_token,series_id,occurrence_index
+            )
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
             """,
-            (guild_id, normalized_game_id, host_id, title, start_at, max_players, invite_lead_minutes, int(duration_minutes), visibility, share_token),
+            (
+                guild_id, normalized_game_id, host_id, title, start_at, max_players,
+                invite_lead_minutes, int(duration_minutes), visibility, share_token,
+                series_id, occurrence_index,
+            ),
         )
         event_id = cur.lastrowid
         conn.execute(
@@ -813,6 +962,108 @@ def create_lfg_event(*, guild_id, game_id=None, host_id, title, start_at, max_pl
             (event_id, host_id, "joined"),
         )
     return get_lfg_event(event_id)
+
+
+def create_lfg_event_series(
+    *,
+    guild_id,
+    host_id,
+    title,
+    timezone_name,
+    frequency,
+    weekdays,
+    first_start_at,
+    occurrence_limit=None,
+    until_at=None,
+    max_players,
+    invite_lead_minutes,
+    duration_minutes=120,
+    visibility="public",
+    note="",
+):
+    now = int(time.time())
+    with connect() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO lfg_event_series(
+                guild_id,host_id,title,timezone_name,frequency,weekdays_json,
+                first_start_at,occurrence_limit,until_at,max_players,
+                invite_lead_minutes,duration_minutes,visibility,note,created_at,updated_at
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                guild_id, host_id, title, timezone_name, frequency,
+                json.dumps(list(weekdays)), int(first_start_at),
+                int(occurrence_limit) if occurrence_limit is not None else None,
+                int(until_at) if until_at is not None else None,
+                int(max_players), int(invite_lead_minutes), int(duration_minutes),
+                visibility, note, now, now,
+            ),
+        )
+        series_id = cur.lastrowid
+    return get_lfg_event_series(series_id)
+
+
+def delete_lfg_event_series_if_empty(series_id):
+    """Delete a just-created series only when no concrete occurrence references it."""
+    with connect() as conn:
+        linked = conn.execute(
+            "SELECT 1 FROM lfg_events WHERE series_id=? LIMIT 1",
+            (series_id,),
+        ).fetchone()
+        if linked:
+            return False
+        cur = conn.execute("DELETE FROM lfg_event_series WHERE id=?", (series_id,))
+        return cur.rowcount > 0
+
+
+def get_lfg_event_series(series_id):
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM lfg_event_series WHERE id=?", (series_id,)).fetchone()
+        if not row:
+            return None
+        result = dict(row)
+        result["weekdays"] = tuple(json.loads(result.pop("weekdays_json") or "[]"))
+        return result
+
+
+def get_active_lfg_event_series(guild_id=None):
+    with connect() as conn:
+        if guild_id is None:
+            rows = conn.execute(
+                "SELECT * FROM lfg_event_series WHERE status='active' ORDER BY first_start_at,id"
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM lfg_event_series WHERE status='active' AND guild_id=? ORDER BY first_start_at,id",
+                (guild_id,),
+            ).fetchall()
+    result = []
+    for row in rows:
+        item = dict(row)
+        item["weekdays"] = tuple(json.loads(item.pop("weekdays_json") or "[]"))
+        result.append(item)
+    return result
+
+
+def set_lfg_event_series_status(series_id, status):
+    if status not in {"active", "cancelled", "completed"}:
+        raise ValueError("Invalid event-series status.")
+    with connect() as conn:
+        cur = conn.execute(
+            "UPDATE lfg_event_series SET status=?,updated_at=? WHERE id=?",
+            (status, int(time.time()), series_id),
+        )
+        return cur.rowcount > 0
+
+
+def get_lfg_series_occurrences(series_id):
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM lfg_events WHERE series_id=? ORDER BY occurrence_index,start_at,id",
+            (series_id,),
+        ).fetchall()
+        return [dict(row) for row in rows]
 
 
 def get_lfg_event(event_id):
@@ -824,9 +1075,11 @@ def get_lfg_event(event_id):
 def get_active_lfg_events(guild_id=None):
     with connect() as conn:
         if guild_id is None:
-            rows = conn.execute("SELECT * FROM lfg_events WHERE status='scheduled' ORDER BY start_at").fetchall()
+            rows = conn.execute("SELECT * FROM lfg_events e WHERE status='scheduled' AND NOT EXISTS "
+                "(SELECT 1 FROM skill_domain_authority a WHERE a.guild_id=e.guild_id AND a.domain='event-manager') ORDER BY start_at").fetchall()
         else:
-            rows = conn.execute("SELECT * FROM lfg_events WHERE status='scheduled' AND guild_id=? ORDER BY start_at", (guild_id,)).fetchall()
+            rows = conn.execute("SELECT * FROM lfg_events e WHERE status='scheduled' AND guild_id=? AND NOT EXISTS "
+                "(SELECT 1 FROM skill_domain_authority a WHERE a.guild_id=e.guild_id AND a.domain='event-manager') ORDER BY start_at", (guild_id,)).fetchall()
         return [dict(row) for row in rows]
 
 

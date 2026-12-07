@@ -13,6 +13,7 @@ _repair_locks = {}
 class ChannelSpec:
     name: str
     kind: str = "text"  # text | voice
+    optional: bool = False
 
 
 @dataclass(frozen=True)
@@ -26,8 +27,7 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
     CategorySpec(
         "🎮 GAMES",
         (
-            ChannelSpec("💬・gaming-chat"),
-            ChannelSpec("🎯・looking-for-group"),
+            ChannelSpec("💬・gaming-chat", optional=True),
         ),
     ),
     CategorySpec(
@@ -39,6 +39,7 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
             ChannelSpec("🎮・choose-your-games"),
             ChannelSpec("👤・choose-your-roles"),
             ChannelSpec("📘・guide"),
+            ChannelSpec("🎯・looking-for-group"),
             ChannelSpec("🆘・need-support"),
             ChannelSpec("💜・support-gamerhq"),
         ),
@@ -57,7 +58,7 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
     CategorySpec("🛒 MARKETPLACE", (ChannelSpec("📰・gaming-news"), ChannelSpec("🔥・gaming-deals"), ChannelSpec("🎁・free-games"), ChannelSpec("🛒・amazon"), ChannelSpec("🤖・ai-tools"), ChannelSpec("🇩🇪・electricity"))),
     CategorySpec("🔒 AFFILIATE STATS", (ChannelSpec("💸・purchases"), ChannelSpec("🏆・buyer-ranking")), private=True),
     CategorySpec("🎫 SUPPORT TICKETS", (), private=True),
-    CategorySpec("🏆 EVENTS", (ChannelSpec("🎉・community-events"), ChannelSpec("🏆・tournaments"), ChannelSpec("🎁・giveaways"))),
+    CategorySpec("🏆 EVENTS", (ChannelSpec("📅・create-event"), ChannelSpec("🌐・public-events"), ChannelSpec("🎉・community-events"), ChannelSpec("🏆・tournaments"), ChannelSpec("🎁・giveaways"))),
     CategorySpec(
         "🔊 VOICE CHANNELS",
         (
@@ -156,13 +157,13 @@ def analyze_server(guild: discord.Guild) -> dict:
         channel_rows = []
         if category is None:
             missing_categories += 1
-            missing_channels += len(spec.channels)
+            missing_channels += sum(not c.optional for c in spec.channels)
             for channel_spec in spec.channels:
                 channel_rows.append({"spec": channel_spec, "channel": None})
         else:
             for channel_spec in spec.channels:
                 channel = _find_channel(category, channel_spec)
-                if channel is None:
+                if channel is None and not channel_spec.optional:
                     missing_channels += 1
                 channel_rows.append({"spec": channel_spec, "channel": channel})
         categories.append({"spec": spec, "category": category, "channels": channel_rows})
@@ -214,9 +215,9 @@ def render_summary(guild: discord.Guild, report: dict) -> str:
     for row in report["categories"]:
         spec: CategorySpec = row["spec"]
         category = row["category"]
-        missing = sum(1 for ch in row["channels"] if ch["channel"] is None)
+        missing = sum(1 for ch in row["channels"] if ch["channel"] is None and not ch["spec"].optional)
         if category is None:
-            status = f"❌ Missing (+{len(spec.channels)} channels)"
+            status = f"❌ Missing (+{missing} channels)"
         elif missing:
             status = f"⚠️ {missing} channel{'s' if missing != 1 else ''} missing"
         else:
@@ -257,7 +258,7 @@ def render_details(report: dict) -> str:
                 icon = "🔊" if channel_spec.kind == "voice" else "#️⃣"
                 lines.append(f"⚠️ {icon} {channel_spec.name} — missing")
         lines.append("")
-    lines.append("**Update preserves welcome/newbies history; moves LFG into the shared GAMES category, adds/reuses community-events above tournaments/giveaways in EVENTS, repairs read-only interactions; maintains guide, suggestions and bot-command pins; creates a private inbox in existing STAFF. Only recognized obsolete bot guides are removed. Repair also deletes recorded legacy finanzberatung only after full content, thread and dependency checks; uncertain cases receive an exact MANUAL_REVIEW reason.**")
+    lines.append("**Update preserves welcome/newbies history; moves the existing LFG board into START HERE and adds separate create-event and public-events boards in EVENTS, repairs read-only interactions; maintains guide, suggestions and bot-command pins; creates a private inbox in existing STAFF. Only recognized obsolete bot guides are removed. Repair also deletes recorded legacy finanzberatung only after full content, thread and dependency checks; uncertain cases receive an exact MANUAL_REVIEW reason.**")
     return "\n".join(lines)
 
 
@@ -272,7 +273,7 @@ async def _repair_server(guild: discord.Guild, bot=None) -> tuple[list[str], lis
     """Focused onboarding update. Unrelated categories/resources remain untouched."""
     from database import db
     from services.server_service import ServerMessageError
-    if not db.DB_PATH.is_file():
+    if not db.current_path().is_file():
         raise ServerMessageError('Runtime database is missing; restore/initialize it before Discord repair.')
     with db.connect() as conn:
         if conn.execute('PRAGMA quick_check').fetchone()[0] != 'ok':

@@ -135,6 +135,54 @@ be followed by a rerun of every affected acceptance section.
 
 ## 1. Candidate and baseline
 
+### Gaming Community Server Template V1
+
+**Core accepted in Staging.** The owner verified Host
+`40c88fada10f7990ef3d2cddb81f30b6381fe73e` after allowing **Pin Messages**
+on the Staging Host bot role. All ten managed entry points were created. A
+repeated read-only preview reported 55 configured, zero to reuse or create,
+zero reviews, zero blocked, one optional/skip, 13 optional modules and eight
+Skill-owned resources. This verifies the Core preview is idempotent after
+apply. The checklist below remains applicable to future candidates.
+Production acceptance and optional-feature acceptance are separate.
+[Protected Staging promotion](https://github.com/Duy-Phan96/GamerHQ/actions/runs/43872996432)
+
+- [ ] Open the Core preview for the reviewed Staging candidate. Record Core counts separately from optional modules and Skill-owned resources.
+- [ ] Verify Marketplace and Affiliate Stats are independently previewable. Verify Affiliate Stats still requires an approved Instant Gaming identity.
+- [ ] Compare existing channel and role IDs, message IDs, and permission overwrites before and after the owner-approved Core Apply. Preserve existing Event Manager bindings, attendance, and history.
+- [ ] Compare each required pin destination with its Full Report permission proposal. Review any Host-only Pin Messages allow in that channel before applying it. Preserve unrelated overwrites.
+- [ ] Use Review Pin Permissions to verify the deduplicated channel list, including any sync changes and owner-only grants in Discord. Confirm once, then reopen the Core preview. Verify the repair leaves existing messages, mappings, category permissions and pins intact. Confirm the ordinary template apply only after the refreshed report recognizes existing boards and lists the missing boards. Reopen again and confirm there are no duplicate boards.
+- [ ] Copy the concise report and the paginated Full Report. Check owner-only access and verify no setup writes.
+- [ ] After the first reviewed apply, reopen the preview and verify no duplicate create or reuse actions are proposed. A second authorized apply, if applicable, must preserve IDs and report zero new resources and messages.
+
+#### First installation in a disposable guild
+
+Status **offline rehearsal passed, live setup pending**. The owner reported
+installing the existing Staging application in the disposable guild using the
+generated invite. The active Staging Host syncs commands only to its configured
+guild. Its protected verification also requires the Staging bot to be a member of
+that guild only. Live admission of Servertest is held pending the reviewed
+[shared-application pilot](../architecture/decisions/ADR-001-guild-tenancy.md).
+A separate test application is an optional temporary legacy rehearsal path.
+
+The offline rehearsal used a fresh seeded SQLite database and a synthetic guild
+with zero pre-existing channels and the Core grant mask. The first preview
+showed 41 safe structure creates, two private categories waiting for a verified
+Staff role, and eight dependent channels. The first confirmed apply reached 52
+configured, including 11 managed entry points. After reviewing the now-mapped
+Staff role, a second confirmed apply brought the fixture to 62 configured.
+Repeating it created or linked zero resources and preserved resource and pinned
+message IDs. The fixture kept 15 optional decisions out of Core apply and had
+zero Skill-owned resources. A real guild can start with default Discord
+channels and its board count can vary with its game catalog or installed
+features. Record the actual live inventory rather than targeting 55.
+
+- [ ] Verify the Staging application, exact approved membership set and single process before the pilot Gateway handles the two guilds.
+- [ ] Verify Pin Messages, Manage Channels, Manage Roles, effective category and channel permissions, and role hierarchy without Administrator.
+- [ ] Obtain an owner-confirmed apply for each reviewed preview. Reopen after the Staff-role decision before approving private areas.
+- [ ] Record live Core structures, managed entry points, explicit reuse, skips and ownership boundaries. Verify private visibility with an ordinary member.
+- [ ] Repeat the preview and compare resource IDs, message IDs and pins. Record any remaining actions and distinguish unresolved live evidence from offline results.
+
 Record:
 
 - [ ] Host version;

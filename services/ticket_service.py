@@ -11,6 +11,9 @@ from services.onboarding_service import alias, unique, is_staff, guide_overwrite
 from services.server_service import ServerMessageError, upsert_fixed_message
 from services.community_structure_service import resource_key
 from cogs.suggestions import private_overwrites, STAFF_ALIASES
+from services import staff_access
+from services.discord_permissions import TICKET_WRITE, resource_issues, unsupported_overwrite_bits
+from database import tenants
 
 log = logging.getLogger(__name__)
 ENTRY_NAME = '🆘・need-support'
@@ -68,28 +71,47 @@ def list_tickets(guild_id):
         return [dict(r) for r in conn.execute('SELECT * FROM support_tickets WHERE guild_id=? ORDER BY id',(guild_id,))]
 
 
-def active_overview(guild):
+def _overview(guild, *, closed):
     """Read-only staff dashboard projection; never repairs channels or assignments."""
     rows = []
     for item in list_tickets(guild.id):
-        if item['status'] == 'CLOSED':
+        if (item['status'] == 'CLOSED') != closed:
             continue
         channel = guild.get_channel(item['channel_id']) if item.get('channel_id') else None
         assigned = guild.get_member(item['assigned_staff_id']) if item.get('assigned_staff_id') else None
         creator = guild.get_member(item['creator_discord_id'])
+        ready = bool(isinstance(channel, discord.TextChannel) and
+                     channel.guild.id == guild.id and item.get('opening_message_id') and
+                     channel.topic == marker(guild.id, item['id']))
+        if ready:
+            try:
+                check_private(channel, item['creator_discord_id'])
+            except ServerMessageError:
+                ready = False
         rows.append({
             'id': item['id'],
             'status': item['status'],
             'ticket_type': item.get('ticket_type', 'GENERAL_SUPPORT'),
-            'channel_id': channel.id if isinstance(channel, discord.TextChannel) else None,
-            'channel_ready': isinstance(channel, discord.TextChannel),
+            'channel_id': channel.id if ready else None,
+            'channel_ready': ready,
             'assigned_staff_id': assigned.id if assigned and staff(assigned) else None,
             'assigned_name': assigned.display_name if assigned and staff(assigned) else None,
             'creator_id': item['creator_discord_id'],
             'creator_name': creator.display_name if creator else None,
             'updated_at': item['updated_at'],
+            'created_at': item['created_at'],
+            'closed_at': item['closed_at'],
         })
     return rows
+
+
+def active_overview(guild):
+    return _overview(guild, closed=False)
+
+
+def closed_overview(guild):
+    return sorted(_overview(guild, closed=True),
+                  key=lambda row: (row['closed_at'] or 0, row['id']), reverse=True)
 
 
 def limit(guild):
@@ -110,15 +132,42 @@ def mapped(guild, name, category=False):
     return named
 
 
-def private(guild, channel=None, creator=None, closed=False):
+def creator_has_manage_roles(guild, creator):
+    # Owners/administrators already bypass channel overwrites. For a normal
+    # creator, guild role grants are the upper bound for a newly made ticket.
+    if creator.id == guild.owner_id:
+        return False
+    grants = [role.permissions for role in getattr(creator, 'roles', ())]
+    if any(rights.administrator for rights in grants):
+        return False
+    return any(rights.manage_roles for rights in grants)
+
+
+def private(guild, channel=None, creator=None, closed=False, *, parent=None):
     result = private_overwrites(guild,channel)
+    role = staff_access.mapped_role(guild)
+    if parent is not None and role and parent.overwrites_for(role).view_channel is True:
+        result = {target: overwrite for target, overwrite in result.items() if not (
+            target in guild.roles and is_staff(target))}
+        result[role] = discord.PermissionOverwrite(view_channel=True, read_message_history=True, send_messages=True)
     if guild.me:
         result[guild.me].manage_channels = True
     if creator:
-        result[creator] = discord.PermissionOverwrite(view_channel=True,read_message_history=True,
-            send_messages=not closed,attach_files=not closed,embed_links=not closed,
+        # Discord's Create Guild Channel endpoint restricts MANAGE_ROLES
+        # overwrites to administrators, even when the intent is a deny.
+        # Preserve any existing explicit deny; do not grant the permission.
+        prior_deny = channel is not None and channel.overwrites_for(creator).manage_roles is False
+        can_deny = guild.me is not None and guild.me.guild_permissions.administrator
+        restricted = creator_has_manage_roles(guild, creator) and not (prior_deny or can_deny)
+        if restricted and channel is None:
+            raise ServerMessageError('Ticket creator has Manage Roles. Staff must review access before creating a private ticket.')
+        # If a previously ordinary creator gains Manage Roles, revoke their
+        # explicit channel access rather than grant an unprotected ticket.
+        result[creator] = discord.PermissionOverwrite(view_channel=not restricted,
+            read_message_history=not restricted, send_messages=not closed and not restricted,
+            attach_files=not closed and not restricted, embed_links=not closed and not restricted,
             send_messages_in_threads=False,create_public_threads=False,create_private_threads=False,
-            manage_channels=False,manage_roles=False,manage_messages=False)
+            manage_channels=False,manage_roles=False if prior_deny or can_deny else None,manage_messages=False)
     return result
 
 
@@ -131,7 +180,8 @@ def check_private(channel, creator_id=None):
     if channel.overwrites_for(guild.default_role).view_channel is not False:
         raise ServerMessageError('Ticket privacy needs repair. Please contact staff.')
     for target, overwrite in channel.overwrites.items():
-        if overwrite.view_channel is True and target != guild.me and target.id != creator_id and not (target in guild.roles and is_staff(target)):
+        if overwrite.view_channel is True and target != guild.me and target.id != creator_id and not (
+                target in guild.roles and (is_staff(target) or staff_access.is_mapped(guild, target))):
             raise ServerMessageError('Ticket privacy needs staff review.')
 
 
@@ -171,14 +221,30 @@ def opening_text(item):
             + ('This ticket is closed. Its history remains available to you and the team.' if item['status']=='CLOSED' else 'A member of the GamerHQ team will help you here.'))
 
 
-async def publish(guild,item):
+async def publish(guild,item, *, channel=None):
     from cogs.tickets import TicketActions
-    channel = guild.get_channel(item['channel_id']) if item['channel_id'] else None
+    if item['guild_id'] != guild.id:
+        raise ServerMessageError('Ticket ownership changed; publication blocked.')
+    if channel is None:
+        channel = guild.get_channel(item['channel_id']) if item['channel_id'] else None
+        if channel is None and item['channel_id']:
+            try:
+                channel = await guild.fetch_channel(item['channel_id'])
+            except discord.NotFound:
+                channel = None
     if not channel:
         raise ServerMessageError('Ticket channel is unavailable. Staff can review the saved ticket.')
+    if (channel.guild.id != guild.id or channel.id != item['channel_id']
+            or getattr(channel, 'topic', None) != marker(guild.id, item['id'])):
+        raise ServerMessageError('Ticket ownership changed; publication blocked.')
     # Privacy is repaired before posting submitted content or closed-ticket state.
     creator = creator_target(guild,item,channel)
-    await channel.edit(overwrites=private(guild,channel,creator,item['status']=='CLOSED'),reason='GamerHQ ticket access')
+    desired = private(guild,channel,creator,item['status']=='CLOSED')
+    if channel.overwrites != desired:
+        edited = await channel.edit(overwrites=desired,reason='GamerHQ ticket access')
+        if edited is not None:
+            channel = edited
+    check_private(channel, item['creator_discord_id'])
     title = ticket_title(item)
     message = await upsert_fixed_message(channel,setting_key=f'ticket_opening:{guild.id}:{item["id"]}',
         content=opening_text(item),allowed_mentions=discord.AllowedMentions.none(),view=TicketActions(status=item['status']),pin=True,recover_match=lambda msg:(msg.content or '').startswith(title+'\n'))
@@ -201,6 +267,25 @@ async def audit(guild,item,actor_id,action):
         log.exception('Ticket log delivery failed ticket=%s; DB audit retained.',item['id'])
 
 
+def creation_problem(guild, category):
+    """Shared read-only check for the existing private ticket destination."""
+    if not category:
+        return 'Tickets are not set up yet. Please contact an admin.'
+    saved = db.get_setting(f'managed_category:{guild.id}:support-tickets')
+    if not saved or str(saved) != str(category.id):
+        return 'Ticket category binding needs owner review. No ticket was created.'
+    try:
+        check_private(category)
+    except ServerMessageError as exc:
+        return str(exc)
+    issue = resource_issues(guild, category, TICKET_WRITE)
+    if issue:
+        return 'Ticket creation unavailable. ' + issue
+    if len(category.channels) >= 50:
+        return 'The ticket area is full. Please contact staff to review retained tickets.'
+    return None
+
+
 async def open_support_chat(guild, member):
     """Reuse the same durable private-ticket writer and per-type open limit."""
     return await open_ticket(guild, member, SUPPORT_CHAT_SUBJECT, SUPPORT_CHAT_DESCRIPTION,
@@ -221,6 +306,9 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
         category=mapped(guild,'support-tickets',True)
         if not category:
             raise ServerMessageError('Tickets are not set up yet. Please contact an admin.')
+        saved = db.get_setting(f'managed_category:{guild.id}:support-tickets')
+        if not saved or str(saved) != str(category.id):
+            raise ServerMessageError('Ticket category binding needs owner review. No ticket was created.')
         check_private(category)
         now=int(time.time())
         with db.connect() as conn:
@@ -230,8 +318,12 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
                 return dict(rows[0]),False
             same=next((r for r in rows if r['subject']==subject and r['description']==description and r['created_at']>=now-30),None)
             if same:return dict(same),False
-            if len(category.text_channels)>=50:
-                raise ServerMessageError('The ticket area is full. Please contact staff to review retained tickets.')
+            problem = creation_problem(guild, category)
+            if problem:
+                raise ServerMessageError(problem)
+            desired = private(guild, creator=member, parent=category)
+            if unsupported_overwrite_bits(guild.me.guild_permissions, desired).value:
+                raise ServerMessageError('Ticket overwrite permissions require owner review. No ticket was created.')
             cursor=conn.execute('INSERT INTO support_tickets(guild_id,creator_discord_id,subject,description,category,created_at,updated_at,ticket_type) VALUES(?,?,?,?,?,?,?,?)',(guild.id,member.id,subject,description,feature,now,now,ticket_type))
             ticket_id=cursor.lastrowid
         # Reservation remains on uncertain API failure; retry/recovery must not
@@ -239,11 +331,12 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
         item=get(ticket_id)
         async with _ticket_locks.setdefault(ticket_id,asyncio.Lock()):
             try:
-                channel=await category.create_text_channel(f'ticket-{ticket_id:04d}',topic=marker(guild.id,ticket_id),overwrites=private(guild,creator=member),reason=f'GamerHQ ticket #{ticket_id:04d}')
+                channel=await category.create_text_channel(f'ticket-{ticket_id:04d}',topic=marker(guild.id,ticket_id),overwrites=desired,reason=f'GamerHQ ticket #{ticket_id:04d}')
                 with db.connect() as conn:
                     conn.execute('UPDATE support_tickets SET channel_id=? WHERE id=?',(channel.id,ticket_id))
                 item=get(ticket_id)
-                await publish(guild,item)
+                # Use the confirmed REST creation result; Gateway cache may lag.
+                await publish(guild,item,channel=channel)
                 await audit(guild,get(ticket_id),member.id,'created')
             except Exception:
                 log.exception('Ticket creation incomplete guild=%s ticket=%s; reservation retained.',guild.id,ticket_id)
@@ -261,10 +354,293 @@ def authorize(guild,actor,item,staff_only=False):
         raise ValueError('Only the ticket creator or authorized staff can use this action.' if not staff_only else 'Staff only.')
 
 
+def recovery_checkpoint(guild_id, ticket_id):
+    return f'ticket_recovery_pending:{guild_id}:{ticket_id}'
+
+
+def _overwrite_signature(overwrites):
+    return tuple(sorted((target.id, *[part.value for part in overwrite.pair()])
+                        for target, overwrite in overwrites.items()))
+
+
+async def _review_recovery(guild, actor, ticket_id):
+    tenants.require_guild(guild.id)
+    item = get(ticket_id)
+    authorize(guild, actor, item, staff_only=True)
+    if actor.id != guild.owner_id:
+        raise ValueError('Only the server owner can authorize ticket channel recovery.')
+    if item['status'] == 'CLOSED':
+        raise ValueError('Closed ticket history requires separate manual review.')
+    # Recheck membership and inventory using REST, not only the Gateway cache.
+    owner = await guild.fetch_member(actor.id)
+    creator = await guild.fetch_member(item['creator_discord_id'])
+    if (owner.id != guild.owner_id or owner.guild.id != guild.id or
+            creator.guild.id != guild.id or creator.id != item['creator_discord_id'] or creator.bot):
+        raise ValueError('Ticket membership could not be verified.')
+    bound = db.get_setting(f'managed_category:{guild.id}:support-tickets')
+    if not bound or not bound.isdecimal():
+        raise ValueError('Support category binding requires setup review.')
+    inventory = await guild.fetch_channels()
+    if len(inventory) > 600 or any(c.guild.id != guild.id for c in inventory):
+        raise ValueError('Discord channel inventory could not be verified.')
+    categories = [c for c in inventory if c.id == int(bound) and isinstance(c, discord.CategoryChannel)]
+    if len(categories) != 1:
+        raise ValueError('Support category binding requires setup review.')
+    category = categories[0]
+    check_private(category)
+    issue = resource_issues(guild, category, TICKET_WRITE)
+    if issue:
+        raise ServerMessageError(issue)
+    expected_marker = marker(guild.id, ticket_id)
+    matches = [c for c in inventory if getattr(c, 'topic', None) == expected_marker]
+    if len(matches) > 1:
+        raise ValueError('Multiple ticket ownership markers found. No channel will be created.')
+    channel = matches[0] if matches else None
+    if channel is not None:
+        if not isinstance(channel, discord.TextChannel) or channel.category_id != category.id:
+            raise ValueError('Ticket channel ownership or category is inconsistent.')
+        if item['channel_id'] and item['channel_id'] != channel.id:
+            raise ValueError('Stored ticket channel conflicts with its ownership marker.')
+        check_private(channel, creator.id)
+        issue = resource_issues(guild, channel, TICKET_WRITE)
+        if issue:
+            raise ServerMessageError(issue)
+        desired = private(guild, channel, creator)
+        mode = 'reuse'
+    else:
+        # Never replace a previously bound/deleted channel or claim its history.
+        if item['channel_id'] or item['opening_message_id']:
+            raise ValueError('Previously bound ticket channel is missing; history needs manual review.')
+        if db.get_setting(recovery_checkpoint(guild.id, ticket_id)):
+            raise ValueError('A previous recovery create is uncertain. Inspect its outcome; no second channel will be created.')
+        if any(c.name == f'ticket-{ticket_id:04d}' for c in inventory):
+            raise ValueError('A channel with the ticket name already exists without a verified marker.')
+        if sum(getattr(c, 'category_id', None) == category.id for c in inventory) >= 50:
+            raise ValueError('The support category is full. No channel will be created.')
+        desired = private(guild, creator=creator, parent=category)
+        mode = 'create'
+    if unsupported_overwrite_bits(guild.me.guild_permissions, desired).value:
+        raise ServerMessageError('Ticket overwrite permissions require owner review.')
+    signature = (guild.id, actor.id, ticket_id, item['status'], item['creator_discord_id'],
+                 item['channel_id'], item['opening_message_id'], category.id,
+                 channel.id if channel is not None else None, mode,
+                 _overwrite_signature(category.overwrites), _overwrite_signature(desired))
+    return {'ticket_id': ticket_id, 'mode': mode, 'signature': signature}, category, channel, creator, desired
+
+
+async def review_recovery(guild, actor, ticket_id):
+    reviewed, _, _, _, _ = await _review_recovery(guild, actor, ticket_id)
+    return reviewed
+
+
+async def confirm_recovery(guild, actor, reviewed):
+    ticket_id = reviewed['ticket_id']
+    async with _ticket_locks.setdefault(ticket_id, asyncio.Lock()):
+        current, category, channel, creator, desired = await _review_recovery(guild, actor, ticket_id)
+        if current != reviewed:
+            raise ValueError('Ticket recovery state changed. Review it again.')
+        if current['mode'] == 'create':
+            # Persist before POST. A lost response must never cause a second
+            # create on another click or after restart. A unique marker can
+            # still be adopted on a later reviewed attempt.
+            db.set_setting(recovery_checkpoint(guild.id, ticket_id), 'pending')
+            try:
+                channel = await category.create_text_channel(
+                    f'ticket-{ticket_id:04d}', topic=marker(guild.id,ticket_id),
+                    overwrites=desired, reason=f'GamerHQ reviewed ticket recovery #{ticket_id:04d}')
+            except discord.Forbidden as error:
+                # A definitive permission rejection of THIS POST is not a
+                # lost response. Preserve the reservation; a new owner review
+                # is still required. Never clear a historical uncertain POST.
+                if error.code == 50013:
+                    db.set_setting(recovery_checkpoint(guild.id, ticket_id), '')
+                log.warning('Ticket recovery create rejected guild=%s ticket=%s status=%s code=%s',
+                            guild.id, ticket_id, error.status, error.code)
+                raise
+        if (channel.guild.id != guild.id or channel.category_id != category.id or
+                channel.topic != marker(guild.id, ticket_id)):
+            raise ServerMessageError('Recovered channel identity could not be verified.')
+        check_private(channel, creator.id)
+        with db.connect() as conn:
+            result = conn.execute(
+                "UPDATE support_tickets SET channel_id=? WHERE id=? AND guild_id=? AND status!='CLOSED' AND (channel_id IS NULL OR channel_id=?)",
+                (channel.id, ticket_id, guild.id, channel.id))
+            if result.rowcount != 1:
+                raise ServerMessageError('Ticket binding changed. Recovery needs review.')
+        db.set_setting(recovery_checkpoint(guild.id, ticket_id), '')
+        await publish(guild, get(ticket_id), channel=channel)
+        await audit(guild, get(ticket_id), actor.id, 'recovered')
+        return get(ticket_id)
+
+
+async def _review_staff_close(guild, actor, ticket_id):
+    """Review closure, including a reservation with no actual Discord chat."""
+    tenants.require_guild(guild.id)
+    item = get(ticket_id)
+    authorize(guild, actor, item, staff_only=True)
+    current_actor = await guild.fetch_member(actor.id)
+    if current_actor.id != actor.id or current_actor.guild.id != guild.id or not staff(current_actor):
+        raise ValueError('Current staff access is required.')
+    if item['status'] == 'CLOSED':
+        raise ValueError('This ticket is already closed.')
+    inventory = await guild.fetch_channels()
+    if len(inventory) > 600 or any(ch.guild.id != guild.id for ch in inventory):
+        raise ValueError('Discord channel inventory could not be verified.')
+    expected = marker(guild.id, ticket_id)
+    matches = [ch for ch in inventory if getattr(ch, 'topic', None) == expected]
+    bound = [ch for ch in inventory if ch.id == item['channel_id']]
+    if len(matches) > 1 or len(bound) > 1:
+        raise ValueError('Ambiguous ticket channel; review ownership before closing.')
+    channel = matches[0] if matches else None
+    if channel is not None:
+        category = db.get_setting(f'managed_category:{guild.id}:support-tickets')
+        if (not isinstance(channel, discord.TextChannel) or not item['channel_id']
+                or channel.id != item['channel_id'] or str(channel.category_id) != category
+                or len(bound) != 1):
+            raise ValueError('Ticket channel binding requires recovery review before closing.')
+        check_private(channel, item['creator_discord_id'])
+        issue = resource_issues(guild, channel, TICKET_WRITE)
+        if issue:
+            raise ServerMessageError(issue)
+        mode = 'close-chat'
+    else:
+        if bound or any(ch.name == f'ticket-{ticket_id:04d}' for ch in inventory):
+            raise ValueError('Possible ticket channel without verified ownership; review before closing.')
+        mode = 'close-record'
+    # Preserve the uncertainty checkpoint even when closing an obsolete
+    # reservation. No subsequent recovery may create a channel for a closed ID.
+    signature = (guild.id, actor.id, ticket_id, item['status'], item['updated_at'],
+                 item['assigned_staff_id'], item['creator_discord_id'], item['channel_id'],
+                 item['opening_message_id'], db.get_setting(recovery_checkpoint(guild.id, ticket_id)),
+                 channel.id if channel else None, mode)
+    return {'ticket_id': ticket_id, 'mode': mode, 'signature': signature}, channel
+
+
+async def review_staff_close(guild, actor, ticket_id):
+    reviewed, _ = await _review_staff_close(guild, actor, ticket_id)
+    return reviewed
+
+
+async def confirm_staff_close(guild, actor, reviewed):
+    ticket_id = reviewed['ticket_id']
+    async with _ticket_locks.setdefault(ticket_id, asyncio.Lock()):
+        current, channel = await _review_staff_close(guild, actor, ticket_id)
+        if current != reviewed:
+            raise ValueError('Ticket closure state changed. Review it again.')
+        now = int(time.time())
+        with db.connect() as conn:
+            result = conn.execute(
+                "UPDATE support_tickets SET status='CLOSED',updated_at=?,closed_at=? "
+                "WHERE guild_id=? AND id=? AND status!='CLOSED'",
+                (now, now, guild.id, ticket_id))
+            if result.rowcount != 1:
+                raise ValueError('Ticket closure state changed. Review it again.')
+        item = get(ticket_id)
+        await audit(guild, item, actor.id, 'close')
+        if channel is not None:
+            try:
+                await publish(guild, item, channel=channel)
+            except (discord.HTTPException, TimeoutError, ServerMessageError):
+                log.exception('Closed ticket chat synchronization pending ticket=%s', ticket_id)
+                return item, False
+        return item, True
+
+
+def deletion_checkpoint(guild_id, ticket_id):
+    return f'ticket_delete_pending:{guild_id}:{ticket_id}'
+
+
+async def _review_delete(guild, actor, ticket_id):
+    """Verify live staff authority and the exact persisted channel binding."""
+    tenants.require_guild(guild.id)
+    item = get(ticket_id)
+    authorize(guild, actor, item, staff_only=True)
+    current_actor = await guild.fetch_member(actor.id)
+    if (current_actor.id != actor.id or current_actor.guild.id != guild.id
+            or not staff(current_actor)):
+        raise ValueError('Current staff access is required.')
+    if item['status'] != 'CLOSED':
+        raise ValueError('Close the ticket before permanently deleting it.')
+    if not item['channel_id'] or not item['opening_message_id']:
+        raise ValueError('Ticket channel was not verified. Manual review required.')
+    inventory = await guild.fetch_channels()
+    if len(inventory) > 600 or any(ch.guild.id != guild.id for ch in inventory):
+        raise ValueError('Discord channel inventory could not be verified.')
+    expected = marker(guild.id, ticket_id)
+    matches = [ch for ch in inventory if getattr(ch, 'topic', None) == expected]
+    bound = [ch for ch in inventory if ch.id == item['channel_id']]
+    checkpoint = db.get_setting(deletion_checkpoint(guild.id, ticket_id))
+    if checkpoint and checkpoint != str(item['channel_id']):
+        raise ValueError('Pending deletion binding conflicts. Manual review required.')
+    if len(matches) == len(bound) == 1 and matches[0].id == bound[0].id:
+        channel = bound[0]
+        category = db.get_setting(f'managed_category:{guild.id}:support-tickets')
+        if (not isinstance(channel, discord.TextChannel) or not category
+                or str(channel.category_id) != category):
+            raise ValueError('Ticket channel ownership or category is inconsistent.')
+        check_private(channel, item['creator_discord_id'])
+        if not channel.permissions_for(guild.me).manage_channels:
+            raise ServerMessageError('Bot needs Manage Channels to delete this ticket.')
+        mode = 'delete-chat'
+    elif not matches and not bound and checkpoint == str(item['channel_id']):
+        if any(ch.name == f'ticket-{ticket_id:04d}' for ch in inventory):
+            raise ValueError('Possible conflicting ticket channel. Manual review required.')
+        channel = None
+        mode = 'finish-record'
+    else:
+        raise ValueError('Ticket channel is missing or ambiguous. Manual review required.')
+    signature = (guild.id, actor.id, ticket_id, item['status'], item['updated_at'],
+                 item['closed_at'], item['channel_id'], item['opening_message_id'],
+                 checkpoint, mode)
+    return {'ticket_id': ticket_id, 'mode': mode, 'signature': signature}, channel
+
+
+async def review_delete(guild, actor, ticket_id):
+    reviewed, _ = await _review_delete(guild, actor, ticket_id)
+    return reviewed
+
+
+async def confirm_delete(guild, actor, reviewed):
+    """Delete only reviewed closed chat; retain a retry checkpoint on uncertainty."""
+    ticket_id = reviewed['ticket_id']
+    async with _ticket_locks.setdefault(ticket_id, asyncio.Lock()):
+        current, channel = await _review_delete(guild, actor, ticket_id)
+        if current != reviewed:
+            raise ValueError('Ticket deletion state changed. Review it again.')
+        item = get(ticket_id)
+        key = deletion_checkpoint(guild.id, ticket_id)
+        if channel is not None:
+            # Persist before Discord DELETE. Never recreate the channel on restart.
+            db.set_setting(key, item['channel_id'])
+            await channel.delete(reason=f'GamerHQ reviewed ticket deletion #{ticket_id:04d}')
+        # A fresh inventory and staff check also covers interrupted deletions.
+        verified, _ = await _review_delete(guild, actor, ticket_id)
+        if verified['mode'] != 'finish-record':
+            raise ValueError('Channel deletion not verified. Review the ticket again.')
+        now = int(time.time())
+        with db.connect() as conn:
+            result = conn.execute(
+                "DELETE FROM support_tickets WHERE guild_id=? AND id=? AND status='CLOSED' AND channel_id=?",
+                (guild.id, ticket_id, item['channel_id']))
+            if result.rowcount != 1:
+                raise ValueError('Ticket binding changed. Manual review required.')
+            # Keep operational audit metadata, never a copy of the conversation.
+            conn.execute('INSERT INTO ticket_audit(ticket_id,actor_id,action,created_at) VALUES(?,?,?,?)',
+                         (ticket_id, actor.id, 'permanently deleted', now))
+            conn.execute('DELETE FROM settings WHERE key IN (?,?,?)',
+                         (key, recovery_checkpoint(guild.id, ticket_id),
+                          f'ticket_opening:{guild.id}:{ticket_id}'))
+        log.warning('ticket timestamp=%s actor=%s ticket=%s action=permanently deleted',
+                    now, actor.id, ticket_id)
+        return ticket_id
+
+
 async def change(guild,actor,ticket_id,action):
     async with _ticket_locks.setdefault(ticket_id,asyncio.Lock()):
         item=get(ticket_id)
         authorize(guild,actor,item,staff_only=action!='close')
+        if db.get_setting(deletion_checkpoint(guild.id, ticket_id)):
+            raise ValueError('Ticket deletion is pending staff review.')
         if item['status']=='CLOSED':
             if action=='close':
                 await publish(guild,item)
@@ -301,16 +677,48 @@ async def _recover(guild, member_id=None):
     category=guild.get_channel(int(raw)) if raw and str(raw).isdigit() else None
     if category not in guild.categories:return
     # Staff role changes must revoke access to old history in category/logs too.
-    await category.edit(overwrites=private(guild,category),reason='GamerHQ ticket staff access')
+    desired = private(guild, category)
+    if category.overwrites != desired:
+        issue = resource_issues(guild, category, TICKET_WRITE)
+        if issue:
+            log.warning('Ticket staff access repair blocked: %s', issue)
+            return
+        await category.edit(overwrites=desired,reason='GamerHQ ticket staff access')
     raw=db.get_setting(resource_key(guild,'ticket-logs'))
     logs=guild.get_channel(int(raw)) if raw and str(raw).isdigit() else None
     if logs:
-        await logs.edit(overwrites=private(guild,logs),reason='GamerHQ ticket log staff access')
+        desired = private(guild, logs)
+        if logs.overwrites != desired:
+            issue = resource_issues(guild, logs, TICKET_WRITE)
+            if issue:
+                log.warning('Ticket log access repair blocked: %s', issue)
+                return
+            await logs.edit(overwrites=desired,reason='GamerHQ ticket log staff access')
     for item in list_tickets(guild.id):
         if member_id is not None and member_id not in (item['creator_discord_id'],item['assigned_staff_id']):continue
         async with _ticket_locks.setdefault(item['id'],asyncio.Lock()):
             item=get(item['id'])
+            if not item:
+                continue
             try:
+                pending_channel = None
+                pending = db.get_setting(deletion_checkpoint(guild.id, item['id']))
+                if pending:
+                    # An interrupted DELETE may leave a real private chat behind.
+                    # Keep its access reconciliation, without adopting/recreating anything.
+                    if (item['status'] != 'CLOSED' or not item['channel_id']
+                            or pending != str(item['channel_id'])):
+                        continue
+                    try:
+                        pending_channel = await guild.fetch_channel(item['channel_id'])
+                    except discord.NotFound:
+                        continue
+                    if (not isinstance(pending_channel, discord.TextChannel)
+                            or pending_channel.guild.id != guild.id
+                            or pending_channel.id != item['channel_id']
+                            or pending_channel.category_id != category.id
+                            or pending_channel.topic != marker(guild.id, item['id'])):
+                        continue
                 if not item['channel_id']:
                     matches=[c for c in category.text_channels if getattr(c,'topic',None)==marker(guild.id,item['id'])]
                     if len(matches)!=1:
@@ -323,8 +731,8 @@ async def _recover(guild, member_id=None):
                 updated=get(item['id'])
                 if updated['creator_left']!=item['creator_left'] or updated['assigned_staff_id']!=item['assigned_staff_id']:
                     await audit(guild,updated,None,'membership/access updated')
-                await publish(guild,updated)
-            except (discord.HTTPException,ServerMessageError):
+                await publish(guild,updated,channel=pending_channel)
+            except (discord.HTTPException,TimeoutError,ServerMessageError):
                 log.exception('Ticket recovery failed ticket=%s; history retained.',item['id'])
 
 

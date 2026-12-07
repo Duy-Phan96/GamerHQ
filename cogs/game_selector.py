@@ -31,10 +31,14 @@ class GameSelectionSession(SafeView):
         self.page = 0
         self.browsing = False
         self.busy = False
+        self.finished = False
         self.rebuild()
 
     async def interaction_check(self, interaction):
         if interaction.guild and interaction.guild.id == self.guild_id and interaction.user.id == self.member_id:
+            if self.finished:
+                await interaction.response.send_message('This selector is closed. Open it again to change your games.', ephemeral=True)
+                return False
             return True
         await interaction.response.send_message('This selector belongs to another member.', ephemeral=True)
         return False
@@ -44,7 +48,7 @@ class GameSelectionSession(SafeView):
         heading = 'Browse A–Z' if self.browsing else (
             f"{group_label if self.current_group == POPULAR else '🎮 Games ' + (group_label or '')}"
             f" · {self.page + 1}/{self.page_count()}")
-        return ('# 🎮 Your Games\n\nChoose a game to add or remove it immediately.\n'
+        return ('# 🎮 Your Games\n\nChoose a game to add or remove it immediately. Changes are saved automatically.\n'
                 '✅ Selected · ➕ Add\n\n## ' + heading)
 
     def page_count(self):
@@ -66,6 +70,19 @@ class GameSelectionSession(SafeView):
         self.rebuild()
         await interaction.response.edit_message(content=self.status_text(), view=self)
 
+    async def done(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        if self.busy:
+            return await interaction.response.send_message('Please wait a moment, then try again.', ephemeral=True)
+        self.finished = True
+        try:
+            await interaction.response.edit_message(content='✅ Your game selection is saved.', view=None)
+        except Exception:
+            self.finished = False
+            raise
+        self.stop()
+
     def rebuild(self):
         self.clear_items()
         if not self.games_by_group:
@@ -77,6 +94,7 @@ class GameSelectionSession(SafeView):
                 async def choose(interaction, group=group): await self.navigate(interaction, group=group)
                 self.navigation('0–9 / Other' if group == '#' else group, choose, row=index // 5)
             self.navigation('Back to Popular', popular, row=2)
+            self.navigation('Done', self.done, row=2)
             return
         games = self.games_by_group[self.current_group]
         for index, game in enumerate(games[self.page * PAGE_SIZE:(self.page + 1) * PAGE_SIZE]):
@@ -96,28 +114,26 @@ class GameSelectionSession(SafeView):
         self.navigation('Browse A–Z' if self.current_group == POPULAR else 'Other Letter Ranges', browse, row=4)
         if self.current_group != POPULAR:
             self.navigation('Back to Popular', popular, row=4)
+        self.navigation('Done', self.done, row=4)
 
     async def toggle(self, interaction, game_id):
         if not await self.interaction_check(interaction): return
         if self.busy or game_id not in self.role_ids:
             return await interaction.response.send_message('Please wait, then choose a game again.', ephemeral=True)
         self.busy = True
-        await interaction.response.defer()
         try:
-            from database import db
-            game = db.get_game_by_id(game_id)
-            if not game or not game['active'] or not game['selectable']:
-                raise ValueError('Game is no longer selectable')
-            # Explicit desired state makes stale double delivery idempotent. The shared
-            # role service refreshes this member and checks ownership and hierarchy.
-            enabled = game_id not in self.selected
-            await set_game_selection(interaction.user, [(game_id, self.role_ids[game_id], enabled, False)])
+            await interaction.response.defer()
+            try:
+                # Explicit desired state makes stale double delivery idempotent. The shared
+                # role service refreshes this member and checks ownership and hierarchy.
+                enabled = game_id not in self.selected
+                await set_game_selection(interaction.user, [(game_id, self.role_ids[game_id], enabled, False)])
+            except (ValueError, discord.HTTPException) as exc:
+                log.warning('Personal game unavailable: guild=%s game=%s reviewed_role=%s error=%s',
+                            self.guild_id, game_id, self.role_ids[game_id], type(exc).__name__)
+                return await interaction.followup.send('This game is temporarily unavailable.', ephemeral=True)
             (self.selected.add if enabled else self.selected.discard)(game_id)
             self.rebuild()
             await interaction.edit_original_response(content=self.status_text(), view=self)
-        except (ValueError, discord.HTTPException) as exc:
-            log.warning('Personal game unavailable: guild=%s game=%s reviewed_role=%s error=%s',
-                        self.guild_id, game_id, self.role_ids[game_id], type(exc).__name__)
-            await interaction.followup.send('This game is temporarily unavailable.', ephemeral=True)
         finally:
             self.busy = False

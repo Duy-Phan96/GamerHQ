@@ -53,13 +53,17 @@ The canonical initial design is:
    - optional
    - single answer
    - available in Channels & Roles rather than required before join
-3. What games do you play?
+3. Which platforms do you play on?
+   - optional
+   - multiple answers
+   - before join
+4. What games do you play?
    - optional
    - multiple answers
    - before join
    - bounded popular-game subset only
    - More Games points members toward GamerHQ's full game selector
-4. What would you like to hear about?
+5. What would you like to hear about?
    - optional
    - multiple answers
    - notification/content interests
@@ -89,36 +93,89 @@ Current server-side management supports:
 Question settings are stored in GamerHQ with a revision number so stale editors
 fail closed.
 
-Answer lists are not copied into the settings payload. Age/Gender/Community
+Answer lists are not copied into the settings payload. Age/Gender/Platform/Community
 answers are generated from current GamerHQ-managed role definitions, while the
 Games question uses the current bounded popular-game subset. This keeps role/game
 changes from creating a second stale onboarding catalog.
 
-These settings do not currently modify Discord's native Community Onboarding
-configuration.
+Changing desired settings does not automatically modify native onboarding. The owner must separately review and confirm publication.
 
 ## Discord sync boundary
 
-The current public Discord developer documentation does not provide a supported
-bot endpoint for publishing Community Onboarding questions. GamerHQ therefore
-does not call undocumented/private Discord endpoints.
+Discord documents Get Guild Onboarding and Modify Guild Onboarding:
+https://docs.discord.com/developers/resources/guild#modify-guild-onboarding
+. The locked discord.py 2.7.1 supports Guild.onboarding() and
+Guild.edit_onboarding() (introduced in 2.6):
+https://discordpy.readthedocs.io/en/stable/api.html#discord.Guild.edit_onboarding
+.
 
-Do not scrape or automate the Discord desktop UI.
+The existing Discord Setup Guide now reads the real native configuration and
+reports enabled state, prompt count and default-channel count. A failed GET
+is not evidence that onboarding is absent. This inspection makes no writes.
 
-The management screen provides a Discord Setup Guide so an administrator can
-apply the reviewed desired state manually in Discord Desktop today. If Discord
-publishes a supported API later, add a native adapter behind the existing
-Preview/Review/Confirm boundary rather than changing the desired-state model.
+The supported write endpoint requires Manage Guild and Manage Roles. Enabling
+onboarding requires seven qualifying channels, five writable by @everyone,
+with the counting rules depending on mode. Do not create channels or weaken
+overwrites solely to satisfy these constraints.
 
-Future sync must include:
+## Initial native setup
 
-- Preview;
-- stale-state detection;
-- explicit confirmation;
-- bounded answer counts;
-- role/channel ownership validation;
-- idempotent update;
-- safe handling when Discord onboarding is disabled or unavailable.
+After the reviewed source has been deployed:
+
+1. Once per server, enable Community in Discord Server Settings. Choose the existing
+   rules channel for Rules and a private staff channel for Community Updates.
+   Complete Discord's safety requirements as the owner. GamerHQ does not request
+   Administrator or alter Community safety settings just to enable onboarding.
+2. Open `/server manage → Member Onboarding → Preview Native Setup` as the owner.
+   Choose **Review Recommended Channels**. The first Gaming Community template defines
+   the recommendation policy; the Host resolves existing, uniquely mapped
+   public Core text boards in START HERE, COMMUNITY, MARKETPLACE and EVENTS,
+   plus the verified permanent Chill Lounge, AFK and Create Voice channels in
+   the mapped VOICE CHANNELS category. Voice defaults require public view/connect,
+   canonical names and exact mappings; no dynamic, temporary, event, private,
+   age-restricted, unmanaged/test, game-specific or Skill-owned rooms are added. The full catalog stays role-gated. If existing defaults are outside
+   the recommendation, review them manually rather than silently removing them.
+   Manual selection and Review Existing Defaults remain available.
+   The implementation conservatively requires seven public text channels,
+   five writable by @everyone, even in advanced mode. All previously configured
+   defaults must be retained; no channels or permissions are changed.
+3. Review each question and its role/channel mappings. Age and gender must remain
+   optional, single-answer questions. The native gender question can be skipped;
+   its no-role "Prefer not to say" option is not published. More Games is offered
+   only if the existing Choose Your Games channel resolves to a public text channel.
+4. Confirm Native Setup. The service re-reads Discord and validates the reviewed
+   revision, guild, actor, resource mappings and current configuration.
+5. The service reads the result back and persists the returned managed question
+   IDs and before/after configuration. Repeat publication of an unchanged review
+   does not perform another Discord write.
+6. Test a new member's join, selected roles and independent profile/role controls.
+
+## Synchronization and recovery
+
+Repeat Preview Native Setup after changing desired questions. Only previously
+published, verified GamerHQ-owned prompt IDs may be updated or removed.
+Existing foreign questions are preserved, even when an exact match satisfies
+the desired design. Conflicting titles or externally changed managed prompts
+require manual review. Prompt IDs and unchanged role/channel answer IDs are
+retained. Review previous and proposed options separately before confirming
+updates; disabling a managed question removes it from the native prompt list.
+Discord may affect existing member selections when answers are removed.
+
+The Review Recovery action classifies a persistent pending write against its
+exact before state or its verified expected result. Confirm Recovery reconciles
+the local ownership record without replaying the Discord request. Any ambiguous
+or divergent result remains blocked for manual owner review.
+
+Review Undo restores the exact prior configuration of an additive publication
+when the current native state still equals the verified result and all prior
+questions and answers are unchanged. Confirm Undo is an explicit Discord write.
+It does not promise to restore member selections; previously removed or
+modified question/answer IDs cannot be guaranteed recoverable through this path.
+Changes with missing IDs or drift require manual restoration. A failed undo is
+also recoverable through Review Recovery. One undo level is supported.
+
+All operations use the official Discord API. Live permission and member
+acceptance remain open.
 
 ## UX standard
 

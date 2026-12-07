@@ -11,7 +11,7 @@ INTRO = ('# 👤 Profile Settings\n\nNeed to update something about your profile
 # Retain the surviving slots/IDs. Explicit Repair retires the former About You slot.
 SECTIONS = (
     ('gaming_content', '🎮 Gaming Setup', '## Choose your platforms\n\nSelect the platforms you usually play on.'),
-    ('language', '🔔 Interests & Notifications', 'Choose the events, streams and gaming content you want to hear about.'),
+    ('language', '🔔 Interests & Notifications', 'Choose the events and gaming content you want to hear about.'),
     ('platform', '💡 Missing something?', "Can't find the role or option you're looking for?"),
 )
 PANEL_GROUPS = {
