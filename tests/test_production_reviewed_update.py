@@ -12,7 +12,7 @@ def inventory():
 def values():
     return {"GAMERHQ_EXTERNAL_SKILLS": "event-manager",
             "GAMERHQ_DB_PATH": "/app/runtime/data/gamerhq.db",
-            "DISCORD_TOKEN": "synthetic"}
+            "DISCORD_TOKEN": "dummy"}
 
 
 def test_host_update_preserves_all_packages_and_configured_skills():
