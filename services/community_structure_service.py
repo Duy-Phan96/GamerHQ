@@ -294,7 +294,8 @@ async def migrate_boards(guild, changed, failed):
         channel = channels.get(name) or core_channel(guild, name)
         if channel:
             db.set_setting(resource_key(guild, name), channel.id)
-    current, ordered = event_order(guild, await guild.fetch_channels())
+    from services.channel_inventory import fetch
+    current, ordered = event_order(guild, await fetch(guild))
     if [c.id for c in current] != [c.id for c in ordered]:
         from services.channel_change_service import bulk_positions
         managed_ids = {channel.id for name in EVENT_ORDER_BOARDS if (channel := channels.get(name))}

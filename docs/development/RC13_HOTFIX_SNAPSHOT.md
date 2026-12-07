@@ -1,0 +1,10 @@
+# RC13 scoped Production Hotfix — draft, not qualified
+
+Candidate version 1.0.0-beta.2-rc13 is a unique identity for changed software, not a new feature cycle. Base is the actual RC12 Production main commit `659f4f85a318e738e47d9c9d01946be55b86370a`. Exact #411 source head `b091d351172f987e419f44b059187956cb8f4548` against develop `5e0484283d89a91d8385a26d15be35db70ef4a57`: 19 changed paths copied by blob/mode, roadmap reconciled preserving RC11/12 history. Version/changelog and this checkpoint are release metadata only. No other runtime sources overwritten.
+
+## Evidence and gate
+- RC12 live migration passed (107 legacy rows, 178 target records); Event Manager enabled but missing resource policy; normal setup blocked by discord.py 2.7.1 type 20. Production raw 89 resources, one top-level overwrite-free opaque type 20. Broad #329 audit frozen; no manual SQL repair or deletion.
+- Earlier #411 head 6bf9099545a6ad28d6747c1776322e37780426ef passed all six CI jobs. Final integration head CI 47818559942 still pending at preparation. Do not treat this draft as frozen or merged.
+- Preserve dependency locks and reviewed private wheels: SDK 0.3.2 SHA256 afd992d56d81eccea2db35ea2fd3e7650842e0c13ce1b3999b2e2e2f235f2f9f; Event Manager 0.1.4 SHA256 df264a8f5c600db33a6d623e5a43fd901dba86d26b7366c970870112a0799c68. Reviewed base docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016.
+- Required: #411 exact final head tests, exact main-based candidate CI and release readiness, public image/proof via existing shallow qualification, private overlay byte proof, scoped Staging acceptance and disposable update/restore rehearsal. No new Skill version, broad audit, extra environment or repeated Event authority cutover. Production startup remains separately verified; owner-controlled merge/update only after gates.
+- Existing Production RC12 remains unchanged; do not invoke its old generic update script. Candidate update command is unqualified until exercised. No automatic DB replacement. No authorization to activate by this draft.

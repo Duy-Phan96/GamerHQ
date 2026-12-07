@@ -6,6 +6,7 @@ import time
 from types import SimpleNamespace
 
 import discord
+from services import channel_inventory
 from database import db
 from services.onboarding_service import alias, unique, is_staff, guide_overwrites, set_read_only
 from services.server_service import ServerMessageError, upsert_fixed_message
@@ -380,8 +381,9 @@ async def _review_recovery(guild, actor, ticket_id):
     bound = db.get_setting(f'managed_category:{guild.id}:support-tickets')
     if not bound or not bound.isdecimal():
         raise ValueError('Support category binding requires setup review.')
-    inventory = await guild.fetch_channels()
-    if len(inventory) > 600 or any(c.guild.id != guild.id for c in inventory):
+    inventory = await channel_inventory.fetch(guild, bound_ids=(item['channel_id'],
+        db.get_setting(f'managed_category:{guild.id}:support-tickets')))
+    if inventory.total_count > 600 or any(c.guild.id != guild.id for c in inventory):
         raise ValueError('Discord channel inventory could not be verified.')
     categories = [c for c in inventory if c.id == int(bound) and isinstance(c, discord.CategoryChannel)]
     if len(categories) != 1:
@@ -483,8 +485,9 @@ async def _review_staff_close(guild, actor, ticket_id):
         raise ValueError('Current staff access is required.')
     if item['status'] == 'CLOSED':
         raise ValueError('This ticket is already closed.')
-    inventory = await guild.fetch_channels()
-    if len(inventory) > 600 or any(ch.guild.id != guild.id for ch in inventory):
+    inventory = await channel_inventory.fetch(guild, bound_ids=(item['channel_id'],
+        db.get_setting(f'managed_category:{guild.id}:support-tickets')))
+    if inventory.total_count > 600 or any(ch.guild.id != guild.id for ch in inventory):
         raise ValueError('Discord channel inventory could not be verified.')
     expected = marker(guild.id, ticket_id)
     matches = [ch for ch in inventory if getattr(ch, 'topic', None) == expected]
@@ -563,8 +566,9 @@ async def _review_delete(guild, actor, ticket_id):
         raise ValueError('Close the ticket before permanently deleting it.')
     if not item['channel_id'] or not item['opening_message_id']:
         raise ValueError('Ticket channel was not verified. Manual review required.')
-    inventory = await guild.fetch_channels()
-    if len(inventory) > 600 or any(ch.guild.id != guild.id for ch in inventory):
+    inventory = await channel_inventory.fetch(guild, bound_ids=(item['channel_id'],
+        db.get_setting(f'managed_category:{guild.id}:support-tickets')))
+    if inventory.total_count > 600 or any(ch.guild.id != guild.id for ch in inventory):
         raise ValueError('Discord channel inventory could not be verified.')
     expected = marker(guild.id, ticket_id)
     matches = [ch for ch in inventory if getattr(ch, 'topic', None) == expected]
