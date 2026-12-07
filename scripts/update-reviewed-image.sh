@@ -11,10 +11,12 @@ APP=/opt/gamerhq/app
 TARGET="$1"
 IMAGE="$2"
 cd "$APP"
+[[ "$(id -u)" == 0 ]] || { echo 'Run as the authorized root VPS operator.' >&2; exit 1; }
+git_owner() { runuser -u gamerhq -- git -C "$APP" "$@"; }
 exec 9>/opt/gamerhq/.maintenance.lock
 flock -n 9
-[[ "$(git branch --show-current)" == main && -z "$(git status --porcelain)" ]]
-[[ "$(git remote get-url origin)" == https://github.com/Duy-Phan96/GamerHQ.git ]]
+[[ "$(git_owner branch --show-current)" == main && -z "$(git_owner status --porcelain)" ]]
+[[ "$(git_owner remote get-url origin)" == https://github.com/Duy-Phan96/GamerHQ.git ]]
 [[ -f ../.env && ! -L ../.env && "$(stat -c %a ../.env)" == 600 ]]
 [[ -d ../data && -d ../backups && ! -L ../data && ! -L ../backups ]]
 # No arbitrary Compose overlays in this deliberately narrow path.
@@ -22,11 +24,11 @@ flock -n 9
 [[ ! -e compose.override.yaml && ! -e compose.override.yml && ! -e docker-compose.override.yml && ! -e docker-compose.override.yaml ]]
 compose() { docker compose --file "$APP/compose.yaml" "$@"; }
 
-git fetch origin main
-[[ "$(git rev-parse origin/main)" == "$TARGET" ]]
-OLD_COMMIT="$(git rev-parse HEAD)"
-git merge-base --is-ancestor "$OLD_COMMIT" "$TARGET"
-git diff --quiet "$OLD_COMMIT" "$TARGET" -- compose.yaml
+git_owner fetch origin main
+[[ "$(git_owner rev-parse origin/main)" == "$TARGET" ]]
+OLD_COMMIT="$(git_owner rev-parse HEAD)"
+git_owner merge-base --is-ancestor "$OLD_COMMIT" "$TARGET"
+git_owner diff --quiet "$OLD_COMMIT" "$TARGET" -- compose.yaml
 OLD="$(docker inspect gamerhq-bot --format '{{.Image}}')"
 [[ "$OLD" =~ ^sha256:[0-9a-f]{64}$ ]]
 [[ "$(docker inspect gamerhq-bot --format '{{.State.Health.Status}}')" == healthy ]]
@@ -47,7 +49,7 @@ cleanup() {
     fi
 }
 trap cleanup EXIT
-git show "$TARGET:tools/production_reviewed_update.py" > "$WORK/check.py"
+git_owner show "$TARGET:tools/production_reviewed_update.py" > "$WORK/check.py"
 SAFE=(docker run --rm --pull never --network none --read-only --cap-drop ALL
       --security-opt no-new-privileges:true --user 10001:10001
       --tmpfs /tmp:rw,noexec,nosuid,size=32m --entrypoint python)
@@ -55,9 +57,9 @@ BUILT="$("${SAFE[@]}" "$IMAGE" -c 'from pathlib import Path; print(Path("/app/BU
 [[ "$BUILT" =~ ^[0-9a-f]{40}$ ]]
 # A separately qualified candidate source is allowed only when all runtime
 # build inputs are byte-identical to approved main. No moving branch build.
-git cat-file -e "$BUILT^{commit}"
-git diff --quiet "$BUILT" "$TARGET" -- Dockerfile .dockerignore requirements.txt requirements.lock requirements-skills.lock .env.example bot.py config.py release_info.py VERSION CHANGELOG.md cogs skill_runtime hosts skills services database tools data/games_seed.json data/game_catalog_expansion.json
-[[ "$("${SAFE[@]}" "$IMAGE" -c 'from pathlib import Path; print(Path("/app/VERSION").read_text().strip())')" == "$(git show "$TARGET:VERSION")" ]]
+git_owner cat-file -e "$BUILT^{commit}"
+git_owner diff --quiet "$BUILT" "$TARGET" -- Dockerfile .dockerignore requirements.txt requirements.lock requirements-skills.lock .env.example bot.py config.py release_info.py VERSION CHANGELOG.md cogs skill_runtime hosts skills services database tools data/games_seed.json data/game_catalog_expansion.json
+[[ "$("${SAFE[@]}" "$IMAGE" -c 'from pathlib import Path; print(Path("/app/VERSION").read_text().strip())')" == "$(git_owner show "$TARGET:VERSION")" ]]
 [[ "$(docker image inspect "$IMAGE" --format '{{json .Config.Cmd}}')" == '["python","bot.py"]' ]]
 [[ "$(docker image inspect "$IMAGE" --format '{{.Config.WorkingDir}}')" == /app ]]
 [[ "$(docker image inspect "$IMAGE" --format '{{json .Config.Entrypoint}}')" == null || "$(docker image inspect "$IMAGE" --format '{{json .Config.Entrypoint}}')" == '[]' ]]
@@ -67,6 +69,7 @@ git diff --quiet "$BUILT" "$TARGET" -- Dockerfile .dockerignore requirements.txt
 docker inspect gamerhq-bot --format '{{json .Config.Env}}' > "$WORK/running-env.json"
 compose config --format json 2>/dev/null | python3 "$WORK/check.py" compare "$WORK/old-skills.json" "$WORK/new-skills.json" "$WORK/running-env.json"
 ENV_HASH="$(sha256sum ../.env | cut -d' ' -f1)"
+COMPOSE_HASH="$(compose config --format json 2>/dev/null | sha256sum | cut -d' ' -f1)"
 rm -f -- "$WORK/running-env.json"
 
 # Rehearse on an online snapshot first, before the downtime window.
@@ -86,9 +89,10 @@ rehearse() {
 backup "gamerhq-update-preview-$STAMP.db"
 rehearse "gamerhq-update-preview-$STAMP.db"
 [[ "$(sha256sum ../.env | cut -d' ' -f1)" == "$ENV_HASH" ]]
+[[ "$(compose config --format json 2>/dev/null | sha256sum | cut -d' ' -f1)" == "$COMPOSE_HASH" ]]
 [[ "$(docker inspect gamerhq-bot --format '{{.Image}}')" == "$OLD" ]]
 [[ "$(docker inspect gamerhq-bot --format '{{.State.Health.Status}}')" == healthy ]]
-[[ "$(git rev-parse HEAD)" == "$OLD_COMMIT" && -z "$(git status --porcelain)" ]]
+[[ "$(git_owner rev-parse HEAD)" == "$OLD_COMMIT" && -z "$(git_owner status --porcelain)" ]]
 # Keep a unique recovery tag and receipt; never overwrite an old snapshot.
 ROLLBACK="gamerhq-bot:reviewed-rollback-$STAMP"
 docker image tag "$OLD" "$ROLLBACK"
@@ -107,10 +111,12 @@ printf '%s\n' "/opt/gamerhq/backups/$BACKUP" > "$WORK/backup-path"
 PHASE=quiesced_rehearsal
 rehearse "$BACKUP"
 [[ "$(sha256sum ../.env | cut -d' ' -f1)" == "$ENV_HASH" ]]
+[[ "$(compose config --format json 2>/dev/null | sha256sum | cut -d' ' -f1)" == "$COMPOSE_HASH" ]]
 PHASE=source
-git merge --ff-only "$TARGET"
-[[ "$(git rev-parse HEAD)" == "$TARGET" && -z "$(git status --porcelain)" ]]
+git_owner merge --ff-only "$TARGET"
+[[ "$(git_owner rev-parse HEAD)" == "$TARGET" && -z "$(git_owner status --porcelain)" ]]
 compose config --quiet 2>/dev/null
+[[ "$(compose config --format json 2>/dev/null | sha256sum | cut -d' ' -f1)" == "$COMPOSE_HASH" ]]
 PHASE=activate
 docker image tag "$IMAGE" gamerhq-bot:local
 compose up -d --no-build --pull never --force-recreate --wait --wait-timeout 240 gamerhq

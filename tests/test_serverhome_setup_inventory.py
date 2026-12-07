@@ -55,3 +55,16 @@ def test_other_inventory_shapes_fail_closed(change):
         raw.append({"id": "334", "type": 20})
     with pytest.raises(ValueError):
         project(guild, raw)
+
+
+def test_fetch_real_guild_uses_bounded_raw_inventory_without_gateway():
+    import asyncio
+    from unittest.mock import AsyncMock, patch
+    from services.channel_inventory import fetch
+    guild, raw = fixture()
+    with patch.object(type(guild._state.http), "get_all_guild_channels", new_callable=AsyncMock) as rest:
+        rest.return_value = raw
+        result = asyncio.run(fetch(guild))
+        assert result.total_count == 3
+        rest.assert_awaited_once_with(guild.id)
+        assert guild.channels == []

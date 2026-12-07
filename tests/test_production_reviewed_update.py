@@ -46,3 +46,18 @@ def test_compose_rejects_staging_and_other_image():
 def test_invalid_external_configuration(value):
     with pytest.raises(ValueError):
         configured({"GAMERHQ_EXTERNAL_SKILLS": value})
+
+
+def test_reviewed_script_bash_syntax_and_requires_exact_arguments():
+    import shutil
+    import subprocess
+    from pathlib import Path
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("Bash unavailable")
+    path = Path(__file__).resolve().parents[1] / "scripts" / "update-reviewed-image.sh"
+    subprocess.run([bash, "-n", str(path)], check=True)
+    for args in ([], ["main", "latest"], ["f" * 40, "gamerhq-bot:local"]):
+        result = subprocess.run([bash, str(path), *args], capture_output=True, text=True)
+        assert result.returncode == 2
+        assert "Usage:" in result.stderr
