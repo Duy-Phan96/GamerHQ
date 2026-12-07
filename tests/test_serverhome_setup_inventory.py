@@ -67,4 +67,4 @@ def test_fetch_real_guild_uses_bounded_raw_inventory_without_gateway():
         result = asyncio.run(fetch(guild))
         assert result.total_count == 3
         rest.assert_awaited_once_with(guild.id)
-        assert guild.channels == []
+        assert list(guild.channels) == []
