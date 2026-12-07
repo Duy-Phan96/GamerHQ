@@ -387,7 +387,6 @@ async def scan(guild, bot=None, *, fresh=False, message_keys=None, affected=None
             if snapshot.opaque_channel_ids:
                 for row in rows:
                     row['raw_channel_count'] = channel_inventory.total_count(snapshot)
-                    row['signature'] = [*row['signature'], ('opaque-channel-ids', tuple(sorted(snapshot.opaque_channel_ids)))]
             return rows
 
 

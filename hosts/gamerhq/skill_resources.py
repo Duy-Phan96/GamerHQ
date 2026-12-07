@@ -57,6 +57,84 @@ def has_publication_marker(message, marker):
                 for row in getattr(message, "components", ()) for button in row.children))
 
 
+def review_template_event_binding(guild, actor_id, category_id, member):
+    """Review a missing policy only, against the fresh Core inventory.
+
+    The caller must have selected the category in the normal owner template
+    preview. A subsequent confirmed apply requires the persisted exact mapping.
+    """
+    tenants.require_guild(guild.id)
+    if actor_id != guild.owner_id:
+        raise PermissionError("Only the server owner can bind Event Manager.")
+    key = f"skill_resources:{guild.id}:event-manager"
+    mapping = f"managed_category:{guild.id}:events"
+    with db.connect() as conn:
+        state = conn.execute("SELECT installed FROM skill_guild_state WHERE guild_id=? AND skill_id='event-manager'",
+                             (guild.id,)).fetchone()
+        if not state or not state[0]:
+            return None
+        raw = conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        if raw is not None:
+            return None  # Existing policies are never replaced by template setup.
+        if conn.execute("SELECT 1 FROM settings WHERE key LIKE ? AND key<>? AND value=?",
+                        (f"managed_category:{guild.id}:%", mapping, str(category_id))).fetchone():
+            raise ValueError("Competing category mapping.")
+    mapped = db.get_setting(mapping)
+    if mapped is not None and mapped != str(category_id):
+        raise ValueError("Core EVENTS mapping changed.")
+    from services.shared_event_category import configured_parents, owned_ids
+    if category_id in configured_parents(guild) or category_id in owned_ids(guild):
+        raise ValueError("Category already has another Skill owner.")
+    parent = guild.get_channel(category_id)
+    if not isinstance(parent, discord.CategoryChannel) or parent.guild.id != guild.id or member is None:
+        raise ValueError("Event category or Host identity is unavailable.")
+    from services.discord_permissions import missing, snapshot_permissions
+    everyone = guild.get_role(guild.id)
+    if everyone is None:
+        raise ValueError("Default role unavailable.")
+    public = snapshot_permissions(guild, parent, everyone)
+    host = snapshot_permissions(guild, parent, member)
+    if missing(public, ("view_channel", "read_message_history")) or missing(
+            host, ("view_channel", "manage_channels", "manage_roles",
+                   "send_messages", "read_message_history", "embed_links")):
+        raise ValueError("Event category permissions need review.")
+    return {"categoryId": category_id, "permissions": [public.value, host.value]}
+
+
+def apply_template_event_binding(guild, actor_id, reviewed, member):
+    """Bind the already-confirmed Core category, never grant public discovery."""
+    if review_template_event_binding(guild, actor_id, reviewed["categoryId"], member) != reviewed:
+        raise ValueError("Event category binding changed; reopen setup.")
+    category_id = reviewed["categoryId"]
+    key = f"skill_resources:{guild.id}:event-manager"
+    mapping = f"managed_category:{guild.id}:events"
+    policy = json.dumps({"categoryId": category_id, "allowPublic": False, "maxResources": 100}, sort_keys=True)
+    with db.connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        stored = conn.execute("SELECT value FROM settings WHERE key=?", (mapping,)).fetchone()
+        if not stored or stored[0] != str(category_id):
+            raise ValueError("Core EVENTS mapping is not confirmed.")
+        # Recheck ownership under the same write transaction, without opening a
+        # second connection or altering existing policy.
+        installed = conn.execute("SELECT installed FROM skill_guild_state WHERE guild_id=? AND skill_id='event-manager'",
+                                 (guild.id,)).fetchone()
+        if not installed or not installed[0]:
+            raise ValueError("Event Manager installation changed.")
+        if conn.execute("SELECT 1 FROM settings WHERE key LIKE ? AND key<>? AND value=?",
+                        (f"managed_category:{guild.id}:%", mapping, str(category_id))).fetchone():
+            raise ValueError("Competing category mapping.")
+        for row in conn.execute("SELECT value FROM settings WHERE key LIKE ?", (f"skill_resources:{guild.id}:%",)):
+            existing = json.loads(row[0])
+            if any(str(existing.get(slot)) == str(category_id) for slot in ("categoryId", "voiceCategoryId")):
+                raise ValueError("Competing Skill category binding.")
+        if conn.execute("SELECT 1 FROM skill_managed_resources WHERE guild_id=? AND "
+                        "CAST(json_extract(state_json,'$.channelId') AS TEXT)=?", (guild.id, str(category_id))).fetchone():
+            raise ValueError("Skill-owned category conflict.")
+        if not conn.execute("INSERT OR IGNORE INTO settings(key,value) VALUES (?,?)", (key, policy)).rowcount:
+            raise ValueError("Existing Event Manager policy changed.")
+    return True
+
+
 def review_event_public_areas(guild, actor_id):
     """Review only the current, already bound Event Manager text category."""
     tenants.require_guild(guild.id)
