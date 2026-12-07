@@ -2,7 +2,25 @@
 
 Read with [permissions](PERMISSIONS.md) for structural changes. The [README layout](../README.md#discord-server-structure) is the canonical human-readable layout; do not copy live Discord IDs into documentation.
 
+## Server templates
+
+**Gaming Community V1** includes onboarding, profile and game discovery, LFG, community entry points, Host-managed Events and voice destinations, moderation, and support. The Core preview lists protected Skill bindings and optional resources separately from Core blockers. Event Manager and other Skills retain control of their own resources and permissions.
+
+Use **Optional Modules** in Server Templates to preview Marketplace or private Affiliate Stats independently. Publisher assignments and posting permissions stay in Integrations. Streamer features retain their existing management controls. Personal and creator sections such as KAMEX remain customer-managed. Existing reference channels, mappings, messages, and permissions are preserved.
+
+Server owners can open `/server setup`, choose **GamerHQ Gaming Community**, and review one plan before selecting **Apply Template**. The downloadable preview lists safe creations, verified reuse, protected exceptions, and managed entry points. A verified existing resource is linked in place, preserving its identity and permissions. Existing managed messages are preserved.
+
+Use **Resume Setup** to review live state after an interruption. An unconfirmed creation with no verified result is held for review in **Advanced Settings**, which also contains the individual setup and repair tools. Private areas require verified Staff access and trusted integration identities. Optional gaming-chat, game catalog imports, and Skill installations have their own setup controls.
+
 ## Permanent conventions
+
+Server Templates create the public Gaming News and Gaming Deals feeds with read-only member access and Host posting. Install or verify publishers separately and use the integration's reviewed connection and repair flow to grant posting. Affiliate Stats is private and retains its verified Instant Gaming prerequisite. Default feed boards use their existing managed-message identities. Review channel-specific Host Pin Messages permissions in the template Full Report.
+
+The same blueprint applies to Production and Staging, with guild-specific mappings and credentials. Event Testing and Event Voice are outside the template. Where a deployment still binds Event Manager to either category, inventory the Skill's resources and review a rebind before considering cleanup.
+
+Future Gaming, Streamer, and Music templates can share the same setup engine and use versioned definitions with separate guild bindings. A future website editor can author those definitions through the same preview and confirmation flow.
+
+The GamerHQ template offers to create or link **GamerHQ Staff** as a server-specific access role with zero guild permissions. Review the role and its current holders before confirming reuse. Once the role is linked, open a fresh template preview to review private areas. The template assigns no members, preserves existing private overwrites, and keeps privileged bot commands under their existing authorization. Affiliate Stats still requires a verified Instant Gaming identity.
 
 [server_setup_service.py](../services/server_setup_service.py) defines SERVER_BLUEPRINT. [server_operations.py](../services/server_operations.py) separates confirmed creation, ID reconciliation and known-resource repair using existing policies and mapping keys. The older combined repair helper remains internal compatibility code; slash commands use the [production operations workflow](PRODUCTION_OPERATIONS.md).
 

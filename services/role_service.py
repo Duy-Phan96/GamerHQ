@@ -7,20 +7,22 @@ from dataclasses import dataclass
 import discord
 
 from database import db
+from services.discord_permissions import role_below_host
 
 _preference_locks = {}
 _role_sync_locks = {}
 
 
 def assignable(role, guild):
-    return bool(role and not role.is_default() and not role.managed and
-                role.permissions.value == 0 and guild.me and guild.me.guild_permissions.manage_roles
-                and role < guild.me.top_role)
+    from services.staff_access import key
+    return bool(role and role_below_host(role, guild.me) and
+                role.permissions.value == 0 and guild.me.guild_permissions.manage_roles
+                and db.get_setting(key(guild)) != str(role.id))
 
 
 def game_role(guild, game_id, expected_role_id, *, selectable_only=True):
     """Resolve only the reviewed, currently selectable game-access mapping."""
-    games = db.get_selectable_games() if selectable_only else db.get_all_games()
+    games = db.get_selector_games() if selectable_only else db.get_all_games()
     game = next((g for g in games if g['id'] == game_id), None)
     role = guild.get_role(int(game['role_id'])) if game and game.get('role_id') else None
     if not assignable(role, guild) or role.id != expected_role_id:
@@ -86,7 +88,7 @@ def preference_role(guild, kind, key):
 
 
 @measured('role_service_toggle_preference')
-async def toggle_preference(member, kind, key, *, exclusive=None):
+async def toggle_preference(member, kind, key, *, exclusive=None, expected_role_id=None, desired_enabled=None):
     async with _preference_locks.setdefault((member.guild.id, member.id), asyncio.Lock()):
         # Refresh memberships, so repeated clicks cannot race the gateway cache.
         member = await member.guild.fetch_member(member.id)
@@ -100,7 +102,12 @@ async def toggle_preference(member, kind, key, *, exclusive=None):
             exclusive = next((group for group in ('Gender', 'Age group')
                               if any(o.key == key for o in ROLE_GROUPS[group])), exclusive)
         role = preference_role(member.guild, kind, key)
-        enabled = role not in member.roles
+        if expected_role_id is not None and role.id != expected_role_id:
+            raise ValueError('A role mapping changed. Reopen the selection.')
+        held = role in member.roles
+        enabled = not held if desired_enabled is None else desired_enabled
+        if enabled == held:
+            return enabled
         if enabled:
             if exclusive:
                 others = [r for k, r in profile_roles(member.guild).items()
@@ -186,7 +193,7 @@ ROLE_GROUPS: dict[str, tuple[RoleOption, ...]] = {
     ),
     "🔔 Notifications": (
         RoleOption("community-events", "Community Events", "🏆", ("events", "event notifications")),
-        RoleOption("stream-updates", "Stream Updates", "🔴", ("stream notifications", "streams")),
+        RoleOption("public-events", "Public Events", "🌐", ("public event notifications",)),
         RoleOption("giveaways", "Giveaways", "🎁", ("giveaway notifications",)),
     ),
 }

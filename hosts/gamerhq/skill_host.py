@@ -12,7 +12,7 @@ import time
 import uuid
 from typing import Any, Iterable, Mapping
 
-from database import db
+from database import db, tenants
 from skill_runtime.contracts.capabilities import KNOWN_CAPABILITIES, SkillCapability
 from skill_runtime.contracts.errors import CapabilityUnavailableError
 from skill_runtime.contracts.manifest import SKILL_ID
@@ -22,6 +22,7 @@ _MAX_STORAGE_JSON_BYTES = 64 * 1024
 
 
 def _valid_identity(guild_id: int, skill_id: str) -> None:
+    tenants.require_guild(guild_id)
     if guild_id <= 0:
         raise ValueError("guild_id must be positive.")
     if not SKILL_ID.fullmatch(skill_id):
@@ -67,6 +68,7 @@ class GamerHQSkillStateStore:
         return True
 
     async def installed_skill_ids(self, *, guild_id: int) -> tuple[str, ...]:
+        tenants.require_guild(guild_id)
         if guild_id <= 0:
             raise ValueError("guild_id must be positive.")
         with db.connect() as conn:
@@ -149,6 +151,7 @@ class GamerHQSkillStateStore:
             )
 
     async def enabled_skill_ids(self, *, guild_id: int) -> tuple[str, ...]:
+        tenants.require_guild(guild_id)
         if guild_id <= 0:
             raise ValueError("guild_id must be positive.")
         with db.connect() as conn:
@@ -209,6 +212,7 @@ class GamerHQSkillStorage:
         self.permissions = permissions
 
     def _key(self, key: str) -> str:
+        tenants.require_guild(self.guild_id)
         if not _STORAGE_KEY.fullmatch(str(key)):
             raise ValueError("Skill storage key must be 1-128 safe characters.")
         return str(key)
@@ -249,6 +253,88 @@ class GamerHQSkillStorage:
                 (self.guild_id, self.skill_id, key, encoded, int(time.time())),
             )
 
+    async def compare_and_set(self, key: str, expected: Any | None, value: Any) -> bool:
+        self.permissions.require(SkillCapability.STORAGE_SKILL.value)
+        self.permissions.require(SkillCapability.STORAGE_ATOMIC.value)
+        key = self._key(key)
+        if value is None:
+            raise ValueError("Atomic storage does not accept JSON null.")
+        try:
+            encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True, allow_nan=False)
+            if expected is not None:
+                json.dumps(expected, allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Atomic storage requires finite JSON values.") from exc
+        if len(encoded.encode("utf-8")) > _MAX_STORAGE_JSON_BYTES:
+            raise ValueError("Skill storage value exceeds the 64 KiB host limit.")
+        with db.connect() as conn:
+            # Lock before reading so independent processes cannot both win.
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT value_json FROM skill_storage WHERE guild_id=? AND skill_id=? AND storage_key=?",
+                (self.guild_id, self.skill_id, key),
+            ).fetchone()
+            if (row is None) != (expected is None):
+                return False
+            if row is not None and json.dumps(json.loads(row["value_json"]), ensure_ascii=False,
+                    separators=(",", ":"), sort_keys=True, allow_nan=False) != json.dumps(
+                    expected, ensure_ascii=False, separators=(",", ":"), sort_keys=True, allow_nan=False):
+                return False
+            conn.execute(
+                "INSERT INTO skill_storage(guild_id,skill_id,storage_key,value_json,updated_at) VALUES(?,?,?,?,?) "
+                "ON CONFLICT(guild_id,skill_id,storage_key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at",
+                (self.guild_id, self.skill_id, key, encoded, int(time.time())),
+            )
+        return True
+
+    async def list_keys(self, *, prefix: str, after: str = "", limit: int = 100) -> tuple[str, ...]:
+        self.permissions.require(SkillCapability.STORAGE_SKILL.value)
+        self.permissions.require(SkillCapability.STORAGE_ATOMIC.value)
+        prefix = self._key(prefix)
+        if after:
+            after = self._key(after)
+        if type(limit) is not int or not 1 <= limit <= 1000:
+            raise ValueError("Storage page size must be between 1 and 1000.")
+        with db.connect() as conn:
+            rows = conn.execute(
+                "SELECT storage_key FROM skill_storage WHERE guild_id=? AND skill_id=? "
+                "AND substr(storage_key,1,?)=? AND storage_key>? ORDER BY storage_key LIMIT ?",
+                (self.guild_id, self.skill_id, len(prefix), prefix, after, limit),
+            ).fetchall()
+        return tuple(row["storage_key"] for row in rows)
+
+    async def transact(self, *, checks, writes) -> bool:
+        tenants.require_guild(self.guild_id)
+        self.permissions.require(SkillCapability.STORAGE_SKILL.value)
+        self.permissions.require(SkillCapability.STORAGE_ATOMIC.value)
+        if not isinstance(checks, Mapping) or not isinstance(writes, Mapping) or len(set(checks) | set(writes)) > 10000:
+            raise ValueError("Atomic storage requires bounded key mappings.")
+        def encode(value):
+            encoded = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+            if len(encoded.encode()) > _MAX_STORAGE_JSON_BYTES:
+                raise ValueError("Skill storage value exceeds the 64 KiB host limit.")
+            return encoded
+        expected = {self._key(key): encode(value) if value is not None else None for key, value in checks.items()}
+        encoded = {self._key(key): encode(value) if value is not None else None for key, value in writes.items()}
+        if sum(len(value or "") for value in (*expected.values(), *encoded.values())) > 16 * 1024 * 1024:
+            raise ValueError("Atomic storage transaction exceeds 16 MiB.")
+        with db.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            for key, value in expected.items():
+                row = conn.execute("SELECT value_json FROM skill_storage WHERE guild_id=? AND skill_id=? AND storage_key=?",
+                                   (self.guild_id, self.skill_id, key)).fetchone()
+                if (row is None) != (value is None) or (row is not None and encode(json.loads(row["value_json"])) != value):
+                    return False
+            for key, value in encoded.items():
+                if value is None:
+                    conn.execute("DELETE FROM skill_storage WHERE guild_id=? AND skill_id=? AND storage_key=?",
+                                 (self.guild_id, self.skill_id, key))
+                else:
+                    conn.execute("INSERT INTO skill_storage VALUES(?,?,?,?,?) ON CONFLICT(guild_id,skill_id,storage_key) "
+                                 "DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at",
+                                 (self.guild_id, self.skill_id, key, value, int(time.time())))
+        return True
+
     async def delete(self, key: str) -> None:
         self.permissions.require(SkillCapability.STORAGE_SKILL.value)
         key = self._key(key)
@@ -276,6 +362,7 @@ class GamerHQSkillAudit:
         target: str | None = None,
         metadata: Mapping[str, Any] | None = None,
     ) -> None:
+        tenants.require_guild(self.guild.id)
         self.permissions.require(SkillCapability.AUDIT_WRITE.value)
         if not action or len(action) > 100:
             raise ValueError("Skill audit action must be 1-100 characters.")

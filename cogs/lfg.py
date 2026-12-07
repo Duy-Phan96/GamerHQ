@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from services.operation_context import measured
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from urllib.parse import urlencode
 import re
 import secrets
@@ -12,6 +13,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from database import db
+from services.tenant_routing import tenant_cycle
 from services import lobby_service as lobby_rules
 from services.lobby_dashboard import event_lock, sync_card, cleanup_ended
 import logging
@@ -19,6 +21,8 @@ from services.lfg_service import (
     SERVER_TZ, find_lfg_channel, member_has_game_role,
     render_event,
 )
+from services.event_recurrence_service import Recurrence, recurrence_summary
+from services.event_series_service import materialize_guild
 
 
 async def refresh_event_posts(guild: discord.Guild, event_id: int):
@@ -324,6 +328,107 @@ async def _revoke_private_event_access(guild: discord.Guild, event: dict, member
         await channel.set_permissions(member, overwrite=None)
 
 
+def _private_event_topic(event: dict) -> str:
+    return f"Private GamerHQ event #{int(event['id'])} · {event['title']}"
+
+
+async def ensure_private_event_channel(
+    guild: discord.Guild,
+    event: dict,
+    game: dict | None = None,
+) -> discord.TextChannel | None:
+    """Reuse/recover the one private channel owned by this event before creating one."""
+    tracked = _event_private_channel(guild, event)
+    if tracked is not None:
+        return tracked
+
+    topic = _private_event_topic(event)
+    recovered = next(
+        (
+            channel for channel in guild.text_channels
+            if isinstance(channel, discord.TextChannel) and channel.topic == topic
+        ),
+        None,
+    )
+    if recovered is not None:
+        db.set_lfg_event_private_channel(int(event["id"]), recovered.id)
+        return recovered
+    return await create_private_event_channel(guild, event, game)
+
+
+async def ensure_event_publication(guild: discord.Guild, event: dict) -> bool:
+    """Ensure a concrete event occurrence has its normal Discord surface.
+
+    Safe to retry after restart or a partial Discord failure.
+    """
+    if not event or event.get("status") != "scheduled":
+        return False
+
+    event_id = int(event["id"])
+    if event.get("visibility") == "private":
+        target = await ensure_private_event_channel(guild, event, None)
+    else:
+        target = find_lfg_channel(guild)
+    if not isinstance(target, discord.TextChannel):
+        return False
+
+    rows = db.get_lfg_event_messages(event_id)
+    message_id = next(
+        (int(row["message_id"]) for row in rows if int(row["channel_id"]) == target.id),
+        None,
+    )
+    message = None
+    if message_id:
+        try:
+            message = await target.fetch_message(message_id)
+        except discord.NotFound:
+            message = None
+        except discord.HTTPException:
+            return False
+
+    view = LFGEventView(event_id)
+    if message is None:
+        marker = f"gamerhq:lfg:join:{event_id}"
+        try:
+            async for candidate in target.history(limit=100):
+                if guild.me and candidate.author.id != guild.me.id:
+                    continue
+                if any(
+                    getattr(child, "custom_id", None) == marker
+                    for row in candidate.components
+                    for child in row.children
+                ):
+                    message = candidate
+                    break
+        except (discord.Forbidden, discord.HTTPException):
+            return False
+
+    if message is None:
+        try:
+            message = await target.send(
+                render_event(guild, event),
+                view=view,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        except (discord.Forbidden, discord.HTTPException):
+            return False
+    else:
+        try:
+            await message.edit(
+                content=render_event(guild, event),
+                view=view,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        except (discord.Forbidden, discord.HTTPException):
+            return False
+
+    db.add_lfg_event_message(event_id, channel_id=target.id, message_id=message.id)
+    if not event.get("channel_id") or not event.get("message_id"):
+        db.set_lfg_event_message(event_id, channel_id=target.id, message_id=message.id)
+    await refresh_event_posts(guild, event_id)
+    return True
+
+
 async def create_private_event_channel(guild: discord.Guild, event: dict, game: dict | None = None) -> discord.TextChannel | None:
     category = guild.get_channel(int(game["category_id"])) if game and game.get("category_id") else None
     if not isinstance(category, discord.CategoryChannel):
@@ -358,7 +463,7 @@ async def create_private_event_channel(guild: discord.Guild, event: dict, game: 
             _safe_event_channel_name(str(event["title"]), int(event["id"])),
             category=category if isinstance(category, discord.CategoryChannel) else None,
             overwrites=overwrites,
-            topic=f"Private GamerHQ event #{int(event['id'])} · {event['title']}",
+            topic=_private_event_topic(event),
             reason=f"GamerHQ private LFG event #{int(event['id'])}",
         )
     except discord.HTTPException as exc:
@@ -799,6 +904,55 @@ class PreviewInviteUsersSelect(discord.ui.UserSelect):
         await interaction.response.edit_message(content=self.preview.content(), view=self.preview)
 
 
+def persist_event_draft(*, guild_id: int, builder, start_at: int) -> tuple[dict, dict | None]:
+    """Persist one event draft, optionally creating its recurrence series first."""
+    series = None
+    recurrence = builder._recurrence()
+    if recurrence is not None:
+        recurrence = recurrence.validate()
+        if recurrence.frequency == "weekdays":
+            from zoneinfo import ZoneInfo
+            first_day = datetime.fromtimestamp(start_at, ZoneInfo(recurrence.timezone_name)).weekday()
+            if first_day not in recurrence.weekdays:
+                raise ValueError("Choose a first date that matches one of the selected weekdays.")
+    try:
+        if recurrence is not None:
+            recurrence = recurrence.validate()
+            series = db.create_lfg_event_series(
+                guild_id=guild_id,
+                host_id=builder.host.id,
+                title=builder.title,
+                timezone_name=recurrence.timezone_name,
+                frequency=recurrence.frequency,
+                weekdays=recurrence.weekdays,
+                first_start_at=start_at,
+                occurrence_limit=recurrence.occurrence_limit,
+                until_at=recurrence.until_at,
+                max_players=builder.max_players,
+                invite_lead_minutes=builder.invite_lead,
+                visibility=builder.visibility,
+            )
+        event = db.create_lfg_event(
+            guild_id=guild_id,
+            game_id=0,
+            host_id=builder.host.id,
+            title=builder.title,
+            start_at=start_at,
+            max_players=builder.max_players,
+            invite_lead_minutes=builder.invite_lead,
+            visibility=builder.visibility,
+            share_token=secrets.token_urlsafe(8),
+            enforce_member_limits=True,
+            series_id=series["id"] if series else None,
+            occurrence_index=0 if series else None,
+        )
+        return event, series
+    except Exception:
+        if series:
+            db.delete_lfg_event_series_if_empty(series["id"])
+        raise
+
+
 class EventDraftView(discord.ui.View):
     """Final preview. Optional invites are selected here; all other settings come from the builder."""
     def __init__(self, builder):
@@ -824,6 +978,7 @@ class EventDraftView(discord.ui.View):
             f"**Title:** {b.title}\n"
             f"**Start:** <t:{start_at}:F> (<t:{start_at}:R>)\n"
             f"**Players:** {b.max_players} total\n"
+            f"**Repeat:** {b._recurrence_label()}\n"
             f"**Voice invite:** {b.invite_lead} minutes before\n"
             f"**Visibility:** {'🔒 Private · Invite only' if b.visibility == 'private' else '🌐 Public'}\n\n"
             f"**Invited:** {inv}\n\n"
@@ -869,11 +1024,10 @@ class EventDraftView(discord.ui.View):
         except ValueError as exc:
             return await interaction.edit_original_response(content=str(exc), view=None)
         try:
-            event = db.create_lfg_event(
-                guild_id=interaction.guild.id, game_id=0, host_id=b.host.id,
-                title=b.title, start_at=start_at, max_players=b.max_players,
-                invite_lead_minutes=b.invite_lead, visibility=b.visibility,
-                share_token=secrets.token_urlsafe(8), enforce_member_limits=True,
+            event, series = persist_event_draft(
+                guild_id=interaction.guild.id,
+                builder=b,
+                start_at=start_at,
             )
         except ValueError as exc:
             return await interaction.edit_original_response(content=str(exc), view=None)
@@ -918,7 +1072,11 @@ class EventDraftView(discord.ui.View):
         await send_event_invites(interaction.guild, db.get_lfg_event(event["id"]), posts[0])
         where = " and ".join(p.channel.mention for p in posts)
         visibility_note = "🔒 Private event" if b.visibility == "private" else "🌐 Public event"
-        await interaction.edit_original_response(content=f"✅ {visibility_note} created in {where}.", view=None)
+        repeat_note = f" · 🔁 {b._recurrence_label()}" if series else ""
+        await interaction.edit_original_response(
+            content=f"✅ {visibility_note} created in {where}{repeat_note}.",
+            view=None,
+        )
         self.stop()
 
     @discord.ui.button(label="Cancel", emoji="✖️", style=discord.ButtonStyle.danger, row=1)
@@ -954,7 +1112,7 @@ class EventTitleModal(discord.ui.Modal, title="Event Title"):
 class BuilderDateSelect(discord.ui.Select):
     def __init__(self, builder):
         self.builder = builder
-        today = datetime.now(SERVER_TZ).date()
+        today = datetime.now(ZoneInfo(builder.timezone_name) if hasattr(builder, "timezone_name") else SERVER_TZ).date()
         options = []
         for i in range(14):
             d = today + timedelta(days=i)
@@ -964,6 +1122,8 @@ class BuilderDateSelect(discord.ui.Select):
                 default=builder.date == d.isoformat(),
             ))
         label = datetime.fromisoformat(builder.date).strftime("%a, %d.%m.%Y") if builder.date else "Choose date"
+        if builder.date and builder.date not in {option.value for option in options}:
+            options.append(discord.SelectOption(label=label, value=builder.date, emoji="📅", default=True))
         super().__init__(placeholder=f"📅 {label}"[:150], options=options, row=0)
 
     async def callback(self, interaction):
@@ -987,6 +1147,8 @@ class BuilderTimeSelect(discord.ui.Select):
                     default=selected == label,
                 ))
         placeholder = f"🕐 Time · {selected}" if selected else "🕐 Choose time"
+        if selected and selected not in {option.value for option in options}:
+            options.append(discord.SelectOption(label=selected, value=selected, emoji="🕐", default=True))
         super().__init__(placeholder=placeholder[:150], options=options, row=1)
 
     async def callback(self, interaction):
@@ -1000,6 +1162,8 @@ class BuilderPlayersSelect(discord.ui.Select):
     def __init__(self, builder):
         self.builder = builder
         options = [discord.SelectOption(label=f"{n} players", value=str(n), emoji="👥", default=builder.max_players == n) for n in range(2, 26)]
+        if builder.max_players and builder.max_players not in range(2, 26):
+            options.append(discord.SelectOption(label=f"{builder.max_players} players", value=str(builder.max_players), emoji="👥", default=True))
         placeholder = f"👥 {builder.max_players} players" if builder.max_players else "👥 Choose total players"
         super().__init__(placeholder=placeholder[:150], options=options, row=2)
 
@@ -1007,6 +1171,100 @@ class BuilderPlayersSelect(discord.ui.Select):
         self.builder.max_players = int(self.values[0])
         self.builder._rebuild()
         await interaction.response.edit_message(content=self.builder.content(), view=self.builder)
+
+
+class WeekdayToggle(discord.ui.Button):
+    def __init__(self, editor, day):
+        self.editor = editor
+        self.day = day
+        super().__init__(label=("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")[day],
+            style=discord.ButtonStyle.primary if day in editor.selected else discord.ButtonStyle.secondary,
+            row=day // 4)
+
+    async def callback(self, interaction):
+        if not await self.editor.interaction_check(interaction):
+            return
+        if self.day in self.editor.selected:
+            self.editor.selected.remove(self.day)
+        else:
+            self.editor.selected.add(self.day)
+        self.editor.rebuild()
+        await interaction.response.edit_message(content=self.editor.content(), view=self.editor)
+
+
+class WeekdayEditorView(discord.ui.View):
+    """A transient draft editor; applying weekdays never persists an event."""
+    def __init__(self, builder):
+        super().__init__(timeout=600)
+        self.builder = builder
+        default_day = datetime.fromisoformat(builder.date).weekday() if builder.date else datetime.now(SERVER_TZ).weekday()
+        self.selected = set(builder.recurrence_weekdays or (default_day,))
+        self.rebuild()
+
+    def rebuild(self):
+        self.clear_items()
+        for day in range(7):
+            self.add_item(WeekdayToggle(self, day))
+        self.add_item(self.apply_days)
+        self.add_item(self.back)
+
+    def content(self):
+        labels = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+        days = ", ".join(labels[day] for day in sorted(self.selected)) or "Choose at least one weekday"
+        return ("# Recurring Event\n\nSelect each weekday independently.\n\n"
+                f"**Every:** {days}\n**Time:** {self.builder._display_time()} · Europe/Berlin\n\n"
+                "Review the final preview before creating. Nothing has been posted yet.")
+
+    async def interaction_check(self, interaction):
+        return await self.builder.interaction_check(interaction)
+
+    @discord.ui.button(label="Apply weekdays", style=discord.ButtonStyle.success, row=2)
+    async def apply_days(self, interaction, button):
+        if not await self.interaction_check(interaction):
+            return
+        if not self.selected:
+            return await interaction.response.send_message("Choose at least one weekday.", ephemeral=True)
+        self.builder.recurrence_mode = "recurring"
+        self.builder.recurrence_weekdays = tuple(sorted(self.selected))
+        self.builder.recurrence_limit = None
+        self.builder.recurrence_until_date = None
+        self.builder._rebuild()
+        await interaction.response.edit_message(content=self.builder.content(), view=self.builder)
+        self.stop()
+
+    @discord.ui.button(label="Back", style=discord.ButtonStyle.secondary, row=2)
+    async def back(self, interaction, button):
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.edit_message(content=self.builder.content(), view=self.builder)
+        self.stop()
+
+
+class BuilderRecurrenceSelect(discord.ui.Select):
+    OPTIONS = (
+        ("once", "One-time Event", "Create one event", "1️⃣"),
+        ("recurring", "Recurring Event", "Choose the weekdays to repeat", "🔁"),
+    )
+
+    def __init__(self, builder):
+        self.builder = builder
+        current = "once" if builder.recurrence_mode == "once" else "recurring"
+        options = [discord.SelectOption(label=label, value=value, description=description, emoji=emoji,
+                   default=current == value) for value, label, description, emoji in self.OPTIONS]
+        super().__init__(placeholder="Event type", options=options, row=3)
+
+    async def callback(self, interaction):
+        if not await self.builder.interaction_check(interaction):
+            return
+        if self.values[0] == "once":
+            self.builder.recurrence_mode = "once"
+            self.builder.recurrence_weekdays = ()
+            self.builder.recurrence_limit = None
+            self.builder.recurrence_until_date = None
+            self.builder._rebuild()
+            return await interaction.response.edit_message(content=self.builder.content(), view=self.builder)
+        editor = WeekdayEditorView(self.builder)
+        await interaction.response.edit_message(content=editor.content(), view=editor)
 
 
 class EventBuilderView(discord.ui.View):
@@ -1022,6 +1280,10 @@ class EventBuilderView(discord.ui.View):
         self.max_players = 5
         self.invite_lead = 15
         self.visibility = "public"
+        self.recurrence_mode = "once"
+        self.recurrence_weekdays = ()
+        self.recurrence_limit = None
+        self.recurrence_until_date = None
         self.invited_ids = set()
         self._rebuild()
 
@@ -1034,6 +1296,7 @@ class EventBuilderView(discord.ui.View):
         self.add_item(BuilderDateSelect(self))
         self.add_item(BuilderTimeSelect(self))
         self.add_item(BuilderPlayersSelect(self))
+        self.add_item(BuilderRecurrenceSelect(self))
         for item in (self.edit_title, self.ampm_button, self.voice_lead, self.visibility_button, self.preview):
             self.add_item(item)
 
@@ -1055,6 +1318,36 @@ class EventBuilderView(discord.ui.View):
             return "Not selected"
         return f"{self.time_12h} {self.period}"
 
+    def _recurrence(self):
+        if self.recurrence_mode == "once":
+            return None
+        until_at = None
+        if self.recurrence_until_date:
+            end_day = datetime.strptime(self.recurrence_until_date, "%Y-%m-%d").date()
+            until_at = int(
+                datetime.combine(end_day, datetime.max.time().replace(microsecond=0), tzinfo=SERVER_TZ).timestamp()
+            )
+        if self.recurrence_mode == "daily":
+            return Recurrence(
+                "daily", "Europe/Berlin",
+                occurrence_limit=self.recurrence_limit, until_at=until_at,
+            )
+        if self.recurrence_mode == "weekly":
+            return Recurrence(
+                "weekly", "Europe/Berlin",
+                occurrence_limit=self.recurrence_limit, until_at=until_at,
+            )
+        return Recurrence(
+            "weekdays", "Europe/Berlin",
+            weekdays=tuple(self.recurrence_weekdays),
+            occurrence_limit=self.recurrence_limit,
+            until_at=until_at,
+        )
+
+    def _recurrence_label(self):
+        recurrence = self._recurrence()
+        return "One-time" if recurrence is None else recurrence_summary(recurrence)
+
     def content(self):
         date = datetime.fromisoformat(self.date).strftime("%A, %d %B %Y") if self.date else "Not selected"
         return (
@@ -1064,7 +1357,7 @@ class EventBuilderView(discord.ui.View):
             f"**📅 Date:** {date}\n"
             f"**🕐 Time:** {self._display_time()} · Europe/Berlin\n"
             f"**👥 Players:** {self.max_players}\n"
-
+            f"**🔁 Repeat:** {self._recurrence_label()}\n"
             f"**🔔 Voice invite:** {self.invite_lead} min before\n"
             f"**👁️ Visibility:** {'🌐 Public' if self.visibility == 'public' else '🔒 Private · Invite only'}\n"
             "Discord will display the final event in each member's local time."
@@ -1110,6 +1403,9 @@ class EventBuilderView(discord.ui.View):
         dt = datetime.fromisoformat(self.date).replace(hour=hour, minute=minute, tzinfo=SERVER_TZ)
         if dt <= datetime.now(SERVER_TZ):
             return await interaction.response.send_message("❌ The event must be in the future.", ephemeral=True)
+        recurrence = self._recurrence()
+        if recurrence is not None and recurrence.frequency == "weekdays" and dt.weekday() not in recurrence.weekdays:
+            return await interaction.response.send_message("Choose a first date that matches one of the selected weekdays.", ephemeral=True)
         draft = EventDraftView(self)
         await interaction.response.edit_message(content=draft.content(), view=draft)
 
@@ -1122,6 +1418,11 @@ class LFGHubView(discord.ui.View):
     def __init__(self): super().__init__(timeout=None)
     @discord.ui.button(label="Create Event",emoji="➕",style=discord.ButtonStyle.primary,custom_id="gamerhq:lfg:create")
     async def create_event(self, interaction, button):
+        runtime = getattr(getattr(interaction, "client", None), "skill_runtime", None)
+        if runtime is not None and runtime.registry.contains("event-manager") is True:
+            from cogs.event_manager import open_editor
+            await interaction.response.defer(ephemeral=True)
+            return await open_editor(interaction)
         # A persistent hub button must acknowledge Discord immediately. DB lookups
         # and view construction happen after the defer so a slow disk or exception
         # can never surface as "The application did not respond".
@@ -1151,13 +1452,44 @@ class LFG(commands.Cog):
         self.voice_scheduler.cancel()
 
     @tasks.loop(seconds=30)
+    @tenant_cycle
     async def voice_scheduler(self):
         now = int(datetime.now(SERVER_TZ).timestamp())
         for guild in self.bot.guilds:
+            from hosts.gamerhq.event_cutover import owns_events
+            try:
+                if owns_events(guild.id):
+                    continue
+            except db.sqlite3.Error:
+                logging.getLogger(__name__).exception("Event authority unavailable guild=%s; legacy effects skipped.", guild.id)
+                continue
             try:
                 await cleanup_ended(guild, reconcile=self.voice_scheduler.current_loop % 10 == 0)
             except Exception:
                 logging.getLogger(__name__).exception('LFG terminal recovery failed guild=%s; retry next cycle.', guild.id)
+            if self.voice_scheduler.current_loop % 10 == 0:
+                try:
+                    created = materialize_guild(guild.id, now=now)
+                    if created:
+                        logging.getLogger(__name__).info(
+                            'Materialized %s recurring event occurrence(s) guild=%s',
+                            len(created),
+                            guild.id,
+                        )
+                        for occurrence in created:
+                            try:
+                                await ensure_event_publication(guild, occurrence)
+                            except (discord.HTTPException, TimeoutError, OSError):
+                                logging.getLogger(__name__).exception(
+                                    'Recurring occurrence publication deferred guild=%s event=%s',
+                                    guild.id,
+                                    occurrence["id"],
+                                )
+                except (sqlite3.Error, ValueError):
+                    logging.getLogger(__name__).exception(
+                        'Recurring event materialization failed guild=%s; retry next cycle.',
+                        guild.id,
+                    )
             try:
                 events = db.get_active_lfg_events(guild.id)
             except sqlite3.Error:
@@ -1168,7 +1500,10 @@ class LFG(commands.Cog):
                     event_id = int(event["id"])
                     # Periodically repair missing cards and failed Discord updates.
                     if self.voice_scheduler.current_loop % 10 == 0:
-                        await refresh_event_posts(guild, event_id)
+                        if event.get("series_id"):
+                            await ensure_event_publication(guild, event)
+                        else:
+                            await refresh_event_posts(guild, event_id)
                     event = db.get_lfg_event(event_id)
                     if not event or event['status'] != 'scheduled':
                         continue
@@ -1296,4 +1631,11 @@ class LFG(commands.Cog):
             except discord.HTTPException:
                 logging.getLogger(__name__).exception('Departed LFG member removed; card refresh deferred event=%s', event['id'])
 
-async def setup(bot): await bot.add_cog(LFG(bot))
+async def setup(bot):
+    from cogs.event_manager import EventBrowseEntry, EventCreateEntry
+    from services.tenant_routing import add_shared_entry_view
+    entry = EventCreateEntry()
+    entry.remove_item(entry.create)
+    add_shared_entry_view(bot, entry)
+    add_shared_entry_view(bot, EventBrowseEntry())
+    await bot.add_cog(LFG(bot))

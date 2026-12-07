@@ -3,9 +3,10 @@ from dataclasses import dataclass
 import sqlite3
 import time
 import discord
+import config
 from database import db
 from services.onboarding_service import alias
-from services.community_structure_service import core_channel
+from services.community_structure_service import core_channel, lfg_target
 from services.server_service import ServerMessageError
 from services.operation_context import read_scope, fetch_message, measured
 from services.music_bot_service import resolve_music_role, should_allow_music_bots, VOICE_RIGHTS, TEXT_RIGHTS, GAME_CHANNEL_FIELDS, blocked_name
@@ -40,8 +41,9 @@ async def scan(guild, bot=None, *, messages=True):
 async def _scan(guild, bot=None, *, messages=True):
     findings = []
     def add(name, state, detail): findings.append(Finding(name,state,detail))
-    if not db.DB_PATH.is_file():
-        add('Database', 'CRITICAL', f'Runtime database missing: {db.DB_PATH}. No file created; restore the intended runtime store.')
+    database_path = db.current_path()
+    if not database_path.is_file():
+        add('Database', 'CRITICAL', f'Runtime database missing: {database_path}. No file created; restore the intended runtime store.')
         return findings
     try:
         with db.connect() as conn:
@@ -50,13 +52,19 @@ async def _scan(guild, bot=None, *, messages=True):
                 conn.execute(f'SELECT 1 FROM {table} LIMIT 1').fetchone()
             events = [dict(r) for r in conn.execute('SELECT * FROM lfg_events WHERE guild_id=?',(guild.id,))]
             temps = [dict(r) for r in conn.execute('SELECT * FROM temp_voice_channels')]
+            pending_voice = conn.execute("SELECT COUNT(*) FROM settings WHERE key LIKE ? AND value != ''",
+                                         (f'temp_voice_creation:{guild.id}:%',)).fetchone()[0]
             suggestions = [dict(r) for r in conn.execute('SELECT * FROM suggestions WHERE guild_id=?',(guild.id,))]
         games = db.get_all_games()
         add('Database','PASS','Required tables readable.')
-        add('Runtime database', 'PASS', f'Active SQLite path: {db.DB_PATH}. One active GamerHQ process per live guild; local and VPS stores are separate.')
+        add('Runtime database', 'PASS', f'Active SQLite path: {database_path}. Local and VPS stores are separate.')
     except sqlite3.Error:
         add('Database','CRITICAL','Storage unavailable or schema incomplete; check runtime logs before repair.')
         return findings
+    from services.discord_permissions import core_permission_report
+    permission_report = await core_permission_report(guild)
+    add('Host permissions', 'PASS' if permission_report['state'] == 'PASS' else 'MANUAL_REVIEW',
+        permission_report['reason'] + ' Owner: /server manage → Host Permission Check.')
     from services.server_log_service import channel as server_log_channel
     add('Server Log', 'PASS' if server_log_channel(guild) else 'REPAIRABLE',
         'Private operational log ready.' if server_log_channel(guild) else 'Private STAFF server log needs review in /server manage.')
@@ -71,10 +79,10 @@ async def _scan(guild, bot=None, *, messages=True):
         required = {'gamerhq:roles:select','gamerhq:roles:suggest','gamerhq:suggestions:submit','gamerhq:suggestions:ACCEPTED','gamerhq:tickets:create','gamerhq:tickets:take','gamerhq:tickets:wait','gamerhq:tickets:close','gamerhq:offers:electricity'}
         add('Persistent controls','WARN' if not required <= ids else 'PASS','Restart/cog registration needs review.' if not required <= ids else f'{len(views)} persistent views registered; suggestion entry/review available.')
     groups = {
-        'start-here': ['welcome','rules','announcements','choose-your-games','choose-your-roles','guide','need-support'],
-        'games': ['gaming-chat','looking-for-group'],
+        'start-here': ['welcome','rules','announcements','choose-your-games','choose-your-roles','guide','looking-for-group','need-support'],
+        'games': ['gaming-chat'],
         'community': ['newbies','general','introductions','suggestions','bot-commands'],
-        'events': ['community-events','tournaments','giveaways'],
+        'events': ['create-event','public-events','community-events','tournaments','giveaways'],
     }
     channels = {}
     from services.channel_change_service import removed
@@ -104,11 +112,14 @@ async def _scan(guild, bot=None, *, messages=True):
                 add(name,'MANUAL_REVIEW','Existing channel needs review. Open /server reconcile to review matches; nothing has changed.'); continue
             channels[name]=channel
             if not channel:
-                add(name,'REPAIRABLE' if name in {'guide','suggestions','bot-commands','welcome','newbies','community-events'} else 'MANUAL_REVIEW','Expected channel is missing.'); continue
+                if name == 'gaming-chat':
+                    add(name, 'INFO', 'Optional community channel is absent.')
+                    continue
+                add(name,'REPAIRABLE' if name in {'guide','suggestions','bot-commands','welcome','newbies','community-events','create-event','public-events'} else 'MANUAL_REVIEW','Expected channel is missing.'); continue
             if not db.get_setting(f'managed_channel:{guild.id}:{name}') and name not in {'welcome', 'newbies', 'rules', 'announcements', 'general', 'introductions'}:
                 add(f'{name} mapping', 'RECONCILE', 'Existing channel needs linking. Run /server reconcile; no duplicate will be created.')
             default_parent = categories[0] if len(categories) == 1 else channel.category
-            wanted_parent = desired_channel_parent(guild, name, default_parent)
+            wanted_parent = lfg_target(guild, channel, default_parent) if name == 'looking-for-group' else desired_channel_parent(guild, name, default_parent)
             wanted_name = desired_channel_name(guild, name, channel.name)
             issue = channel.category_id != getattr(wanted_parent, 'id', channel.category_id) or channel.name != wanted_name
             add(name,'REPAIRABLE' if issue else 'PASS','Managed runtime state differs from Discord.' if issue else f'Channel {channel.id}; current Discord layout is accepted.')
@@ -121,7 +132,7 @@ async def _scan(guild, bot=None, *, messages=True):
         current, ordered = event_order(guild, guild.channels)
         correct = [c.id for c in current] == [c.id for c in ordered]
         add('EVENTS order', 'PASS' if correct else 'REPAIRABLE',
-            'Community Events, Tournaments, Giveaways order OK.' if correct else 'Owner Repair restores managed event order.')
+            'Create Event, Public Events, Community Events, Tournaments, Giveaways order OK (LFG placement follows its own policy).' if correct else 'Owner Repair restores managed event order.')
     except ServerMessageError:
         add('EVENTS order', 'MANUAL_REVIEW', 'Ambiguous event channels; no automatic merge.')
     from services.support_service import resolve as support_resource, CHANNEL_NAME
@@ -258,12 +269,17 @@ async def _scan(guild, bot=None, *, messages=True):
     except ServerMessageError as exc:
         add('Affiliate/free-games resources', 'MANUAL_REVIEW', str(exc))
     from services import ticket_service as tickets
-    from services.onboarding_service import is_staff
-    add('Ticket Staff access','PASS' if any(is_staff(r) for r in guild.roles) else 'WARN','Uses current moderation roles and server owner; review role policy.')
+    from services.staff_access import creation_roles
+    add('Ticket Staff access', 'PASS' if creation_roles(guild) else 'WARN',
+        'Checks the configured private access role or the legacy Staff policy. Ticket moderation uses separate authorization.')
     try:
         category=tickets.mapped(guild,'support-tickets',True)
         if not category: raise ServerMessageError('Missing private ticket category.')
         tickets.check_private(category)
+        from services.discord_permissions import TICKET_WRITE, resource_issues
+        ticket_issue = resource_issues(guild, category, TICKET_WRITE)
+        if ticket_issue:
+            add('Ticket creation permissions', 'MANUAL_REVIEW', ticket_issue)
         logs=tickets.mapped(guild,'ticket-logs')
         if not logs: raise ServerMessageError('Missing private ticket logs.')
         tickets.check_private(logs)
@@ -341,13 +357,32 @@ async def _scan(guild, bot=None, *, messages=True):
         bots=[m for m in members if getattr(m,'bot',False) and role in m.roles]
         add('Music bot membership','PASS' if bots else 'WARN',f'{len(bots)} cached bot members carry the role; third-party playback is not tested.')
     from services import game_channel_service as game_channels
-    game_parent = None
+    game_parent_ids = set()
+    game_parent_ids, archive_id = set(), None
     try:
-        game_parent = game_channels.category(guild)
-        add('Gaming category', 'PASS', 'Shared managed category found.')
+        game_parent_ids = {p.id for p in game_channels.all_categories(guild)}
+        archive = game_channels.archive_category(guild)
+        archive_id = archive.id if archive else None
+        add('Gaming category', 'PASS' if len(game_parent_ids) == 1 else 'MANUAL_REVIEW',
+            f'{len(game_parent_ids)} shared managed Games categories found; target one. Review Compact Games Layout if needed.')
     except ValueError:
         add('Gaming category', 'REPAIRABLE', 'Review/add the shared GAMING category in Server Structure.')
     add('Games log', 'PASS' if game_channels.log_channel(guild) else 'REPAIRABLE', 'Private STAFF games-log must be linked and writable by GamerHQ.')
+    from services import game_visibility_service as game_visibility
+    from services.role_service import assignable
+    defaults = game_visibility.default_catalog_names()
+    untouched = sum(game_visibility.untouched_default(guild, game, defaults) for game in games)
+    selected = [g for g in games if g['active'] and g['selectable']]
+    verified = sum(bool(g.get('role_id') and assignable(guild.get_role(g['role_id']), guild)) for g in selected)
+    add('Game selection readiness', 'MANUAL_REVIEW' if untouched or verified != len(selected) else 'PASS',
+        f'{verified}/{len(selected)} selectable game roles verified; {untouched} untouched defaults. '
+        'Use Initialize Default Games for role setup.')
+    add('Game catalog limit', 'PASS' if len(selected) <= config.GAME_SELECTABLE_LIMIT else 'MANUAL_REVIEW',
+        f'{len(selected)}/{config.GAME_SELECTABLE_LIMIT} selectable games. Hide unwanted entries before compacting.')
+    missing_chats = sum(not g.get('channel_id') for g in selected)
+    add('Game chat coverage', 'MANUAL_REVIEW' if missing_chats else 'PASS',
+        f'{len(selected)-missing_chats}/{len(selected)} selectable games have mapped chats. '
+        'Use Initialize Missing Chats to review additional role-gated chats.')
     channel_ids = set()
     for game in games:
         if game.get('channel_id'):
@@ -356,7 +391,10 @@ async def _scan(guild, bot=None, *, messages=True):
             if game['channel_id'] in channel_ids:
                 add('Game channel duplicate', 'MANUAL_REVIEW', 'A channel is linked to multiple games.')
             channel_ids.add(game['channel_id'])
-            valid = (isinstance(channel, discord.TextChannel) and game_parent and channel.category_id == game_parent.id and role)
+            valid = (isinstance(channel, discord.TextChannel) and role and
+                     (channel.category_id in game_parent_ids or (archive_id is not None and
+                      channel.category_id == archive_id and not game['selectable'] and
+                      db.get_setting(game_channels.hidden_key(guild, game['id'])) == '1')))
             valid = valid and channel.overwrites == game_channels.overwrites(guild, role, channel)
             add('Game channel', 'PASS' if valid else 'MANUAL_REVIEW', f'Game {game["id"]}: shared category and role-gated access checked.')
         if game_channels.legacy_hints(game):
@@ -378,14 +416,24 @@ async def _scan(guild, bot=None, *, messages=True):
         elif game.get('area_enabled'): add('Game Area','MANUAL_REVIEW',f'Game {game["id"]}: enabled area lacks category ID.')
     if not any(f.name.startswith('Game') and f.state!='PASS' for f in findings): add('Game Areas','PASS',f'{len(mapped)} area mappings checked.')
     known_categories={'gaming','start-here','community','events','staff','staff-area','moderators','moderator','mods','mod','team','streamers','gamerhq-streamers','voice-channels','support-gamerhq','support-tickets','partners-benefits','marketplace'}
-    unknown=[c for c in guild.categories if c.id not in mapped and alias(c.name) not in known_categories]
+    unknown=[c for c in guild.categories if c.id not in mapped and c.id not in game_parent_ids and alias(c.name) not in known_categories]
     if unknown: add('Unknown categories','MANUAL_REVIEW',f'{len(unknown)} unmapped categories retained; may include legitimate custom/Streamer areas.')
     for row in temps:
         ch=guild.get_channel(row['channel_id'])
         if not ch: add('Temporary Voice record','MANUAL_REVIEW',f'Channel {row["channel_id"]} absent from this guild cache; verify guild/owner before cleanup.')
         elif not guild.get_member(row['host_id']): add('Temporary Voice owner','WARN',f'Room {ch.id}: owner not cached/present; staff can manage it, occupied room retained.')
-    generators=[c for c in guild.channels if isinstance(c,discord.VoiceChannel) and alias(c.name)=='create-voice']
-    add('Create Voice','PASS' if generators else 'MANUAL_REVIEW',f'{len(generators)} entry points detected; {len(temps)} tracked room records.')
+    from services.temp_voice_service import global_generator, creation_issue
+    generator, mapping_issue = global_generator(guild)
+    voice_issue = mapping_issue or creation_issue(guild, generator)
+    detail = f'{len(temps)} tracked room records. '
+    if voice_issue:
+        detail += voice_issue
+    else:
+        detail += 'Global generator binding and creation permission payload verified; live member move remains unverified.'
+    add('Create Voice','MANUAL_REVIEW' if voice_issue else 'PASS',detail)
+    if pending_voice:
+        add('Temporary Voice creation', 'MANUAL_REVIEW',
+            f'{pending_voice} unconfirmed creation record(s). Verify Discord rooms before clearing tracking; no automatic retry.')
     for event in events:
         if event['status']=='scheduled':
             if not guild.get_member(event['host_id']): add('LFG host','WARN',f'Lobby {event["id"]}: host absent/not cached; admin should review.')

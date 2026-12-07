@@ -29,7 +29,7 @@ After a successful game-role grant, only that game's count is checked. At the th
 
 Creating manually works below threshold. Every creation/migration/removal opens an actor-bound expiring preview and confirmation. Permission, stored IDs and resource signatures are rechecked; simultaneous submissions serialize. A durable creation reservation blocks retries after uncertain delivery: inspect Discord and the stored state privately rather than clearing it blindly. Missing/stale stored channel IDs require review and are never replaced by guessing names.
 
-Channels use normalized names and alphabetical ordering within the shared category, reusing the absolute positions already occupied by game channels rather than resetting them to server-wide zero-based positions. Everyone is denied visibility; the game role can read and chat; staff and GamerHQ retain access. Repair uses stored channel IDs and scoped permissions; no new per-game category, LFG or create-voice resource is generated. Other channels retain their relative order.
+Channels use normalized names and alphabetical ordering within each managed Games category, reusing the absolute positions already occupied by game channels rather than resetting them to server-wide zero-based positions. Everyone is denied visibility; the game role can read and chat; staff and GamerHQ retain access. Repair uses stored channel IDs and scoped permissions; no new per-game category, LFG or create-voice resource is generated. Other channels retain their relative order.
 
 Removal only targets the persisted managed channel after dependency checks and explicit confirmation. Discord channel history is deleted with the channel as the preview warns; the game, role, selection and stored event records remain. Export/archive wanted Discord history before confirming. No routine test or startup deletes live channels. Games-log records administrative actions; high-level channel changes also use server-log. Normal member toggles do not spam either log.
 
@@ -219,3 +219,64 @@ adopts a channel merely because its name looks similar.
 Recovery previews are read-only, actor-bound and short-lived. Confirmation
 rechecks the game and stored evidence before any mapping write. No LFG/voice
 channel, unrelated legacy resource, member role or message history is deleted.
+
+## GamerHQ community launch policy — 2026-11-29
+
+Owner acceptance confirmed 60 selectable games after 59/59 missing game roles
+were initialized on RC5 Staging. The member selector was reported functional.
+The owner clarified that every selectable game should also have a dedicated
+role-gated text chat: the role reveals that chat, removing the role hides it
+without deleting history, and administrators/staff retain access.
+
+The new owner-only **Initialize Missing Chats** action in Game Management
+reviews up to 20 already selectable games per pass. Existing mapped chats
+are retained, hidden games and explicit removal tombstones are not recreated,
+and unsafe role mappings, legacy chats or matching unowned names need review.
+The review lists the exact game names and destination. Approve the configured
+soft-limit override explicitly if required. Repeat fresh reviews until the
+missing count is zero; there is no member-triggered or startup mass creation.
+
+Discord categories hold at most 50 channels, including shared/hidden rooms.
+Owner direction 2026-12-02 supersedes automatic numbered overflow: GamerHQ's
+compact community default is a maximum of 45 active selectable games and one
+primary Games category. The curated default role initialization selects at most
+45 existing seed titles (Age of Empires II and Call of Duty: Warzone represent
+the proposed franchise groups until reviewed consolidation). The full library
+remains intact. New visibility and missing-chat setup cannot exceed the limit
+or create new overflow categories. Existing over-cap selections and mapped
+overflow rooms are preserved, not silently hidden or deleted; owner-reviewed
+consolidation and archival are still required. Hide alone does not free slots.
+The health report separates role readiness and mapped chat coverage.
+Existing single-game previews and the three-game setup remain supported.
+
+The former role-only initialization remains a prerequisite, not the final
+launch acceptance. This scope does not delete or move an existing game chat
+to fill another category, widen member permissions, or bypass protected
+Staging deployment. Source and live acceptance must be recorded separately.
+
+
+### Reviewed compact migration and franchises
+
+For the existing GamerHQ community, use **Review Compact Catalog** to review
+the 15 named reserve/secondary entries (not every game absent from the preset).
+The full catalog and existing member roles remain. Custom games are never
+hidden by omission. Then **Compact Games Layout** moves hidden mapped rooms to
+the existing verified overflow category, moves selected overflow rooms into
+the primary Games category, and converts the overflow into a private
+Game Archive. No new category or chat deletion. Unknown ownership, extra
+grants, dependencies, insufficient physical capacity or multiple overflow
+categories require individual review.
+
+**Group Game Franchises** reviews Age of Empires II → Age of Empires and
+Call of Duty: Warzone → Call of Duty. Hide the secondary variants (IV/Mobile)
+first. The canonical game row, role and chat IDs stay unchanged; the canonical
+label and search aliases become franchise-wide. The tenant-local settings
+mapping suppresses reseeding/recreating the old canonical source name.
+Secondary game IDs, old roles, chats and historical event references stay
+intact. Members with only the secondary role may select the shared game;
+there is no automatic role transfer or message-history merge. Event titles
+and stored references are not rewritten; no new version-specific matchmaking
+field is introduced. If a Discord rename fails, reopen the exact reviewed
+franchise; the persisted canonical identity makes the remaining rename
+resumable. The shared seed file remains unchanged. These are explicit
+owner-reviewed operations, not automatic startup migrations.

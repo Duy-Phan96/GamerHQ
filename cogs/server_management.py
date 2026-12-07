@@ -7,6 +7,7 @@ from database import db
 from services.response_service import SafeView, check_admin
 from services.server_service import ServerMessageError
 from cogs.server import RoleAdminSession
+from cogs.report_views import ReportErrors
 from skill_runtime.contracts.schedule import DailySchedule, IntervalSchedule, WeeklySchedule, schedule_from_dict
 
 TITLE = '# ⚙️ GamerHQ Server Management\nManage the most important GamerHQ settings.'
@@ -27,23 +28,51 @@ _PROGRESSION_UPDATE_CONFIG_API = "progression.update-config.v1"
 
 
 def friendly_plan(view):
-    from services.server_operations import needs_repair
+    from services.server_operations import PHASE_TITLES, needs_repair
     mode = view.draft['mode']
-    title = {'setup': 'Add Missing Resources', 'repair': 'Fix Common Issues', 'reconcile': 'Review Structure'}[mode]
+    scope = view.draft.get('scope')
+    title = PHASE_TITLES.get(scope) or {'setup': 'Add Missing Resources', 'repair': 'Fix Common Issues', 'reconcile': 'Review Structure'}[mode]
+    if scope == 'messages' and mode == 'reconcile':
+        title = 'Review Existing Managed Messages'
     lines = ['# ' + title, 'Review every page. Changes require confirmation; resources that change during review are skipped.']
     for row in view.draft['rows'][view.page * 8:(view.page + 1) * 8]:
         label = 'Channel settings need review' if row['kind'] == 'warning' else row['label']
         status = {'EXACT_MATCH': 'Already linked', 'SAFE_ADOPTION': 'Link existing resource',
                   'AMBIGUOUS': 'Choose the intended resource', 'MISSING': 'Not found', 'STALE': 'Previously linked resource is unavailable'}[row['status']]
-        if mode == 'setup' and row['status'] in ('MISSING', 'STALE') and not row['candidates']:
+        if row.get('optional'):
+            status = 'Optional channel retained outside setup'
+        elif scope == 'structure' and row['status'] == 'SAFE_ADOPTION':
+            status = 'Select existing resource to link'
+        elif scope in ('channels', 'placement') and row['kind'] in ('text', 'voice') and not row.get('destination'):
+            status = 'Link or create the intended category first'
+        elif scope == 'placement' and row['status'] == 'EXACT_MATCH' and not row.get('placement_name'):
+            status = 'Verify existing ownership and access'
+        elif mode == 'setup' and (row['status'] == 'MISSING' or not scope and row['status'] == 'STALE') and not row['candidates'] and not row.get('existing_only'):
             status = 'Create missing resource'
+            if (policy := row.get('create_overwrites')) is not None:
+                allowed = [discord.utils.escape_markdown(str(p.name))[:20] for p, rights in policy.items() if rights.view_channel is True]
+                suffix = f' +{len(allowed)-3}' if len(allowed) > 3 else ''
+                status += ' · private · allowed: ' + (', '.join(allowed[:3]) + suffix if allowed else 'owner/admin only')
         elif mode == 'repair':
             try:
-                if needs_repair(view.guild, row): status = 'Update managed placement, permissions or message'
+                if needs_repair(view.guild, row, placement=scope == 'placement'):
+                    if scope == 'placement':
+                        source = row['resource']
+                        current = discord.utils.escape_markdown(source.name)[:40]
+                        desired = discord.utils.escape_markdown(row['placement_name'])[:40]
+                        parent = discord.utils.escape_markdown(getattr(source.category, 'name', 'No category'))[:40]
+                        status = f'{current} in {parent} (ID {source.id}) → {desired} · keep permissions'
+                    else:
+                        status = 'Update managed placement, permissions or message'
             except ServerMessageError:
                 status = 'Needs review before changing'
+        if not row.get('optional') and row['status'] == 'AMBIGUOUS' and row.get('reason'):
+            status = row['reason']
+        if scope in ('channels', 'placement') and (destination := row.get('destination')):
+            status += f' → {discord.utils.escape_markdown(destination.name)[:40]}'
         if row['key'] in view.choices:
-            status = 'Selected for linking' if view.choices[row['key']] else 'Skipped'
+            choice = view.choices[row['key']]
+            status = f'Selected for linking (ID {choice})' if choice else 'Skipped'
         lines.append(f'• {discord.utils.escape_markdown(label)[:80]}: {status}')
     lines.append(f'Page {view.page + 1}/{max(1, (len(view.draft["rows"]) + 7) // 8)}. Preview Changes → Confirm Changes.')
     return '\n'.join(lines)[:1950]
@@ -81,8 +110,7 @@ async def open_setup(interaction):
         return
     if interaction.user.id != interaction.guild.owner_id:
         return await interaction.response.send_message('Only the server owner can run setup. Use `/server manage` for administration.', ephemeral=True)
-    complete = db.get_setting(setup_key(interaction.guild)) == '1'
-    view = SetupCompleteView(interaction.guild, interaction.user.id) if complete else SetupWizard(interaction.guild, interaction.user.id)
+    view = ServerTemplatesView(interaction.guild, interaction.user.id)
     await interaction.response.send_message(view.text(), view=view, ephemeral=True)
 
 
@@ -100,10 +128,61 @@ class Menu(RoleAdminSession):
         super().__init__(timeout=240)
         self.guild, self.admin_id = guild, actor_id
 
-    def action(self, label, callback, *, row=None):
-        button = discord.ui.Button(label=label, row=row)
+    def action(self, label, callback, *, row=None, style=discord.ButtonStyle.secondary):
+        button = discord.ui.Button(label=label, row=row, style=style)
         button.callback = callback
         self.add_item(button)
+
+
+async def open_host_permission_check(interaction, *, setup=False):
+    from services.discord_permissions import core_permission_report
+    guild = interaction.guild
+    if not guild or interaction.user.id != guild.owner_id:
+        return await interaction.response.send_message('Only the server owner can review Host authorization.', ephemeral=True)
+    await interaction.response.defer(ephemeral=True)
+    report = await core_permission_report(guild)
+    if interaction.user.id != guild.owner_id:
+        return await interaction.edit_original_response(content='Server ownership changed. Reopen the check.', view=None)
+    view = HostPermissionView(guild, interaction.user.id, report, setup=setup)
+    await interaction.edit_original_response(content=view.text(), view=view,
+                                             allowed_mentions=discord.AllowedMentions.none())
+
+
+class HostPermissionView(Menu):
+    def __init__(self, guild, actor_id, report, *, setup=False):
+        super().__init__(guild, actor_id)
+        self.report, self.setup = report, setup
+        if report['state'] == 'MISSING' and guild.me:
+            from services.discord_permissions import core_install_url
+            self.add_item(discord.ui.Button(label='Review Discord Authorization',
+                url=core_install_url(guild.me.id, guild_id=guild.id)))
+        self.action('Refresh Permissions', self.refresh)
+        self.action('Back', self.back)
+
+    def text(self):
+        from services.discord_permissions import permission_names
+        report = self.report
+        lines = ['# Host Permission Check', 'Server-level grants checked using the current Discord role inventory.',
+                 '**' + report['state'] + '** — ' + report['reason']]
+        for name, absent in report['features']:
+            lines.append(f"• {name}: " + ('Missing ' + permission_names(absent) if absent else 'Granted'))
+        if report['state'] == 'MISSING':
+            lines.append('Review the authorization request in Discord, or grant the listed permissions to a role assigned to this bot. Then refresh. No Administrator grant is requested.')
+        lines.append('This does not verify channel overrides, role hierarchy, Community setup or Skill-specific capabilities. No permissions were changed.')
+        return '\n'.join(lines)
+
+    async def interaction_check(self, interaction):
+        return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id
+
+    async def refresh(self, interaction):
+        if await self.interaction_check(interaction):
+            await open_host_permission_check(interaction, setup=self.setup)
+
+    async def back(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        view = ServerTemplatesView(self.guild, self.admin_id) if self.setup else ManagementView(self.guild, self.admin_id)
+        await interaction.response.edit_message(content=view.text() if self.setup else TITLE, view=view)
 
 
 class ManagementView(Menu):
@@ -117,12 +196,16 @@ class ManagementView(Menu):
         if actor_id == guild.owner_id:
             actions.append(('Owner Change Log', self.owner_changelog))
             actions.append(('Support & Requests', self.support_entries))
+            actions.append(('Host Permission Check', self.host_permissions))
         for label, callback in actions:
             self.action(label, callback)
 
     async def server_check(self, interaction):
         from cogs.health import open_server_check
         await open_server_check(interaction)
+
+    async def host_permissions(self, interaction):
+        await open_host_permission_check(interaction)
 
     async def support_entries(self, interaction):
         from cogs.ticket_entry_repair import open_management
@@ -141,7 +224,10 @@ class ManagementView(Menu):
         view = GamesMenu(self.guild, self.admin_id)
         await interaction.response.edit_message(content=view.text(), view=view)
 
-    async def structure(self, interaction):
+    async def structure(self, interaction, *, advanced=False):
+        if interaction.user.id == self.guild.owner_id and not advanced:
+            view = ServerTemplatesView(self.guild, self.admin_id)
+            return await interaction.response.edit_message(content=view.text(), view=view)
         issues = structure_issues(self.guild)
         text = '# 🧱 Server Structure\n' + (f'⚠️ {len(issues)} items need attention.' if issues else '✅ Core structure looks good.')
         text += '\nReview existing resources before applying changes. Message checks run only when requested.'
@@ -207,8 +293,7 @@ def _member_onboarding_text(guild):
         "Gender and age remain optional profile choices.",
         "Games onboarding uses a small popular subset; the full library stays in Choose Your Games.",
         "",
-        "Discord onboarding sync is not applied automatically from this screen yet. "
-        "Use Preview Questions to review GamerHQ's desired state first.",
+        "Use Preview Native Setup to review and publish native onboarding as the server owner.",
     ]
     if legacy:
         lines.append(
@@ -258,6 +343,8 @@ class MemberOnboardingView(Menu):
         self.action("Preview Questions", self.preview_questions)
         self.action("Review Profile Repair", self.review_repair)
         self.action("Discord Setup Guide", self.discord_guide)
+        if actor_id == guild.owner_id:
+            self.action("Preview Native Setup", self.native_setup)
         self.action("Back to Management", self.back)
 
     async def manage_questions(self, interaction):
@@ -269,18 +356,44 @@ class MemberOnboardingView(Menu):
             view=MemberOnboardingPreviewView(self.guild, self.admin_id),
         )
 
-    async def discord_guide(self, interaction):
+    async def native_setup(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        if interaction.user.id != self.guild.owner_id:
+            return await interaction.response.send_message("Only the server owner can publish onboarding.", ephemeral=True)
         await interaction.response.edit_message(
+            content="# Native Onboarding Setup\nReview Recommended Channels to select managed public Gaming Community template boards automatically. You may instead select channels manually (at least 7, including 5 writable by everyone) or review existing defaults. No changes until confirmation.",
+            view=NativeOnboardingChannelsView(self.guild, self.admin_id),
+        )
+
+    async def discord_guide(self, interaction):
+        # The existing owner menu is the entry point; this inspection is read-only.
+        await interaction.response.defer()
+        try:
+            current = await self.guild.onboarding()
+            enabled = "Enabled" if current.enabled else "Disabled"
+            status = (
+                f"**Discord state:** {enabled} · {len(current.prompts)} questions · "
+                f"{len(current.default_channel_ids)} default channels"
+            )
+        except discord.HTTPException as exc:
+            status = f"**Discord state:** Could not read onboarding (HTTP {exc.status})."
+        await interaction.edit_original_response(
             content=(
                 "# 🔗 Discord Community Onboarding\n"
-                "GamerHQ stores the desired question design, but Discord does not currently expose "
-                "a documented bot API that GamerHQ can safely use to publish these native onboarding questions.\n\n"
-                "**Apply manually in Discord Desktop:**\n"
-                "Server Settings → Onboarding → Questions\n\n"
-                "Use **Preview Questions** as the source for prompts and flags. "
-                "Age/profile answers map to GamerHQ-managed roles; Games uses a small popular subset.\n\n"
-                "Do not use unofficial/private Discord endpoints. A native Sync action can be added later "
-                "if Discord publishes a supported API."
+                + status + "\n\n"
+                "Discord supports native onboarding through its official API. "
+                "The server owner can use Preview Native Setup → Review Recommended Channels for initial publication.\n\n"
+                "**One-time Community setup in Discord Desktop:**\n"
+                "Server Settings → Enable Community → Get Started. Select the existing rules channel "
+                "and a private staff channel for Community Updates, then complete Discord's setup.\n\n"
+                "**Manual fallback in Discord Desktop:**\n"
+                "Server Settings → Onboarding → Questions\n"
+                "Review Community settings and public default channels first. "
+                "Use Preview Questions for prompts and flags; select the existing managed roles. "
+                "Age and gender are optional. Keep existing custom questions.\n\n"
+                "Discord requires sufficient public default channels and send access under the selected mode. "
+                "After publishing, test with a new member before treating onboarding as complete."
             )[:1950],
             view=MemberOnboardingPreviewView(self.guild, self.admin_id),
         )
@@ -326,6 +439,217 @@ class MemberOnboardingView(Menu):
             view=ManagementView(self.guild, self.admin_id),
         )
 
+
+
+class NativeOnboardingChannelSelect(discord.ui.ChannelSelect):
+    def __init__(self):
+        super().__init__(placeholder="Choose public default channels",
+                         channel_types=[discord.ChannelType.text, discord.ChannelType.news],
+                         min_values=7, max_values=25, row=0)
+
+    async def callback(self, interaction):
+        await self.view.review(interaction, tuple(channel.id for channel in self.values))
+
+
+class NativeOnboardingChannelsView(Menu):
+    def __init__(self, guild, actor_id):
+        super().__init__(guild, actor_id)
+        self.add_item(NativeOnboardingChannelSelect())
+        self.action("Review Recommended Channels", self.recommended, row=1)
+        self.action("Review Existing Defaults", self.existing, row=1)
+        self.action("Review Recovery", self.recovery, row=1)
+        self.action("Review Undo", self.undo, row=1)
+        self.action("Back", self.back, row=1)
+
+    async def recommended(self, interaction):
+        await self.review(interaction, None, recommended=True)
+
+    async def existing(self, interaction):
+        await self.review(interaction, None)
+
+    async def recovery(self, interaction):
+        from services.member_onboarding_service import preview_native_recovery
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.defer()
+        try:
+            review = await preview_native_recovery(self.guild, interaction.user.id)
+        except (ValueError, discord.HTTPException) as exc:
+            notice = str(exc) if isinstance(exc, ValueError) else f"Discord read failed (HTTP {exc.status})."
+            return await interaction.edit_original_response(content=notice, view=self)
+        outcome = ("Discord applied the reviewed change." if review["outcome"] == "APPLIED"
+                   else "Discord did not apply the reviewed change.")
+        await interaction.edit_original_response(
+            content="# Review Native Recovery\n" + outcome + "\nConfirm reconciles the saved operation only. No Discord write.",
+            view=NativeOnboardingRecoveryView(self.guild, self.admin_id, review),
+        )
+
+    async def undo(self, interaction):
+        from services.member_onboarding_service import preview_native_undo
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.defer()
+        try:
+            review = await preview_native_undo(self.guild, interaction.user.id)
+        except (ValueError, discord.HTTPException) as exc:
+            notice = str(exc) if isinstance(exc, ValueError) else f"Discord read failed (HTTP {exc.status})."
+            return await interaction.edit_original_response(content=notice, view=self)
+        current, restore = review["current"], review["restore"]
+        prior_ids = {row[0] for row in restore["prompts"]}
+        removed = [row[2][1] for row in current["prompts"] if row[0] not in prior_ids]
+        lines = ["# Review Native Undo",
+                 "Restore the exact previous configuration. Existing member selections may be affected.",
+                 "Onboarding: " + ("Enabled" if restore["enabled"] else "Disabled"),
+                 "Remove questions: " + (", ".join(discord.utils.escape_markdown(title) for title in removed) or "None"),
+                 "Previous default channels: " + (" · ".join(f"<#{cid}>" for cid in restore["channels"]) or "None")]
+        await interaction.edit_original_response(
+            content="\n".join(lines), allowed_mentions=discord.AllowedMentions.none(),
+            view=NativeOnboardingRecoveryView(self.guild, self.admin_id, review, undo=True),
+        )
+
+    async def review(self, interaction, channel_ids, *, recommended=False):
+        from services.member_onboarding_service import preview_native, native_review_token
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.defer()
+        try:
+            plan = await preview_native(self.guild, interaction.user.id, channel_ids,
+                                        recommended=recommended)
+        except (ValueError, discord.HTTPException) as exc:
+            notice = str(exc) if isinstance(exc, ValueError) else f"Discord read failed (HTTP {exc.status})."
+            await interaction.edit_original_response(content=notice, view=NativeOnboardingChannelsView(self.guild, self.admin_id))
+            return
+        await NativeOnboardingConfirmView(
+            self.guild, self.admin_id, native_review_token(plan)
+        ).render(interaction)
+
+    async def back(self, interaction):
+        await open_member_onboarding(interaction, self.guild, self.admin_id)
+
+
+class NativeOnboardingRecoveryView(Menu):
+    def __init__(self, guild, actor_id, reviewed, *, undo=False):
+        super().__init__(guild, actor_id)
+        self.reviewed, self.used, self.undo = reviewed, False, undo
+        self.action("Confirm Undo" if undo else "Confirm Recovery", self.confirm,
+                    style=discord.ButtonStyle.danger if undo else discord.ButtonStyle.success)
+        self.action("Cancel", self.cancel)
+
+    async def confirm(self, interaction):
+        from services.member_onboarding_service import confirm_native_recovery, confirm_native_undo
+        if not await self.interaction_check(interaction):
+            return
+        if self.used:
+            return await interaction.response.send_message("Review already used.", ephemeral=True)
+        self.used = True
+        await interaction.response.defer()
+        try:
+            operation = confirm_native_undo if self.undo else confirm_native_recovery
+            notice = await operation(self.guild, interaction.user.id, self.reviewed)
+        except (ValueError, discord.HTTPException) as exc:
+            notice = str(exc) if isinstance(exc, ValueError) else f"Discord read failed (HTTP {exc.status})."
+        await interaction.edit_original_response(content=notice, view=NativeOnboardingChannelsView(self.guild, self.admin_id))
+        self.stop()
+
+    async def cancel(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        self.used = True
+        self.stop()
+        await interaction.response.edit_message(content="Native recovery cancelled.", view=NativeOnboardingChannelsView(self.guild, self.admin_id))
+
+
+class NativeOnboardingConfirmView(Menu):
+    def __init__(self, guild, actor_id, reviewed, page=0):
+        super().__init__(guild, actor_id)
+        self.reviewed, self.used, self.page = reviewed, False, page
+        self.pages = [(key, False) for key in reviewed["desired"]]
+        self.pages += [(key, True) for key in reviewed["updates"]]
+        self.pages += [(key, False) for key in reviewed["removals"]]
+        if page > 0:
+            self.action("Previous", self.previous)
+        if page < len(self.pages):
+            self.action("Next", self.next)
+        else:
+            self.action("Confirm Native Setup", self.confirm, style=discord.ButtonStyle.success)
+        self.action("Cancel", self.cancel)
+
+    async def render(self, interaction):
+        if self.page == 0:
+            lines = ["# Review Native Onboarding",
+                     "Foreign questions and existing default channels are preserved.",
+                     ("Recommended public Core boards selected automatically."
+                      if self.reviewed.get("recommended") else "Manually selected or existing default channels."),
+                     "Onboarding will be enabled. Review each question before confirming.",
+                     f"**Questions to add:** {len(self.reviewed['additions'])}",
+                     f"**Questions to update:** {len(self.reviewed['updates'])}",
+                     f"**Managed questions to remove:** {len(self.reviewed['removals'])}",
+                     "Changing or removing answers may affect existing Discord selections.",
+                     "**Default channels:** " + " · ".join(f"<#{cid}>" for cid in self.reviewed["channels"])]
+        else:
+            key, old_page = self.pages[self.page - 1]
+            removing = key in self.reviewed["removals"]
+            if old_page:
+                pid = self.reviewed["managed"][key]
+                data = next(row[2] for row in self.reviewed["before"]["prompts"] if row[0] == pid)
+            else:
+                data = self.reviewed["removals"][key] if removing else self.reviewed["desired"][key]
+            _, title, single, required, before_join, options = data
+            status = ("Previous configuration" if old_page else "Remove managed question" if removing
+                      else "New question" if key in self.reviewed["additions"]
+                      else "Update managed question" if key in self.reviewed["updates"] else "Already matches")
+            lines = ["# " + discord.utils.escape_markdown(title), status,
+                     " · ".join(("Required" if required else "Optional",
+                                 "Single answer" if single else "Multiple answers",
+                                 "Before join" if before_join else "Channels & Roles"))]
+            for label, description, emoji, roles, channels in options:
+                targets = [f"<@&{rid}>" for rid in roles] + [f"<#{cid}>" for cid in channels]
+                lines.append("• " + discord.utils.escape_markdown(label) + " → " + ", ".join(targets))
+        lines.append(f"\nPage {self.page + 1}/{len(self.pages) + 1}")
+        await interaction.edit_original_response(content="\n".join(lines), view=self,
+                                                 allowed_mentions=discord.AllowedMentions.none())
+
+    async def _move(self, interaction, page):
+        if not await self.interaction_check(interaction):
+            return
+        if self.used:
+            return await interaction.response.send_message("This review was already used.", ephemeral=True)
+        self.used = True
+        await interaction.response.defer()
+        await NativeOnboardingConfirmView(self.guild, self.admin_id, self.reviewed, page).render(interaction)
+        self.stop()
+
+    async def previous(self, interaction):
+        await self._move(interaction, self.page - 1)
+
+    async def next(self, interaction):
+        await self._move(interaction, self.page + 1)
+
+    async def confirm(self, interaction):
+        from services.member_onboarding_service import confirm_native
+        if not await self.interaction_check(interaction):
+            return
+        if self.used or self.page != len(self.pages):
+            return await interaction.response.send_message("Finish a fresh review before confirming.", ephemeral=True)
+        self.used = True
+        await interaction.response.defer()
+        try:
+            notice = await confirm_native(self.guild, interaction.user.id, self.reviewed)
+        except ValueError as exc:
+            notice = str(exc)
+        except discord.HTTPException as exc:
+            notice = f"Discord could not confirm native onboarding (HTTP {exc.status}). Review the current state before retrying."
+        await interaction.edit_original_response(
+            content=notice, view=MemberOnboardingView(self.guild, self.admin_id),
+        )
+        self.stop()
+
+    async def cancel(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        self.used = True
+        self.stop()
+        await open_member_onboarding(interaction, self.guild, self.admin_id)
 
 
 def _onboarding_question_detail_text(question):
@@ -919,7 +1243,26 @@ class SkillDetailsView(Menu):
             and status.management_available
         ):
             self.action('Configure', self.configure)
+        if self.skill_id == 'event-manager' and actor_id == guild.owner_id:
+            self.action('Review Public Events', self.review_public_events)
         self.action('Back to Skills', self.back)
+
+    async def review_public_events(self, interaction):
+        from hosts.gamerhq.skill_resources import review_event_public_areas
+        try:
+            reviewed = review_event_public_areas(self.guild, interaction.user.id)
+        except (ValueError, PermissionError) as error:
+            return await interaction.response.send_message(str(error), ephemeral=True)
+        if reviewed['allowed']:
+            return await interaction.response.send_message('Public Event Manager areas are already authorized.', ephemeral=True)
+        await interaction.response.edit_message(
+            content=('# Allow public Event Manager areas?\n'
+                     f'Category: <#{reviewed["categoryId"]}>\n'
+                     'Only this server’s Event Manager may create public event areas. Private events remain private. '
+                     'This does not create or publish an event. Nothing changes until you confirm.'),
+            view=EventPublicPolicyConfirmView(self.guild, self.admin_id, reviewed),
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
 
     async def configure(self, interaction):
         if self.skill_id == 'progression':
@@ -962,6 +1305,39 @@ class SkillDetailsView(Menu):
         )
 
 
+class EventPublicPolicyConfirmView(Menu):
+    def __init__(self, guild, actor_id, reviewed):
+        super().__init__(guild, actor_id)
+        self.reviewed = reviewed
+        self.action('Confirm Public Events', self.confirm, style=discord.ButtonStyle.primary)
+        self.action('Cancel', self.cancel)
+
+    async def confirm(self, interaction):
+        from hosts.gamerhq.skill_resources import enable_event_public_areas
+        from services.server_log_service import emit
+        import uuid
+        try:
+            changed = enable_event_public_areas(self.guild, interaction.user.id, self.reviewed)
+        except (ValueError, PermissionError) as error:
+            return await interaction.response.send_message(str(error), ephemeral=True)
+        await interaction.response.defer(ephemeral=True)
+        if changed:
+            await emit(self.guild, 'event-public-policy:' + uuid.uuid4().hex,
+                       'Event Manager policy updated',
+                       'The owner authorized public event areas in the verified Events category.')
+        await self.show_details(interaction, '✅ Public event areas authorized. Open the existing event and review Save changes to synchronize it.')
+
+    async def cancel(self, interaction):
+        await interaction.response.defer(ephemeral=True)
+        await self.show_details(interaction, 'No policy change.')
+
+    async def show_details(self, interaction, notice):
+        runtime = interaction.client.skill_runtime
+        status = await runtime.status(guild_id=self.guild.id, skill_id='event-manager')
+        await interaction.edit_original_response(content=notice + '\n\n' + _skill_detail_text(status),
+            view=SkillDetailsView(self.guild, self.admin_id, status))
+
+
 class SkillToggleConfirmView(Menu):
     def __init__(self, guild, actor_id, status):
         super().__init__(guild, actor_id)
@@ -988,6 +1364,7 @@ class SkillToggleConfirmView(Menu):
             )
 
         await interaction.response.defer(ephemeral=True)
+        from services.discord_permissions import DiscordPermissionPreflightError
         try:
             if current.enabled:
                 changed = await runtime.disable_skill(guild_id=self.guild.id, skill_id=self.skill_id)
@@ -995,6 +1372,8 @@ class SkillToggleConfirmView(Menu):
             else:
                 changed = await runtime.enable_skill(guild_id=self.guild.id, skill_id=self.skill_id)
                 notice = '✅ Skill enabled.' if changed else 'ℹ️ Skill was already enabled.'
+        except DiscordPermissionPreflightError as error:
+            notice = str(error)
         except (PermissionError, ValueError, KeyError):
             notice = '❌ This Skill cannot be activated with the current host capabilities.'
         except Exception:
@@ -2103,20 +2482,307 @@ class RecurringPostDeleteConfirmView(Menu):
         )
 
 
+class ServerTemplatesView(Menu):
+    def __init__(self, guild, actor_id):
+        super().__init__(guild, actor_id)
+        from services.server_templates import TEMPLATES, progress
+        self.templates = TEMPLATES
+        for template in TEMPLATES:
+            async def use(interaction, selected=template):
+                await self.preview(interaction, selected)
+            state = progress(guild, template)
+            label = ('Resume Setup' if state in ('applying', 'remaining') else 'Preview Setup' if state == 'complete'
+                     else 'Use Template') if len(TEMPLATES) == 1 else template.name
+            self.action(label, use, style=discord.ButtonStyle.primary)
+        self.action('Advanced Settings', self.advanced)
+        self.action('Optional Modules', self.optional_modules)
+        self.action('Manage Skills', self.skills)
+        self.action('Host Permission Check', self.host_permissions)
+        self.action('Review System Messages', self.system_messages, row=1)
+
+    async def system_messages(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        from services import template_system_messages as system_messages
+        from services.server_templates import GAMERHQ
+        await interaction.response.defer(ephemeral=True)
+        try:
+            plan = await system_messages.review(self.guild, interaction.user, interaction.client, GAMERHQ)
+        except (ServerMessageError, discord.HTTPException, TimeoutError) as error:
+            return await interaction.edit_original_response(content=str(error) if isinstance(error, ServerMessageError) else 'System message settings could not be verified. No changes made.', view=self)
+        view = TemplateSystemMessagesView(self.guild, self.admin_id, plan)
+        await interaction.edit_original_response(content=view.text(), view=view, allowed_mentions=discord.AllowedMentions.none())
+
+    async def host_permissions(self, interaction):
+        await open_host_permission_check(interaction, setup=True)
+
+    async def skills(self, interaction):
+        await open_skills(interaction, self.guild, self.admin_id)
+
+    async def optional_modules(self, interaction):
+        await interaction.response.edit_message(
+            content='# Optional Modules\nPreview Marketplace or Affiliate Stats separately. Use Integrations for publisher connections and Skills for Skill-owned features.',
+            view=TemplateModulesView(self.guild, self.admin_id))
+
+    async def interaction_check(self, interaction):
+        return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id
+
+    def text(self):
+        return ('# Server Templates\n' + '\n'.join(f'**{template.name}**' for template in self.templates)
+                + '\nReview categories, channels, roles and the existing onboarding, profile, game selection, LFG and Events entry points. '
+                  'Templates are optional. You can manage Skills directly. After Core setup, review System Messages to configure the native welcome destination.')
+
+    async def advanced(self, interaction):
+        await interaction.response.edit_message(content='# Advanced Server Structure', view=StructureView(self.guild, self.admin_id))
+
+    async def preview(self, interaction, template):
+        from services import server_templates as templates
+        await interaction.response.defer(ephemeral=True)
+        try:
+            draft = await templates.preview(self.guild, interaction.user, template, interaction.client)
+        except (ServerMessageError, discord.HTTPException, TimeoutError, ValueError):
+            return await interaction.edit_original_response(content='The setup preview could not be verified. Open a fresh preview to try again.', view=self)
+        view = TemplatePreviewView(self.guild, self.admin_id, draft)
+        summary = templates.counts(draft)
+        view.confirm.disabled = not templates.can_apply(draft)
+        lines = [f'# {template.name}', 'Preview Setup', ' · '.join(f'{key} {value}' for key, value in summary.items()),
+                 'Apply Template confirms the safe actions in this preview. Full Report lists every decision.',
+                 templates.game_summary(draft)]
+        if draft.get('install_permissions'):
+            lines.append('**Core install baseline** · ' + draft['install_permissions']
+                         + ' Existing channels are also checked for effective access.')
+        staff = next((row for row in draft['structure']['rows'] if row['kind'] == 'staff-role'), None)
+        if staff and staff['status'] != 'EXACT_MATCH':
+            if staff['bulk_action'] in ('create', 'reuse'):
+                action = 'create' if staff['bulk_action'] == 'create' else 'link the verified existing role'
+                lines.append(f'Apply Template will {action} **GamerHQ Staff** for private-area access. '
+                             'The template assigns it to nobody. Review private areas in a fresh preview afterward.')
+                if staff['bulk_action'] == 'reuse':
+                    lines.append('Review current role holders before confirming. They can see private areas once those areas grant access.')
+            else:
+                lines.append('GamerHQ Staff needs owner review. Private setup remains blocked. See Full Report for the reason.')
+        if draft['new_boards']:
+            lines.append(f"The template will also add default entry points in {len(draft['new_boards'])} new channels after verification.")
+        await interaction.edit_original_response(content='\n'.join(lines), view=view, attachments=[],
+                                                 allowed_mentions=discord.AllowedMentions.none())
+
+
+class TemplateSystemMessagesView(Menu):
+    def __init__(self, guild, actor_id, plan):
+        super().__init__(guild, actor_id)
+        self.plan = plan
+        self.finished = False
+        self.confirm.disabled = plan["before"] == plan["target"]
+
+    def text(self):
+        current = f"<#{self.plan['before']}>" if self.plan["before"] else "Not set"
+        target = f"<#{self.plan['target']}>"
+        status = "Already configured." if self.plan["before"] == self.plan["target"] else "Confirm to update the system message destination."
+        return (f"# Review System Messages\nCurrent: {current}\nRecommended: {target}\n{status}\n"
+                "Existing notification flags, Community settings and channel permissions are preserved. "
+                "No channels or messages are deleted.")
+
+    async def interaction_check(self, interaction):
+        return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id
+
+    @discord.ui.button(label="Confirm System Messages", style=discord.ButtonStyle.success)
+    async def confirm(self, interaction, button):
+        if not await self.interaction_check(interaction):
+            return
+        if self.finished:
+            return await interaction.response.send_message("This review was already used. Reopen setup.", ephemeral=True)
+        self.finished = True
+        from services import template_system_messages as system_messages
+        from services.server_templates import GAMERHQ
+        await interaction.response.defer(ephemeral=True)
+        try:
+            changed = await system_messages.confirm(self.guild, interaction.user, interaction.client, GAMERHQ, self.plan)
+            result = "System message destination updated and read back." if changed else "System message destination already configured."
+        except (ServerMessageError, discord.HTTPException, TimeoutError) as error:
+            result = str(error) if isinstance(error, ServerMessageError) else "Update outcome could not be verified. Reopen review before retrying."
+        view = ServerTemplatesView(self.guild, self.admin_id)
+        await interaction.edit_original_response(content=result, view=view, allowed_mentions=discord.AllowedMentions.none())
+        self.stop()
+
+    @discord.ui.button(label="Back")
+    async def back(self, interaction, button):
+        if not await self.interaction_check(interaction):
+            return
+        view = ServerTemplatesView(self.guild, self.admin_id)
+        await interaction.response.edit_message(content=view.text(), view=view)
+        self.stop()
+
+
+class TemplateModulesView(Menu):
+    def __init__(self, guild, actor_id):
+        super().__init__(guild, actor_id)
+        from services.server_templates import OPTIONAL_SECTIONS
+        for section in OPTIONAL_SECTIONS:
+            async def review(interaction, selected=section):
+                from cogs.server import OperationsView
+                from services.server_operations import preview
+                from services.server_templates import optional_section_rows
+                await interaction.response.defer(ephemeral=True)
+                draft = await preview(self.guild, interaction.user, 'setup', interaction.client, scope='bulk')
+                draft['rows'] = optional_section_rows(draft, selected)
+                view = OperationsView(self.guild, draft, interaction.client, friendly=True)
+                await interaction.edit_original_response(**view.preview_message(include_report=True))
+            self.action('Preview ' + section, review)
+
+    async def interaction_check(self, interaction):
+        return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id
+
+
+class TemplatePreviewView(ReportErrors, Menu):
+    def __init__(self, guild, actor_id, draft):
+        super().__init__(guild, actor_id)
+        self.draft = draft
+        self.finished = False
+        self.review_pins.disabled = not draft.get('pin_grants')
+
+    async def interaction_check(self, interaction):
+        return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id
+
+    @discord.ui.button(label='Copy Report', custom_id='gamerhq:report:copy')
+    async def copy(self, interaction, button):
+        from cogs.report_views import copy_report
+        from services.server_templates import report_summary
+        await copy_report(interaction, report_summary(self.draft))
+
+    @discord.ui.button(label='Full Report', custom_id='gamerhq:report:full')
+    async def full(self, interaction, button):
+        from cogs.report_views import full_report
+        from services.server_templates import report_details
+        await full_report(interaction, report_details(self.draft), 'template-preview.txt')
+
+    @discord.ui.button(label='Review Pin Permissions')
+    async def review_pins(self, interaction, button):
+        view = TemplatePinRepairView(self)
+        automatic = sum(grant.automatic for grant in self.draft['pin_grants'].values())
+        total = len(self.draft['pin_grants'])
+        await interaction.response.send_message(
+            f'# Core Pin Messages repair\n{automatic} of {total} channels can be repaired through this preview. '
+            'Review the exact destinations in Full Report. Confirmation adds only Pin Messages for the Host member. '
+            'A synced channel becomes unsynced if changed. Channels requiring an owner grant in Discord are skipped. '
+            'This action changes no messages or pins.',
+            view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
+    @discord.ui.button(label='Apply Template', style=discord.ButtonStyle.success)
+    async def confirm(self, interaction, button):
+        from services import server_templates as templates
+        if self.finished:
+            return await interaction.response.send_message('This preview has already been used.', ephemeral=True)
+        self.finished = True
+        stage = 'opening the setup confirmation'
+        try:
+            await interaction.response.defer(ephemeral=True)
+            await interaction.edit_original_response(content='Applying the reviewed template and checking the result…', view=None, attachments=[])
+            stage = 'applying the reviewed template'
+            result, final, remaining = await templates.apply(self.guild, interaction.user, self.draft, interaction.client)
+            stage = 'showing the verified results'
+            title = 'Setup Complete' if not remaining else 'Setup Progress'
+            details = '\n\n'.join(label.replace('_', ' ').title() + '\n' + '\n'.join(items)
+                                  for label, items in result.items() if items)
+            summary = (f"{title}\nReused {len(result['reused'])} · Created {len(result['created'])} · "
+                       f"Failed {len(result['failed'])} · Blocked {final['Blocked']} · Remaining {remaining}")
+            next_action = ('\nOpen a fresh preview to verify remaining actions before retrying.' if remaining else '')
+            compact = '\n'.join([summary, *result['failed'], next_action]).strip()
+            view = TemplateResultView(self.guild, self.admin_id, compact, details or summary)
+            return await interaction.edit_original_response(
+                content=f"# {summary}{next_action}", view=view, attachments=[],
+                allowed_mentions=discord.AllowedMentions.none())
+        except (ServerMessageError, discord.HTTPException, TimeoutError) as error:
+            text = (str(error) if isinstance(error, ServerMessageError)
+                    else f'Setup stopped while {stage}. Open `/server setup` for a fresh preview.')
+            if interaction.response.is_done():
+                return await interaction.followup.send(text, ephemeral=True)
+            return await interaction.response.send_message(text, ephemeral=True)
+
+    @discord.ui.button(label='Cancel')
+    async def cancel(self, interaction, button):
+        self.finished = True
+        view = ServerTemplatesView(self.guild, self.admin_id)
+        await interaction.response.edit_message(content=view.text(), view=view, attachments=[])
+
+
+class TemplatePinRepairView(ReportErrors, Menu):
+    def __init__(self, parent):
+        super().__init__(parent.guild, parent.admin_id)
+        self.draft = parent.draft
+        self.confirm.disabled = not any(grant.automatic for grant in self.draft['pin_grants'].values())
+
+    async def interaction_check(self, interaction):
+        return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id
+
+    @discord.ui.button(label='Full Report', custom_id='gamerhq:report:full')
+    async def report(self, interaction, button):
+        from cogs.report_views import full_report
+        from services.server_templates import report_details
+        await full_report(interaction, report_details(self.draft), 'template-pin-preview.txt')
+
+    @discord.ui.button(label='Confirm Pin Permissions', style=discord.ButtonStyle.success)
+    async def confirm(self, interaction, button):
+        from services import server_template_pins, server_templates
+
+        if button.disabled:
+            return await interaction.response.send_message('Open a fresh preview to review the remaining permissions.', ephemeral=True)
+        button.disabled = True
+        await interaction.response.defer(ephemeral=True)
+        try:
+            outcomes, refreshed = await server_template_pins.apply(self.guild, interaction.user, self.draft, interaction.client)
+        except (ServerMessageError, discord.HTTPException, TimeoutError):
+            return await interaction.followup.send(
+                'Pin permission repair could not be verified. Reopen /server setup before retrying.', ephemeral=True)
+        verification = (server_templates.report_details(refreshed) if refreshed else
+                        'Board verification did not finish. Reopen /server setup before retrying.')
+        details = '\n'.join([*(f'{name} — {outcome}' for name, outcome in outcomes), '', verification])
+        summary = 'Pin permission review complete. Open a fresh Core preview to verify and apply managed entry points.'
+        await interaction.followup.send(summary, ephemeral=True,
+                                         view=TemplateResultView(self.guild, self.admin_id, summary, details))
+
+
+class TemplateResultView(ReportErrors, Menu):
+    def __init__(self, guild, actor_id, summary, details):
+        super().__init__(guild, actor_id)
+        self.summary, self.details = summary, details
+
+    async def interaction_check(self, interaction):
+        return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id
+
+    @discord.ui.button(label='Copy Report', custom_id='gamerhq:report:copy')
+    async def copy(self, interaction, button):
+        from cogs.report_views import copy_report
+        await copy_report(interaction, self.summary)
+
+    @discord.ui.button(label='Full Report', custom_id='gamerhq:report:full')
+    async def full(self, interaction, button):
+        from cogs.report_views import full_report
+        await full_report(interaction, self.details, 'template-results.txt')
+
+    @discord.ui.button(label='Back to Templates')
+    async def back(self, interaction, button):
+        view = ServerTemplatesView(self.guild, self.admin_id)
+        await interaction.response.edit_message(content=view.text(), view=view)
+
+
 class StructureView(Menu):
     def __init__(self, guild, actor_id):
         super().__init__(guild, actor_id)
-        for label, mode in [('Review Structure', 'reconcile'), ('Fix Common Issues', 'repair')]:
-            async def run(interaction, selected=mode):
-                from cogs.server import open_operation
-                await open_operation(interaction, selected, friendly=True)
-            self.action(label, run)
+        from services.server_operations import PHASE_TITLES
+        entries = [('Review Structure', 'reconcile', 'structure'), ('Fix Common Issues', 'repair', None)]
         if actor_id == guild.owner_id:
-            async def missing(interaction):
+            entries.insert(0, (PHASE_TITLES['bulk'], 'setup', 'bulk'))
+            entries.extend((PHASE_TITLES[scope], mode, scope) for mode, scope in (
+                ('setup', 'foundations'), ('setup', 'channels'), ('repair', 'placement'), ('setup', 'messages')))
+            entries.append(('Review Existing Managed Messages', 'reconcile', 'messages'))
+        for label, mode, scope in entries:
+            async def run(interaction, selected=mode, phase=scope):
                 from cogs.server import open_operation
-                await open_operation(interaction, 'setup', friendly=True)
-            self.action('Preview Missing Resources', missing)
+                await open_operation(interaction, selected, friendly=True, scope=phase)
+            self.action(label, run, style=discord.ButtonStyle.primary if scope == 'bulk' else discord.ButtonStyle.secondary)
+        if actor_id == guild.owner_id:
             self.action('Removed Resources', self.removed_resources)
+            self.action('Setup Wizard', self.wizard)
         self.action('Review Duplicate Messages', self.duplicates)
         self.action('Back to Management', self.back)
 
@@ -2129,6 +2795,10 @@ class StructureView(Menu):
         await interaction.response.send_message(
             '# Removed Resources\nSelect a resource to preview an explicit restore. Nothing is recreated automatically.',
             view=RemovedResourcesView(self.guild, self.admin_id, names), ephemeral=True)
+
+    async def wizard(self, interaction):
+        view = SetupWizard(self.guild, self.admin_id)
+        await interaction.response.edit_message(content=view.text(), view=view)
 
     async def duplicates(self, interaction):
         from services.message_reconciliation import audit
@@ -2255,7 +2925,7 @@ class SetupWizard(Menu):
     async def section(self, interaction, button):
         manager = ManagementView(self.guild, self.admin_id)
         if self.page in (0, 4):
-            await manager.structure(interaction)
+            await manager.structure(interaction, advanced=True)
         elif self.page == 1:
             await manager.integrations(interaction)
         elif self.page == 2:
@@ -2298,6 +2968,7 @@ class DeveloperView(Menu):
         self.action('Duplicate Scan', self.duplicates)
         self.action('Production Doctor', self.doctor)
         self.action('Legacy Game Migration', self.legacy_games)
+        self.action('Configuration Preview', self.configuration_preview)
 
     async def interaction_check(self, interaction):
         return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id
@@ -2308,6 +2979,20 @@ class DeveloperView(Menu):
         await interaction.response.defer(ephemeral=True)
         findings = await scan(self.guild, interaction.client, messages=False)
         await interaction.edit_original_response(content=summary(findings), view=HealthView(self.guild, self.admin_id, findings))
+
+    async def configuration_preview(self, interaction):
+        from services import server_configuration_preview
+        await interaction.response.defer(ephemeral=True)
+        try:
+            summary, rows = await server_configuration_preview.preview(
+                interaction.guild, interaction.user, interaction.client)
+        except (ServerMessageError, discord.HTTPException, OSError, ValueError, TimeoutError):
+            return await interaction.edit_original_response(
+                content='Configuration could not be verified. Retry from the configured guild as its owner.',
+                view=None)
+        view = ConfigurationPreviewView(self.guild, self.admin_id, summary, rows)
+        await interaction.edit_original_response(content=view.text(), view=view,
+                                                 allowed_mentions=discord.AllowedMentions.none())
 
     async def duplicates(self, interaction):
         from services.message_reconciliation import audit
@@ -2326,6 +3011,38 @@ class DeveloperView(Menu):
         await interaction.response.send_message('Production Doctor runs on the VPS without Discord changes:\n'
             '```sh\npython -m tools.production_doctor --help\n```\n'
             'Follow docs/PRODUCTION_OPERATIONS.md. Never paste `.env` contents into Discord.', ephemeral=True)
+
+
+class ConfigurationPreviewView(Menu):
+    def __init__(self, guild, actor_id, summary, rows):
+        super().__init__(guild, actor_id)
+        self.summary, self.rows, self.page = summary, rows, 0
+        self.last = (len(rows) + 7) // 8
+
+    async def interaction_check(self, interaction):
+        return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id
+
+    def text(self):
+        lines = ['# Server Configuration Preview', 'Read-only. Review each action in the existing setup tools.']
+        if self.page == 0:
+            lines.extend(self.summary)
+        else:
+            offset = (self.page - 1) * 8
+            for kind, name, action, detail in self.rows[offset:offset + 8]:
+                label = discord.utils.escape_mentions(discord.utils.escape_markdown(name[:80]))
+                lines.append(f'• {kind} / {label} · {action} · {detail}')
+        lines.append(f'Page {self.page + 1}/{self.last + 1}')
+        return '\n'.join(lines)[:1950]
+
+    @discord.ui.button(label='Previous')
+    async def previous(self, interaction, button):
+        self.page = max(0, self.page - 1)
+        await interaction.response.edit_message(content=self.text(), view=self)
+
+    @discord.ui.button(label='Next')
+    async def next_page(self, interaction, button):
+        self.page = min(self.last, self.page + 1)
+        await interaction.response.edit_message(content=self.text(), view=self)
 
 
 class RemovedResourcesView(Menu):

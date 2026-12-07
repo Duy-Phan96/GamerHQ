@@ -8,6 +8,7 @@ from pathlib import Path
 import pwd
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -96,15 +97,129 @@ def main():
             challenge = json.loads(call('challenge', {'operation': 'activate'}).stdout)
             assert call('activate', {'token': 'invalid-jwt', 'challenge': challenge['challenge']}).returncode != 0
             assert json.loads(call('status').stdout)['state'] == 'NOT_ACTIVATED'
+            # Install the reviewed extension under the same restrictive umask,
+            # retaining keys, state, legacy worker, DB and sandbox. No apply.
+            from tools.extend_staging_host_promotion import (ACTIVE_CONFIGURATION_CONTROLLER, CATALOG_CONTROLLER,
+                CONFIGURATION_HOST, FAILED_CONFIGURATION_CONTROLLER, HOST, MANAGED_MESSAGES_HOST, OLD, WEB_BASE, extension)
+            from urllib.request import urlopen
+
+            def install_pin(commit, digest, approval, *flags):
+                installer = tmp / (commit + '.py')
+                with urlopen('https://raw.githubusercontent.com/Duy-Phan96/GamerHQ/' + commit +
+                             '/tools/extend_staging_host_promotion.py', timeout=20) as source:
+                    body = source.read(65537)
+                assert len(body) <= 65536 and hashlib.sha256(body).hexdigest() == digest
+                installer.write_bytes(body)
+                result = subprocess.run([sys.executable, str(installer), '--commit', commit, '--approval', approval, *flags],
+                    check=False, timeout=420, capture_output=True, text=True, umask=0o077)
+                assert result.returncode == 0, result.stderr
+                return json.loads(result.stdout)
+            lock_info = (root / 'worker/operation.lock').lstat()
+            print(json.dumps({'extensionLock': {'uid': lock_info.st_uid, 'gid': lock_info.st_gid,
+                'mode': oct(lock_info.st_mode & 0o777), 'links': lock_info.st_nlink,
+                'expectedUid': account.pw_uid, 'expectedGid': account.pw_gid}}), flush=True)
+            first = install_pin('135bbf604926d6b1794503d17821ad00f1c09555',
+                '232a6cbe47a6300516a002c2d792a655c4a0f6040cc6c4bb80dc63c4c4e85f3e',
+                'INSTALL REVIEWED STAGING HOST PROMOTION')
+            assert first['state'] == 'INSTALLED'
+            state_path = root / 'worker/automation-state.json'
+            inactive_bytes = state_path.read_bytes()
+            active = json.loads(inactive_bytes); active.update(enabled=True, bootstrapVerified=True, approvedImage='sha256:'+'a'*64)
+            state_path.write_text(json.dumps(active)); os.chown(state_path, account.pw_uid, account.pw_gid)
+            previous_pin = install_pin(OLD, 'b05e832e126c9f2a0964a920a84b9f1c4d254de4a1741e1a4307a8449efacc2a',
+                'REPLACE REVIEWED STAGING HOST PIN')
+            assert previous_pin['state'] == 'PIN_INSTALLED'
+            installed = json.loads(call('status').stdout)
+            assert installed['controllerCommit'] == OLD
+            assert installed['hostPromotionCommit'] == '17858f47480e914956dd241b9f37a328b4c6ac2b'
+            current_pin = install_pin(WEB_BASE, '8943f7508ebc13dade0a7e64d39b4aa654a117fdf56375fe7773e86561e955c6',
+                'REPLACE REVIEWED STAGING HOST PIN')
+            assert current_pin['approvedHostCommit'] == HOST
+            catalog = install_pin(CATALOG_CONTROLLER, 'cd61eabcb22960ee5bfa78cd68617505c099a7cfd2660656c3ed332530aa863a',
+                'ENROLL STAGING CATALOG PREVIEW', '--catalog-preview')
+            assert catalog['state'] == 'CATALOG_PREVIEW_ENROLLED'
+            assert json.loads(call('status').stdout)['controllerCommit'] == CATALOG_CONTROLLER
+            policy_path = config / 'automation-policy.json'
+            catalog_policy = json.loads(policy_path.read_bytes())
+            first_configuration = install_pin(FAILED_CONFIGURATION_CONTROLLER,
+                'de77d78f0abc0968ca2e76d0b1bfa9e4820b2e79b32332ef1559c8d8999db019',
+                'ENROLL STAGING CONFIGURATION PREVIEW', '--configuration-preview')
+            assert first_configuration['state'] == 'PIN_INSTALLED'
+            assert json.loads(call('status').stdout)['controllerCommit'] == FAILED_CONFIGURATION_CONTROLLER
+            configured_policy = json.loads(policy_path.read_bytes())
+            held = json.loads(state_path.read_bytes())
+            held['recoveryRequired'] = True
+            state_path.write_text(json.dumps(held))
+            active_bytes = state_path.read_bytes()
+            for _ in range(2):
+                extended = install_pin(ACTIVE_CONFIGURATION_CONTROLLER,
+                    '7f4cabf6cd4d2f1c5319ec18948e5dfdf568d56d4b68d1a5ec43d094c981b1a5',
+                    'INSTALL STAGING PROMOTION FIX WITH RECOVERY HELD', '--configuration-preview-recovery')
+                assert extended['state'] == 'FIX_INSTALLED_RECOVERY_HELD' and extended['recoveryRequired'] is True
+                assert extended['approvedHostCommit'] == CONFIGURATION_HOST and extended['promotionPinChanged'] is False
+                assert extended['catalogPreviewPolicyPreserved'] is True
+                assert (root / 'worker/operation.lock').stat().st_mode & 0o777 == 0o600
+                assert state_path.read_bytes() == active_bytes
+            extended_status = json.loads(call('status').stdout)
+            assert extended_status['controllerCommit'] == ACTIVE_CONFIGURATION_CONTROLLER
+            assert extended_status['hostPromotionCommit'] == CONFIGURATION_HOST
+            assert extended_status['state'] == 'ACTIVE' and extended_status['recoveryRequired'] is True
+            installed_policy = json.loads(policy_path.read_bytes())
+            assert installed_policy == {**configured_policy, 'controllerCommit': ACTIVE_CONFIGURATION_CONTROLLER}
+            assert {k: v for k, v in installed_policy.items() if k not in {'controllerCommit', 'hostPromotion'}} == {
+                k: v for k, v in catalog_policy.items() if k not in {'controllerCommit', 'hostPromotion'}}
+            approval = 'ENROLL STAGING MANAGED MESSAGE PREVIEW'
+            old_entry = (root / 'automation-controller/entry.py').read_bytes()
+            held_state = state_path.read_bytes()
+            try:
+                extension(args.commit, approval, managed_messages=True)
+            except ValueError as error:
+                assert str(error) == 'REVIEWED_RECOVERY_REQUIRED'
+            else:
+                raise AssertionError('Enrollment ignored the recovery hold')
+            assert json.loads(policy_path.read_bytes()) == installed_policy
+            assert (root / 'automation-controller/entry.py').read_bytes() == old_entry
+            assert state_path.read_bytes() == held_state
+            # Reproduce the verified post-promotion baseline with disposable metadata.
+            state_path.write_text(json.dumps({**held, 'recoveryRequired': False}))
+            live_state = state_path.read_bytes()
+            profile_path.write_text(json.dumps({**profile, 'applicationHostCommit': CONFIGURATION_HOST,
+                                                'baseImage': held['approvedImage']}))
+            staged_profile = profile_path.read_bytes()
+            for _ in range(2):
+                previous = os.umask(0o077)
+                try: result = extension(args.commit, approval, managed_messages=True)
+                finally: os.umask(previous)
+                assert result['approvedHostCommit'] == MANAGED_MESSAGES_HOST
+                assert result['previousHostCommit'] == CONFIGURATION_HOST
+                assert result['state'] == 'PIN_INSTALLED' and result['hostPromotionRequiresProtectedOwnerReview']
+            assert profile_path.read_bytes() == staged_profile and state_path.read_bytes() == live_state
+            enrolled = json.loads(call('status').stdout)
+            assert enrolled['controllerCommit'] == args.commit and enrolled['hostPromotionCommit'] == MANAGED_MESSAGES_HOST
+            assert enrolled['recoveryRequired'] is False
+            new_policy = json.loads(policy_path.read_bytes())
+            assert new_policy == {**installed_policy, 'controllerCommit': args.commit,
+                                  'hostPromotion': new_policy['hostPromotion']}
+            profile_path.write_bytes(originals[str(profile_path)])
+            catalog_challenge = json.loads(call('challenge', {'operation': 'catalog-preview'}).stdout)
+            assert call('catalog-preview', {'token': 'invalid-jwt', 'challenge': catalog_challenge['challenge']}).returncode != 0
+            assert call('host-promote', {'token': 'invalid-jwt', 'challenge': 'invalid'}).returncode != 0
+            state_path.write_bytes(inactive_bytes)
         finally: server.terminate(); server.wait(timeout=10)
     assert hashlib.sha256(database.read_bytes()).hexdigest() == digest
     # Verify actual Docker normalization, not only a hand-written inspect fixture.
     # This is a disposable sleep container, never the Discord application.
     child = '''import os,sys,json,subprocess
-sys.path[:0]=['/opt/gamerhq-staging/automation-controller','/opt/gamerhq-staging/deployment-worker']
+sys.path[:0]=['/opt/gamerhq-staging/automation-controller/revisions/REVIEWED_EXTENSION','/opt/gamerhq-staging/deployment-worker']
 from tools.staging_dispatch import environment
 os.environ.clear();os.environ.update(environment())
 from staging_automation.backend import HostBackend
+from staging_automation.host_promotion import COMMIT
+from staging_automation.deployment import SkillUpdateController
+import inspect
+assert 'host_source_commit' in inspect.signature(SkillUpdateController.stage).parameters
+assert 'from .deployment import SkillUpdateController' in inspect.getsource(HostBackend.update)
+assert COMMIT=='REVIEWED_HOST'
 p=json.load(open('/etc/gamerhq-staging/settings/profile.json'))
 def run(args,check=True):return subprocess.run(args,capture_output=True,text=True,check=check,timeout=180)
 run(['docker','network','create','gamerhq-staging-private'],False)
@@ -115,6 +230,7 @@ try:
 finally:run(['docker','rm','--force','gamerhq-staging-bot'],False)
 print('NORMALIZED_STAGING_LIMITS_PASS')
 '''
+    child = child.replace('REVIEWED_EXTENSION', args.commit).replace('REVIEWED_HOST', MANAGED_MESSAGES_HOST)
     launch = ['runuser', '-u', account.pw_name, '--', 'env', '-i', 'PATH=/usr/local/bin:/usr/bin:/bin', 'HOME='+account.pw_dir,
         'XDG_RUNTIME_DIR=/run/user/'+str(account.pw_uid), 'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/'+str(account.pw_uid)+'/bus',
         'systemd-run', '--user', '--pipe', '--wait', '--collect', '--quiet', str(root/'deployment-worker/.venv/bin/python'), '-I', '-B', '-']
@@ -122,7 +238,9 @@ print('NORMALIZED_STAGING_LIMITS_PASS')
     if normalized.returncode or normalized.stdout.strip() != 'NORMALIZED_STAGING_LIMITS_PASS':
         raise RuntimeError('Disposable Docker normalization failed: '+normalized.stderr[-2000:])
     print(json.dumps({'enrollmentRetry': 'PASS', 'realScopedSsh': 'PASS', 'legacyBootstrapDenied': True, 'credentialChangeDenied': True,
-        'unsignedActivationDenied': True, 'retainedDatabase': True, 'existingProfileAndPolicyUnchanged': True, 'normalizedContainerLimits': 'PASS',
+        'unsignedActivationDenied': True, 'retainedDatabase': True, 'existingProfileAndPolicyUnchanged': True, 'catalogPreviewPolicyPreserved': True,
+        'recoveryLatchPreserved': True, 'heldEnrollmentDenied': True, 'managedMessagePinEnrollment': 'PASS',
+        'normalizedContainerLimits': 'PASS',
         'accountForceCommandFailureReproduced': True, 'authenticatedKeyRouting': 'PASS', 'crossIdentityRoutingDenied': True,
         'restrictiveDirectoryAccessFailureReproduced': True, 'ownerInstallerUmask': '077', 'directoryAccessRepair': 'PASS',
         'gatewayStarted': False, 'productionChanged': False}))

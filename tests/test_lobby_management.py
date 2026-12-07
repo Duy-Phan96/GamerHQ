@@ -2,6 +2,7 @@
 import asyncio
 import tempfile
 import time
+from datetime import datetime
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -76,6 +77,64 @@ class LobbyTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('Duration', builder.content())
         self.assertIn('Google Calendar', builder.content())
 
+        self.assertIn('Repeat:', builder.content())
+        recurrence = next(child for child in builder.children if isinstance(child, lfg.BuilderRecurrenceSelect))
+        self.assertEqual([option.value for option in recurrence.options], ['once', 'recurring'])
+        builder.recurrence_mode = 'weekly'
+        self.assertIn('Weekly · Europe/Berlin', builder.content())
+
+    async def test_repeat_settings_apply_weekdays_without_new_finite_end_modes(self):
+        host = MagicMock(spec=discord.Member)
+        host.id = 10
+        builder = lfg.EventBuilderView(host=host)
+        builder.date = '2030-01-07'
+        editor = lfg.WeekdayEditorView(builder)
+        editor.selected = {0, 2, 4}
+        interaction = self.request(10)
+
+        await editor.apply_days.callback(interaction)
+
+        self.assertEqual(builder.recurrence_mode, 'recurring')
+        self.assertEqual(builder.recurrence_weekdays, (0, 2, 4))
+        self.assertIsNone(builder.recurrence_limit)
+        self.assertIsNone(builder.recurrence_until_date)
+        recurrence = builder._recurrence()
+        self.assertEqual(recurrence.weekdays, (0, 2, 4))
+        self.assertIsNone(recurrence.occurrence_limit)
+        self.assertIn('Every Mon, Wed, Fri', builder.content())
+
+    async def test_legacy_finite_recurrence_remains_readable(self):
+        host = MagicMock(spec=discord.Member)
+        host.id = 10
+        builder = lfg.EventBuilderView(host=host)
+        builder.date = '2030-01-07'
+
+        builder.recurrence_mode = 'weekly'
+        builder.recurrence_until_date = '2030-03-01'
+
+        self.assertEqual(builder.recurrence_mode, 'weekly')
+        self.assertEqual(builder.recurrence_until_date, '2030-03-01')
+        self.assertIsNone(builder.recurrence_limit)
+        self.assertIn('until 2030-03-01', builder.content())
+
+        builder.recurrence_until_date = None
+        builder.recurrence_limit = 5
+        self.assertEqual(builder._recurrence().occurrence_limit, 5)
+
+    async def test_repeat_selection_is_not_committed_when_weekday_editor_only_opens(self):
+        host = MagicMock(spec=discord.Member)
+        host.id = 10
+        builder = lfg.EventBuilderView(host=host)
+        select = next(child for child in builder.children if isinstance(child, lfg.BuilderRecurrenceSelect))
+        select._values = ['recurring']
+        interaction = self.request(10)
+
+        await select.callback(interaction)
+
+        self.assertEqual(builder.recurrence_mode, 'once')
+        editor = interaction.response.edit_message.call_args.kwargs['view']
+        self.assertIsInstance(editor, lfg.WeekdayEditorView)
+
     def test_invites_duplicates_capacity_and_private_security(self):
         with db.connect() as conn:
             conn.execute("UPDATE lfg_events SET visibility='private',share_token='secret' WHERE id=?", (self.eid,))
@@ -134,6 +193,284 @@ class LobbyTests(unittest.IsolatedAsyncioTestCase):
         db.init_db(); db.init_db()
         self.assertEqual(rules.proposals(self.eid)[0]['id'], pid)
         self.assertEqual(db.get_lfg_event(self.eid)['title'], 'Test Lobby')
+
+    def test_series_end_from_occurrence_only_affects_current_and_future(self):
+        series = db.create_lfg_event_series(
+            guild_id=1,
+            host_id=10,
+            title='Weekly Raid',
+            timezone_name='Europe/Berlin',
+            frequency='weekly',
+            weekdays=(),
+            first_start_at=self.start - 7 * 86400,
+            max_players=5,
+            invite_lead_minutes=15,
+        )
+        previous = db.create_lfg_event(
+            guild_id=1, host_id=10, title='Weekly Raid',
+            start_at=self.start - 7 * 86400, max_players=5, invite_lead_minutes=15,
+            series_id=series['id'], occurrence_index=0,
+        )
+        current = db.create_lfg_event(
+            guild_id=1, host_id=10, title='Weekly Raid',
+            start_at=self.start, max_players=5, invite_lead_minutes=15,
+            series_id=series['id'], occurrence_index=1,
+        )
+        future = db.create_lfg_event(
+            guild_id=1, host_id=10, title='Weekly Raid',
+            start_at=self.start + 7 * 86400, max_players=5, invite_lead_minutes=15,
+            series_id=series['id'], occurrence_index=2,
+        )
+
+        affected = rules.end_series_from(current['id'], 1, 10, 'cancelled')
+
+        self.assertEqual([row['id'] for row in affected], [current['id'], future['id']])
+        self.assertEqual(db.get_lfg_event(previous['id'])['status'], 'scheduled')
+        self.assertEqual(db.get_lfg_event(current['id'])['status'], 'cancelled')
+        self.assertEqual(db.get_lfg_event(future['id'])['status'], 'cancelled')
+        self.assertEqual(db.get_lfg_event_series(series['id'])['status'], 'cancelled')
+        with self.assertRaises(ValueError):
+            rules.end_series_from(current['id'], 1, 10, 'cancelled')
+
+    async def test_recurring_event_end_action_requires_scope_choice(self):
+        series = db.create_lfg_event_series(
+            guild_id=1,
+            host_id=10,
+            title='Weekly Raid',
+            timezone_name='Europe/Berlin',
+            frequency='weekly',
+            weekdays=(),
+            first_start_at=self.start,
+            max_players=5,
+            invite_lead_minutes=15,
+        )
+        with db.connect() as conn:
+            conn.execute(
+                'UPDATE lfg_events SET series_id=?,occurrence_index=0 WHERE id=?',
+                (series['id'], self.eid),
+            )
+        event = db.get_lfg_event(self.eid)
+        action = ui.ActionSelect(event, 10)
+        panel = ui.LobbyPanel(event, 10)
+        action = next(child for child in panel.children if isinstance(child, ui.ActionSelect))
+        action._values = ['Cancel Event']
+        request = self.request(10)
+
+        await action.callback(request)
+
+        payload = request.response.edit_message.call_args.kwargs
+        self.assertIsInstance(payload['view'], ui.SeriesEndScopeView)
+        self.assertIn('Only This Event', payload['content'])
+        self.assertIn('This + Future Series', payload['content'])
+
+    def test_series_detail_edit_updates_current_and_future_only(self):
+        series = db.create_lfg_event_series(
+            guild_id=1,
+            host_id=10,
+            title='Weekly Raid',
+            timezone_name='Europe/Berlin',
+            frequency='weekly',
+            weekdays=(),
+            first_start_at=self.start - 7 * 86400,
+            max_players=5,
+            invite_lead_minutes=15,
+        )
+        previous = db.create_lfg_event(
+            guild_id=1, host_id=10, title='Weekly Raid',
+            start_at=self.start - 7 * 86400, max_players=5, invite_lead_minutes=15,
+            series_id=series['id'], occurrence_index=0,
+        )
+        current = db.create_lfg_event(
+            guild_id=1, host_id=10, title='Weekly Raid',
+            start_at=self.start, max_players=5, invite_lead_minutes=15,
+            series_id=series['id'], occurrence_index=1,
+        )
+        future = db.create_lfg_event(
+            guild_id=1, host_id=10, title='Weekly Raid',
+            start_at=self.start + 7 * 86400, max_players=5, invite_lead_minutes=15,
+            series_id=series['id'], occurrence_index=2,
+        )
+
+        affected = rules.edit_series_from(
+            current['id'], 1, 10,
+            title='Updated Raid', max_players=6, invite_lead_minutes=30,
+        )
+
+        self.assertEqual([row['id'] for row in affected], [current['id'], future['id']])
+        self.assertEqual(db.get_lfg_event(previous['id'])['title'], 'Weekly Raid')
+        self.assertEqual(db.get_lfg_event(current['id'])['title'], 'Updated Raid')
+        self.assertEqual(db.get_lfg_event(future['id'])['invite_lead_minutes'], 30)
+        stored = db.get_lfg_event_series(series['id'])
+        self.assertEqual(stored['title'], 'Updated Raid')
+        self.assertEqual(stored['max_players'], 6)
+
+    def test_series_detail_edit_respects_future_capacity(self):
+        series = db.create_lfg_event_series(
+            guild_id=1,
+            host_id=10,
+            title='Weekly Raid',
+            timezone_name='Europe/Berlin',
+            frequency='weekly',
+            weekdays=(),
+            first_start_at=self.start,
+            max_players=5,
+            invite_lead_minutes=15,
+        )
+        current = db.create_lfg_event(
+            guild_id=1, host_id=10, title='Weekly Raid',
+            start_at=self.start, max_players=5, invite_lead_minutes=15,
+            series_id=series['id'], occurrence_index=0,
+        )
+        future = db.create_lfg_event(
+            guild_id=1, host_id=10, title='Weekly Raid',
+            start_at=self.start + 7 * 86400, max_players=5, invite_lead_minutes=15,
+            series_id=series['id'], occurrence_index=1,
+        )
+        db.set_lfg_event_member(future['id'], 20, 'joined')
+        db.set_lfg_event_member(future['id'], 30, 'joined')
+
+        with self.assertRaises(ValueError):
+            rules.edit_series_from(current['id'], 1, 10, max_players=2)
+
+    async def test_recurring_edit_action_requires_scope_choice(self):
+        series = db.create_lfg_event_series(
+            guild_id=1,
+            host_id=10,
+            title='Weekly Raid',
+            timezone_name='Europe/Berlin',
+            frequency='weekly',
+            weekdays=(),
+            first_start_at=self.start,
+            max_players=5,
+            invite_lead_minutes=15,
+        )
+        with db.connect() as conn:
+            conn.execute(
+                'UPDATE lfg_events SET series_id=?,occurrence_index=0 WHERE id=?',
+                (series['id'], self.eid),
+            )
+        event = db.get_lfg_event(self.eid)
+        panel = ui.LobbyPanel(event, 10)
+        action = next(child for child in panel.children if isinstance(child, ui.ActionSelect))
+        action._values = ['Edit Details / Seats / Reminder']
+        request = self.request(10)
+
+        await action.callback(request)
+
+        payload = request.response.edit_message.call_args.kwargs
+        self.assertIsInstance(payload['view'], ui.SeriesEditScopeView)
+        self.assertIn('Only This Event', payload['content'])
+        self.assertIn('This + Future Series', payload['content'])
+
+    def test_series_schedule_split_preserves_history_and_event_ids(self):
+        tz = lfg.SERVER_TZ
+        first = int(datetime.fromtimestamp(self.start - 14 * 86400, tz).timestamp())
+        series = db.create_lfg_event_series(
+            guild_id=1,
+            host_id=10,
+            title='Weekly Raid',
+            timezone_name='Europe/Berlin',
+            frequency='weekly',
+            weekdays=(),
+            first_start_at=first,
+            occurrence_limit=5,
+            max_players=5,
+            invite_lead_minutes=15,
+        )
+        previous = db.create_lfg_event(
+            guild_id=1, host_id=10, title='Weekly Raid',
+            start_at=self.start - 7 * 86400, max_players=5, invite_lead_minutes=15,
+            series_id=series['id'], occurrence_index=1,
+        )
+        current = db.create_lfg_event(
+            guild_id=1, host_id=10, title='Weekly Raid',
+            start_at=self.start, max_players=5, invite_lead_minutes=15,
+            series_id=series['id'], occurrence_index=2,
+        )
+        future = db.create_lfg_event(
+            guild_id=1, host_id=10, title='Weekly Raid',
+            start_at=self.start + 7 * 86400, max_players=5, invite_lead_minutes=15,
+            series_id=series['id'], occurrence_index=3,
+        )
+        db.set_lfg_event_member(current['id'], 20, 'joined')
+        new_start = self.start + 2 * 3600
+
+        result = rules.split_series_schedule(current['id'], 1, 10, new_start)
+
+        old_series = db.get_lfg_event_series(series['id'])
+        new_series = db.get_lfg_event_series(result['new_series_id'])
+        self.assertEqual(old_series['status'], 'completed')
+        self.assertEqual(new_series['status'], 'active')
+        self.assertEqual(new_series['first_start_at'], new_start)
+
+        previous_after = db.get_lfg_event(previous['id'])
+        current_after = db.get_lfg_event(current['id'])
+        future_after = db.get_lfg_event(future['id'])
+        self.assertEqual(previous_after['series_id'], series['id'])
+        self.assertEqual(current_after['id'], current['id'])
+        self.assertEqual(future_after['id'], future['id'])
+        self.assertEqual(current_after['series_id'], new_series['id'])
+        self.assertEqual(future_after['series_id'], new_series['id'])
+        self.assertEqual(current_after['occurrence_index'], 0)
+        self.assertEqual(future_after['occurrence_index'], 1)
+        self.assertEqual(current_after['start_at'], new_start)
+        self.assertEqual(db.get_lfg_event_members(current['id'])[1]['user_id'], 20)
+
+    def test_series_schedule_split_rejects_open_future_voice(self):
+        series = db.create_lfg_event_series(
+            guild_id=1,
+            host_id=10,
+            title='Weekly Raid',
+            timezone_name='Europe/Berlin',
+            frequency='weekly',
+            weekdays=(),
+            first_start_at=self.start,
+            occurrence_limit=3,
+            max_players=5,
+            invite_lead_minutes=15,
+        )
+        current = db.create_lfg_event(
+            guild_id=1, host_id=10, title='Weekly Raid',
+            start_at=self.start, max_players=5, invite_lead_minutes=15,
+            series_id=series['id'], occurrence_index=0,
+        )
+        future = db.create_lfg_event(
+            guild_id=1, host_id=10, title='Weekly Raid',
+            start_at=self.start + 7 * 86400, max_players=5, invite_lead_minutes=15,
+            series_id=series['id'], occurrence_index=1,
+        )
+        db.set_lfg_event_voice(future['id'], 999)
+
+        with self.assertRaises(ValueError):
+            rules.split_series_schedule(current['id'], 1, 10, self.start + 3600)
+
+    async def test_recurring_schedule_edit_scope_opens_series_modal(self):
+        series = db.create_lfg_event_series(
+            guild_id=1,
+            host_id=10,
+            title='Weekly Raid',
+            timezone_name='Europe/Berlin',
+            frequency='weekly',
+            weekdays=(),
+            first_start_at=self.start,
+            max_players=5,
+            invite_lead_minutes=15,
+        )
+        with db.connect() as conn:
+            conn.execute(
+                'UPDATE lfg_events SET series_id=?,occurrence_index=0 WHERE id=?',
+                (series['id'], self.eid),
+            )
+        event = db.get_lfg_event(self.eid)
+        scope = ui.SeriesEditScopeView(event, 10, schedule=True)
+        request = self.request(10)
+
+        await scope.this_and_future.callback(request)
+
+        modal = request.response.send_modal.call_args.args[0]
+        self.assertIsInstance(modal, ui.EditModal)
+        self.assertTrue(modal.schedule)
+        self.assertTrue(modal.series_scope)
 
     async def test_event_management_is_creator_only(self):
         panel = ui.LobbyPanel(self.event, 10)

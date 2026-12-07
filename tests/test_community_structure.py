@@ -23,6 +23,8 @@ class StructureTests(unittest.IsolatedAsyncioTestCase):
         tournament = structure.core_channel(self.guild, 'tournaments')
         giveaway = structure.core_channel(self.guild, 'giveaways')
         active = self.guild.add_channel('active-lobbies', self.community)
+        gaming_chat = self.guild.add_channel('gaming-chat', self.community)
+        db.set_setting(structure.resource_key(self.guild, 'gaming-chat'), gaming_chat.id)
         custom = discord.PermissionOverwrite(view_channel=False, attach_files=True)
         tournament.overwrites[self.guild.custom] = custom
         lfg.overwrites[self.guild.default_role] = discord.PermissionOverwrite(use_application_commands=True, add_reactions=True)
@@ -36,8 +38,16 @@ class StructureTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ids, [lfg.id, tournament.id, giveaway.id])
         games = structure.core_category(self.guild, 'games')
         self.assertIsNotNone(games)
-        self.assertIs(lfg.category, games)
-        self.assertIs(structure.core_channel(self.guild, 'gaming-chat').category, games)
+        self.assertIs(lfg.category, self.start)
+        create = structure.core_channel(self.guild, 'create-event')
+        self.assertIs(create.category, structure.core_category(self.guild, 'events'))
+        public = structure.core_channel(self.guild, 'public-events')
+        self.assertIs(public.category, create.category)
+        self.assertIn(public.mention, structure.guide_text(self.guild))
+        self.assertTrue(create.overwrites_for(self.guild.default_role).use_application_commands)
+        self.assertIs(structure.core_channel(self.guild, 'gaming-chat'), gaming_chat)
+        self.assertIs(gaming_chat.category, self.community)
+        self.assertEqual(gaming_chat.edits, [])
         self.assertEqual(onboarding.alias(tournament.category.name), 'events')
         self.assertIs(tournament.category, giveaway.category)
         self.assertEqual(tournament.overwrites[self.guild.custom], custom)
@@ -52,11 +62,35 @@ class StructureTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(lfg.mention, structure.guide_text(self.guild))
         self.assertNotIn(per_game.mention, structure.guide_text(self.guild))
 
-    def test_blueprint_places_central_lfg_only_in_games(self):
+    def test_blueprint_places_central_lfg_only_in_start_here(self):
         parents = [onboarding.alias(category.name) for category in setup.SERVER_BLUEPRINT
                    for channel in category.channels
                    if onboarding.alias(channel.name) == 'looking-for-group']
-        self.assertEqual(parents, ['games'])
+        self.assertEqual(parents, ['start-here'])
+
+    async def test_old_events_default_moves_once_but_other_adopted_destination_is_preserved(self):
+        from services import structure_adoption_service as runtime
+        lfg = structure.core_channel(self.guild, 'looking-for-group')
+        await setup.repair_server(self.guild, self.bot)
+        events = structure.core_category(self.guild, 'events')
+        old_id = lfg.id
+        db.set_setting(structure.lfg_migration_key(self.guild), '')
+        db.set_setting(f'events_lfg_layout_v1:{self.guild.id}', old_id)
+        lfg.category = events
+        runtime.save_runtime_state(self.guild, 'channel', 'looking-for-group', runtime.snapshot_channel(lfg))
+        self.assertIs(structure.lfg_target(self.guild, lfg, self.start), self.start)
+        await setup.repair_server(self.guild, self.bot)
+        self.assertEqual(lfg.id, old_id)
+        self.assertIs(lfg.category, self.start)
+        self.assertTrue(structure.lfg_layout_migrated(self.guild, lfg))
+        # A reviewed different legacy destination is not the obsolete EVENTS default.
+        db.set_setting(structure.lfg_migration_key(self.guild), '')
+        lfg.category = self.community
+        runtime.save_runtime_state(self.guild, 'channel', 'looking-for-group', runtime.snapshot_channel(lfg))
+        self.assertIs(structure.lfg_target(self.guild, lfg, self.start), self.community)
+        await setup.repair_server(self.guild, self.bot)
+        self.assertIs(lfg.category, self.community)
+        self.assertTrue(structure.lfg_layout_migrated(self.guild, lfg))
 
     async def test_private_legacy_games_refused_before_rename_or_mapping(self):
         legacy = self.guild.add_category('🎮 GAMING')

@@ -247,7 +247,7 @@ class ProfileWizardTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn(absent, copy)
         self.assertIn('## Choose your platforms', copy)
         self.assertIn('Select the platforms you usually play on.', copy)
-        self.assertIn('Choose the events, streams and gaming content you want to hear about.', copy)
+        self.assertIn('Choose the events and gaming content you want to hear about.', copy)
         controls = [b.custom_id for m in self.board.messages.values() for b in m.view.children]
         self.assertFalse(any('gender-' in cid or 'age-' in cid or cid.endswith(('english', 'german')) for cid in controls))
         with patch.dict(roles.ROLE_GROUPS, {roles.PLAYSTYLE_GROUP: (roles.RoleOption('test-style', 'Test Style', '🎯'),)}), \

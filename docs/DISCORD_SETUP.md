@@ -1,14 +1,76 @@
 # Discord setup
 
+## Install GamerHQ on your server
+
+Use the GamerHQ application’s **Add App** link. Choose **Add to Server**,
+select your server in Discord, and review the requested permissions. GamerHQ
+uses the server where you open its commands. You do not need to copy a server
+ID, create a bot token, or configure a database.
+
+1. Open **`/server setup`** in the server you selected. The setup panel shows
+   the available template and a separate **Manage Skills** action.
+2. For the **Gaming Community** starter layout, choose **Use Template** or
+   **Resume Setup**. Check the preview and Full Report, then choose **Apply
+   Template** to approve the listed changes. The completion summary shows
+   progress and any items that need review. Reopen the preview to continue.
+   After Core setup, choose **Review System Messages** in Server Templates.
+   GamerHQ recommends the mapped public COMMUNITY/newbies channel and shows
+   the current destination. Confirm to change only that native Discord setting;
+   notification flags, Community rules/updates and existing messages are preserved.
+3. To keep your existing layout or start with an individual Skill, choose
+   **Manage Skills** instead. Select an available Skill, review its status and
+   choose **Review Enable**. Confirm to enable it for this server. Some Skills
+   need additional permissions or configuration before they can run.
+4. Return to **`/server manage`** for ongoing changes. **Optional Modules** has
+   separate previews. Returning owners can reopen their current setup or
+   manage Skills without applying a template.
+
+Before applying the template, use **Host Permission Check** in `/server setup` or `/server manage`. It groups current server grants by core feature and offers a guild-bound Discord authorization link when required permissions are missing. Recheck after reviewing authorization; no role is modified by the check. If a permission check fails, read the preview or Skill status. For missing
+server permissions, open **Server Settings → Roles**, select the GamerHQ
+bot role and grant the named permission. For hierarchy, move the bot role
+above the roles it manages. For channel overrides, review the affected channel
+or its parent first. Where the preview offers a repair, review its scope and
+confirm it. Reopen the preview or Skill status to recheck. Pin Messages, Manage Messages, Manage Server, Connect, Speak and Move Members are included in the Core permission contract. Administrator is excluded from the request.
+
+This customer path applies where the shared application is available. Staging
+pilot enrollment and deployment use the separate
+[operations runbook](../deploy/staging/HOST_PROMOTION.md).
+
+## Native Community Onboarding (optional)
+
+After completing the Gaming Community template, enable Community once in Discord
+**Server Settings → Enable Community → Get Started**. Select the existing
+`rules` channel as the Rules channel and a private `staff-chat` (or equivalent)
+as Community Updates. Review Discord's required safety settings and finish setup.
+Do not grant Administrator to the bot simply for this step.
+
+Then use **`/server manage` → Member Onboarding → Preview Native Setup →
+Review Recommended Channels**. GamerHQ resolves public managed Core boards,
+reviews the default channels and questions, and publishes them only after the
+owner confirms. If Discord's minimum channel requirements are not met, review
+the existing channel inventory; the bot does not widen permissions to qualify.
+See [Member Onboarding](MEMBER_ONBOARDING.md) for manual fallback and recovery.
+
+## Developer and self-hosted setup
+
 1. Create a separate application/bot for development in the [Discord Developer Portal](https://discord.com/developers/applications). Keep its token private in `.env`; an OAuth client secret is not used by GamerHQ.
 2. Enable **Server Members Intent** in the bot settings. The code uses default intents plus members and voice states; it does not enable privileged Presence or Message Content intents.
-3. Install to your chosen server using the bot scope and application commands. See Discord's [bot authorization documentation](https://docs.discord.com/developers/topics/oauth2#bot-authorization-flow).
-4. Grant the bot the permissions its implemented operations need: View Channels, Read Message History, Send Messages, Embed Links, Attach Files, Manage Messages (managed pins), Manage Channels, Manage Roles (role assignment/overwrites), Connect and Move Members (temporary voice handling). Keep its role above roles it manages. Review channel-specific denies; Administrator is not the installation recommendation. Streamer/community permissions do not justify granting unrelated moderation powers to normal users.
+3. Run `python -m tools.discord_install_link YOUR_APPLICATION_ID` and open the resulting Guild Install URL. This requests the reviewed Core permissions, including **Pin Messages, Manage Messages, Manage Server and temporary voice permissions**, and uses the bot and application-command scopes. Hosts that distribute the Developer Portal's default link should configure Guild Install with the same [Core permission list](PERMISSIONS.md#discord-install-and-capability-matrix). See [Discord bot authorization](https://docs.discord.com/developers/topics/oauth2#bot-authorization-flow).
+4. Keep the Host bot role above the roles it manages. Open the Gaming Community preview in `/server setup` to see missing guild permissions, role hierarchy and effective destination access. Review channel-specific overrides and grant only the permission needed for an enabled feature. Existing installations can grant missing permissions to the actual bot role without deleting or reinstalling the bot. Granting it at role level also lets synced channels retain category sync, subject to their effective overwrites.
 5. Set `DISCORD_TOKEN`, positive `GUILD_ID`, `CHOOSE_GAMES_CHANNEL_ID` and a separate `GAMERHQ_DB_PATH`. IDs are configuration, not example content; no live IDs are included in these docs.
 6. Follow [local setup](SETUP.md). Starting `bot.py` is a real connection and command/resource reconciliation, not a dry run. Never run two copies against the same guild/database.
 7. Run `/server health` and inspect missing resources. Reconcile existing resources first; owner setup creates only missing blueprint resources, and repair fixes known resources. See [production operations](PRODUCTION_OPERATIONS.md).
 8. Verify that each support-gamerhq bullet opens its MARKETPLACE channel. If a destination is missing, inspect health and run reconciliation and confirmed repair; do not manually paste raw IDs.
 9. Verify role assignment, public/private LFG, voice ownership, suggestions and two-user ticket isolation using the [release checklist](../RELEASE_CHECKLIST.md). Check that ordinary users cannot see other tickets or Staff logs.
+
+The shared GamerHQ application is the customer installation target. The
+current Host still syncs slash commands only to its configured `GUILD_ID` and
+owns a single database. Protected Staging verification requires exclusive
+membership until the [multi-guild pilot](architecture/decisions/ADR-001-guild-tenancy.md)
+is approved. An extra membership can block a subsequent promotion preflight.
+A separate app, token and database are an option for a temporary isolated
+rehearsal of the old Host. The template discovers and persists its game selector
+on a fresh guild. Leave `CHOOSE_GAMES_CHANNEL_ID` unset for that setup.
 
 Slash-command permissions restrict who can operate maintenance commands; they are separate from the bot's own Discord permissions. Missing hierarchy/permissions should be corrected explicitly instead of granting everyone broad access.
 

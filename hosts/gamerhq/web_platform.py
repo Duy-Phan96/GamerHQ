@@ -7,13 +7,19 @@ the caller to provide guild IDs that were already authorized server-side.
 from __future__ import annotations
 
 from dataclasses import asdict, is_dataclass
+from hashlib import sha256
 from typing import Any, Iterable, Mapping
+import discord
 
 from skill_runtime.contracts.context import SkillContext
 
 
 class WebPlatformAuthorizationError(PermissionError):
     pass
+
+
+MEMBER_EVENT_CONTRACTS = frozenset("event-manager." + name + ".v1" for name in
+    ("my-events", "attendance-plan", "attendance-save", "invitations", "invite-response"))
 
 
 def _json_value(value: Any) -> Any:
@@ -39,17 +45,53 @@ class GamerHQWebPlatformService:
 
     def _require_guild(self, guild_id: int, authorized_guild_ids: Iterable[int]):
         guild_id = int(guild_id)
-        if guild_id not in self._authorized_set(authorized_guild_ids):
+        primary = getattr(self.bot, "legacy_guild_id", None)
+        if guild_id not in self._authorized_set(authorized_guild_ids) or (primary is not None and guild_id != primary):
             raise WebPlatformAuthorizationError("Guild is not authorized for this web session.")
         guild = self.bot.get_guild(guild_id)
         if guild is None:
             raise LookupError("Guild is not available to the GamerHQ host.")
         return guild
 
+    async def _require_member(self, guild, actor_id):
+        if actor_id is None:
+            raise WebPlatformAuthorizationError("A signed-in Discord member is required.")
+        member = guild.get_member(actor_id)
+        if member is None:
+            try:
+                member = await guild.fetch_member(actor_id)
+            except (discord.Forbidden, discord.NotFound) as error:
+                raise WebPlatformAuthorizationError("Guild membership is required.") from error
+        if member is None or member.guild.id != guild.id:
+            raise WebPlatformAuthorizationError("Guild membership is required.")
+        return member
+
+    async def _require_manager_actor(self, guild, actor_id):
+        # Existing trusted service operations carry no Discord actor. Browser
+        # requests always carry the actor from the sealed Web session.
+        if actor_id is not None:
+            member = await self._require_member(guild, actor_id)
+            permissions = member.guild_permissions
+            if not (permissions.administrator or permissions.manage_guild):
+                raise WebPlatformAuthorizationError("Discord Manage Server is required.")
+
     async def list_servers(self, *, authorized_guild_ids: Iterable[int]) -> list[dict[str, Any]]:
         allowed = self._authorized_set(authorized_guild_ids)
         result = []
-        for guild in tuple(getattr(self.bot, "guilds", ())):
+        routes = getattr(self.bot, "guild_routes", None)
+        if routes is None:
+            guilds = tuple(getattr(self.bot, "guilds", ()))
+        else:
+            from services.tenant_routing import GuildAdmissionError
+            guilds = []
+            if routes.accepting:
+                for guild_id in allowed.intersection(routes.allowed):
+                    try:
+                        with routes.scope(guild_id):
+                            guilds.append(self.bot.get_guild(guild_id))
+                    except GuildAdmissionError:
+                        continue
+        for guild in guilds:
             if int(guild.id) not in allowed:
                 continue
             result.append({
@@ -130,6 +172,19 @@ class GamerHQWebPlatformService:
         status = await self.skill_runtime.status(guild_id=int(guild_id), skill_id=skill_id)
         return self._skill_status(status)
 
+    async def list_skill_deployments(self, *, guild_id: int, skill_id: str, authorized_guild_ids):
+        self._require_guild(guild_id, authorized_guild_ids)
+        status = await self.skill_runtime.status(guild_id=int(guild_id), skill_id=skill_id)
+        if not status.installed:
+            return []
+        from .skill_update_controller import deployment_history
+        # This is shared runtime package history. Internal deployment IDs and
+        # diagnostics are reserved for Host operators.
+        return [{"id": sha256(f"{guild_id}:{row['id']}".encode()).hexdigest(), "skill_id": skill_id,
+                 "version": row["version"], "state": row["state"], "detail": "Host package applied.",
+                 "created_at": row["created_at"], "updated_at": row["updated_at"]}
+                for row in deployment_history(skill_id=skill_id) if row["state"] == "APPLIED"]
+
     async def get_management_schema(
         self,
         *,
@@ -204,6 +259,10 @@ class GamerHQWebPlatformService:
                                     "itemIdPayloadKey": field["collection"]["item_id_payload_key"],
                                     "itemReadPath": field["collection"]["item_read_path"],
                                     "scheduleHintsPath": field["collection"]["schedule_hints_path"],
+                                    "revisionPath": field["collection"]["revision_path"],
+                                    "expectedRevisionKey": field["collection"]["expected_revision_key"],
+                                    "previewRequired": field["collection"]["preview_required"],
+                                    "createRequestIdKey": field["collection"]["create_request_id_key"],
                                     "titlePath": field["collection"]["title_path"],
                                     "statusPath": field["collection"]["status_path"],
                                     "summaryPath": field["collection"]["summary_path"],
@@ -228,15 +287,33 @@ class GamerHQWebPlatformService:
         contract_id: str,
         payload: Mapping[str, Any],
         authorized_guild_ids: Iterable[int],
+        actor_id: int | None = None,
     ) -> dict[str, Any]:
-        self._require_guild(guild_id, authorized_guild_ids)
+        guild = self._require_guild(guild_id, authorized_guild_ids)
+        if skill_id == "event-manager" and contract_id in MEMBER_EVENT_CONTRACTS:
+            await self._require_member(guild, actor_id)
+            if contract_id == "event-manager.attendance-plan.v1":
+                payload = {**payload, "manager": False}
+        else:
+            await self._require_manager_actor(guild, actor_id)
+        if skill_id == "event-manager" and payload.get("convertLegacySchedule") is True:
+            member = guild.get_member(actor_id) if actor_id is not None else None
+            if member is None or not member.guild_permissions.administrator:
+                raise WebPlatformAuthorizationError("Only an administrator can replace an imported event schedule.")
         result = await self.skill_runtime.call_management(
             guild_id=int(guild_id),
             skill_id=skill_id,
             contract_id=contract_id,
             payload=dict(payload),
+            **({"actor_id": actor_id} if actor_id is not None else {}),
         )
-        return _json_value(result)
+        value = _json_value(result)
+        if skill_id == "event-manager" and contract_id == "event-manager.attendance-plan.v1":
+            for session in value.get("sessions", ()):
+                members = [guild.get_member(int(user)) for user in session["participants"]]
+                session["participantNames"] = [member.display_name if member else "Server member" for member in members]
+                session["registered"] = len(session.pop("participants"))
+        return value
 
     async def install_skill(
         self,
@@ -244,8 +321,13 @@ class GamerHQWebPlatformService:
         guild_id: int,
         skill_id: str,
         authorized_guild_ids: Iterable[int],
+        actor_id: int | None = None,
     ) -> dict[str, Any]:
-        self._require_guild(guild_id, authorized_guild_ids)
+        guild = self._require_guild(guild_id, authorized_guild_ids)
+        await self._require_manager_actor(guild, actor_id)
+        status = await self.skill_runtime.status(guild_id=int(guild_id), skill_id=skill_id)
+        if status.version == "unknown":
+            raise LookupError("Skill package is unavailable to this Host.")
         await self.skill_runtime.install_skill(
             guild_id=int(guild_id),
             skill_id=skill_id,
@@ -263,9 +345,17 @@ class GamerHQWebPlatformService:
         skill_id: str,
         enabled: bool,
         authorized_guild_ids: Iterable[int],
+        actor_id: int | None = None,
     ) -> dict[str, Any]:
-        self._require_guild(guild_id, authorized_guild_ids)
+        guild = self._require_guild(guild_id, authorized_guild_ids)
+        await self._require_manager_actor(guild, actor_id)
         if enabled:
+            if actor_id is not None:
+                status = await self.skill_runtime.status(guild_id=int(guild_id), skill_id=skill_id)
+                if not status.installed or (not status.enabled and not status.configured):
+                    raise ValueError("Install and configure this Skill before enabling it.")
+                if not status.enabled and status.missing_capabilities:
+                    raise ValueError("The Host must provide the missing capabilities before enabling this Skill.")
             await self.skill_runtime.enable_skill(guild_id=int(guild_id), skill_id=skill_id)
         else:
             await self.skill_runtime.disable_skill(guild_id=int(guild_id), skill_id=skill_id)
@@ -287,9 +377,7 @@ class GamerHQWebPlatformService:
                 "distribution": status.source_distribution,
             },
             "state": {
-                # V1 represents Skills present in the host deployment. A future
-                # Marketplace catalog adds per-guild install/uninstall state.
-                "available": True,
+                "available": status.version != "unknown",
                 "installed": bool(status.installed),
                 "enabled": bool(status.enabled),
                 "configured": bool(status.configured),

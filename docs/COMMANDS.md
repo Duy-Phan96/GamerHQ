@@ -13,7 +13,7 @@ Generated from current discord.py command group objects, without bot login or co
 
 ## Moderator / Staff actions
 
-Staff review suggestions and take/mark waiting/close support tickets via private persistent buttons. `/tickets overview` opens a read-only ephemeral staff dashboard with active counts, current assignment and links to the existing private ticket channels. `/voice manage` permits Staff to select a managed room. Other actions remain scoped to the creator/host or current command authorization.
+Staff review suggestions and take/mark waiting/close support tickets via private persistent buttons. `/tickets overview` opens an ephemeral staff dashboard with paginated active and closed tickets, assignments, and links to their original private chats. Ticket creators can close their own tickets without deleting history. Staff can permanently delete a verified closed chat and its saved record only after explicit confirmation; operational audit metadata and existing backups may remain. `/voice manage` permits room owners and Staff to manage temporary rooms. Global rooms inherit normal category access; Invite sends a private link without granting permissions. Confirm Block disconnects an ordinary member and prevents rejoining until Unblock restores the prior permission. Lock/Unlock remain optional; Close Voice requires confirmation. Other actions remain scoped to the creator/host or current command authorization.
 
 ## Admin / Owner commands
 

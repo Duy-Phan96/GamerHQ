@@ -2,6 +2,54 @@
 
 ## Code ownership
 
+When the independently installed Event Manager is available, `cogs/event_manager.py`
+routes to `cogs/event_editor.py`. This Discord adapter reuses the compact V1
+builder controls from `cogs/lfg.py`, but never calls their V1 persistence, recurrence
+engine or resource creation handlers. Validation, recurrence, participants,
+persistence and lifecycle remain exclusively in the installed Skill's public APIs.
+
+Creation and editing share date, time, player limit and One-time / Recurring
+dropdowns; Title (including game and description), AM/PM, voice reminder,
+public/private and Preview buttons. Choosing Recurring again opens the seven
+weekday controls with the current selection. Apply updates the draft. Cancel
+keeps the previous draft. Preview validates all pending changes and Save Changes
+or Create Event persists them with the original revision or request ID.
+The Host starts new drafts with **GamerHQ Event**. Members with Manage Server
+can set a guild default with `/lfg default-title`.
+
+Use a managed event's **Manage** button or `/lfg manage` inside its channel.
+Elsewhere, choose from **My Events** or **All Events** with management permissions.
+**Manage Players** edits permanent members and invitations through Discord user
+selectors. Members register automatically for future sessions. Invitations grant
+an opportunity to join without reserving capacity. A session opt-out affects
+that session only. Leave stays available during pause and Join resumes with the event.
+Private chat access is determined by the configured visibility and membership.
+Event management permissions do not add Discord channel overwrites.
+
+With Skill 0.1.1, a recurring event's first date can be outside its repeating
+weekdays. Existing schedules keep their prior interpretation until explicitly
+edited. Imported schedules require the separate administrator-only
+`/lfg convert-schedule` flow. The Skill owns timezone and DST validation.
+**Cancel Session** keeps the series. **Delete Event** ends the series, stops future
+sessions and retains chat and history. Turning Event Chat off makes a bound chat
+read-only for members while preserving its channel and messages. Temporary voice
+is configured separately from reminder preferences.
+
+See the [staging handoff](skills/event-manager-v2.md) for release dependencies
+and manual acceptance. The sections below describe the retained V1 flow.
+
+With Skill 0.1.2, **My Attendance** shows two weeks of scheduled sessions, with an
+option for four weeks. Select a session to see its roster. **Save Attendance**
+applies the whole draft. **Leave Event Permanently** confirms loss of private
+chat access and keeps past attendance. **Switch Event** opens your owned and
+joined events. Administrators can open **All Server Events**.
+
+**Add Player** creates a pending invitation. A best-effort DM points the
+recipient to `/lfg invitations`, which also works when DMs are disabled.
+**Remove Player** removes membership or revokes a pending invitation.
+`/lfg default-reminder` sets a guild default for new drafts, initially 15 minutes.
+Existing event settings and temporary voice-channel controls are separate.
+
 - cogs/lfg.py: creation/preview/join/share UI, Discord role assignment, private text/voice, notifications, persistent views and scheduler.
 - services/lfg_service.py: game eligibility, lookups, rendering and Europe/Berlin date parsing; ambiguous/nonexistent DST times are rejected.
 - services/lobby_service.py: transactional host/member rules. BEGIN IMMEDIATE serializes final capacity/state checks.
@@ -12,6 +60,19 @@
 Discord cards display state; they are not membership/capacity authority.
 
 ## Lifecycle
+
+New event creation exposes exactly **One-time Event** or **Recurring Event**.
+Recurring creation opens seven independent Monday–Sunday buttons, requires at
+least one weekday, and returns to the same draft before final preview/confirmation.
+The first selected date must match a selected weekday; persistence rechecks this
+before writing. Back discards weekday changes. Only the draft owner can edit it.
+Daily/weekly/weekend/custom primary modes and new finite-end modal settings are
+removed. Existing stored V1 frequencies and end conditions remain readable.
+
+This is an interim creation UX improvement. It does not implement V2 persistent
+event areas, full series editing or the legacy data cutover. See
+[Event Manager V2 status](skills/event-manager-v2.md); V1 live acceptance remains
+incomplete, and its materialization horizon limit is still an extraction blocker.
 
 1. `/lfg create`, the managed Looking for Group button and the managed Community Events button all open the same event builder. Validate a future start, optional game, title, capacity and voice reminder; confirm before publishing.
 2. Public events appear in the community/per-game flow. Private events use participant-restricted text and a share token/code. Public sharing links to Discord; private sharing can combine a server invite with an event access code.
@@ -28,3 +89,14 @@ Keep private tokens, invite codes, participant data and notification state in ru
 
 
 Public creation may mention the selected game's independent LFG opt-in role once; private events and dashboard refreshes never role-ping. Global Competitive/Casual and LFG Pings roles are not event dependencies. See [role preferences](ROLE_SETTINGS.md).
+
+
+### Event discovery and participant access (owner clarification, 2026-12-04)
+
+Public visibility controls discoverability and join eligibility, not permission to read the individual event conversation. The Host-owned Public Events board shows public event cards; the Event Manager's managed text area must deny `@everyone` access even for public events. Participants get explicit access; membership reconciliation removes the Host-managed grant on departure. Existing owned event channels are corrected in place by reconciliation, never recreated by name. Verify effective access for non-administrator nonparticipants and departed members, including any independently granted role/member overwrites; owner/admin Discord bypass is not proof of public exposure. Voice areas remain participant-only. Private events do not publish public cards. The current patch does not change the generic public-area contract for other Skills or their permissions. Live acceptance is required.
+
+### RC successor candidate: full departure and owner overview (pending release)
+
+With the companion Event Manager departure candidate, **Leave Event** for a one-time event removes membership and future participation. For recurring events **Skip Session** only opts out of that occurrence; **Leave Event Permanently** removes membership and is available to the host too. The earliest remaining confirmed participant succeeds the host; pending invitations never become owners. Empty events are removed immediately, finished one-time events after 72 hours (five-minute scheduler cadence). History is retained internally. The trusted resource adapter retires only verified native event areas; imported/ambiguous areas require separate review. This behavior requires the compatible reviewed Skill and Host, not merely this documentation.
+
+A read-only private **my-events** channel appears under the mapped EVENTS category for each current owner of open events. One channel per owner lists all their own open events (up to 25 in the overview, all via /lfg manage). A future paused event counts as open. The existing 30-second projection loop creates, updates and retires channels, including after host transfer or restart. Only the owner and Host bot receive explicit access; Discord administrators inherently bypass channel permission restrictions. If no own open event remains, the verified managed channel is deleted. Ordinary participants alone do not get a channel. Uncertain creation or changed ownership fails closed, not by guessing a channel name. No new scheduler or independent event database.

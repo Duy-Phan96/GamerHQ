@@ -220,8 +220,13 @@ def mapped(guild, state):
                 and str(state['message_id']) == db.get_setting(state['key']))
 
 
+def partner_migration_pending(guild, key):
+    return key.startswith('partner_message:') and any(
+        db.get_setting(f'{name}:{guild.id}') for name in ('partner_reorder', 'partner_split', 'household_migration'))
+
+
 async def inspect(guild, state):
-    if state['key'].startswith('partner_message:') and any(db.get_setting(f'{name}:{guild.id}') for name in ('partner_reorder', 'partner_split', 'household_migration')):
+    if partner_migration_pending(guild, state['key']):
         raise ServerMessageError('Partner migration is pending. Review its owning migration before editing; generic repair preserves it.')
     if not mapped(guild, state):
         raise ServerMessageError('Managed mapping changed or is missing. Run /server health and /server reconcile.')
@@ -375,12 +380,14 @@ def canonical_boards(guild, bot=None, *, warnings=None, defaults=False):
             result[state['key']] = (target, content)
     # These are audit definitions, not additions to the editor action allowlist.
     from cogs.server import setting_key_for, default_copy_for, resolve_channel_placeholders
-    lfg = core_channel(guild, 'looking-for-group')
-    if lfg:
-        result[setting_key_for(lfg)] = (lfg, guarded(resolve_channel_placeholders)(guild, default_copy_for(lfg)))
+    for name in ('create-event', 'looking-for-group'):
+        board = core_channel(guild, name)
+        if board:
+            result[setting_key_for(board)] = (board, guarded(resolve_channel_placeholders)(guild, default_copy_for(board)))
     from services import game_service as games
-    board = guild.get_channel(games.CHOOSE_GAMES_CHANNEL_ID)
-    if board in guild.text_channels:
+    board = guild.get_channel(games.choose_games_channel_id(guild.id))
+    from services.server_operations import private
+    if board in guild.text_channels and (games.CHOOSE_GAMES_CHANNEL_ID or not private(board)):
         result['choose_games_message_id'] = (board, games.build_choose_games_message())
         for title, _ in games.build_choose_games_sections():
             result['choose_games_section_message_ids:' + games._choose_games_section_key(title)] = (board, title)
