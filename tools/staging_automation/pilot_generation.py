@@ -124,6 +124,19 @@ RC13_GENERATION = {'id': 'active-pilot-rc13-v12', 'baselineCommit': RC12_PIN['co
                    'previousGeneration': RC12_GENERATION['id']}
 
 
+RC14_BASELINE_IMAGE = 'sha256:ff3ebb5c3e618ac01a7feef52d194dba49c877d4f8aee3bf4502694191b34999'
+RC14_PIN = {'commit': 'f038082e234f5440a24322fc3362b1fca9838cc8',
+            'archiveSha256': '260ef2f109798c681a9de31ad1ab7ad63b82ec37a1aaf4c497872b1c94eb6fb5',
+            'ciRun': '48078959130'}
+RC14_GENERATION = {'id': 'active-pilot-rc14-v13', 'baselineCommit': RC13_PIN['commit'],
+                   'baselineImage': RC14_BASELINE_IMAGE, 'baselineAdmission': 'PILOT_ACTIVE',
+                   'previousGeneration': RC13_GENERATION['id']}
+
+
+def is_rc14_upgrade(policy):
+    return policy.get('tenantPilotGeneration') == RC14_GENERATION
+
+
 def is_rc13_upgrade(policy):
     return policy.get('tenantPilotGeneration') == RC13_GENERATION
 
@@ -153,7 +166,7 @@ def is_rc7_upgrade(policy):
 
 
 def strict_upgrade_preflight(policy):
-    return is_rc6_upgrade(policy) or is_rc7_upgrade(policy) or is_rc8_upgrade(policy) or is_rc9_upgrade(policy) or is_rc10_upgrade(policy) or is_rc11_upgrade(policy) or is_rc12_upgrade(policy) or is_rc13_upgrade(policy)
+    return is_rc6_upgrade(policy) or is_rc7_upgrade(policy) or is_rc8_upgrade(policy) or is_rc9_upgrade(policy) or is_rc10_upgrade(policy) or is_rc11_upgrade(policy) or is_rc12_upgrade(policy) or is_rc13_upgrade(policy) or is_rc14_upgrade(policy)
 
 
 def is_rc6_upgrade(policy):
@@ -165,7 +178,7 @@ def is_rc5_upgrade(policy):
 
 
 def is_active_upgrade(policy):
-    return policy.get('tenantPilotGeneration') in (ACTIVE_GENERATION, RC5_GENERATION, RC6_GENERATION, RC7_GENERATION, RC8_GENERATION, RC9_GENERATION, RC10_GENERATION, RC11_GENERATION, RC12_GENERATION, RC13_GENERATION)
+    return policy.get('tenantPilotGeneration') in (ACTIVE_GENERATION, RC5_GENERATION, RC6_GENERATION, RC7_GENERATION, RC8_GENERATION, RC9_GENERATION, RC10_GENERATION, RC11_GENERATION, RC12_GENERATION, RC13_GENERATION, RC14_GENERATION)
 
 
 def validate_generation(policy):
@@ -181,10 +194,11 @@ def validate_generation(policy):
         rc10 = is_rc10_upgrade(policy)
         rc11 = is_rc11_upgrade(policy)
         rc12 = is_rc12_upgrade(policy)
+        rc14 = is_rc14_upgrade(policy)
         rc13 = is_rc13_upgrade(policy)
-        baseline = RC12_PIN if rc13 else RC11_PIN if rc12 else RC10_PIN if rc11 else RC9_PIN if rc10 else RC8_PIN if rc9 else RC7_PIN if rc8 else RC6_PIN if rc7 else RC5_PIN if rc6 else RC4_PIN if rc5 else {'commit': ACTIVE_BASELINE_COMMIT,
+        baseline = RC13_PIN if rc14 else RC12_PIN if rc13 else RC11_PIN if rc12 else RC10_PIN if rc11 else RC9_PIN if rc10 else RC8_PIN if rc9 else RC7_PIN if rc8 else RC6_PIN if rc7 else RC5_PIN if rc6 else RC4_PIN if rc5 else {'commit': ACTIVE_BASELINE_COMMIT,
                                        'archiveSha256': ACTIVE_BASELINE_ARCHIVE, 'ciRun': ACTIVE_BASELINE_CI}
-        candidate = RC13_PIN if rc13 else RC12_PIN if rc12 else RC11_PIN if rc11 else RC10_PIN if rc10 else RC9_PIN if rc9 else RC8_PIN if rc8 else RC7_PIN if rc7 else RC6_PIN if rc6 else RC5_PIN if rc5 else RC4_PIN
+        candidate = RC14_PIN if rc14 else RC13_PIN if rc13 else RC12_PIN if rc12 else RC11_PIN if rc11 else RC10_PIN if rc10 else RC9_PIN if rc9 else RC8_PIN if rc8 else RC7_PIN if rc7 else RC6_PIN if rc6 else RC5_PIN if rc5 else RC4_PIN
         if (policy.get('tenantPilot') != COHORT
                 or promotion.get('commit') != baseline['commit']
                 or promotion.get('archiveSha256') != baseline['archiveSha256']
