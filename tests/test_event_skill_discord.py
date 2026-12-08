@@ -255,6 +255,36 @@ class EventSkillDiscordTests(unittest.IsolatedAsyncioTestCase):
             await call(interaction, "cleanup-list", {})
         self.assertEqual(api.await_count, 3)
 
+    async def test_runtime_cleanup_authorization_is_fresh_and_tenant_bound(self):
+        from hosts.gamerhq.skill_runtime import GamerHQSkillRuntime
+        member = SimpleNamespace(id=20, guild=SimpleNamespace(id=2),
+                                 guild_permissions=SimpleNamespace(administrator=False, manage_guild=False))
+        fetch = AsyncMock(return_value=member)
+        dispatch = AsyncMock(return_value={"events": []})
+        runtime = SimpleNamespace(_require_scope=MagicMock(), _guild=lambda _: SimpleNamespace(fetch_member=fetch),
+                                  _require_event_authority=MagicMock(), management=SimpleNamespace(call=dispatch),
+                                  _configuration_mutation_contracts=lambda _: set())
+        async def invoke(actor):
+            return await GamerHQSkillRuntime.call_management(runtime, guild_id=2, skill_id="event-manager",
+                contract_id="event-manager.cleanup.v1", payload={"eventId": "retained", "revision": 3},
+                actor_id=actor)
+        with self.assertRaises(PermissionError):
+            await invoke(None)
+        fetch.assert_not_awaited()
+        with self.assertRaises(PermissionError):
+            await invoke(20)
+        member.guild_permissions.administrator = True
+        member.guild.id = 3
+        with self.assertRaises(PermissionError):
+            await invoke(20)
+        dispatch.assert_not_awaited()
+        runtime._require_event_authority.assert_not_called()
+        member.guild.id = 2
+        await invoke(20)
+        dispatch.assert_awaited_once()
+        self.assertEqual(fetch.await_count, 3)
+        self.assertEqual(dispatch.await_args.kwargs["guild_id"], 2)
+
     async def test_cleanup_preview_has_explicit_destructive_confirmation(self):
         interaction = self.interaction()
         manager = EventManager(None)
