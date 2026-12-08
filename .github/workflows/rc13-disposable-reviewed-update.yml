@@ -1,12 +1,14 @@
 name: RC13 disposable reviewed update qualification
 on:
-  push:
+  pull_request:
     branches:
-      - qualification/rc13-disposable-reviewed-update
+      - release/rc13-production-hotfix
+    types: [opened, synchronize, reopened]
 permissions:
   contents: read
 jobs:
   disposable-update:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qualification/rc13-disposable-reviewed-update'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     strategy:
@@ -16,6 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Run exact reviewed shell update with synthetic Docker and Git fixtures
