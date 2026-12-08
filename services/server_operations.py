@@ -20,6 +20,7 @@ from services.server_service import ServerMessageError
 from services.onboarding_service import alias, INTERACTIVE_BOARDS, STATIC_BOARDS
 from services.server_setup_service import SERVER_BLUEPRINT
 from services.operation_context import read_scope, read_once, gather_reads, measured, operation
+from services import channel_inventory
 
 log = logging.getLogger(__name__)
 PUBLIC_FEEDS = frozenset({'gaming-news', 'gaming-deals'})
@@ -53,8 +54,9 @@ def in_phase(row, scope):
 
 class GuildSnapshot:
     """Fresh REST inventory without modifying discord.py's gateway cache."""
-    def __init__(self, guild, channels, roles):
+    def __init__(self, guild, channels, roles, *, opaque_ids=None):
         self.original, self.channels, self.roles = guild, channels, roles
+        self.opaque_channel_ids = frozenset(getattr(channels, 'opaque_ids', ()) if opaque_ids is None else opaque_ids)
         self.categories = [c for c in channels if isinstance(c, discord.CategoryChannel)]
         self.text_channels = [c for c in channels if c in guild.text_channels or isinstance(c, discord.TextChannel)]
         self.voice_channels = [c for c in channels if isinstance(c, discord.VoiceChannel)]
@@ -372,13 +374,20 @@ async def scan(guild, bot=None, *, fresh=False, message_keys=None, affected=None
                 channels = [c for c in channels if c.id not in ids] + [c for c in updates if c is not None]
             else:
                 # Discovery/adoption, category/order and creation need a fresh candidate inventory.
-                channels = await read_once(('channels', guild.id), guild.fetch_channels)
+                channels = await read_once(('channels', guild.id), lambda: channel_inventory.fetch(guild))
+                for opaque_id in getattr(channels, 'opaque_ids', ()):
+                    if messages.runtime_reference_locations(opaque_id, '', localized_channel_guild=guild.id):
+                        raise ServerMessageError('Opaque Discord resource has a saved reference; manual review required.')
         if (not roles or fresh and role_check) and hasattr(guild, 'fetch_roles'):
             roles = await read_once(('roles', guild.id), guild.fetch_roles)
         snapshot = GuildSnapshot(guild, channels, roles)
         with db.read_only():
-            return await _scan(snapshot, bot, message_keys=message_keys, verify_placement=verify_placement,
+            rows = await _scan(snapshot, bot, message_keys=message_keys, verify_placement=verify_placement,
                                bulk=bulk, template_staff=template_staff)
+            if snapshot.opaque_channel_ids:
+                for row in rows:
+                    row['raw_channel_count'] = channel_inventory.total_count(snapshot)
+            return rows
 
 
 async def _scan(guild, bot, *, message_keys=None, protected=None, verify_placement=False, bulk=False,
@@ -1281,6 +1290,15 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                  message_keys={r['key'] for r in shared if r['kind'] == 'message'},
                  verify_placement=scope == 'placement', bulk=bulk,
                  template_staff=draft.get('template_staff', False))} if shared else {}
+        # Include the opaque top-level resource in fresh global capacity.
+        if mode == 'setup' and fresh:
+            counts = {row['raw_channel_count'] for row in fresh.values() if 'raw_channel_count' in row}
+            if counts:
+                creates = sum(row['kind'] in ('category', 'text', 'voice') and
+                              (bulk_action(row) == 'create' if bulk else actionable(row))
+                              for row in fresh.values() if row['key'] in {old['key'] for old in planned})
+                if len(counts) != 1 or max(counts) + creates > 500:
+                    raise ServerMessageError('Server channel capacity needs review; no resources created.')
         created_resources = {}
         for old in planned:
             row = fresh.get(old['key'])
@@ -1483,7 +1501,7 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                             skipped.append(row['label'] + ': private category retained'); continue
                         known = {r['resource'].id for r in fresh.values() if r['resource'] and r['kind'] in ('text', 'voice')}
                         if any(getattr(c, 'category_id', None) == resource.id and c.id not in known
-                               and c.overwrites == resource.overwrites for c in await guild.fetch_channels()):
+                               and c.overwrites == resource.overwrites for c in await channel_inventory.fetch(guild, bound_ids=(resource.id,))):
                             skipped.append(row['label'] + ': unknown permission-synced children retained'); continue
                         from services.channel_change_service import edit
                         await edit(resource, overwrites=rights(guild, row, resource), reason='Confirmed GamerHQ category repair')

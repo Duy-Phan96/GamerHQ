@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc13] - 2026-12-07
+
+### Fixed
+
+- Handle the narrowly verified opaque ServerHome resource in supported Host inventory operations without adopting, deleting or changing it.
+- Review and bind a missing Event Manager policy through the existing owner-confirmed Server Template; preserve existing policies and require separate public-event authorization.
+- Prevent ordinary rebuilds from losing reviewed external Skill packages; add an immutable-image Host-only update path with unchanged Skill inventory and verified backup/rehearsal.
+
 ## [1.0.0-beta.2-rc12] - 2026-12-06
 
 ### Added

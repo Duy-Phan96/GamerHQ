@@ -388,3 +388,33 @@ def test_retire_area_refuses_changed_marker_and_other_skills(fixture):
         with pytest.raises(InvalidHostOperationError, match="limited"):
             await fixture.adapter(skill_id="other-skill").retire_area(key="event:raid")
     asyncio.run(scenario())
+
+
+def test_template_binding_requires_owner_verified_core_mapping_and_preserves_policy(fixture):
+    import json
+    from hosts.gamerhq.skill_resources import review_template_event_binding, apply_template_event_binding
+    guild = fixture.guild
+    guild.owner_id = 50
+    guild.get_role.return_value = guild.default_role
+    with db.connect() as conn:
+        conn.execute("INSERT INTO skill_guild_state(guild_id,skill_id,installed,configured,enabled,version,updated_at) "
+                     "VALUES (1,'event-manager',1,1,1,'0.1.4',0)")
+    key = "skill_resources:1:event-manager"
+    mapping = "managed_category:1:events"
+    with patch("services.discord_permissions.snapshot_permissions", return_value=discord.Permissions.all()):
+        with pytest.raises(PermissionError):
+            review_template_event_binding(guild, 51, 10, guild.me)
+        plan = review_template_event_binding(guild, 50, 10, guild.me)
+        assert plan["categoryId"] == 10
+        assert db.get_setting(key) is None
+        with pytest.raises(ValueError, match="mapping"):
+            apply_template_event_binding(guild, 50, plan, guild.me)
+        db.set_setting(mapping, "10")
+        assert apply_template_event_binding(guild, 50, plan, guild.me)
+        policy = json.loads(db.get_setting(key))
+        assert policy == {"categoryId": 10, "allowPublic": False, "maxResources": 100}
+        assert review_template_event_binding(guild, 50, 10, guild.me) is None
+        with pytest.raises(ValueError):
+            apply_template_event_binding(guild, 50, plan, guild.me)
+        assert json.loads(db.get_setting(key)) == policy
+    guild.create_text_channel.assert_not_awaited()

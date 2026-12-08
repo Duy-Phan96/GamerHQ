@@ -2548,6 +2548,8 @@ class ServerTemplatesView(Menu):
         lines = [f'# {template.name}', 'Preview Setup', ' · '.join(f'{key} {value}' for key, value in summary.items()),
                  'Apply Template confirms the safe actions in this preview. Full Report lists every decision.',
                  templates.game_summary(draft)]
+        if templates.binding_summary(draft):
+            lines.append(templates.binding_summary(draft))
         if draft.get('install_permissions'):
             lines.append('**Core install baseline** · ' + draft['install_permissions']
                          + ' Existing channels are also checked for effective access.')

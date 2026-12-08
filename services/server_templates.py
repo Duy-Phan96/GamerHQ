@@ -180,6 +180,8 @@ async def preview(guild, owner, template, bot=None):
                 new_boards=new_boards,
                 deferred=[name for name in template.entry_points if name not in inspected and name not in new_boards
                           and not any(row['name'] == name and row.get('skill_protected') for row in structure['rows'])])
+    # The binding is a reviewed Host-only setting, not a Discord permission grant.
+    draft['event_binding'] = event_binding_review(guild, owner, structure)
     # Game roles can change the role inventory used to confirm Core structure.
     # Review them only after Core has converged, under the same template flow.
     if not core_remaining(draft):
@@ -193,13 +195,34 @@ async def preview(guild, owner, template, bot=None):
     return draft
 
 
+def event_binding_review(guild, owner, structure):
+    from hosts.gamerhq.skill_resources import review_template_event_binding
+    row = next((r for r in structure['rows'] if r['kind'] == 'category' and r['name'] == 'events'), None)
+    if not row or row.get('bulk_action') != 'reuse' or row.get('skill_protected'):
+        return None
+    try:
+        return review_template_event_binding(row['bulk_guild'], owner.id, row['bulk_id'], row['bulk_member'])
+    except (ValueError, PermissionError):
+        return {'blocked': True}
+
+
+def binding_summary(draft):
+    binding = draft.get('event_binding')
+    if not binding:
+        return ''
+    if binding.get('blocked'):
+        return 'Event Manager category binding needs owner review; no policy will be overwritten.'
+    return 'Apply Template will bind Event Manager to the reviewed EVENTS category. Public events remain disabled until separately confirmed.'
+
+
 def counts(draft):
     decisions = [template_decision(row, draft['choices']) for row in draft['structure']['rows']]
     board_states = [row['status'] for row in draft['boards']['rows']]
+    binding = draft.get('event_binding') or {}
     return {'Already configured': decisions.count('configured') + board_states.count('EXACT_MATCH'),
-            'Will reuse': decisions.count('reuse') + board_states.count('SAFE_ADOPTION'),
+            'Will reuse': decisions.count('reuse') + board_states.count('SAFE_ADOPTION') + int(bool(binding and not binding.get('blocked'))),
             'Will create': decisions.count('create') + board_states.count('MISSING'),
-            'Needs review': decisions.count('review') + board_states.count('AMBIGUOUS'),
+            'Needs review': decisions.count('review') + board_states.count('AMBIGUOUS') + int(bool(binding.get('blocked'))),
             'Blocked': decisions.count('blocked') + len(draft['deferred']),
             'Optional/Skipped': decisions.count('skip'),
             'Optional modules': decisions.count('optional'),
@@ -264,6 +287,8 @@ def report_summary(draft):
     structure = draft['structure']['rows']
     lines = [draft['template'].name, 'Core structure and managed entry points, with optional and Skill totals shown separately.',
              *(f'{label}: {count}' for label, count in counts(draft).items()), '', game_summary(draft)]
+    if binding_summary(draft):
+        lines.append(binding_summary(draft))
     if draft.get('install_permissions'):
         lines.append('Core install baseline · ' + draft['install_permissions']
                      + ' Existing channels are also checked for effective access.')
@@ -324,6 +349,8 @@ def report_details(draft):
 
 
 def remaining_structure(draft):
+    if binding_summary(draft):
+        yield binding_summary(draft)
     if draft.get('install_permissions'):
         yield 'Host permissions · ' + draft['install_permissions']
     defaults = {'reuse': 'Verified resource can be linked on a fresh preview.',
@@ -431,6 +458,24 @@ async def apply(guild, owner, draft, bot=None):
             if created:
                 boards, _ = await preview_entry_points(guild, owner, bot, created, pending)
                 await apply_boards({**boards, 'created': structure['created']}, 'MISSING', 'setup', 'created')
+        binding = draft.get('event_binding')
+        if binding and not binding.get('blocked'):
+            # Core mapping must already have been persisted and independently read back.
+            # Do this after board adoption so shared-parent protections cannot disrupt
+            # the previously reviewed Core entry point phase.
+            with apply_stage(guild, template, 'binding Event Manager to reviewed EVENTS'):
+                from hosts.gamerhq.skill_resources import apply_template_event_binding
+                latest = await operations.preview(guild, owner, 'setup', bot, scope='bulk',
+                                                  template_staff=template.staff_access)
+                scope_structure(latest, template)
+                current_binding = event_binding_review(guild, owner, latest)
+                if current_binding != binding:
+                    raise ServerMessageError('Event category evidence changed. Open a fresh preview.')
+                row = next(r for r in latest['rows'] if r['kind'] == 'category' and r['name'] == 'events')
+                if row['status'] != 'EXACT_MATCH':
+                    raise ServerMessageError('Confirm the Core EVENTS mapping first.')
+                if apply_template_event_binding(row['bulk_guild'], owner.id, binding, row['bulk_member']):
+                    result['reused'].append('Event Manager · EVENTS category binding (public disabled)')
         with apply_stage(guild, template, 'verifying the result'):
             refreshed = await preview(guild, owner, template, bot)
             final = counts(refreshed)

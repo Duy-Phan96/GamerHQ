@@ -148,6 +148,28 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(before, ({resource.id for resource in self.guild.channels + self.guild.roles},
                                       {message.id for channel in self.guild.text_channels for message in channel.messages.values()}))
 
+            # Existing Core server receives the external Skill later. The same
+            # normal preview/apply must add only the missing policy, not new rooms.
+            import json
+            with db.connect() as conn:
+                conn.execute("INSERT INTO skill_guild_state(guild_id,skill_id,installed,configured,enabled,version,updated_at) "
+                             "VALUES (1,'event-manager',1,1,1,'0.1.4',0)")
+            policy_key = 'skill_resources:1:event-manager'
+            binding = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
+            self.assertEqual(binding['event_binding']['categoryId'], create.category_id)
+            self.assertIsNone(db.get_setting(policy_key))
+            self.assertTrue(templates.can_apply(binding))
+            result, _, remaining = await templates.apply(self.guild, owner, binding, self.bot)
+            self.assertEqual(remaining, 0, result)
+            self.assertEqual(json.loads(db.get_setting(policy_key)),
+                             {'categoryId': create.category_id, 'allowPublic': False, 'maxResources': 100})
+            self.assertEqual(result['created'], [])
+            again = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
+            self.assertIsNone(again['event_binding'])
+            self.assertFalse(templates.can_apply(again))
+            self.assertEqual(before, ({resource.id for resource in self.guild.channels + self.guild.roles},
+                                      {message.id for channel in self.guild.text_channels for message in channel.messages.values()}))
+
     async def test_template_pin_repair_deduplicates_all_findings_and_resumes_after_uncertain_write(self):
         from services import server_template_pins as pins, server_templates as templates
 
