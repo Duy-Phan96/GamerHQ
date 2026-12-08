@@ -22,7 +22,14 @@ def preparation_state(evidence, pin, now):
             or evidence.get('activationAuthorized') is not False or evidence.get('gatewayStarted') is not False
             or evidence.get('containerRollbackRehearsal') != 'PASS'):
         return 'REJECTED'
-    from .pilot_generation import RC10_PIN, RC11_PIN, RC12_PIN, RC13_PIN
+    from .pilot_generation import RC10_PIN, RC11_PIN, RC12_PIN, RC13_PIN, RC14_PIN
+    if pin.get('commit') == RC14_PIN['commit']:
+        from .rc14_packages import verify_prepared_packages, verify_restore_rehearsal
+        try:
+            verify_prepared_packages(evidence)
+            verify_restore_rehearsal(evidence)
+        except Denied:
+            return 'REJECTED'
     if pin.get('commit') in (RC11_PIN['commit'], RC12_PIN['commit'], RC13_PIN['commit']):
         if pin.get('commit') == RC13_PIN['commit']:
             from .rc13_packages import verify_prepared_packages, verify_restore_rehearsal
@@ -142,10 +149,16 @@ def require_candidate_permissions(backend, candidate, cohort):
 
 def prepare_session(backend, approved_image):
     """Called under the protected operation lock after owner-approved OIDC."""
-    from .pilot_generation import strict_upgrade_preflight, is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, RC10_BASELINE_IMAGE, RC11_BASELINE_IMAGE, RC12_BASELINE_IMAGE, RC13_BASELINE_IMAGE
+    from .pilot_generation import strict_upgrade_preflight, is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, RC10_BASELINE_IMAGE, RC11_BASELINE_IMAGE, RC12_BASELINE_IMAGE, RC13_BASELINE_IMAGE, is_rc14_upgrade, RC14_BASELINE_IMAGE
     policy = getattr(backend, 'policy', {})
     if strict_upgrade_preflight(policy):
         require_backup_capacity(backend, 4)
+    if is_rc14_upgrade(policy):
+        from .rc14_packages import verify_pair
+        if (approved_image != RC14_BASELINE_IMAGE or backend.inspect()['Image'] != approved_image
+                or backend.health()['state'] != 'HOST_READY'):
+            raise Denied('PILOT_BASELINE_CHANGED')
+        verify_pair(backend)
     if is_rc10_upgrade(policy):
         from .rc10_packages import fetch_rc10_packages
         if (approved_image != RC10_BASELINE_IMAGE or backend.inspect()['Image'] != approved_image
@@ -246,11 +259,12 @@ def prepare(backend, preview, approved_image, *, now, read=github):
     verify_remote(profile, approved_pilot=cohort, read_only_artifacts=True, probe_storage=False)
     release = json.loads(Path(profile['releaseFile']).read_text())
     runtime = backend.skill()
-    from .pilot_generation import is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade
+    from .pilot_generation import is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, is_rc14_upgrade
+    rc14 = is_rc14_upgrade(policy)
     rc13 = is_rc13_upgrade(policy)
     rc11 = is_rc11_upgrade(policy)
     rc12 = is_rc12_upgrade(policy)
-    if rc11 or rc12 or rc13:
+    if rc11 or rc12 or rc13 or rc14:
         from .shallow_packages import require_retained_release
         require_retained_release(release, runtime['version'])
     else:
@@ -350,7 +364,15 @@ def prepare(backend, preview, approved_image, *, now, read=github):
                 raise Denied('MIGRATION_REQUIRES_OWNER')
 
     package_evidence = {}
-    if rc11 or rc12 or rc13:
+    if rc14:
+        from .rc14_packages import verify_pair
+        from .pilot_generation import RC14_PIN
+        if any(pin.get(key) != value for key, value in RC14_PIN.items()):
+            raise Denied('IMMUTABLE_RELEASE_CHANGED')
+        proof = verify_pair(backend)
+        candidate = proof['candidateImage']
+        package_evidence = {'packageQualification': proof}
+    elif rc11 or rc12 or rc13:
         if rc13:
             from .rc13_packages import stage_shallow_packages, PUBLIC_PIN
         elif rc12:
@@ -411,8 +433,10 @@ def prepare(backend, preview, approved_image, *, now, read=github):
         rehearse_container_rollback(backend, approved_image, candidate, fallback)
         fallback_evidence = {'fallbackImage': fallback, 'fallbackCommit': pin['commit'],
                              'fallbackStartupOverrideSha256': digest(fallback_override), 'fallbackRollbackRehearsal': 'PASS'}
-    if rc11 or rc12 or rc13:
-        if rc13:
+    if rc14 or rc11 or rc12 or rc13:
+        if rc14:
+            from .rc14_packages import rehearse_restored_tenants
+        elif rc13:
             from .rc13_packages import rehearse_restored_tenants
         elif rc12:
             from .rc12_packages import rehearse_restored_tenants

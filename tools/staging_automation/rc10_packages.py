@@ -375,7 +375,7 @@ def rehearse_restored_tenants(backend, candidate, fallback, preview, *, run=None
         expected_fallback=RC10_BASELINE_IMAGE, fallback_version=BASELINE_SKILL_VERSION, run=run)
 
 
-def _rehearse_restored_tenants(backend, candidate, fallback, preview, *, expected_fallback, fallback_version, run=None):
+def _rehearse_restored_tenants(backend, candidate, fallback, preview, *, expected_fallback, fallback_version, candidate_version=SKILL_VERSION, run=None):
     """Shared sealed-copy probe; only reviewed generation wrappers choose pins."""
     import hashlib
     import re
@@ -425,7 +425,7 @@ def _rehearse_restored_tenants(backend, candidate, fallback, preview, *, expecte
                 or not isinstance(expected, str) or not re.fullmatch('[0-9a-f]{64}', expected)
                 or not 0 < path.stat().st_size <= (256 if guild == primary else 16) * 1024**2):
             raise Denied('PILOT_CHECKPOINT_REJECTED')
-        for image, version in ((candidate, SKILL_VERSION), (fallback, fallback_version)):
+        for image, version in ((candidate, candidate_version), (fallback, fallback_version)):
             argv = ['docker', 'run', '--rm', '--interactive', '--pull', 'never',
                     '--network', 'none', '--read-only', '--log-driver', 'none',
                     '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
@@ -454,7 +454,7 @@ def _rehearse_restored_tenants(backend, candidate, fallback, preview, *, expecte
                 raise Denied('OFFLINE_PROBE_FAILED') from None
     return {'state': 'DUAL_TENANT_SKILL_RESTORE_PASS', 'candidateImage': candidate,
             'fallbackImage': fallback, 'backupReceiptSha256': preview['backupReceiptSha256'],
-            'tenantCount': 2, 'candidateVersion': SKILL_VERSION,
+            'tenantCount': 2, 'candidateVersion': candidate_version,
             'fallbackVersion': fallback_version, 'gatewayStarted': False,
             'schedulerStarted': False}
 
@@ -466,7 +466,7 @@ def verify_restore_rehearsal(prepared):
                               fallback_version=BASELINE_SKILL_VERSION)
 
 
-def _verify_restore_rehearsal(prepared, *, expected_fallback, fallback_version):
+def _verify_restore_rehearsal(prepared, *, expected_fallback, fallback_version, candidate_version=SKILL_VERSION):
     proof = prepared.get('restoreStartupRehearsal')
     preview = prepared.get('preview')
     if (not isinstance(proof, dict) or not isinstance(preview, dict)
@@ -475,7 +475,7 @@ def _verify_restore_rehearsal(prepared, *, expected_fallback, fallback_version):
                          'candidateImage': prepared.get('candidateImage'),
                          'fallbackImage': expected_fallback,
                          'backupReceiptSha256': preview['backupReceiptSha256'],
-                         'tenantCount': 2, 'candidateVersion': SKILL_VERSION,
+                         'tenantCount': 2, 'candidateVersion': candidate_version,
                          'fallbackVersion': fallback_version,
                          'gatewayStarted': False, 'schedulerStarted': False}
             or proof.get('gatewayStarted') is not False
