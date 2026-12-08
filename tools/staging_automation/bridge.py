@@ -17,7 +17,8 @@ def assert_active_epoch_image(backend, state):
     from tools.staging_dispatch import protected_file
     generation = backend.policy['tenantPilotGeneration']
     image, commit = generation['baselineImage'], generation['baselineCommit']
-    from .pilot_generation import is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade
+    from .pilot_generation import is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, is_rc14_upgrade
+    rc14 = is_rc14_upgrade(backend.policy)
     rc13 = is_rc13_upgrade(backend.policy)
     rc12 = is_rc12_upgrade(backend.policy)
     rc11 = is_rc11_upgrade(backend.policy)
@@ -42,7 +43,20 @@ def assert_active_epoch_image(backend, state):
     current = backend.inspect()
     if current['Image'] != image or current['Config']['Labels'].get('org.opencontainers.image.revision') != commit:
         raise Denied('RECOVERY_REQUIRES_OWNER')
-    if rc11 or rc12 or rc13:
+    if rc14:
+        from .rc14_packages import verify_prepared_packages, SKILL_VERSION
+        from .shallow_packages import require_retained_release
+        if state.get('approvedImage') != image:
+            raise Denied('RECOVERY_REQUIRES_OWNER')
+        runtime = backend.skill()
+        if candidate_active:
+            verify_prepared_packages(prepared)
+            if runtime.get('version') != SKILL_VERSION:
+                raise Denied('VERSION_REQUIRES_OWNER')
+        else:
+            release = json.loads(Path(backend.profile['releaseFile']).read_bytes())
+            require_retained_release(release, runtime.get('version'))
+    elif rc11 or rc12 or rc13:
         if rc13:
             from .rc13_packages import verify_prepared_packages, require_retained_release
         elif rc12:
