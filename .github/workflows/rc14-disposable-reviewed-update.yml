@@ -1,0 +1,29 @@
+name: RC14 disposable reviewed update qualification
+on:
+  pull_request:
+    branches:
+      - release/rc14-reviewed-skill-upgrade
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  disposable-update:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qualification/rc14-disposable-reviewed-update'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [success, quiesced, activation]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exercise reviewed update with only synthetic immutable pins and isolated fixtures
+        env:
+          FIXTURE_MODE: ${{ matrix.mode }}
+        run: |
+          bash -n tests/qualification/rc14_disposable_reviewed_update.sh
+          bash tests/qualification/rc14_disposable_reviewed_update.sh "$FIXTURE_MODE"
