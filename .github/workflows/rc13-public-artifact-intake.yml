@@ -31,7 +31,7 @@ jobs:
           cd "$RUNNER_TEMP/rc13-public"
           gh api repos/Duy-Phan96/GamerHQ/actions/artifacts/16149772477/zip > proof.zip
           gh api repos/Duy-Phan96/GamerHQ/actions/artifacts/16149249738/zip > image.zip
-          printf '%s\\n' '215ff90028c3f7351170f6977f64a5b472188f409e3979196f736b37deb5c742  proof.zip' '3a88a187a714b9fff67ec86ac8e347c2d146671fe9da99553c7f4f8fe27b84aa  image.zip' | sha256sum -c -
+          printf '%s\n' '215ff90028c3f7351170f6977f64a5b472188f409e3979196f736b37deb5c742  proof.zip' '3a88a187a714b9fff67ec86ac8e347c2d146671fe9da99553c7f4f8fe27b84aa  image.zip' | sha256sum -c -
           python - <<'PY'
           from zipfile import ZipFile
           from pathlib import Path

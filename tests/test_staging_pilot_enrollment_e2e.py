@@ -1531,6 +1531,10 @@ def test_rc12_enrollment_preserves_rc11_and_resumes(active_upgrade_installed,mon
     import pwd
     from unittest.mock import Mock
     f=active_upgrade_installed
+    # Exercise the historical immutable RC12 installer against its own source,
+    # not later controller revisions outside its intentionally narrow allowlist.
+    f.source='4e6d67101fbc767bded0feef04ea2d41d66ccef6'
+    assert git(f.mirror,'show',f.source+':tools/enroll_staging_rc12.py')==Path(installer.__file__).read_bytes()
     account=pwd.getpwnam('gamerhq-staging-bridge')
     uid,gid=account.pw_uid,account.pw_gid
     control=f.marker.parent
