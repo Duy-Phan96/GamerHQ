@@ -1,0 +1,26 @@
+name: RC13 disposable reviewed update qualification
+on:
+  push:
+    branches:
+      - qualification/rc13-disposable-reviewed-update
+permissions:
+  contents: read
+jobs:
+  disposable-update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [success, quiesced, activation]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Run exact reviewed shell update with synthetic Docker and Git fixtures
+        env:
+          FIXTURE_MODE: ${{ matrix.mode }}
+        run: |
+          bash -n tests/qualification/rc13_disposable_reviewed_update.sh
+          bash tests/qualification/rc13_disposable_reviewed_update.sh "$FIXTURE_MODE"
