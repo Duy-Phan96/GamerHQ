@@ -88,6 +88,13 @@ async def call(interaction, operation, payload, *, after_member_change=False):
     runtime = interaction.client.skill_runtime
     if not runtime.registry.contains(SKILL):
         raise ValueError("The reviewed Event Manager package is unavailable in this Host.")
+    if operation in {"cleanup-list", "cleanup-preview", "cleanup"}:
+        rights = interaction.user.guild_permissions
+        if not (rights.administrator or rights.manage_guild):
+            raise PermissionError("Only server administrators can review deleted event cleanup.")
+        if not any(api.id == f"event-manager.{operation}.v1"
+                   for api in runtime.registry.get(SKILL).manifest.management_apis.exposes):
+            raise ValueError("Deleted event cleanup requires a compatible Event Manager update.")
     async def dispatch(op, data):
         return await runtime.call_management(guild_id=interaction.guild.id, skill_id=SKILL,
             contract_id=f"event-manager.{op}.v1", payload=data, actor_id=interaction.user.id)
@@ -343,7 +350,20 @@ class EventManager(commands.Cog):
         picker = EventPicker(self, interaction, events, counts, action, title)
         await interaction.followup.send(content=picker.content(), view=picker, ephemeral=True)
 
+    async def cleanup_picker(self, interaction):
+        result = await call(interaction, "cleanup-list", {})
+        if not result["events"]:
+            return await interaction.followup.send("No retained native event chats require cleanup.", ephemeral=True)
+        picker = EventPicker(self, interaction, result["events"], {}, "cleanup", "Deleted Events – Cleanup")
+        await interaction.followup.send(content=picker.content(), view=picker, ephemeral=True)
+
     async def action(self, interaction, event_id, action):
+        if action == "cleanup-list":
+            return await self.cleanup_picker(interaction)
+        if action == "cleanup":
+            proof = await call(interaction, "cleanup-preview", {"eventId": event_id})
+            view = ConfirmEventChange(self, interaction, event_id, "cleanup", proof["revision"])
+            return await interaction.followup.send("Clean up this deleted event? " + proof["retention"], view=view, ephemeral=True)
         if action in ("join", "leave"):
             return await self.member_action(interaction, event_id, action)
         if action in ("switch-event", "server-events"):
@@ -406,8 +426,8 @@ class EventManager(commands.Cog):
             if action == "delete":
                 proof = await call(interaction, "delete-preview", {"eventId": event_id})
                 view = ConfirmEventChange(self, interaction, event_id, "delete", proof["revision"])
-                message = ("Delete this event? Future sessions will stop. The event chat, messages and recorded attendance "
-                           "will be kept. Players will no longer be able to join.")
+                message = ("Delete this event? Future sessions will stop. Players will no longer be able to join. "
+                           + proof["retention"])
             else:
                 rows = [row for row in result.get("history", {}).get("occurrences", ()) if session_open(row, state)]
                 if not rows:
@@ -536,6 +556,12 @@ class EventManager(commands.Cog):
         await interaction.response.defer(ephemeral=True)
         await call(interaction, "join-code", {"code": code.strip()})
         await interaction.followup.send("Participation saved. Discord access will be reconciled.", ephemeral=True)
+
+    @lfg.command(name="cleanup", description="Administrator review of retained deleted event chats.")
+    @app_commands.checks.has_permissions(manage_guild=True)
+    async def cleanup(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True)
+        await self.cleanup_picker(interaction)
 
     @lfg.command(name="active", description="Open event controls including Pause and Resume.")
     async def active(self, interaction: discord.Interaction):
