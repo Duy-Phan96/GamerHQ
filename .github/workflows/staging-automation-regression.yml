@@ -331,6 +331,14 @@ jobs:
           # Serve their immutable pins from the already fetched full checkout.
           git cat-file -e 'a1b50573850921e478a2f838e72868853bde6dd7:tools/enroll_staging_automation.py'
           git cat-file -e '92db47042d58055cb0debdfd83f11f8508e19809:tools/prepare_staging_access.py'
+          # The historical router pin need not be reachable from the fetched
+          # branch tips. Fetch its exact object before redirecting the nested
+          # installer to the local repository; do not relax its byte checks.
+          router=62d01d5b28383bab236435842915a623ae0536dd
+          git fetch origin "$router"
+          test "$(git rev-parse FETCH_HEAD)" = "$router"
+          git update-ref refs/heads/ci-historical-router "$router"
+          git cat-file -e "$router:tools/staging_ssh_router.py"
           mirror="url.file://$PWD/.git.insteadOf"
           origin=https://github.com/Duy-Phan96/GamerHQ.git
           sudo git config --system --add safe.directory "$PWD"
