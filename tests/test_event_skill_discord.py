@@ -232,6 +232,92 @@ class EventSkillDiscordTests(unittest.IsolatedAsyncioTestCase):
         await call(interaction, "delete", {"eventId": "guessed", "revision": 1})
         self.assertEqual(api.await_args.kwargs["contract_id"], "event-manager.delete.v1")
 
+    async def test_deleted_event_cleanup_requires_admin_and_compatible_contract(self):
+        interaction = self.interaction(ident=20, guild=2)
+        api = AsyncMock(return_value={"events": []})
+        exposed = [SimpleNamespace(id=f"event-manager.{operation}.v1")
+                   for operation in ("cleanup-list", "cleanup-preview", "cleanup")]
+        registry = SimpleNamespace(contains=lambda _: True, get=lambda _: SimpleNamespace(
+            manifest=SimpleNamespace(management_apis=SimpleNamespace(exposes=exposed))))
+        interaction.client = SimpleNamespace(skill_runtime=SimpleNamespace(registry=registry, call_management=api))
+        for operation in ("cleanup-list", "cleanup-preview", "cleanup"):
+            with self.assertRaises(PermissionError):
+                await call(interaction, operation, {})
+        api.assert_not_awaited()
+        interaction.user = self.member(20, admin=True)
+        for operation in ("cleanup-list", "cleanup-preview", "cleanup"):
+            await call(interaction, operation, {"eventId": "retained", "revision": 3})
+            self.assertEqual(api.await_args.kwargs["contract_id"], f"event-manager.{operation}.v1")
+            self.assertEqual(api.await_args.kwargs["guild_id"], 2)
+            self.assertEqual(api.await_args.kwargs["actor_id"], 20)
+        exposed.clear()
+        with self.assertRaisesRegex(ValueError, "compatible"):
+            await call(interaction, "cleanup-list", {})
+        self.assertEqual(api.await_count, 3)
+
+    async def test_runtime_cleanup_authorization_is_fresh_and_tenant_bound(self):
+        from hosts.gamerhq.skill_runtime import GamerHQSkillRuntime
+        member = SimpleNamespace(id=20, guild=SimpleNamespace(id=2),
+                                 guild_permissions=SimpleNamespace(administrator=False, manage_guild=False))
+        fetch = AsyncMock(return_value=member)
+        dispatch = AsyncMock(return_value={"events": []})
+        runtime = SimpleNamespace(_require_scope=MagicMock(), _guild=lambda _: SimpleNamespace(fetch_member=fetch),
+                                  _require_event_authority=MagicMock(), management=SimpleNamespace(call=dispatch),
+                                  _configuration_mutation_contracts=lambda _: set())
+        async def invoke(actor):
+            return await GamerHQSkillRuntime.call_management(runtime, guild_id=2, skill_id="event-manager",
+                contract_id="event-manager.cleanup.v1", payload={"eventId": "retained", "revision": 3},
+                actor_id=actor)
+        with self.assertRaises(PermissionError):
+            await invoke(None)
+        fetch.assert_not_awaited()
+        with self.assertRaises(PermissionError):
+            await invoke(20)
+        member.guild_permissions.administrator = True
+        member.guild.id = 3
+        with self.assertRaises(PermissionError):
+            await invoke(20)
+        dispatch.assert_not_awaited()
+        runtime._require_event_authority.assert_not_called()
+        member.guild.id = 2
+        await invoke(20)
+        dispatch.assert_awaited_once()
+        self.assertEqual(fetch.await_count, 3)
+        self.assertEqual(dispatch.await_args.kwargs["guild_id"], 2)
+
+    async def test_delete_uses_retirement_contract_only_when_both_operations_exist(self):
+        interaction = self.interaction()
+        event = {"id": "native", "ownerId": "10", "status": "active",
+                 "config": self.builder().draft, "members": ["10"]}
+        exposed = []
+        interaction.client = SimpleNamespace(skill_runtime=SimpleNamespace(registry=SimpleNamespace(
+            get=lambda _: SimpleNamespace(manifest=SimpleNamespace(management_apis=SimpleNamespace(exposes=exposed))))))
+        manager = EventManager(None)
+        for names, expected in (([], "delete"), (["delete-retire"], "delete"),
+                                 (["delete-retire", "delete-retire-preview"], "delete-retire")):
+            exposed[:] = [SimpleNamespace(id=f"event-manager.{name}.v1") for name in names]
+            with patch("cogs.event_manager.call", AsyncMock(side_effect=[
+                    {"state": event}, {"revision": 4, "retention": "Reviewed policy."}])) as api:
+                await manager.action(interaction, "native", "delete")
+            self.assertEqual(api.await_args.args[1], expected + "-preview")
+            view = interaction.followup.send.await_args.kwargs["view"]
+            self.assertEqual(view.operation, expected)
+            self.assertEqual(view.confirm.label, "Delete Event")
+
+    async def test_cleanup_preview_has_explicit_destructive_confirmation(self):
+        interaction = self.interaction()
+        manager = EventManager(None)
+        with patch("cogs.event_manager.call", AsyncMock(return_value={
+                "revision": 4, "retention": "The text channel and its messages will be deleted."})) as api:
+            await manager.action(interaction, "retained", "cleanup")
+        api.assert_awaited_once_with(interaction, "cleanup-preview", {"eventId": "retained"})
+        response = interaction.followup.send.await_args
+        self.assertIn("messages will be deleted", response.args[0])
+        view = response.kwargs["view"]
+        self.assertEqual(view.operation, "cleanup")
+        self.assertEqual(view.revision, 4)
+        self.assertEqual(view.confirm.label, "Clean Up Event")
+
     async def test_public_discovery_excludes_private_even_for_admin_and_rechecks_visibility(self):
         interaction = self.interaction()
         interaction.user = self.member(admin=True)
