@@ -285,6 +285,14 @@ class GamerHQSkillRuntime:
         actor_id=None,
     ):
         self._require_scope(guild_id)
+        if skill_id == "event-manager" and contract_id in (
+                "event-manager.cleanup-list.v1", "event-manager.cleanup-preview.v1", "event-manager.cleanup.v1"):
+            if type(actor_id) is not int or not 0 < actor_id < 2**64:
+                raise PermissionError("Deleted event cleanup requires a trusted server administrator.")
+            member = await self._guild(guild_id).fetch_member(actor_id)
+            if member.id != actor_id or member.guild.id != guild_id or not (
+                    member.guild_permissions.administrator or member.guild_permissions.manage_guild):
+                raise PermissionError("Only server administrators can review deleted event cleanup.")
         if skill_id == "event-manager" and contract_id not in ("event-manager.migrate-plan.v1", "event-manager.list.v1", "event-manager.get.v1", "event-manager.history.v1"):
             self._require_event_authority(guild_id)
         if actor_id is not None and (type(actor_id) is not int or not 0 < actor_id < 2**64):
