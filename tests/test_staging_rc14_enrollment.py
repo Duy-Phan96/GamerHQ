@@ -1,6 +1,5 @@
 """RC14 owner enrollment preserves terminal RC13 and checks exact pair proof."""
 import copy
-from pathlib import Path
 
 import pytest
 
@@ -15,6 +14,8 @@ from test_staging_pilot_generation import rc13_documents, rc13_upgrade
 
 def terminal():
     policy, profile, state = rc13_upgrade(rc13_documents())
+    profile.update(releaseFile='/private/rc11-releases/event-manager.release.json',
+                   sdkReleaseFile='/private/rc11-releases/sdk.release.json')
     image = rc14.BASELINE_IMAGE
     fallback = rc13.BASELINE_IMAGE
     receipt = 'b' * 64
