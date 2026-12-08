@@ -121,8 +121,10 @@ class EventActions(EventView):
         permissions = interaction.user.guild_permissions
         if permissions.administrator or permissions.manage_guild:
             actions.append(("server-events", "All Server Events"))
-            if any(api.id == "event-manager.cleanup-list.v1" for api in
-                   interaction.client.skill_runtime.registry.get("event-manager").manifest.management_apis.exposes):
+            runtime = getattr(getattr(interaction, "client", None), "skill_runtime", None)
+            if runtime and runtime.registry.contains("event-manager") and any(
+                    api.id == "event-manager.cleanup-list.v1" for api in
+                    runtime.registry.get("event-manager").manifest.management_apis.exposes):
                 actions.append(("cleanup-list", "Deleted Events"))
         if manages:
             actions.extend([("edit", "Edit Event"), ("players", "Manage Players"),
