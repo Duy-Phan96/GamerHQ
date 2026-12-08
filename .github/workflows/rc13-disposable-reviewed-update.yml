@@ -1,0 +1,29 @@
+name: RC13 disposable reviewed update qualification
+on:
+  pull_request:
+    branches:
+      - release/rc13-production-hotfix
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  disposable-update:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qualification/rc13-disposable-reviewed-update'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [success, quiesced, activation]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Run exact reviewed shell update with synthetic Docker and Git fixtures
+        env:
+          FIXTURE_MODE: ${{ matrix.mode }}
+        run: |
+          bash -n tests/qualification/rc13_disposable_reviewed_update.sh
+          bash tests/qualification/rc13_disposable_reviewed_update.sh "$FIXTURE_MODE"
