@@ -123,3 +123,17 @@ def require_runtime_package(backend, image, retained, runtime):
     if runtime.get("version") != version:
         raise Denied("VERSION_REQUIRES_OWNER")
     require_runtime_lifecycle(retained, runtime)
+
+def verify_prepared_packages(prepared):
+    proof = prepared.get("packageQualification")
+    if (prepared.get("candidateImage") != CANDIDATE_IMAGE
+            or not isinstance(proof, dict)
+            or type(proof.get("candidateLayers")) is not int
+            or not 19 <= proof["candidateLayers"] <= 22
+            or proof != {"state": "RC14_PAIR_VERIFIED", "candidateImage": CANDIDATE_IMAGE,
+                "fallbackImage": BASELINE_IMAGE, "candidateCommit": CANDIDATE_COMMIT,
+                "candidateLayers": proof["candidateLayers"], "sdkVersion": SDK_VERSION,
+                "sdkSha256": SDK_SHA256, "candidateVersion": SKILL_VERSION,
+                "fallbackVersion": FALLBACK_VERSION, "skillSha256": SKILL_SHA256,
+                "gatewayStarted": False, "activationAuthorized": False}):
+        raise Denied("PILOT_CHECKPOINT_REJECTED")
