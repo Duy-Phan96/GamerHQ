@@ -99,7 +99,7 @@ async def call(interaction, operation, payload, *, after_member_change=False):
         return await runtime.call_management(guild_id=interaction.guild.id, skill_id=SKILL,
             contract_id=f"event-manager.{op}.v1", payload=data, actor_id=interaction.user.id)
 
-    if operation in {"update", "delete", "delete-preview", "set-active", "transition", "occurrences-update", "reconcile"}:
+    if operation in {"update", "delete", "delete-preview", "delete-retire", "delete-retire-preview", "set-active", "transition", "occurrences-update", "reconcile"}:
         event_id = payload["occurrenceId"].rsplit(":", 1)[0] if operation == "occurrences-update" else payload["eventId"]
         current = (await dispatch("get", {"eventId": event_id}))["state"]
         if not can_manage(interaction.user, current) and not (operation == "reconcile" and after_member_change):
@@ -424,8 +424,11 @@ class EventManager(commands.Cog):
             return await open_editor(interaction, event_id, players=action == "players", convert=action == "convert")
         if action in ("delete", "cancel-session"):
             if action == "delete":
-                proof = await call(interaction, "delete-preview", {"eventId": event_id})
-                view = ConfirmEventChange(self, interaction, event_id, "delete", proof["revision"])
+                runtime = interaction.client.skill_runtime
+                contracts = {api.id for api in runtime.registry.get(SKILL).manifest.management_apis.exposes}
+                operation = ("delete-retire" if {"event-manager.delete-retire.v1", "event-manager.delete-retire-preview.v1"} <= contracts else "delete")
+                proof = await call(interaction, operation + "-preview", {"eventId": event_id})
+                view = ConfirmEventChange(self, interaction, event_id, operation, proof["revision"])
                 message = ("Delete this event? Future sessions will stop. Players will no longer be able to join. "
                            + proof["retention"])
             else:
