@@ -232,6 +232,43 @@ class EventSkillDiscordTests(unittest.IsolatedAsyncioTestCase):
         await call(interaction, "delete", {"eventId": "guessed", "revision": 1})
         self.assertEqual(api.await_args.kwargs["contract_id"], "event-manager.delete.v1")
 
+    async def test_deleted_event_cleanup_requires_admin_and_compatible_contract(self):
+        interaction = self.interaction(ident=20, guild=2)
+        api = AsyncMock(return_value={"events": []})
+        exposed = [SimpleNamespace(id=f"event-manager.{operation}.v1")
+                   for operation in ("cleanup-list", "cleanup-preview", "cleanup")]
+        registry = SimpleNamespace(contains=lambda _: True, get=lambda _: SimpleNamespace(
+            manifest=SimpleNamespace(management_apis=SimpleNamespace(exposes=exposed))))
+        interaction.client = SimpleNamespace(skill_runtime=SimpleNamespace(registry=registry, call_management=api))
+        for operation in ("cleanup-list", "cleanup-preview", "cleanup"):
+            with self.assertRaises(PermissionError):
+                await call(interaction, operation, {})
+        api.assert_not_awaited()
+        interaction.user = self.member(20, admin=True)
+        for operation in ("cleanup-list", "cleanup-preview", "cleanup"):
+            await call(interaction, operation, {"eventId": "retained", "revision": 3})
+            self.assertEqual(api.await_args.kwargs["contract_id"], f"event-manager.{operation}.v1")
+            self.assertEqual(api.await_args.kwargs["guild_id"], 2)
+            self.assertEqual(api.await_args.kwargs["actor_id"], 20)
+        exposed.clear()
+        with self.assertRaisesRegex(ValueError, "compatible"):
+            await call(interaction, "cleanup-list", {})
+        self.assertEqual(api.await_count, 3)
+
+    async def test_cleanup_preview_has_explicit_destructive_confirmation(self):
+        interaction = self.interaction()
+        manager = EventManager(None)
+        with patch("cogs.event_manager.call", AsyncMock(return_value={
+                "revision": 4, "retention": "The text channel and its messages will be deleted."})) as api:
+            await manager.action(interaction, "retained", "cleanup")
+        api.assert_awaited_once_with(interaction, "cleanup-preview", {"eventId": "retained"})
+        response = interaction.followup.send.await_args
+        self.assertIn("messages will be deleted", response.args[0])
+        view = response.kwargs["view"]
+        self.assertEqual(view.operation, "cleanup")
+        self.assertEqual(view.revision, 4)
+        self.assertEqual(view.confirm.label, "Clean Up Event")
+
     async def test_public_discovery_excludes_private_even_for_admin_and_rechecks_visibility(self):
         interaction = self.interaction()
         interaction.user = self.member(admin=True)
