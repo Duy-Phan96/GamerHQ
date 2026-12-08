@@ -121,6 +121,11 @@ class EventActions(EventView):
         permissions = interaction.user.guild_permissions
         if permissions.administrator or permissions.manage_guild:
             actions.append(("server-events", "All Server Events"))
+            runtime = getattr(getattr(interaction, "client", None), "skill_runtime", None)
+            if runtime and runtime.registry.contains("event-manager") and any(
+                    api.id == "event-manager.cleanup-list.v1" for api in
+                    runtime.registry.get("event-manager").manifest.management_apis.exposes):
+                actions.append(("cleanup-list", "Deleted Events"))
         if manages:
             actions.extend([("edit", "Edit Event"), ("players", "Manage Players"),
                             ("pause", "Pause") if event["status"] == "active" else ("resume", "Resume")])
@@ -158,7 +163,7 @@ class ConfirmEventChange(EventView):
     def __init__(self, cog, interaction, event_id, operation, revision, start_at=None):
         super().__init__(cog, interaction)
         self.operation, self.event_id, self.revision, self.start_at = operation, event_id, revision, start_at
-        self.confirm.label = "Delete Event" if operation == "delete" else "Cancel Session"
+        self.confirm.label = {"delete": "Delete Event", "delete-retire": "Delete Event", "cleanup": "Clean Up Event"}.get(operation, "Cancel Session")
 
     @discord.ui.button(label="Confirm", style=discord.ButtonStyle.danger)
     async def confirm(self, interaction, button):
@@ -174,8 +179,10 @@ class ConfirmEventChange(EventView):
         except (ValueError, PermissionError, ManagementConflictError) as error:
             return await interaction.followup.send(str(error)[:300], ephemeral=True)
         self.stop()
-        await interaction.edit_original_response(content="Event ended." if self.operation == "delete" else "Session cancelled.", view=None)
-        await self.cog.finish(interaction, self.event_id, "The event chat and attendance history were retained.")
+        deleting = self.operation in ("delete", "delete-retire", "cleanup")
+        await interaction.edit_original_response(content="Event ended; synchronizing resources." if deleting else "Session cancelled.", view=None)
+        await self.cog.finish(interaction, self.event_id,
+                              "Event ended. Database attendance history retained." if deleting else "The event chat and attendance history were retained.")
 
     @discord.ui.button(label="Keep Event", style=discord.ButtonStyle.secondary)
     async def cancel(self, interaction, button):
