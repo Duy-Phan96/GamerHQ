@@ -893,6 +893,85 @@ def rc13_upgrade_documents(policy, profile, state, journal, *, source, preparati
     return new_policy, new_profile, new_state
 
 
+def require_rc13_terminal_packages(prepared):
+    """Pure terminal proof check usable by the OS-Python enrollment installer."""
+    receipt = prepared.get('preview', {}).get('backupReceiptSha256')
+    package = prepared.get('packageQualification')
+    if (not isinstance(receipt, str) or not re.fullmatch('[0-9a-f]{64}', receipt)
+            or not isinstance(package, dict) or type(package.get('candidateLayers')) is not int
+            or not 18 < package['candidateLayers'] <= 22
+            or package != {
+                'state': 'SHALLOW_PACKAGES_OFFLINE_VERIFIED', 'candidateImage': RC14_BASELINE_IMAGE,
+                'candidateCommit': RC13_PIN['commit'],
+                'publicImage': 'sha256:5a8d92f860a21cff3fbb9a673e25ee0801c2745f146354bc2fc5d8e444e572ba',
+                'publicLayers': 18, 'candidateLayers': package['candidateLayers'],
+                'sdkVersion': RC11_SDK_RELEASE['version'], 'sdkSha256': RC11_SDK_RELEASE['sha256'],
+                'skillVersion': RC11_SKILL_RELEASE['version'], 'skillSha256': RC11_SKILL_RELEASE['sha256'],
+                'gatewayStarted': False, 'activationAuthorized': False}
+            or prepared.get('restoreStartupRehearsal') != {
+                'state': 'DUAL_TENANT_SKILL_RESTORE_PASS', 'candidateImage': RC14_BASELINE_IMAGE,
+                'fallbackImage': RC13_BASELINE_IMAGE, 'backupReceiptSha256': receipt,
+                'tenantCount': 2, 'candidateVersion': RC11_SKILL_RELEASE['version'],
+                'fallbackVersion': RC11_SKILL_RELEASE['version'], 'gatewayStarted': False, 'schedulerStarted': False}):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+
+
+def rc14_upgrade_documents(policy, profile, state, journal, *, source, preparation_digest, cutover_digest):
+    """Construct documents from the terminal RC13 transaction; never authorize activation.
+
+    The protected installer must independently verify the old journal bytes,
+    actual container identity, effective admission, live health and storage
+    before committing these documents under the existing operation lock.
+    """
+    validate_generation(policy)
+    effective_profile(profile, policy)
+    prepared = state.get('tenantPilotActivationPrepared')
+    if (policy.get('tenantPilotGeneration') != RC13_GENERATION
+            or not isinstance(prepared, dict) or not isinstance(journal, dict)
+            or state.get('pilotGeneration') != RC13_GENERATION['id']
+            or state.get('enabled') is not True or state.get('bootstrapVerified') is not True
+            or state.get('recoveryRequired') is not False
+            or state.get('approvedImage') != RC14_BASELINE_IMAGE
+            or profile.get('baseImage') != RC13_BASELINE_IMAGE
+            or profile.get('applicationHostCommit') != RC12_PIN['commit']
+            or prepared.get('candidateCommit') != RC13_PIN['commit']
+            or prepared.get('candidateImage') != RC14_BASELINE_IMAGE
+            or prepared.get('fallbackImage') != RC13_BASELINE_IMAGE
+            or prepared.get('generation') != RC13_GENERATION['id']
+            or prepared.get('state') != 'PILOT_ACTIVATION_PREPARED'
+            or prepared.get('activationAuthorized') is not False
+            or prepared.get('gatewayStarted') is not False
+            or prepared.get('containerRollbackRehearsal') != 'PASS'
+            or prepared.get('fallbackRollbackRehearsal') != 'PASS'
+            or journal.get('phase') != 'PILOT_ACTIVE'
+            or not isinstance(journal.get('checkpoint'), dict)
+            or journal.get('binding') != {
+                'generation': RC13_GENERATION['id'], 'baselineImage': RC13_BASELINE_IMAGE,
+                'candidateImage': RC14_BASELINE_IMAGE, 'fallbackImage': RC13_BASELINE_IMAGE,
+                'preparedSha256': hashlib.sha256(json.dumps(prepared, sort_keys=True,
+                                                    separators=(',', ':')).encode()).hexdigest()}
+            or not re.fullmatch(r'[0-9a-f]{64}', str(journal.get('baselineContainer', '')))
+            or journal.get('activationRun') != '48040877173'
+            or not all(isinstance(value, str) and re.fullmatch(r'[0-9a-f]{' + str(size) + '}', value)
+                       for value, size in ((source, 40), (preparation_digest, 64), (cutover_digest, 64)))):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+    # Require the old generation's full package and restore evidence, not just
+    # a terminal journal string. Existing private package descriptors remain immutable.
+    require_rc13_terminal_packages(prepared)
+    new_policy = {**policy, 'controllerCommit': source, 'tenantPilotGeneration': RC14_GENERATION,
+                  'hostPromotion': {**policy['hostPromotion'], 'commit': RC13_PIN['commit'],
+                                    'archiveSha256': RC13_PIN['archiveSha256']},
+                  'tenantPilotActivation': {**RC14_PIN, 'workflowSha256': preparation_digest},
+                  'tenantPilotCutover': {'workflowSha256': cutover_digest, 'fallback': dict(RC13_PIN)}}
+    new_profile = {**profile, 'applicationHostCommit': RC13_PIN['commit'], 'baseImage': RC14_BASELINE_IMAGE}
+    new_state = {key: value for key, value in state.items()
+                 if key not in {'tenantPilotPreview', 'tenantPilotActivationPrepared', 'challenge'}}
+    new_state.update(approvedImage=RC14_BASELINE_IMAGE, pilotGeneration=RC14_GENERATION['id'])
+    validate_generation(new_policy)
+    return new_policy, new_profile, new_state
+
+
+
 def encode(value):
     return (json.dumps(value, sort_keys=True, indent=2) + '\n').encode()
 
