@@ -55,7 +55,7 @@ jobs:
           verify_public_proof((root/'shallow-host-proof.json').read_bytes(),PUBLIC_PIN)
           checked_copy(root/'shallow-host-image.tar',root/'sealed.tar',PUBLIC_PIN)
           def run(argv,timeout=60):
-              return subprocess.check_output(argv,timeout=timeout,text=True)
+              return subprocess.check_output(argv,timeout=timeout,text=True).strip()
           run(['docker','image','load','--input',str(root/'sealed.tar')],timeout=300)
           layers=inspect_image(SimpleNamespace(run=run),PUBLIC_PIN['image'],PUBLIC_PIN['commit'])
           assert len(layers)==PUBLIC_PIN['layerCount']

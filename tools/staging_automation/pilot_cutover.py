@@ -52,7 +52,8 @@ def journal_path(profile):
              'active-pilot-rc9-v8': 'tenant-pilot-cutover-rc9-v8.json',
              'active-pilot-rc10-v9': 'tenant-pilot-cutover-rc10-v9.json',
              'active-pilot-rc11-v10': 'tenant-pilot-cutover-rc11-v10.json',
-             'active-pilot-rc12-v11': 'tenant-pilot-cutover-rc12-v11.json'}
+             'active-pilot-rc12-v11': 'tenant-pilot-cutover-rc12-v11.json',
+             'active-pilot-rc13-v12': 'tenant-pilot-cutover-rc13-v12.json'}
     if generation not in names:
         raise Denied('PILOT_CHECKPOINT_REJECTED')
     return Path(profile['workRoot']) / names[generation]
@@ -95,11 +96,14 @@ class PilotCutover:
 
         self.backend = backend
         self.policy = backend.policy
-        from .pilot_generation import is_active_upgrade, is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade
+        from .pilot_generation import is_active_upgrade, is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade
+        self.rc13_upgrade = is_rc13_upgrade(self.policy)
         self.rc12_upgrade = is_rc12_upgrade(self.policy)
         self.rc11_upgrade = is_rc11_upgrade(self.policy)
-        if self.rc11_upgrade or self.rc12_upgrade:
-            if self.rc12_upgrade:
+        if self.rc11_upgrade or self.rc12_upgrade or self.rc13_upgrade:
+            if self.rc13_upgrade:
+                from .rc13_packages import verify_prepared_packages
+            elif self.rc12_upgrade:
                 from .rc12_packages import verify_prepared_packages
             else:
                 from .shallow_packages import verify_prepared_packages
@@ -196,8 +200,10 @@ class PilotCutover:
                 or source_commit(self.backend, self.candidate) != pin['commit']
                 or source_commit(self.backend, self.fallback) != expected_fallback):
             raise Denied('PILOT_CHECKPOINT_REJECTED')
-        if getattr(self, 'rc11_upgrade', False) or getattr(self, 'rc12_upgrade', False):
-            if getattr(self, 'rc12_upgrade', False):
+        if getattr(self, 'rc11_upgrade', False) or getattr(self, 'rc12_upgrade', False) or getattr(self, 'rc13_upgrade', False):
+            if getattr(self, 'rc13_upgrade', False):
+                from .rc13_packages import verify_candidate_image
+            elif getattr(self, 'rc12_upgrade', False):
                 from .rc12_packages import verify_candidate_image
             else:
                 from .shallow_packages import verify_candidate_image
@@ -278,8 +284,10 @@ class PilotCutover:
             require_retained(before, after)
         with confirmation_step('EVENT_MANAGER_LIFECYCLE'):
             runtime = self.backend.skill()
-            if getattr(self, 'rc11_upgrade', False) or getattr(self, 'rc12_upgrade', False):
-                if getattr(self, 'rc12_upgrade', False):
+            if getattr(self, 'rc11_upgrade', False) or getattr(self, 'rc12_upgrade', False) or getattr(self, 'rc13_upgrade', False):
+                if getattr(self, 'rc13_upgrade', False):
+                    from .rc13_packages import require_runtime_package
+                elif getattr(self, 'rc12_upgrade', False):
                     from .rc12_packages import require_runtime_package
                 else:
                     from .shallow_packages import require_runtime_package
@@ -384,8 +392,10 @@ class PilotCutover:
         # The repaired controller permits only the existing protected transaction
         # with exact package and dual-tenant restore proofs. No bypass of fresh
         # checkpoint, permission, capacity, journal or rollback gates below.
-        if getattr(self, 'rc11_upgrade', False) or getattr(self, 'rc12_upgrade', False):
-            if getattr(self, 'rc12_upgrade', False):
+        if getattr(self, 'rc11_upgrade', False) or getattr(self, 'rc12_upgrade', False) or getattr(self, 'rc13_upgrade', False):
+            if getattr(self, 'rc13_upgrade', False):
+                from .rc13_packages import verify_prepared_packages, verify_restore_rehearsal
+            elif getattr(self, 'rc12_upgrade', False):
                 from .rc12_packages import verify_prepared_packages, verify_restore_rehearsal
             else:
                 from .shallow_packages import verify_prepared_packages, verify_restore_rehearsal
