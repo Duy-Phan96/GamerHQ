@@ -1,0 +1,65 @@
+name: RC13 public artifact intake
+on:
+  pull_request:
+    paths:
+      - tools/staging_automation/rc13_packages.py
+      - tests/test_staging_rc13_packages.py
+      - .github/workflows/rc13-public-artifact-intake.yml
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install existing offline test dependencies
+        run: python -m pip install -r requirements.lock pytest
+      - name: Download exact public artifacts and verify ZIP digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/rc13-public"
+          cd "$RUNNER_TEMP/rc13-public"
+          gh api repos/Duy-Phan96/GamerHQ/actions/artifacts/16149772477/zip > proof.zip
+          gh api repos/Duy-Phan96/GamerHQ/actions/artifacts/16149249738/zip > image.zip
+          printf '%s\\n' '215ff90028c3f7351170f6977f64a5b472188f409e3979196f736b37deb5c742  proof.zip' '3a88a187a714b9fff67ec86ac8e347c2d146671fe9da99553c7f4f8fe27b84aa  image.zip' | sha256sum -c -
+          python - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          for archive, name, maximum in [('proof.zip','shallow-host-proof.json',65536),('image.zip','shallow-host-image.tar',57170944)]:
+              with ZipFile(archive) as z:
+                  rows=z.infolist()
+                  assert len(rows)==1 and rows[0].filename==name and 0<rows[0].file_size<=maximum
+                  with Path(name).open('xb') as out, z.open(rows[0]) as src:
+                      while chunk:=src.read(1024*1024): out.write(chunk)
+          PY
+      - name: Verify sealed bytes and inspect disposable public image
+        run: |
+          python - <<'PY'
+          import os, subprocess
+          from pathlib import Path
+          from types import SimpleNamespace
+          from tools.staging_automation.rc13_packages import PUBLIC_PIN, check_pin
+          from tools.staging_automation.shallow_packages import checked_copy, verify_public_proof, inspect_image
+          root=Path(os.environ['RUNNER_TEMP'])/'rc13-public'
+          check_pin(PUBLIC_PIN)
+          verify_public_proof((root/'shallow-host-proof.json').read_bytes(),PUBLIC_PIN)
+          checked_copy(root/'shallow-host-image.tar',root/'sealed.tar',PUBLIC_PIN)
+          def run(argv,timeout=60):
+              return subprocess.check_output(argv,timeout=timeout,text=True)
+          run(['docker','image','load','--input',str(root/'sealed.tar')],timeout=300)
+          layers=inspect_image(SimpleNamespace(run=run),PUBLIC_PIN['image'],PUBLIC_PIN['commit'])
+          assert len(layers)==PUBLIC_PIN['layerCount']
+          print('RC13_PUBLIC_BYTES_AND_IMAGE_VERIFIED; no private packages or Gateway')
+          PY
+      - name: Focused package and fallback regression
+        run: python -m pytest -q tests/test_staging_rc13_packages.py tests/test_staging_rc12_packages.py
