@@ -17,7 +17,8 @@ def assert_active_epoch_image(backend, state):
     from tools.staging_dispatch import protected_file
     generation = backend.policy['tenantPilotGeneration']
     image, commit = generation['baselineImage'], generation['baselineCommit']
-    from .pilot_generation import is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade
+    from .pilot_generation import is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade
+    rc13 = is_rc13_upgrade(backend.policy)
     rc12 = is_rc12_upgrade(backend.policy)
     rc11 = is_rc11_upgrade(backend.policy)
     rc10 = is_rc10_upgrade(backend.policy)
@@ -41,8 +42,10 @@ def assert_active_epoch_image(backend, state):
     current = backend.inspect()
     if current['Image'] != image or current['Config']['Labels'].get('org.opencontainers.image.revision') != commit:
         raise Denied('RECOVERY_REQUIRES_OWNER')
-    if rc11 or rc12:
-        if rc12:
+    if rc11 or rc12 or rc13:
+        if rc13:
+            from .rc13_packages import verify_prepared_packages, require_retained_release
+        elif rc12:
             from .rc12_packages import verify_prepared_packages, require_retained_release
         else:
             from .shallow_packages import verify_prepared_packages, require_retained_release

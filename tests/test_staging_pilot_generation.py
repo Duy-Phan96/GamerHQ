@@ -982,3 +982,100 @@ def test_rc12_rejects_moving_candidate_or_fallback():
         target['commit'] = 'e' * 40
         with pytest.raises(Denied):
             generation.validate_generation(modified)
+
+
+def rc13_documents():
+    from tools.staging_automation.pilot_cutover import digest
+    from tools.staging_automation import rc12_packages as rc
+    policy, profile, state = rc12_upgrade(rc12_documents())
+    image = generation.RC13_BASELINE_IMAGE
+    fallback = generation.RC12_BASELINE_IMAGE
+    receipt = 'b' * 64
+    prepared = {'generation': generation.RC12_GENERATION['id'],
+                'candidateCommit': generation.RC12_PIN['commit'],
+                'candidateImage': image, 'fallbackImage': fallback,
+                'state': 'PILOT_ACTIVATION_PREPARED', 'activationAuthorized': False,
+                'gatewayStarted': False, 'containerRollbackRehearsal': 'PASS',
+                'fallbackRollbackRehearsal': 'PASS', 'preview': {'backupReceiptSha256': receipt},
+                'packageQualification': {'state': 'SHALLOW_PACKAGES_OFFLINE_VERIFIED',
+                    'candidateImage': image, 'candidateCommit': rc.PUBLIC_PIN['commit'],
+                    'publicImage': rc.PUBLIC_PIN['image'], 'publicLayers': 18, 'candidateLayers': 21,
+                    'sdkVersion': rc.SDK_VERSION, 'sdkSha256': rc.SDK_SHA256,
+                    'skillVersion': rc.SKILL_VERSION, 'skillSha256': rc.SKILL_SHA256,
+                    'gatewayStarted': False, 'activationAuthorized': False},
+                'restoreStartupRehearsal': {'state': 'DUAL_TENANT_SKILL_RESTORE_PASS',
+                    'candidateImage': image, 'fallbackImage': fallback,
+                    'backupReceiptSha256': receipt, 'tenantCount': 2,
+                    'candidateVersion': '0.1.4', 'fallbackVersion': '0.1.4',
+                    'gatewayStarted': False, 'schedulerStarted': False}}
+    state.update(approvedImage=image, tenantPilotActivationPrepared=prepared,
+                 usedTokens={'previous': 123}, challenge={'old': True})
+    journal = {'phase': 'PILOT_ACTIVE', 'activationRun': '47773859121',
+               'baselineContainer': 'd' * 64, 'checkpoint': {},
+               'binding': {'preparedSha256': digest(prepared),
+                           'generation': generation.RC12_GENERATION['id'],
+                           'baselineImage': fallback, 'fallbackImage': fallback, 'candidateImage': image}}
+    return policy, profile, state, journal
+
+
+def rc13_upgrade(packet):
+    return generation.rc13_upgrade_documents(*packet, source='1' * 40,
+        preparation_digest='b' * 64, cutover_digest='c' * 64)
+
+
+def test_rc13_preserves_terminal_rc12_and_replay_state(tmp_path):
+    from tools.staging_automation.pilot_cutover import journal_path
+    from tools.staging_automation import rc13_packages
+    packet = rc13_documents()
+    before = copy.deepcopy(packet)
+    policy, profile, state = rc13_upgrade(packet)
+    assert packet == before
+    assert generation.is_active_upgrade(policy) and generation.is_rc13_upgrade(policy)
+    assert generation.strict_upgrade_preflight(policy)
+    assert not generation.is_rc12_upgrade(policy)
+    assert policy['tenantPilotActivation']['commit'] == rc13_packages.PUBLIC_PIN['commit']
+    assert policy['tenantPilotActivation']['archiveSha256'] == rc13_packages.PUBLIC_PIN['sourceArchiveSha256']
+    assert policy['tenantPilotCutover']['fallback'] == generation.RC12_PIN
+    assert state['usedTokens'] == before[2]['usedTokens']
+    assert 'challenge' not in state and 'tenantPilotActivationPrepared' not in state
+    assert profile['baseImage'] == state['approvedImage'] == rc13_packages.BASELINE_IMAGE
+    effective = generation.effective_profile(profile, policy)
+    effective['workRoot'] = tmp_path
+    prior = tmp_path / 'tenant-pilot-cutover-rc12-v11.json'
+    prior.write_bytes(b'old journal')
+    assert journal_path(effective).name == 'tenant-pilot-cutover-rc13-v12.json'
+    assert prior.read_bytes() == b'old journal'
+
+
+@pytest.mark.parametrize(('index', 'key', 'value'), [
+    (2, 'approvedImage', generation.RC12_BASELINE_IMAGE),
+    (2, 'recoveryRequired', True), (3, 'phase', 'PILOT_ROLLED_BACK'),
+    (3, 'binding', {}), (3, 'activationRun', '47690073169'),
+    (1, 'productionBotId', generation.COHORT['applicationId']),
+])
+def test_rc13_requires_verified_terminal_rc12(index, key, value):
+    packet = rc13_documents()
+    packet[index][key] = value
+    with pytest.raises(Denied):
+        rc13_upgrade(packet)
+
+
+@pytest.mark.parametrize('change', ['packageQualification', 'restoreStartupRehearsal'])
+def test_rc13_requires_historical_package_and_restore_proofs(change):
+    from tools.staging_automation.pilot_cutover import digest
+    packet = rc13_documents()
+    prepared = packet[2]['tenantPilotActivationPrepared']
+    del prepared[change]
+    packet[3]['binding']['preparedSha256'] = digest(prepared)
+    with pytest.raises(Denied):
+        rc13_upgrade(packet)
+
+
+def test_rc13_rejects_moving_candidate_or_fallback():
+    policy, _, _ = rc13_upgrade(rc13_documents())
+    for key in ('tenantPilotActivation', 'tenantPilotCutover'):
+        modified = copy.deepcopy(policy)
+        target = modified[key] if key == 'tenantPilotActivation' else modified[key]['fallback']
+        target['commit'] = 'e' * 40
+        with pytest.raises(Denied):
+            generation.validate_generation(modified)
