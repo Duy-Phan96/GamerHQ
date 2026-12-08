@@ -285,6 +285,25 @@ class EventSkillDiscordTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(fetch.await_count, 3)
         self.assertEqual(dispatch.await_args.kwargs["guild_id"], 2)
 
+    async def test_delete_uses_retirement_contract_only_when_both_operations_exist(self):
+        interaction = self.interaction()
+        event = {"id": "native", "ownerId": "10", "status": "active",
+                 "config": self.builder().draft, "members": ["10"]}
+        exposed = []
+        interaction.client = SimpleNamespace(skill_runtime=SimpleNamespace(registry=SimpleNamespace(
+            get=lambda _: SimpleNamespace(manifest=SimpleNamespace(management_apis=SimpleNamespace(exposes=exposed))))))
+        manager = EventManager(None)
+        for names, expected in (([], "delete"), (["delete-retire"], "delete"),
+                                 (["delete-retire", "delete-retire-preview"], "delete-retire")):
+            exposed[:] = [SimpleNamespace(id=f"event-manager.{name}.v1") for name in names]
+            with patch("cogs.event_manager.call", AsyncMock(side_effect=[
+                    {"state": event}, {"revision": 4, "retention": "Reviewed policy."}])) as api:
+                await manager.action(interaction, "native", "delete")
+            self.assertEqual(api.await_args.args[1], expected + "-preview")
+            view = interaction.followup.send.await_args.kwargs["view"]
+            self.assertEqual(view.operation, expected)
+            self.assertEqual(view.confirm.label, "Delete Event")
+
     async def test_cleanup_preview_has_explicit_destructive_confirmation(self):
         interaction = self.interaction()
         manager = EventManager(None)
