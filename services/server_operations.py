@@ -538,7 +538,8 @@ async def _scan(guild, bot, *, message_keys=None, protected=None, verify_placeme
                 and (row.get('private') or initial_public_feed(row) or voice_board)):
             blank = SimpleNamespace(guild=guild, name=row['label'], id=0, category=expected_parent,
                                     overwrites={}, overwrites_for=lambda _: discord.PermissionOverwrite())
-            policy = initial_feed_policy(guild, row) if initial_public_feed(row) else rights(guild, row, blank)
+            policy = (setup_policy(guild, row, expected_parent) if voice_board else
+                      initial_feed_policy(guild, row) if initial_public_feed(row) else rights(guild, row, blank))
             row['create_overwrites'] = policy
             row['signature'].append(('policy', sorted(
                 (principal.id, allow.value, deny.value)
@@ -1213,6 +1214,17 @@ async def preview_voice_channel(guild, actor, bot=None):
         return empty, 'EXISTS'
     if row['status'] != 'MISSING' or row['raw'] or row['candidates']:
         return empty, 'REVIEW_REQUIRED'
+    # Review the exact creation ACL against the current Host and category.
+    # This never adds permissions to the existing category.
+    snapshot = row['destination'].guild
+    member = await guild.fetch_member(guild.me.id) if guild.me else None
+    if member is None or member.id != guild.me.id:
+        return empty, 'REVIEW_REQUIRED'
+    permissions = access.guild_permissions(snapshot, member)
+    effective = bulk_destination_permissions(snapshot, row['destination'], member)
+    if (effective is None or bulk_destination_issue(effective)
+            or bulk_policy_issue(row['create_overwrites'], permissions, destination=effective)):
+        return empty, 'REVIEW_REQUIRED'
     return {**empty, 'rows': [row]}, 'READY'
 
 
@@ -1641,6 +1653,30 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                             effective = bulk_destination_permissions(row['bulk_guild'], parent, member)
                             row['feed_creation_evidence'] = feed_creation_evidence(
                                 parent, member, {} if row.get('inherit_parent') else policy, effective)
+                        if row['name'] == 'manage-voice':
+                            # The generator may have been created earlier in a fresh
+                            # template transaction. Re-read all channel identities and
+                            # ownership immediately before creating only this child.
+                            from services.shared_event_category import voice_parent
+                            from services.server_configuration_preview import skill_configuration
+                            current = GuildSnapshot(guild, await channel_inventory.fetch(guild),
+                                                    await guild.fetch_roles())
+                            protected, _ = skill_configuration(current)
+                            verified = voice_parent(current, protected)
+                            if (verified is None or verified.id != parent.id
+                                    or db.get_setting(key)
+                                    or any(alias(c.name) == 'manage-voice' for c in current.text_channels)
+                                    or channel_inventory.total_count(current) >= 500
+                                    or len([c for c in current.channels if getattr(c, 'category_id', None) == verified.id]) >= 50):
+                                raise ServerMessageError('Manage Voice identity, capacity or parent changed; reopen preview.')
+                            host = await guild.fetch_member(guild.me.id)
+                            effective = bulk_destination_permissions(current, verified, host)
+                            if (host.id != guild.me.id or effective is None or bulk_destination_issue(effective)
+                                    or bulk_policy_issue(policy, access.guild_permissions(current, host), destination=effective)):
+                                raise ServerMessageError('Manage Voice creation permissions need review.')
+                            if policy_signature(verified.overwrites) != policy_signature(parent.overwrites):
+                                raise ServerMessageError('Voice parent permissions changed; reopen preview.')
+                            parent = verified
                         create = parent.create_voice_channel if kind == 'voice' else parent.create_text_channel
                         if bulk and row.get('inherit_parent'):
                             latest = await guild.fetch_channel(parent.id)
@@ -1683,6 +1719,11 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                     else: continue
                     if kind != 'message':
                         phase = 'save mapping after Discord creation'
+                        if row['name'] == 'manage-voice' and (
+                                resource.guild.id != guild.id or resource.category_id != parent.id
+                                or alias(resource.name) != 'manage-voice'
+                                or policy_signature(resource.overwrites) != policy_signature(policy)):
+                            raise ServerMessageError('Created channel differs from the reviewed Manage Voice identity or ACL; inspect manually.')
                         persist(guild, row, resource)
                     if create_checkpoint:
                         create_checkpoint(key, False)

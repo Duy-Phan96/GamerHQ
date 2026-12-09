@@ -26,6 +26,50 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
         self.guild.members = [actor]
         return actor
 
+    async def test_owner_scoped_manage_voice_creation_under_verified_shared_parent(self):
+        import json
+        owner = self.owner()
+        admin = SimpleNamespace(id=43, guild_permissions=discord.Permissions(administrator=True))
+        generator = DefaultVoice(self.guild, 'Create Voice', self.voice, 99999)
+        db.set_setting('managed_category:1:voice-channels', self.voice.id)
+        db.set_setting('managed_channel:1:create-voice', generator.id)
+        db.set_setting('skill_resources:1:event-manager', json.dumps({'voiceCategoryId': self.voice.id}))
+        before = {channel.id for channel in self.guild.channels}
+        parent_acl = dict(self.voice.overwrites)
+        with (patch('services.temp_voice_service.global_generator', return_value=(generator, '')),
+              patch.object(fixtures.FakeCategory, 'permissions_for',
+                           lambda category, member: discord.Permissions.all(), create=True)):
+            with self.assertRaises(ServerMessageError):
+                await ops.preview_voice_channel(self.guild, admin, self.bot)
+            draft, status = await ops.preview_voice_channel(self.guild, owner, self.bot)
+            self.assertEqual(status, 'READY')
+            self.assertEqual([row['name'] for row in draft['rows']], ['manage-voice'])
+            self.assertEqual(before, {channel.id for channel in self.guild.channels})
+            with self.assertRaises(ServerMessageError):
+                await ops.apply_voice_channel(self.guild, owner, draft, self.bot)
+            with self.assertRaises(ServerMessageError):
+                await ops.apply_voice_channel(self.guild, admin, draft, self.bot, confirmed=True)
+            db.set_setting('skill_resources:1:foreign', json.dumps({'voiceCategoryId': self.voice.id}))
+            done, skipped = await ops.apply_voice_channel(self.guild, owner, draft, self.bot, confirmed=True)
+            self.assertFalse(done)
+            self.assertTrue(skipped)
+            self.assertEqual(before, {channel.id for channel in self.guild.channels})
+            db.set_setting('skill_resources:1:foreign', '{}')
+            draft, status = await ops.preview_voice_channel(self.guild, owner, self.bot)
+            self.assertEqual(status, 'READY')
+            done, skipped = await ops.apply_voice_channel(self.guild, owner, draft, self.bot, confirmed=True)
+            self.assertEqual(len(done), 1)
+            self.assertFalse(skipped)
+            board = self.guild.get_channel(int(db.get_setting('managed_channel:1:manage-voice')))
+            self.assertEqual(board.category_id, self.voice.id)
+            self.assertEqual(parent_acl, self.voice.overwrites)
+            self.assertIs(board.overwrites_for(self.guild.default_role).send_messages, False)
+            self.assertIs(board.overwrites_for(self.guild.default_role).view_channel, True)
+            self.assertEqual({channel.id for channel in self.guild.channels} - before, {board.id})
+            repeat, status = await ops.preview_voice_channel(self.guild, owner, self.bot)
+            self.assertEqual(status, 'EXISTS')
+            self.assertEqual(repeat['rows'], [])
+
     def test_core_install_mask_covers_fresh_template_overwrites(self):
         from services import discord_permissions as access, server_templates as templates
 
