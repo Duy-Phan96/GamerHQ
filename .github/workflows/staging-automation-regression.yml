@@ -353,7 +353,44 @@ jobs:
           sudo git config --system --add safe.directory "$PWD"
           sudo git config --system --add "$mirror" "$origin"
           trap 'sudo git config --system --fixed-value --unset-all "$mirror" "$origin"; sudo git config --system --fixed-value --unset-all safe.directory "$PWD"' EXIT
-          sudo env GITHUB_ACTIONS=true python3 -m tools.staging_automation_smoke --commit ff519f698f973b056eeae0b9d026a71dbf8fbaae
+          # Execute the pinned historical fixture, adapting only its expected
+          # exit status for systemd's explicit EACCES propagation. Keep all
+          # installed code, source pins, and subsequent SSH checks untouched.
+          sudo env GITHUB_ACTIONS=true python3 - <<'PY'
+          import json
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          pin = 'ff519f698f973b056eeae0b9d026a71dbf8fbaae'
+          path = Path('tools/staging_automation_smoke.py')
+          original = subprocess.check_output(['git', 'show', pin + ':' + str(path)])
+          assert path.read_bytes() == original
+          source = original.decode()
+          before = 'assert denied.returncode == 2, denied_evidence'
+          after = (
+              'assert denied.returncode in (1, 2) and '
+              '((denied_evidence["stderrPermissionDenied"] and denied_evidence["stderrControllerPath"]) or '
+              '(denied_evidence["stdoutPermissionDenied"] and denied_evidence["stdoutControllerPath"])), denied_evidence'
+          )
+          assert source.count(before) == 1
+          source = source.replace(before, after)
+          sys.argv = [str(path), '--commit', pin]
+          try:
+              exec(compile(source, str(path), 'exec'), {'__name__': '__main__', '__file__': str(path)})
+          except subprocess.CalledProcessError as error:
+              # Never print arbitrary captured output; only the historical
+              # installer's bounded, structured, non-sensitive failure code.
+              try:
+                  payload = json.loads(error.stderr or '')
+                  code = payload.get('enrollmentError', '')
+                  if isinstance(code, str) and re.fullmatch('[A-Z_]{1,80}', code):
+                      print('historicalEnrollmentError=' + code, flush=True)
+              except (ValueError, AttributeError, TypeError):
+                  pass
+              raise
+          PY
       - name: Build the exact baseline and rehearse the approved Host overlay offline
         shell: bash
         run: |
