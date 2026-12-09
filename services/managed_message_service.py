@@ -444,7 +444,68 @@ async def health(guild, *, messages=True):
     return issues
 
 
-async def save(guild, user, draft, *, reset=False, confirmed=False, content_only=False):
+def legacy_notification_key(guild):
+    return f'role_message:{guild.id}:language'
+
+
+async def notification_control_draft(guild, state, message):
+    """Recognize only the retired Stream Updates slot of the existing role pin."""
+    from cogs.roles import RoleToggleView
+    from services.server_operations import component_payload_matches, public_message_issue
+    from services.managed_content_pack import verify_host_destination
+    from services.message_reconciliation import references, fingerprint
+    key = legacy_notification_key(guild)
+    if state['key'] != key or state['buttons'] != state['default_buttons']:
+        raise ServerMessageError('Notification controls are customized or unavailable; manual review required.')
+    channel = message.channel
+    if await public_message_issue(guild, channel, publish=True):
+        raise ServerMessageError('Notification pin destination or permissions need review.')
+    verify_host_destination(guild, channel)
+    references(message.id, key)
+    if message.embeds or getattr(message, 'attachments', []) or getattr(message, 'webhook_id', None):
+        raise ServerMessageError('Notification pin contains unsupported components.')
+    current_view = RoleToggleView('🔔 Interests & Notifications')
+    buttons = serialize_view(current_view)
+    old = state['buttons']
+    if (len(old) != len(buttons) or
+            [b.get('target') for b in old] != [
+                'ROLE_stream-updates' if b['target'] == 'ROLE_public-events' else b['target'] for b in buttons]):
+        raise ServerMessageError('No exact legacy notification control pattern; manual review required.')
+    expected = discord.ui.View(timeout=None)
+    for previous, canonical in zip(old, buttons):
+        if canonical['target'] == 'ROLE_public-events':
+            if (previous.get('type') != 'ACTION' or previous.get('label') != 'Stream Updates'
+                    or previous.get('enabled') is not True):
+                raise ServerMessageError('Legacy notification control differs; manual review required.')
+            custom_id = 'gamerhq:preference:base:stream-updates'
+        else:
+            if previous != canonical:
+                raise ServerMessageError('Other notification controls differ; manual review required.')
+            custom_id = ACTIONS[canonical['target']][1]
+        expected.add_item(discord.ui.Button(label=previous['label'], emoji=previous['emoji'] or None,
+                                            custom_id=custom_id, disabled=not previous['enabled']))
+    if not component_payload_matches(
+            [component.to_dict() for component in getattr(message, 'components', [])],
+            expected.to_components()):
+        raise ServerMessageError('Live notification controls differ from the saved controls.')
+    validate(guild, key, state['content'], buttons)
+    return dict(key=key, version=state['version'], snapshot=digest(state),
+                fingerprint=fingerprint(message), content=state['content'], buttons=buttons)
+
+
+async def preview_notification_controls(guild, user):
+    require_admin(guild, user)
+    state = load(legacy_notification_key(guild))
+    if not state:
+        raise ServerMessageError('No registered notification pin.')
+    message = await inspect(guild, state)
+    draft = await notification_control_draft(guild, state, message)
+    require_admin(guild, user)
+    return draft
+
+
+async def save(guild, user, draft, *, reset=False, confirmed=False, content_only=False,
+               notification_repair=False):
     require_admin(guild, user)
     if not confirmed:
         raise ServerMessageError('Preview and explicitly confirm before saving or resetting.')
@@ -458,22 +519,31 @@ async def save(guild, user, draft, *, reset=False, confirmed=False, content_only
             raise ServerMessageError('This content preview is stale. Export and review again.')
         message = await inspect(guild, state)
         require_admin(guild, user)
+        if notification_repair:
+            if reset or content_only or draft != await notification_control_draft(guild, state, message):
+                raise ServerMessageError('Notification control preview changed; review again.')
+            require_admin(guild, user)
         updated = copy.deepcopy(state)
         updated['content'] = state['default_content'] if reset else draft['content']
         updated['buttons'] = copy.deepcopy(state['buttons'] if content_only else
                                            state['default_buttons'] if reset else draft['buttons'])
         validate(guild, key, updated['content'], updated['buttons'])
         view = None if content_only else render(updated['buttons'])
-        updated.update(customized=not reset, version=state['version'] + 1, pending=True)
+        if notification_repair:
+            updated['default_buttons'] = copy.deepcopy(updated['buttons'])
+        updated.update(customized=state['customized'] if notification_repair else not reset,
+                       version=state['version'] + 1, pending=True)
         # Durable intent before Discord: failed/uncertain HTTP is recovered by
         # normal refresh, never by recreating a pin from an editor interaction.
         audit = (guild.id, user.id, state['channel_id'], key,
                  state['content'] != updated['content'], state['buttons'] != updated['buttons'],
                  digest([state['content'], state['buttons']]), digest([updated['content'], updated['buttons']]),
-                 'content-update' if content_only else 'reset' if reset else 'edit', int(time.time()))
+                 'notification-control-repair' if notification_repair else 'content-update' if content_only else 'reset' if reset else 'edit', int(time.time()))
         store(updated, audit)
         try:
-            if content_only:
+            if notification_repair:
+                await message.edit(view=view, allowed_mentions=discord.AllowedMentions.none())
+            elif content_only:
                 await message.edit(content=updated['content'], allowed_mentions=discord.AllowedMentions.none())
             else:
                 await message.edit(content=updated['content'], embed=None, view=view, allowed_mentions=discord.AllowedMentions.none())

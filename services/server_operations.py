@@ -1233,7 +1233,16 @@ async def preview_pin_registration(guild, actor, bot=None, *, keys=None):
     for key in sorted(selected):
         item = dict(key=key, label=specs[key][0])
         if key not in unregistered:
-            item['status'] = 'REGISTERED'
+            state = managed.load(key)
+            try:
+                managed.validate(guild, key, state['content'], state['buttons'])
+                await managed.inspect(guild, state)
+                item['status'] = 'REGISTERED'
+            except (ServerMessageError, discord.HTTPException, KeyError, TypeError, ValueError, TimeoutError):
+                item.update(status='REVIEW_REQUIRED', reason='Registered pin has invalid state, controls or ownership; no automatic registration.')
+                if key == managed.legacy_notification_key(guild) and any(
+                        b.get('target') == 'ROLE_stream-updates' for b in state.get('buttons', [])):
+                    item['reason'] = 'Retired Stream Updates action; use Review Notification Controls.'
         else:
             row = rows.get(key)
             try:

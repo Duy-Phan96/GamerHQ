@@ -37,7 +37,7 @@
     {
       "board": "role-notifications",
       "title": "Interests & Notifications",
-      "content": "# 🔔 Interests & Notifications\n\nChoose the types of updates you'd like to receive on GamerHQ. You can opt into community events, stream updates, giveaways, gaming news and deals individually.\n\nOnly select the topics you're interested in. You can change these preferences whenever you like."
+      "content": "# 🔔 Interests & Notifications\n\nChoose the types of updates you'd like to receive on GamerHQ. You can opt into community events, public events, giveaways, gaming news and deals individually.\n\nOnly select the topics you're interested in. You can change these preferences whenever you like."
     },
     {
       "board": "role-suggest",

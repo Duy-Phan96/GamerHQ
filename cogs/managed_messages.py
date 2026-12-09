@@ -77,12 +77,25 @@ class Channels(EditorView):
             self.select('Select channel', [discord.SelectOption(label=c.name[:100], value=str(cid)) for cid, c in channels.items()], self.choose)
         self.button('Export Content', self.export_content, disabled=not states)
         self.button('Review Existing Pins', self.review_existing_pins)
+        notification = service.load(service.legacy_notification_key(session.guild))
+        if notification and any(b.get('target') == 'ROLE_stream-updates' for b in notification['buttons']):
+            self.button('Review Notification Controls', self.review_notification_controls)
         self.button('Cancel', self.cancel)
 
     async def export_content(self, interaction):
         await interaction.response.defer(ephemeral=True)
         data = await batch.export(interaction.guild, interaction.user)
         await interaction.followup.send('Edit only the content fields, remove unchanged rows if desired, then upload the JSON using /server pinned-messages. Keep the server, keys and snapshots unchanged.', file=discord.File(io.BytesIO(batch.encode(data)), filename='gamerhq-content.json'), ephemeral=True)
+
+    async def review_notification_controls(self, interaction):
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        draft = await service.preview_notification_controls(interaction.guild, interaction.user)
+        await interaction.followup.send(
+            "Review Interests & Notifications: replace the retired **Stream Updates** button with "
+            "**Public Events**. Existing message text, pin, other controls and all member role "
+            "assignments are preserved. No new roles or channels are created.",
+            view=ConfirmNotificationControls(self.session, draft), ephemeral=True,
+            allowed_mentions=discord.AllowedMentions.none())
 
     async def review_existing_pins(self, interaction):
         from services.server_operations import preview_pin_registration
@@ -362,6 +375,23 @@ async def open_editor(interaction):
         await interaction.followup.send(text, view=Channels(Session(interaction.guild, interaction.user.id), states), ephemeral=True)
     except (ServerMessageError, discord.HTTPException, sqlite3.Error, ValueError):
         await error(interaction, 'Owner/admin access and healthy managed pins are required. Check /server health and setup Repair.')
+
+class ConfirmNotificationControls(EditorView):
+    def __init__(self, session, draft):
+        super().__init__(session)
+        self.draft = copy.deepcopy(draft)
+        self.button('Replace Legacy Button', self.apply, style=discord.ButtonStyle.success)
+        self.button('Cancel', self.cancel)
+
+    async def apply(self, interaction):
+        self.session.finished = True
+        self.stop()
+        await interaction.response.defer()
+        await service.save(interaction.guild, interaction.user, self.draft,
+                           notification_repair=True, confirmed=True)
+        await show(interaction, 'Notification controls updated. Text and existing role assignments preserved. '
+                   'Reopen /server pinned-messages to edit the pin.', None)
+
 
 class ConfirmPinRegistration(EditorView):
     def __init__(self, session, draft):

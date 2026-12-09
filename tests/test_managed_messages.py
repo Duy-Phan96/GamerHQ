@@ -313,6 +313,51 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("view", args.kwargs)
         self.assertEqual(managed.records(self.guild), before)
 
+    async def test_exact_legacy_notification_control_repair(self):
+        from services import server_operations as operations
+        key = managed.legacy_notification_key(self.guild)
+        state = self.draft(key)
+        message = self.message(state)
+        old_buttons = copy.deepcopy(state["buttons"])
+        slot = next(b for b in old_buttons if b["target"] == "ROLE_public-events")
+        slot.update(target="ROLE_stream-updates", label="Stream Updates", emoji="🎥")
+        state["buttons"] = copy.deepcopy(old_buttons)
+        state["default_buttons"] = copy.deepcopy(old_buttons)
+        managed.store(state)
+        legacy = discord.ui.View(timeout=None)
+        for b in old_buttons:
+            cid = ("gamerhq:preference:base:stream-updates" if b["target"] == "ROLE_stream-updates"
+                   else managed.ACTIONS[b["target"]][1])
+            legacy.add_item(discord.ui.Button(label=b["label"], emoji=b["emoji"] or None, custom_id=cid))
+        message.view = legacy
+        message.components = [SimpleNamespace(to_dict=lambda row=row: row)
+                              for row in legacy.to_components()]
+        body = message.content
+        with patch.object(operations, "public_message_issue", AsyncMock(return_value=None)):
+            draft = await managed.preview_notification_controls(self.guild, self.admin)
+            self.assertEqual(self.draft(key), state)
+            with self.assertRaises(ServerMessageError):
+                await managed.save(self.guild, self.member, draft, notification_repair=True, confirmed=True)
+            with self.assertRaises(ServerMessageError):
+                await managed.save(self.guild, self.admin, draft, notification_repair=True)
+            changed = copy.deepcopy(draft)
+            changed["content"] = "Unreviewed change"
+            with self.assertRaises(ServerMessageError):
+                await managed.save(self.guild, self.admin, changed, notification_repair=True, confirmed=True)
+            updated = await managed.save(self.guild, self.admin, draft, notification_repair=True, confirmed=True)
+            self.assertEqual(updated["buttons"], updated["default_buttons"])
+            self.assertEqual(updated["message_id"], state["message_id"])
+            self.assertEqual(updated["content"], body)
+            self.assertEqual(message.content, body)
+            self.assertTrue(message.pinned)
+            self.assertFalse(updated["pending"])
+            self.assertEqual(updated["customized"], state["customized"])
+            self.assertIn("ROLE_public-events", [b["target"] for b in updated["buttons"]])
+            self.assertNotIn("ROLE_stream-updates", [b["target"] for b in updated["buttons"]])
+            self.assertIn(key, [s["key"] for s in await managed.available(self.guild)])
+            with self.assertRaises(ServerMessageError):
+                await managed.save(self.guild, self.admin, draft, notification_repair=True, confirmed=True)
+
     async def test_register_existing_pin_preview_apply_and_replay(self):
         from services import server_operations as operations
         key = f"suggestions_entry:{self.guild.id}"
