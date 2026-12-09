@@ -81,9 +81,22 @@ class Channels(EditorView):
         if notification and any(b.get('target') == 'ROLE_stream-updates' for b in notification['buttons']):
             self.button('Review Notification Controls', self.review_notification_controls)
         if session.actor_id == session.guild.owner_id:
+            self.button('Review Compact Selectors', self.review_compact_selectors)
             self.button('Review Voice Channel', self.review_voice_channel)
             self.button('Review Information Pins', self.review_introduction_setup)
         self.button('Cancel', self.cancel)
+
+    async def review_compact_selectors(self, interaction):
+        from services import compact_selector_migration as migration
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        drafts, report = await migration.preview(interaction.guild, interaction.user)
+        summary = '\n'.join(f"{row['label']}: {row['status']}" for row in report)
+        controls = {"view": ConfirmCompactSelectors(self.session, drafts)} if drafts else {}
+        await interaction.followup.send(
+            "Review compact selector controls (existing registered pins only):\n" + summary
+            + "\nOnly verified rows will be updated. No role assignments or channel IDs change.",
+            file=discord.File(io.BytesIO(batch.encode(report)), filename='compact-selectors-preview.json'),
+            ephemeral=True, allowed_mentions=discord.AllowedMentions.none(), **controls)
 
     async def review_voice_channel(self, interaction):
         from services.server_operations import preview_voice_channel
@@ -453,6 +466,27 @@ class ConfirmNotificationControls(EditorView):
                            notification_repair=True, confirmed=True)
         await show(interaction, 'Notification controls updated. Text and existing role assignments preserved. '
                    'Reopen /server pinned-messages to edit the pin.', None)
+
+
+class ConfirmCompactSelectors(EditorView):
+    def __init__(self, session, drafts):
+        super().__init__(session)
+        self.drafts = copy.deepcopy(drafts)
+        self.button('Apply Compact Selectors', self.apply, style=discord.ButtonStyle.success)
+        self.button('Cancel', self.cancel)
+
+    async def apply(self, interaction):
+        from services import compact_selector_migration as migration
+        self.session.finished = True
+        self.stop()
+        await interaction.response.defer()
+        results = await migration.apply(interaction.guild, interaction.user, self.drafts, confirmed=True)
+        counts = {status: sum(r['status'] == status for r in results)
+                  for status in ('SAVED', 'SKIPPED', 'PENDING')}
+        await show(interaction, f"Saved: {counts['SAVED']} · Skipped: {counts['SKIPPED']} · Pending: {counts['PENDING']}."
+                   " Reopen the editor; do not retry pending delivery.", None)
+        await interaction.followup.send(file=discord.File(io.BytesIO(batch.encode(results)),
+            filename='compact-selectors-result.json'), ephemeral=True)
 
 
 class ConfirmPinRegistration(EditorView):

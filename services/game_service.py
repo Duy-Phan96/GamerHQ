@@ -144,7 +144,18 @@ async def remove_game_structure(guild: discord.Guild, game: dict):
     raise ValueError('Use /area manage with a safety preview and explicit confirmation.')
 
 
-def build_choose_games_message():
+def build_choose_games_message(*, compact=False):
+    if compact:
+        return (
+            "# 🎮 Choose Your Games\n\n"
+            "Pick the games you play or are interested in. Your game roles are part of your "
+            "GamerHQ profile and may also give you access to dedicated game channels.\n\n"
+            "**Browse Games** — open your personal selector.\n"
+            "**Quick Select** — jump directly to Popular or a letter range.\n"
+            "**Suggest Game** — request a missing game.\n\n"
+            "Changes are saved automatically. You can also use " 
+            "\u0060/game select\u0060 or \u0060/game suggest\u0060 in chat."
+        )
     return (
         "# 🎮 Choose Your Games\n\n"
         "Pick the games you play or are interested in. Your game roles are part of your "
@@ -294,6 +305,8 @@ async def _refresh_choose_games_message(bot, view=None, intro_view=None, *, chan
         from services.server_service import upsert_fixed_message
         key = "choose_games_message_id"
         registered = managed.load(key)
+        compact = managed.compact_selector_defaults(key)
+        overview_view = managed.selector_default_view(key, overview_view)
         if key in managed.specs(channel.guild):
             if registered:
                 # The editor and owning renderer share the same saved content,
@@ -311,7 +324,7 @@ async def _refresh_choose_games_message(bot, view=None, intro_view=None, *, chan
             elif intro_id:
                 raise ValueError("MANUAL_REVIEW: mapped selector pin is missing.")
             intro = await upsert_fixed_message(channel, setting_key=key,
-                content=build_choose_games_message(), pin=True, view=overview_view)
+                content=build_choose_games_message(compact=compact), pin=True, view=overview_view)
             if intro is None:
                 raise ValueError("MANUAL_REVIEW: selector board is retired.")
         else:

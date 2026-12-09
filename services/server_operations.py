@@ -311,7 +311,7 @@ def message_view(guild, key):
         from cogs.roles import ChooseRolesHubView, RoleToggleView
         if key == keys['intro']: return ChooseRolesHubView()
         for section, group, _ in SECTIONS:
-            if key == keys[section]: return RoleToggleView(group)
+            if key == keys[section]: return managed.selector_default_view(key, RoleToggleView(group))
     if key.startswith('server_pinned_message_'):
         board = guild.get_channel(int(key.removeprefix('server_pinned_message_')))
         if board and alias(board.name) == 'welcome':
@@ -321,7 +321,7 @@ def message_view(guild, key):
     if key.startswith('choose_games_'):
         from cogs.games import ChooseGamesButtons, GameCategoryView
         from services.game_service import build_choose_games_sections, _choose_games_section_key
-        if key == 'choose_games_message_id': return ChooseGamesButtons()
+        if key == 'choose_games_message_id': return managed.selector_default_view(key, ChooseGamesButtons())
         for title, games in build_choose_games_sections():
             if key == messages.SECTION_PREFIX + _choose_games_section_key(title): return GameCategoryView(games)
     if key.startswith('suggestions_entry:'):

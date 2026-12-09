@@ -516,8 +516,21 @@ async def preview_notification_controls(guild, user):
     return draft
 
 
+def compact_selector_defaults(key):
+    state = load(key)
+    return bool(state and any(
+        b.get('target') in {'OPEN_PLATFORMS', 'OPEN_INTERESTS'}
+        or str(b.get('target', '')).startswith('GAME_QUICK_')
+        for b in state.get('default_buttons', ())))
+
+
+def selector_default_view(key, legacy_view):
+    # Retain owner-approved compact defaults across refresh/reconciliation.
+    return render(load(key)['default_buttons']) if compact_selector_defaults(key) else legacy_view
+
+
 async def save(guild, user, draft, *, reset=False, confirmed=False, content_only=False,
-               notification_repair=False):
+               notification_repair=False, compact_selector_repair=False):
     require_admin(guild, user)
     if not confirmed:
         raise ServerMessageError('Preview and explicitly confirm before saving or resetting.')
@@ -535,26 +548,38 @@ async def save(guild, user, draft, *, reset=False, confirmed=False, content_only
             if reset or content_only or draft != await notification_control_draft(guild, state, message):
                 raise ServerMessageError('Notification control preview changed; review again.')
             require_admin(guild, user)
+        if compact_selector_repair:
+            from services import compact_selector_migration as migration
+            migration.require_owner(guild, user)
+            if (reset or content_only or notification_repair
+                    or draft != await migration.draft_for(guild, state, message)):
+                raise ServerMessageError('Selector preview changed; review again.')
+            migration.require_owner(guild, user)
         updated = copy.deepcopy(state)
         updated['content'] = state['default_content'] if reset else draft['content']
         updated['buttons'] = copy.deepcopy(state['buttons'] if content_only else
                                            state['default_buttons'] if reset else draft['buttons'])
         validate(guild, key, updated['content'], updated['buttons'])
         view = None if content_only else render(updated['buttons'])
-        if notification_repair:
+        if notification_repair or compact_selector_repair:
             updated['default_buttons'] = copy.deepcopy(updated['buttons'])
-        updated.update(customized=state['customized'] if notification_repair else not reset,
+        if compact_selector_repair and key == 'choose_games_message_id':
+            from services.game_service import build_choose_games_message
+            updated['default_content'] = build_choose_games_message(compact=True)
+        updated.update(customized=state['customized'] if notification_repair or compact_selector_repair else not reset,
                        version=state['version'] + 1, pending=True)
         # Durable intent before Discord: failed/uncertain HTTP is recovered by
         # normal refresh, never by recreating a pin from an editor interaction.
         audit = (guild.id, user.id, state['channel_id'], key,
                  state['content'] != updated['content'], state['buttons'] != updated['buttons'],
                  digest([state['content'], state['buttons']]), digest([updated['content'], updated['buttons']]),
-                 'notification-control-repair' if notification_repair else 'content-update' if content_only else 'reset' if reset else 'edit', int(time.time()))
+                 'compact-selector-repair' if compact_selector_repair else 'notification-control-repair' if notification_repair else 'content-update' if content_only else 'reset' if reset else 'edit', int(time.time()))
         store(updated, audit)
         try:
             if notification_repair:
                 await message.edit(view=view, allowed_mentions=discord.AllowedMentions.none())
+            elif compact_selector_repair:
+                await message.edit(content=updated['content'], view=view, allowed_mentions=discord.AllowedMentions.none())
             elif content_only:
                 await message.edit(content=updated['content'], allowed_mentions=discord.AllowedMentions.none())
             else:
@@ -632,7 +657,7 @@ def canonical_boards(guild, bot=None, *, warnings=None, defaults=False):
     board = guild.get_channel(games.choose_games_channel_id(guild.id))
     from services.server_operations import private
     if board in guild.text_channels and (games.CHOOSE_GAMES_CHANNEL_ID or not private(board)):
-        result['choose_games_message_id'] = (board, games.build_choose_games_message())
+        result['choose_games_message_id'] = (board, games.build_choose_games_message(compact=compact_selector_defaults('choose_games_message_id')))
         for title, _ in games.build_choose_games_sections():
             result['choose_games_section_message_ids:' + games._choose_games_section_key(title)] = (board, title)
     from services import command_guide_service as guides
