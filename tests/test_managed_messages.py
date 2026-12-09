@@ -313,6 +313,78 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("view", args.kwargs)
         self.assertEqual(managed.records(self.guild), before)
 
+    async def test_register_existing_pin_preview_apply_and_replay(self):
+        from services import server_operations as operations
+        key = f"suggestions_entry:{self.guild.id}"
+        before = managed.load(key)
+        message = self.message(before)
+        channel = message.channel
+        view = operations.message_view(self.guild, key)
+        message.components = [SimpleNamespace(to_dict=lambda row=row: row)
+                              for row in view.to_components()]
+        message.content += "\n\nModerator-specific existing copy."
+        live_content = message.content
+        old_sends, old_edits, old_view = channel.sends, message.edits, message.view
+        with db.connect() as conn:
+            conn.execute("DELETE FROM managed_message_content WHERE setting_key=?", (key,))
+
+        async def scan(guild, bot=None, **kwargs):
+            row = await operations.inspect_message(guild, key, channel, before["default_content"],
+                before["default_content"], boards={key: (channel, before["default_content"])})
+            return [row]
+
+        with patch.object(operations, "scan", side_effect=scan), \
+                patch.object(operations, "public_message_issue", AsyncMock(return_value=None)):
+            draft = await operations.preview_pin_registration(self.guild, self.admin, keys={key})
+            self.assertEqual(list(draft["ready"]), [key])
+            self.assertIsNone(managed.load(key))
+            with self.assertRaises(ServerMessageError):
+                await operations.apply_pin_registration(self.guild, self.admin, draft)
+            with self.assertRaises(ServerMessageError):
+                await operations.apply_pin_registration(self.guild, self.member, draft, confirmed=True)
+            result = await operations.apply_pin_registration(self.guild, self.admin, draft, confirmed=True)
+            self.assertEqual(result, [{"key": key, "status": "REGISTERED"}])
+            state = managed.load(key)
+            self.assertEqual(state["message_id"], message.id)
+            self.assertEqual(state["content"], live_content)
+            self.assertTrue(state["customized"])
+            self.assertEqual(state["buttons"], before["buttons"])
+            self.assertEqual((channel.sends, message.edits, message.view), (old_sends, old_edits, old_view))
+            self.assertTrue(message.pinned)
+            replay = await operations.apply_pin_registration(self.guild, self.admin, draft, confirmed=True)
+            self.assertEqual(replay, [{"key": key, "status": "SKIPPED"}])
+            self.assertEqual(managed.load(key), state)
+
+    async def test_register_existing_pin_rejects_drift_and_unpinned_message(self):
+        from services import server_operations as operations
+        key = f"suggestions_entry:{self.guild.id}"
+        before = managed.load(key)
+        message = self.message(before)
+        channel = message.channel
+        view = operations.message_view(self.guild, key)
+        message.components = [SimpleNamespace(to_dict=lambda row=row: row)
+                              for row in view.to_components()]
+        with db.connect() as conn:
+            conn.execute("DELETE FROM managed_message_content WHERE setting_key=?", (key,))
+
+        async def scan(guild, bot=None, **kwargs):
+            return [await operations.inspect_message(guild, key, channel, before["default_content"],
+                before["default_content"], boards={key: (channel, before["default_content"])})]
+
+        with patch.object(operations, "scan", side_effect=scan), \
+                patch.object(operations, "public_message_issue", AsyncMock(return_value=None)):
+            draft = await operations.preview_pin_registration(self.guild, self.admin, keys={key})
+            self.assertEqual(list(draft["ready"]), [key])
+            message.content += "\n\nChanged after review."
+            result = await operations.apply_pin_registration(self.guild, self.admin, draft, confirmed=True)
+            self.assertEqual(result, [{"key": key, "status": "SKIPPED"}])
+            self.assertIsNone(managed.load(key))
+            message.pinned = False
+            draft = await operations.preview_pin_registration(self.guild, self.admin, keys={key})
+            self.assertEqual(draft["ready"], {})
+            self.assertEqual(draft["report"][0]["status"], "REVIEW_REQUIRED")
+            self.assertIsNone(managed.load(key))
+
     async def test_batch_preserves_intervening_manual_changes(self):
         manifest = await batch.export(self.guild, self.admin)
         row = next(r for r in manifest['updates'] if r['key'] == self.key)

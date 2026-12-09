@@ -1182,6 +1182,119 @@ async def preview(guild, actor, mode, bot=None, *, scope=None, message_keys=None
                 template_staff=template_staff)
 
 
+def pin_registration_candidate(guild, row):
+    """Build a database-only registration from an exact, existing mapped pin."""
+    key = row['key']
+    snapshot = row['guild']
+    spec = managed.specs(snapshot).get(key)
+    message = row['resource']
+    if (snapshot.id != guild.id or not spec or managed.load(key) is not None
+            or row['status'] != 'EXACT_MATCH' or message is None
+            or len(row['candidates']) != 1 or row['safe'] != [message.id]
+            or row['raw'] != str(message.id) or messages.mapping(key) != str(message.id)
+            or db.get_setting(spec[1]) != str(message.channel.id)
+            or message.channel.id != row['channel'].id
+            or message.channel.guild.id != guild.id
+            or not guild.me or message.author.id != guild.me.id
+            or message.type != discord.MessageType.default or not message.pinned
+            or message.embeds or getattr(message, 'attachments', [])
+            or getattr(message, 'webhook_id', None)):
+        raise ServerMessageError('Existing pinned message identity or controls need review.')
+    messages.references(message.id, key)
+    if any((state['channel_id'], state['message_id']) == (message.channel.id, message.id)
+           for state in managed.records(guild)):
+        raise ServerMessageError('Message is already registered under another key.')
+    view = message_view(snapshot, key)
+    if not component_payload_matches(
+            [component.to_dict() for component in getattr(message, 'components', [])],
+            view.to_components() if view else []):
+        raise ServerMessageError('Existing controls differ from the owning renderer.')
+    buttons = managed.serialize_view(view)
+    managed.validate(snapshot, key, message.content, buttons)
+    managed.validate(snapshot, key, row['content'], buttons)
+    state = dict(key=key, guild_id=guild.id, channel_id=message.channel.id,
+                 message_id=message.id, label=spec[0], content=message.content, buttons=buttons,
+                 default_content=row['content'], default_buttons=buttons,
+                 customized=message.content != row['content'], version=1,
+                 content_hash=managed.digest(message.content), pending=False)
+    return dict(state=state, fingerprint=managed.digest(wire(message)))
+
+
+async def preview_pin_registration(guild, actor, bot=None, *, keys=None):
+    """Only existing saved identities qualify; no adoption, publication or repair."""
+    tenants.require_guild(guild.id)
+    managed.require_admin(guild, actor)
+    specs = managed.specs(guild)
+    selected = set(specs) if keys is None else set(keys) & set(specs)
+    unregistered = {key for key in selected if managed.load(key) is None}
+    rows = {row['key']: row for row in await scan(guild, bot, fresh=True, message_keys=unregistered)
+            if row['kind'] == 'message'} if unregistered else {}
+    ready, report = {}, []
+    for key in sorted(selected):
+        item = dict(key=key, label=specs[key][0])
+        if key not in unregistered:
+            item['status'] = 'REGISTERED'
+        else:
+            row = rows.get(key)
+            try:
+                if row is None:
+                    raise ServerMessageError('No verified public Host message destination.')
+                candidate = pin_registration_candidate(guild, row)
+                ready[key] = candidate
+                item.update(status='READY', message_id=str(candidate['state']['message_id']),
+                            channel_id=str(candidate['state']['channel_id']))
+            except (ServerMessageError, KeyError, TypeError, ValueError):
+                item.update(status='REVIEW_REQUIRED',
+                            reason='No unique, mapped, pinned message with verified controls. Nothing will be changed.')
+        report.append(item)
+    if keys is None:
+        labels = {spec[0] for spec in specs.values()}
+        for label in ('Announcements', 'General', 'Public Events', 'Temporary Voice',
+                      'Choose Your Games', 'Create Event', 'Looking for Group'):
+            if label not in labels:
+                report.append(dict(label=label, status='REVIEW_REQUIRED',
+                    reason='No eligible mapped Host destination. Review channel mapping or Skill ownership separately.'))
+    managed.require_admin(guild, actor)
+    return dict(guild_id=guild.id, actor_id=actor.id, created=time.time(), ready=ready, report=report)
+
+
+async def apply_pin_registration(guild, actor, draft, bot=None, *, confirmed=False):
+    tenants.require_guild(guild.id)
+    managed.require_admin(guild, actor)
+    if (not confirmed or draft['guild_id'] != guild.id or draft['actor_id'] != actor.id
+            or time.time() - draft['created'] > 240):
+        raise ServerMessageError('Open a fresh registration preview and explicitly confirm.')
+    ready = draft['ready']
+    if not ready:
+        return []
+    results = []
+    async with managed.lock(f'operations:{guild.id}'), AsyncExitStack() as locks:
+        # Match the existing selector refresh lock order before the editor lock.
+        for channel_id in sorted({item['state']['channel_id'] for key, item in ready.items()
+                                  if key == 'choose_games_message_id'}):
+            await locks.enter_async_context(managed.lock(f'choose_games_refresh:{channel_id}'))
+        for key in sorted(ready):
+            await locks.enter_async_context(managed.lock(key))
+        fresh = await preview_pin_registration(guild, actor, bot, keys=set(ready))
+        for key, candidate in ready.items():
+            status = 'SKIPPED'
+            if fresh['ready'].get(key) == candidate:
+                state = candidate['state']
+                managed.require_admin(guild, actor)
+                if managed.load(key) is None and managed.mapped(guild, state):
+                    try:
+                        messages.references(state['message_id'], key)
+                        # No Discord mutations: this is only an editor registry insert.
+                        audit = (guild.id, actor.id, state['channel_id'], key, False, False,
+                                 state['content_hash'], state['content_hash'], 'register-existing', int(time.time()))
+                        managed.store(state, audit)
+                        status = 'REGISTERED'
+                    except ServerMessageError:
+                        pass
+            results.append(dict(key=key, status=status))
+    return results
+
+
 def persist(guild, row, resource):
     if row.get('game_id'):
         # Only an already persisted ID can be repaired; name discovery cannot adopt.

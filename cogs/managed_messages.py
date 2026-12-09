@@ -76,12 +76,27 @@ class Channels(EditorView):
         if channels:
             self.select('Select channel', [discord.SelectOption(label=c.name[:100], value=str(cid)) for cid, c in channels.items()], self.choose)
         self.button('Export Content', self.export_content, disabled=not states)
+        self.button('Review Existing Pins', self.review_existing_pins)
         self.button('Cancel', self.cancel)
 
     async def export_content(self, interaction):
         await interaction.response.defer(ephemeral=True)
         data = await batch.export(interaction.guild, interaction.user)
         await interaction.followup.send('Edit only the content fields, remove unchanged rows if desired, then upload the JSON using /server pinned-messages. Keep the server, keys and snapshots unchanged.', file=discord.File(io.BytesIO(batch.encode(data)), filename='gamerhq-content.json'), ephemeral=True)
+
+    async def review_existing_pins(self, interaction):
+        from services.server_operations import preview_pin_registration
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        draft = await preview_pin_registration(interaction.guild, interaction.user, interaction.client)
+        counts = {status: sum(row['status'] == status for row in draft['report'])
+                  for status in ('READY', 'REGISTERED', 'REVIEW_REQUIRED')}
+        controls = {"view": ConfirmPinRegistration(self.session, draft)} if draft['ready'] else {}
+        await interaction.followup.send(
+            f"Existing pin registration: {counts['READY']} ready · {counts['REGISTERED']} registered · "
+            f"{counts['REVIEW_REQUIRED']} need review. "
+            "Only verified existing pins can be registered. No Discord messages, buttons or channels will change.",
+            file=discord.File(io.BytesIO(batch.encode(draft['report'])), filename='pin-registration-preview.json'),
+            ephemeral=True, allowed_mentions=discord.AllowedMentions.none(), **controls)
 
     async def choose(self, interaction, channel_id):
         states = [s for s in self.states if s['channel_id'] == int(channel_id)]
@@ -94,7 +109,7 @@ class Channels(EditorView):
 async def channels(interaction, session):
     await interaction.response.defer()
     states = await service.available(interaction.guild)
-    await show(interaction, 'Select a managed channel.' if states else 'No editable managed pins found. Run owner /server setup → Repair, then reopen.', Channels(session, states))
+    await show(interaction, 'Select a managed channel.' if states else 'No editable managed pins found. Use Review Existing Pins to check existing mapped messages.', Channels(session, states))
 
 
 class Messages(EditorView):
@@ -343,10 +358,31 @@ async def open_editor(interaction):
         await interaction.response.defer(ephemeral=True)
         states = await service.available(interaction.guild)
         text = ('**Managed Pinned Messages**\nSelect a channel or upload a portable content pack via /server pinned-messages. Unknown/manual pins are excluded.' if states else
-                'No editable managed pins found. Run owner /server setup → Repair, then reopen.')
+                'No editable managed pins found. Use Review Existing Pins to check existing mapped messages.')
         await interaction.followup.send(text, view=Channels(Session(interaction.guild, interaction.user.id), states), ephemeral=True)
     except (ServerMessageError, discord.HTTPException, sqlite3.Error, ValueError):
         await error(interaction, 'Owner/admin access and healthy managed pins are required. Check /server health and setup Repair.')
+
+class ConfirmPinRegistration(EditorView):
+    def __init__(self, session, draft):
+        super().__init__(session)
+        self.draft = copy.deepcopy(draft)
+        self.button('Register Verified Pins', self.apply, style=discord.ButtonStyle.success)
+        self.button('Cancel', self.cancel)
+
+    async def apply(self, interaction):
+        from services.server_operations import apply_pin_registration
+        self.session.finished = True
+        self.stop()
+        await interaction.response.defer()
+        results = await apply_pin_registration(interaction.guild, interaction.user, self.draft,
+                                               interaction.client, confirmed=True)
+        registered = sum(row['status'] == 'REGISTERED' for row in results)
+        await show(interaction, f"Registered: {registered} · Skipped: {len(results) - registered}. "
+                   "No Discord messages, buttons or channels were changed. Reopen /server pinned-messages.", None)
+        await interaction.followup.send(file=discord.File(io.BytesIO(batch.encode(results)),
+            filename='pin-registration-result.json'), ephemeral=True)
+
 
 class ConfirmContentBatch(EditorView):
     def __init__(self, session, drafts):
