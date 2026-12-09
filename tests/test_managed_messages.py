@@ -186,6 +186,78 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(db.get_setting(key), str(message.id))
         self.assertIsNone(managed.load(key))
 
+    async def test_selector_registration_batch_and_refresh_preserve_identity(self):
+        from services import game_service as games
+        from cogs.games import ChooseGamesButtons, GameCategoryView
+        from services.community_structure_service import core_channel
+        channel = core_channel(self.guild, 'choose-your-games')
+        if channel is None:
+            channel = next(c for c in self.guild.text_channels if c.name == 'choose-your-games')
+        class TextChannel(fixtures.FakeChannel):
+            __class__ = discord.TextChannel
+        channel.__class__ = TextChannel
+        db.set_setting(f'managed_channel:{self.guild.id}:choose-your-games', channel.id)
+        key = 'choose_games_message_id'
+        view = ChooseGamesButtons()
+        pin = self.add_message(channel, games.build_choose_games_message(), pinned=True)
+        pin.view = view
+        pin.components = [SimpleNamespace(to_dict=lambda row=row: row) for row in view.to_components()]
+        db.set_setting(key, pin.id)
+        bot = SimpleNamespace(get_channel=self.guild.get_channel, user=self.guild.me)
+
+        async def refresh():
+            await games._refresh_choose_games_message(bot, GameCategoryView, ChooseGamesButtons,
+                channel_id=channel.id, guild_id=self.guild.id)
+
+        with patch.object(games, 'CHOOSE_GAMES_CHANNEL_ID', 0):
+            await refresh()
+            before = self.draft(key)
+            self.assertEqual(before['message_id'], pin.id)
+            manifest = await batch.export(self.guild, self.admin)
+            manifest['updates'] = [r for r in manifest['updates'] if r['key'] == key]
+            self.assertEqual(len(manifest['updates']), 1)
+            manifest['updates'][0]['content'] = '# 🎮 Choose Your Games\n\nUpdated game selection instructions.'
+            drafts, report = await batch.preview(self.guild, self.admin, batch.encode(manifest))
+            self.assertEqual(report[0]['status'], 'READY')
+            self.assertEqual((await batch.apply(self.guild, self.admin, drafts, confirmed=True))[0]['status'], 'SAVED')
+            await refresh()
+            after = self.draft(key)
+            self.assertEqual(after['content'], manifest['updates'][0]['content'])
+            self.assertEqual(after['message_id'], pin.id)
+            self.assertEqual(after['buttons'], before['buttons'])
+            self.assertEqual([b.custom_id for b in pin.view.children],
+                ['gamerhq:select_games_categories', 'gamerhq:suggest_game'])
+            self.assertEqual(channel.sends, 0)
+            self.assertTrue(pin.pinned)
+            with self.assertRaisesRegex(games.GameStructureError, 'Registered selector'):
+                await games.rebuild_choose_games_message(bot, GameCategoryView, ChooseGamesButtons)
+            self.assertFalse(pin.deleted)
+
+    async def test_selector_legacy_controls_are_not_overwritten(self):
+        from services import game_service as games
+        from cogs.games import ChooseGamesButtons, GameCategoryView
+        channel = next(c for c in self.guild.text_channels if c.name == 'choose-your-games')
+        class TextChannel(fixtures.FakeChannel):
+            __class__ = discord.TextChannel
+        channel.__class__ = TextChannel
+        db.set_setting(f'managed_channel:{self.guild.id}:choose-your-games', channel.id)
+        view = ChooseGamesButtons()
+        view.add_item(discord.ui.Button(label='LFG Notifications', custom_id='legacy:notifications'))
+        pin = self.add_message(channel, games.build_choose_games_message(), pinned=True)
+        pin.view = view
+        pin.components = [SimpleNamespace(to_dict=lambda row=row: row) for row in view.to_components()]
+        db.set_setting('choose_games_message_id', pin.id)
+        bot = SimpleNamespace(get_channel=self.guild.get_channel, user=self.guild.me)
+        with patch.object(games, 'CHOOSE_GAMES_CHANNEL_ID', 0):
+            with self.assertRaisesRegex(games.GameStructureError, 'controls differ'):
+                await games._refresh_choose_games_message(bot, GameCategoryView, ChooseGamesButtons,
+                    channel_id=channel.id, guild_id=self.guild.id)
+        self.assertIsNone(managed.load('choose_games_message_id'))
+        self.assertEqual(pin.edits, 0)
+        self.assertEqual(channel.sends, 0)
+        self.assertTrue(pin.pinned)
+        self.assertIs(pin.view, view)
+
     async def test_owner_admin_only_and_revoked_permissions(self):
         for user in (self.admin, self.owner):
             self.assertTrue(managed.authorized(self.guild, user))
