@@ -1047,6 +1047,7 @@ async def inspect_message(guild, key, channel, content, default_content, *, boar
         raw = messages.mapping(key)
         row['raw'] = raw
         spec = managed.specs(guild).get(key)
+        existing_info = key in managed.information_boards(guild)
         row['label'] = spec[0] if spec else key if state else content.split('\n', 1)[0].lstrip('# ')
         linked_channel = db.get_setting(spec[1]) if spec else None
         if linked_channel and linked_channel != str(channel.id):
@@ -1067,6 +1068,10 @@ async def inspect_message(guild, key, channel, content, default_content, *, boar
         known = {value for value in (*aliases, str(state['message_id']) if state else None) if value}
         safe = []
         for message in candidates:
+            if existing_info and not state and (
+                    not message.pinned or (raw and str(message.id) != raw)
+                    or message.content.split('\n', 1)[0] != default_content.split('\n', 1)[0]):
+                continue
             if (message.channel.id != channel.id or (known and known != {str(message.id)})
                     or (state and not managed.owns(state, channel, message))
                     or not component_payload_matches([p.to_dict() for p in getattr(message, 'components', [])], expected)
@@ -1103,6 +1108,16 @@ async def inspect_message(guild, key, channel, content, default_content, *, boar
                                for m in snapshot[0].values())
             status, reason = ('AMBIGUOUS', 'Unlinked messages could include an existing board') if unidentified else (
                 'MISSING', 'No managed message found in complete public history')
+        if existing_info:
+            # This optional information board is existing-only. Enrollment
+            # stores the verified live body rather than replacing it with a
+            # legacy default. Missing/stale/uncertain pins remain untouched.
+            if status == 'MISSING' or (raw and status == 'SAFE_ADOPTION'):
+                status, reason = 'AMBIGUOUS', 'Existing information pin needs review; no replacement will be created'
+                safe = []
+            if not state and len(safe) == 1 and status in {'EXACT_MATCH', 'SAFE_ADOPTION'}:
+                selected = next(message for message in candidates if message.id == safe[0])
+                row['content'] = selected.content
         row.update(candidates=candidates, safe=safe, resource=existing, status=status, reason=reason)
         row['signature'] = [(channel.id, status, tuple(safe), aliases, state, default_content, expected),
                             *(wire(message) for message in candidates)]

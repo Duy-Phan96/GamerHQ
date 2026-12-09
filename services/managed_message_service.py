@@ -51,6 +51,41 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
+def information_boards(guild):
+    """Existing optional public text pins; never create a missing board.
+
+    Known legacy copy supports exact discovery. A mapped pin can retain its
+    existing text, but only the owning reconciliation path may register it.
+    """
+    from services.onboarding_service import alias
+    from services.server_operations import private
+    from services.channel_change_service import removed
+    from cogs.server import setting_key_for
+    lfg_id = db.get_setting(f'managed_channel:{guild.id}:looking-for-group')
+    lfg = guild.get_channel(int(lfg_id)) if lfg_id and lfg_id.isdigit() else None
+    lfg_mention = lfg.mention if lfg in guild.text_channels and not private(lfg) else '#looking-for-group'
+    copies = (
+        ('announcements', 'Announcements',
+         "# 📢 GamerHQ Announcements\n\nThis is where you'll find **important GamerHQ news, updates and community information.**\n\n"
+         "📌 Server updates  \n🎮 New games & features  \n🏆 Community events  \n✨ Important announcements\n\n"
+         "Keep an eye on this channel so you don't miss what's happening around GamerHQ!"),
+        ('general', 'General',
+         "# 💬 General Chat\n\nThe main place to hang out and talk with the GamerHQ community.\n\n"
+         "🎮 Talk about games  \n💬 Chat about whatever's on your mind  \n🤝 Meet other gamers  \n😂 Have a good time\n\n"
+         f"Looking for people to play with? Head over to {lfg_mention}.\n\n**Jump in and join the conversation!**"),
+    )
+    result = {}
+    for name, label, content in copies:
+        mapping = f'managed_channel:{guild.id}:{name}'
+        raw = db.get_setting(mapping)
+        channel = guild.get_channel(int(raw)) if raw and raw.isdigit() else None
+        if (channel not in guild.text_channels or channel.guild.id != guild.id
+                or alias(channel.name) != name or private(channel) or removed(guild, name)):
+            continue
+        result[setting_key_for(channel)] = (channel, mapping, label, content)
+    return result
+
+
 def specs(guild):
     from services.support_service import message_key, section_channel
     result = {}
@@ -113,6 +148,8 @@ def specs(guild):
         from services.onboarding_service import alias
         if alias(commands.name) in {'bot-commands', 'community-commands'}:
             result[COMMUNITY_GUIDE_MESSAGE_KEYS[0]] = ('Bot Commands', COMMUNITY_GUIDE_CHANNEL_KEY, [])
+    for key, (_, mapping, label, _) in information_boards(guild).items():
+        result[key] = (label, mapping, [])
     from services.channel_change_service import removed
     return {key: spec for key, spec in result.items() if not removed(guild, spec[1].split(':')[-1])}
 
@@ -447,6 +484,9 @@ def canonical_boards(guild, bot=None, *, warnings=None, defaults=False):
             mapped_channel(guides.STREAMER_GUIDE_CHANNEL_KEY), guarded(guides.build_streamer_command_guide)(bot, guild))
     from services import streamer_hub_service as hub
     result['streamer_guide_message_id'] = (hub.channel(guild, 'streamer-guide'), guarded(hub.guide_text)(guild))
+    for key, (channel, _, _, legacy_copy) in information_boards(guild).items():
+        state = load(key)
+        result[key] = (channel, state['default_content'] if state else legacy_copy)
     # Apply persisted customization last, including the newly editable event and command boards.
     editor_specs = guarded(specs)(guild) or {}
     for state in records(guild):

@@ -258,6 +258,50 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(pin.pinned)
         self.assertIs(pin.view, view)
 
+    async def test_information_pin_enrollment_keeps_existing_body_and_missing_is_not_created(self):
+        from services import server_operations as operations
+        from cogs.server import setting_key_for
+        channel = next(c for c in self.guild.text_channels if c.name == 'announcements')
+        mapping = f'managed_channel:{self.guild.id}:announcements'
+        db.set_setting(mapping, channel.id)
+        key = setting_key_for(channel)
+        default = managed.information_boards(self.guild)[key][3]
+        with patch.object(operations, 'public_message_issue', AsyncMock(return_value=None)):
+            row = await operations.inspect_message(self.guild, key, channel, default, default,
+                boards={key: (channel, default)})
+            self.assertEqual(row['status'], 'AMBIGUOUS')
+            self.assertEqual(channel.sends, 0)
+            pin = self.add_message(channel, '# 📢 GamerHQ Announcements\n\nExisting custom introduction.', pinned=True)
+            db.set_setting(key, pin.id)
+            row = await operations.inspect_message(self.guild, key, channel, default, default,
+                boards={key: (channel, default)})
+            self.assertEqual(row['status'], 'EXACT_MATCH')
+            self.assertEqual(row['safe'], [pin.id])
+            self.assertEqual(row['content'], pin.content)
+            self.assertIsNone(managed.load(key))
+            # The existing confirmed reconciliation path calls persist only
+            # after revalidation. Registration itself does not edit the pin.
+            operations.persist(self.guild, row, pin)
+            saved = managed.load(key)
+            self.assertEqual(saved['content'], pin.content)
+            self.assertEqual(saved['default_content'], pin.content)
+            self.assertEqual(managed.canonical_boards(self.guild, self.bot, defaults=True)[key][1], pin.content)
+            self.assertEqual(pin.edits, 0)
+            self.assertTrue(pin.pinned)
+            manifest = await batch.export(self.guild, self.admin)
+            self.assertIn(key, {r['key'] for r in manifest['updates']})
+
+    async def test_information_board_rejects_private_or_unmapped_destination(self):
+        from cogs.server import setting_key_for
+        channel = next(c for c in self.guild.text_channels if c.name == 'announcements')
+        key = setting_key_for(channel)
+        mapping = f'managed_channel:{self.guild.id}:announcements'
+        db.set_setting(mapping, '')
+        self.assertNotIn(key, managed.specs(self.guild))
+        db.set_setting(mapping, channel.id)
+        channel.overwrites[self.guild.default_role] = discord.PermissionOverwrite(view_channel=False)
+        self.assertNotIn(key, managed.specs(self.guild))
+
     async def test_owner_admin_only_and_revoked_permissions(self):
         for user in (self.admin, self.owner):
             self.assertTrue(managed.authorized(self.guild, user))
