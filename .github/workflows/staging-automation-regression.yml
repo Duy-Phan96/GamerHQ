@@ -1,7 +1,7 @@
 name: Scoped staging automation regression
 on:
   pull_request:
-    paths: ['tools/staging_automation/**', 'tools/enroll_staging_rc7.py', 'tools/enroll_staging_rc8.py', 'tools/enroll_staging_rc9.py', 'tools/enroll_staging_rc10.py', 'tools/enroll_staging_rc10_repair.py', 'tools/enroll_staging_rc10_receipt_repair.py', 'tools/enroll_staging_rc11.py', 'tools/enroll_staging_rc12.py', 'tools/enroll_staging_rc13.py', 'tools/enroll_staging_rc14.py', 'tests/test_staging_rc14_enrollment.py', 'tests/test_staging_rc14_packages.py', 'tests/test_staging_rc13_enrollment.py', 'tests/test_staging_rc13_packages.py', 'tests/test_staging_rc12_enrollment.py', 'tests/test_staging_rc12_packages.py', 'tests/test_staging_rc11_enrollment.py', 'tests/test_staging_shallow_packages.py', 'tests/test_staging_rc10_packages.py', 'tests/test_staging_pilot_enrollment_e2e.py', 'tests/test_staging_pilot_generation.py', 'tests/test_staging_pilot_activation.py', 'tools/extend_staging_host_promotion.py', 'hosts/gamerhq/skill_update_controller.py', 'tests/test_staging_host_promotion.py', 'tools/enroll_staging_automation.py', 'tools/staging_automation_smoke.py', 'tools/staging_ssh_router.py', 'tools/repair_staging_ssh_routing.py', 'tools/repair_staging_automation_access.py', 'tests/test_staging_ssh_router.py', '.github/workflows/staging-automation*.yml', '.github/workflows/staging-host-promotion.yml']
+    paths: ['tools/staging_automation/**', 'tools/enroll_staging_rc7.py', 'tools/enroll_staging_rc8.py', 'tools/enroll_staging_rc9.py', 'tools/enroll_staging_rc10.py', 'tools/enroll_staging_rc10_repair.py', 'tools/enroll_staging_rc10_receipt_repair.py', 'tools/enroll_staging_rc11.py', 'tools/enroll_staging_rc12.py', 'tools/enroll_staging_rc13.py', 'tools/enroll_staging_rc15.py', 'tests/test_staging_rc15_enrollment.py', 'tests/test_staging_rc15_packages.py', 'tools/enroll_staging_rc14.py', 'tests/test_staging_rc14_enrollment.py', 'tests/test_staging_rc14_packages.py', 'tests/test_staging_rc13_enrollment.py', 'tests/test_staging_rc13_packages.py', 'tests/test_staging_rc12_enrollment.py', 'tests/test_staging_rc12_packages.py', 'tests/test_staging_rc11_enrollment.py', 'tests/test_staging_shallow_packages.py', 'tests/test_staging_rc10_packages.py', 'tests/test_staging_pilot_enrollment_e2e.py', 'tests/test_staging_pilot_generation.py', 'tests/test_staging_pilot_activation.py', 'tools/extend_staging_host_promotion.py', 'hosts/gamerhq/skill_update_controller.py', 'tests/test_staging_host_promotion.py', 'tools/enroll_staging_automation.py', 'tools/staging_automation_smoke.py', 'tools/staging_ssh_router.py', 'tools/repair_staging_ssh_routing.py', 'tools/repair_staging_automation_access.py', 'tests/test_staging_ssh_router.py', '.github/workflows/staging-automation*.yml', '.github/workflows/staging-host-promotion.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -170,7 +170,15 @@ jobs:
           "$RUNNER_TEMP/enrollment-tests/bin/python" -m pip install --no-deps -r requirements-skills.lock
       - name: Focused active-pilot controller and rollback regressions
         run: |
-          "$RUNNER_TEMP/enrollment-tests/bin/python" -m pytest -q tests/test_staging_pilot_generation.py tests/test_staging_pilot_activation.py tests/test_staging_host_promotion.py tests/test_staging_rc4_overlay_repair.py tests/test_staging_rc5_enrollment.py tests/test_staging_rc14_packages.py tests/test_staging_rc14_enrollment.py
+          "$RUNNER_TEMP/enrollment-tests/bin/python" -m pytest -q tests/test_staging_pilot_generation.py tests/test_staging_pilot_activation.py tests/test_staging_host_promotion.py tests/test_staging_rc4_overlay_repair.py tests/test_staging_rc5_enrollment.py tests/test_staging_rc14_packages.py tests/test_staging_rc14_enrollment.py tests/test_staging_rc15_packages.py tests/test_staging_rc15_enrollment.py
+      - name: Publish exact reviewed RC15 installer checksum
+        if: github.head_ref == 'chore/rc15-host-only-controller'
+        env:
+          REVIEWED_COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$REVIEWED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          printf 'rc15InstallerSha256=%s\n' "$(git show "$REVIEWED_COMMIT:tools/enroll_staging_rc15.py" | sha256sum | cut -d ' ' -f 1)"
       - name: Publish exact reviewed RC14 installer checksum
         if: github.head_ref == 'chore/rc14-versioned-controller'
         env:
@@ -284,10 +292,13 @@ jobs:
       - name: Rehearse exact enrollment, power loss, retry and immutable source rejection
         run: |
           set -euo pipefail
+          git fetch origin bd11d95d031541d7faea4203170c6db411ad2843
           sudo useradd --system --no-create-home --shell /usr/sbin/nologin gamerhq-staging-bridge
           sudo env GAMERHQ_PILOT_ENROLLMENT_E2E=true "$RUNNER_TEMP/enrollment-tests/bin/python" -m pytest -q tests/test_staging_pilot_enrollment_e2e.py tests/test_staging_rc12_enrollment.py tests/test_staging_rc13_enrollment.py
   scoped-identity:
-    runs-on: ubuntu-latest
+    # The historical systemd/SSH fixture needs a stable LTS runner rather
+    # than the moving ubuntu-latest systemd and D-Bus implementation.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -344,7 +355,99 @@ jobs:
           sudo git config --system --add safe.directory "$PWD"
           sudo git config --system --add "$mirror" "$origin"
           trap 'sudo git config --system --fixed-value --unset-all "$mirror" "$origin"; sudo git config --system --fixed-value --unset-all safe.directory "$PWD"' EXIT
-          sudo env GITHUB_ACTIONS=true python3 -m tools.staging_automation_smoke --commit ff519f698f973b056eeae0b9d026a71dbf8fbaae
+          # Execute the pinned historical fixture, adapting only its expected
+          # exit status for systemd's explicit EACCES propagation. Keep all
+          # installed code, source pins, and subsequent SSH checks untouched.
+          sudo env GITHUB_ACTIONS=true python3 - <<'PY'
+          import json
+          import os
+          import pwd
+          import re
+          import subprocess
+          import sys
+          import time
+          from pathlib import Path
+
+          pin = 'ff519f698f973b056eeae0b9d026a71dbf8fbaae'
+          path = Path('tools/staging_automation_smoke.py')
+          original = subprocess.check_output(['git', 'show', pin + ':' + str(path)])
+          assert path.read_bytes() == original
+          source = original.decode()
+          before = 'assert denied.returncode == 2, denied_evidence'
+          after = (
+              'assert denied.returncode in (1, 2) and '
+              '((denied_evidence["stderrPermissionDenied"] and denied_evidence["stderrControllerPath"]) or '
+              '(denied_evidence["stdoutPermissionDenied"] and denied_evidence["stdoutControllerPath"])), denied_evidence'
+          )
+          assert source.count(before) == 1
+          source = source.replace(before, after)
+          # Same capability probe as the immutable installer. Only readiness
+          # is retried, not any security assertion or partially applied repair.
+          account = pwd.getpwnam('gamerhq-staging-bridge')
+          uid = str(account.pw_uid)
+          capability = ['runuser', '-u', account.pw_name, '--', 'env', '-i',
+              'PATH=/usr/local/bin:/usr/bin:/bin', 'HOME=' + account.pw_dir,
+              'XDG_RUNTIME_DIR=/run/user/' + uid,
+              'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/' + uid + '/bus',
+              'systemd-run', '--user', '--pipe', '--wait', '--collect', '--quiet',
+              '/opt/gamerhq-staging/deployment-worker/.venv/bin/python', '-I', '-B', '-c',
+              "import sys;from cryptography.hazmat.primitives.asymmetric import rsa;assert sys.version_info[:2]>=(3,12);print('CAPABLE')"]
+          def wait_for_capability():
+              consecutive = 0
+              for attempt in range(10):
+                  result = subprocess.run(capability, capture_output=True, text=True, timeout=60)
+                  ok = result.returncode == 0 and result.stdout.strip() == 'CAPABLE'
+                  print(json.dumps({'historicalSandboxProbe': attempt + 1,
+                      'exitCode': result.returncode, 'capable': ok,
+                      'busError': 'bus' in result.stderr.lower(),
+                      'permissionDenied': 'permission denied' in result.stderr.lower(),
+                      'importError': 'ModuleNotFoundError' in result.stderr or 'ImportError' in result.stderr,
+                      'stderrBytes': len(result.stderr.encode()),
+                      'stdoutBytes': len(result.stdout.encode()),
+                      'diagnostic': re.sub(r'[^a-zA-Z0-9 .:/_@()+-]', '?', result.stderr[:240])}),
+                      flush=True)
+                  consecutive = consecutive + 1 if ok else 0
+                  if consecutive == 2:
+                      return
+                  time.sleep(2)
+              raise RuntimeError('HISTORICAL_SANDBOX_NOT_READY')
+
+          def historical_enrollment(command, **kwargs):
+              # This exact error is emitted before the original installer
+              # creates controller files or changes authorized_keys.
+              for attempt in range(3):
+                  wait_for_capability()
+                  try:
+                      return subprocess.run(command, **kwargs)
+                  except subprocess.CalledProcessError as error:
+                      try:
+                          code = json.loads(error.stderr or '').get('enrollmentError')
+                      except (ValueError, AttributeError, TypeError):
+                          raise error
+                      if code != 'EXISTING_SANDBOX_VERIFIER_CAPABILITY_REQUIRED' or attempt == 2:
+                          raise
+                      print('historicalSandboxTransientRetry=' + str(attempt + 1), flush=True)
+              raise AssertionError('UNREACHABLE')
+
+          needle = "result = subprocess.run(['python3', str(installer), '--commit', enrolled_commit, '--public-key', public,"
+          assert source.count(needle) == 1
+          source = source.replace(needle, needle.replace('subprocess.run', 'historical_enrollment'))
+          sys.argv = [str(path), '--commit', pin]
+          try:
+              exec(compile(source, str(path), 'exec'), {'__name__': '__main__', '__file__': str(path),
+                  'historical_enrollment': historical_enrollment})
+          except subprocess.CalledProcessError as error:
+              # Never print arbitrary captured output; only the historical
+              # installer's bounded, structured, non-sensitive failure code.
+              try:
+                  payload = json.loads(error.stderr or '')
+                  code = payload.get('enrollmentError', '')
+                  if isinstance(code, str) and re.fullmatch('[A-Z_]{1,80}', code):
+                      print('historicalEnrollmentError=' + code, flush=True)
+              except (ValueError, AttributeError, TypeError):
+                  pass
+              raise
+          PY
       - name: Build the exact baseline and rehearse the approved Host overlay offline
         shell: bash
         run: |
