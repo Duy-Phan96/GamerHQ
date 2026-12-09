@@ -22,7 +22,14 @@ def preparation_state(evidence, pin, now):
             or evidence.get('activationAuthorized') is not False or evidence.get('gatewayStarted') is not False
             or evidence.get('containerRollbackRehearsal') != 'PASS'):
         return 'REJECTED'
-    from .pilot_generation import RC10_PIN, RC11_PIN, RC12_PIN, RC13_PIN, RC14_PIN, RC15_PIN
+    from .pilot_generation import RC10_PIN, RC11_PIN, RC12_PIN, RC13_PIN, RC14_PIN, RC15_PIN, RC16_PIN
+    if pin.get('commit') == RC16_PIN['commit']:
+        from .rc16_packages import verify_prepared_packages, verify_restore_rehearsal
+        try:
+            verify_prepared_packages(evidence)
+            verify_restore_rehearsal(evidence)
+        except Denied:
+            return 'REJECTED'
     if pin.get('commit') == RC15_PIN['commit']:
         from .rc15_packages import verify_prepared_packages, verify_restore_rehearsal
         try:
@@ -156,10 +163,16 @@ def require_candidate_permissions(backend, candidate, cohort):
 
 def prepare_session(backend, approved_image):
     """Called under the protected operation lock after owner-approved OIDC."""
-    from .pilot_generation import strict_upgrade_preflight, is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, RC10_BASELINE_IMAGE, RC11_BASELINE_IMAGE, RC12_BASELINE_IMAGE, RC13_BASELINE_IMAGE, is_rc14_upgrade, RC14_BASELINE_IMAGE, is_rc15_upgrade, RC15_BASELINE_IMAGE
+    from .pilot_generation import strict_upgrade_preflight, is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, RC10_BASELINE_IMAGE, RC11_BASELINE_IMAGE, RC12_BASELINE_IMAGE, RC13_BASELINE_IMAGE, is_rc14_upgrade, RC14_BASELINE_IMAGE, is_rc15_upgrade, RC15_BASELINE_IMAGE, is_rc16_upgrade, RC16_BASELINE_IMAGE
     policy = getattr(backend, 'policy', {})
     if strict_upgrade_preflight(policy):
         require_backup_capacity(backend, 4)
+    if is_rc16_upgrade(policy):
+        from .rc16_packages import verify_pair
+        if (approved_image != RC16_BASELINE_IMAGE or backend.inspect()['Image'] != approved_image
+                or backend.health()['state'] != 'HOST_READY'):
+            raise Denied('PILOT_BASELINE_CHANGED')
+        verify_pair(backend)
     if is_rc15_upgrade(policy):
         from .rc15_packages import verify_pair
         if (approved_image != RC15_BASELINE_IMAGE or backend.inspect()['Image'] != approved_image
@@ -272,13 +285,17 @@ def prepare(backend, preview, approved_image, *, now, read=github):
     verify_remote(profile, approved_pilot=cohort, read_only_artifacts=True, probe_storage=False)
     release = json.loads(Path(profile['releaseFile']).read_text())
     runtime = backend.skill()
-    from .pilot_generation import is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, is_rc14_upgrade, is_rc15_upgrade
+    from .pilot_generation import is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, is_rc14_upgrade, is_rc15_upgrade, is_rc16_upgrade
+    rc16 = is_rc16_upgrade(policy)
     rc15 = is_rc15_upgrade(policy)
     rc14 = is_rc14_upgrade(policy)
     rc13 = is_rc13_upgrade(policy)
     rc11 = is_rc11_upgrade(policy)
     rc12 = is_rc12_upgrade(policy)
-    if rc15:
+    if rc16:
+        from .rc16_packages import require_retained_release
+        require_retained_release(release, runtime['version'])
+    elif rc15:
         from .rc15_packages import require_retained_release
         require_retained_release(release, runtime['version'])
     elif rc11 or rc12 or rc13 or rc14:
@@ -381,7 +398,15 @@ def prepare(backend, preview, approved_image, *, now, read=github):
                 raise Denied('MIGRATION_REQUIRES_OWNER')
 
     package_evidence = {}
-    if rc15:
+    if rc16:
+        from .rc16_packages import verify_pair
+        from .pilot_generation import RC16_PIN
+        if any(pin.get(key) != value for key, value in RC16_PIN.items()):
+            raise Denied('IMMUTABLE_RELEASE_CHANGED')
+        proof = verify_pair(backend)
+        candidate = proof['candidateImage']
+        package_evidence = {'packageQualification': proof}
+    elif rc15:
         from .rc15_packages import verify_pair
         from .pilot_generation import RC15_PIN
         if any(pin.get(key) != value for key, value in RC15_PIN.items()):
@@ -458,8 +483,10 @@ def prepare(backend, preview, approved_image, *, now, read=github):
         rehearse_container_rollback(backend, approved_image, candidate, fallback)
         fallback_evidence = {'fallbackImage': fallback, 'fallbackCommit': pin['commit'],
                              'fallbackStartupOverrideSha256': digest(fallback_override), 'fallbackRollbackRehearsal': 'PASS'}
-    if rc15 or rc14 or rc11 or rc12 or rc13:
-        if rc15:
+    if rc16 or rc15 or rc14 or rc11 or rc12 or rc13:
+        if rc16:
+            from .rc16_packages import rehearse_restored_tenants
+        elif rc15:
             from .rc15_packages import rehearse_restored_tenants
         elif rc14:
             from .rc14_packages import rehearse_restored_tenants
