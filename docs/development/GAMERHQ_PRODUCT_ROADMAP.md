@@ -2,6 +2,49 @@
 
 _Owner direction clarified 2026-12-03; actionable plan, not a claim that all checks passed._
 
+## Post-launch development roadmap V2 — owner approval 2026-12-09
+
+RC17 Production is active and member acceptance was reported successful. See [release PR #437](https://github.com/Duy-Phan96/GamerHQ/pull/437): protected deployment, healthy container, 15/15 content updates, 17 editable boards, all four Skills enabled. Individual detailed Skill health remains a separate operational check. This post-launch decision supersedes the earlier development freeze and immediate pre-launch work order below; historical evidence remains intact. Community growth is handled in a separate conversation; this register covers engineering and server optimization.
+
+| ID | Priority / outcome | Status | Next gate |
+| --- | --- | --- | --- |
+| M01 | Compact profile/role entry boards | Planned | Reuse private selector; one entry button per section, no role write on open |
+| M02 | Browse Games and Quick Select | In development | Shared selector initial-group contract, persistent controls, safe managed-pin migration |
+| M03 | Phase 1 release | Planned | Verify two members, restart, exact existing IDs, current text and roles; Staging then reviewed Production |
+| E01 | Applications in START HERE | Planned | Two-question private application routed into support tickets |
+| E02 | Event Manager role and decision workflow | Planned | Staff-only approval/rejection; explicit safe role mapping and audit |
+| E03 | Official community events and team dashboard | Planned | Separate authorization; public announcements with controlled scope; portable Skill contract review |
+| P01 | Progression baseline and award integrity | Planned | Audit existing v0.2.0 data, config, adapter delivery and deduplication |
+| P02 | Member progression UI | Planned | Private profile, XP/levels, achievements, ranks, leaderboard and public information board |
+| P03 | Progression administration | Planned | Achievement/reward editors, announcement policy, correction audit, staged upgrade |
+| O01 | Ongoing server improvements | Planned | Native onboarding, external integrations, managed pins, monitoring, reusable template; web later |
+
+### Phase 1 — Member Experience
+- Keep the existing Profile Settings / Update Profile and Suggest Role. Under Gaming Setup use **Choose Your Platforms**, and under Interests & Notifications use **Choose Interests & Notifications**. Public buttons only open the member-private selection. Render selected options green; changes edit the same private panel; do not toggle roles on entry.
+- Rename Select Games to **Browse Games** without changing the existing behavior/custom ID. Add **Quick Select** with Popular, A–E, F–J, K–O, P–T, U–Z; include 0–9 / Other when applicable. Reuse the canonical actor-bound selector, membership-derived popularity, existing role mappings and immediate saved toggles. Empty ranges must be handled without a silent fallback to the wrong range.
+- Preserve all current role assignments, managed message IDs, customized English copy and unrelated buttons. New action allowlists, persistent registration, render/reconciliation paths and explicit snapshot-checked migration must be reviewed together. No blanket repair or recreation of game channels. Legacy controls remain usable until migrated. Test concurrent members, authorization, duplicate delivery, restart and pagination. If legacy game pin registration is ambiguous, review identity first; no blind replacement.
+- Acceptance: same public board IDs, exactly one private panel per interaction, no mutation on entry, correct personal state, no duplicates, owner-reviewed Staging then Production. Discord classic message components cannot interleave prose between button rows; choose a compact text/row layout or independently verified existing managed board rather than an unreviewed message split.
+
+### Phase 2 — Applications and Event Team
+- Public read-only `📋・applications` in START HERE; expandable managed entry board with **Apply as Event Manager**. Two required questions: “Why would you like to become an Event Manager?” and “What kind of events would you like to organize?” No unnecessary personal data.
+- Extend existing private support-ticket flow with EVENT_MANAGER_APPLICATION; one open application per member/position; authorized staff and applicant only. Staff review, optional questions, Accept/Decline, explicit confirmation and recorded decision. Acceptance grants only verified Event Manager role; handle role failure/retry and duplicate decisions safely. Preserve ticket history; no self-approval.
+- Role has no Administrator, Manage Server, Manage Roles or generalized staff privileges. Members retain their own existing public/private/recurring event rights. Event Manager may create official events, manage own/assigned official events, coordinate and publish scoped announcements; authorized staff manage official events. Never grant access to unrelated private events or applications. Revalidate permission on every action.
+- Proposed private `event-team` under EVENTS, dashboard and /event-team create/manage/upcoming/stats/announce. Reuse portable Event Manager Skill with versioned authorization and official-event metadata; no parallel event database. Review exact cross-repo contracts and ownership before implementation.
+
+### Phase 3 — Progression & Achievements
+- Existing external Skill 0.2.0; preserve namespace, existing XP, member IDs, configuration and reward ownership. Audit live config and trusted source delivery first, particularly external Event Manager completion integration (legacy LFG adapter alone is insufficient).
+- Proposed initial XP: first game 25 once; voice 5/10 eligible minutes (two humans, no AFK, daily cap 180); completed event participation 25; completed host 40; verified official event 50 (define non-overlapping award policy); Booster 250 once; chat initially off. Values are proposals, not a live configuration. Stable occurrence/source/member dedupe, eligibility, caps, replay/restart and failure recovery; no join-only XP or farming.
+- Existing standard curve 100 + 20L + 2L² XP to next level. Proposed highest-only permissionless ranks: Newcomer 1, Adventurer 5, Regular 10, Veteran 20, Elite 30, Legend 50, GamerHQ Icon 100. Only remove grants owned by Progression; never touch staff/game/booster roles.
+- COMMUNITY `🏆・progression`: My Progress, Achievements, Leaderboard, How to Earn XP; private profile with level progress, eligible voice time, event stats, badges/titles. Public leaderboard privacy controls, weekly and all-time XP, voice, participation and hosts. No weekly reset of lifetime XP.
+- Proposed achievements: First Game, First Mate, Voice Regular (10h), Voice Veteran (100h), First Event, Event Regular (10), Community Host (5), Community Organizer (25), Server Booster, GamerHQ Legend (50). Use trustworthy signals and one-time stable awards; do not invent historical activity.
+- Admin: Overview, XP Sources, Level Curve, Achievements, Rewards, Leaderboards, Announcements, XP Audit. Edit via versioned public Skill APIs, review/confirm persistent changes, scoped role grants, correction audit, milestone-only announcements initially. Web-ready configuration; Discord first.
+
+### Phase 4 — Server optimization
+Native onboarding, Welcome/Rules/Announcements, PatchBot/Amazon/Instant Gaming integrations, targeted legacy pin registration, reusable template defaults, scheduler/health monitoring, then web dashboard. Preserve unresolved historical resources; no blanket setup.
+
+### Release discipline
+Develop in bounded slices on a separate branch from the verified RC17 main baseline. Do not deploy merely because a PR passes or merges. Each phase needs offline tests, owner-visible Staging acceptance and reviewed Production update with backup/rollback. No new test guild, unnecessary candidate churn, or changes to Production until authorized. Public content remains English. Proposed XP values/rank names and detailed Event Team commands may be refined before implementation.
+
 ## Product goal and priority
 
 **Ship a ready-to-use reusable Gaming Community template on the Discord Host.** GamerHQ is the owner's first reference installation, not the product boundary. The first usable template includes coherent core structure, entry messages, roles/game selection, reviewed onboarding and the existing basic member journeys. Support independent optional Skill selection and later expansion, not a mandatory all-features bundle. Keep the existing deployment and privacy gates.
