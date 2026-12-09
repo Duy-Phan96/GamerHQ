@@ -25,6 +25,7 @@ class FakeMessage:
         self.channel, self.guild, self.id = channel, channel.guild, mid
         self.content, self.author = content, SimpleNamespace(id=author)
         self.pinned, self.embeds = pinned, embeds or []
+        self.attachments = []
         self.type = discord.MessageType.default
         self.deleted = False
         self.edits = 0
