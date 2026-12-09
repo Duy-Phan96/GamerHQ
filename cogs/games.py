@@ -858,7 +858,7 @@ class NotificationSelectionSession(discord.ui.View):
         await interaction.response.edit_message(content="✖️ Game selection cancelled. Nothing was changed.", view=None); self.stop()
 
 
-async def open_game_selector(interaction: discord.Interaction):
+async def open_game_selector(interaction: discord.Interaction, *, initial_group=None):
     """Open the canonical member game selector from any trusted entry point."""
     games = db.get_selector_games()
     if not games:
@@ -872,7 +872,11 @@ async def open_game_selector(interaction: discord.Interaction):
                 'No games are currently available for selection.')
         await interaction.response.send_message(text, ephemeral=True)
         return
-    session = GameSelectionSession(interaction.user, games)
+    try:
+        session = GameSelectionSession(interaction.user, games, initial_group=initial_group)
+    except ValueError:
+        await interaction.response.send_message('No games are currently available in this group. Try Browse Games.', ephemeral=True)
+        return
     await interaction.response.send_message(session.status_text(), view=session, ephemeral=True)
 
 
