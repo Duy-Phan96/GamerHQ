@@ -13,7 +13,7 @@ os.environ["GAMERHQ_DB_PATH"] = str(Path(_runtime.name) / "test.db")
 import discord
 from cogs import games as games_cog, lfg
 from database import db
-from services import game_service
+from services import game_service, managed_message_service as managed
 
 
 GAME = {"id": 1, "name": "Test Game", "emoji": "🎮", "role_id": 10,
@@ -261,10 +261,16 @@ class SelectorTests(unittest.IsolatedAsyncioTestCase):
                     db, "get_setting", side_effect=settings.get
                 ), patch.object(db, "set_setting"), patch.object(
                     game_service, "build_choose_games_sections", return_value=[(title, games)]
-                ), patch.object(game_service, "cleanup_pin_system_messages", new_callable=AsyncMock):
+                ), patch.object(game_service, "cleanup_pin_system_messages", new_callable=AsyncMock), patch.object(
+                    managed, "load", return_value=None
+                ) as registry_read, patch.object(managed, "specs", return_value={}):
+                    # This legacy unit fixture mocks all settings and has no initialized
+                    # registry. Real registered-board persistence is covered separately
+                    # by ManagedMessageTests.
                     await game_service.refresh_choose_games_message(
                         SimpleNamespace(get_channel=lambda _: channel), view=games_cog.GameCategoryView,
                         intro_view=games_cog.ChooseGamesButtons)
+                registry_read.assert_called_once_with("choose_games_message_id")
                 channel.fetch_message.assert_not_awaited()
                 channel.send.assert_not_awaited()
                 intro.edit.assert_not_awaited()

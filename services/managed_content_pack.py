@@ -13,6 +13,8 @@ from services import managed_message_service as managed
 from services.channel_change_service import removed
 from services.onboarding_service import alias
 from services.server_operations import public_message_issue
+from services.shared_event_category import blocked_destination, owned_ids, shared_id
+from services.server_configuration_preview import skill_configuration
 from services.server_service import ServerMessageError
 
 SCOPE = "GamerHQ reference community"
@@ -83,6 +85,13 @@ def parse(data):
         raise ServerMessageError("Invalid portable content pack.") from None
 
 
+def verify_host_destination(guild, target):
+    owned = owned_ids(guild)
+    protected_ids, _ = skill_configuration(guild)
+    if blocked_destination(guild, target, protected_ids, shared=shared_id(guild, owned=owned), owned=owned):
+        raise ServerMessageError("Channel is Skill-owned or its parent is protected.")
+
+
 async def channel(guild, name):
     """Use only the owning persisted mapping; reject mismatches and private destinations."""
     if name not in CHANNELS or removed(guild, name):
@@ -97,6 +106,7 @@ async def channel(guild, name):
     if (target not in guild.text_channels or target.guild.id != guild.id
             or alias(target.name) not in names or await public_message_issue(guild, target)):
         raise ServerMessageError(f"Missing or unverified public channel mapping: {name}.")
+    verify_host_destination(guild, target)
     return target
 
 
@@ -141,11 +151,18 @@ async def inspect_board(guild, state):
     target = guild.get_channel(state["channel_id"])
     if await public_message_issue(guild, target):
         raise ServerMessageError("Board destination is not verified public.")
+    verify_host_destination(guild, target)
     await managed.inspect(guild, state)
 
 
-def protected(state):
-    return state.get("customized", True) or state["content"] != state["default_content"]
+def protected(guild, state):
+    if state.get("customized", True) or state["content"] != state["default_content"]:
+        return True
+    # Information-board enrollment deliberately records the live text as the
+    # reset default. A noncanonical legacy body is still a moderator choice;
+    # never silently overwrite it just because the registration is new.
+    info = managed.information_boards(guild).get(state["key"])
+    return bool(info and state["content"] != info[3])
 
 
 async def preview(guild, actor, data):
@@ -170,7 +187,7 @@ async def preview(guild, actor, data):
             report.update(before=state["content"], after=content, message_id=str(state["message_id"]))
             if content == state["content"]:
                 report["status"] = "UNCHANGED"
-            elif protected(state):
+            elif protected(guild, state):
                 report.update(status="CONFLICT", reason="Existing customized content is protected.")
             else:
                 report["status"] = "READY"
@@ -198,7 +215,7 @@ async def revalidate(guild, draft):
     """Fail closed if a portable reference or the target changed after preview."""
     key = await board_key(guild, draft["pack_board"])
     state = managed.load(key)
-    if key != draft["key"] or not state or protected(state):
+    if key != draft["key"] or not state or protected(guild, state):
         raise ServerMessageError("Portable content target changed or is customized.")
     await inspect_board(guild, state)
     if await render(guild, draft["pack_template"]) != draft["content"]:

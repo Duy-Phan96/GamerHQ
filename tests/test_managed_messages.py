@@ -86,6 +86,38 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([r["status"] for r in report], ["CONFLICT", "REVIEW_REQUIRED", "REVIEW_REQUIRED"])
         self.assertEqual(self.draft(), state)
 
+    async def test_portable_pack_protects_enrolled_legacy_information_copy(self):
+        from services import server_operations as operations
+        from cogs.server import setting_key_for
+        channel = next(c for c in self.guild.text_channels if c.name == "announcements")
+        db.set_setting(f"managed_channel:{self.guild.id}:announcements", channel.id)
+        key = setting_key_for(channel)
+        default = managed.information_boards(self.guild)[key][3]
+        pin = self.add_message(channel, "# 📢 GamerHQ Announcements\n\nModerator-specific introduction.", pinned=True)
+        db.set_setting(key, pin.id)
+        with patch.object(operations, "public_message_issue", AsyncMock(return_value=None)):
+            row = await operations.inspect_message(self.guild, key, channel, default, default,
+                boards={key: (channel, default)})
+            self.assertEqual(row["status"], "EXACT_MATCH")
+            operations.persist(self.guild, row, pin)
+        before = managed.load(key)
+        self.assertFalse(before["customized"])
+        self.assertEqual(before["content"], before["default_content"])
+        raw = self.portable_pack({"board": "announcements", "title": "Announcements", "content": "Replacement copy"})
+        drafts, report = await batch.preview_upload(self.guild, self.admin, raw)
+        self.assertEqual(drafts, [])
+        self.assertEqual(report[0]["status"], "CONFLICT")
+        self.assertEqual(managed.load(key), before)
+        self.assertEqual(pin.edits, 0)
+
+    async def test_portable_pack_rejects_skill_owned_channel_reference(self):
+        guide = self.guild.get_channel(int(db.get_setting(f"managed_channel:{self.guild.id}:guide")))
+        guide.topic = "skill-resource:example"
+        raw = self.portable_pack({"board": "electricity", "title": "Electricity", "content": "See {guide}."})
+        drafts, report = await batch.preview_upload(self.guild, self.admin, raw)
+        self.assertEqual(drafts, [])
+        self.assertEqual(report[0]["status"], "REVIEW_REQUIRED")
+
     async def test_portable_pack_rechecks_mapping_at_confirmation(self):
         raw = self.portable_pack({"board": "electricity", "title": "Electricity", "content": "See {guide}."})
         drafts, report = await batch.preview_upload(self.guild, self.admin, raw)
