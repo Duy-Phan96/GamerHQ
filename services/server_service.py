@@ -98,7 +98,7 @@ async def upsert_fixed_message(channel, *, setting_key, content, pin=False, view
             raise ServerMessageError('Entry bindings need an owner check. Open Server Management → Support & Requests; no new message was created.')
         # A caller may have rendered legacy defaults just before a compact
         # migration acquired this lock. The current registry wins here.
-        if state and managed.compact_selector_defaults(setting_key):
+        if managed.has_compact_selector_defaults(state):
             view = managed.render(state['default_buttons'])
             if setting_key == 'choose_games_message_id':
                 from services.game_service import build_choose_games_message

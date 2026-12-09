@@ -25,7 +25,7 @@ async def draft_for(guild, state, message):
     from services.managed_content_pack import verify_host_destination
     from services.message_reconciliation import references, fingerprint
     key = state['key']
-    if key not in keys(guild) or state.get('retired') or managed.compact_selector_defaults(key):
+    if key not in keys(guild) or state.get('retired') or managed.has_compact_selector_defaults(state):
         raise ServerMessageError('Selector board is not eligible or already migrated.')
     if state['buttons'] != state['default_buttons']:
         raise ServerMessageError('Customized buttons need individual review.')
@@ -72,7 +72,7 @@ async def preview(guild, actor):
             if not state:
                 raise ServerMessageError('Existing pin is not registered; verify its exact identity first.')
             message = await managed.inspect(guild, state)
-            if managed.compact_selector_defaults(key):
+            if managed.has_compact_selector_defaults(state):
                 from services.server_operations import component_payload_matches
                 managed.validate(guild, key, state['content'], state['buttons'])
                 if not component_payload_matches([c.to_dict() for c in message.components],

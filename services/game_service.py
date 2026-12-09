@@ -305,8 +305,9 @@ async def _refresh_choose_games_message(bot, view=None, intro_view=None, *, chan
         from services.server_service import upsert_fixed_message
         key = "choose_games_message_id"
         registered = managed.load(key)
-        compact = managed.compact_selector_defaults(key)
-        overview_view = managed.selector_default_view(key, overview_view)
+        compact = managed.has_compact_selector_defaults(registered)
+        if compact:
+            overview_view = managed.render(registered['default_buttons'])
         if key in managed.specs(channel.guild):
             if registered:
                 # The editor and owning renderer share the same saved content,

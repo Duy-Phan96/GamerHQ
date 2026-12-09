@@ -522,17 +522,21 @@ async def preview_notification_controls(guild, user):
     return draft
 
 
-def compact_selector_defaults(key):
-    state = load(key)
+def has_compact_selector_defaults(state):
     return bool(state and any(
         b.get('target') in {'OPEN_PLATFORMS', 'OPEN_INTERESTS'}
         or str(b.get('target', '')).startswith('GAME_QUICK_')
         for b in state.get('default_buttons', ())))
 
 
+def compact_selector_defaults(key):
+    return has_compact_selector_defaults(load(key))
+
+
 def selector_default_view(key, legacy_view):
     # Retain owner-approved compact defaults across refresh/reconciliation.
-    return render(load(key)['default_buttons']) if compact_selector_defaults(key) else legacy_view
+    state = load(key)
+    return render(state['default_buttons']) if has_compact_selector_defaults(state) else legacy_view
 
 
 async def save(guild, user, draft, *, reset=False, confirmed=False, content_only=False,
