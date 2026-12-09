@@ -17,7 +17,9 @@ from .host_promotion import require_runtime_lifecycle
 
 BASELINE_IMAGE = retained_rc14.CANDIDATE_IMAGE
 BASELINE_COMMIT = retained_rc14.CANDIDATE_COMMIT
-PUBLIC_IMAGE = "sha256:cb196cfa5619aa5f13da9e88a670057c245dc1e8904143e0a850dbf4dc1b2e50"
+# Actual rootless Docker image ID, independently read back on the VPS.
+# Public export run 48288376080; archive SHA256 7c8ad35a023e51d041837ad18ccb7637938af4ac1241540ac01b12d43dfd34e8.
+PUBLIC_IMAGE = "sha256:bfbdc909a2602a676134d58754d79d1ae18e9a40ee40749fed951f131a45390a"
 CANDIDATE_IMAGE = "sha256:1a2357f66a655672b136ce818d40a936c6bc23f83a879b99253fc9f21f952d3c"
 CANDIDATE_COMMIT = "bd11d95d031541d7faea4203170c6db411ad2843"
 SKILL_VERSION = "0.1.5"

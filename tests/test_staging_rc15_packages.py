@@ -117,3 +117,30 @@ def test_reject_non_descendant_candidate_before_package_probe(monkeypatch):
         rc15.verify_candidate_image(backend)
     probe.assert_not_called()
     backend.run.assert_not_called()
+
+
+def test_public_pin_and_exact_layer_ancestry(monkeypatch):
+    from unittest.mock import call
+    # Owner readback of the imported, verified public archive and sealed image.
+    public_image = "sha256:bfbdc909a2602a676134d58754d79d1ae18e9a40ee40749fed951f131a45390a"
+    candidate_image = "sha256:1a2357f66a655672b136ce818d40a936c6bc23f83a879b99253fc9f21f952d3c"
+    source = "bd11d95d031541d7faea4203170c6db411ad2843"
+    assert rc15.PUBLIC_IMAGE == public_image
+    assert rc15.CANDIDATE_IMAGE == candidate_image
+    public = ["sha256:" + f"{i:064x}" for i in range(18)]
+    sealed = public + ["sha256:" + "f" * 64]
+    inspect = MagicMock(side_effect=[public, sealed])
+    sdk = MagicMock()
+    monkeypatch.setattr(rc15, "inspect_image", inspect)
+    monkeypatch.setattr(rc15, "verify_candidate_sdk", sdk)
+    import json
+    backend = SimpleNamespace(profile={"environment": "staging"}, run=MagicMock(
+        return_value=json.dumps({"healthy": True, "gatewayStarted": False,
+            "artifactSha256": rc15.SKILL_SHA256, "runtimeApi": "1",
+            "capabilities": list(rc15.CAPABILITIES)})))
+    assert rc15.verify_candidate_image(backend) == sealed
+    assert inspect.call_args_list == [call(backend, public_image, source),
+                                      call(backend, candidate_image, source, final=True)]
+    sdk.assert_called_once_with(backend, candidate_image)
+    assert "--network" in backend.run.call_args.args[0]
+    assert candidate_image in backend.run.call_args.args[0]
