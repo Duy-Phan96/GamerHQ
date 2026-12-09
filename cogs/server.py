@@ -734,9 +734,13 @@ class ServerAdmin(commands.Cog):
         await interaction.followup.send(text, ephemeral=True)
 
     @server.command(name="pinned-messages", description="Owner/admin: edit GamerHQ-managed pinned messages and buttons.")
-    async def pinned_messages(self, interaction: discord.Interaction):
-        from cogs.managed_messages import open_editor
-        await open_editor(interaction)
+    @app_commands.describe(content_update="Optional JSON from Export Content; preview before applying.")
+    async def pinned_messages(self, interaction: discord.Interaction, content_update: discord.Attachment | None = None):
+        from cogs.managed_messages import open_editor, open_batch
+        if content_update is None:
+            await open_editor(interaction)
+        else:
+            await open_batch(interaction, content_update)
 
     @server.command(name='message-duplicates', description='Owner/admin: scan managed messages and review duplicate cleanup.')
     @app_commands.guild_only()
