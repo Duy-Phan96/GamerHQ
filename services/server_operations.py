@@ -328,6 +328,9 @@ def message_view(guild, key):
     if key.startswith('ticket_entry:'):
         from cogs.tickets import TicketEntry
         return TicketEntry()
+    if key == f'temporary_voice_intro:{guild.id}':
+        from cogs.voice_controls import VoiceManageEntry
+        return VoiceManageEntry()
     if key.startswith('community_events:'):
         from cogs.lfg import build_lfg_hub_view
         return build_lfg_hub_view()

@@ -186,6 +186,50 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         channel.overwrites[self.guild.default_role] = discord.PermissionOverwrite(view_channel=False)
         self.assertNotIn(key, managed.specs(self.guild))
 
+    async def test_temporary_voice_intro_uses_existing_guide_and_persistent_control(self):
+        from services import temp_voice_service as voice
+        from services import server_operations as operations
+        from cogs.voice_controls import VoiceManageEntry
+        guide = self.guild.get_channel(int(db.get_setting(f"managed_channel:{self.guild.id}:guide")))
+        key = f"temporary_voice_intro:{self.guild.id}"
+        # Offline fixture has no real voice channels; supply the verified generator.
+        generator = fixtures.FakeChannel(self.guild, "Create Voice", self.voice, 99999)
+        with patch.object(voice, "global_generator", return_value=(generator, "")):
+            self.assertEqual(managed.temporary_voice_board(self.guild), guide)
+            self.assertEqual(managed.canonical_boards(self.guild, self.bot)[key], (guide, managed.TEMP_VOICE_COPY))
+            self.assertEqual(managed.specs(self.guild)[key][2], ["MANAGE_VOICE"])
+            view = operations.message_view(self.guild, key)
+            self.assertIsInstance(view, VoiceManageEntry)
+            self.assertTrue(view.is_persistent())
+            controls = managed.serialize_view(view)
+            rendered = managed.render(controls)
+            self.assertEqual(rendered.children[0].custom_id, "gamerhq:voice:manage")
+            with patch("cogs.voice_controls.open_voice_panel", new_callable=AsyncMock) as open_panel:
+                interaction = self.interaction()
+                await rendered.children[0].callback(interaction)
+                open_panel.assert_awaited_once_with(interaction)
+            self.assertIsNone(managed.load(key))
+        with patch.object(voice, "global_generator", return_value=(None, "missing")):
+            self.assertNotIn(key, managed.specs(self.guild))
+
+    async def test_voice_manage_entry_uses_existing_authorization_and_private_panel(self):
+        from cogs.voice_controls import VoiceManageEntry, VoicePanel
+        from services import temp_voice_service as voice
+        room = SimpleNamespace(id=12345, mention="<#12345>")
+        interaction = self.interaction()
+        interaction.user.voice = SimpleNamespace(channel=room)
+        entry = VoiceManageEntry()
+        with patch.object(db, "get_temp_voice", return_value={"host_id": self.admin.id, "game_id": 0}):
+            with patch.object(voice, "resolve", side_effect=ValueError("Only owner or staff")) as resolve:
+                await entry.children[0].callback(interaction)
+                resolve.assert_called_once_with(self.guild, self.admin, room.id)
+                interaction.response.send_message.assert_awaited_once_with("Only owner or staff", ephemeral=True)
+            interaction.response.send_message.reset_mock()
+            with patch.object(voice, "resolve", return_value=(room, {})):
+                await entry.children[0].callback(interaction)
+                self.assertTrue(interaction.response.send_message.call_args.kwargs["ephemeral"])
+                self.assertIsInstance(interaction.response.send_message.call_args.kwargs["view"], VoicePanel)
+
     async def test_batch_export_preview_apply_and_replay(self):
         manifest = await batch.export(self.guild, self.admin)
         before = self.draft()
@@ -665,8 +709,9 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         from cogs.event_manager import EventBrowseEntry, EventCreateEntry
         from cogs.roles import OnboardingEntry, ChooseRolesHubView, RoleToggleView
         from services.role_panel_service import SECTIONS
+        from cogs.voice_controls import VoiceManageEntry
         views = [SupportOffers(), TicketEntry(), SuggestionEntryView(), LFGHubView(), OnboardingEntry(), ChooseRolesHubView(),
-                 EventBrowseEntry(), EventCreateEntry()]
+                 EventBrowseEntry(), EventCreateEntry(), VoiceManageEntry()]
         views.extend(RoleToggleView(group) for _, group, _ in SECTIONS)
         registered = {b.custom_id for view in views for b in view.children if b.custom_id}
         for state in await managed.available(self.guild):

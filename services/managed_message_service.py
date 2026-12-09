@@ -29,6 +29,7 @@ ACTIONS = {
     'BROWSE_PUBLIC_EVENTS': ('Browse Public Events', 'gamerhq:events:browse-public'),
     'MY_EVENTS': ('My Events', 'gamerhq:events:my-events'),
     'EVENT_INVITATIONS': ('Invitations', 'gamerhq:events:invitations'),
+    'MANAGE_VOICE': ('Manage Voice', 'gamerhq:voice:manage'),
     'SELECT_GAMES': ('Select Games', 'gamerhq:select_games_categories'),
     'SUGGEST_GAME': ('Suggest Game', 'gamerhq:suggest_game'),
 }
@@ -130,6 +131,37 @@ def public_events_copy(guild):
     return PUBLIC_EVENTS_COPY.replace('{create-event}', '#create-event')
 
 
+TEMP_VOICE_COPY = "# 🔊 Temporary Voice\n\nJoin **➕ Create Voice** in the voice area to create your own temporary room. GamerHQ moves you into the room when it is ready.\n\nUse **Manage Voice** below or `/voice manage` to rename your room, set a user limit, lock or unlock access, invite players, or manage blocked players.\n\nOnly the room owner or authorized staff can manage the room. Empty temporary rooms are removed automatically. Closing an occupied room requires confirmation."
+
+
+def temporary_voice_board(guild):
+    """Use the existing public Guide channel; do not create an extra channel."""
+    from services.community_structure_service import core_channel
+    from services.onboarding_service import alias
+    from services.server_operations import private
+    from services.shared_event_category import blocked_destination, owned_ids, shared_id
+    from services.server_configuration_preview import skill_configuration
+    from services.temp_voice_service import global_generator
+    raw = db.get_setting(f'managed_channel:{guild.id}:guide')
+    try:
+        target = core_channel(guild, 'guide') if raw and raw.isdigit() else None
+        if (target not in guild.text_channels or target.guild.id != guild.id
+                or str(target.id) != raw or alias(target.name) != 'guide' or private(target)):
+            return None
+        generator, _ = global_generator(guild)
+        if generator is None or generator.guild.id != guild.id or private(generator):
+            return None
+        owned = owned_ids(guild)
+        protected, _ = skill_configuration(guild)
+        shared = shared_id(guild, owned=owned)
+        if any(blocked_destination(guild, channel, protected, shared=shared, owned=owned)
+               for channel in (target, generator)):
+            return None
+        return target
+    except (ServerMessageError, ValueError, TypeError, KeyError):
+        return None
+
+
 def specs(guild):
     from services.support_service import message_key, section_channel
     result = {}
@@ -192,6 +224,8 @@ def specs(guild):
         from services.onboarding_service import alias
         if alias(commands.name) in {'bot-commands', 'community-commands'}:
             result[COMMUNITY_GUIDE_MESSAGE_KEYS[0]] = ('Bot Commands', COMMUNITY_GUIDE_CHANNEL_KEY, [])
+    if temporary_voice_board(guild):
+        result[f'temporary_voice_intro:{guild.id}'] = ('Temporary Voice', f'managed_channel:{guild.id}:guide', ['MANAGE_VOICE'])
     if public_events_board(guild):
         result[f'public_events_intro:{guild.id}'] = ('Public Events', f'managed_channel:{guild.id}:public-events', [])
     for key, (_, mapping, label, _) in information_boards(guild).items():
@@ -298,6 +332,9 @@ def render(buttons, *, preview=False):
                       SuggestionEntryView() if action == 'SUBMIT_SUGGESTION' else
                       LFGHubView() if action == 'CREATE_EVENT' else
                       SupportOffers())
+            if action == 'MANAGE_VOICE':
+                from cogs.voice_controls import VoiceManageEntry
+                source = VoiceManageEntry()
             if action in {'SELECT_GAMES', 'SUGGEST_GAME'}:
                 from cogs.games import ChooseGamesButtons
                 source = ChooseGamesButtons()
@@ -533,6 +570,8 @@ def canonical_boards(guild, bot=None, *, warnings=None, defaults=False):
     for key, (channel, _, _, legacy_copy) in information_boards(guild).items():
         state = load(key)
         result[key] = (channel, state['default_content'] if state else legacy_copy)
+    if (voice := temporary_voice_board(guild)):
+        result[f'temporary_voice_intro:{guild.id}'] = (voice, TEMP_VOICE_COPY)
     if (public := public_events_board(guild)):
         result[f'public_events_intro:{guild.id}'] = (public, public_events_copy(guild))
     # Apply persisted customization last, including the newly editable event and command boards.

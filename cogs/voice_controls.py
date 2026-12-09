@@ -140,6 +140,37 @@ class VoiceClose(SafeView):
         self.stop()
 
 
+async def open_voice_panel(interaction, channel=None):
+    if interaction.guild is None:
+        return await interaction.response.send_message('Use these controls in your server.', ephemeral=True)
+    if channel is None:
+        current = interaction.user.voice.channel if interaction.user.voice else None
+        if current and db.get_temp_voice(current.id):
+            channel = current
+        else:
+            owned = [interaction.guild.get_channel(cid) for cid in db.get_temp_voice_ids() if db.get_temp_voice(cid)['host_id'] == interaction.user.id and db.get_temp_voice(cid)['game_id'] >= 0]
+            owned = [c for c in owned if c]
+            channel = owned[0] if len(owned) == 1 else None
+    try:
+        if channel is None:
+            raise ValueError('Join your temporary room or select your room with the channel option.')
+        service.resolve(interaction.guild, interaction.user, channel.id)
+    except ValueError as exc:
+        return await interaction.response.send_message(str(exc), ephemeral=True)
+    await interaction.response.send_message(f'🔊 Temporary Voice Controls — {channel.mention}', view=VoicePanel(channel.id), ephemeral=True)
+
+
+class VoiceManageEntry(SafeView):
+    """Persistent public entry point; all room actions use the existing private panel."""
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label='Manage Voice', style=discord.ButtonStyle.primary,
+                       custom_id='gamerhq:voice:manage')
+    async def manage(self, interaction, button):
+        await open_voice_panel(interaction)
+
+
 class VoiceControls(commands.Cog):
     cog_app_command_error = command_error
     voice = app_commands.Group(name='voice', description='Manage your GamerHQ temporary voice')
@@ -147,22 +178,10 @@ class VoiceControls(commands.Cog):
     @voice.command(name='manage', description='Manage your own Create Voice room; staff may select a room.')
     @app_commands.guild_only()
     async def manage(self, interaction: discord.Interaction, channel: discord.VoiceChannel | None = None):
-        if channel is None:
-            current = interaction.user.voice.channel if interaction.user.voice else None
-            if current and db.get_temp_voice(current.id):
-                channel = current
-            else:
-                owned = [interaction.guild.get_channel(cid) for cid in db.get_temp_voice_ids() if db.get_temp_voice(cid)['host_id'] == interaction.user.id and db.get_temp_voice(cid)['game_id'] >= 0]
-                owned = [c for c in owned if c]
-                channel = owned[0] if len(owned) == 1 else None
-        try:
-            if channel is None:
-                raise ValueError('Join your temporary room or select your room with the channel option.')
-            service.resolve(interaction.guild, interaction.user, channel.id)
-        except ValueError as exc:
-            return await interaction.response.send_message(str(exc), ephemeral=True)
-        await interaction.response.send_message(f'🔊 Temporary Voice Controls — {channel.mention}', view=VoicePanel(channel.id), ephemeral=True)
+        await open_voice_panel(interaction, channel)
+
 
 
 async def setup(bot):
     await bot.add_cog(VoiceControls())
+    bot.add_view(VoiceManageEntry())

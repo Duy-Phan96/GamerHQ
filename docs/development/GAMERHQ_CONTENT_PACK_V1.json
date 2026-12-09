@@ -5,7 +5,7 @@
   "notes": [
     "Logical board IDs, not Discord IDs or a runnable batch manifest.",
     "Replace {channel-name} references with verified guild-specific mentions. Preserve existing message identity and component configuration.",
-    "Do not publish unavailable features or overwrite moderator changes. Suggestions duplicate consolidation and Voice guide require separate reviewed scope. Public Events intro is an independent Host pin; dynamic listings are excluded."
+    "Do not publish unavailable features or overwrite moderator changes. Suggestions duplicate consolidation requires separate reviewed scope. Public Events intro and Temporary Voice guide are independent Host pins; dynamic listings and rooms are excluded."
   ],
   "boards": [
     {
@@ -86,6 +86,11 @@
       "board": "guide",
       "title": "Guide",
       "content": "# 📘 GamerHQ Guide\n\nHere's an overview of the main features and where to find them.\n\n## 🎮 Games & profile\nUse {choose-your-games} to select games and {choose-your-roles} to update your profile, platforms and notifications.\n\n## 📅 Events\nFind teammates in {looking-for-group}, organize sessions in {create-event} or browse {public-events}. Use **My Events** to manage your events and **Invitations** to review invitations. `/lfg create`, `/lfg manage` and `/lfg join-code` remain available.\n\n## 🔊 Temporary Voice\nJoin **➕ Create Voice** to create your own room. Use `/voice manage` to rename it, set a user limit, lock or unlock it and manage access. Empty rooms are removed automatically.\n\n## 🎵 Music Bots\nJoin a voice channel first. Jockie Music uses `m!`, Pancake uses `p!`. Use `play <song/link>`, `skip`, `pause`, `resume` or `queue`. For help use `m!help` or `p!help`.\n\n## 🤖 Commands\nUse {bot-commands} for bot commands.\n\n## 💡 Feedback & help\nSubmit ideas in {suggestions}. If you need assistance, open a private support ticket in {need-support}.\n\n## 🛒 Marketplace\nSee {support-gamerhq} for available deals, tools and services."
+    },
+    {
+      "board": "temporary-voice",
+      "title": "Temporary Voice",
+      "content": "# 🔊 Temporary Voice\n\nJoin **➕ Create Voice** in the voice area to create your own temporary room. GamerHQ moves you into the room when it is ready.\n\nUse **Manage Voice** below or `/voice manage` to rename your room, set a user limit, lock or unlock access, invite players, or manage blocked players.\n\nOnly the room owner or authorized staff can manage the room. Empty temporary rooms are removed automatically. Closing an occupied room requires confirmation."
     },
     {
       "board": "need-support",
