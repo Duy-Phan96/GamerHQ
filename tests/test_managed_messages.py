@@ -32,6 +32,12 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         self.guild.owner_id = self.owner.id
         self.members = {u.id: u for u in (self.admin, self.owner, self.mod, self.member)}
         self.guild.get_member = self.members.get
+        # The real LFG refresh intentionally requires a Discord text channel.
+        # Give this fixture the same type contract as the duplicate tests.
+        class TextChannel(fixtures.FakeChannel):
+            __class__ = discord.TextChannel
+        lfg = next(c for c in self.guild.text_channels if c.name == 'looking-for-group')
+        lfg.__class__ = TextChannel
         await repair_server(self.guild, self.bot)
         self.key = support.message_key(self.guild, 'household')
 
@@ -158,6 +164,9 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(state['buttons'], before[key]['buttons'])
             self.assertTrue(state['content'].endswith('Updated instructions.'))
             self.assertEqual([b.custom_id for b in self.message(state).view.children], ids)
+            # Reconcile/repair must see the customized body, not the old default.
+            self.assertEqual(managed.canonical_boards(self.guild, self.bot)[key][1], state['content'])
+            self.assertEqual(managed.canonical_boards(self.guild, self.bot, defaults=True)[key][1], state['content'])
     
     async def test_owner_admin_only_and_revoked_permissions(self):
         for user in (self.admin, self.owner):
@@ -386,9 +395,11 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         from cogs.tickets import SupportOffers, TicketEntry
         from cogs.suggestions import SuggestionEntryView
         from cogs.lfg import LFGHubView
+        from cogs.event_manager import EventBrowseEntry, EventCreateEntry
         from cogs.roles import OnboardingEntry, ChooseRolesHubView, RoleToggleView
         from services.role_panel_service import SECTIONS
-        views = [SupportOffers(), TicketEntry(), SuggestionEntryView(), LFGHubView(), OnboardingEntry(), ChooseRolesHubView()]
+        views = [SupportOffers(), TicketEntry(), SuggestionEntryView(), LFGHubView(), OnboardingEntry(), ChooseRolesHubView(),
+                 EventBrowseEntry(), EventCreateEntry()]
         views.extend(RoleToggleView(group) for _, group, _ in SECTIONS)
         registered = {b.custom_id for view in views for b in view.children if b.custom_id}
         for state in await managed.available(self.guild):
