@@ -289,6 +289,34 @@ class PersonalPreferenceView(discord.ui.View):
         return f'# {self.group} — Your selection\n\nGreen = selected. Grey = not selected. Changes apply immediately.'
 
 
+class PreferenceEntryView(discord.ui.View):
+    """Stateless public launchers. Opening never adds or removes a role."""
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    async def open_panel(self, interaction, group):
+        await interaction.response.defer(ephemeral=True)
+        try:
+            if not interaction.guild or not isinstance(interaction.user, discord.Member):
+                raise ValueError('Use this panel inside GamerHQ.')
+            member = await interaction.guild.fetch_member(interaction.user.id)
+            view = PersonalPreferenceView(member, group)
+        except (ValueError, discord.HTTPException):
+            return await interaction.followup.send(
+                'Your settings are temporarily unavailable. Please try again.', ephemeral=True)
+        await interaction.followup.send(view.text(), view=view, ephemeral=True)
+
+    @discord.ui.button(label='Choose Your Platforms', emoji='🖥️',
+                       style=discord.ButtonStyle.primary, custom_id='gamerhq:roles:open-platforms')
+    async def platforms(self, interaction, button):
+        await self.open_panel(interaction, '🎮 Gaming Setup')
+
+    @discord.ui.button(label='Choose Interests & Notifications', emoji='🔔',
+                       style=discord.ButtonStyle.primary, custom_id='gamerhq:roles:open-interests')
+    async def interests(self, interaction, button):
+        await self.open_panel(interaction, '🔔 Interests & Notifications')
+
+
 def personal_preference_group(key):
     from services.role_panel_service import PANEL_GROUPS, panel_groups
     return next((group for group in PANEL_GROUPS
@@ -355,6 +383,7 @@ class Roles(commands.Cog):
         # Persistent custom IDs keep the buttons working after bot restarts.
         add_shared_entry_view(self.bot, ChooseRolesHubView())
         add_shared_entry_view(self.bot, OnboardingEntry())
+        add_shared_entry_view(self.bot, PreferenceEntryView())
         from services.role_panel_service import SECTIONS
         for _, group, _ in SECTIONS:
             add_shared_entry_view(self.bot, RoleToggleView(group))

@@ -66,3 +66,15 @@ class GameQuickEntryTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(kwargs["ephemeral"])
         self.assertNotIn("view", kwargs)
         self.assertIn("No games", interaction.response.send_message.await_args.args[0])
+
+    async def test_quick_entries_are_persistent_and_roundtrip_managed_renderer(self):
+        from cogs.games import GameQuickEntryView, GAME_QUICK_ENTRIES
+        from services import managed_message_service as managed
+        view = GameQuickEntryView()
+        self.addCleanup(view.stop)
+        self.assertTrue(view.is_persistent())
+        buttons = managed.serialize_view(view)
+        self.assertEqual([b["target"] for b in buttons], list(GAME_QUICK_ENTRIES))
+        rendered = managed.render(buttons)
+        self.addCleanup(rendered.stop)
+        self.assertEqual(managed.serialize_view(rendered), buttons)

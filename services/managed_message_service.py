@@ -32,6 +32,15 @@ ACTIONS = {
     'MANAGE_VOICE': ('Manage Voice', 'gamerhq:voice:manage'),
     'SELECT_GAMES': ('Select Games', 'gamerhq:select_games_categories'),
     'SUGGEST_GAME': ('Suggest Game', 'gamerhq:suggest_game'),
+    'OPEN_PLATFORMS': ('Choose Your Platforms', 'gamerhq:roles:open-platforms'),
+    'OPEN_INTERESTS': ('Choose Interests & Notifications', 'gamerhq:roles:open-interests'),
+    'GAME_QUICK_POPULAR': ('Popular', 'gamerhq:games:quick:popular'),
+    'GAME_QUICK_A_E': ('A–E', 'gamerhq:games:quick:a-e'),
+    'GAME_QUICK_F_J': ('F–J', 'gamerhq:games:quick:f-j'),
+    'GAME_QUICK_K_O': ('K–O', 'gamerhq:games:quick:k-o'),
+    'GAME_QUICK_P_T': ('P–T', 'gamerhq:games:quick:p-t'),
+    'GAME_QUICK_U_Z': ('U–Z', 'gamerhq:games:quick:u-z'),
+    'GAME_QUICK_OTHER': ('0–9 / Other', 'gamerhq:games:quick:other'),
 }
 from services.role_service import ROLE_GROUPS
 ACTIONS.update({f'ROLE_{option.key}': (option.label, f'gamerhq:preference:base:{option.key}')
@@ -176,6 +185,10 @@ def specs(guild):
                 actions.append('ROLE_gender-unspecified')
             if section == 'platform':
                 actions.append('ROLE_SUGGEST')
+            if section == 'gaming_content':
+                actions.append('OPEN_PLATFORMS')
+            elif section == 'language':
+                actions.append('OPEN_INTERESTS')
             # Keep old customized controls valid until the owner resets that pin.
             legacy = {'notifications': '🔔 Notifications', 'gaming_content': '📰 Gaming Content',
                       'language': '🗣️ Language', 'platform': '🖥️ Platform'}[section]
@@ -204,7 +217,7 @@ def specs(guild):
     games_board = guild.get_channel(int(raw)) if raw and raw.isdigit() else None
     if (games_board in guild.text_channels and games_board.id == choose_games_channel_id(guild.id)
             and not private(games_board)):
-        result['choose_games_message_id'] = ('Choose Your Games', mapping, ['SELECT_GAMES', 'SUGGEST_GAME'])
+        result['choose_games_message_id'] = ('Choose Your Games', mapping, ['SELECT_GAMES', 'SUGGEST_GAME'] + [action for action in ACTIONS if action.startswith('GAME_QUICK_')])
     from services.command_guide_service import COMMUNITY_GUIDE_CHANNEL_KEY, COMMUNITY_GUIDE_MESSAGE_KEYS
     raw = db.get_setting(COMMUNITY_GUIDE_CHANNEL_KEY)
     commands = guild.get_channel(int(raw)) if raw and raw.isdigit() else None
@@ -326,6 +339,12 @@ def render(buttons, *, preview=False):
             if action in {'SELECT_GAMES', 'SUGGEST_GAME'}:
                 from cogs.games import ChooseGamesButtons
                 source = ChooseGamesButtons()
+            if action in {'OPEN_PLATFORMS', 'OPEN_INTERESTS'}:
+                from cogs.roles import PreferenceEntryView
+                source = PreferenceEntryView()
+            if action.startswith('GAME_QUICK_'):
+                from cogs.games import GameQuickEntryView
+                source = GameQuickEntryView()
             if action == 'BROWSE_PUBLIC_EVENTS':
                 source = EventBrowseEntry()
             elif action in {'MY_EVENTS', 'EVENT_INVITATIONS'}:
