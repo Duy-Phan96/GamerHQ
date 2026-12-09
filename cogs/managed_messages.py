@@ -81,8 +81,19 @@ class Channels(EditorView):
         if notification and any(b.get('target') == 'ROLE_stream-updates' for b in notification['buttons']):
             self.button('Review Notification Controls', self.review_notification_controls)
         if session.actor_id == session.guild.owner_id:
+            self.button('Review Voice Channel', self.review_voice_channel)
             self.button('Review Information Pins', self.review_introduction_setup)
         self.button('Cancel', self.cancel)
+
+    async def review_voice_channel(self, interaction):
+        from services.server_operations import preview_voice_channel
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        draft, status = await preview_voice_channel(interaction.guild, interaction.user, interaction.client)
+        controls = {"view": ConfirmVoiceChannel(self.session, draft)} if status == 'READY' else {}
+        await interaction.followup.send(
+            "Manage Voice channel: " + status + ". Only the verified existing Voice Channels parent is eligible. "
+            "No category, generator or temporary rooms will change. After creation reopen Review Information Pins.",
+            ephemeral=True, allowed_mentions=discord.AllowedMentions.none(), **controls)
 
     async def review_introduction_setup(self, interaction):
         from services.server_operations import preview_introduction_setup
@@ -388,6 +399,24 @@ async def open_editor(interaction):
         await interaction.followup.send(text, view=Channels(Session(interaction.guild, interaction.user.id), states), ephemeral=True)
     except (ServerMessageError, discord.HTTPException, sqlite3.Error, ValueError):
         await error(interaction, 'Owner/admin access and healthy managed pins are required. Check /server health and setup Repair.')
+
+class ConfirmVoiceChannel(EditorView):
+    def __init__(self, session, draft):
+        super().__init__(session)
+        self.draft = draft
+        self.button('Create Manage Voice Channel', self.apply, style=discord.ButtonStyle.success)
+        self.button('Cancel', self.cancel)
+
+    async def apply(self, interaction):
+        from services.server_operations import apply_voice_channel
+        self.session.finished = True
+        self.stop()
+        await interaction.response.defer()
+        done, skipped = await apply_voice_channel(interaction.guild, interaction.user,
+                                                  self.draft, interaction.client, confirmed=True)
+        await show(interaction, f"Created: {len(done)} · Skipped: {len(skipped)}. "
+                   "Reopen /server pinned-messages → Review Information Pins.", None)
+
 
 class ConfirmIntroductionSetup(EditorView):
     def __init__(self, session, draft):

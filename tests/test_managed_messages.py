@@ -175,16 +175,20 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(report[0]["status"], "EXISTS")
                 self.assertEqual(channel.sends, 1)
 
-    async def test_voice_guide_can_describe_exact_host_generator_in_shared_voice_parent(self):
+    async def test_voice_board_requires_exact_host_child_in_shared_voice_parent(self):
         from services import temp_voice_service as voice
-        guide = self.guild.get_channel(int(db.get_setting(f"managed_channel:{self.guild.id}:guide")))
+        board = self.guild.add_channel("manage-voice", self.voice)
+        db.set_setting(f"managed_channel:{self.guild.id}:manage-voice", board.id)
         generator = fixtures.FakeChannel(self.guild, "Create Voice", self.voice, 99999)
         db.set_setting(f"managed_category:{self.guild.id}:voice-channels", self.voice.id)
         db.set_setting(f"managed_channel:{self.guild.id}:create-voice", generator.id)
         db.set_setting(f"skill_resources:{self.guild.id}:event-manager",
                        batch.encode({"voiceCategoryId": str(self.voice.id)}).decode())
         with patch.object(voice, "global_generator", return_value=(generator, "")):
-            self.assertEqual(managed.temporary_voice_board(self.guild), guide)
+            self.assertEqual(managed.temporary_voice_board(self.guild), board)
+            board.topic = "skill-resource:foreign"
+            self.assertIsNone(managed.temporary_voice_board(self.guild))
+            board.topic = None
             db.set_setting(f"skill_resources:{self.guild.id}:other-skill",
                            batch.encode({"voiceCategoryId": str(self.voice.id)}).decode())
             self.assertIsNone(managed.temporary_voice_board(self.guild))
@@ -240,17 +244,21 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         channel.overwrites[self.guild.default_role] = discord.PermissionOverwrite(view_channel=False)
         self.assertNotIn(key, managed.specs(self.guild))
 
-    async def test_temporary_voice_intro_uses_existing_guide_and_persistent_control(self):
+    async def test_temporary_voice_intro_uses_manage_voice_and_persistent_control(self):
         from services import temp_voice_service as voice
         from services import server_operations as operations
         from cogs.voice_controls import VoiceManageEntry
-        guide = self.guild.get_channel(int(db.get_setting(f"managed_channel:{self.guild.id}:guide")))
+        from services.community_structure_service import guide_text
+        board = self.guild.add_channel("manage-voice", self.voice)
+        db.set_setting(f"managed_channel:{self.guild.id}:manage-voice", board.id)
         key = f"temporary_voice_intro:{self.guild.id}"
-        # Offline fixture has no real voice channels; supply the verified generator.
         generator = fixtures.FakeChannel(self.guild, "Create Voice", self.voice, 99999)
+        db.set_setting(f"managed_category:{self.guild.id}:voice-channels", self.voice.id)
+        db.set_setting(f"managed_channel:{self.guild.id}:create-voice", generator.id)
         with patch.object(voice, "global_generator", return_value=(generator, "")):
-            self.assertEqual(managed.temporary_voice_board(self.guild), guide)
-            self.assertEqual(managed.canonical_boards(self.guild, self.bot)[key], (guide, managed.TEMP_VOICE_COPY))
+            self.assertEqual(managed.temporary_voice_board(self.guild), board)
+            self.assertIn(board.mention, guide_text(self.guild))
+            self.assertEqual(managed.canonical_boards(self.guild, self.bot)[key], (board, managed.TEMP_VOICE_COPY))
             self.assertEqual(managed.specs(self.guild)[key][2], ["MANAGE_VOICE"])
             view = operations.message_view(self.guild, key)
             self.assertIsInstance(view, VoiceManageEntry)
