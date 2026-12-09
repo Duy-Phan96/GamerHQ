@@ -408,14 +408,7 @@ def canonical_boards(guild, bot=None, *, warnings=None, defaults=False):
     result[f'suggestions_entry:{guild.id}'] = (core_channel(guild, 'suggestions'), ENTRY_TEXT)
     from services.ticket_service import ENTRY_TEXT as ticket_text
     result[f'ticket_entry:{guild.id}'] = (core_channel(guild, 'need-support'), ticket_text)
-    editor_specs = guarded(specs)(guild) or {}
-    for state in records(guild):
-        if state['key'] in editor_specs:
-            raw = db.get_setting(editor_specs[state['key']][1])
-            target = guild.get_channel(int(raw)) if raw and raw.isdigit() else result.get(state['key'], (None,))[0]
-            content = result.get(state['key'], (None, state['content']))[1] if defaults and not state.get('customized') else state['content']
-            result[state['key']] = (target, content)
-    # These are audit definitions, not additions to the editor action allowlist.
+    # Owning renderers provide canonical defaults for both editable and audit-only boards.
     from cogs.server import setting_key_for, default_copy_for, resolve_channel_placeholders
     for name in ('create-event', 'looking-for-group'):
         board = core_channel(guild, name)
@@ -442,4 +435,12 @@ def canonical_boards(guild, bot=None, *, warnings=None, defaults=False):
             mapped_channel(guides.STREAMER_GUIDE_CHANNEL_KEY), guarded(guides.build_streamer_command_guide)(bot, guild))
     from services import streamer_hub_service as hub
     result['streamer_guide_message_id'] = (hub.channel(guild, 'streamer-guide'), guarded(hub.guide_text)(guild))
+    # Apply persisted customization last, including the newly editable event and command boards.
+    editor_specs = guarded(specs)(guild) or {}
+    for state in records(guild):
+        if state['key'] in editor_specs:
+            raw = db.get_setting(editor_specs[state['key']][1])
+            target = guild.get_channel(int(raw)) if raw and raw.isdigit() else result.get(state['key'], (None,))[0]
+            content = result.get(state['key'], (None, state['content']))[1] if defaults and not state.get('customized') else state['content']
+            result[state['key']] = (target, content)
     return result
