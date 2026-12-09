@@ -80,7 +80,20 @@ class Channels(EditorView):
         notification = service.load(service.legacy_notification_key(session.guild))
         if notification and any(b.get('target') == 'ROLE_stream-updates' for b in notification['buttons']):
             self.button('Review Notification Controls', self.review_notification_controls)
+        if session.actor_id == session.guild.owner_id:
+            self.button('Review Information Pins', self.review_introduction_setup)
         self.button('Cancel', self.cancel)
+
+    async def review_introduction_setup(self, interaction):
+        from services.server_operations import preview_introduction_setup
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        draft, report = await preview_introduction_setup(interaction.guild, interaction.user, interaction.client)
+        summary = '\n'.join(f"{row['label']}: {row['status']}" for row in report)
+        controls = {"view": ConfirmIntroductionSetup(self.session, draft)} if draft['rows'] else {}
+        await interaction.followup.send(
+            "Review information pins (existing channels only):\n" + summary,
+            file=discord.File(io.BytesIO(batch.encode(report)), filename='information-pin-preview.json'),
+            ephemeral=True, allowed_mentions=discord.AllowedMentions.none(), **controls)
 
     async def export_content(self, interaction):
         await interaction.response.defer(ephemeral=True)
@@ -375,6 +388,26 @@ async def open_editor(interaction):
         await interaction.followup.send(text, view=Channels(Session(interaction.guild, interaction.user.id), states), ephemeral=True)
     except (ServerMessageError, discord.HTTPException, sqlite3.Error, ValueError):
         await error(interaction, 'Owner/admin access and healthy managed pins are required. Check /server health and setup Repair.')
+
+class ConfirmIntroductionSetup(EditorView):
+    def __init__(self, session, draft):
+        super().__init__(session)
+        self.draft = draft
+        self.button('Create Verified Information Pins', self.apply, style=discord.ButtonStyle.success)
+        self.button('Cancel', self.cancel)
+
+    async def apply(self, interaction):
+        from services.server_operations import apply_introduction_setup
+        self.session.finished = True
+        self.stop()
+        await interaction.response.defer()
+        done, skipped = await apply_introduction_setup(interaction.guild, interaction.user,
+                                                       self.draft, interaction.client, confirmed=True)
+        await show(interaction, f"Created: {len(done)} · Skipped: {len(skipped)}. "
+                   "Existing messages and channels were retained. Reopen /server pinned-messages.", None)
+        await interaction.followup.send(file=discord.File(io.BytesIO(batch.encode(dict(created=done, skipped=skipped))),
+            filename='information-pin-result.json'), ephemeral=True)
+
 
 class ConfirmNotificationControls(EditorView):
     def __init__(self, session, draft):

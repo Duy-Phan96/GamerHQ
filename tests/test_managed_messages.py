@@ -138,6 +138,60 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ServerMessageError):
             await batch.preview_upload(self.guild, self.mod, raw)
 
+    async def test_scoped_introduction_preview_excludes_other_boards_and_requires_owner(self):
+        from services import server_operations as operations
+        channel = managed.public_events_board(self.guild)
+        key = f"public_events_intro:{self.guild.id}"
+        default = managed.public_events_copy(self.guild)
+        boards = managed.canonical_boards(self.guild, self.bot)
+        with patch.object(operations, "public_message_issue", AsyncMock(return_value=None)):
+            row = await operations.inspect_message(self.guild, key, channel, default, default, boards=boards)
+            self.assertEqual(row["status"], "MISSING")
+            other = dict(row, key=self.key)
+            with patch.object(operations, "scan", AsyncMock(return_value=[row, other])) as scan:
+                with self.assertRaises(ServerMessageError):
+                    await operations.preview_introduction_setup(self.guild, self.admin, self.bot)
+                draft, report = await operations.preview_introduction_setup(self.guild, self.owner, self.bot)
+                self.assertEqual({r["key"] for r in draft["rows"]}, {key})
+                self.assertEqual(scan.call_args.kwargs["message_keys"], set(operations.introduction_keys(self.guild)))
+                self.assertEqual(report[0]["status"], "READY")
+                self.assertEqual(channel.sends, 0)
+                with self.assertRaises(ServerMessageError):
+                    await operations.apply_introduction_setup(self.guild, self.owner, draft, self.bot)
+                with self.assertRaises(ServerMessageError):
+                    await operations.apply_introduction_setup(self.guild, self.admin, draft, self.bot, confirmed=True)
+                done, skipped = await operations.apply_introduction_setup(self.guild, self.owner, draft, self.bot, confirmed=True)
+                self.assertEqual(done, [row["label"]])
+                self.assertEqual(skipped, [])
+                self.assertEqual(channel.sends, 1)
+                state = managed.load(key)
+                self.assertTrue(self.message(state).pinned)
+                self.assertEqual(self.message(state).content, default)
+                # Revalidate a fresh real row on replay, rather than a stale mock.
+                linked = await operations.inspect_message(self.guild, key, channel, default, default, boards=boards)
+                scan.return_value = [linked]
+                again, report = await operations.preview_introduction_setup(self.guild, self.owner, self.bot)
+                self.assertEqual(again["rows"], [])
+                self.assertEqual(report[0]["status"], "EXISTS")
+                self.assertEqual(channel.sends, 1)
+
+    async def test_voice_guide_can_describe_exact_host_generator_in_shared_voice_parent(self):
+        from services import temp_voice_service as voice
+        guide = self.guild.get_channel(int(db.get_setting(f"managed_channel:{self.guild.id}:guide")))
+        generator = fixtures.FakeChannel(self.guild, "Create Voice", self.voice, 99999)
+        db.set_setting(f"managed_category:{self.guild.id}:voice-channels", self.voice.id)
+        db.set_setting(f"managed_channel:{self.guild.id}:create-voice", generator.id)
+        db.set_setting(f"skill_resources:{self.guild.id}:event-manager",
+                       batch.encode({"voiceCategoryId": str(self.voice.id)}).decode())
+        with patch.object(voice, "global_generator", return_value=(generator, "")):
+            self.assertEqual(managed.temporary_voice_board(self.guild), guide)
+            db.set_setting(f"skill_resources:{self.guild.id}:other-skill",
+                           batch.encode({"voiceCategoryId": str(self.voice.id)}).decode())
+            self.assertIsNone(managed.temporary_voice_board(self.guild))
+            db.set_setting(f"skill_resources:{self.guild.id}:other-skill", "{}")
+            db.set_setting(f"managed_channel:{self.guild.id}:create-voice", "")
+            self.assertIsNone(managed.temporary_voice_board(self.guild))
+
     async def test_public_events_intro_is_separate_and_requires_reviewed_creation(self):
         from services import server_operations as operations
         channel = managed.public_events_board(self.guild)

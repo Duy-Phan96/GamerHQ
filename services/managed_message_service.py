@@ -154,9 +154,26 @@ def temporary_voice_board(guild):
         owned = owned_ids(guild)
         protected, _ = skill_configuration(guild)
         shared = shared_id(guild, owned=owned)
-        if any(blocked_destination(guild, channel, protected, shared=shared, owned=owned)
-               for channel in (target, generator)):
+        if blocked_destination(guild, target, protected, shared=shared, owned=owned):
             return None
+        # The guide is the only write destination. A precisely mapped Host
+        # generator may share the Event Manager's configured voice parent;
+        # describing it does not authorize writes to that parent or its rooms.
+        if generator.id in protected or generator.id in owned:
+            return None
+        if blocked_destination(guild, generator, protected, shared=shared, owned=owned):
+            from services.shared_event_category import policies
+            policy = policies(guild)
+            parent_raw = db.get_setting(f'managed_category:{guild.id}:voice-channels')
+            generator_raw = db.get_setting(f'managed_channel:{guild.id}:create-voice')
+            if (generator_raw != str(generator.id) or parent_raw != str(generator.category_id)
+                    or alias(generator.name) != 'create-voice'
+                    or str(policy.get('event-manager', {}).get('voiceCategoryId')) != parent_raw
+                    or any(str(value.get(slot)) == parent_raw for skill, value in policy.items()
+                           for slot in ('categoryId', 'voiceCategoryId')
+                           if (skill, slot) != ('event-manager', 'voiceCategoryId'))
+                    or generator.category_id in owned):
+                return None
         return target
     except (ServerMessageError, ValueError, TypeError, KeyError):
         return None

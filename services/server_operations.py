@@ -1182,6 +1182,50 @@ async def preview(guild, actor, mode, bot=None, *, scope=None, message_keys=None
                 template_staff=template_staff)
 
 
+def introduction_keys(guild):
+    return {f'public_events_intro:{guild.id}': 'Public Events',
+            f'temporary_voice_intro:{guild.id}': 'Temporary Voice'}
+
+
+async def preview_introduction_setup(guild, actor, bot=None):
+    """Owner-only creation preview for the two new Host information pins."""
+    keys = introduction_keys(guild)
+    draft = await preview(guild, actor, 'setup', bot, scope='messages', message_keys=set(keys))
+    rows = {r['key']: r for r in draft['rows'] if r['kind'] == 'message' and r['key'] in keys}
+    report, ready = [], []
+    for key, label in keys.items():
+        row = rows.get(key)
+        item = dict(key=key, label=label, status='REVIEW_REQUIRED')
+        if not row:
+            item['reason'] = 'No verified Host destination or required feature mapping.'
+        elif (row['status'] == 'EXACT_MATCH' and row['resource'] and
+                row['safe'] == [row['resource'].id] and row['resource'].pinned):
+            item['status'] = 'EXISTS'
+            item['reason'] = 'Existing pin retained; use Review Existing Pins for editor registration.'
+        elif (row['status'] == 'MISSING' and not row['raw'] and not row['candidates']
+              and not managed.load(key)):
+            issue = await public_message_issue(row['guild'], row['channel'], publish=True)
+            if issue:
+                item['reason'] = issue
+            else:
+                item.update(status='READY', channel_id=str(row['channel'].id), content=row['content'])
+                ready.append(row)
+        else:
+            item['reason'] = row.get('reason') or 'Existing or ambiguous message; no replacement.'
+        report.append(item)
+    draft.update(rows=ready, introduction_only=True)
+    return draft, report
+
+
+async def apply_introduction_setup(guild, actor, draft, bot=None, *, confirmed=False):
+    if (not draft.get('introduction_only') or draft.get('mode') != 'setup'
+            or draft.get('scope') != 'messages' or any(
+                row['kind'] != 'message' or row['key'] not in introduction_keys(guild)
+                for row in draft['rows'])):
+        raise ServerMessageError('Invalid information pin setup preview.')
+    return await apply(guild, actor, draft, bot, confirmed=confirmed)
+
+
 def pin_registration_candidate(guild, row):
     """Build a database-only registration from an exact, existing mapped pin."""
     key = row['key']
@@ -1576,7 +1620,8 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                             defaults = managed.canonical_boards(row['guild'], bot, defaults=True)
                             default_content = defaults.get(key, (None, content))[1]
                             current = await inspect_message(row['guild'], key, destination, content, default_content, boards=boards)
-                            issue = await public_message_issue(row['guild'], destination, publish=True) if create_checkpoint else None
+                            issue = (await public_message_issue(row['guild'], destination, publish=True)
+                                     if create_checkpoint or draft.get('introduction_only') else None)
                             if issue:
                                 skipped.append(f"{row['label']}: {issue}")
                                 continue
