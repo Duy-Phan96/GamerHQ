@@ -134,7 +134,7 @@ async def upsert_fixed_message(channel, *, setting_key, content, pin=False, view
                 else:
                     raise ServerMessageError('Customized message mapping changed; manual review required. Content retained.')
         message = await _upsert_fixed_message(channel, setting_key=setting_key, content=content,
-                                             pin=pin, view=view, recover_match=match,
+                                             pin=pin, view=view, recover_match=match if state or original_match else None,
                                              allowed_mentions=discord.AllowedMentions.none(),
                                              prefetched=current, lookup_done=lookup_done, create_missing=create_missing)
         buttons = state['buttons'] if state and state['customized'] else defaults

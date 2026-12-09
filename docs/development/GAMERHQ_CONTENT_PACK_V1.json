@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "scope": "GamerHQ reference community",
+  "status": "draft — review against actual Staging controls before import",
+  "notes": [
+    "Logical board IDs, not Discord IDs or a runnable batch manifest.",
+    "Replace {channel-name} references with verified guild-specific mentions. Preserve existing message identity and component configuration.",
+    "Do not publish unavailable features or overwrite moderator changes. Suggestions duplicate consolidation requires separate reviewed scope. Public Events intro and Temporary Voice guide are independent Host pins; dynamic listings and rooms are excluded."
+  ],
+  "boards": [
+    {
+      "board": "welcome",
+      "title": "Welcome",
+      "content": "# 👋 Welcome to GamerHQ!\n\nWe're happy to have you here! GamerHQ is an English-speaking gaming community where you can meet other players, discover games and organize gaming sessions together.\n\n## Getting started\n🎮 **{choose-your-games}** — Select the games you play to find their dedicated community areas.\n👤 **{choose-your-roles}** — Update your profile, gaming platforms and interests.\n🎯 **{looking-for-group}** — Find teammates and upcoming gaming sessions.\n📘 **{guide}** — Learn how to use the server's features.\n\nPress **Get Started** below if you'd like to review your profile. Feel free to explore the server at your own pace.\n\nHave fun & see you in game!"
+    },
+    {
+      "board": "announcements",
+      "title": "Announcements",
+      "content": "# 📢 GamerHQ Announcements\n\nThis channel is used for important updates about GamerHQ, including changes to the server, new features, community activities and other information worth sharing.\n\nAnnouncements are posted here by the team so you can easily find important news without having to scroll through general chat.\n\nIf you have questions about an update, feel free to ask in {general}."
+    },
+    {
+      "board": "choose-your-games",
+      "title": "Choose Your Games",
+      "content": "# 🎮 Choose Your Games\n\nSelect the games you play or are interested in. Your selection is part of your GamerHQ profile and can unlock dedicated game channels.\n\n**Select Games** opens your personal game selection. Browse popular games or the A–Z list, then add or remove games whenever you like. You can also use `/game select` for a quick change.\n\n**Suggest Game** lets you request a game that isn't available yet. The team will review your suggestion.\n\nGame selection and notification preferences are separate.",
+      "review": "Verify the legacy LFG Notifications button and current notification navigation before applying."
+    },
+    {
+      "board": "role-profile",
+      "title": "Profile Settings",
+      "content": "# 👤 Profile Settings\n\nUse **Update Profile** to review or change the personal details you selected when joining GamerHQ.\n\nYou can update your profile whenever your preferences change. The gaming setup and notification options below can also be adjusted independently."
+    },
+    {
+      "board": "role-gaming",
+      "title": "Gaming Setup",
+      "content": "# 🎮 Gaming Setup\n\n## Choose your platforms\n\nSelect the platforms you normally play on. You can choose more than one if you play across PC, consoles or mobile.\n\nYour platform choices help other members understand your gaming setup. Update them whenever you need to."
+    },
+    {
+      "board": "role-notifications",
+      "title": "Interests & Notifications",
+      "content": "# 🔔 Interests & Notifications\n\nChoose the types of updates you'd like to receive on GamerHQ. You can opt into community events, stream updates, giveaways, gaming news and deals individually.\n\nOnly select the topics you're interested in. You can change these preferences whenever you like."
+    },
+    {
+      "board": "role-suggest",
+      "title": "Missing something?",
+      "content": "# 💡 Missing something?\n\nCan't find a role or option that fits your gaming setup or interests?\n\nUse **Suggest Role** to send an idea to the team. We'll review it and consider whether it would be useful for the community."
+    },
+    {
+      "board": "looking-for-group",
+      "title": "Looking for Group",
+      "content": "# 🎯 Looking for Group\n\nUse this channel to find teammates and discover upcoming gaming sessions. Whether you're planning a casual game, a competitive match or a longer session, you can find other players here.\n\n## Find a session\nBrowse {public-events} to see upcoming public events, available places and event details.\n\n## Organize a session\nHead over to {create-event} to organize a public or private gaming session. You can choose a game, schedule the session, set a player limit and invite other members.\n\nPrivate events are not listed publicly.",
+      "review": "Check canonical Browse Public Events button versus legacy Create Event before finalizing."
+    },
+    {
+      "board": "create-event",
+      "title": "Create Event",
+      "content": "# 📅 Create Event\n\nOrganize a gaming session for the community or a private group of friends. You can create a one-time event or set up a recurring session.\n\n**Public events** are listed in {public-events}, where other members can discover and join them.\n**Private events** are invitation-only and are not listed publicly.\n\n**Create Event** — Set up the event details, schedule and player limit.\n**My Events** — View and manage your existing events.\n**Invitations** — Review event invitations you've received.\n\nAn event can also have its own chat and voice space, depending on its setup."
+    },
+    {
+      "board": "public-events",
+      "title": "Public Events",
+      "content": "# 🌐 Public Events\n\nDiscover upcoming public gaming sessions and community activities here. Check the event details, scheduled time and available places before joining.\n\nUse the controls on an event post to join or leave that session. Private events are not listed here.\n\nWant to organize your own session? Visit {create-event}."
+    },
+    {
+      "board": "suggestions-entry",
+      "title": "Suggestions entry",
+      "content": "💡 Suggestions\n\nHave an idea for a new game, feature, community activity or improvement to GamerHQ?\n\nUse **Submit Suggestion** to send your idea privately to the team. Let us know what you'd like to see and, if possible, how it would improve your experience.\n\nWe appreciate feedback from everyone.",
+      "review": "Keep the functional button. Review separate redundant intro before retiring it."
+    },
+    {
+      "board": "suggestions-intro",
+      "title": "Suggestions intro",
+      "content": "# 💡 Suggestions\n\nThis is the place to share ideas for improving GamerHQ, from new games and roles to event ideas or changes to existing features.\n\nUse the **Submit Suggestion** button in this channel to send your idea to the team for review.",
+      "review": "Candidate for consolidation, not an automatic deletion."
+    },
+    {
+      "board": "general",
+      "title": "General Chat",
+      "content": "# 💬 General Chat\n\nThis is the main place to hang out with the GamerHQ community. Talk about games, share recommendations, meet other members or simply chat about what's on your mind.\n\nLooking for teammates or planning a gaming session? Head over to {looking-for-group}.\n\nFeel free to join the conversation whenever you like."
+    },
+    {
+      "board": "bot-commands",
+      "title": "Bot Commands",
+      "content": "🤖 Bot Commands\n\nUse this channel for bot commands to keep other conversations tidy.\n\nYou can use GamerHQ commands to manage your games, events and temporary voice rooms. For an overview of available features and music bot commands, see {guide}."
+    },
+    {
+      "board": "guide",
+      "title": "Guide",
+      "content": "# 📘 GamerHQ Guide\n\nHere's an overview of the main features and where to find them.\n\n## 🎮 Games & profile\nUse {choose-your-games} to select games and {choose-your-roles} to update your profile, platforms and notifications.\n\n## 📅 Events\nFind teammates in {looking-for-group}, organize sessions in {create-event} or browse {public-events}. Use **My Events** to manage your events and **Invitations** to review invitations. `/lfg create`, `/lfg manage` and `/lfg join-code` remain available.\n\n## 🔊 Temporary Voice\nJoin **➕ Create Voice** to create your own room. Use `/voice manage` to rename it, set a user limit, lock or unlock it and manage access. Empty rooms are removed automatically.\n\n## 🎵 Music Bots\nJoin a voice channel first. Jockie Music uses `m!`, Pancake uses `p!`. Use `play <song/link>`, `skip`, `pause`, `resume` or `queue`. For help use `m!help` or `p!help`.\n\n## 🤖 Commands\nUse {bot-commands} for bot commands.\n\n## 💡 Feedback & help\nSubmit ideas in {suggestions}. If you need assistance, open a private support ticket in {need-support}.\n\n## 🛒 Marketplace\nSee {support-gamerhq} for available deals, tools and services."
+    },
+    {
+      "board": "temporary-voice",
+      "title": "Temporary Voice",
+      "content": "# 🔊 Temporary Voice\n\nJoin **➕ Create Voice** in the voice area to create your own temporary room. GamerHQ moves you into the room when it is ready.\n\nUse **Manage Voice** below or `/voice manage` to rename your room, set a user limit, lock or unlock access, invite players, or manage blocked players.\n\nOnly the room owner or authorized staff can manage the room. Empty temporary rooms are removed automatically. Closing an occupied room requires confirmation."
+    },
+    {
+      "board": "need-support",
+      "title": "Need Support",
+      "content": "# 🆘 Need Support?\n\nIf you need help with GamerHQ, create a private support ticket using the button below. A member of the team will review your request and help you when available.\n\nYou can use tickets for bot issues, profile or role problems, events, temporary voice channels, moderation concerns or other questions about the server.\n\nPlease describe the issue and include relevant details, such as what you were trying to do. Do not share passwords, payment information, tokens or other sensitive information.\n\nYour ticket is visible only to authorized participants and staff. You can close it when the issue is resolved."
+    },
+    {
+      "board": "support-gamerhq",
+      "title": "Support GamerHQ",
+      "content": "# 💙 Support GamerHQ\n\nThe Marketplace contains gaming news, offers and tools that you may find useful. Explore the channels that interest you; using any of the offers is entirely optional.\n\n📰 {gaming-news} — Gaming news and updates\n🔥 {gaming-deals} — Game discounts and offers\n🎁 {free-games} — Free games and limited-time offers\n🛒 {amazon} — Amazon offers and shopping links\n🤖 {ai-tools} — AI and creator tools\n🇩🇪 {electricity} — Electricity offers for Germany\n\nSome links are affiliate or referral links. GamerHQ may receive a commission through qualifying referrals."
+    },
+    {
+      "board": "gaming-news",
+      "title": "Gaming News",
+      "content": "# 📰 Gaming News\n\nFollow updates from the gaming world, including new releases, announcements and other gaming-related news.\n\nPosts may be shared automatically by connected gaming services. Feel free to discuss interesting news with the community in {general}."
+    },
+    {
+      "board": "gaming-deals",
+      "title": "Gaming Deals",
+      "content": "# 🔥 Gaming Deals\n\nFind gaming discounts, promotions and special offers shared by GamerHQ and connected deal services.\n\nUse the button below to browse Instant Gaming. Prices and availability can change, so check the details on the provider's website before buying.\n\nAffiliate / referral link: GamerHQ may receive a commission through qualifying purchases."
+    },
+    {
+      "board": "free-games",
+      "title": "Free Games",
+      "content": "# 🎁 Free Games\n\nThis channel collects free games and limited-time free-to-keep offers shared by connected gaming services.\n\nCheck the offer's details, platform and expiry date on the provider's website before claiming it. Availability may vary by region."
+    },
+    {
+      "board": "amazon",
+      "title": "Amazon",
+      "content": "# 🛒 Amazon\n\nUse this channel to browse Amazon offers and access the shopping link below. Check the product details, current price and delivery options on Amazon before buying.\n\nIf you find the link useful, you can save it as a browser bookmark.\n\nAs an Amazon Associate, GamerHQ earns from qualifying purchases."
+    },
+    {
+      "board": "ai-tools",
+      "title": "AI & Creator Tools",
+      "content": "# 🤖 AI & Creator Tools\n\nDiscover tools that may be useful for creating gaming-related content, visuals and videos.\n\n## PixVerse\nPixVerse is an AI-powered video and visual content tool. Use the button below to explore its features, pricing and terms on the provider's website.\n\nAffiliate / referral link: GamerHQ may receive a commission through qualifying referrals."
+    },
+    {
+      "board": "electricity",
+      "title": "Electricity",
+      "content": "# 🇩🇪 Electricity\n\nThis offer is intended for users in Germany. If you'd like to compare electricity tariffs, use the button below to start a comparison through our partner.\n\nReview the available tariffs, prices and contract terms and decide for yourself which option is suitable for you. There is no obligation to use the offer.\n\nDo not post personal or contract details in public channels."
+    }
+  ]
+}

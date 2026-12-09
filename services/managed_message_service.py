@@ -26,6 +26,12 @@ ACTIONS = {
     'CREATE_SUPPORT_TICKET': ('Create Support Ticket', 'gamerhq:tickets:create'),
     'SUBMIT_SUGGESTION': ('Submit Suggestion', 'gamerhq:suggestions:submit'),
     'CREATE_EVENT': ('Create Event', 'gamerhq:lfg:create'),
+    'BROWSE_PUBLIC_EVENTS': ('Browse Public Events', 'gamerhq:events:browse-public'),
+    'MY_EVENTS': ('My Events', 'gamerhq:events:my-events'),
+    'EVENT_INVITATIONS': ('Invitations', 'gamerhq:events:invitations'),
+    'MANAGE_VOICE': ('Manage Voice', 'gamerhq:voice:manage'),
+    'SELECT_GAMES': ('Select Games', 'gamerhq:select_games_categories'),
+    'SUGGEST_GAME': ('Suggest Game', 'gamerhq:suggest_game'),
 }
 from services.role_service import ROLE_GROUPS
 ACTIONS.update({f'ROLE_{option.key}': (option.label, f'gamerhq:preference:base:{option.key}')
@@ -44,6 +50,116 @@ def lock(key):
 
 def digest(value):
     return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+def information_boards(guild):
+    """Existing optional public text pins; never create a missing board.
+
+    Known legacy copy supports exact discovery. A mapped pin can retain its
+    existing text, but only the owning reconciliation path may register it.
+    """
+    from services.onboarding_service import alias
+    from services.server_operations import private
+    from services.channel_change_service import removed
+    from cogs.server import setting_key_for
+    lfg_id = db.get_setting(f'managed_channel:{guild.id}:looking-for-group')
+    lfg = guild.get_channel(int(lfg_id)) if lfg_id and lfg_id.isdigit() else None
+    lfg_mention = lfg.mention if lfg in guild.text_channels and not private(lfg) else '#looking-for-group'
+    copies = (
+        ('announcements', 'Announcements',
+         "# 📢 GamerHQ Announcements\n\nThis is where you'll find **important GamerHQ news, updates and community information.**\n\n"
+         "📌 Server updates  \n🎮 New games & features  \n🏆 Community events  \n✨ Important announcements\n\n"
+         "Keep an eye on this channel so you don't miss what's happening around GamerHQ!"),
+        ('general', 'General',
+         "# 💬 General Chat\n\nThe main place to hang out and talk with the GamerHQ community.\n\n"
+         "🎮 Talk about games  \n💬 Chat about whatever's on your mind  \n🤝 Meet other gamers  \n😂 Have a good time\n\n"
+         f"Looking for people to play with? Head over to {lfg_mention}.\n\n**Jump in and join the conversation!**"),
+    )
+    result = {}
+    for name, label, content in copies:
+        mapping = f'managed_channel:{guild.id}:{name}'
+        raw = db.get_setting(mapping)
+        channel = guild.get_channel(int(raw)) if raw and raw.isdigit() else None
+        if (channel not in guild.text_channels or channel.guild.id != guild.id
+                or alias(channel.name) != name or private(channel) or removed(guild, name)):
+            continue
+        result[setting_key_for(channel)] = (channel, mapping, label, content)
+    return result
+
+
+PUBLIC_EVENTS_COPY = "# 🌐 Public Events\n\nDiscover upcoming public gaming sessions and community activities here. Check the event details, scheduled time and available places before joining.\n\nUse the controls on an event post to join or leave that session. Private events are not listed here.\n\nWant to organize your own session? Visit {create-event}."
+
+
+def public_events_board(guild):
+    """Only the existing, explicitly mapped Host listing channel; never a Skill resource."""
+    from services.community_structure_service import core_channel
+    from services.onboarding_service import alias
+    from services.server_operations import private
+    from services.channel_change_service import removed
+    from services.shared_event_category import blocked_destination, owned_ids, shared_id
+    from services.server_configuration_preview import skill_configuration
+    mapping = f'managed_channel:{guild.id}:public-events'
+    if removed(guild, 'public-events'):
+        return None
+    raw = db.get_setting(mapping)
+    try:
+        target = core_channel(guild, 'public-events') if raw and raw.isdigit() else None
+        if (target not in guild.text_channels or target.guild.id != guild.id
+                or str(target.id) != raw or alias(target.name) != 'public-events' or private(target)):
+            return None
+        owned = owned_ids(guild)
+        protected, _ = skill_configuration(guild)
+        if blocked_destination(guild, target, protected, shared=shared_id(guild, owned=owned), owned=owned):
+            return None
+        return target
+    except (ServerMessageError, ValueError, TypeError, KeyError):
+        return None
+
+
+def public_events_copy(guild):
+    from services.community_structure_service import core_channel
+    from services.server_operations import private
+    from services.onboarding_service import alias
+    raw = db.get_setting(f'managed_channel:{guild.id}:create-event')
+    try:
+        target = core_channel(guild, 'create-event') if raw and raw.isdigit() else None
+        if (target in guild.text_channels and target.guild.id == guild.id
+                and str(target.id) == raw and alias(target.name) == 'create-event' and not private(target)):
+            return PUBLIC_EVENTS_COPY.replace('{create-event}', target.mention)
+    except (ServerMessageError, ValueError, TypeError, KeyError):
+        pass
+    return PUBLIC_EVENTS_COPY.replace('{create-event}', '#create-event')
+
+
+TEMP_VOICE_COPY = "# 🔊 Temporary Voice\n\nJoin **➕ Create Voice** in the voice area to create your own temporary room. GamerHQ moves you into the room when it is ready.\n\nUse **Manage Voice** below or `/voice manage` to rename your room, set a user limit, lock or unlock access, invite players, or manage blocked players.\n\nOnly the room owner or authorized staff can manage the room. Empty temporary rooms are removed automatically. Closing an occupied room requires confirmation."
+
+
+def temporary_voice_board(guild):
+    """Use the existing public Guide channel; do not create an extra channel."""
+    from services.community_structure_service import core_channel
+    from services.onboarding_service import alias
+    from services.server_operations import private
+    from services.shared_event_category import blocked_destination, owned_ids, shared_id
+    from services.server_configuration_preview import skill_configuration
+    from services.temp_voice_service import global_generator
+    raw = db.get_setting(f'managed_channel:{guild.id}:guide')
+    try:
+        target = core_channel(guild, 'guide') if raw and raw.isdigit() else None
+        if (target not in guild.text_channels or target.guild.id != guild.id
+                or str(target.id) != raw or alias(target.name) != 'guide' or private(target)):
+            return None
+        generator, _ = global_generator(guild)
+        if generator is None or generator.guild.id != guild.id or private(generator):
+            return None
+        owned = owned_ids(guild)
+        protected, _ = skill_configuration(guild)
+        shared = shared_id(guild, owned=owned)
+        if any(blocked_destination(guild, channel, protected, shared=shared, owned=owned)
+               for channel in (target, generator)):
+            return None
+        return target
+    except (ServerMessageError, ValueError, TypeError, KeyError):
+        return None
 
 
 def specs(guild):
@@ -79,6 +195,41 @@ def specs(guild):
     welcome = db.get_setting(f'onboarding:{guild.id}:welcome')
     if welcome and welcome.isdigit():
         result[f'server_pinned_message_{welcome}'] = ('Welcome', f'onboarding:{guild.id}:welcome', ['START_ONBOARDING'])
+    # Only existing mapped public core destinations may be enrolled.
+    from services.community_structure_service import core_channel
+    from services.server_operations import private
+    from cogs.server import setting_key_for
+    for name, label, actions in (
+        ('looking-for-group', 'Looking for Group', ['BROWSE_PUBLIC_EVENTS']),
+        ('create-event', 'Create Event', ['CREATE_EVENT', 'MY_EVENTS', 'EVENT_INVITATIONS']),
+    ):
+        mapping = f'managed_channel:{guild.id}:{name}'
+        try:
+            target = core_channel(guild, name)
+        except ServerMessageError:
+            continue
+        if target and db.get_setting(mapping) == str(target.id) and not private(target):
+            result[setting_key_for(target)] = (label, mapping, actions)
+    from services.game_service import choose_games_channel_id
+    mapping = f'managed_channel:{guild.id}:choose-your-games'
+    raw = db.get_setting(mapping)
+    games_board = guild.get_channel(int(raw)) if raw and raw.isdigit() else None
+    if (games_board in guild.text_channels and games_board.id == choose_games_channel_id(guild.id)
+            and not private(games_board)):
+        result['choose_games_message_id'] = ('Choose Your Games', mapping, ['SELECT_GAMES', 'SUGGEST_GAME'])
+    from services.command_guide_service import COMMUNITY_GUIDE_CHANNEL_KEY, COMMUNITY_GUIDE_MESSAGE_KEYS
+    raw = db.get_setting(COMMUNITY_GUIDE_CHANNEL_KEY)
+    commands = guild.get_channel(int(raw)) if raw and raw.isdigit() else None
+    if commands in guild.text_channels and not private(commands):
+        from services.onboarding_service import alias
+        if alias(commands.name) in {'bot-commands', 'community-commands'}:
+            result[COMMUNITY_GUIDE_MESSAGE_KEYS[0]] = ('Bot Commands', COMMUNITY_GUIDE_CHANNEL_KEY, [])
+    if temporary_voice_board(guild):
+        result[f'temporary_voice_intro:{guild.id}'] = ('Temporary Voice', f'managed_channel:{guild.id}:guide', ['MANAGE_VOICE'])
+    if public_events_board(guild):
+        result[f'public_events_intro:{guild.id}'] = ('Public Events', f'managed_channel:{guild.id}:public-events', [])
+    for key, (_, mapping, label, _) in information_boards(guild).items():
+        result[key] = (label, mapping, [])
     from services.channel_change_service import removed
     return {key: spec for key, spec in result.items() if not removed(guild, spec[1].split(':')[-1])}
 
@@ -175,11 +326,22 @@ def render(buttons, *, preview=False):
             if action in {'ROLE_english', 'ROLE_german'}:
                 continue  # Legacy controls are inert; explicit Repair removes their stored configuration.
             from cogs.roles import OnboardingEntry, ChooseRolesHubView, RoleToggleView, RoleSuggestionView
+            from cogs.event_manager import EventBrowseEntry, EventCreateEntry
             source = (OnboardingEntry() if action == 'START_ONBOARDING' else
                       TicketEntry() if action == 'CREATE_SUPPORT_TICKET' else
                       SuggestionEntryView() if action == 'SUBMIT_SUGGESTION' else
                       LFGHubView() if action == 'CREATE_EVENT' else
                       SupportOffers())
+            if action == 'MANAGE_VOICE':
+                from cogs.voice_controls import VoiceManageEntry
+                source = VoiceManageEntry()
+            if action in {'SELECT_GAMES', 'SUGGEST_GAME'}:
+                from cogs.games import ChooseGamesButtons
+                source = ChooseGamesButtons()
+            if action == 'BROWSE_PUBLIC_EVENTS':
+                source = EventBrowseEntry()
+            elif action in {'MY_EVENTS', 'EVENT_INVITATIONS'}:
+                source = EventCreateEntry()
             if action == 'STREAMER_ROLE':
                 import config as runtime_config
                 if not runtime_config.STREAMER_ROLE_SELECTION_ENABLED:
@@ -282,7 +444,7 @@ async def health(guild, *, messages=True):
     return issues
 
 
-async def save(guild, user, draft, *, reset=False, confirmed=False):
+async def save(guild, user, draft, *, reset=False, confirmed=False, content_only=False):
     require_admin(guild, user)
     if not confirmed:
         raise ServerMessageError('Preview and explicitly confirm before saving or resetting.')
@@ -291,23 +453,30 @@ async def save(guild, user, draft, *, reset=False, confirmed=False):
         state = load(key)
         if not state or state['version'] != draft['version']:
             raise ServerMessageError('This edit is stale. Reopen the editor to load the latest version.')
+        if content_only and (reset or state.get('guild_id') != guild.id or
+                draft.get('snapshot') != digest(state)):
+            raise ServerMessageError('This content preview is stale. Export and review again.')
         message = await inspect(guild, state)
         require_admin(guild, user)
         updated = copy.deepcopy(state)
         updated['content'] = state['default_content'] if reset else draft['content']
-        updated['buttons'] = copy.deepcopy(state['default_buttons'] if reset else draft['buttons'])
+        updated['buttons'] = copy.deepcopy(state['buttons'] if content_only else
+                                           state['default_buttons'] if reset else draft['buttons'])
         validate(guild, key, updated['content'], updated['buttons'])
-        view = render(updated['buttons'])
+        view = None if content_only else render(updated['buttons'])
         updated.update(customized=not reset, version=state['version'] + 1, pending=True)
         # Durable intent before Discord: failed/uncertain HTTP is recovered by
         # normal refresh, never by recreating a pin from an editor interaction.
         audit = (guild.id, user.id, state['channel_id'], key,
                  state['content'] != updated['content'], state['buttons'] != updated['buttons'],
                  digest([state['content'], state['buttons']]), digest([updated['content'], updated['buttons']]),
-                 'reset' if reset else 'edit', int(time.time()))
+                 'content-update' if content_only else 'reset' if reset else 'edit', int(time.time()))
         store(updated, audit)
         try:
-            await message.edit(content=updated['content'], embed=None, view=view, allowed_mentions=discord.AllowedMentions.none())
+            if content_only:
+                await message.edit(content=updated['content'], allowed_mentions=discord.AllowedMentions.none())
+            else:
+                await message.edit(content=updated['content'], embed=None, view=view, allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException as exc:
             if exc.status == 400:
                 # A definite validation rejection did not update Discord. Restore
@@ -371,14 +540,7 @@ def canonical_boards(guild, bot=None, *, warnings=None, defaults=False):
     result[f'suggestions_entry:{guild.id}'] = (core_channel(guild, 'suggestions'), ENTRY_TEXT)
     from services.ticket_service import ENTRY_TEXT as ticket_text
     result[f'ticket_entry:{guild.id}'] = (core_channel(guild, 'need-support'), ticket_text)
-    editor_specs = guarded(specs)(guild) or {}
-    for state in records(guild):
-        if state['key'] in editor_specs:
-            raw = db.get_setting(editor_specs[state['key']][1])
-            target = guild.get_channel(int(raw)) if raw and raw.isdigit() else result.get(state['key'], (None,))[0]
-            content = result.get(state['key'], (None, state['content']))[1] if defaults and not state.get('customized') else state['content']
-            result[state['key']] = (target, content)
-    # These are audit definitions, not additions to the editor action allowlist.
+    # Owning renderers provide canonical defaults for both editable and audit-only boards.
     from cogs.server import setting_key_for, default_copy_for, resolve_channel_placeholders
     for name in ('create-event', 'looking-for-group'):
         board = core_channel(guild, name)
@@ -405,4 +567,19 @@ def canonical_boards(guild, bot=None, *, warnings=None, defaults=False):
             mapped_channel(guides.STREAMER_GUIDE_CHANNEL_KEY), guarded(guides.build_streamer_command_guide)(bot, guild))
     from services import streamer_hub_service as hub
     result['streamer_guide_message_id'] = (hub.channel(guild, 'streamer-guide'), guarded(hub.guide_text)(guild))
+    for key, (channel, _, _, legacy_copy) in information_boards(guild).items():
+        state = load(key)
+        result[key] = (channel, state['default_content'] if state else legacy_copy)
+    if (voice := temporary_voice_board(guild)):
+        result[f'temporary_voice_intro:{guild.id}'] = (voice, TEMP_VOICE_COPY)
+    if (public := public_events_board(guild)):
+        result[f'public_events_intro:{guild.id}'] = (public, public_events_copy(guild))
+    # Apply persisted customization last, including the newly editable event and command boards.
+    editor_specs = guarded(specs)(guild) or {}
+    for state in records(guild):
+        if state['key'] in editor_specs:
+            raw = db.get_setting(editor_specs[state['key']][1])
+            target = guild.get_channel(int(raw)) if raw and raw.isdigit() else result.get(state['key'], (None,))[0]
+            content = result.get(state['key'], (None, state['content']))[1] if defaults and not state.get('customized') else state['content']
+            result[state['key']] = (target, content)
     return result

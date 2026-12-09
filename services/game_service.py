@@ -290,12 +290,39 @@ async def _refresh_choose_games_message(bot, view=None, intro_view=None, *, chan
             intro = discovered_intros[0]
 
         overview_view = intro_view() if callable(intro_view) else intro_view
-        if intro is None:
-            intro = await channel.send(build_choose_games_message(), view=overview_view)
-        elif not _managed_message_matches(intro, build_choose_games_message(), overview_view):
-            await intro.edit(content=build_choose_games_message(), embed=None, view=overview_view)
-        await _pin_managed_message(intro)
-        db.set_setting("choose_games_message_id", str(intro.id))
+        from services import managed_message_service as managed
+        from services.server_service import upsert_fixed_message
+        key = "choose_games_message_id"
+        registered = managed.load(key)
+        if key in managed.specs(channel.guild):
+            if registered:
+                # The editor and owning renderer share the same saved content,
+                # version and lock. Do not recover a different ID implicitly.
+                if (intro is None or intro.id != registered["message_id"]
+                        or not managed.mapped(channel.guild, registered)):
+                    raise ValueError("MANUAL_REVIEW: registered selector identity changed.")
+            elif intro is not None:
+                # Legacy public controls may differ from current callbacks.
+                # Preserve them until an owner reviews that exact board.
+                if (not intro_id or str(intro.id) != str(intro_id)
+                        or not intro.pinned or intro.attachments
+                        or not _managed_message_matches(intro, build_choose_games_message(), overview_view)):
+                    raise ValueError("MANUAL_REVIEW: existing selector text or controls differ; preserve the pin.")
+            elif intro_id:
+                raise ValueError("MANUAL_REVIEW: mapped selector pin is missing.")
+            intro = await upsert_fixed_message(channel, setting_key=key,
+                content=build_choose_games_message(), pin=True, view=overview_view)
+            if intro is None:
+                raise ValueError("MANUAL_REVIEW: selector board is retired.")
+        else:
+            if registered:
+                raise ValueError("MANUAL_REVIEW: registered selector destination is no longer verified.")
+            if intro is None:
+                intro = await channel.send(build_choose_games_message(), view=overview_view)
+            elif not _managed_message_matches(intro, build_choose_games_message(), overview_view):
+                await intro.edit(content=build_choose_games_message(), embed=None, view=overview_view)
+            await _pin_managed_message(intro)
+            db.set_setting(key, str(intro.id))
 
 
         try:
@@ -368,6 +395,20 @@ async def _refresh_choose_games_message(bot, view=None, intro_view=None, *, chan
 
 
 async def rebuild_choose_games_message(bot, view=None, intro_view=None):
+    """Keep the legacy destructive recovery separate from registered boards."""
+    from services import managed_message_service as managed
+    tenant = tenants.current()
+    guild_id = tenant.guild_id if tenant else config.GUILD_ID
+    channel_id = choose_games_channel_id(guild_id) if tenant else CHOOSE_GAMES_CHANNEL_ID
+    async with managed.lock(f'choose_games_refresh:{channel_id}'):
+        async with managed.lock('choose_games_message_id'):
+            if managed.load('choose_games_message_id'):
+                raise GameStructureError("REBUILD CHOOSE-YOUR-GAMES",
+                    ValueError("Registered selector: use the managed message editor or reviewed reconciliation. No pins deleted."))
+            return await _rebuild_choose_games_message(bot, view, intro_view)
+
+
+async def _rebuild_choose_games_message(bot, view=None, intro_view=None):
     """
     Rebuild the complete bot-managed Choose Your Games UI from the current DB.
 

@@ -41,6 +41,19 @@ This is the canonical Host product roadmap; [#46](https://github.com/Duy-Phan96/
 
 Status vocabulary: PLANNED, IMPLEMENTED, CI_VERIFIED, CONFIGURED, LIVE_VERIFIED, DONE; BLOCKED records a concrete prerequisite. Owner-observed partial success is not whole-feature LIVE_VERIFIED. Dates and receipts describe last evidence, not guaranteed current runtime state.
 
+## Post-launch community experience (owner direction 2026-12-09)
+
+Production RC14 reference launch accepted by owner; [#419](https://github.com/Duy-Phan96/GamerHQ/issues/419) closed. Broader beta evidence remains open in #134. Current scope: relaxed English channel instructions without the slogan, using existing pins and editor; staged content and functional changes before separate reviewed Production apply. See #46 for detailed owner decisions.
+
+| Priority | Outcome | Status / next gate |
+| --- | --- | --- |
+| P0 | Reviewed batch text updates using existing Managed Pinned Messages | Production public pin inventory received. Feature branch implements guild-bound export/import, preview, snapshot conflict protection, content-only save; CI and Staging acceptance pending. Only existing editable registry entries supported in first slice; expand canonical board coverage separately. No Production change. |
+| P0 | Clear copy, current guides and links | Prepare channel-specific text updates, preserve existing components, affiliate disclosures, custom edits and identity; inspect skipped/restricted boards separately. No new announcement or duplicate cleanup without reviewed scope. |
+| P1 | Consistent member UX | Reduce public controls; selective confirmations, game navigation #417; existing My Events button retained. |
+| P1 | Event invitation and voice-ready link | #418, private invitation surface and explicit acceptance before chat access; T-16 when voice ready, scheduler/identity/retry checks. |
+| P1 | Temporary voice guide, Manage Voice, spoken language | #415, optional language flag, no International choice; absence of language means no flag. Existing authorization and native invites preserved. |
+| P2 | Further polish and new Skills | Member feedback, targeted health warnings, progression and other optional features separately. |
+
 ## Preserved product and platform backlog
 
 GamerHQ is the first/reference customer and gaming community, not the boundary of the portable platform. Keep these workstreams visible but do not expand the frozen RC6 launch scope. Priority/order here is a planning choice, not authorization to deploy or implement unrelated features.

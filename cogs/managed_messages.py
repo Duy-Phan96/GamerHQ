@@ -1,10 +1,11 @@
 """Ephemeral owner/admin UI for the existing /server pinned-messages command."""
 import copy
+import io
 import sqlite3
 from dataclasses import dataclass
 
 import discord
-from services import managed_message_service as service
+from services import managed_message_service as service, managed_content_batch as batch
 from services.server_service import ServerMessageError
 
 
@@ -74,7 +75,13 @@ class Channels(EditorView):
         channels = {s['channel_id']: session.guild.get_channel(s['channel_id']) for s in states}
         if channels:
             self.select('Select channel', [discord.SelectOption(label=c.name[:100], value=str(cid)) for cid, c in channels.items()], self.choose)
+        self.button('Export Content', self.export_content, disabled=not states)
         self.button('Cancel', self.cancel)
+
+    async def export_content(self, interaction):
+        await interaction.response.defer(ephemeral=True)
+        data = await batch.export(interaction.guild, interaction.user)
+        await interaction.followup.send('Edit only the content fields, remove unchanged rows if desired, then upload the JSON using /server pinned-messages. Keep the server, keys and snapshots unchanged.', file=discord.File(io.BytesIO(batch.encode(data)), filename='gamerhq-content.json'), ephemeral=True)
 
     async def choose(self, interaction, channel_id):
         states = [s for s in self.states if s['channel_id'] == int(channel_id)]
@@ -335,8 +342,47 @@ async def open_editor(interaction):
         service.require_admin(interaction.guild, interaction.user)
         await interaction.response.defer(ephemeral=True)
         states = await service.available(interaction.guild)
-        text = ('**Managed Pinned Messages**\nSelect a channel. Unknown/manual pins are excluded.' if states else
+        text = ('**Managed Pinned Messages**\nSelect a channel or upload a portable content pack via /server pinned-messages. Unknown/manual pins are excluded.' if states else
                 'No editable managed pins found. Run owner /server setup → Repair, then reopen.')
         await interaction.followup.send(text, view=Channels(Session(interaction.guild, interaction.user.id), states), ephemeral=True)
     except (ServerMessageError, discord.HTTPException, sqlite3.Error, ValueError):
         await error(interaction, 'Owner/admin access and healthy managed pins are required. Check /server health and setup Repair.')
+
+class ConfirmContentBatch(EditorView):
+    def __init__(self, session, drafts):
+        super().__init__(session)
+        self.drafts = copy.deepcopy(drafts)
+        self.button('Apply Content Update', self.apply, style=discord.ButtonStyle.success)
+        self.button('Cancel', self.cancel)
+
+    async def apply(self, interaction):
+        self.session.finished = True
+        self.stop()
+        await interaction.response.defer()
+        results = await batch.apply(interaction.guild, interaction.user, self.drafts, confirmed=True)
+        counts = {status: sum(r['status'] == status for r in results)
+                  for status in ('SAVED', 'SKIPPED', 'PENDING')}
+        remaining = len(self.drafts) - len(results)
+        await show(interaction, f"Saved: {counts['SAVED']} · Skipped: {counts['SKIPPED']} · Pending: {counts['PENDING']} · Not attempted: {remaining}. "
+                   "Existing pins and controls retained. Review pending delivery in /server health before retrying.", None)
+        await interaction.followup.send(file=discord.File(io.BytesIO(batch.encode(results)), filename='content-update-result.json'), ephemeral=True)
+
+
+async def open_batch(interaction, attachment):
+    try:
+        service.require_admin(interaction.guild, interaction.user)
+        if attachment.size > batch.MAX_BYTES:
+            raise ServerMessageError('Content update file is too large.')
+        await interaction.response.defer(ephemeral=True)
+        drafts, report = await batch.preview_upload(interaction.guild, interaction.user, await attachment.read())
+        counts = {status: sum(r['status'] == status for r in report)
+                  for status in ('READY', 'UNCHANGED', 'CONFLICT', 'REVIEW_REQUIRED')}
+        view = ConfirmContentBatch(Session(interaction.guild, interaction.user.id), drafts) if drafts else None
+        await interaction.followup.send(
+            f"Content update preview: {counts['READY']} ready · {counts['UNCHANGED']} unchanged · "
+            f"{counts['CONFLICT']} conflicts · {counts['REVIEW_REQUIRED']} need review. "
+            "Review the attached before/after report. Only ready rows will be attempted; buttons remain unchanged.",
+            file=discord.File(io.BytesIO(batch.encode(report)), filename='content-update-preview.json'),
+            view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+    except (ServerMessageError, discord.HTTPException, sqlite3.Error, ValueError, TimeoutError) as exc:
+        await error(interaction, str(exc) if isinstance(exc, ServerMessageError) else 'Could not preview the content file. Reopen the editor.')
