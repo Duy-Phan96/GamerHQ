@@ -358,9 +358,12 @@ jobs:
           # installed code, source pins, and subsequent SSH checks untouched.
           sudo env GITHUB_ACTIONS=true python3 - <<'PY'
           import json
+          import os
+          import pwd
           import re
           import subprocess
           import sys
+          import time
           from pathlib import Path
 
           pin = 'ff519f698f973b056eeae0b9d026a71dbf8fbaae'
@@ -376,9 +379,58 @@ jobs:
           )
           assert source.count(before) == 1
           source = source.replace(before, after)
+          # Same capability probe as the immutable installer. Only readiness
+          # is retried, not any security assertion or partially applied repair.
+          account = pwd.getpwnam('gamerhq-staging-bridge')
+          uid = str(account.pw_uid)
+          capability = ['runuser', '-u', account.pw_name, '--', 'env', '-i',
+              'PATH=/usr/local/bin:/usr/bin:/bin', 'HOME=' + account.pw_dir,
+              'XDG_RUNTIME_DIR=/run/user/' + uid,
+              'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/' + uid + '/bus',
+              'systemd-run', '--user', '--pipe', '--wait', '--collect', '--quiet',
+              '/opt/gamerhq-staging/deployment-worker/.venv/bin/python', '-I', '-B', '-c',
+              "import sys;from cryptography.hazmat.primitives.asymmetric import rsa;assert sys.version_info[:2]>=(3,12);print('CAPABLE')"]
+          def wait_for_capability():
+              consecutive = 0
+              for attempt in range(10):
+                  result = subprocess.run(capability, capture_output=True, text=True, timeout=60)
+                  ok = result.returncode == 0 and result.stdout.strip() == 'CAPABLE'
+                  print(json.dumps({'historicalSandboxProbe': attempt + 1,
+                      'exitCode': result.returncode, 'capable': ok,
+                      'busError': 'bus' in result.stderr.lower(),
+                      'permissionDenied': 'permission denied' in result.stderr.lower(),
+                      'importError': 'ModuleNotFoundError' in result.stderr or 'ImportError' in result.stderr}),
+                      flush=True)
+                  consecutive = consecutive + 1 if ok else 0
+                  if consecutive == 2:
+                      return
+                  time.sleep(2)
+              raise RuntimeError('HISTORICAL_SANDBOX_NOT_READY')
+
+          def historical_enrollment(command, **kwargs):
+              # This exact error is emitted before the original installer
+              # creates controller files or changes authorized_keys.
+              for attempt in range(3):
+                  wait_for_capability()
+                  try:
+                      return subprocess.run(command, **kwargs)
+                  except subprocess.CalledProcessError as error:
+                      try:
+                          code = json.loads(error.stderr or '').get('enrollmentError')
+                      except (ValueError, AttributeError, TypeError):
+                          raise error
+                      if code != 'EXISTING_SANDBOX_VERIFIER_CAPABILITY_REQUIRED' or attempt == 2:
+                          raise
+                      print('historicalSandboxTransientRetry=' + str(attempt + 1), flush=True)
+              raise AssertionError('UNREACHABLE')
+
+          needle = "result = subprocess.run(['python3', str(installer), '--commit', enrolled_commit, '--public-key', public,"
+          assert source.count(needle) == 1
+          source = source.replace(needle, needle.replace('subprocess.run', 'historical_enrollment'))
           sys.argv = [str(path), '--commit', pin]
           try:
-              exec(compile(source, str(path), 'exec'), {'__name__': '__main__', '__file__': str(path)})
+              exec(compile(source, str(path), 'exec'), {'__name__': '__main__', '__file__': str(path),
+                  'historical_enrollment': historical_enrollment})
           except subprocess.CalledProcessError as error:
               # Never print arbitrary captured output; only the historical
               # installer's bounded, structured, non-sensitive failure code.
