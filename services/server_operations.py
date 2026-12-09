@@ -1148,8 +1148,21 @@ async def inspect_message(guild, key, channel, content, default_content, *, boar
                 selected = next(message for message in candidates if message.id == safe[0])
                 row['content'] = selected.content
         row.update(candidates=candidates, safe=safe, resource=existing, status=status, reason=reason)
+        # Keep legacy renderers for inspecting existing resources. Only the
+        # reviewed creation path for an actually absent board uses new defaults.
+        if (status == 'MISSING' and not state and not raw and not candidates
+                and spec and linked_channel == str(channel.id)):
+            buttons = managed.new_compact_selector_buttons(guild, key)
+            if buttons is not None:
+                if key == 'choose_games_message_id':
+                    from services.game_service import build_choose_games_message
+                    row['content'] = build_choose_games_message(compact=True)
+                managed.validate(guild, key, row['content'], buttons)
+                row['new_compact_buttons'] = buttons
         row['signature'] = [(channel.id, status, tuple(safe), aliases, state, default_content, expected),
                             *(wire(message) for message in candidates)]
+        if 'new_compact_buttons' in row:
+            row['signature'].append(('new-compact-selector', row['content'], row['new_compact_buttons']))
     except (ServerMessageError, discord.HTTPException, ValueError, TimeoutError, KeyError, TypeError):
         row['reason'] = 'Message identity or complete public history could not be verified'
     return row
@@ -1432,7 +1445,9 @@ def persist(guild, row, resource):
             state.update(message_id=resource.id, version=state['version'] + 1)
             managed.store(state)
         elif key in managed.specs(guild):
-            buttons = managed.serialize_view(message_view(guild, key))
+            buttons = (row['new_compact_buttons'] if row.get('status') == 'MISSING'
+                       and 'new_compact_buttons' in row
+                       else managed.serialize_view(message_view(guild, key)))
             managed.store(dict(key=key, guild_id=guild.id, channel_id=resource.channel.id,
                                message_id=resource.id, label=row['label'], content=resource.content, buttons=buttons,
                                default_content=row['content'], default_buttons=buttons, customized=False, version=1,
@@ -1710,7 +1725,19 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                         managed.require_admin(guild, actor)
                         if actor.id != guild.owner_id:
                             raise ServerMessageError('Owner required.')
-                        view = message_view(row['guild'], key)
+                        # Use the revalidated creation payload rather than
+                        # a caller-supplied compact layout or stale legacy view.
+                        if 'new_compact_buttons' in current:
+                            if (row.get('new_compact_buttons') != current['new_compact_buttons']
+                                    or row['content'] != current['content']):
+                                skipped.append(row['label'] + ': creation layout changed; scan again')
+                                continue
+                            view = managed.render(current['new_compact_buttons'])
+                        else:
+                            if 'new_compact_buttons' in row:
+                                skipped.append(row['label'] + ': creation layout changed; scan again')
+                                continue
+                            view = message_view(row['guild'], key)
                         nonce = managed.digest([guild.id, destination.id, key])[:25]
                         resource = await create_checked(key, destination.send, content=row['content'], view=view, nonce=nonce,
                                                           allowed_mentions=discord.AllowedMentions.none())

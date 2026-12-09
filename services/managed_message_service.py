@@ -533,6 +533,21 @@ def compact_selector_defaults(key):
     return has_compact_selector_defaults(load(key))
 
 
+def new_compact_selector_buttons(guild, key):
+    """Defaults for a genuinely new, verified Host board, never adoption."""
+    from cogs.roles import PreferenceEntryView
+    from cogs.games import ChooseGamesButtons, GameQuickEntryView
+    if key == f'role_message:{guild.id}:gaming_content':
+        return [serialize_view(PreferenceEntryView())[0]]
+    if key == f'role_message:{guild.id}:language':
+        return [serialize_view(PreferenceEntryView())[1]]
+    if key == 'choose_games_message_id':
+        browse, suggest = serialize_view(ChooseGamesButtons())
+        browse['label'] = 'Browse Games'
+        return [browse, *serialize_view(GameQuickEntryView()), suggest]
+    return None
+
+
 def selector_default_view(key, legacy_view):
     # Retain owner-approved compact defaults across refresh/reconciliation.
     state = load(key)

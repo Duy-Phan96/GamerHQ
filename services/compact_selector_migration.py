@@ -18,8 +18,8 @@ def require_owner(guild, actor):
 
 
 async def draft_for(guild, state, message):
-    from cogs.roles import RoleToggleView, PreferenceEntryView
-    from cogs.games import ChooseGamesButtons, GameQuickEntryView
+    from cogs.roles import RoleToggleView
+    from cogs.games import ChooseGamesButtons
     from services.game_service import build_choose_games_message
     from services.server_operations import component_payload_matches, public_message_issue
     from services.managed_content_pack import verify_host_destination
@@ -40,9 +40,7 @@ async def draft_for(guild, state, message):
     if key == 'choose_games_message_id':
         legacy = ChooseGamesButtons()
         old = managed.serialize_view(legacy)
-        browse, suggest = copy.deepcopy(old)
-        browse['label'] = 'Browse Games'
-        buttons = [browse, *managed.serialize_view(GameQuickEntryView()), suggest]
+        buttons = managed.new_compact_selector_buttons(guild, key)
         if content == build_choose_games_message():
             content = build_choose_games_message(compact=True)
         else:
@@ -53,7 +51,7 @@ async def draft_for(guild, state, message):
         platform = key.endswith(':gaming_content')
         legacy = RoleToggleView('🎮 Gaming Setup' if platform else '🔔 Interests & Notifications')
         old = managed.serialize_view(legacy)
-        buttons = [managed.serialize_view(PreferenceEntryView())[0 if platform else 1]]
+        buttons = managed.new_compact_selector_buttons(guild, key)
     if state['buttons'] != old or not component_payload_matches(
             [c.to_dict() for c in getattr(message, 'components', [])], legacy.to_components()):
         raise ServerMessageError('Live or stored controls differ from the verified legacy pattern.')
