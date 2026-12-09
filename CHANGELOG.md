@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc16] - 2026-12-09
+
+### Fixed
+
+- Return a report without confirmation controls for unchanged, conflicting or review-only content imports.
+- Review and register exact existing managed pins without editing their live content, components, pin state or identity.
+- Offer explicit scoped repair of the verified retired Stream Updates notification control, replacing it with Public Events only when the current assignable role and live controls are verified; preserve all member role assignments.
+- Align the portable content pack's notification wording with the active role catalog.
+
+### Added
+
+- Owner-reviewed information pin setup limited to Public Events and Temporary Voice in the existing Host channels.
+- Permit the Guide to describe the exact Host Create Voice generator under a verified shared Event Manager voice parent without permitting mutations to that parent, generator or Skill rooms.
+
+### Safety
+
+- No new Skill packages, migrations, permissions, channels, or automatic legacy cleanup. Ambiguous history and unverified mappings stay in review. General is not automatically recreated.
+- Staging acceptance is limited to the changed editor, notification control and information pins; accepted baseline functionality is not repeatedly exercised.
+
 ## [1.0.0-beta.2-rc15] - 2026-12-09
 
 ### Added
