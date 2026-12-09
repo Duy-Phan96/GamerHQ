@@ -29,6 +29,8 @@ ACTIONS = {
     'BROWSE_PUBLIC_EVENTS': ('Browse Public Events', 'gamerhq:events:browse-public'),
     'MY_EVENTS': ('My Events', 'gamerhq:events:my-events'),
     'EVENT_INVITATIONS': ('Invitations', 'gamerhq:events:invitations'),
+    'SELECT_GAMES': ('Select Games', 'gamerhq:select_games_categories'),
+    'SUGGEST_GAME': ('Suggest Game', 'gamerhq:suggest_game'),
 }
 from services.role_service import ROLE_GROUPS
 ACTIONS.update({f'ROLE_{option.key}': (option.label, f'gamerhq:preference:base:{option.key}')
@@ -97,6 +99,13 @@ def specs(guild):
             continue
         if target and db.get_setting(mapping) == str(target.id) and not private(target):
             result[setting_key_for(target)] = (label, mapping, actions)
+    from services.game_service import choose_games_channel_id
+    mapping = f'managed_channel:{guild.id}:choose-your-games'
+    raw = db.get_setting(mapping)
+    games_board = guild.get_channel(int(raw)) if raw and raw.isdigit() else None
+    if (games_board in guild.text_channels and games_board.id == choose_games_channel_id(guild.id)
+            and not private(games_board)):
+        result['choose_games_message_id'] = ('Choose Your Games', mapping, ['SELECT_GAMES', 'SUGGEST_GAME'])
     from services.command_guide_service import COMMUNITY_GUIDE_CHANNEL_KEY, COMMUNITY_GUIDE_MESSAGE_KEYS
     raw = db.get_setting(COMMUNITY_GUIDE_CHANNEL_KEY)
     commands = guild.get_channel(int(raw)) if raw and raw.isdigit() else None
@@ -206,6 +215,9 @@ def render(buttons, *, preview=False):
                       SuggestionEntryView() if action == 'SUBMIT_SUGGESTION' else
                       LFGHubView() if action == 'CREATE_EVENT' else
                       SupportOffers())
+            if action in {'SELECT_GAMES', 'SUGGEST_GAME'}:
+                from cogs.games import ChooseGamesButtons
+                source = ChooseGamesButtons()
             if action == 'BROWSE_PUBLIC_EVENTS':
                 source = EventBrowseEntry()
             elif action in {'MY_EVENTS', 'EVENT_INVITATIONS'}:
