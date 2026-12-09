@@ -488,6 +488,11 @@ async def notification_control_draft(guild, state, message):
             [component.to_dict() for component in getattr(message, 'components', [])],
             expected.to_components()):
         raise ServerMessageError('Live notification controls differ from the saved controls.')
+    from services.role_service import preference_role
+    try:
+        preference_role(guild, 'base', 'public-events')
+    except ValueError:
+        raise ServerMessageError('Public Events role binding needs review; no button was changed.') from None
     validate(guild, key, state['content'], buttons)
     return dict(key=key, version=state['version'], snapshot=digest(state),
                 fingerprint=fingerprint(message), content=state['content'], buttons=buttons)
