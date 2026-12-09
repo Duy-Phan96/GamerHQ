@@ -342,7 +342,7 @@ async def open_editor(interaction):
         service.require_admin(interaction.guild, interaction.user)
         await interaction.response.defer(ephemeral=True)
         states = await service.available(interaction.guild)
-        text = ('**Managed Pinned Messages**\nSelect a channel. Unknown/manual pins are excluded.' if states else
+        text = ('**Managed Pinned Messages**\nSelect a channel or upload a portable content pack via /server pinned-messages. Unknown/manual pins are excluded.' if states else
                 'No editable managed pins found. Run owner /server setup → Repair, then reopen.')
         await interaction.followup.send(text, view=Channels(Session(interaction.guild, interaction.user.id), states), ephemeral=True)
     except (ServerMessageError, discord.HTTPException, sqlite3.Error, ValueError):
@@ -374,7 +374,7 @@ async def open_batch(interaction, attachment):
         if attachment.size > batch.MAX_BYTES:
             raise ServerMessageError('Content update file is too large.')
         await interaction.response.defer(ephemeral=True)
-        drafts, report = await batch.preview(interaction.guild, interaction.user, await attachment.read())
+        drafts, report = await batch.preview_upload(interaction.guild, interaction.user, await attachment.read())
         counts = {status: sum(r['status'] == status for r in report)
                   for status in ('READY', 'UNCHANGED', 'CONFLICT', 'REVIEW_REQUIRED')}
         view = ConfirmContentBatch(Session(interaction.guild, interaction.user.id), drafts) if drafts else None

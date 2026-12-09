@@ -91,6 +91,15 @@ async def preview(guild, actor, raw):
     return drafts, results
 
 
+async def preview_upload(guild, actor, raw):
+    from services import managed_content_pack as pack
+    managed.require_admin(guild, actor)
+    data = pack.unique_json(raw)
+    if isinstance(data, dict) and "boards" in data:
+        return await pack.preview(guild, actor, data)
+    return await preview(guild, actor, raw)
+
+
 async def apply(guild, actor, drafts, *, confirmed=False):
     managed.require_admin(guild, actor)
     if not confirmed:
@@ -99,6 +108,9 @@ async def apply(guild, actor, drafts, *, confirmed=False):
     for draft in copy.deepcopy(drafts):
         managed.require_admin(guild, actor)
         try:
+            if "pack_board" in draft:
+                from services import managed_content_pack as pack
+                await pack.revalidate(guild, draft)
             await managed.save(guild, actor, draft, confirmed=True, content_only=True)
             status = "SAVED"
         except (ServerMessageError, discord.HTTPException, KeyError, TypeError, ValueError, TimeoutError):

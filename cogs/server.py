@@ -734,7 +734,7 @@ class ServerAdmin(commands.Cog):
         await interaction.followup.send(text, ephemeral=True)
 
     @server.command(name="pinned-messages", description="Owner/admin: edit GamerHQ-managed pinned messages and buttons.")
-    @app_commands.describe(content_update="Optional JSON from Export Content; preview before applying.")
+    @app_commands.describe(content_update="Optional export JSON or portable content pack; preview before applying.")
     async def pinned_messages(self, interaction: discord.Interaction, content_update: discord.Attachment | None = None):
         from cogs.managed_messages import open_editor, open_batch
         if content_update is None:

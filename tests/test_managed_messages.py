@@ -53,6 +53,59 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
     def message(self, state):
         return self.guild.get_channel(state['channel_id']).messages[state['message_id']]
 
+    def portable_pack(self, *rows):
+        return batch.encode({"schema": 1, "scope": "GamerHQ reference community", "boards": list(rows)})
+
+    async def test_portable_pack_resolves_existing_board_and_mentions(self):
+        before = self.draft()
+        old_view = self.message(before).view
+        raw = self.portable_pack({"board": "electricity", "title": "Ignored display label",
+                                  "content": "Read {guide}."})
+        guide = self.guild.get_channel(int(db.get_setting(f"managed_channel:{self.guild.id}:guide")))
+        drafts, report = await batch.preview_upload(self.guild, self.admin, raw)
+        self.assertEqual(report[0]["status"], "READY")
+        self.assertEqual(drafts[0]["key"], self.key)
+        self.assertEqual(drafts[0]["content"], f"Read {guide.mention}.")
+        self.assertEqual(self.draft(), before)
+        self.assertEqual((await batch.apply(self.guild, self.admin, drafts, confirmed=True))[0]["status"], "SAVED")
+        after = self.draft()
+        self.assertEqual(after["message_id"], before["message_id"])
+        self.assertEqual(after["buttons"], before["buttons"])
+        self.assertIs(self.message(after).view, old_view)
+        self.assertEqual((await batch.preview_upload(self.guild, self.admin, raw))[1][0]["status"], "UNCHANGED")
+
+    async def test_portable_pack_protects_customized_and_unreviewed_boards(self):
+        state = self.draft()
+        state["customized"] = True
+        managed.store(state)
+        raw = self.portable_pack({"board": "electricity", "title": "Electricity", "content": "New copy"},
+                                 {"board": "suggestions-entry", "title": "Suggestions", "content": "New copy", "review": "Check buttons"},
+                                 {"board": "unknown", "title": "Unknown", "content": "Do not adopt"})
+        drafts, report = await batch.preview_upload(self.guild, self.admin, raw)
+        self.assertEqual(drafts, [])
+        self.assertEqual([r["status"] for r in report], ["CONFLICT", "REVIEW_REQUIRED", "REVIEW_REQUIRED"])
+        self.assertEqual(self.draft(), state)
+
+    async def test_portable_pack_rechecks_mapping_at_confirmation(self):
+        raw = self.portable_pack({"board": "electricity", "title": "Electricity", "content": "See {guide}."})
+        drafts, report = await batch.preview_upload(self.guild, self.admin, raw)
+        self.assertEqual(report[0]["status"], "READY")
+        before = self.draft()
+        db.set_setting(f"managed_channel:{self.guild.id}:guide", "99999999")
+        result = await batch.apply(self.guild, self.admin, drafts, confirmed=True)
+        self.assertEqual(result[0]["status"], "SKIPPED")
+        self.assertEqual(self.draft(), before)
+        self.assertEqual((await batch.preview_upload(self.guild, self.admin, raw))[1][0]["status"], "REVIEW_REQUIRED")
+
+    async def test_portable_pack_rejects_duplicate_rows_and_foreign_mentions(self):
+        row = {"board": "electricity", "title": "Electricity", "content": "See <#123456789>."}
+        raw = self.portable_pack(row)
+        self.assertEqual((await batch.preview_upload(self.guild, self.admin, raw))[1][0]["status"], "REVIEW_REQUIRED")
+        with self.assertRaises(ServerMessageError):
+            await batch.preview_upload(self.guild, self.admin, self.portable_pack(row, row))
+        with self.assertRaises(ServerMessageError):
+            await batch.preview_upload(self.guild, self.mod, raw)
+
     async def test_batch_export_preview_apply_and_replay(self):
         manifest = await batch.export(self.guild, self.admin)
         before = self.draft()
