@@ -26,6 +26,9 @@ ACTIONS = {
     'CREATE_SUPPORT_TICKET': ('Create Support Ticket', 'gamerhq:tickets:create'),
     'SUBMIT_SUGGESTION': ('Submit Suggestion', 'gamerhq:suggestions:submit'),
     'CREATE_EVENT': ('Create Event', 'gamerhq:lfg:create'),
+    'BROWSE_PUBLIC_EVENTS': ('Browse Public Events', 'gamerhq:events:browse-public'),
+    'MY_EVENTS': ('My Events', 'gamerhq:events:my-events'),
+    'EVENT_INVITATIONS': ('Invitations', 'gamerhq:events:invitations'),
 }
 from services.role_service import ROLE_GROUPS
 ACTIONS.update({f'ROLE_{option.key}': (option.label, f'gamerhq:preference:base:{option.key}')
@@ -79,6 +82,28 @@ def specs(guild):
     welcome = db.get_setting(f'onboarding:{guild.id}:welcome')
     if welcome and welcome.isdigit():
         result[f'server_pinned_message_{welcome}'] = ('Welcome', f'onboarding:{guild.id}:welcome', ['START_ONBOARDING'])
+    # Only existing mapped public core destinations may be enrolled.
+    from services.community_structure_service import core_channel
+    from services.server_operations import private
+    from cogs.server import setting_key_for
+    for name, label, actions in (
+        ('looking-for-group', 'Looking for Group', ['BROWSE_PUBLIC_EVENTS']),
+        ('create-event', 'Create Event', ['CREATE_EVENT', 'MY_EVENTS', 'EVENT_INVITATIONS']),
+    ):
+        mapping = f'managed_channel:{guild.id}:{name}'
+        try:
+            target = core_channel(guild, name)
+        except ServerMessageError:
+            continue
+        if target and db.get_setting(mapping) == str(target.id) and not private(target):
+            result[setting_key_for(target)] = (label, mapping, actions)
+    from services.command_guide_service import COMMUNITY_GUIDE_CHANNEL_KEY, COMMUNITY_GUIDE_MESSAGE_KEYS
+    raw = db.get_setting(COMMUNITY_GUIDE_CHANNEL_KEY)
+    commands = guild.get_channel(int(raw)) if raw and raw.isdigit() else None
+    if commands in guild.text_channels and not private(commands):
+        from services.onboarding_service import alias
+        if alias(commands.name) in {'bot-commands', 'community-commands'}:
+            result[COMMUNITY_GUIDE_MESSAGE_KEYS[0]] = ('Bot Commands', COMMUNITY_GUIDE_CHANNEL_KEY, [])
     from services.channel_change_service import removed
     return {key: spec for key, spec in result.items() if not removed(guild, spec[1].split(':')[-1])}
 
@@ -175,11 +200,16 @@ def render(buttons, *, preview=False):
             if action in {'ROLE_english', 'ROLE_german'}:
                 continue  # Legacy controls are inert; explicit Repair removes their stored configuration.
             from cogs.roles import OnboardingEntry, ChooseRolesHubView, RoleToggleView, RoleSuggestionView
+            from cogs.event_manager import EventBrowseEntry, EventCreateEntry
             source = (OnboardingEntry() if action == 'START_ONBOARDING' else
                       TicketEntry() if action == 'CREATE_SUPPORT_TICKET' else
                       SuggestionEntryView() if action == 'SUBMIT_SUGGESTION' else
                       LFGHubView() if action == 'CREATE_EVENT' else
                       SupportOffers())
+            if action == 'BROWSE_PUBLIC_EVENTS':
+                source = EventBrowseEntry()
+            elif action in {'MY_EVENTS', 'EVENT_INVITATIONS'}:
+                source = EventCreateEntry()
             if action == 'STREAMER_ROLE':
                 import config as runtime_config
                 if not runtime_config.STREAMER_ROLE_SELECTION_ENABLED:
