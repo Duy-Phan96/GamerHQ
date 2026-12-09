@@ -62,6 +62,61 @@ async def draft_for(guild, state, message):
                 fingerprint=fingerprint(message), content=content, buttons=buttons)
 
 
+async def diagnose_unregistered_games(guild):
+    """Bounded, read-only evidence. Never adopt or change an unknown pin."""
+    from database import db
+    from cogs.games import ChooseGamesButtons
+    from services.game_service import choose_games_channel_id
+    from services.server_operations import component_payload_matches, public_message_issue
+    from services.managed_content_pack import verify_host_destination
+    from services.message_reconciliation import SCAN_LIMIT, history_snapshot, references
+    key = 'choose_games_message_id'
+    raw_channel = db.get_setting(f'managed_channel:{guild.id}:choose-your-games')
+    configured = choose_games_channel_id(guild.id)
+    raw_message = db.get_setting(key)
+    report = dict(managed_channel_id=raw_channel, configured_channel_id=str(configured or ''),
+                  mapped_message_id=raw_message, registration_eligible=False)
+    if not raw_channel or not raw_channel.isdigit() or int(raw_channel) != configured:
+        report['reason'] = 'Managed and configured Games channel mappings are missing or disagree.'
+        return report
+    channel = guild.get_channel(configured)
+    if issue := await public_message_issue(guild, channel):
+        report['reason'] = issue
+        return report
+    verify_host_destination(guild, channel)
+    found, count = await history_snapshot(channel)
+    report['history_complete'] = count <= SCAN_LIMIT
+    expected = ChooseGamesButtons().to_components()
+    candidates = []
+    for message in sorted(found.values(), key=lambda message: message.id):
+        if (message.type != discord.MessageType.default
+                or not message.content.startswith('# 🎮 Choose Your Games')):
+            continue
+        own = bool(guild.me and message.author.id == guild.me.id)
+        exact = component_payload_matches(
+            [c.to_dict() for c in getattr(message, 'components', [])], expected)
+        candidates.append(dict(message_id=str(message.id), bot_owned=own,
+                               pinned=message.pinned, legacy_controls_match=exact,
+                               supported_payload=not bool(message.embeds or message.attachments
+                                   or getattr(message, 'webhook_id', None))))
+    report['candidate_count'] = len(candidates)
+    report['candidates'] = candidates[:10]
+    if not report['history_complete']:
+        report['reason'] = 'History scan incomplete; no automatic registration.'
+    elif len(candidates) != 1:
+        report['reason'] = 'Expected exactly one Games overview; no automatic registration.'
+    elif not raw_message or candidates[0]['message_id'] != raw_message:
+        report['reason'] = 'Saved Games pin identity missing or different.'
+    elif not all(candidates[0][field] for field in ('bot_owned', 'pinned',
+                                                  'legacy_controls_match', 'supported_payload')):
+        report['reason'] = 'Existing pin ownership, pin status or legacy controls differ.'
+    else:
+        references(int(raw_message), key)
+        report['registration_eligible'] = True
+        report['reason'] = 'Exact mapped legacy candidate; use Review Existing Pins to register.'
+    return report
+
+
 async def preview(guild, actor):
     require_owner(guild, actor)
     drafts, report = [], []
@@ -70,6 +125,8 @@ async def preview(guild, actor):
         try:
             state = managed.load(key)
             if not state:
+                if key == 'choose_games_message_id':
+                    item['diagnostic'] = await diagnose_unregistered_games(guild)
                 raise ServerMessageError('Existing pin is not registered; verify its exact identity first.')
             message = await managed.inspect(guild, state)
             if managed.has_compact_selector_defaults(state):

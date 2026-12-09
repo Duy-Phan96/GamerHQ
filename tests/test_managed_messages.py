@@ -1160,3 +1160,32 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([len(row['components']) for row in rows], [1, 1, 5, 1, 1])
         self.assertEqual(rows[0]['components'][0]['custom_id'], 'gamerhq:select_games_categories')
         self.assertEqual(rows[-1]['components'][0]['custom_id'], 'gamerhq:suggest_game')
+
+
+    async def test_unregistered_games_diagnostic_reports_exact_pin_without_writes(self):
+        from services import compact_selector_migration as migration, server_operations as operations
+        from services import game_service as games
+        from cogs.games import ChooseGamesButtons
+        channel = next(c for c in self.guild.text_channels if c.name == 'choose-your-games')
+        db.set_setting(f'managed_channel:{self.guild.id}:choose-your-games', channel.id)
+        key = 'choose_games_message_id'
+        view = ChooseGamesButtons()
+        pin = self.add_message(channel, games.build_choose_games_message(), pinned=True)
+        pin.view = view
+        pin.components = [SimpleNamespace(to_dict=lambda row=row: row)
+                          for row in view.to_components()]
+        db.set_setting(key, pin.id)
+        with patch.object(games, 'CHOOSE_GAMES_CHANNEL_ID', 0), \
+                patch.object(operations, 'public_message_issue', AsyncMock(return_value=None)):
+            result = await migration.diagnose_unregistered_games(self.guild)
+            self.assertTrue(result['registration_eligible'])
+            self.assertEqual(result['candidate_count'], 1)
+            self.assertEqual(result['mapped_message_id'], str(pin.id))
+            self.assertIsNone(managed.load(key))
+            self.assertEqual(pin.edits, 0)
+            pin.components = []
+            result = await migration.diagnose_unregistered_games(self.guild)
+            self.assertFalse(result['registration_eligible'])
+            self.assertFalse(result['candidates'][0]['legacy_controls_match'])
+            self.assertIsNone(managed.load(key))
+            self.assertEqual(pin.edits, 0)
