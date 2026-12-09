@@ -9,6 +9,7 @@ import discord
 import test_onboarding as fixtures
 from database import db
 from services import managed_message_service as managed, support_service as support
+from services import managed_content_batch as batch
 from services.server_setup_service import repair_server
 from services.server_service import ServerMessageError
 from cogs import managed_messages as ui
@@ -31,6 +32,12 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         self.guild.owner_id = self.owner.id
         self.members = {u.id: u for u in (self.admin, self.owner, self.mod, self.member)}
         self.guild.get_member = self.members.get
+        # The real LFG refresh intentionally requires a Discord text channel.
+        # Give this fixture the same type contract as the duplicate tests.
+        class TextChannel(fixtures.FakeChannel):
+            __class__ = discord.TextChannel
+        lfg = next(c for c in self.guild.text_channels if c.name == 'looking-for-group')
+        lfg.__class__ = TextChannel
         await repair_server(self.guild, self.bot)
         self.key = support.message_key(self.guild, 'household')
 
@@ -45,6 +52,432 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
 
     def message(self, state):
         return self.guild.get_channel(state['channel_id']).messages[state['message_id']]
+
+    def portable_pack(self, *rows):
+        return batch.encode({"schema": 1, "scope": "GamerHQ reference community", "boards": list(rows)})
+
+    async def test_portable_pack_resolves_existing_board_and_mentions(self):
+        before = self.draft()
+        old_view = self.message(before).view
+        raw = self.portable_pack({"board": "electricity", "title": "Ignored display label",
+                                  "content": "Read {guide}."})
+        guide = self.guild.get_channel(int(db.get_setting(f"managed_channel:{self.guild.id}:guide")))
+        drafts, report = await batch.preview_upload(self.guild, self.admin, raw)
+        self.assertEqual(report[0]["status"], "READY")
+        self.assertEqual(drafts[0]["key"], self.key)
+        self.assertEqual(drafts[0]["content"], f"Read {guide.mention}.")
+        self.assertEqual(self.draft(), before)
+        self.assertEqual((await batch.apply(self.guild, self.admin, drafts, confirmed=True))[0]["status"], "SAVED")
+        after = self.draft()
+        self.assertEqual(after["message_id"], before["message_id"])
+        self.assertEqual(after["buttons"], before["buttons"])
+        self.assertIs(self.message(after).view, old_view)
+        self.assertEqual((await batch.preview_upload(self.guild, self.admin, raw))[1][0]["status"], "UNCHANGED")
+
+    async def test_portable_pack_protects_customized_and_unreviewed_boards(self):
+        state = self.draft()
+        state["customized"] = True
+        managed.store(state)
+        raw = self.portable_pack({"board": "electricity", "title": "Electricity", "content": "New copy"},
+                                 {"board": "suggestions-entry", "title": "Suggestions", "content": "New copy", "review": "Check buttons"},
+                                 {"board": "unknown", "title": "Unknown", "content": "Do not adopt"})
+        drafts, report = await batch.preview_upload(self.guild, self.admin, raw)
+        self.assertEqual(drafts, [])
+        self.assertEqual([r["status"] for r in report], ["CONFLICT", "REVIEW_REQUIRED", "REVIEW_REQUIRED"])
+        self.assertEqual(self.draft(), state)
+
+    async def test_portable_pack_protects_enrolled_legacy_information_copy(self):
+        from services import server_operations as operations
+        from cogs.server import setting_key_for
+        channel = next(c for c in self.guild.text_channels if c.name == "announcements")
+        db.set_setting(f"managed_channel:{self.guild.id}:announcements", channel.id)
+        key = setting_key_for(channel)
+        default = managed.information_boards(self.guild)[key][3]
+        pin = self.add_message(channel, "# 📢 GamerHQ Announcements\n\nModerator-specific introduction.", pinned=True)
+        db.set_setting(key, pin.id)
+        with patch.object(operations, "public_message_issue", AsyncMock(return_value=None)):
+            row = await operations.inspect_message(self.guild, key, channel, default, default,
+                boards={key: (channel, default)})
+            self.assertEqual(row["status"], "EXACT_MATCH")
+            operations.persist(self.guild, row, pin)
+        before = managed.load(key)
+        self.assertFalse(before["customized"])
+        self.assertEqual(before["content"], before["default_content"])
+        raw = self.portable_pack({"board": "announcements", "title": "Announcements", "content": "Replacement copy"})
+        drafts, report = await batch.preview_upload(self.guild, self.admin, raw)
+        self.assertEqual(drafts, [])
+        self.assertEqual(report[0]["status"], "CONFLICT")
+        self.assertEqual(managed.load(key), before)
+        self.assertEqual(pin.edits, 0)
+
+    async def test_portable_pack_rejects_skill_owned_channel_reference(self):
+        guide = self.guild.get_channel(int(db.get_setting(f"managed_channel:{self.guild.id}:guide")))
+        guide.topic = "skill-resource:example"
+        raw = self.portable_pack({"board": "electricity", "title": "Electricity", "content": "See {guide}."})
+        drafts, report = await batch.preview_upload(self.guild, self.admin, raw)
+        self.assertEqual(drafts, [])
+        self.assertEqual(report[0]["status"], "REVIEW_REQUIRED")
+
+    async def test_portable_pack_rechecks_mapping_at_confirmation(self):
+        raw = self.portable_pack({"board": "electricity", "title": "Electricity", "content": "See {guide}."})
+        drafts, report = await batch.preview_upload(self.guild, self.admin, raw)
+        self.assertEqual(report[0]["status"], "READY")
+        before = self.draft()
+        db.set_setting(f"managed_channel:{self.guild.id}:guide", "99999999")
+        result = await batch.apply(self.guild, self.admin, drafts, confirmed=True)
+        self.assertEqual(result[0]["status"], "SKIPPED")
+        self.assertEqual(self.draft(), before)
+        self.assertEqual((await batch.preview_upload(self.guild, self.admin, raw))[1][0]["status"], "REVIEW_REQUIRED")
+
+    async def test_portable_pack_rejects_duplicate_rows_and_foreign_mentions(self):
+        row = {"board": "electricity", "title": "Electricity", "content": "See <#123456789>."}
+        raw = self.portable_pack(row)
+        self.assertEqual((await batch.preview_upload(self.guild, self.admin, raw))[1][0]["status"], "REVIEW_REQUIRED")
+        with self.assertRaises(ServerMessageError):
+            await batch.preview_upload(self.guild, self.admin, self.portable_pack(row, row))
+        with self.assertRaises(ServerMessageError):
+            await batch.preview_upload(self.guild, self.mod, raw)
+
+    async def test_public_events_intro_is_separate_and_requires_reviewed_creation(self):
+        from services import server_operations as operations
+        channel = managed.public_events_board(self.guild)
+        self.assertIsNotNone(channel)
+        key = f"public_events_intro:{self.guild.id}"
+        default = managed.public_events_copy(self.guild)
+        boards = managed.canonical_boards(self.guild, self.bot)
+        self.assertEqual(boards[key], (channel, default))
+        self.assertEqual(managed.specs(self.guild)[key][2], [])
+        self.assertIsNone(managed.load(key))
+        with patch.object(operations, "public_message_issue", AsyncMock(return_value=None)):
+            empty = await operations.inspect_message(self.guild, key, channel, default, default, boards=boards)
+            self.assertEqual(empty["status"], "MISSING")
+            listing = self.add_message(channel, "Upcoming event: gaming night", pinned=False)
+            row = await operations.inspect_message(self.guild, key, channel, default, default, boards=boards)
+            self.assertEqual(row["status"], "AMBIGUOUS")
+            self.assertEqual(row["safe"], [])
+            self.assertEqual(channel.sends, 0)
+            pin = self.add_message(channel, default, pinned=True)
+            db.set_setting(key, pin.id)
+            row = await operations.inspect_message(self.guild, key, channel, default, default, boards=boards)
+            self.assertEqual(row["status"], "EXACT_MATCH")
+            self.assertEqual(row["safe"], [pin.id])
+            operations.persist(self.guild, row, pin)
+        raw = self.portable_pack({"board": "public-events", "title": "Public Events", "content": "Updated guide."})
+        drafts, report = await batch.preview_upload(self.guild, self.admin, raw)
+        self.assertEqual(report[0]["status"], "READY")
+        self.assertEqual((await batch.apply(self.guild, self.admin, drafts, confirmed=True))[0]["status"], "SAVED")
+        self.assertEqual(managed.load(key)["message_id"], pin.id)
+        self.assertTrue(pin.pinned)
+        self.assertEqual(listing.edits, 0)
+        self.assertFalse(listing.deleted)
+        self.assertEqual(channel.sends, 0)
+
+    async def test_public_events_intro_rejects_missing_private_or_skill_owned_mapping(self):
+        channel = managed.public_events_board(self.guild)
+        self.assertIsNotNone(channel)
+        key = f"public_events_intro:{self.guild.id}"
+        mapping = f"managed_channel:{self.guild.id}:public-events"
+        db.set_setting(mapping, "")
+        self.assertNotIn(key, managed.specs(self.guild))
+        db.set_setting(mapping, channel.id)
+        channel.topic = "skill-resource:event-listing"
+        self.assertNotIn(key, managed.specs(self.guild))
+        channel.topic = None
+        channel.overwrites[self.guild.default_role] = discord.PermissionOverwrite(view_channel=False)
+        self.assertNotIn(key, managed.specs(self.guild))
+
+    async def test_temporary_voice_intro_uses_existing_guide_and_persistent_control(self):
+        from services import temp_voice_service as voice
+        from services import server_operations as operations
+        from cogs.voice_controls import VoiceManageEntry
+        guide = self.guild.get_channel(int(db.get_setting(f"managed_channel:{self.guild.id}:guide")))
+        key = f"temporary_voice_intro:{self.guild.id}"
+        # Offline fixture has no real voice channels; supply the verified generator.
+        generator = fixtures.FakeChannel(self.guild, "Create Voice", self.voice, 99999)
+        with patch.object(voice, "global_generator", return_value=(generator, "")):
+            self.assertEqual(managed.temporary_voice_board(self.guild), guide)
+            self.assertEqual(managed.canonical_boards(self.guild, self.bot)[key], (guide, managed.TEMP_VOICE_COPY))
+            self.assertEqual(managed.specs(self.guild)[key][2], ["MANAGE_VOICE"])
+            view = operations.message_view(self.guild, key)
+            self.assertIsInstance(view, VoiceManageEntry)
+            self.assertTrue(view.is_persistent())
+            controls = managed.serialize_view(view)
+            rendered = managed.render(controls)
+            self.assertEqual(rendered.children[0].custom_id, "gamerhq:voice:manage")
+            with patch("cogs.voice_controls.open_voice_panel", new_callable=AsyncMock) as open_panel:
+                interaction = self.interaction()
+                await rendered.children[0].callback(interaction)
+                open_panel.assert_awaited_once_with(interaction)
+            self.assertIsNone(managed.load(key))
+        with patch.object(voice, "global_generator", return_value=(None, "missing")):
+            self.assertNotIn(key, managed.specs(self.guild))
+
+    async def test_voice_manage_entry_uses_existing_authorization_and_private_panel(self):
+        from cogs.voice_controls import VoiceManageEntry, VoicePanel
+        from services import temp_voice_service as voice
+        room = SimpleNamespace(id=12345, mention="<#12345>")
+        interaction = self.interaction()
+        interaction.user.voice = SimpleNamespace(channel=room)
+        entry = VoiceManageEntry()
+        with patch.object(db, "get_temp_voice", return_value={"host_id": self.admin.id, "game_id": 0}):
+            with patch.object(voice, "resolve", side_effect=ValueError("Only owner or staff")) as resolve:
+                await entry.children[0].callback(interaction)
+                resolve.assert_called_once_with(self.guild, self.admin, room.id)
+                interaction.response.send_message.assert_awaited_once_with("Only owner or staff", ephemeral=True)
+            interaction.response.send_message.reset_mock()
+            with patch.object(voice, "resolve", return_value=(room, {})):
+                await entry.children[0].callback(interaction)
+                self.assertTrue(interaction.response.send_message.call_args.kwargs["ephemeral"])
+                self.assertIsInstance(interaction.response.send_message.call_args.kwargs["view"], VoicePanel)
+
+    async def test_batch_export_preview_apply_and_replay(self):
+        manifest = await batch.export(self.guild, self.admin)
+        before = self.draft()
+        other = self.draft(support.message_key(self.guild, 'amazon'))
+        selected = next(row for row in manifest['updates'] if row['key'] == self.key)
+        selected['content'] = '# Updated electricity board'
+        manifest['updates'] = [selected]
+        message = self.message(before)
+        old_view = message.view
+        old_sends = message.channel.sends
+        drafts, report = await batch.preview(self.guild, self.admin, batch.encode(manifest))
+        self.assertEqual(report[0]['status'], 'READY')
+        self.assertEqual(self.draft(), before)
+        with self.assertRaises(ServerMessageError):
+            await batch.apply(self.guild, self.admin, drafts)
+        results = await batch.apply(self.guild, self.admin, drafts, confirmed=True)
+        self.assertEqual(results[0]['status'], 'SAVED')
+        after = self.draft()
+        self.assertEqual(after['content'], selected['content'])
+        self.assertEqual(after['buttons'], before['buttons'])
+        self.assertEqual(after['message_id'], before['message_id'])
+        self.assertIs(message.view, old_view)
+        self.assertTrue(message.pinned)
+        self.assertEqual(message.channel.sends, old_sends)
+        self.assertEqual(self.draft(other['key']), other)
+        drafts, report = await batch.preview(self.guild, self.admin, batch.encode(manifest))
+        self.assertEqual(drafts, [])
+        self.assertEqual(report[0]['status'], 'UNCHANGED')
+        self.assertEqual(self.draft(), after)
+        with db.connect() as conn:
+            audit = dict(conn.execute("SELECT * FROM managed_message_audit WHERE action='content-update'").fetchone())
+        self.assertEqual((audit['content_changed'], audit['buttons_changed']), (1, 0))
+
+    async def test_batch_preserves_intervening_manual_changes(self):
+        manifest = await batch.export(self.guild, self.admin)
+        row = next(r for r in manifest['updates'] if r['key'] == self.key)
+        row['content'] = 'Batch proposal'
+        manifest['updates'] = [row]
+        drafts, report = await batch.preview(self.guild, self.admin, batch.encode(manifest))
+        self.assertEqual(report[0]['status'], 'READY')
+        manual = self.draft()
+        manual['content'] = 'Manual moderator update'
+        await managed.save(self.guild, self.admin, manual, confirmed=True)
+        results = await batch.apply(self.guild, self.admin, drafts, confirmed=True)
+        self.assertEqual(results[0]['status'], 'SKIPPED')
+        self.assertEqual(self.draft()['content'], manual['content'])
+        drafts, report = await batch.preview(self.guild, self.admin, batch.encode(manifest))
+        self.assertEqual(drafts, [])
+        self.assertEqual(report[0]['status'], 'CONFLICT')
+
+    async def test_batch_rejects_wrong_server_invalid_rows_and_unauthorized_actor(self):
+        manifest = await batch.export(self.guild, self.admin)
+        manifest['updates'] = manifest['updates'][:1]
+        for actor in (self.mod, self.member):
+            with self.assertRaises(ServerMessageError):
+                await batch.export(self.guild, actor)
+            with self.assertRaises(ServerMessageError):
+                await batch.preview(self.guild, actor, batch.encode(manifest))
+        wrong = copy.deepcopy(manifest)
+        wrong['guild'] = str(self.guild.id + 1)
+        with self.assertRaises(ServerMessageError):
+            await batch.preview(self.guild, self.admin, batch.encode(wrong))
+        duplicate = copy.deepcopy(manifest)
+        duplicate['updates'] *= 2
+        with self.assertRaises(ServerMessageError):
+            await batch.preview(self.guild, self.admin, batch.encode(duplicate))
+        oversized = copy.deepcopy(manifest)
+        oversized['updates'][0]['content'] = 'x' * 2001
+        with self.assertRaises(ServerMessageError):
+            await batch.preview(self.guild, self.admin, batch.encode(oversized))
+        self.members[self.admin.id] = self.member
+        with self.assertRaises(ServerMessageError):
+            await batch.apply(self.guild, self.admin, [], confirmed=True)
+
+    async def test_batch_unknown_board_cannot_be_adopted(self):
+        manifest = await batch.export(self.guild, self.admin)
+        manifest['updates'] = [{'key': 'unknown-board', 'snapshot': '0' * 64, 'content': 'Do not write'}]
+        drafts, report = await batch.preview(self.guild, self.admin, batch.encode(manifest))
+        self.assertEqual(drafts, [])
+        self.assertEqual(report[0]['status'], 'REVIEW_REQUIRED')
+        self.assertIsNone(managed.load('unknown-board'))
+
+    async def test_event_entry_points_and_command_board_are_editable(self):
+        from services.community_structure_service import core_channel
+        from services.command_guide_service import COMMUNITY_GUIDE_MESSAGE_KEYS
+        from cogs.server import setting_key_for
+        expected = {
+            setting_key_for(core_channel(self.guild, 'looking-for-group')): ['gamerhq:events:browse-public'],
+            setting_key_for(core_channel(self.guild, 'create-event')): [
+                'gamerhq:lfg:create', 'gamerhq:events:my-events', 'gamerhq:events:invitations'],
+            COMMUNITY_GUIDE_MESSAGE_KEYS[0]: [],
+        }
+        manifest = await batch.export(self.guild, self.admin)
+        manifest['updates'] = [r for r in manifest['updates'] if r['key'] in expected]
+        self.assertEqual(len(manifest['updates']), 3)
+        for row in manifest['updates']:
+            state = self.draft(row['key'])
+            self.assertEqual([b.custom_id for b in managed.render(state['buttons']).children], expected[row['key']])
+            row['content'] = state['content'] + '\n\nUpdated instructions.'
+        drafts, report = await batch.preview(self.guild, self.admin, batch.encode(manifest))
+        self.assertEqual([r['status'] for r in report], ['READY'] * 3)
+        before = {k: self.draft(k) for k in expected}
+        result = await batch.apply(self.guild, self.admin, drafts, confirmed=True)
+        self.assertEqual([r['status'] for r in result], ['SAVED'] * 3)
+        await repair_server(self.guild, self.bot)
+        for key, ids in expected.items():
+            state = self.draft(key)
+            self.assertEqual(state['message_id'], before[key]['message_id'])
+            self.assertEqual(state['buttons'], before[key]['buttons'])
+            self.assertTrue(state['content'].endswith('Updated instructions.'))
+            self.assertEqual([b.custom_id for b in self.message(state).view.children], ids)
+            # Reconcile/repair must see the customized body, not the old default.
+            self.assertEqual(managed.canonical_boards(self.guild, self.bot)[key][1], state['content'])
+            self.assertEqual(managed.canonical_boards(self.guild, self.bot, defaults=True)[key][1], state['content'])
+    
+    async def test_unregistered_lfg_with_legacy_text_is_not_replaced(self):
+        from services.community_structure_service import core_channel
+        from cogs.server import setting_key_for, refresh_lfg_guide_message
+        channel = core_channel(self.guild, 'looking-for-group')
+        key = setting_key_for(channel)
+        state = self.draft(key)
+        message = self.message(state)
+        # Simulate the mapped pin from before editor registration.
+        with db.connect() as conn:
+            conn.execute('DELETE FROM managed_message_content WHERE setting_key=?', (key,))
+        message.content = '# 🎮 Looking for Group\n\nOlder introduction and controls.'
+        before = (message.content, message.view, channel.sends)
+        with self.assertRaisesRegex(ServerMessageError, 'unknown canonical content'):
+            await refresh_lfg_guide_message(self.guild)
+        self.assertEqual((message.content, message.view, channel.sends), before)
+        self.assertEqual(db.get_setting(key), str(message.id))
+        self.assertIsNone(managed.load(key))
+
+    async def test_selector_registration_batch_and_refresh_preserve_identity(self):
+        from services import game_service as games
+        from cogs.games import ChooseGamesButtons, GameCategoryView
+        from services.community_structure_service import core_channel
+        channel = core_channel(self.guild, 'choose-your-games')
+        if channel is None:
+            channel = next(c for c in self.guild.text_channels if c.name == 'choose-your-games')
+        class TextChannel(fixtures.FakeChannel):
+            __class__ = discord.TextChannel
+        channel.__class__ = TextChannel
+        db.set_setting(f'managed_channel:{self.guild.id}:choose-your-games', channel.id)
+        key = 'choose_games_message_id'
+        view = ChooseGamesButtons()
+        pin = self.add_message(channel, games.build_choose_games_message(), pinned=True)
+        pin.view = view
+        pin.components = [SimpleNamespace(to_dict=lambda row=row: row) for row in view.to_components()]
+        db.set_setting(key, pin.id)
+        bot = SimpleNamespace(get_channel=self.guild.get_channel, user=self.guild.me)
+
+        async def refresh():
+            await games._refresh_choose_games_message(bot, GameCategoryView, ChooseGamesButtons,
+                channel_id=channel.id, guild_id=self.guild.id)
+
+        with patch.object(games, 'CHOOSE_GAMES_CHANNEL_ID', 0):
+            await refresh()
+            before = self.draft(key)
+            self.assertEqual(before['message_id'], pin.id)
+            manifest = await batch.export(self.guild, self.admin)
+            manifest['updates'] = [r for r in manifest['updates'] if r['key'] == key]
+            self.assertEqual(len(manifest['updates']), 1)
+            manifest['updates'][0]['content'] = '# 🎮 Choose Your Games\n\nUpdated game selection instructions.'
+            drafts, report = await batch.preview(self.guild, self.admin, batch.encode(manifest))
+            self.assertEqual(report[0]['status'], 'READY')
+            self.assertEqual((await batch.apply(self.guild, self.admin, drafts, confirmed=True))[0]['status'], 'SAVED')
+            await refresh()
+            after = self.draft(key)
+            self.assertEqual(after['content'], manifest['updates'][0]['content'])
+            self.assertEqual(after['message_id'], pin.id)
+            self.assertEqual(after['buttons'], before['buttons'])
+            self.assertEqual([b.custom_id for b in pin.view.children],
+                ['gamerhq:select_games_categories', 'gamerhq:suggest_game'])
+            self.assertEqual(channel.sends, 0)
+            self.assertTrue(pin.pinned)
+            with self.assertRaisesRegex(games.GameStructureError, 'Registered selector'):
+                await games.rebuild_choose_games_message(bot, GameCategoryView, ChooseGamesButtons)
+            self.assertFalse(pin.deleted)
+
+    async def test_selector_legacy_controls_are_not_overwritten(self):
+        from services import game_service as games
+        from cogs.games import ChooseGamesButtons, GameCategoryView
+        channel = next(c for c in self.guild.text_channels if c.name == 'choose-your-games')
+        class TextChannel(fixtures.FakeChannel):
+            __class__ = discord.TextChannel
+        channel.__class__ = TextChannel
+        db.set_setting(f'managed_channel:{self.guild.id}:choose-your-games', channel.id)
+        view = ChooseGamesButtons()
+        view.add_item(discord.ui.Button(label='LFG Notifications', custom_id='legacy:notifications'))
+        pin = self.add_message(channel, games.build_choose_games_message(), pinned=True)
+        pin.view = view
+        pin.components = [SimpleNamespace(to_dict=lambda row=row: row) for row in view.to_components()]
+        db.set_setting('choose_games_message_id', pin.id)
+        bot = SimpleNamespace(get_channel=self.guild.get_channel, user=self.guild.me)
+        with patch.object(games, 'CHOOSE_GAMES_CHANNEL_ID', 0):
+            with self.assertRaisesRegex(games.GameStructureError, 'controls differ'):
+                await games._refresh_choose_games_message(bot, GameCategoryView, ChooseGamesButtons,
+                    channel_id=channel.id, guild_id=self.guild.id)
+        self.assertIsNone(managed.load('choose_games_message_id'))
+        self.assertEqual(pin.edits, 0)
+        self.assertEqual(channel.sends, 0)
+        self.assertTrue(pin.pinned)
+        self.assertIs(pin.view, view)
+
+    async def test_information_pin_enrollment_keeps_existing_body_and_missing_is_not_created(self):
+        from services import server_operations as operations
+        from cogs.server import setting_key_for
+        channel = next(c for c in self.guild.text_channels if c.name == 'announcements')
+        mapping = f'managed_channel:{self.guild.id}:announcements'
+        db.set_setting(mapping, channel.id)
+        key = setting_key_for(channel)
+        default = managed.information_boards(self.guild)[key][3]
+        with patch.object(operations, 'public_message_issue', AsyncMock(return_value=None)):
+            row = await operations.inspect_message(self.guild, key, channel, default, default,
+                boards={key: (channel, default)})
+            self.assertEqual(row['status'], 'AMBIGUOUS')
+            self.assertEqual(channel.sends, 0)
+            pin = self.add_message(channel, '# 📢 GamerHQ Announcements\n\nExisting custom introduction.', pinned=True)
+            db.set_setting(key, pin.id)
+            row = await operations.inspect_message(self.guild, key, channel, default, default,
+                boards={key: (channel, default)})
+            self.assertEqual(row['status'], 'EXACT_MATCH')
+            self.assertEqual(row['safe'], [pin.id])
+            self.assertEqual(row['content'], pin.content)
+            self.assertIsNone(managed.load(key))
+            # The existing confirmed reconciliation path calls persist only
+            # after revalidation. Registration itself does not edit the pin.
+            operations.persist(self.guild, row, pin)
+            saved = managed.load(key)
+            self.assertEqual(saved['content'], pin.content)
+            self.assertEqual(saved['default_content'], pin.content)
+            self.assertEqual(managed.canonical_boards(self.guild, self.bot, defaults=True)[key][1], pin.content)
+            self.assertEqual(pin.edits, 0)
+            self.assertTrue(pin.pinned)
+            manifest = await batch.export(self.guild, self.admin)
+            self.assertIn(key, {r['key'] for r in manifest['updates']})
+
+    async def test_information_board_rejects_private_or_unmapped_destination(self):
+        from cogs.server import setting_key_for
+        channel = next(c for c in self.guild.text_channels if c.name == 'announcements')
+        key = setting_key_for(channel)
+        mapping = f'managed_channel:{self.guild.id}:announcements'
+        db.set_setting(mapping, '')
+        self.assertNotIn(key, managed.specs(self.guild))
+        db.set_setting(mapping, channel.id)
+        channel.overwrites[self.guild.default_role] = discord.PermissionOverwrite(view_channel=False)
+        self.assertNotIn(key, managed.specs(self.guild))
 
     async def test_owner_admin_only_and_revoked_permissions(self):
         for user in (self.admin, self.owner):
@@ -61,7 +494,7 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_channel_single_autoselect_and_multiple_selection(self):
         states = await managed.available(self.guild)
-        self.assertEqual(len(states), 16)
+        self.assertEqual(len(states), 19)
         self.assertIn(f'community_events:{self.guild.id}', {state['key'] for state in states})
         view = ui.Channels(ui.Session(self.guild, self.admin.id), states)
         interaction = self.interaction()
@@ -273,9 +706,12 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         from cogs.tickets import SupportOffers, TicketEntry
         from cogs.suggestions import SuggestionEntryView
         from cogs.lfg import LFGHubView
+        from cogs.event_manager import EventBrowseEntry, EventCreateEntry
         from cogs.roles import OnboardingEntry, ChooseRolesHubView, RoleToggleView
         from services.role_panel_service import SECTIONS
-        views = [SupportOffers(), TicketEntry(), SuggestionEntryView(), LFGHubView(), OnboardingEntry(), ChooseRolesHubView()]
+        from cogs.voice_controls import VoiceManageEntry
+        views = [SupportOffers(), TicketEntry(), SuggestionEntryView(), LFGHubView(), OnboardingEntry(), ChooseRolesHubView(),
+                 EventBrowseEntry(), EventCreateEntry(), VoiceManageEntry()]
         views.extend(RoleToggleView(group) for _, group, _ in SECTIONS)
         registered = {b.custom_id for view in views for b in view.children if b.custom_id}
         for state in await managed.available(self.guild):
