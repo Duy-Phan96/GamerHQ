@@ -330,6 +330,9 @@ def message_view(guild, key):
     if key.startswith('ticket_entry:'):
         from cogs.tickets import TicketEntry
         return TicketEntry()
+    if key == f'temporary_voice_intro:{guild.id}':
+        from cogs.voice_controls import VoiceManageEntry
+        return VoiceManageEntry()
     if key.startswith('community_events:'):
         from cogs.lfg import build_lfg_hub_view
         return build_lfg_hub_view()
@@ -397,7 +400,8 @@ async def _scan(guild, bot, *, message_keys=None, protected=None, verify_placeme
     if protected is None:
         from services.server_configuration_preview import skill_configuration
         protected, _ = skill_configuration(guild)
-    from services.shared_event_category import BOARDS, shared_id, owned_ids, safe_board, is_skill_channel, blocked_destination
+    from services.shared_event_category import (BOARDS, shared_id, owned_ids, safe_board,
+        is_skill_channel, blocked_destination, voice_parent, safe_voice_board)
     owned = owned_ids(guild)
     shared = shared_id(guild, owned=owned)
     rows = definitions(guild)
@@ -449,6 +453,15 @@ async def _scan(guild, bot, *, message_keys=None, protected=None, verify_placeme
         shared_parent = (kind == 'category' and row['name'] == 'events' and existing is not None
                          and existing.id == shared and len(candidates) == 1)
         shared_board = kind == 'text' and row['name'] in BOARDS
+        voice_board = kind == 'text' and row['name'] == 'manage-voice'
+        verified_voice_parent = voice_parent(guild, protected, owned=owned) if voice_board else None
+        voice_destination = bool(verified_voice_parent and expected_parent
+                                 and verified_voice_parent.id == expected_parent.id)
+        if voice_board and (candidates or raw) and not (
+                voice_destination and existing and len(candidates) == 1
+                and safe_voice_board(guild, existing, protected, owned=owned)):
+            placement_error = True
+            row['reason'] = 'Manage Voice identity or parent needs manual review'
         def protected_candidate(resource):
             if shared_parent and resource.id == shared:
                 return False
@@ -456,9 +469,12 @@ async def _scan(guild, bot, *, message_keys=None, protected=None, verify_placeme
                 return True
             return (getattr(resource, 'category_id', None) in protected
                     and not (shared_board and shared is not None
-                             and safe_board(guild, row['name'], resource, shared, owned)))
+                             and safe_board(guild, row['name'], resource, shared, owned))
+                    and not (voice_board and voice_destination
+                             and safe_voice_board(guild, resource, protected, owned=owned)))
         if (expected_parent and expected_parent.id in protected
                 and not (shared_board and expected_parent.id == shared)
+                and not (voice_board and voice_destination)
                 or any(protected_candidate(r) for r in candidates)):
             placement_error = True
             row['skill_protected'] = True
@@ -512,14 +528,18 @@ async def _scan(guild, bot, *, message_keys=None, protected=None, verify_placeme
                                     if (parent := guild.get_channel(getattr(r, 'category_id', None))))
             row['signature'].append(('destination', wire(expected_parent) if expected_parent else None))
             row['signature'].append(('desired', db.get_setting(f"managed_channel_state:{guild.id}:{row['name']}")))
+            if voice_board:
+                row['signature'].append(('voice-parent-proof', voice_destination,
+                    db.get_setting(f'managed_channel:{guild.id}:create-voice')))
             if verify_placement and review_aliases and status == 'EXACT_MATCH' and existing.id in safe:
                 row['placement_name'] = display_name(guild, row)
                 row['signature'].append(('placement_name', row['placement_name']))
         if (not bulk and status == 'MISSING' and not row.get('existing_only')
-                and (row.get('private') or initial_public_feed(row))):
+                and (row.get('private') or initial_public_feed(row) or voice_board)):
             blank = SimpleNamespace(guild=guild, name=row['label'], id=0, category=expected_parent,
                                     overwrites={}, overwrites_for=lambda _: discord.PermissionOverwrite())
-            policy = initial_feed_policy(guild, row) if initial_public_feed(row) else rights(guild, row, blank)
+            policy = (setup_policy(guild, row, expected_parent) if voice_board else
+                      initial_feed_policy(guild, row) if initial_public_feed(row) else rights(guild, row, blank))
             row['create_overwrites'] = policy
             row['signature'].append(('policy', sorted(
                 (principal.id, allow.value, deny.value)
@@ -1056,6 +1076,7 @@ async def inspect_message(guild, key, channel, content, default_content, *, boar
         raw = messages.mapping(key)
         row['raw'] = raw
         spec = managed.specs(guild).get(key)
+        existing_info = key in managed.information_boards(guild)
         row['label'] = spec[0] if spec else key if state else content.split('\n', 1)[0].lstrip('# ')
         linked_channel = db.get_setting(spec[1]) if spec else None
         if linked_channel and linked_channel != str(channel.id):
@@ -1076,6 +1097,10 @@ async def inspect_message(guild, key, channel, content, default_content, *, boar
         known = {value for value in (*aliases, str(state['message_id']) if state else None) if value}
         safe = []
         for message in candidates:
+            if existing_info and not state and (
+                    not message.pinned or (raw and str(message.id) != raw)
+                    or message.content.split('\n', 1)[0] != default_content.split('\n', 1)[0]):
+                continue
             if (message.channel.id != channel.id or (known and known != {str(message.id)})
                     or (state and not managed.owns(state, channel, message))
                     or not component_payload_matches([p.to_dict() for p in getattr(message, 'components', [])], expected)
@@ -1112,6 +1137,16 @@ async def inspect_message(guild, key, channel, content, default_content, *, boar
                                for m in snapshot[0].values())
             status, reason = ('AMBIGUOUS', 'Unlinked messages could include an existing board') if unidentified else (
                 'MISSING', 'No managed message found in complete public history')
+        if existing_info:
+            # This optional information board is existing-only. Enrollment
+            # stores the verified live body rather than replacing it with a
+            # legacy default. Missing/stale/uncertain pins remain untouched.
+            if status == 'MISSING' or (raw and status == 'SAFE_ADOPTION'):
+                status, reason = 'AMBIGUOUS', 'Existing information pin needs review; no replacement will be created'
+                safe = []
+            if not state and len(safe) == 1 and status in {'EXACT_MATCH', 'SAFE_ADOPTION'}:
+                selected = next(message for message in candidates if message.id == safe[0])
+                row['content'] = selected.content
         row.update(candidates=candidates, safe=safe, resource=existing, status=status, reason=reason)
         row['signature'] = [(channel.id, status, tuple(safe), aliases, state, default_content, expected),
                             *(wire(message) for message in candidates)]
@@ -1162,6 +1197,210 @@ async def preview(guild, actor, mode, bot=None, *, scope=None, message_keys=None
                 row.update(safe=[], reason='The owner must review these candidates')
     return dict(guild_id=guild.id, actor_id=actor.id, mode=mode, scope=scope, created=time.time(), rows=rows,
                 template_staff=template_staff)
+
+
+async def preview_voice_channel(guild, actor, bot=None):
+    """Owner-only creation preview for the exact text child."""
+    draft = await preview(guild, actor, 'setup', bot, scope='channels')
+    key = f'managed_channel:{guild.id}:manage-voice'
+    row = next((r for r in draft['rows'] if r['key'] == key), None)
+    empty = {**draft, 'rows': [], 'voice_channel_only': True}
+    if not row or row.get('skill_protected') or not row.get('destination'):
+        return empty, 'REVIEW_REQUIRED'
+    proof = next((item for item in row['signature'] if item[0] == 'voice-parent-proof'), None)
+    if not proof or not proof[1]:
+        return empty, 'REVIEW_REQUIRED'
+    if row['status'] == 'EXACT_MATCH' and row['safe'] == [row['resource'].id]:
+        return empty, 'EXISTS'
+    if row['status'] != 'MISSING' or row['raw'] or row['candidates']:
+        return empty, 'REVIEW_REQUIRED'
+    # Review the exact creation ACL against the current Host and category.
+    # This never adds permissions to the existing category.
+    snapshot = row['destination'].guild
+    member = await guild.fetch_member(guild.me.id) if guild.me else None
+    if member is None or member.id != guild.me.id:
+        return empty, 'REVIEW_REQUIRED'
+    permissions = access.guild_permissions(snapshot, member)
+    effective = bulk_destination_permissions(snapshot, row['destination'], member)
+    if (effective is None or bulk_destination_issue(effective)
+            or bulk_policy_issue(row['create_overwrites'], permissions, destination=effective)):
+        return empty, 'REVIEW_REQUIRED'
+    return {**empty, 'rows': [row]}, 'READY'
+
+
+async def apply_voice_channel(guild, actor, draft, bot=None, *, confirmed=False):
+    if (not draft.get('voice_channel_only') or draft.get('mode') != 'setup'
+            or draft.get('scope') != 'channels' or len(draft['rows']) != 1
+            or draft['rows'][0]['key'] != f'managed_channel:{guild.id}:manage-voice'
+            or draft['rows'][0]['kind'] != 'text'):
+        raise ServerMessageError('Invalid Manage Voice channel preview.')
+    return await apply(guild, actor, draft, bot, confirmed=confirmed)
+
+
+def introduction_keys(guild):
+    return {f'public_events_intro:{guild.id}': 'Public Events',
+            f'temporary_voice_intro:{guild.id}': 'Temporary Voice'}
+
+
+async def preview_introduction_setup(guild, actor, bot=None):
+    """Owner-only creation preview for the two new Host information pins."""
+    keys = introduction_keys(guild)
+    draft = await preview(guild, actor, 'setup', bot, scope='messages', message_keys=set(keys))
+    rows = {r['key']: r for r in draft['rows'] if r['kind'] == 'message' and r['key'] in keys}
+    report, ready = [], []
+    for key, label in keys.items():
+        row = rows.get(key)
+        item = dict(key=key, label=label, status='REVIEW_REQUIRED')
+        if not row:
+            item['reason'] = 'No verified Host destination or required feature mapping.'
+        elif (row['status'] == 'EXACT_MATCH' and row['resource'] and
+                row['safe'] == [row['resource'].id] and row['resource'].pinned):
+            item['status'] = 'EXISTS'
+            item['reason'] = 'Existing pin retained; use Review Existing Pins for editor registration.'
+        elif (row['status'] == 'MISSING' and not row['raw'] and not row['candidates']
+              and not managed.load(key)):
+            issue = await public_message_issue(row['guild'], row['channel'], publish=True)
+            if issue:
+                item['reason'] = issue
+            else:
+                item.update(status='READY', channel_id=str(row['channel'].id), content=row['content'])
+                ready.append(row)
+        else:
+            item['reason'] = row.get('reason') or 'Existing or ambiguous message; no replacement.'
+        report.append(item)
+    draft.update(rows=ready, introduction_only=True)
+    return draft, report
+
+
+async def apply_introduction_setup(guild, actor, draft, bot=None, *, confirmed=False):
+    if (not draft.get('introduction_only') or draft.get('mode') != 'setup'
+            or draft.get('scope') != 'messages' or any(
+                row['kind'] != 'message' or row['key'] not in introduction_keys(guild)
+                for row in draft['rows'])):
+        raise ServerMessageError('Invalid information pin setup preview.')
+    return await apply(guild, actor, draft, bot, confirmed=confirmed)
+
+
+def pin_registration_candidate(guild, row):
+    """Build a database-only registration from an exact, existing mapped pin."""
+    key = row['key']
+    snapshot = row['guild']
+    spec = managed.specs(snapshot).get(key)
+    message = row['resource']
+    if (snapshot.id != guild.id or not spec or managed.load(key) is not None
+            or row['status'] != 'EXACT_MATCH' or message is None
+            or len(row['candidates']) != 1 or row['safe'] != [message.id]
+            or row['raw'] != str(message.id) or messages.mapping(key) != str(message.id)
+            or db.get_setting(spec[1]) != str(message.channel.id)
+            or message.channel.id != row['channel'].id
+            or message.channel.guild.id != guild.id
+            or not guild.me or message.author.id != guild.me.id
+            or message.type != discord.MessageType.default or not message.pinned
+            or message.embeds or getattr(message, 'attachments', [])
+            or getattr(message, 'webhook_id', None)):
+        raise ServerMessageError('Existing pinned message identity or controls need review.')
+    messages.references(message.id, key)
+    if any((state['channel_id'], state['message_id']) == (message.channel.id, message.id)
+           for state in managed.records(guild)):
+        raise ServerMessageError('Message is already registered under another key.')
+    view = message_view(snapshot, key)
+    if not component_payload_matches(
+            [component.to_dict() for component in getattr(message, 'components', [])],
+            view.to_components() if view else []):
+        raise ServerMessageError('Existing controls differ from the owning renderer.')
+    buttons = managed.serialize_view(view)
+    managed.validate(snapshot, key, message.content, buttons)
+    managed.validate(snapshot, key, row['content'], buttons)
+    state = dict(key=key, guild_id=guild.id, channel_id=message.channel.id,
+                 message_id=message.id, label=spec[0], content=message.content, buttons=buttons,
+                 default_content=row['content'], default_buttons=buttons,
+                 customized=message.content != row['content'], version=1,
+                 content_hash=managed.digest(message.content), pending=False)
+    return dict(state=state, fingerprint=managed.digest(wire(message)))
+
+
+async def preview_pin_registration(guild, actor, bot=None, *, keys=None):
+    """Only existing saved identities qualify; no adoption, publication or repair."""
+    tenants.require_guild(guild.id)
+    managed.require_admin(guild, actor)
+    specs = managed.specs(guild)
+    selected = set(specs) if keys is None else set(keys) & set(specs)
+    unregistered = {key for key in selected if managed.load(key) is None}
+    rows = {row['key']: row for row in await scan(guild, bot, fresh=True, message_keys=unregistered)
+            if row['kind'] == 'message'} if unregistered else {}
+    ready, report = {}, []
+    for key in sorted(selected):
+        item = dict(key=key, label=specs[key][0])
+        if key not in unregistered:
+            state = managed.load(key)
+            try:
+                managed.validate(guild, key, state['content'], state['buttons'])
+                await managed.inspect(guild, state)
+                item['status'] = 'REGISTERED'
+            except (ServerMessageError, discord.HTTPException, KeyError, TypeError, ValueError, TimeoutError):
+                item.update(status='REVIEW_REQUIRED', reason='Registered pin has invalid state, controls or ownership; no automatic registration.')
+                if key == managed.legacy_notification_key(guild) and any(
+                        b.get('target') == 'ROLE_stream-updates' for b in state.get('buttons', [])):
+                    item['reason'] = 'Retired Stream Updates action; use Review Notification Controls.'
+        else:
+            row = rows.get(key)
+            try:
+                if row is None:
+                    raise ServerMessageError('No verified public Host message destination.')
+                candidate = pin_registration_candidate(guild, row)
+                ready[key] = candidate
+                item.update(status='READY', message_id=str(candidate['state']['message_id']),
+                            channel_id=str(candidate['state']['channel_id']))
+            except (ServerMessageError, KeyError, TypeError, ValueError):
+                item.update(status='REVIEW_REQUIRED',
+                            reason='No unique, mapped, pinned message with verified controls. Nothing will be changed.')
+        report.append(item)
+    if keys is None:
+        labels = {spec[0] for spec in specs.values()}
+        for label in ('Announcements', 'General', 'Public Events', 'Temporary Voice',
+                      'Choose Your Games', 'Create Event', 'Looking for Group'):
+            if label not in labels:
+                report.append(dict(label=label, status='REVIEW_REQUIRED',
+                    reason='No eligible mapped Host destination. Review channel mapping or Skill ownership separately.'))
+    managed.require_admin(guild, actor)
+    return dict(guild_id=guild.id, actor_id=actor.id, created=time.time(), ready=ready, report=report)
+
+
+async def apply_pin_registration(guild, actor, draft, bot=None, *, confirmed=False):
+    tenants.require_guild(guild.id)
+    managed.require_admin(guild, actor)
+    if (not confirmed or draft['guild_id'] != guild.id or draft['actor_id'] != actor.id
+            or time.time() - draft['created'] > 240):
+        raise ServerMessageError('Open a fresh registration preview and explicitly confirm.')
+    ready = draft['ready']
+    if not ready:
+        return []
+    results = []
+    async with managed.lock(f'operations:{guild.id}'), AsyncExitStack() as locks:
+        # Match the existing selector refresh lock order before the editor lock.
+        for channel_id in sorted({item['state']['channel_id'] for key, item in ready.items()
+                                  if key == 'choose_games_message_id'}):
+            await locks.enter_async_context(managed.lock(f'choose_games_refresh:{channel_id}'))
+        for key in sorted(ready):
+            await locks.enter_async_context(managed.lock(key))
+        fresh = await preview_pin_registration(guild, actor, bot, keys=set(ready))
+        for key, candidate in ready.items():
+            status = 'SKIPPED'
+            if fresh['ready'].get(key) == candidate:
+                state = candidate['state']
+                managed.require_admin(guild, actor)
+                if managed.load(key) is None and managed.mapped(guild, state):
+                    try:
+                        messages.references(state['message_id'], key)
+                        # No Discord mutations: this is only an editor registry insert.
+                        audit = (guild.id, actor.id, state['channel_id'], key, False, False,
+                                 state['content_hash'], state['content_hash'], 'register-existing', int(time.time()))
+                        managed.store(state, audit)
+                        status = 'REGISTERED'
+                    except ServerMessageError:
+                        pass
+            results.append(dict(key=key, status=status))
+    return results
 
 
 def persist(guild, row, resource):
@@ -1414,6 +1653,30 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                             effective = bulk_destination_permissions(row['bulk_guild'], parent, member)
                             row['feed_creation_evidence'] = feed_creation_evidence(
                                 parent, member, {} if row.get('inherit_parent') else policy, effective)
+                        if row['name'] == 'manage-voice':
+                            # The generator may have been created earlier in a fresh
+                            # template transaction. Re-read all channel identities and
+                            # ownership immediately before creating only this child.
+                            from services.shared_event_category import voice_parent
+                            from services.server_configuration_preview import skill_configuration
+                            current = GuildSnapshot(guild, await channel_inventory.fetch(guild),
+                                                    await guild.fetch_roles())
+                            protected, _ = skill_configuration(current)
+                            verified = voice_parent(current, protected)
+                            if (verified is None or verified.id != parent.id
+                                    or db.get_setting(key)
+                                    or any(alias(c.name) == 'manage-voice' for c in current.text_channels)
+                                    or channel_inventory.total_count(current) >= 500
+                                    or len([c for c in current.channels if getattr(c, 'category_id', None) == verified.id]) >= 50):
+                                raise ServerMessageError('Manage Voice identity, capacity or parent changed; reopen preview.')
+                            host = await guild.fetch_member(guild.me.id)
+                            effective = bulk_destination_permissions(current, verified, host)
+                            if (host.id != guild.me.id or effective is None or bulk_destination_issue(effective)
+                                    or bulk_policy_issue(policy, access.guild_permissions(current, host), destination=effective)):
+                                raise ServerMessageError('Manage Voice creation permissions need review.')
+                            if policy_signature(verified.overwrites) != policy_signature(parent.overwrites):
+                                raise ServerMessageError('Voice parent permissions changed; reopen preview.')
+                            parent = verified
                         create = parent.create_voice_channel if kind == 'voice' else parent.create_text_channel
                         if bulk and row.get('inherit_parent'):
                             latest = await guild.fetch_channel(parent.id)
@@ -1436,7 +1699,8 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                             defaults = managed.canonical_boards(row['guild'], bot, defaults=True)
                             default_content = defaults.get(key, (None, content))[1]
                             current = await inspect_message(row['guild'], key, destination, content, default_content, boards=boards)
-                            issue = await public_message_issue(row['guild'], destination, publish=True) if create_checkpoint else None
+                            issue = (await public_message_issue(row['guild'], destination, publish=True)
+                                     if create_checkpoint or draft.get('introduction_only') else None)
                             if issue:
                                 skipped.append(f"{row['label']}: {issue}")
                                 continue
@@ -1455,6 +1719,11 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                     else: continue
                     if kind != 'message':
                         phase = 'save mapping after Discord creation'
+                        if row['name'] == 'manage-voice' and (
+                                resource.guild.id != guild.id or resource.category_id != parent.id
+                                or alias(resource.name) != 'manage-voice'
+                                or policy_signature(resource.overwrites) != policy_signature(policy)):
+                            raise ServerMessageError('Created channel differs from the reviewed Manage Voice identity or ACL; inspect manually.')
                         persist(guild, row, resource)
                     if create_checkpoint:
                         create_checkpoint(key, False)

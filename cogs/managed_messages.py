@@ -1,10 +1,11 @@
 """Ephemeral owner/admin UI for the existing /server pinned-messages command."""
 import copy
+import io
 import sqlite3
 from dataclasses import dataclass
 
 import discord
-from services import managed_message_service as service
+from services import managed_message_service as service, managed_content_batch as batch
 from services.server_service import ServerMessageError
 
 
@@ -74,7 +75,65 @@ class Channels(EditorView):
         channels = {s['channel_id']: session.guild.get_channel(s['channel_id']) for s in states}
         if channels:
             self.select('Select channel', [discord.SelectOption(label=c.name[:100], value=str(cid)) for cid, c in channels.items()], self.choose)
+        self.button('Export Content', self.export_content, disabled=not states)
+        self.button('Review Existing Pins', self.review_existing_pins)
+        notification = service.load(service.legacy_notification_key(session.guild))
+        if notification and any(b.get('target') == 'ROLE_stream-updates' for b in notification['buttons']):
+            self.button('Review Notification Controls', self.review_notification_controls)
+        if session.actor_id == session.guild.owner_id:
+            self.button('Review Voice Channel', self.review_voice_channel)
+            self.button('Review Information Pins', self.review_introduction_setup)
         self.button('Cancel', self.cancel)
+
+    async def review_voice_channel(self, interaction):
+        from services.server_operations import preview_voice_channel
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        draft, status = await preview_voice_channel(interaction.guild, interaction.user, interaction.client)
+        controls = {"view": ConfirmVoiceChannel(self.session, draft)} if status == 'READY' else {}
+        await interaction.followup.send(
+            "Manage Voice channel: " + status + ". Only the verified existing Voice Channels parent is eligible. "
+            "No category, generator or temporary rooms will change. After creation reopen Review Information Pins.",
+            ephemeral=True, allowed_mentions=discord.AllowedMentions.none(), **controls)
+
+    async def review_introduction_setup(self, interaction):
+        from services.server_operations import preview_introduction_setup
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        draft, report = await preview_introduction_setup(interaction.guild, interaction.user, interaction.client)
+        summary = '\n'.join(f"{row['label']}: {row['status']}" for row in report)
+        controls = {"view": ConfirmIntroductionSetup(self.session, draft)} if draft['rows'] else {}
+        await interaction.followup.send(
+            "Review information pins (existing channels only):\n" + summary,
+            file=discord.File(io.BytesIO(batch.encode(report)), filename='information-pin-preview.json'),
+            ephemeral=True, allowed_mentions=discord.AllowedMentions.none(), **controls)
+
+    async def export_content(self, interaction):
+        await interaction.response.defer(ephemeral=True)
+        data = await batch.export(interaction.guild, interaction.user)
+        await interaction.followup.send('Edit only the content fields, remove unchanged rows if desired, then upload the JSON using /server pinned-messages. Keep the server, keys and snapshots unchanged.', file=discord.File(io.BytesIO(batch.encode(data)), filename='gamerhq-content.json'), ephemeral=True)
+
+    async def review_notification_controls(self, interaction):
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        draft = await service.preview_notification_controls(interaction.guild, interaction.user)
+        await interaction.followup.send(
+            "Review Interests & Notifications: replace the retired **Stream Updates** button with "
+            "**Public Events**. Existing message text, pin, other controls and all member role "
+            "assignments are preserved. No new roles or channels are created.",
+            view=ConfirmNotificationControls(self.session, draft), ephemeral=True,
+            allowed_mentions=discord.AllowedMentions.none())
+
+    async def review_existing_pins(self, interaction):
+        from services.server_operations import preview_pin_registration
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        draft = await preview_pin_registration(interaction.guild, interaction.user, interaction.client)
+        counts = {status: sum(row['status'] == status for row in draft['report'])
+                  for status in ('READY', 'REGISTERED', 'REVIEW_REQUIRED')}
+        controls = {"view": ConfirmPinRegistration(self.session, draft)} if draft['ready'] else {}
+        await interaction.followup.send(
+            f"Existing pin registration: {counts['READY']} ready · {counts['REGISTERED']} registered · "
+            f"{counts['REVIEW_REQUIRED']} need review. "
+            "Only verified existing pins can be registered. No Discord messages, buttons or channels will change.",
+            file=discord.File(io.BytesIO(batch.encode(draft['report'])), filename='pin-registration-preview.json'),
+            ephemeral=True, allowed_mentions=discord.AllowedMentions.none(), **controls)
 
     async def choose(self, interaction, channel_id):
         states = [s for s in self.states if s['channel_id'] == int(channel_id)]
@@ -87,7 +146,7 @@ class Channels(EditorView):
 async def channels(interaction, session):
     await interaction.response.defer()
     states = await service.available(interaction.guild)
-    await show(interaction, 'Select a managed channel.' if states else 'No editable managed pins found. Run owner /server setup → Repair, then reopen.', Channels(session, states))
+    await show(interaction, 'Select a managed channel.' if states else 'No editable managed pins found. Use Review Existing Pins to check existing mapped messages.', Channels(session, states))
 
 
 class Messages(EditorView):
@@ -335,8 +394,125 @@ async def open_editor(interaction):
         service.require_admin(interaction.guild, interaction.user)
         await interaction.response.defer(ephemeral=True)
         states = await service.available(interaction.guild)
-        text = ('**Managed Pinned Messages**\nSelect a channel. Unknown/manual pins are excluded.' if states else
-                'No editable managed pins found. Run owner /server setup → Repair, then reopen.')
+        text = ('**Managed Pinned Messages**\nSelect a channel or upload a portable content pack via /server pinned-messages. Unknown/manual pins are excluded.' if states else
+                'No editable managed pins found. Use Review Existing Pins to check existing mapped messages.')
         await interaction.followup.send(text, view=Channels(Session(interaction.guild, interaction.user.id), states), ephemeral=True)
     except (ServerMessageError, discord.HTTPException, sqlite3.Error, ValueError):
         await error(interaction, 'Owner/admin access and healthy managed pins are required. Check /server health and setup Repair.')
+
+class ConfirmVoiceChannel(EditorView):
+    def __init__(self, session, draft):
+        super().__init__(session)
+        self.draft = draft
+        self.button('Create Manage Voice Channel', self.apply, style=discord.ButtonStyle.success)
+        self.button('Cancel', self.cancel)
+
+    async def apply(self, interaction):
+        from services.server_operations import apply_voice_channel
+        self.session.finished = True
+        self.stop()
+        await interaction.response.defer()
+        done, skipped = await apply_voice_channel(interaction.guild, interaction.user,
+                                                  self.draft, interaction.client, confirmed=True)
+        await show(interaction, f"Created: {len(done)} · Skipped: {len(skipped)}. "
+                   "Reopen /server pinned-messages → Review Information Pins.", None)
+
+
+class ConfirmIntroductionSetup(EditorView):
+    def __init__(self, session, draft):
+        super().__init__(session)
+        self.draft = draft
+        self.button('Create Verified Information Pins', self.apply, style=discord.ButtonStyle.success)
+        self.button('Cancel', self.cancel)
+
+    async def apply(self, interaction):
+        from services.server_operations import apply_introduction_setup
+        self.session.finished = True
+        self.stop()
+        await interaction.response.defer()
+        done, skipped = await apply_introduction_setup(interaction.guild, interaction.user,
+                                                       self.draft, interaction.client, confirmed=True)
+        await show(interaction, f"Created: {len(done)} · Skipped: {len(skipped)}. "
+                   "Existing messages and channels were retained. Reopen /server pinned-messages.", None)
+        await interaction.followup.send(file=discord.File(io.BytesIO(batch.encode(dict(created=done, skipped=skipped))),
+            filename='information-pin-result.json'), ephemeral=True)
+
+
+class ConfirmNotificationControls(EditorView):
+    def __init__(self, session, draft):
+        super().__init__(session)
+        self.draft = copy.deepcopy(draft)
+        self.button('Replace Legacy Button', self.apply, style=discord.ButtonStyle.success)
+        self.button('Cancel', self.cancel)
+
+    async def apply(self, interaction):
+        self.session.finished = True
+        self.stop()
+        await interaction.response.defer()
+        await service.save(interaction.guild, interaction.user, self.draft,
+                           notification_repair=True, confirmed=True)
+        await show(interaction, 'Notification controls updated. Text and existing role assignments preserved. '
+                   'Reopen /server pinned-messages to edit the pin.', None)
+
+
+class ConfirmPinRegistration(EditorView):
+    def __init__(self, session, draft):
+        super().__init__(session)
+        self.draft = copy.deepcopy(draft)
+        self.button('Register Verified Pins', self.apply, style=discord.ButtonStyle.success)
+        self.button('Cancel', self.cancel)
+
+    async def apply(self, interaction):
+        from services.server_operations import apply_pin_registration
+        self.session.finished = True
+        self.stop()
+        await interaction.response.defer()
+        results = await apply_pin_registration(interaction.guild, interaction.user, self.draft,
+                                               interaction.client, confirmed=True)
+        registered = sum(row['status'] == 'REGISTERED' for row in results)
+        await show(interaction, f"Registered: {registered} · Skipped: {len(results) - registered}. "
+                   "No Discord messages, buttons or channels were changed. Reopen /server pinned-messages.", None)
+        await interaction.followup.send(file=discord.File(io.BytesIO(batch.encode(results)),
+            filename='pin-registration-result.json'), ephemeral=True)
+
+
+class ConfirmContentBatch(EditorView):
+    def __init__(self, session, drafts):
+        super().__init__(session)
+        self.drafts = copy.deepcopy(drafts)
+        self.button('Apply Content Update', self.apply, style=discord.ButtonStyle.success)
+        self.button('Cancel', self.cancel)
+
+    async def apply(self, interaction):
+        self.session.finished = True
+        self.stop()
+        await interaction.response.defer()
+        results = await batch.apply(interaction.guild, interaction.user, self.drafts, confirmed=True)
+        counts = {status: sum(r['status'] == status for r in results)
+                  for status in ('SAVED', 'SKIPPED', 'PENDING')}
+        remaining = len(self.drafts) - len(results)
+        await show(interaction, f"Saved: {counts['SAVED']} · Skipped: {counts['SKIPPED']} · Pending: {counts['PENDING']} · Not attempted: {remaining}. "
+                   "Existing pins and controls retained. Review pending delivery in /server health before retrying.", None)
+        await interaction.followup.send(file=discord.File(io.BytesIO(batch.encode(results)), filename='content-update-result.json'), ephemeral=True)
+
+
+async def open_batch(interaction, attachment):
+    try:
+        service.require_admin(interaction.guild, interaction.user)
+        if attachment.size > batch.MAX_BYTES:
+            raise ServerMessageError('Content update file is too large.')
+        await interaction.response.defer(ephemeral=True)
+        drafts, report = await batch.preview_upload(interaction.guild, interaction.user, await attachment.read())
+        counts = {status: sum(r['status'] == status for r in report)
+                  for status in ('READY', 'UNCHANGED', 'CONFLICT', 'REVIEW_REQUIRED')}
+        # Webhook.send accepts an omitted view, but rejects an explicit None.
+        # An unchanged, conflicted or review-only preview must still return its report.
+        controls = {"view": ConfirmContentBatch(Session(interaction.guild, interaction.user.id), drafts)} if drafts else {}
+        await interaction.followup.send(
+            f"Content update preview: {counts['READY']} ready · {counts['UNCHANGED']} unchanged · "
+            f"{counts['CONFLICT']} conflicts · {counts['REVIEW_REQUIRED']} need review. "
+            "Review the attached before/after report. Only ready rows will be attempted; buttons remain unchanged.",
+            file=discord.File(io.BytesIO(batch.encode(report)), filename='content-update-preview.json'),
+            ephemeral=True, allowed_mentions=discord.AllowedMentions.none(), **controls)
+    except (ServerMessageError, discord.HTTPException, sqlite3.Error, ValueError, TimeoutError) as exc:
+        await error(interaction, str(exc) if isinstance(exc, ServerMessageError) else 'Could not preview the content file. Reopen the editor.')

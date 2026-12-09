@@ -26,6 +26,50 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
         self.guild.members = [actor]
         return actor
 
+    async def test_owner_scoped_manage_voice_creation_under_verified_shared_parent(self):
+        import json
+        owner = self.owner()
+        admin = SimpleNamespace(id=43, guild_permissions=discord.Permissions(administrator=True))
+        generator = DefaultVoice(self.guild, 'Create Voice', self.voice, 99999)
+        db.set_setting('managed_category:1:voice-channels', self.voice.id)
+        db.set_setting('managed_channel:1:create-voice', generator.id)
+        db.set_setting('skill_resources:1:event-manager', json.dumps({'voiceCategoryId': self.voice.id}))
+        before = {channel.id for channel in self.guild.channels}
+        parent_acl = dict(self.voice.overwrites)
+        with (patch('services.temp_voice_service.global_generator', return_value=(generator, '')),
+              patch.object(fixtures.FakeCategory, 'permissions_for',
+                           lambda category, member: discord.Permissions.all(), create=True)):
+            with self.assertRaises(ServerMessageError):
+                await ops.preview_voice_channel(self.guild, admin, self.bot)
+            draft, status = await ops.preview_voice_channel(self.guild, owner, self.bot)
+            self.assertEqual(status, 'READY')
+            self.assertEqual([row['name'] for row in draft['rows']], ['manage-voice'])
+            self.assertEqual(before, {channel.id for channel in self.guild.channels})
+            with self.assertRaises(ServerMessageError):
+                await ops.apply_voice_channel(self.guild, owner, draft, self.bot)
+            with self.assertRaises(ServerMessageError):
+                await ops.apply_voice_channel(self.guild, admin, draft, self.bot, confirmed=True)
+            db.set_setting('skill_resources:1:foreign', json.dumps({'voiceCategoryId': self.voice.id}))
+            done, skipped = await ops.apply_voice_channel(self.guild, owner, draft, self.bot, confirmed=True)
+            self.assertFalse(done)
+            self.assertTrue(skipped)
+            self.assertEqual(before, {channel.id for channel in self.guild.channels})
+            db.set_setting('skill_resources:1:foreign', '{}')
+            draft, status = await ops.preview_voice_channel(self.guild, owner, self.bot)
+            self.assertEqual(status, 'READY')
+            done, skipped = await ops.apply_voice_channel(self.guild, owner, draft, self.bot, confirmed=True)
+            self.assertEqual(len(done), 1)
+            self.assertFalse(skipped)
+            board = self.guild.get_channel(int(db.get_setting('managed_channel:1:manage-voice')))
+            self.assertEqual(board.category_id, self.voice.id)
+            self.assertEqual(parent_acl, self.voice.overwrites)
+            self.assertIs(board.overwrites_for(self.guild.default_role).send_messages, False)
+            self.assertIs(board.overwrites_for(self.guild.default_role).view_channel, True)
+            self.assertEqual({channel.id for channel in self.guild.channels} - before, {board.id})
+            repeat, status = await ops.preview_voice_channel(self.guild, owner, self.bot)
+            self.assertEqual(status, 'EXISTS')
+            self.assertEqual(repeat['rows'], [])
+
     def test_core_install_mask_covers_fresh_template_overwrites(self):
         from services import discord_permissions as access, server_templates as templates
 
@@ -88,7 +132,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             install.pin_messages = True
             first = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertEqual(templates.counts(first), {
-                'Already configured': 0, 'Will reuse': 0, 'Will create': 43, 'Needs review': 2,
+                'Already configured': 0, 'Will reuse': 0, 'Will create': 44, 'Needs review': 2,
                 'Blocked': 8, 'Optional/Skipped': 1, 'Optional modules': 15, 'Skill-owned': 0,
             })
             self.assertIn('create-event', first['new_boards'])
@@ -97,11 +141,11 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             optional = [row for row in first['structure']['rows']
                         if templates.template_decision(row, first['choices']) == 'optional']
             result, counts, remaining = await templates.apply(self.guild, owner, first, self.bot)
-            self.assertEqual((counts['Already configured'], remaining), (55, 10))
+            self.assertEqual((counts['Already configured'], remaining), (57, 10))
             self.assertFalse(result['failed'])
             resumed = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             result, counts, remaining = await templates.apply(self.guild, owner, resumed, self.bot)
-            self.assertEqual(counts['Already configured'], 65)
+            self.assertEqual(counts['Already configured'], 67)
             self.assertEqual(len(result['created']), 10)
             game_draft = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertTrue(templates.can_apply(game_draft))
@@ -138,7 +182,14 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             before = ({resource.id for resource in self.guild.channels + self.guild.roles},
                       {message.id for channel in self.guild.text_channels for message in channel.messages.values()})
             repeat = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
-            self.assertEqual(len(repeat['boards']['rows']), 12)
+            self.assertEqual(len(repeat['boards']['rows']), 13)
+            voice_rows = [row for row in repeat['boards']['rows']
+                          if row['key'] == f'temporary_voice_intro:{self.guild.id}']
+            self.assertEqual(len(voice_rows), 1)
+            self.assertEqual(voice_rows[0]['channel'].id,
+                             int(db.get_setting(f'managed_channel:{self.guild.id}:manage-voice')))
+            self.assertEqual([item.custom_id for item in voice_rows[0]['resource'].view.children],
+                             ['gamerhq:voice:manage'])
             self.assertTrue(all(row['status'] == 'EXACT_MATCH' and row['resource'].pinned
                                 for row in repeat['boards']['rows']))
             result, again, remaining = await templates.apply(self.guild, owner, repeat, self.bot)

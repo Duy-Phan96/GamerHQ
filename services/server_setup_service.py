@@ -62,6 +62,7 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
     CategorySpec(
         "🔊 VOICE CHANNELS",
         (
+            ChannelSpec("⚙️・manage-voice"),
             ChannelSpec("🔊 Chill Lounge", "voice"),
             ChannelSpec("➕ Create Voice", "voice"),
             ChannelSpec("😴 AFK", "voice"),

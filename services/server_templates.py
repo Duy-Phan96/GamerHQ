@@ -26,7 +26,7 @@ class ServerTemplate:
 
 GAMERHQ = ServerTemplate('gamerhq-gaming-community', 'GamerHQ Gaming Community', (
     'welcome', 'guide', 'choose-your-roles', 'choose-your-games', 'create-event', 'looking-for-group',
-    'community-events', 'suggestions', 'need-support',
+    'community-events', 'suggestions', 'need-support', 'manage-voice',
 ), staff_access=True, recommended_onboarding_categories=(
     'start-here', 'community', 'partners-benefits', 'events',
 ), recommended_onboarding_voice=('chill-lounge', 'afk', 'create-voice'), system_message_channel='newbies')
