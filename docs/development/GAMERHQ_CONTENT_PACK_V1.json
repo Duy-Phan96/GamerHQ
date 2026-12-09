@@ -5,7 +5,7 @@
   "notes": [
     "Logical board IDs, not Discord IDs or a runnable batch manifest.",
     "Replace {channel-name} references with verified guild-specific mentions. Preserve existing message identity and component configuration.",
-    "Do not publish unavailable features or overwrite moderator changes. Suggestions duplicate consolidation, Public Events intro and Voice guide require separate reviewed scope."
+    "Do not publish unavailable features or overwrite moderator changes. Suggestions duplicate consolidation and Voice guide require separate reviewed scope. Public Events intro is an independent Host pin; dynamic listings are excluded."
   ],
   "boards": [
     {
@@ -54,6 +54,11 @@
       "board": "create-event",
       "title": "Create Event",
       "content": "# 📅 Create Event\n\nOrganize a gaming session for the community or a private group of friends. You can create a one-time event or set up a recurring session.\n\n**Public events** are listed in {public-events}, where other members can discover and join them.\n**Private events** are invitation-only and are not listed publicly.\n\n**Create Event** — Set up the event details, schedule and player limit.\n**My Events** — View and manage your existing events.\n**Invitations** — Review event invitations you've received.\n\nAn event can also have its own chat and voice space, depending on its setup."
+    },
+    {
+      "board": "public-events",
+      "title": "Public Events",
+      "content": "# 🌐 Public Events\n\nDiscover upcoming public gaming sessions and community activities here. Check the event details, scheduled time and available places before joining.\n\nUse the controls on an event post to join or leave that session. Private events are not listed here.\n\nWant to organize your own session? Visit {create-event}."
     },
     {
       "board": "suggestions-entry",

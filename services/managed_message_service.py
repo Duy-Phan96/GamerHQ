@@ -86,6 +86,50 @@ def information_boards(guild):
     return result
 
 
+PUBLIC_EVENTS_COPY = "# 🌐 Public Events\n\nDiscover upcoming public gaming sessions and community activities here. Check the event details, scheduled time and available places before joining.\n\nUse the controls on an event post to join or leave that session. Private events are not listed here.\n\nWant to organize your own session? Visit {create-event}."
+
+
+def public_events_board(guild):
+    """Only the existing, explicitly mapped Host listing channel; never a Skill resource."""
+    from services.community_structure_service import core_channel
+    from services.onboarding_service import alias
+    from services.server_operations import private
+    from services.channel_change_service import removed
+    from services.shared_event_category import blocked_destination, owned_ids, shared_id
+    from services.server_configuration_preview import skill_configuration
+    mapping = f'managed_channel:{guild.id}:public-events'
+    if removed(guild, 'public-events'):
+        return None
+    raw = db.get_setting(mapping)
+    try:
+        target = core_channel(guild, 'public-events') if raw and raw.isdigit() else None
+        if (target not in guild.text_channels or target.guild.id != guild.id
+                or str(target.id) != raw or alias(target.name) != 'public-events' or private(target)):
+            return None
+        owned = owned_ids(guild)
+        protected, _ = skill_configuration(guild)
+        if blocked_destination(guild, target, protected, shared=shared_id(guild, owned=owned), owned=owned):
+            return None
+        return target
+    except (ServerMessageError, ValueError, TypeError, KeyError):
+        return None
+
+
+def public_events_copy(guild):
+    from services.community_structure_service import core_channel
+    from services.server_operations import private
+    from services.onboarding_service import alias
+    raw = db.get_setting(f'managed_channel:{guild.id}:create-event')
+    try:
+        target = core_channel(guild, 'create-event') if raw and raw.isdigit() else None
+        if (target in guild.text_channels and target.guild.id == guild.id
+                and str(target.id) == raw and alias(target.name) == 'create-event' and not private(target)):
+            return PUBLIC_EVENTS_COPY.replace('{create-event}', target.mention)
+    except (ServerMessageError, ValueError, TypeError, KeyError):
+        pass
+    return PUBLIC_EVENTS_COPY.replace('{create-event}', '#create-event')
+
+
 def specs(guild):
     from services.support_service import message_key, section_channel
     result = {}
@@ -148,6 +192,8 @@ def specs(guild):
         from services.onboarding_service import alias
         if alias(commands.name) in {'bot-commands', 'community-commands'}:
             result[COMMUNITY_GUIDE_MESSAGE_KEYS[0]] = ('Bot Commands', COMMUNITY_GUIDE_CHANNEL_KEY, [])
+    if public_events_board(guild):
+        result[f'public_events_intro:{guild.id}'] = ('Public Events', f'managed_channel:{guild.id}:public-events', [])
     for key, (_, mapping, label, _) in information_boards(guild).items():
         result[key] = (label, mapping, [])
     from services.channel_change_service import removed
@@ -487,6 +533,8 @@ def canonical_boards(guild, bot=None, *, warnings=None, defaults=False):
     for key, (channel, _, _, legacy_copy) in information_boards(guild).items():
         state = load(key)
         result[key] = (channel, state['default_content'] if state else legacy_copy)
+    if (public := public_events_board(guild)):
+        result[f'public_events_intro:{guild.id}'] = (public, public_events_copy(guild))
     # Apply persisted customization last, including the newly editable event and command boards.
     editor_specs = guarded(specs)(guild) or {}
     for state in records(guild):

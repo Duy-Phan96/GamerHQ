@@ -138,6 +138,54 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ServerMessageError):
             await batch.preview_upload(self.guild, self.mod, raw)
 
+    async def test_public_events_intro_is_separate_and_requires_reviewed_creation(self):
+        from services import server_operations as operations
+        channel = managed.public_events_board(self.guild)
+        self.assertIsNotNone(channel)
+        key = f"public_events_intro:{self.guild.id}"
+        default = managed.public_events_copy(self.guild)
+        boards = managed.canonical_boards(self.guild, self.bot)
+        self.assertEqual(boards[key], (channel, default))
+        self.assertEqual(managed.specs(self.guild)[key][2], [])
+        self.assertIsNone(managed.load(key))
+        with patch.object(operations, "public_message_issue", AsyncMock(return_value=None)):
+            empty = await operations.inspect_message(self.guild, key, channel, default, default, boards=boards)
+            self.assertEqual(empty["status"], "MISSING")
+            listing = self.add_message(channel, "Upcoming event: gaming night", pinned=False)
+            row = await operations.inspect_message(self.guild, key, channel, default, default, boards=boards)
+            self.assertEqual(row["status"], "AMBIGUOUS")
+            self.assertEqual(row["safe"], [])
+            self.assertEqual(channel.sends, 0)
+            pin = self.add_message(channel, default, pinned=True)
+            db.set_setting(key, pin.id)
+            row = await operations.inspect_message(self.guild, key, channel, default, default, boards=boards)
+            self.assertEqual(row["status"], "EXACT_MATCH")
+            self.assertEqual(row["safe"], [pin.id])
+            operations.persist(self.guild, row, pin)
+        raw = self.portable_pack({"board": "public-events", "title": "Public Events", "content": "Updated guide."})
+        drafts, report = await batch.preview_upload(self.guild, self.admin, raw)
+        self.assertEqual(report[0]["status"], "READY")
+        self.assertEqual((await batch.apply(self.guild, self.admin, drafts, confirmed=True))[0]["status"], "SAVED")
+        self.assertEqual(managed.load(key)["message_id"], pin.id)
+        self.assertTrue(pin.pinned)
+        self.assertEqual(listing.edits, 0)
+        self.assertFalse(listing.deleted)
+        self.assertEqual(channel.sends, 0)
+
+    async def test_public_events_intro_rejects_missing_private_or_skill_owned_mapping(self):
+        channel = managed.public_events_board(self.guild)
+        self.assertIsNotNone(channel)
+        key = f"public_events_intro:{self.guild.id}"
+        mapping = f"managed_channel:{self.guild.id}:public-events"
+        db.set_setting(mapping, "")
+        self.assertNotIn(key, managed.specs(self.guild))
+        db.set_setting(mapping, channel.id)
+        channel.topic = "skill-resource:event-listing"
+        self.assertNotIn(key, managed.specs(self.guild))
+        channel.topic = None
+        channel.overwrites[self.guild.default_role] = discord.PermissionOverwrite(view_channel=False)
+        self.assertNotIn(key, managed.specs(self.guild))
+
     async def test_batch_export_preview_apply_and_replay(self):
         manifest = await batch.export(self.guild, self.admin)
         before = self.draft()
