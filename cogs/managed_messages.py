@@ -377,12 +377,14 @@ async def open_batch(interaction, attachment):
         drafts, report = await batch.preview_upload(interaction.guild, interaction.user, await attachment.read())
         counts = {status: sum(r['status'] == status for r in report)
                   for status in ('READY', 'UNCHANGED', 'CONFLICT', 'REVIEW_REQUIRED')}
-        view = ConfirmContentBatch(Session(interaction.guild, interaction.user.id), drafts) if drafts else None
+        # Webhook.send accepts an omitted view, but rejects an explicit None.
+        # An unchanged, conflicted or review-only preview must still return its report.
+        controls = {"view": ConfirmContentBatch(Session(interaction.guild, interaction.user.id), drafts)} if drafts else {}
         await interaction.followup.send(
             f"Content update preview: {counts['READY']} ready · {counts['UNCHANGED']} unchanged · "
             f"{counts['CONFLICT']} conflicts · {counts['REVIEW_REQUIRED']} need review. "
             "Review the attached before/after report. Only ready rows will be attempted; buttons remain unchanged.",
             file=discord.File(io.BytesIO(batch.encode(report)), filename='content-update-preview.json'),
-            view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+            ephemeral=True, allowed_mentions=discord.AllowedMentions.none(), **controls)
     except (ServerMessageError, discord.HTTPException, sqlite3.Error, ValueError, TimeoutError) as exc:
         await error(interaction, str(exc) if isinstance(exc, ServerMessageError) else 'Could not preview the content file. Reopen the editor.')

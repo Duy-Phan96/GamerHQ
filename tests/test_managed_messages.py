@@ -263,6 +263,56 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
             audit = dict(conn.execute("SELECT * FROM managed_message_audit WHERE action='content-update'").fetchone())
         self.assertEqual((audit['content_changed'], audit['buttons_changed']), (1, 0))
 
+    async def test_unchanged_export_upload_sends_report_without_webhook_view(self):
+        manifest = await batch.export(self.guild, self.admin)
+        before = managed.records(self.guild)
+        raw = batch.encode(manifest)
+        interaction = self.interaction()
+        attachment = SimpleNamespace(size=len(raw), read=AsyncMock(return_value=raw))
+
+        async def send(content, **kwargs):
+            # Real discord.py Webhook.send rejects explicit view=None.
+            self.assertNotIn("view", kwargs)
+            self.assertTrue(kwargs["ephemeral"])
+            self.assertIn(f"{len(manifest['updates'])} unchanged", content)
+            self.assertIn("0 ready", content)
+            self.assertEqual(kwargs["file"].filename, "content-update-preview.json")
+            import json
+            report = json.load(kwargs["file"].fp)
+            self.assertEqual(len(report), len(manifest["updates"]))
+            self.assertTrue(all(row["status"] == "UNCHANGED" for row in report))
+
+        interaction.followup.send.side_effect = send
+        await ui.open_batch(interaction, attachment)
+        interaction.followup.send.assert_awaited_once()
+        self.assertEqual(managed.records(self.guild), before)
+
+    async def test_changed_export_upload_keeps_confirm_view(self):
+        manifest = await batch.export(self.guild, self.admin)
+        row = next(r for r in manifest["updates"] if r["key"] == self.key)
+        row["content"] = "# Updated board"
+        manifest["updates"] = [row]
+        raw = batch.encode(manifest)
+        before = self.draft()
+        interaction = self.interaction()
+        await ui.open_batch(interaction, SimpleNamespace(size=len(raw), read=AsyncMock(return_value=raw)))
+        interaction.followup.send.assert_awaited_once()
+        args = interaction.followup.send.call_args
+        self.assertIn("1 ready", args.args[0])
+        self.assertIsInstance(args.kwargs["view"], ui.ConfirmContentBatch)
+        self.assertEqual(self.draft(), before)
+
+    async def test_review_only_pack_upload_omits_webhook_view(self):
+        raw = self.portable_pack({"board": "unknown", "title": "Unknown", "content": "Do not adopt"})
+        before = managed.records(self.guild)
+        interaction = self.interaction()
+        await ui.open_batch(interaction, SimpleNamespace(size=len(raw), read=AsyncMock(return_value=raw)))
+        interaction.followup.send.assert_awaited_once()
+        args = interaction.followup.send.call_args
+        self.assertIn("1 need review", args.args[0])
+        self.assertNotIn("view", args.kwargs)
+        self.assertEqual(managed.records(self.guild), before)
+
     async def test_batch_preserves_intervening_manual_changes(self):
         manifest = await batch.export(self.guild, self.admin)
         row = next(r for r in manifest['updates'] if r['key'] == self.key)
