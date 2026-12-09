@@ -31,6 +31,14 @@ def require_staging(backend):
         raise Denied("OPERATION_NOT_ALLOWED")
 
 
+def require_retained_release(release, installed_version):
+    """RC14 intentionally retained the original RC13 descriptor on disk."""
+    from .shallow_packages import require_retained_release as historical_release
+    historical_release(release, "0.1.4")
+    if installed_version != SKILL_VERSION:
+        raise Denied("VERSION_REQUIRES_OWNER")
+
+
 def inventory(backend, image):
     argv = ["docker", "run", "--rm", "--pull", "never", "--network", "none",
             "--read-only", "--log-driver", "none", "--cap-drop", "ALL",
