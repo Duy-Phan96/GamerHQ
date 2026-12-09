@@ -314,6 +314,12 @@ def serialize_view(view):
 
 def render(buttons, *, preview=False):
     view = discord.ui.View(timeout=180 if preview else None)
+    # Only the complete canonical compact game layout has special grouping.
+    compact_targets = ['SELECT_GAMES', 'GAME_QUICK_POPULAR', 'GAME_QUICK_A_E',
+                       'GAME_QUICK_F_J', 'GAME_QUICK_K_O', 'GAME_QUICK_P_T',
+                       'GAME_QUICK_U_Z', 'GAME_QUICK_OTHER', 'SUGGEST_GAME']
+    compact_rows = [0, 1, 2, 2, 2, 2, 2, 3, 4]
+    compact = [b.get('target') for b in buttons] == compact_targets
     for index, config in enumerate(buttons):
         if config['type'] == 'ACTION' and not preview:
             from cogs.tickets import SupportOffers, TicketEntry
@@ -371,7 +377,7 @@ def render(buttons, *, preview=False):
             # Preview controls cannot open links or trigger real ticket actions.
             item = discord.ui.Button(style=discord.ButtonStyle.secondary, custom_id=f'preview:{index}')
         item.label, item.emoji = config['label'], config['emoji'] or None
-        item.disabled, item.row = preview or not config['enabled'], index // 5
+        item.disabled, item.row = preview or not config['enabled'], compact_rows[index] if compact else index // 5
         view.add_item(item)
     return view
 

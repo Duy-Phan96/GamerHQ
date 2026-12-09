@@ -1101,3 +1101,62 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(current['content'], before['content'])
         self.assertEqual(current['buttons'], before['buttons'])
         self.assertEqual(await managed.health(self.guild), [])
+
+
+    async def test_compact_selector_migration_preserves_content_and_refresh(self):
+        from services import compact_selector_migration as migration, server_operations as operations
+        from services import role_panel_service as panels
+        keys = [f'role_message:{self.guild.id}:{suffix}' for suffix in ('gaming_content', 'language')]
+        before = {key: managed.load(key) for key in keys}
+        self.assertTrue(all(before.values()))
+        for key in keys:
+            message = self.message(before[key])
+            message.components = [SimpleNamespace(to_dict=lambda row=row: row)
+                                  for row in message.view.to_components()]
+        with patch.object(operations, 'public_message_issue', AsyncMock(return_value=None)):
+            with self.assertRaises(ServerMessageError):
+                await migration.preview(self.guild, self.admin)
+            drafts, report = await migration.preview(self.guild, self.owner)
+            role_drafts = [d for d in drafts if d['key'] in keys]
+            self.assertEqual(len(role_drafts), 2)
+            self.assertEqual({key: managed.load(key) for key in keys}, before)
+            with self.assertRaises(ServerMessageError):
+                await migration.apply(self.guild, self.owner, role_drafts)
+            forged = copy.deepcopy(role_drafts[0])
+            forged['content'] = 'Unreviewed copy'
+            self.assertEqual((await migration.apply(self.guild, self.owner, [forged],
+                                                   confirmed=True))[0]['status'], 'SKIPPED')
+            result = await migration.apply(self.guild, self.owner, role_drafts, confirmed=True)
+            self.assertEqual([row['status'] for row in result], ['SAVED', 'SAVED'])
+            for key, target in zip(keys, ('OPEN_PLATFORMS', 'OPEN_INTERESTS')):
+                state = managed.load(key)
+                self.assertEqual(state['content'], before[key]['content'])
+                self.assertEqual(state['message_id'], before[key]['message_id'])
+                self.assertEqual(state['buttons'], state['default_buttons'])
+                self.assertEqual([b['target'] for b in state['buttons']], [target])
+                self.assertFalse(state['pending'])
+                message = self.message(state)
+                self.assertTrue(message.pinned)
+                message.components = [SimpleNamespace(to_dict=lambda row=row: row)
+                                      for row in message.view.to_components()]
+            replay = await migration.apply(self.guild, self.owner, role_drafts, confirmed=True)
+            self.assertEqual([row['status'] for row in replay], ['SKIPPED', 'SKIPPED'])
+            await panels.refresh(self.guild)
+            for key, target in zip(keys, ('OPEN_PLATFORMS', 'OPEN_INTERESTS')):
+                state = managed.load(key)
+                self.assertEqual(state['message_id'], before[key]['message_id'])
+                self.assertEqual([b['target'] for b in state['buttons']], [target])
+                self.assertEqual([b['target'] for b in state['default_buttons']], [target])
+
+    async def test_compact_game_layout_keeps_browse_and_suggest_callbacks(self):
+        from cogs.games import ChooseGamesButtons, GameQuickEntryView
+        browse, suggest = managed.serialize_view(ChooseGamesButtons())
+        browse['label'] = 'Browse Games'
+        buttons = [browse, *managed.serialize_view(GameQuickEntryView()), suggest]
+        view = managed.render(buttons)
+        self.assertEqual(managed.serialize_view(view), buttons)
+        self.assertTrue(view.is_persistent())
+        rows = view.to_components()
+        self.assertEqual([len(row['components']) for row in rows], [1, 1, 5, 1, 1])
+        self.assertEqual(rows[0]['components'][0]['custom_id'], 'gamerhq:select_games_categories')
+        self.assertEqual(rows[-1]['components'][0]['custom_id'], 'gamerhq:suggest_game')
