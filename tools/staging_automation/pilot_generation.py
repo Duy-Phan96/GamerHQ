@@ -1027,9 +1027,25 @@ def rc15_upgrade_documents(policy, profile, state, journal, *, source, preparati
         raise Denied('PILOT_CHECKPOINT_REJECTED')
     # Require the old generation's full package and restore evidence, not just
     # a terminal journal string. Existing private package descriptors remain immutable.
-    from .rc14_packages import verify_prepared_packages, verify_restore_rehearsal
-    verify_prepared_packages(prepared)
-    verify_restore_rehearsal(prepared)
+    # Pure root-side proof check: never import the application or private Skills here.
+    package = prepared.get('packageQualification')
+    receipt = prepared.get('preview', {}).get('backupReceiptSha256')
+    if (not isinstance(package, dict) or type(package.get('candidateLayers')) is not int
+            or not 19 <= package['candidateLayers'] <= 22
+            or not isinstance(receipt, str) or not re.fullmatch('[0-9a-f]{64}', receipt)
+            or package != {'state': 'RC14_PAIR_VERIFIED', 'candidateImage': RC15_BASELINE_IMAGE,
+                'candidateCommit': RC14_PIN['commit'], 'fallbackImage': RC14_BASELINE_IMAGE,
+                'candidateLayers': package['candidateLayers'], 'sdkVersion': RC11_SDK_RELEASE['version'],
+                'sdkSha256': RC11_SDK_RELEASE['sha256'], 'candidateVersion': '0.1.5',
+                'fallbackVersion': '0.1.4',
+                'skillSha256': 'ae384e1acb648b70517fd9d4cb40c25067a84ad0a1856a2479f50cf89fe9ca49',
+                'gatewayStarted': False, 'activationAuthorized': False}
+            or prepared.get('restoreStartupRehearsal') != {
+                'state': 'DUAL_TENANT_SKILL_RESTORE_PASS', 'candidateImage': RC15_BASELINE_IMAGE,
+                'fallbackImage': RC14_BASELINE_IMAGE, 'backupReceiptSha256': receipt,
+                'tenantCount': 2, 'candidateVersion': '0.1.5', 'fallbackVersion': '0.1.4',
+                'gatewayStarted': False, 'schedulerStarted': False}):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
     new_policy = {**policy, 'controllerCommit': source, 'tenantPilotGeneration': RC15_GENERATION,
                   'hostPromotion': {**policy['hostPromotion'], 'commit': RC14_PIN['commit'],
                                     'archiveSha256': RC14_PIN['archiveSha256']},
