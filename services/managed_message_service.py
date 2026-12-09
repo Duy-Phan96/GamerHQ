@@ -282,7 +282,7 @@ async def health(guild, *, messages=True):
     return issues
 
 
-async def save(guild, user, draft, *, reset=False, confirmed=False):
+async def save(guild, user, draft, *, reset=False, confirmed=False, content_only=False):
     require_admin(guild, user)
     if not confirmed:
         raise ServerMessageError('Preview and explicitly confirm before saving or resetting.')
@@ -291,23 +291,30 @@ async def save(guild, user, draft, *, reset=False, confirmed=False):
         state = load(key)
         if not state or state['version'] != draft['version']:
             raise ServerMessageError('This edit is stale. Reopen the editor to load the latest version.')
+        if content_only and (reset or state.get('guild_id') != guild.id or
+                draft.get('snapshot') != digest(state)):
+            raise ServerMessageError('This content preview is stale. Export and review again.')
         message = await inspect(guild, state)
         require_admin(guild, user)
         updated = copy.deepcopy(state)
         updated['content'] = state['default_content'] if reset else draft['content']
-        updated['buttons'] = copy.deepcopy(state['default_buttons'] if reset else draft['buttons'])
+        updated['buttons'] = copy.deepcopy(state['buttons'] if content_only else
+                                           state['default_buttons'] if reset else draft['buttons'])
         validate(guild, key, updated['content'], updated['buttons'])
-        view = render(updated['buttons'])
+        view = None if content_only else render(updated['buttons'])
         updated.update(customized=not reset, version=state['version'] + 1, pending=True)
         # Durable intent before Discord: failed/uncertain HTTP is recovered by
         # normal refresh, never by recreating a pin from an editor interaction.
         audit = (guild.id, user.id, state['channel_id'], key,
                  state['content'] != updated['content'], state['buttons'] != updated['buttons'],
                  digest([state['content'], state['buttons']]), digest([updated['content'], updated['buttons']]),
-                 'reset' if reset else 'edit', int(time.time()))
+                 'content-update' if content_only else 'reset' if reset else 'edit', int(time.time()))
         store(updated, audit)
         try:
-            await message.edit(content=updated['content'], embed=None, view=view, allowed_mentions=discord.AllowedMentions.none())
+            if content_only:
+                await message.edit(content=updated['content'], allowed_mentions=discord.AllowedMentions.none())
+            else:
+                await message.edit(content=updated['content'], embed=None, view=view, allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException as exc:
             if exc.status == 400:
                 # A definite validation rejection did not update Discord. Restore
