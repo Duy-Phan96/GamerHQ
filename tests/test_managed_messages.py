@@ -129,6 +129,36 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(report[0]['status'], 'REVIEW_REQUIRED')
         self.assertIsNone(managed.load('unknown-board'))
 
+    async def test_event_entry_points_and_command_board_are_editable(self):
+        from services.community_structure_service import core_channel
+        from services.command_guide_service import COMMUNITY_GUIDE_MESSAGE_KEYS
+        from cogs.server import setting_key_for
+        expected = {
+            setting_key_for(core_channel(self.guild, 'looking-for-group')): ['gamerhq:events:browse-public'],
+            setting_key_for(core_channel(self.guild, 'create-event')): [
+                'gamerhq:lfg:create', 'gamerhq:events:my-events', 'gamerhq:events:invitations'],
+            COMMUNITY_GUIDE_MESSAGE_KEYS[0]: [],
+        }
+        manifest = await batch.export(self.guild, self.admin)
+        manifest['updates'] = [r for r in manifest['updates'] if r['key'] in expected]
+        self.assertEqual(len(manifest['updates']), 3)
+        for row in manifest['updates']:
+            state = self.draft(row['key'])
+            self.assertEqual([b.custom_id for b in managed.render(state['buttons']).children], expected[row['key']])
+            row['content'] = state['content'] + '\n\nUpdated instructions.'
+        drafts, report = await batch.preview(self.guild, self.admin, batch.encode(manifest))
+        self.assertEqual([r['status'] for r in report], ['READY'] * 3)
+        before = {k: self.draft(k) for k in expected}
+        result = await batch.apply(self.guild, self.admin, drafts, confirmed=True)
+        self.assertEqual([r['status'] for r in result], ['SAVED'] * 3)
+        await repair_server(self.guild, self.bot)
+        for key, ids in expected.items():
+            state = self.draft(key)
+            self.assertEqual(state['message_id'], before[key]['message_id'])
+            self.assertEqual(state['buttons'], before[key]['buttons'])
+            self.assertTrue(state['content'].endswith('Updated instructions.'))
+            self.assertEqual([b.custom_id for b in self.message(state).view.children], ids)
+    
     async def test_owner_admin_only_and_revoked_permissions(self):
         for user in (self.admin, self.owner):
             self.assertTrue(managed.authorized(self.guild, user))
@@ -144,7 +174,7 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_channel_single_autoselect_and_multiple_selection(self):
         states = await managed.available(self.guild)
-        self.assertEqual(len(states), 16)
+        self.assertEqual(len(states), 19)
         self.assertIn(f'community_events:{self.guild.id}', {state['key'] for state in states})
         view = ui.Channels(ui.Session(self.guild, self.admin.id), states)
         interaction = self.interaction()
