@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc15] - 2026-12-09
+
+### Added
+
+- Reviewed JSON export, preview and batch content-only updates for registered managed messages, including a portable reference-community copy pack.
+- Expanded editor coverage for mapped community entry points and existing informational pins, preserving prior moderator text and live controls.
+- Independent Public Events information pin and a persistent Manage Voice entry in the existing Guide channel, using existing room authorization.
+
+### Safety
+
+- Preserve message identity, versions, existing components, tenant mappings, custom copy and Skill-owned resources; uncertain delivery remains pending for normal recovery.
+- No new external Skill packages or channel permissions; new pins require reviewed setup and live acceptance.
+
 ## [1.0.0-beta.2-rc13] - 2026-12-07
 
 ### Fixed
