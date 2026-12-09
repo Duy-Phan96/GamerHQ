@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Place the managed Temporary Voice information pin and existing Manage Voice action in a dedicated Host text channel in the verified Voice Channels category. The default Guide links to the channel; preserve customized Guide text for an explicit content edit.
+- Provide an owner-only preview for this channel and recheck ownership, permissions and fresh Discord inventory before creation. Do not mutate the shared parent, generator or Skill rooms.
+
 ## [1.0.0-beta.2-rc16] - 2026-12-09
 
 ### Fixed

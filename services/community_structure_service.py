@@ -113,6 +113,11 @@ def guide_text(guild):
     from services.ticket_service import guide_reference as ticket_reference
     streamer = unique([c for c in guild.text_channels if c.category and alias(c.category.name) in {'streamers', 'gamerhq-streamers'}], 'streamer-guide')
     streamer_link = streamer.mention if streamer else '#streamer-guide'
+    from services.managed_message_service import temporary_voice_board
+    voice_board = temporary_voice_board(guild)
+    voice_copy = (f'Join **➕ Create Voice** to create your own temporary room. '
+                  f'Open **{voice_board.mention}** to manage your room.\n\n' if voice_board else
+                  'Join **➕ Create Voice** for your own temporary room. Use `/voice manage` to manage it. Empty rooms are automatically removed.\n\n')
     return (
         '# 📘 GamerHQ Guide\n\nHere are GamerHQ’s main features and how to use them.\n\n'
         f'## 🎮 Games & Roles\nChoose games in **{mention(guild, "choose-your-games")}** and optional notifications, languages and profile settings in **{mention(guild, "choose-your-roles")}**. \n\n'
@@ -125,7 +130,7 @@ def guide_text(guild):
         'Disconnect: `m!leave` / `p!stop`. More: `m!help`, `p!help` or official bot documentation.\n\n'
         f'## 💡 Suggestions\nOpen **{mention(guild, "suggestions")}** → **Submit Suggestion**. Ideas go privately to the team for review.\n\n'
         f'## 🏆 Events\nGame nights: **{mention(guild, "community-events")}**. Tournaments & giveaways: **Coming Soon**.\n\n'
-        '## 🔊 Voice\nJoin **➕ Create Voice** for your own temporary room. Use `/voice manage` to rename it, set a user limit, lock/unlock, allow or remove players, and close it. Music Bots work there too. Empty rooms are automatically removed.\n\n'
+        '## 🔊 Temporary Voice\n' + voice_copy +
         '## 🎥 Streamer Hub\nBeta — currently hidden.\n\n'
         + ticket_reference(guild) + '\n\n' + guide_reference(guild)
     )

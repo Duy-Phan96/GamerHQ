@@ -135,46 +135,17 @@ TEMP_VOICE_COPY = "# 🔊 Temporary Voice\n\nJoin **➕ Create Voice** in the vo
 
 
 def temporary_voice_board(guild):
-    """Use the existing public Guide channel; do not create an extra channel."""
-    from services.community_structure_service import core_channel
-    from services.onboarding_service import alias
-    from services.server_operations import private
-    from services.shared_event_category import blocked_destination, owned_ids, shared_id
+    """Use only the verified mapped Host text channel, never the Guide."""
+    from services.shared_event_category import safe_voice_board, owned_ids
     from services.server_configuration_preview import skill_configuration
-    from services.temp_voice_service import global_generator
-    raw = db.get_setting(f'managed_channel:{guild.id}:guide')
+    raw = db.get_setting(f'managed_channel:{guild.id}:manage-voice')
+    if not raw or not raw.isdecimal():
+        return None
     try:
-        target = core_channel(guild, 'guide') if raw and raw.isdigit() else None
-        if (target not in guild.text_channels or target.guild.id != guild.id
-                or str(target.id) != raw or alias(target.name) != 'guide' or private(target)):
-            return None
-        generator, _ = global_generator(guild)
-        if generator is None or generator.guild.id != guild.id or private(generator):
-            return None
-        owned = owned_ids(guild)
+        target = guild.get_channel(int(raw))
         protected, _ = skill_configuration(guild)
-        shared = shared_id(guild, owned=owned)
-        if blocked_destination(guild, target, protected, shared=shared, owned=owned):
-            return None
-        # The guide is the only write destination. A precisely mapped Host
-        # generator may share the Event Manager's configured voice parent;
-        # describing it does not authorize writes to that parent or its rooms.
-        if generator.id in protected or generator.id in owned:
-            return None
-        if blocked_destination(guild, generator, protected, shared=shared, owned=owned):
-            from services.shared_event_category import policies
-            policy = policies(guild)
-            parent_raw = db.get_setting(f'managed_category:{guild.id}:voice-channels')
-            generator_raw = db.get_setting(f'managed_channel:{guild.id}:create-voice')
-            if (generator_raw != str(generator.id) or parent_raw != str(generator.category_id)
-                    or alias(generator.name) != 'create-voice'
-                    or str(policy.get('event-manager', {}).get('voiceCategoryId')) != parent_raw
-                    or any(str(value.get(slot)) == parent_raw for skill, value in policy.items()
-                           for slot in ('categoryId', 'voiceCategoryId')
-                           if (skill, slot) != ('event-manager', 'voiceCategoryId'))
-                    or generator.category_id in owned):
-                return None
-        return target
+        return target if target is not None and safe_voice_board(
+            guild, target, protected, owned=owned_ids(guild)) else None
     except (ServerMessageError, ValueError, TypeError, KeyError):
         return None
 
@@ -242,7 +213,7 @@ def specs(guild):
         if alias(commands.name) in {'bot-commands', 'community-commands'}:
             result[COMMUNITY_GUIDE_MESSAGE_KEYS[0]] = ('Bot Commands', COMMUNITY_GUIDE_CHANNEL_KEY, [])
     if temporary_voice_board(guild):
-        result[f'temporary_voice_intro:{guild.id}'] = ('Temporary Voice', f'managed_channel:{guild.id}:guide', ['MANAGE_VOICE'])
+        result[f'temporary_voice_intro:{guild.id}'] = ('Temporary Voice', f'managed_channel:{guild.id}:manage-voice', ['MANAGE_VOICE'])
     if public_events_board(guild):
         result[f'public_events_intro:{guild.id}'] = ('Public Events', f'managed_channel:{guild.id}:public-events', [])
     for key, (_, mapping, label, _) in information_boards(guild).items():

@@ -65,3 +65,21 @@ class SharedEventCategoryTests(unittest.IsolatedAsyncioTestCase):
         db.set_setting('skill_resources:1:other', '{}')
         events.overwrites[self.guild.default_role] = discord.PermissionOverwrite(view_channel=False)
         self.assertIsNone(boundary.shared_id(self.guild))
+
+    async def test_manage_voice_never_opens_other_skill_children(self):
+        from unittest.mock import patch
+        parent = self.guild.add_category('🔊 VOICE CHANNELS')
+        generator = fixtures.FakeChannel(self.guild, 'Create Voice', parent, 99999)
+        board = self.guild.add_channel('manage-voice', parent)
+        unrelated = self.guild.add_channel('unrelated', parent)
+        db.set_setting('managed_category:1:voice-channels', parent.id)
+        db.set_setting('managed_channel:1:create-voice', generator.id)
+        db.set_setting('managed_channel:1:manage-voice', board.id)
+        db.set_setting('skill_resources:1:event-manager', json.dumps({'voiceCategoryId': parent.id}))
+        protected = {parent.id}
+        with patch('services.temp_voice_service.global_generator', return_value=(generator, '')):
+            self.assertFalse(boundary.blocked_destination(self.guild, board, protected, owned=set()))
+            self.assertTrue(boundary.blocked_destination(self.guild, unrelated, protected, owned=set()))
+            self.assertTrue(boundary.blocked_destination(self.guild, board, protected | {board.id}, owned={board.id}))
+            db.set_setting('skill_resources:1:other', json.dumps({'voiceCategoryId': parent.id}))
+            self.assertTrue(boundary.blocked_destination(self.guild, board, protected, owned=set()))
