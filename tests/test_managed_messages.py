@@ -9,6 +9,7 @@ import discord
 import test_onboarding as fixtures
 from database import db
 from services import managed_message_service as managed, support_service as support
+from services import managed_content_batch as batch
 from services.server_setup_service import repair_server
 from services.server_service import ServerMessageError
 from cogs import managed_messages as ui
@@ -45,6 +46,88 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
 
     def message(self, state):
         return self.guild.get_channel(state['channel_id']).messages[state['message_id']]
+
+    async def test_batch_export_preview_apply_and_replay(self):
+        manifest = await batch.export(self.guild, self.admin)
+        before = self.draft()
+        other = self.draft(support.message_key(self.guild, 'amazon'))
+        selected = next(row for row in manifest['updates'] if row['key'] == self.key)
+        selected['content'] = '# Updated electricity board'
+        manifest['updates'] = [selected]
+        message = self.message(before)
+        old_view = message.view
+        old_sends = message.channel.sends
+        drafts, report = await batch.preview(self.guild, self.admin, batch.encode(manifest))
+        self.assertEqual(report[0]['status'], 'READY')
+        self.assertEqual(self.draft(), before)
+        with self.assertRaises(ServerMessageError):
+            await batch.apply(self.guild, self.admin, drafts)
+        results = await batch.apply(self.guild, self.admin, drafts, confirmed=True)
+        self.assertEqual(results[0]['status'], 'SAVED')
+        after = self.draft()
+        self.assertEqual(after['content'], selected['content'])
+        self.assertEqual(after['buttons'], before['buttons'])
+        self.assertEqual(after['message_id'], before['message_id'])
+        self.assertIs(message.view, old_view)
+        self.assertTrue(message.pinned)
+        self.assertEqual(message.channel.sends, old_sends)
+        self.assertEqual(self.draft(other['key']), other)
+        drafts, report = await batch.preview(self.guild, self.admin, batch.encode(manifest))
+        self.assertEqual(drafts, [])
+        self.assertEqual(report[0]['status'], 'UNCHANGED')
+        self.assertEqual(self.draft(), after)
+        with db.connect() as conn:
+            audit = dict(conn.execute("SELECT * FROM managed_message_audit WHERE action='content-update'").fetchone())
+        self.assertEqual((audit['content_changed'], audit['buttons_changed']), (1, 0))
+
+    async def test_batch_preserves_intervening_manual_changes(self):
+        manifest = await batch.export(self.guild, self.admin)
+        row = next(r for r in manifest['updates'] if r['key'] == self.key)
+        row['content'] = 'Batch proposal'
+        manifest['updates'] = [row]
+        drafts, report = await batch.preview(self.guild, self.admin, batch.encode(manifest))
+        self.assertEqual(report[0]['status'], 'READY')
+        manual = self.draft()
+        manual['content'] = 'Manual moderator update'
+        await managed.save(self.guild, self.admin, manual, confirmed=True)
+        results = await batch.apply(self.guild, self.admin, drafts, confirmed=True)
+        self.assertEqual(results[0]['status'], 'SKIPPED')
+        self.assertEqual(self.draft()['content'], manual['content'])
+        drafts, report = await batch.preview(self.guild, self.admin, batch.encode(manifest))
+        self.assertEqual(drafts, [])
+        self.assertEqual(report[0]['status'], 'CONFLICT')
+
+    async def test_batch_rejects_wrong_server_invalid_rows_and_unauthorized_actor(self):
+        manifest = await batch.export(self.guild, self.admin)
+        manifest['updates'] = manifest['updates'][:1]
+        for actor in (self.mod, self.member):
+            with self.assertRaises(ServerMessageError):
+                await batch.export(self.guild, actor)
+            with self.assertRaises(ServerMessageError):
+                await batch.preview(self.guild, actor, batch.encode(manifest))
+        wrong = copy.deepcopy(manifest)
+        wrong['guild'] = str(self.guild.id + 1)
+        with self.assertRaises(ServerMessageError):
+            await batch.preview(self.guild, self.admin, batch.encode(wrong))
+        duplicate = copy.deepcopy(manifest)
+        duplicate['updates'] *= 2
+        with self.assertRaises(ServerMessageError):
+            await batch.preview(self.guild, self.admin, batch.encode(duplicate))
+        oversized = copy.deepcopy(manifest)
+        oversized['updates'][0]['content'] = 'x' * 2001
+        with self.assertRaises(ServerMessageError):
+            await batch.preview(self.guild, self.admin, batch.encode(oversized))
+        self.members[self.admin.id] = self.member
+        with self.assertRaises(ServerMessageError):
+            await batch.apply(self.guild, self.admin, [], confirmed=True)
+
+    async def test_batch_unknown_board_cannot_be_adopted(self):
+        manifest = await batch.export(self.guild, self.admin)
+        manifest['updates'] = [{'key': 'unknown-board', 'snapshot': '0' * 64, 'content': 'Do not write'}]
+        drafts, report = await batch.preview(self.guild, self.admin, batch.encode(manifest))
+        self.assertEqual(drafts, [])
+        self.assertEqual(report[0]['status'], 'REVIEW_REQUIRED')
+        self.assertIsNone(managed.load('unknown-board'))
 
     async def test_owner_admin_only_and_revoked_permissions(self):
         for user in (self.admin, self.owner):
