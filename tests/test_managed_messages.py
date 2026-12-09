@@ -168,6 +168,24 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(managed.canonical_boards(self.guild, self.bot)[key][1], state['content'])
             self.assertEqual(managed.canonical_boards(self.guild, self.bot, defaults=True)[key][1], state['content'])
     
+    async def test_unregistered_lfg_with_legacy_text_is_not_replaced(self):
+        from services.community_structure_service import core_channel
+        from cogs.server import setting_key_for, refresh_lfg_guide_message
+        channel = core_channel(self.guild, 'looking-for-group')
+        key = setting_key_for(channel)
+        state = self.draft(key)
+        message = self.message(state)
+        # Simulate the mapped pin from before editor registration.
+        with db.connect() as conn:
+            conn.execute('DELETE FROM managed_message_content WHERE setting_key=?', (key,))
+        message.content = '# 🎮 Looking for Group\n\nOlder introduction and controls.'
+        before = (message.content, message.view, channel.sends)
+        with self.assertRaisesRegex(ServerMessageError, 'unknown canonical content'):
+            await refresh_lfg_guide_message(self.guild)
+        self.assertEqual((message.content, message.view, channel.sends), before)
+        self.assertEqual(db.get_setting(key), str(message.id))
+        self.assertIsNone(managed.load(key))
+
     async def test_owner_admin_only_and_revoked_permissions(self):
         for user in (self.admin, self.owner):
             self.assertTrue(managed.authorized(self.guild, user))
