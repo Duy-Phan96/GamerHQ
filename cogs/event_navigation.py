@@ -51,10 +51,11 @@ class EventView(discord.ui.View):
 class EventPicker(EventView):
     PAGE_SIZE = 25
 
-    def __init__(self, cog, interaction, events, counts, action, title):
+    def __init__(self, cog, interaction, events, counts, action, title, *, official_team=False):
         super().__init__(cog, interaction)
         self.events = sorted(events, key=lambda event: (event.get("nextOccurrence") or float("inf"), event["config"]["name"].casefold()))
         self.action, self.title, self.counts = action, title, counts
+        self.official_team = official_team
         self.page = 0
         self.rebuild()
 
@@ -75,7 +76,8 @@ class EventPicker(EventView):
                      f"{self.counts.get(event['id'], 0)}/{config['maxPlayers']} registered"]
             if config.get("game"):
                 parts.insert(0, config["game"])
-            options.append(discord.SelectOption(label=config["name"][:100], value=str(i), description=" · ".join(parts)[:100]))
+            label = ("🏆 " if event.get("official") is True else "") + config["name"]
+            options.append(discord.SelectOption(label=label[:100], value=str(i), description=" · ".join(parts)[:100]))
         select = discord.ui.Select(placeholder="Choose by event title", options=options)
 
         async def selected(interaction):
@@ -94,6 +96,9 @@ class EventPicker(EventView):
 
             button.callback = turn
             self.add_item(button)
+        if self.official_team:
+            from cogs.event_official import add_team_button
+            add_team_button(self, row=2)
 
 
 class EventActions(EventView):
@@ -128,6 +133,8 @@ class EventActions(EventView):
                 actions.append(("cancel-session", "Cancel Session"))
             actions.append(("sync", "Sync Event"))
             actions.append(("delete", "Delete Event"))
+            if event.get("official") is True and event.get("canReassignOfficial") is True:
+                actions.append(("assign-organizer", "Assign Organizer"))
         for index, (action, label) in enumerate(actions):
             button = discord.ui.Button(label=label, row=index // 4,
                 style=discord.ButtonStyle.danger if action in ("delete", "cancel-session") else discord.ButtonStyle.secondary)
@@ -142,6 +149,8 @@ class EventActions(EventView):
     def content(self):
         event, config = self.event, self.event["config"]
         lines = [f"# {safe(config['name'], 100)}", f"{event['status'].title()} · {config['visibility'].title()}"]
+        if event.get("official") is True:
+            lines.insert(1, "🏆 Official GamerHQ Event")
         if config.get("game"):
             lines.append(f"Game: {safe(config['game'], 100)}")
         if event.get("summary"):

@@ -104,6 +104,19 @@ class PublicCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(view.children[0].disabled)
         self.assertFalse(view.children[1].disabled)
 
+    def test_official_label_does_not_publish_private_events_or_trust_config(self):
+        official = {**event("official"), "official": True}
+        private = {**event("private", "private"), "official": True}
+        forged = event("ordinary", official=True)
+        projected = cards.project(self.snapshot(official, private, forged,
+            rows=[occurrence("official", 11000), occurrence("private", 11000), occurrence("ordinary", 11000)]),
+            now=10000)
+        self.assertEqual(set(projected), {"official", "ordinary"})
+        self.assertTrue(projected["official"].official)
+        self.assertFalse(projected["ordinary"].official)
+        self.assertIn("Official GamerHQ Event", str(cards.render(10, projected["official"]).to_dict()))
+        self.assertNotIn("Official GamerHQ Event", str(cards.render(10, projected["ordinary"]).to_dict()))
+
     async def test_repeat_restart_and_participant_changes_update_same_message(self):
         one = cards.project(self.snapshot(event("one"), rows=[occurrence("one", 11000)]), now=10000)["one"]
         await cards.publish(self.guild, self.channel, one)

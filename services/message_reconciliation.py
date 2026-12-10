@@ -242,6 +242,8 @@ async def _audit(guild, user=None, *, bot=None, managed_key=None):
 async def preview(guild, user, key, *, bot=None):
     from services import managed_message_service as managed
     managed.require_admin(guild, user)
+    if key == f'applications_board:{guild.id}':
+        raise ServerMessageError('Applications duplicates require owner review; no automatic cleanup.')
     channel, content = boards(guild, bot).get(key, (None, None))
     if channel not in guild.text_channels or content is None:
         raise ServerMessageError('Select a known canonical message key with an existing target channel.')

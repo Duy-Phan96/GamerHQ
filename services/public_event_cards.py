@@ -77,6 +77,7 @@ class PublicCard:
     registered: int
     capacity: int
     recurring: bool
+    official: bool = False
 
 
 def project(snapshot, *, now=None):
@@ -109,7 +110,8 @@ def project(snapshot, *, now=None):
             raise ValueError("Invalid public event capacity or occurrence.")
         cards[event_id] = PublicCard(event_id, str(config["name"])[:100], str(config.get("game") or "")[:100],
             str(config.get("description") or "")[:500], str(event.get("ownerId") or ""),
-            row["startAt"], len(set(row["participants"])), capacity, config.get("kind") != "once")
+            row["startAt"], len(set(row["participants"])), capacity, config.get("kind") != "once",
+            official=event.get("official") is True)
     return cards
 
 
@@ -138,6 +140,8 @@ def _safe(value):
 
 def render(guild_id, card):
     embed = discord.Embed(title=_safe(card.title), description=_safe(card.description) or None)
+    if card.official:
+        embed.add_field(name="Event type", value="🏆 Official GamerHQ Event", inline=False)
     if card.game:
         embed.add_field(name="Game", value=_safe(card.game))
     if card.owner_id.isdecimal() and len(card.owner_id) <= 20:

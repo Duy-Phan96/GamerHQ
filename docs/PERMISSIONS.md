@@ -121,6 +121,41 @@ need Embed Links at send time. Preview/create/update and delivery revalidate
 permissions; Discord remains authoritative at the send boundary. Missing rights
 never trigger automatic permission or role changes.
 
+## Community team recruitment (Phase 4, #459)
+
+Initial private intake is optional, disabled by default per guild and position.
+Only the current server owner can preview and confirm opening/pausing via
+`/applications configure`. No permission or role grant is performed. Applicants
+must be current members; answers go into the existing private support ticket
+using its existing staff access policy, not a public channel. Existing staff
+with approved ticket visibility can see application answers. This access scope
+and retention must be reviewed before live activation; do not broaden Staff
+permissions or grant access to applications merely to support events. Existing
+support ticket requirements and recovery checks apply without new Discord
+permissions. The future moderator role must not carry Administrator, Manage
+Server or Manage Roles; no automatic Kick/Ban or unrelated private-area grants.
+Official-event actions must be separately authorized by the Skill.
+
+Application acceptance/decline is owner-only and separately confirmed; the
+applicant alone may withdraw an undecided open application. Decisions persist
+in the existing private ticket audit and do not assign a role, close the
+ticket, or change permissions. Application history is excluded from generic
+permanent ticket deletion until an explicit retention policy is reviewed.
+
+Owner UX correction: current administrators as well as the owner can decide
+applications in the private ticket; ordinary Staff cannot decide. Applicant edits
+are limited to their own undecided ticket. Decline note is private; automatic
+closure after verified delivery plus 24 hours retains history. Role assignment
+still requires reviewed owner configuration and separate authorization checks.
+
+Accept role assignment uses owner-configured existing dedicated role with exact
+permission fingerprint, current hierarchy and channel grants checked. Moderator
+may have Manage Messages, Manage Threads and Moderate Members only (existing
+Staff ticket visibility applies); Event Manager role has zero direct permissions,
+no arbitrary private access. No Administrator, Manage Server, Manage Roles,
+Kick/Ban or role creation. Durable pending grant is verified before acceptance;
+uncertain effects are observed, never replayed automatically.
+
 ### Native Community forums
 
 Forum creation uses the reviewed existing Manage Channels capability and parent category permission policy. Forum posting needs effective View Channel, Read Message History and Send Messages; replies need Send Messages in Threads. Staff thread moderation requires the appropriate Discord Manage Threads permission (verify separately; no blanket grant or Core mask expansion). Verify actual member and staff permissions on Staging before declaring the feature accepted. Never repair private visibility by widening access.
