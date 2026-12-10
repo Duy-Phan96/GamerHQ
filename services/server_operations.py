@@ -1038,6 +1038,9 @@ def component_payload_matches(actual, expected):
 
 
 async def inspect_message(guild, key, channel, content, default_content, *, boards):
+    from services import managed_rules as rules
+    if key == rules.key(guild):
+        return await rules.inspect_row(guild, channel)
     row = dict(key=key, name=key, label=key, kind='message', channel=channel, guild=guild,
                content=default_content, parent=None, resource=None, safe=[], candidates=[],
                raw=None, status='AMBIGUOUS', signature=[])
@@ -1138,6 +1141,9 @@ def needs_repair(guild, row, *, placement=False):
         return bool(parent and name and (resource.category_id != parent.id or resource.name != name))
     if row['kind'] == 'order': return row['changed']
     if row['kind'] == 'message':
+        from services import managed_rules as rules
+        if row['key'] == rules.key(guild):
+            return False  # Rules recovery is separately previewed; never rewrite a live Rules pin.
         if len(row['candidates']) != 1 or resource.id not in row['safe']: return False
         state = managed.load(row['key'])
         return (not resource.pinned or (not state and row['key'] in managed.specs(guild))
@@ -1180,6 +1186,12 @@ def persist(guild, row, resource):
             raise ServerMessageError('Game channel ownership changed; review Games.')
         return
     key = row['key']
+    from services import managed_rules as rules
+    if key == rules.key(guild):
+        if row.get('rules_action') != 'ADOPT':
+            raise ServerMessageError('Rules registration requires verified adoption evidence.')
+        rules.register(guild, row, resource)
+        return
     if row['kind'] == 'role':
         db.upsert_managed_role(role_id=resource.id, role_kind='base', role_key=row['name'], role_group=row['group'])
         return
@@ -1323,6 +1335,10 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
             if bulk and actor.id != guild.owner_id:
                 raise ServerMessageError('Owner required.')
             key, kind = row['key'], row['kind']
+            from services import managed_rules as rules
+            if key == rules.key(guild) and actor.id != guild.owner_id:
+                skipped.append(row['label'] + ': owner review required')
+                continue
             if bulk and bulk_action(row) == 'reuse' and row['status'] == 'EXACT_MATCH':
                 available[key] = row['resource']
                 result['already_configured'].append(row['label'])
@@ -1345,6 +1361,10 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                             raise ServerMessageError('Message changed; reopen reconciliation.')
                         messages.references(selected, key)
                         managed.require_admin(guild, actor)
+                        if key == rules.key(guild):
+                            if actor.id != guild.owner_id or rules.evidence(latest) != rules.evidence(resource):
+                                raise ServerMessageError('Rules changed or owner review required; reopen the preview.')
+                            resource = latest
                     elif kind in ('role', 'bot-role', 'staff-role'):
                         if any(g.get('role_id') == selected for g in db.get_all_games(active_only=False)):
                             if bulk:
@@ -1446,12 +1466,15 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                         managed.require_admin(guild, actor)
                         if actor.id != guild.owner_id:
                             raise ServerMessageError('Owner required.')
-                        view = message_view(row['guild'], key)
-                        nonce = managed.digest([guild.id, destination.id, key])[:25]
-                        resource = await create_checked(key, destination.send, content=row['content'], view=view, nonce=nonce,
-                                                          allowed_mentions=discord.AllowedMentions.none())
-                        persist(guild, row, resource)
-                        await resource.pin(reason='Confirmed GamerHQ setup')
+                        if key == rules.key(guild):
+                            resource = await create_checked(key, rules.apply_reviewed, guild, actor, current, confirmed=True)
+                        else:
+                            view = message_view(row['guild'], key)
+                            nonce = managed.digest([guild.id, destination.id, key])[:25]
+                            resource = await create_checked(key, destination.send, content=row['content'], view=view, nonce=nonce,
+                                                              allowed_mentions=discord.AllowedMentions.none())
+                            persist(guild, row, resource)
+                            await resource.pin(reason='Confirmed GamerHQ setup')
                     else: continue
                     if kind != 'message':
                         phase = 'save mapping after Discord creation'

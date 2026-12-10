@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Add reviewed text-only Managed Rules publication, registration and template support (#438); preserve manual rules and native screening.
+
 ### Added
 
 - Add owner-reviewed native Discord onboarding publication, managed question synchronization, recovery and bounded additive undo in existing Member Onboarding management.

@@ -25,7 +25,7 @@ class ServerTemplate:
 
 
 GAMERHQ = ServerTemplate('gamerhq-gaming-community', 'GamerHQ Gaming Community', (
-    'welcome', 'guide', 'choose-your-roles', 'choose-your-games', 'create-event', 'looking-for-group',
+    'welcome', 'rules', 'guide', 'choose-your-roles', 'choose-your-games', 'create-event', 'looking-for-group',
     'community-events', 'suggestions', 'need-support',
 ), staff_access=True, recommended_onboarding_categories=(
     'start-here', 'community', 'partners-benefits', 'events',
@@ -117,6 +117,9 @@ def entry_message_keys(guild, destinations):
     if 'gaming-deals' in destinations:
         from services.support_service import message_key
         keys[message_key(guild, 'instant_gaming')] = 'gaming-deals'
+    if 'rules' in destinations:
+        from services import managed_rules as rules
+        keys[rules.key(guild)] = 'rules'
     if 'welcome' in destinations:
         keys[f"server_pinned_message_{destinations['welcome']}"] = 'welcome'
     if 'choose-your-games' in destinations:
