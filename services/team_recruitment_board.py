@@ -16,7 +16,8 @@ COPY = (
     'Organize gaming nights, tournaments and community events. Help players find people '
     'to play with, coordinate schedules and bring new event ideas to life.\n\n'
     "Interested? Choose a position below to check if applications are open. We'll review your "
-    'application privately and get back to you.'
+    'application privately and get back to you. Your answers are visible to existing authorized '
+    'support staff. Do not share sensitive information.'
 )
 ACTIONS = {
     'APPLY_MODERATOR': ('Apply as Moderator', 'gamerhq:recruitment:moderator'),
@@ -100,10 +101,9 @@ async def history_problem(guild, channel):
     return None
 
 
-async def binding(guild, message, channel_id, kind):
-    """Public controls are usable only on the exact registered and current board."""
+def source_binding(guild, message, channel_id, kind):
+    """Verify interaction envelope and registered payload before opening a modal."""
     from services import managed_message_service as managed, server_operations as ops
-    from services import message_reconciliation as messages
     if guild is None or kind not in KINDS:
         raise ServerMessageError('Use the current registered Applications board.')
     channel = destination(guild)
@@ -116,10 +116,17 @@ async def binding(guild, message, channel_id, kind):
     if not state or state.get('retired') or not managed.owns(state, channel, message):
         raise ServerMessageError('Applications board registration needs owner review.')
     managed.validate(guild, key(guild), state['content'], state['buttons'])
-    live = await managed.inspect(guild, state)
-    if (live.content != state['content'] or messages.fingerprint(live) != messages.fingerprint(message)
-            or not ops.component_payload_matches([p.to_dict() for p in getattr(live, 'components', [])],
+    if (state.get('pending') or message.content != state['content']
+            or not ops.component_payload_matches([p.to_dict() for p in getattr(message, 'components', [])],
                                                    managed.render(state['buttons']).to_components())
             or not any(b['type'] == 'ACTION' and b['target'] == KINDS[kind] and b['enabled']
                        for b in state['buttons'])):
         raise ServerMessageError('Applications board controls or content changed. Contact the owner.')
+    return state
+
+
+async def binding(guild, message, channel_id, kind):
+    from services import managed_message_service as managed
+    state = source_binding(guild, message, channel_id, kind)
+    live = await managed.inspect(guild, state)
+    source_binding(guild, live, channel_id, kind)

@@ -112,14 +112,34 @@ def recruitment_applicant(guild, member, kind):
     return current
 
 
+def application_description(kind, motivation, contribution):
+    motivation, contribution = motivation.strip(), contribution.strip()
+    question = TEAM_APPLICATIONS[kind][1]
+    separator = f'\n\n{question}\n'
+    if (not 1 <= len(motivation.encode('utf-16-le')) // 2 <= 250
+            or not 1 <= len(contribution.encode('utf-16-le')) // 2 <= 250
+            or separator in motivation or separator in contribution):
+        raise ValueError('Please answer both questions (1–250 Discord characters each).')
+    return f'Why would you like to join the team?\n{motivation}{separator}{contribution}'
+
+
+def application_answers(item):
+    question = TEAM_APPLICATIONS[item['ticket_type']][1]
+    prefix = 'Why would you like to join the team?\n'
+    description = item['description']
+    if not description.startswith(prefix):
+        raise ValueError('Saved application answers need review.')
+    parts = description[len(prefix):].split(f'\n\n{question}\n')
+    if len(parts) != 2:
+        raise ValueError('Saved application answers need review.')
+    return parts
+
+
 async def open_team_application(guild, member, kind, motivation, contribution):
     member = recruitment_applicant(guild, member, kind)
-    motivation, contribution = motivation.strip(), contribution.strip()
-    if not 1 <= len(motivation) <= 300 or not 1 <= len(contribution) <= 300:
-        raise ValueError('Please answer both questions (1–300 characters each).')
-    label, question = TEAM_APPLICATIONS[kind]
-    description = f'Why would you like to join the team?\n{motivation}\n\n{question}\n{contribution}'
-    return await open_ticket(guild, member, label + ' Application', description, ticket_type=kind)
+    description = application_description(kind, motivation, contribution)
+    return await open_ticket(guild, member, TEAM_APPLICATIONS[kind][0] + ' Application',
+                             description, ticket_type=kind)
 
 
 def get(ticket_id):
@@ -297,7 +317,7 @@ def opening_text(item):
 
 
 async def publish(guild,item, *, channel=None):
-    from cogs.tickets import TicketActions
+    from cogs.tickets import TicketActions, TeamApplicationActions
     if item['guild_id'] != guild.id:
         raise ServerMessageError('Ticket ownership changed; publication blocked.')
     if channel is None:
@@ -321,8 +341,21 @@ async def publish(guild,item, *, channel=None):
             channel = edited
     check_private(channel, item['creator_discord_id'])
     title = ticket_title(item)
+    if item['ticket_type'] in TEAM_APPLICATIONS:
+        from services import team_recruitment_decisions as decisions
+        view = TeamApplicationActions(status=item['status'],
+            decided=bool(decisions.decision(guild.id, item['id'])))
+        if item['opening_message_id']:
+            # Existing application edits never recreate or silently adopt a missing pin.
+            _, original = await decisions.verified_message(guild, item)
+            if db.get_setting(f'ticket_opening:{guild.id}:{item["id"]}') != str(original.id):
+                raise ServerMessageError('Application pin mapping needs review.')
+    else:
+        view = TicketActions(status=item['status'])
     message = await upsert_fixed_message(channel,setting_key=f'ticket_opening:{guild.id}:{item["id"]}',
-        content=opening_text(item),allowed_mentions=discord.AllowedMentions.none(),view=TicketActions(status=item['status']),pin=True,recover_match=lambda msg:(msg.content or '').startswith(title+'\n'))
+        content=opening_text(item),allowed_mentions=discord.AllowedMentions.none(),view=view,pin=True,
+        create_missing=not (item['ticket_type'] in TEAM_APPLICATIONS and item['opening_message_id']),
+        recover_match=lambda msg:(msg.content or '').startswith(title+'\n'))
     with db.connect() as conn:
         conn.execute('UPDATE support_tickets SET opening_message_id=? WHERE id=?',(message.id,item['id']))
     return channel
@@ -558,6 +591,11 @@ async def _review_staff_close(guild, actor, ticket_id):
     current_actor = await guild.fetch_member(actor.id)
     if current_actor.id != actor.id or current_actor.guild.id != guild.id or not staff(current_actor):
         raise ValueError('Current staff access is required.')
+    if item['ticket_type'] in TEAM_APPLICATIONS:
+        from services import team_recruitment_decisions as decisions
+        result = decisions.decision(guild.id, ticket_id)
+        if result and result['outcome'] == 'DECLINED' and item['status'] != 'CLOSED':
+            raise ValueError('Declined applications close automatically after the private message has been delivered for 24 hours.')
     if item['status'] == 'CLOSED':
         raise ValueError('This ticket is already closed.')
     inventory = await guild.fetch_channels()
@@ -725,6 +763,11 @@ async def change(guild,actor,ticket_id,action):
                 await publish(guild,item)
                 return item
             raise ValueError('This ticket is closed.')
+        if item['ticket_type'] in TEAM_APPLICATIONS:
+            from services import team_recruitment_decisions as decisions
+            result = decisions.decision(guild.id, ticket_id)
+            if action == 'close' and result and result['outcome'] == 'DECLINED':
+                raise ValueError('Declined applications close automatically after 24 hours.')
         assigned=item['assigned_staff_id']
         if action=='take':
             previous=guild.get_member(assigned) if assigned else None

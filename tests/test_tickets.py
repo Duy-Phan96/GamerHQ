@@ -218,7 +218,8 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         tickets.set_recruitment(self.guild, self.mod, kind, True, expected=False, confirmed=True)
         item, _ = await tickets.open_team_application(self.guild, self.a, kind, 'Help', 'Welcome')
         tid = item['id']
-        with self.assertRaisesRegex(ValueError, 'owner'):
+        self.other_mod.guild_permissions = discord.Permissions(manage_messages=True)
+        with self.assertRaisesRegex(ValueError, 'administrator'):
             await decisions.review(self.guild, self.other_mod, tid, 'ACCEPTED')
         with self.assertRaisesRegex(ValueError, 'applicant'):
             await decisions.review(self.guild, self.b, tid, 'WITHDRAWN')
@@ -280,9 +281,42 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         kind = 'MODERATOR_APPLICATION'
         self.guild.owner_id = self.mod.id
         tickets.set_recruitment(self.guild, self.mod, kind, True, expected=False, confirmed=True)
-        item, _ = await tickets.open_team_application(self.guild, self.a, kind, '*' * 300, '🎮' * 300)
+        item, _ = await tickets.open_team_application(self.guild, self.a, kind, '*' * 250, '🎮' * 125)
         self.assertLessEqual(len(tickets.opening_text(item).encode('utf-16-le')) // 2, 2000)
         self.assertIn('Decision: Awaiting a decision.', tickets.opening_text(item))
+
+    async def test_application_edit_and_decline_closure_after_delivery(self):
+        from services import team_recruitment_decisions as decisions
+        kind = 'MODERATOR_APPLICATION'
+        self.guild.owner_id = self.mod.id
+        tickets.set_recruitment(self.guild, self.mod, kind, True, expected=False, confirmed=True)
+        item, _ = await tickets.open_team_application(self.guild, self.a, kind, 'Help', 'Welcome')
+        tid = item['id']
+        draft = await decisions.review_edit(self.guild, self.a, tid)
+        with self.assertRaisesRegex(ValueError, 'applicant'):
+            await decisions.review_edit(self.guild, self.b, tid)
+        self.assertTrue(await decisions.edit(self.guild, self.a, draft, 'Help more', 'Guide members'))
+        self.assertEqual(tickets.application_answers(tickets.get(tid)), ['Help more', 'Guide members'])
+        self.assertEqual(tickets.get(tid)['opening_message_id'], item['opening_message_id'])
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            await decisions.edit(self.guild, self.a, draft, 'Replay', 'Replay')
+        self.other_mod.guild_permissions = discord.Permissions(administrator=True)
+        decline = await decisions.review(self.guild, self.other_mod, tid, 'DECLINED')
+        result = await decisions.confirm(self.guild, self.other_mod, decline,
+                                         confirmed=True, note='Thanks for applying!')
+        self.assertTrue(result['synced'])
+        due = decisions.decline_record(tickets.get(tid))['due']
+        self.assertIsNotNone(due)
+        with self.assertRaisesRegex(ValueError, 'automatically'):
+            await tickets.change(self.guild, self.a, tid, 'close')
+        await decisions.close_due(self.guild, now=due-1)
+        self.assertEqual(tickets.get(tid)['status'], 'OPEN')
+        await decisions.close_due(self.guild, now=due)
+        await decisions.close_due(self.guild, now=due+1)
+        self.assertEqual(tickets.get(tid)['status'], 'CLOSED')
+        channel = self.guild.get_channel(item['channel_id'])
+        self.assertIn('Thanks for applying!', channel.messages[item['opening_message_id']].content)
+        self.assertFalse(channel.overwrites_for(self.a).send_messages)
 
     async def test_validation_required_fields_and_feature(self):
         for subject,description,feature in [('', 'body','Bot'),('subject',' ','Bot'),('x'*101,'body','Bot'),('subject','x'*901,'Bot'),('subject','body','bad')]:
@@ -339,7 +373,7 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         await Tickets(bot).cog_load()
         views=[c.args[0] for c in bot.add_view.call_args_list]
         self.assertTrue(all(v.is_persistent() for v in views))
-        self.assertEqual(len(views),4)
+        self.assertEqual(len(views),5)
         db.set_setting(f'ticket_opening:1:{item["id"]}','')
         await tickets.recover(self.guild)
         restored=tickets.get(item['id'])

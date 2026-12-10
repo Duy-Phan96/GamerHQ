@@ -141,3 +141,9 @@ applicant alone may withdraw an undecided open application. Decisions persist
 in the existing private ticket audit and do not assign a role, close the
 ticket, or change permissions. Application history is excluded from generic
 permanent ticket deletion until an explicit retention policy is reviewed.
+
+Owner UX correction: current administrators as well as the owner can decide
+applications in the private ticket; ordinary Staff cannot decide. Applicant edits
+are limited to their own undecided ticket. Decline note is private; automatic
+closure after verified delivery plus 24 hours retains history. Role assignment
+still requires reviewed owner configuration and separate authorization checks.

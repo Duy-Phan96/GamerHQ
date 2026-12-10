@@ -53,7 +53,7 @@ channel/pin creation at startup, scheduled advertising or unsolicited pings.
   per guild; no automatic activation on an existing server or fresh template.
   For GamerHQ, intended ongoing recruitment after approved acceptance.
 - Member: `/applications apply` chooses position. Private notice explains
-  existing staff visibility before opening two required 1–300 character
+  existing staff visibility before opening two required 1–250 Discord-character
   answers. Modal and confirmation are actor/guild-bound.
 - Reuse existing support ticket reservation, persisted type, private category,
   pin, staff overview, audit and recovery. One open application per member
@@ -150,3 +150,16 @@ ordinary support types. Preserve that existing constant, admit the separately
 opt-in TEAM_APPLICATIONS only in the ticket writer, and keep both existing
 regression tests unchanged. Applications is an optional template entry and must
 not count as deferred Core work when recruitment has never been enabled.
+
+## Owner UX correction (2026-12-10)
+
+Supersedes earlier command-first member flow. Public Apply buttons open the
+short form directly; no member commands. The private ticket has Edit Application
+(applicant only, prefilled answers before decision), Accept and Decline (owner or
+current administrator only, server-side checks; no self-decision). Decline opens
+a mandatory private message modal. Durable decline note and 24-hour deadline
+are stored using existing settings/audit; deadline starts only after verified
+private delivery. Tenant-scoped ticket maintenance closes (locks writing, keeps
+history) after deadline; no channel deletion. Restart-safe due scan, no in-memory
+24h timer. Generic premature close is blocked. Owner-only configuration remains
+for setup. Accept role delivery is the next source slice; do not activate yet.

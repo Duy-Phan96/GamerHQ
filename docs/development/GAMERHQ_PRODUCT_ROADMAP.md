@@ -214,3 +214,8 @@ Work in priority order; close real bugs before new capabilities. For each featur
 - Status: implementation candidate; exact-head CI and Staging acceptance pending.
 - Next gate: verify private text channel create/edit and scheduled delivery on
   Staging, confirm normal member cannot see it, then use protected release process.
+
+Owner UX clarification (#459, 2026-12-10): member applications are button-only,
+with short editable answers and private ticket. Admin Accept assigns the reviewed
+role; Decline includes a private message and closes after 24 hours of verified
+delivery. No member commands. Source in progress; no live activation.
