@@ -2521,6 +2521,11 @@ def test_rc20_enrollment_preserves_rc19_and_resumes(active_upgrade_installed,mon
     from test_staging_rc20_enrollment import terminal, prepared_pair
     import pwd
     f=active_upgrade_installed
+    # Replay the exact accepted RC20 controller, not a successor checkout.
+    # The fixture finalizer restores the original main ref.
+    source='4576e333283f77b8e14c151f902c561edaec3e42'
+    git(f.mirror,'update-ref','refs/heads/main',source)
+    assert git(f.mirror,'show',source+':tools/enroll_staging_rc20.py') == Path(installer.__file__).read_bytes()
     account=pwd.getpwnam('gamerhq-staging-bridge')
     uid,gid=account.pw_uid,account.pw_gid
     control=f.marker.parent
@@ -2611,25 +2616,25 @@ def test_rc20_enrollment_preserves_rc19_and_resumes(active_upgrade_installed,mon
     marker=control/installer.MARKER
     if boundary in ('bad-proof','capacity'):
         with pytest.raises(ValueError,match='OFFLINE_PROBE_FAILED|DISK_BUDGET_REQUIRES_OWNER'):
-            installer.enroll(f.source,installer.APPROVAL)
+            installer.enroll(source,installer.APPROVAL)
         assert not marker.exists() and all(p.read_bytes()==body for p,body in before.items())
         mode[0]=None
     elif boundary:
         with pytest.raises(PowerLoss):
-            installer.enroll(f.source,installer.APPROVAL,checkpoint=interrupt)
+            installer.enroll(source,installer.APPROVAL,checkpoint=interrupt)
         assert json.loads(marker.read_bytes())['phase']==('COMMITTED' if boundary=='COMMITTED' else 'PREPARED')
-    result=installer.enroll(f.source,installer.APPROVAL)
+    result=installer.enroll(source,installer.APPROVAL)
     assert result['state']=='RC20_ACTIVE_GENERATION_ENROLLED'
     assert result['activationAuthorized'] is False
     assert all(p.read_bytes()==body for p,body in retained.items())
     assert not (worker/installer.RC20_JOURNAL).exists()
     assert json.loads(f.profile.read_bytes())['sdkVersion']=='0.3.2'
     assert json.loads(f.state.read_bytes())['approvedImage']==generation.RC20_BASELINE_IMAGE
-    target=f.root/'automation-controller/revisions'/f.source
+    target=f.root/'automation-controller/revisions'/source
     for prefix in ('staging_automation','pilot-source/tools/staging_automation'):
         for name in installer.MODULES | installer.ADDED_MODULES:
-            assert (target/prefix/name).read_bytes()==git(f.mirror,'show',f.source+':tools/staging_automation/'+name)
+            assert (target/prefix/name).read_bytes()==git(f.mirror,'show',source+':tools/staging_automation/'+name)
         for name in installer.MODULES:
             assert (old/prefix/name).read_bytes()==git(f.mirror,'show',installer.PREVIOUS+':tools/staging_automation/'+name)
     assert json.loads(marker.read_bytes())['qualification']['packageQualification']['candidateLayers']==21
-    assert installer.enroll(f.source,installer.APPROVAL)['alreadyEnrolled'] is True
+    assert installer.enroll(source,installer.APPROVAL)['alreadyEnrolled'] is True
