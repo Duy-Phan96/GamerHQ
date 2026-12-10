@@ -111,35 +111,88 @@ def main():
         require(all(NAME.fullmatch(p.name) and p.is_dir() and not p.is_symlink() for p in batches), "UNSAFE_BATCH")
         batches.sort(key=lambda p: (p.stat().st_mtime_ns, p.name))
         needed = max(0, len(batches)-TARGET)
-        # Keep the two newest and previously explicitly protected backup.
-        protected = {p.name for p in batches[-2:]} | {"tenant-pilot-8jfi7bma"}
-        # All directly referenced worker/control JSON remains in place.
-        # The current prepared preview and journal must be readable.
+        # Retain active and immediate fallback checkpoints plus explicit
+        # previously protected recovery batches and the two newest.
+        protected = {p.name for p in batches[-2:]} | {
+            "tenant-pilot-"+suffix for suffix in (
+                "3a4qluhv", "3g8tyc91", "8jfi7bma", "j8092unv", "kl6dya9p", "ysn_96p6"
+            )
+        }
+        active_names = {
+            "tenant-pilot-cutover-rc17-v16.json",
+            "tenant-pilot-cutover-rc16-v15.json",
+            "pilot-rc17-upgrade-transition.json",
+            "pilot-rc16-upgrade-transition.json",
+        }
+        current_marker = read_json(CONTROL/"pilot-rc17-upgrade-transition.json")
+        require(current_marker.get("phase") == "COMMITTED"
+                and current_marker.get("source") == policy.get("controllerCommit"),
+                "ACTIVE_TRANSITION_CHANGED")
         refs = set(worker.glob("*.json")) | set(CONTROL.glob("*.json")) | set((CONTROL/"settings").glob("*.json"))
-        contents = []
+        contents, historical = [], []
+        # Older terminal journal references and committed transition
+        # receipts are historical, not active rollback inputs. Never edit
+        # them; keep unknown files and nonterminal operations protected.
+        terminal = {"PILOT_ACTIVE", "PILOT_ROLLED_BACK", "PILOT_STOP_CANCELLED"}
+        def is_historical(path, record):
+            if path.name in active_names:
+                return False
+            if (path.parent == worker
+                    and re.fullmatch(r"tenant-pilot-cutover-(?:rc[0-9]+-v[0-9]+|v[0-9]+)\.json", path.name)
+                    and record.get("phase") in terminal):
+                return True
+            if (path.parent == CONTROL
+                    and re.fullmatch(r"pilot-rc[0-9]+-upgrade-transition\.json", path.name)
+                    and record.get("phase") == "COMMITTED"
+                    and current_marker.get("ancestorSha256", {}).get(path.name) == sha(path)):
+                return True
+            return False
         for path in sorted(refs):
-            read_json(path)
-            contents.append(path.read_bytes())
-        selected = []
-        skipped = []
+            record = read_json(path)
+            require(isinstance(record, dict), "UNEXPECTED_CHECKPOINT_FORMAT")
+            if is_historical(path, record):
+                historical.append(path.name)
+                continue
+            raw = path.read_bytes()
+            # Enrollment transition plans encode before/after state as hex.
+            # Decode those entries for active/unknown records as well.
+            expanded = [raw]
+            plan = record.get("plan", {})
+            if isinstance(plan, dict):
+                for row in plan.get("files", []):
+                    if isinstance(row, dict):
+                        for key in ("before", "after"):
+                            if isinstance(row.get(key), str):
+                                expanded.append(bytes.fromhex(row[key]))
+            contents.append((path.name, expanded))
+        selected, skipped, exclusions = [], [], {}
         for batch in batches:
-            if len(selected) == needed:
-                break
-            if batch.name in protected or any(batch.name.encode() in raw for raw in contents):
+            reasons = []
+            if batch.name in protected:
+                reasons.append("EXPLICIT_OR_NEWEST")
+            reasons.extend(name for name, bodies in contents if any(batch.name.encode() in raw for raw in bodies))
+            if reasons:
+                exclusions[batch.name] = sorted(set(reasons))
                 continue
             try:
                 evidence = verify(batch, guilds)
             except (OSError, RuntimeError, sqlite3.Error, ValueError, KeyError, TypeError):
                 skipped.append(batch.name)
                 continue
-            if any(evidence["receiptSha256"].encode() in raw for raw in contents):
+            reasons = [name for name, bodies in contents if any(evidence["receiptSha256"].encode() in raw for raw in bodies)]
+            if reasons:
+                exclusions[batch.name] = sorted(set(reasons))
                 continue
             selected.append((batch, evidence))
-        if len(selected) != needed:
+        if len(selected) < needed:
             print(json.dumps({"state":"RC18_ARCHIVE_REVIEW_REQUIRED","activeBackups":len(batches),
-                              "required":needed,"eligible":len(selected),"invalidOrUnverified":skipped,
+                              "required":needed,"eligible":len(selected),
+                              "eligibleBatches":[p.name for p,_ in selected],
+                              "protectedBy":exclusions,"historicalRecords":historical,
+                              "invalidOrUnverified":skipped,
                               "deleted":0,"productionChanged":False}, indent=2))
             raise SystemExit(1)
+        selected = selected[:needed]
         if needed:
             if not os.path.lexists(archive):
                 archive.mkdir(mode=0o700)
