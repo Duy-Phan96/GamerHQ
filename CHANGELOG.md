@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc18] - 2026-12-10
+
+### Added
+
+- Compact public platform and interest/notification launchers open the existing private selection without changing roles on entry.
+- Direct Popular and alphabetical game selector entry points; Browse Games retains the existing Select Games custom ID.
+- Owner-reviewed compact selector migration and bounded read-only diagnostics of unregistered Games pins. Verified new Core template board creation uses the same compact layout.
+
+### Safety
+
+- Preserve existing pin identities, custom role-board copy, current role assignments, legacy callbacks and unrelated channels. Recheck stored and live controls before explicit migration; uncertain or unregistered boards remain protected. Compact defaults survive refresh and reconciliation.
+- Host-only release; unchanged external Skill/SDK pins and no schema changes. Live Staging acceptance and reviewed image qualification required before Production.
+
 ## [1.0.0-beta.2-rc17] - 2026-12-09
 
 ### Changed
