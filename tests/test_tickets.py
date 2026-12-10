@@ -150,6 +150,33 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
                 tickets.recruitment_enabled(self.guild, kind)
         self.assertEqual(tickets.list_tickets(self.guild.id), [])
 
+    async def test_team_recruitment_controls_reject_foreign_actor_and_paused_position(self):
+        from cogs.tickets import TeamApplicationEntry, TeamApplicationModal, RecruitmentConfirm
+        kind = 'MODERATOR_APPLICATION'
+        self.guild.owner_id = self.mod.id
+        interaction = SimpleNamespace(guild=self.guild, guild_id=self.guild.id, user=self.b,
+            response=SimpleNamespace(defer=AsyncMock(), send_message=AsyncMock(), send_modal=AsyncMock(),
+                                     edit_message=AsyncMock()),
+            followup=SimpleNamespace(send=AsyncMock()))
+        modal = TeamApplicationModal(self.guild.id, self.a.id, kind)
+        self.assertTrue(modal.motivation.required and modal.contribution.required)
+        self.assertLessEqual(len(modal.contribution.label), 45)
+        await modal.on_submit(interaction)
+        interaction.followup.send.assert_awaited_once()
+        self.assertIn('another member or server', interaction.followup.send.await_args.args[0])
+        confirm = RecruitmentConfirm(self.guild.id, self.mod.id, kind, True, False)
+        await confirm.confirm.callback(interaction)
+        self.assertFalse(tickets.recruitment_enabled(self.guild, kind))
+        interaction.user = self.mod
+        await confirm.confirm.callback(interaction)
+        self.assertTrue(tickets.recruitment_enabled(self.guild, kind))
+        entry = TeamApplicationEntry(self.guild.id, self.a.id, kind)
+        interaction.user = self.a
+        tickets.set_recruitment(self.guild, self.mod, kind, False, expected=True, confirmed=True)
+        await entry.continue_application.callback(interaction)
+        interaction.response.send_modal.assert_not_awaited()
+        self.assertEqual(tickets.list_tickets(self.guild.id), [])
+
     async def test_validation_required_fields_and_feature(self):
         for subject,description,feature in [('', 'body','Bot'),('subject',' ','Bot'),('x'*101,'body','Bot'),('subject','x'*901,'Bot'),('subject','body','bad')]:
             with self.assertRaises(ValueError): await tickets.open_ticket(self.guild,self.a,subject,description,feature)

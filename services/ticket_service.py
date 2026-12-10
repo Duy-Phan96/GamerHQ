@@ -32,7 +32,7 @@ TICKET_TYPES = {
     'FINANCE_REQUEST': 'Finance Request',
 }
 TEAM_APPLICATIONS = {
-    'MODERATOR_APPLICATION': ('Moderator', 'How would you help members or handle a conflict?'),
+    'MODERATOR_APPLICATION': ('Moderator', 'How would you help or resolve a conflict?'),
     'EVENT_MANAGER_APPLICATION': ('Event Manager', 'What kind of events would you organize?'),
 }
 TICKET_TYPES.update({kind: label + ' Application' for kind, (label, _) in TEAM_APPLICATIONS.items()})
@@ -88,9 +88,16 @@ def set_recruitment(guild, actor, kind, enabled, *, expected, confirmed=False):
     recruitment_owner(guild, actor)
     if not confirmed or type(enabled) is not bool or type(expected) is not bool:
         raise ValueError('Review and explicitly confirm recruitment settings.')
-    if recruitment_enabled(guild, kind) != expected:
-        raise ValueError('Recruitment settings changed. Open a fresh preview.')
-    db.set_setting(recruitment_key(guild, kind), '1' if enabled else '0')
+    key = recruitment_key(guild, kind)
+    with db.connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        row = conn.execute('SELECT value FROM settings WHERE key=?', (key,)).fetchone()
+        current = bool(row and row['value'] == '1')
+        if current != expected:
+            raise ValueError('Recruitment settings changed. Open a fresh preview.')
+        conn.execute('INSERT INTO settings(key,value) VALUES(?,?) '
+                     'ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+                     (key, '1' if enabled else '0'))
 
 
 def recruitment_applicant(guild, member, kind):
