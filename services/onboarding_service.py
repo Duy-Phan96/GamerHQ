@@ -96,7 +96,7 @@ READ_ONLY_INTERACTIVE = 'interactive'
 INTERACTIVE_BOARDS = frozenset({
     'welcome', 'choose-your-games', 'choose-your-roles', 'suggestions',
     'looking-for-group', 'create-event', 'public-events', 'support-gamerhq', 'need-support', 'gaming-deals',
-    'amazon', 'ai-tools', 'electricity', 'community-events', 'manage-voice',
+    'amazon', 'ai-tools', 'electricity', 'community-events', 'manage-voice', 'applications',
 })
 STATIC_BOARDS = frozenset({'rules', 'announcements', 'guide', 'gaming-news', 'free-games'})
 

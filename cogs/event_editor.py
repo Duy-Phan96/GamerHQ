@@ -191,6 +191,8 @@ class DraftPage(discord.ui.View):
         if not await self.interaction_check(interaction):
             return
         if apply:
+            if self.builder.official_policy and not self.builder.event_id and "official" not in self.draft:
+                self.builder.draft.pop("official", None)
             self.builder.draft.update(self.draft)
             self.builder.rebuild()
         await interaction.response.edit_message(content=self.builder.content(), view=self.builder)
@@ -216,6 +218,21 @@ class SettingsView(DraftPage):
     def __init__(self, builder):
         super().__init__(builder)
         fields = [field for field in builder.fields if field.config_path in self.LABELS]
+        if builder.official_policy and not builder.event_id:
+            official_button = discord.ui.Button(label=self.official_label(), row=1, style=discord.ButtonStyle.secondary)
+
+            async def toggle_official(interaction):
+                if not await self.interaction_check(interaction):
+                    return
+                if self.draft.get("official") is True:
+                    self.draft.pop("official", None)
+                else:
+                    self.draft["official"] = True
+                official_button.label = self.official_label()
+                await interaction.response.edit_message(content=self.content(), view=self)
+
+            official_button.callback = toggle_official
+            self.add_item(official_button)
         if builder.participation_policy:
             button = discord.ui.Button(label="Participation", row=1, style=discord.ButtonStyle.secondary)
 
@@ -244,6 +261,9 @@ class SettingsView(DraftPage):
         select.callback = choose
         self.add_item(select)
 
+    def official_label(self):
+        return "Type: Official Event" if self.draft.get("official") is True else "Type: Member Event"
+
     def label(self, field):
         return self.LABELS[field.config_path]
 
@@ -256,6 +276,8 @@ class SettingsView(DraftPage):
                 f"**Description:** {safe(draft.get('description') or 'None', 350)}\n"
                 f"**Schedule:** {draft.get('startDate', '—')} at {draft.get('localTime', '—')} "
                 f"({safe(draft.get('timezone', 'UTC'))})\n**Player limit:** {draft.get('maxPlayers', 5)}\n"
+                + (f"**Event type:** {'🏆 Official Event' if draft.get('official') is True else 'Member Event'}\n"
+                   if self.builder.official_policy or draft.get("official") is True else "")
                 + (f"**Participation:** {participation_label(draft)}\n" if self.builder.participation_policy else "")
                 + "\nApply updates this draft. Preview and save the event to publish your changes.")
 
@@ -513,12 +535,13 @@ class GameView(DraftPage):
 
 class SkillEventEditor(discord.ui.View):
     def __init__(self, actor_id, fields, draft, *, event_id=None, revision=None, guild_id=None, legacy_schedule=False, owner_id=None,
-                 participation_policy=None, application_native=True):
+                 participation_policy=None, application_native=True, official_policy=None):
         super().__init__(timeout=900)
         self.actor_id, self.fields, self.draft, self.guild_id = actor_id, fields, draft, guild_id
         self.event_id, self.revision = event_id, revision
         self.original_invites = selected_ids(draft.get("invited", ""))
         self.legacy_schedule = legacy_schedule
+        self.official_policy = official_policy
         self.participation_policy = participation_policy
         self.application_native = application_native and not legacy_schedule
         self.owner_id = str(actor_id) if not event_id else owner_id
@@ -578,6 +601,7 @@ class SkillEventEditor(discord.ui.View):
         lead = f"{self.draft.get('voiceLeadMinutes', 15)} min before" if self.reminders_enabled() else "Off"
         return (f"# 📅 {'Edit' if self.event_id else 'Create'} GamerHQ Event\n\n"
             f"**📝 Title:** {safe(self.title, 100)}\n"
+            + ("🏆 **Official GamerHQ Event**\n" if self.draft.get("official") is True else "")
             + (f"**Game:** {safe(self.draft['game'], 100)}\n" if self.draft.get("game") else "")
             + (f"{safe(self.draft['description'], 180)}\n" if self.draft.get("description") else "")
             + f"**📅 Date:** {safe(date)}\n**🕐 Time:** {self._display_time()} · {safe(self.timezone_name)}\n"
@@ -680,7 +704,7 @@ class SkillEventEditor(discord.ui.View):
                 content += "\n⚠️ This save replaces the imported schedule and its existing end condition."
             content += "\n\nNothing has been saved yet. Confirm below, or edit players and event settings."
             await interaction.edit_original_response(content=content, view=EventPreviewView(self), allowed_mentions=discord.AllowedMentions.none())
-        except (ValueError, RuntimeError) as error:
+        except (ValueError, PermissionError, RuntimeError) as error:
             self.reviewed = None
             await interaction.edit_original_response(content=self.content() + "\n\n" + safe(error, 700) +
                 "\nEdit the draft, then preview again before confirming.", view=EventPreviewView(self),

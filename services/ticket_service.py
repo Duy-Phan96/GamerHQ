@@ -32,6 +32,11 @@ TICKET_TYPES = {
     'ENERGY_COURSE_REQUEST': 'Energy Course Request',
     'FINANCE_REQUEST': 'Finance Request',
 }
+TEAM_APPLICATIONS = {
+    'MODERATOR_APPLICATION': ('Moderator', 'How would you help or resolve a conflict?'),
+    'EVENT_MANAGER_APPLICATION': ('Event Manager', 'What kind of events would you organize?'),
+}
+TICKET_TYPES.update({kind: label + ' Application' for kind, (label, _) in TEAM_APPLICATIONS.items()})
 ACTIVE_TICKET_TYPES = {'GENERAL_SUPPORT', 'ELECTRICITY_REQUEST'}
 # Legacy types remain readable/closable, but cannot open new requests.
 REQUEST_COPY = {
@@ -59,6 +64,83 @@ _user_locks, _ticket_locks, _recovery_locks, _entry_locks = {}, {}, {}, {}
 
 def staff(member):
     return member.id == member.guild.owner_id or any(is_staff(role) for role in member.roles)
+
+
+def recruitment_key(guild, kind):
+    tenants.require_guild(guild.id)
+    if kind not in TEAM_APPLICATIONS:
+        raise ValueError('Unknown team position.')
+    return f'team_recruitment:{guild.id}:{kind}'
+
+
+def recruitment_enabled(guild, kind):
+    return db.get_setting(recruitment_key(guild, kind)) == '1'
+
+
+def recruitment_owner(guild, actor):
+    if (guild is None or actor is None or actor.guild.id != guild.id
+            or actor.id != guild.owner_id or actor.bot
+            or guild.get_member(actor.id) is None):
+        raise ValueError('Only the current server owner can configure recruitment.')
+    tenants.require_guild(guild.id)
+
+
+def set_recruitment(guild, actor, kind, enabled, *, expected, confirmed=False):
+    recruitment_owner(guild, actor)
+    if not confirmed or type(enabled) is not bool or type(expected) is not bool:
+        raise ValueError('Review and explicitly confirm recruitment settings.')
+    key = recruitment_key(guild, kind)
+    with db.connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        row = conn.execute('SELECT value FROM settings WHERE key=?', (key,)).fetchone()
+        current = bool(row and row['value'] == '1')
+        if current != expected:
+            raise ValueError('Recruitment settings changed. Open a fresh preview.')
+        conn.execute('INSERT INTO settings(key,value) VALUES(?,?) '
+                     'ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+                     (key, '1' if enabled else '0'))
+
+
+def recruitment_applicant(guild, member, kind):
+    if guild is None or member is None or member.guild.id != guild.id or member.bot:
+        raise ValueError('Team applications are available to current server members.')
+    tenants.require_guild(guild.id)
+    current = guild.get_member(member.id)
+    if current is None or current.guild.id != guild.id or current.bot:
+        raise ValueError('Team applications are available to current server members.')
+    if not recruitment_enabled(guild, kind):
+        raise ValueError('Recruitment for this position is currently paused.')
+    return current
+
+
+def application_description(kind, motivation, contribution):
+    motivation, contribution = motivation.strip(), contribution.strip()
+    question = TEAM_APPLICATIONS[kind][1]
+    separator = f'\n\n{question}\n'
+    if (not 1 <= len(motivation.encode('utf-16-le')) // 2 <= 250
+            or not 1 <= len(contribution.encode('utf-16-le')) // 2 <= 250
+            or separator in motivation or separator in contribution):
+        raise ValueError('Please answer both questions (1–250 Discord characters each).')
+    return f'Why would you like to join the team?\n{motivation}{separator}{contribution}'
+
+
+def application_answers(item):
+    question = TEAM_APPLICATIONS[item['ticket_type']][1]
+    prefix = 'Why would you like to join the team?\n'
+    description = item['description']
+    if not description.startswith(prefix):
+        raise ValueError('Saved application answers need review.')
+    parts = description[len(prefix):].split(f'\n\n{question}\n')
+    if len(parts) != 2:
+        raise ValueError('Saved application answers need review.')
+    return parts
+
+
+async def open_team_application(guild, member, kind, motivation, contribution):
+    member = recruitment_applicant(guild, member, kind)
+    description = application_description(kind, motivation, contribution)
+    return await open_ticket(guild, member, TEAM_APPLICATIONS[kind][0] + ' Application',
+                             description, ticket_type=kind)
 
 
 def get(ticket_id):
@@ -191,6 +273,8 @@ def marker(guild_id,ticket_id): return f'gamerhq:ticket:{guild_id}:{ticket_id}'
 
 def ticket_title(item):
     kind = item.get('ticket_type', 'GENERAL_SUPPORT')
+    if kind in TEAM_APPLICATIONS:
+        return f'# {TEAM_APPLICATIONS[kind][0]} Application · #{item["id"]:04d}'
     return '# ' + REQUEST_COPY[kind][0] if kind in REQUEST_COPY else f'# 🎫 Support Ticket #{item["id"]:04d}'
 
 
@@ -198,6 +282,17 @@ def opening_text(item):
     assigned = f'<@{item["assigned_staff_id"]}>' if item['assigned_staff_id'] else 'Not assigned'
     unavailable = ' (left/unavailable)' if item['creator_left'] else ''
     kind = item.get('ticket_type', 'GENERAL_SUPPORT')
+    if kind in TEAM_APPLICATIONS:
+        from services import team_recruitment_decisions as decisions
+        answers = discord.utils.escape_markdown(discord.utils.escape_mentions(item['description']))
+        intro = ('This application ticket is closed. Its private history is retained.'
+                 if item['status'] == 'CLOSED' else
+                 'Thank you for applying! Existing authorized support staff can review this private application. '
+                 'Ticket closure is not an acceptance decision. No role is granted by this ticket.')
+        return (f'{ticket_title(item)}\n\n{intro}\n\n'
+                f'Applicant: <@{item["creator_discord_id"]}>{unavailable}\n'
+                f'Assigned to: {assigned}\nStatus: {item["status"]}\n'
+                f'Decision: {decisions.status(item)}\n\n{answers}')
     if kind == 'ELECTRICITY_REQUEST':
         intro = REQUEST_COPY[kind][1] if item['status'] != 'CLOSED' else 'This request is closed. Its history remains available to you and the GamerHQ team.'
         return (f'{ticket_title(item)}\n\n{intro}\n\n'
@@ -223,7 +318,7 @@ def opening_text(item):
 
 
 async def publish(guild,item, *, channel=None):
-    from cogs.tickets import TicketActions
+    from cogs.tickets import TicketActions, TeamApplicationActions
     if item['guild_id'] != guild.id:
         raise ServerMessageError('Ticket ownership changed; publication blocked.')
     if channel is None:
@@ -247,8 +342,21 @@ async def publish(guild,item, *, channel=None):
             channel = edited
     check_private(channel, item['creator_discord_id'])
     title = ticket_title(item)
+    if item['ticket_type'] in TEAM_APPLICATIONS:
+        from services import team_recruitment_decisions as decisions
+        view = TeamApplicationActions(status=item['status'],
+            decided=bool(decisions.decision(guild.id, item['id'])))
+        if item['opening_message_id']:
+            # Existing application edits never recreate or silently adopt a missing pin.
+            _, original = await decisions.verified_message(guild, item)
+            if db.get_setting(f'ticket_opening:{guild.id}:{item["id"]}') != str(original.id):
+                raise ServerMessageError('Application pin mapping needs review.')
+    else:
+        view = TicketActions(status=item['status'])
     message = await upsert_fixed_message(channel,setting_key=f'ticket_opening:{guild.id}:{item["id"]}',
-        content=opening_text(item),allowed_mentions=discord.AllowedMentions.none(),view=TicketActions(status=item['status']),pin=True,recover_match=lambda msg:(msg.content or '').startswith(title+'\n'))
+        content=opening_text(item),allowed_mentions=discord.AllowedMentions.none(),view=view,pin=True,
+        create_missing=not (item['ticket_type'] in TEAM_APPLICATIONS and item['opening_message_id']),
+        recover_match=lambda msg:(msg.content or '').startswith(title+'\n'))
     with db.connect() as conn:
         conn.execute('UPDATE support_tickets SET opening_message_id=? WHERE id=?',(message.id,item['id']))
     return channel
@@ -295,7 +403,7 @@ async def open_support_chat(guild, member):
 
 @measured('ticket_service_open_ticket')
 async def open_ticket(guild,member,subject,description,feature='Other', *, ticket_type='GENERAL_SUPPORT'):
-    if ticket_type not in ACTIVE_TICKET_TYPES:
+    if ticket_type not in ACTIVE_TICKET_TYPES and ticket_type not in TEAM_APPLICATIONS:
         raise ValueError('Unknown ticket type.')
     subject,description,feature=subject.strip(),description.strip(),feature.strip() or 'Other'
     feature = next((value for value in FEATURES if value.casefold()==feature.casefold()),feature)
@@ -304,6 +412,8 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
     if member.guild.id!=guild.id or member.bot:
         raise ValueError('Tickets are available to server members.')
     async with _user_locks.setdefault((guild.id,member.id),asyncio.Lock()):
+        if ticket_type in TEAM_APPLICATIONS:
+            member = recruitment_applicant(guild, member, ticket_type)
         category=mapped(guild,'support-tickets',True)
         if not category:
             raise ServerMessageError('Tickets are not set up yet. Please contact an admin.')
@@ -315,7 +425,7 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
         with db.connect() as conn:
             conn.execute('BEGIN IMMEDIATE')
             rows=conn.execute("SELECT * FROM support_tickets WHERE guild_id=? AND creator_discord_id=? AND ticket_type=? AND status!='CLOSED' ORDER BY id",(guild.id,member.id,ticket_type)).fetchall()
-            if len(rows)>=limit(guild):
+            if len(rows) >= (1 if ticket_type in TEAM_APPLICATIONS else limit(guild)):
                 return dict(rows[0]),False
             same=next((r for r in rows if r['subject']==subject and r['description']==description and r['created_at']>=now-30),None)
             if same:return dict(same),False
@@ -483,6 +593,14 @@ async def _review_staff_close(guild, actor, ticket_id):
     current_actor = await guild.fetch_member(actor.id)
     if current_actor.id != actor.id or current_actor.guild.id != guild.id or not staff(current_actor):
         raise ValueError('Current staff access is required.')
+    if item['ticket_type'] in TEAM_APPLICATIONS:
+        from services import team_recruitment_decisions as decisions
+        result = decisions.decision(guild.id, ticket_id)
+        from services import team_recruitment_roles as roles
+        if not result and roles.effect(item):
+            raise ValueError('Role assignment is pending verification; close is blocked.')
+        if result and result['outcome'] == 'DECLINED' and item['status'] != 'CLOSED':
+            raise ValueError('Declined applications close automatically after the private message has been delivered for 24 hours.')
     if item['status'] == 'CLOSED':
         raise ValueError('This ticket is already closed.')
     inventory = await channel_inventory.fetch(guild, bound_ids=(item['channel_id'],
@@ -558,6 +676,8 @@ async def _review_delete(guild, actor, ticket_id):
     tenants.require_guild(guild.id)
     item = get(ticket_id)
     authorize(guild, actor, item, staff_only=True)
+    if item['ticket_type'] in TEAM_APPLICATIONS:
+        raise ValueError('Application retention requires separate owner review; generic deletion is unavailable.')
     current_actor = await guild.fetch_member(actor.id)
     if (current_actor.id != actor.id or current_actor.guild.id != guild.id
             or not staff(current_actor)):
@@ -650,6 +770,14 @@ async def change(guild,actor,ticket_id,action):
                 await publish(guild,item)
                 return item
             raise ValueError('This ticket is closed.')
+        if item['ticket_type'] in TEAM_APPLICATIONS:
+            from services import team_recruitment_decisions as decisions
+            result = decisions.decision(guild.id, ticket_id)
+            from services import team_recruitment_roles as roles
+            if not result and roles.effect(item):
+                raise ValueError('Role assignment is pending verification; ticket changes are blocked.')
+            if action == 'close' and result and result['outcome'] == 'DECLINED':
+                raise ValueError('Declined applications close automatically after 24 hours.')
         assigned=item['assigned_staff_id']
         if action=='take':
             previous=guild.get_member(assigned) if assigned else None

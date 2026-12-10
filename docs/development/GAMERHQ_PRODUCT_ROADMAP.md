@@ -250,3 +250,11 @@ Work in priority order; close real bugs before new capabilities. For each featur
 - Owner approved bounded native one-time application policy, current host decisions, private answer redaction and best-effort notice. Direct Join remains default for existing/recurring/imported events. Event Manager 0.1.6 independently published after exact paired CI; published wheel checksum readback PASS. SDK 0.3.2 and public Skills unchanged.
 - Freeze RC20 for exact candidate qualification; private package overlay, protected controller/restore, targeted Servertest and Staging acceptance and separately approved Production upgrade remain pending. See [RC20 snapshot](RC20_RELEASE_SNAPSHOT.md). Production RC19 remains active; final RC19 smoke not newly verified.
 - Event participation applications are not staff applications/Event Team (canonical Phase 2); XP/Progression preparation #458 and VPS migration #446/#449 remain separate and excluded. Do not mark broader phases complete.
+
+
+### 2026-12-10 — Phase 4 successor integration (#459, #463)
+
+- RC20 exact merged main `77d66779ff54a3682a041eb6655b0d9c2f965bd7` is live and technically healthy; owner Production smoke remains unconfirmed. Keep RC20 frozen.
+- Reuse isolated recruitment/official source #460 `266569687d7abef8cd2621834d1bea0a402471f8` and Skill #21 `b30c7107d7505a2b21ea14797c11522975f833dd`; qualification-only #467 and paired Skill CI 48592774052 pass, not released package identities. See [Phase 4 design](PHASE_4_COMMUNITY_TEAM.md).
+- Port to RC20 successor; preserve Managed Rules, Manage Voice, cleanup and Phase 3 application flows. No live recruitment, role grant or SDK/Skill release. Official creation/assignment Discord-only; role/privacy and exact successor paired tests required.
+- Owner priority after RC20: Phase 4, then Phase 5 #458, then UX #468 and demand event voice #418. Community Forums #466 and other backlog remain separate.

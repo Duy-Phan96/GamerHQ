@@ -78,6 +78,7 @@ class PublicCard:
     capacity: int
     recurring: bool
     application_required: bool = False
+    official: bool = False
 
 
 def project(snapshot, *, now=None):
@@ -111,7 +112,7 @@ def project(snapshot, *, now=None):
         cards[event_id] = PublicCard(event_id, str(config["name"])[:100], str(config.get("game") or "")[:100],
             str(config.get("description") or "")[:500], str(event.get("ownerId") or ""),
             row["startAt"], len(set(row["participants"])), capacity, config.get("kind") != "once",
-            config.get("participationMode") == "application_required")
+            application_required=config.get("participationMode") == "application_required", official=event.get("official") is True)
     return cards
 
 
@@ -140,6 +141,8 @@ def _safe(value):
 
 def render(guild_id, card):
     embed = discord.Embed(title=_safe(card.title), description=_safe(card.description) or None)
+    if card.official:
+        embed.add_field(name="Event type", value="🏆 Official GamerHQ Event", inline=False)
     if card.game:
         embed.add_field(name="Game", value=_safe(card.game))
     if card.owner_id.isdecimal() and len(card.owner_id) <= 20:
@@ -245,6 +248,8 @@ async def publish(guild, channel, card, state=None):
     projection = asdict(card)
     if not card.application_required:
         projection.pop("application_required")
+    if not card.official:
+        projection.pop("official")
     fingerprint = _digest(projection)
     if message is None:
         state.update(messageId=None, pending=True, digest=None)
