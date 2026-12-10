@@ -155,19 +155,6 @@ def is_rc16_upgrade(policy):
     return policy.get('tenantPilotGeneration') == RC16_GENERATION
 
 
-RC18_BASELINE_IMAGE = 'sha256:a22f28b09be0f33ec04fdc4ed1a4e58e2692986ed32d2b516650abb0bf44c1e2'
-RC18_PIN = {'commit': '1528c31c8d16e85d43cf85c7bfe454f657e2eea4',
-            'archiveSha256': '114617405ef4a021b134c12364a974d6c7ec363110b234cac3df37d44497e255',
-            'ciRun': '48493713896'}
-RC18_GENERATION = {'id': 'active-pilot-rc18-v17', 'baselineCommit': RC17_PIN['commit'],
-                   'baselineImage': RC18_BASELINE_IMAGE, 'baselineAdmission': 'PILOT_ACTIVE',
-                   'previousGeneration': RC17_GENERATION['id']}
-
-
-def is_rc18_upgrade(policy):
-    return policy.get('tenantPilotGeneration') == RC18_GENERATION
-
-
 RC17_BASELINE_IMAGE = 'sha256:a4e4c77191884440f3cc91b4d613d66e17cefb7eeb76a6978a78c56a816d6463'
 RC17_PIN = {'commit': 'be82e8aa9866a1730a0348028fddcfd1ecf335c3',
             'archiveSha256': '3396c42c82f95771a24d41f1fb21ab983abcf8fce4f988fcc67b792452dc5e74',
@@ -179,6 +166,19 @@ RC17_GENERATION = {'id': 'active-pilot-rc17-v16', 'baselineCommit': RC16_PIN['co
 
 def is_rc17_upgrade(policy):
     return policy.get('tenantPilotGeneration') == RC17_GENERATION
+
+
+RC18_BASELINE_IMAGE = 'sha256:a22f28b09be0f33ec04fdc4ed1a4e58e2692986ed32d2b516650abb0bf44c1e2'
+RC18_PIN = {'commit': '1528c31c8d16e85d43cf85c7bfe454f657e2eea4',
+            'archiveSha256': '114617405ef4a021b134c12364a974d6c7ec363110b234cac3df37d44497e255',
+            'ciRun': '48493713896'}
+RC18_GENERATION = {'id': 'active-pilot-rc18-v17', 'baselineCommit': RC17_PIN['commit'],
+                   'baselineImage': RC18_BASELINE_IMAGE, 'baselineAdmission': 'PILOT_ACTIVE',
+                   'previousGeneration': RC17_GENERATION['id']}
+
+
+def is_rc18_upgrade(policy):
+    return policy.get('tenantPilotGeneration') == RC18_GENERATION
 
 
 def is_rc15_upgrade(policy):
