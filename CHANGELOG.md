@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- Add reviewed native discussions and hobbies forums with tags, required-tag defaults, safe setup/recovery and member participation.
+- Add moderator-only current-chat `/community post`, native `/community poll` and linked `/community forum-post`, with private preview, confirmation and scoped audit. No scheduler or Skill change.
+
+
 ## [1.0.0-beta.2-rc19] - 2026-12-10
 
 ### Fixed

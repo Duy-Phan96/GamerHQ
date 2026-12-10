@@ -43,7 +43,7 @@ def friendly_plan(view):
             status = 'Optional channel retained outside setup'
         elif scope == 'structure' and row['status'] == 'SAFE_ADOPTION':
             status = 'Select existing resource to link'
-        elif scope in ('channels', 'placement') and row['kind'] in ('text', 'voice') and not row.get('destination'):
+        elif scope in ('channels', 'placement') and row['kind'] in ('text', 'voice', 'forum') and not row.get('destination'):
             status = 'Link or create the intended category first'
         elif scope == 'placement' and row['status'] == 'EXACT_MATCH' and not row.get('placement_name'):
             status = 'Verify existing ownership and access'

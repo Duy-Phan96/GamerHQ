@@ -172,3 +172,7 @@ replacement role is created.
 Future Progression/Achievement Skills may consume booster status for cosmetic
 badges or milestones, but must not become the source of truth for booster
 membership.
+
+### Community forums
+
+The Gaming Community template includes native `discussions` and `hobbies` forums under COMMUNITY. Existing matching forums can be linked through the reviewed setup; incompatible channel types, conflicting names and stale identities are held for review, not converted. New forums receive topic tags, posting guidance, list layout, a seven-day archive default and a required-tag flag. Existing posts and tag IDs are preserved. See [forum acceptance](development/COMMUNITY_FORUMS.md) for gates. No scheduled posts are activated by template setup.

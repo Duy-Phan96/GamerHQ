@@ -19,6 +19,7 @@ from services.discord_permissions import snapshot_permissions
 from services.server_service import ServerMessageError
 from services.onboarding_service import alias, INTERACTIVE_BOARDS, STATIC_BOARDS
 from services.server_setup_service import SERVER_BLUEPRINT
+from services import community_forums
 from services.operation_context import read_scope, read_once, gather_reads, measured, operation
 from services import channel_inventory
 
@@ -27,10 +28,10 @@ PUBLIC_FEEDS = frozenset({'gaming-news', 'gaming-deals'})
 FEED_POSTING = ('send_messages', 'send_messages_in_threads', 'create_public_threads', 'create_private_threads')
 
 SETUP_PHASES = {
-    'bulk': frozenset({'category', 'text', 'voice', 'role', 'bot-role', 'staff-role'}),
-    'structure': frozenset({'category', 'text', 'voice', 'role', 'bot-role'}),
+    'bulk': frozenset({'category', 'text', 'voice', 'forum', 'role', 'bot-role', 'staff-role'}),
+    'structure': frozenset({'category', 'text', 'voice', 'forum', 'role', 'bot-role'}),
     'foundations': frozenset({'category', 'role', 'bot-role'}),
-    'channels': frozenset({'text', 'voice'}),
+    'channels': frozenset({'text', 'voice', 'forum'}),
     'placement': frozenset({'text', 'voice'}),
     'messages': frozenset({'message'}),
 }
@@ -60,6 +61,7 @@ class GuildSnapshot:
         self.categories = [c for c in channels if isinstance(c, discord.CategoryChannel)]
         self.text_channels = [c for c in channels if c in guild.text_channels or isinstance(c, discord.TextChannel)]
         self.voice_channels = [c for c in channels if isinstance(c, discord.VoiceChannel)]
+        self.forum_channels = [c for c in channels if isinstance(c, discord.ForumChannel)]
 
     def __getattr__(self, name): return getattr(self.original, name)
     def get_channel(self, cid): return next((c for c in self.channels if c.id == cid), None)
@@ -349,13 +351,13 @@ async def scan(guild, bot=None, *, fresh=False, message_keys=None, affected=None
     tenants.require_guild(guild.id)
     with read_scope():
         channels, roles = list(guild.channels), list(guild.roles)
-        structure = affected is None or any(r['kind'] in ('text', 'voice', 'category', 'order', 'message') for r in affected)
+        structure = affected is None or any(r['kind'] in ('text', 'voice', 'forum', 'category', 'order', 'message') for r in affected)
         role_check = affected is None or any(
             r['kind'] in ('role', 'bot-role', 'message') or 'create_overwrites' in r
             or r['name'] in REUSE_ALIASES for r in affected)
         if not channels or (fresh and structure):
-            ids = {r.id for row in affected or [] if row['kind'] in ('text', 'voice') for r in row['candidates']}
-            ids.update(r.category_id for row in affected or [] if row['kind'] in ('text', 'voice')
+            ids = {r.id for row in affected or [] if row['kind'] in ('text', 'voice', 'forum') for r in row['candidates']}
+            ids.update(r.category_id for row in affected or [] if row['kind'] in ('text', 'voice', 'forum')
                        for r in row['candidates'] if r.category_id is not None)
             for row in affected or []:
                 if row['kind'] == 'message':
@@ -411,7 +413,8 @@ async def _scan(guild, bot, *, message_keys=None, protected=None, verify_placeme
     for row in rows:
         kind = row['kind']
         collection = (guild.roles if kind in ('role', 'bot-role', 'staff-role') else guild.categories if kind == 'category'
-                      else getattr(guild, 'voice_channels', []) if kind == 'voice' else guild.text_channels)
+                      else getattr(guild, 'voice_channels', []) if kind == 'voice'
+                      else getattr(guild, 'forum_channels', []) if kind == 'forum' else guild.text_channels)
         raw = mapped(row)
         existing = next((r for r in collection if str(r.id) == raw), None)
         candidates = [existing] if existing else [r for r in collection if (normalize_role_name(r.name) if kind == 'role' else alias(r.name)) in row['aliases']]
@@ -441,6 +444,20 @@ async def _scan(guild, bot, *, message_keys=None, protected=None, verify_placeme
             placed = (not row.get('parent') or (len(candidates) == 1 and candidates[0].category and
                       (candidates[0].category == expected_parent or alias(candidates[0].category.name) in expected_names)))
             status = 'SAFE_ADOPTION' if len(candidates) == 1 and len(safe) == 1 and placed else 'AMBIGUOUS'
+        if kind == 'forum':
+            # A different channel type or a second same-name resource must not
+            # be silently converted, adopted, or duplicated.
+            conflicts = [c for c in guild.channels
+                         if not isinstance(c, discord.CategoryChannel)
+                         and alias(c.name) in row['aliases']
+                         and (existing is None and c not in candidates or
+                              existing is not None and c.id != existing.id)]
+            if conflicts or (raw and existing is None) or (existing and not safe):
+                placement_error = True
+                row['reason'] = 'Forum identity, type or visibility needs review; no duplicate will be created.'
+            elif not existing and not candidates and community_forums.creation_issue(guild):
+                placement_error = True
+                row['reason'] = community_forums.creation_issue(guild)
         if row.get('legacy_key'):
             canonical = db.get_setting(row['key'])
             legacy = db.get_setting(row['legacy_key'])
@@ -522,7 +539,7 @@ async def _scan(guild, bot, *, message_keys=None, protected=None, verify_placeme
         if placement_error: safe, status = [], 'AMBIGUOUS'
         row.update(raw=raw, candidates=candidates, safe=safe, status=status,
                    signature=[wire(r) for r in candidates], resource=existing)
-        if kind in ('text', 'voice'):
+        if kind in ('text', 'voice', 'forum'):
             row['destination'] = expected_parent
             row['signature'].extend(('parent', wire(parent)) for r in candidates
                                     if (parent := guild.get_channel(getattr(r, 'category_id', None))))
@@ -531,14 +548,20 @@ async def _scan(guild, bot, *, message_keys=None, protected=None, verify_placeme
             if voice_board:
                 row['signature'].append(('voice-parent-proof', voice_destination,
                     db.get_setting(f'managed_channel:{guild.id}:create-voice')))
+            if kind == 'forum':
+                row['signature'].append(('forum-community', 'COMMUNITY' in getattr(guild, 'features', ())))
+                if existing:
+                    row['signature'].append(('forum-config', tuple((tag.id, tag.name, tag.moderated) for tag in existing.available_tags),
+                                             existing.flags.require_tag, existing.default_layout.value,
+                                             existing.default_auto_archive_duration, existing.topic))
             if verify_placement and review_aliases and status == 'EXACT_MATCH' and existing.id in safe:
                 row['placement_name'] = display_name(guild, row)
                 row['signature'].append(('placement_name', row['placement_name']))
         if (not bulk and status == 'MISSING' and not row.get('existing_only')
-                and (row.get('private') or initial_public_feed(row) or voice_board)):
+                and (row.get('private') or initial_public_feed(row) or voice_board or kind == 'forum')):
             blank = SimpleNamespace(guild=guild, name=row['label'], id=0, category=expected_parent,
                                     overwrites={}, overwrites_for=lambda _: discord.PermissionOverwrite())
-            policy = (setup_policy(guild, row, expected_parent) if voice_board else
+            policy = (setup_policy(guild, row, expected_parent) if voice_board or kind == 'forum' else
                       initial_feed_policy(guild, row) if initial_public_feed(row) else rights(guild, row, blank))
             row['create_overwrites'] = policy
             row['signature'].append(('policy', sorted(
@@ -680,6 +703,9 @@ def initial_public_feed(row):
 
 
 def setup_policy(guild, row, parent=None):
+    if row['kind'] == 'forum':
+        # Preserve the reviewed parent policy; never add broad member grants.
+        return {principal: copy(overwrite) for principal, overwrite in parent.overwrites.items()} if parent else {}
     if initial_public_feed(row) and not row.get('private'):
         return initial_feed_policy(guild, row)
     blank = SimpleNamespace(guild=guild, name=row['label'], id=0, category=parent,
@@ -789,7 +815,7 @@ def feed_creation_evidence(parent, member, policy, effective):
 
 def bulk_plan(guild, rows, member, *, template_staff=False):
     """Classify the same reconciliation inventory before the owner confirms."""
-    order = {'role': 0, 'bot-role': 0, 'staff-role': 0, 'category': 1, 'text': 2, 'voice': 2}
+    order = {'role': 0, 'bot-role': 0, 'staff-role': 0, 'category': 1, 'text': 2, 'voice': 2, 'forum': 2}
     rows = sorted(rows, key=lambda row: (order[row['kind']], row['key']))
     reviewed = {}
     permissions = discord.Permissions.none()
@@ -1181,9 +1207,11 @@ def needs_repair(guild, row, *, placement=False):
         state = managed.load(row['key'])
         return (not resource.pinned or (not state and row['key'] in managed.specs(guild))
                 or (not state or not state.get('customized')) and resource.content != row['content'])
-    if row['kind'] in ('text', 'voice'):
+    if row['kind'] in ('text', 'voice', 'forum'):
         parent = target(guild, row)
-        return ((parent and resource.category_id != parent.id) or rights(guild, row, resource) != resource.overwrites
+        return ((row['kind'] == 'forum' and not resource.flags.require_tag
+                 and any(not tag.moderated for tag in resource.available_tags))
+                or (parent and resource.category_id != parent.id) or rights(guild, row, resource) != resource.overwrites
                 or ((not row.get('existing_only') or row.get('game_id')) and resource.name != display_name(guild, row)))
     if row['kind'] == 'category':
         return rights(guild, row, resource) != resource.overwrites
@@ -1646,7 +1674,7 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                             row['create_overwrites'] if (scope or initial_public_feed(row)) and 'create_overwrites' in row
                             else rights(guild, row, blank))
                         resource = await create_checked(key, guild.create_category, row['label'], overwrites=policy, reason='Confirmed GamerHQ setup')
-                    elif kind in ('text', 'voice'):
+                    elif kind in ('text', 'voice', 'forum'):
                         parent = available.get(row['parent']) if bulk else (
                             row['destination'] if scope == 'channels' else target(guild, row))
                         if parent is None and not bulk:
@@ -1662,7 +1690,9 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                         blank = SimpleNamespace(guild=guild, name=row['label'], id=0, category=parent, overwrites={}, overwrites_for=lambda _: discord.PermissionOverwrite())
                         policy = confirmed_setup_policy(row, added_roles, parent) if bulk else (
                             row['create_overwrites'] if (scope or initial_public_feed(row)) and 'create_overwrites' in row
-                            else rights(guild, row, blank))
+                            else setup_policy(guild, row, parent) if kind == 'forum' else rights(guild, row, blank))
+                        if kind == 'forum' and (community_forums.creation_issue(guild) or private(parent)):
+                            raise BulkPolicyError('Forum creation requires a verified public Community category.')
                         if bulk and row['name'] in {'gaming-deals', 'gaming-news'}:
                             member = row['bulk_member']
                             effective = bulk_destination_permissions(row['bulk_guild'], parent, member)
@@ -1692,7 +1722,8 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                             if policy_signature(verified.overwrites) != policy_signature(parent.overwrites):
                                 raise ServerMessageError('Voice parent permissions changed; reopen preview.')
                             parent = verified
-                        create = parent.create_voice_channel if kind == 'voice' else parent.create_text_channel
+                        create = (guild.create_forum if kind == 'forum' else
+                                  parent.create_voice_channel if kind == 'voice' else parent.create_text_channel)
                         if bulk and row.get('inherit_parent'):
                             latest = await guild.fetch_channel(parent.id)
                             if (not isinstance(latest, discord.CategoryChannel)
@@ -1706,7 +1737,9 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                             if resource.category_id != latest.id or policy_signature(resource.overwrites) != policy_signature(latest.overwrites):
                                 raise BulkPolicyError('Discord returned different feed permissions. Review the created channel before linking or retrying.')
                         else:
-                            resource = await create_checked(key, create, row['label'], overwrites=policy, reason='Confirmed GamerHQ setup')
+                            extra = dict(category=parent, **community_forums.creation_options(row['name'])) if kind == 'forum' else {}
+                            resource = await create_checked(key, create, row['label'], overwrites=policy,
+                                                            reason='Confirmed GamerHQ setup', **extra)
                     elif kind == 'message':
                         with read_scope(), db.read_only():
                             boards = managed.canonical_boards(row['guild'], bot)
@@ -1757,6 +1790,11 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                     if on_created:
                         on_created(row, resource)
                     created_resources[resource.id] = resource
+                    if kind == 'forum':
+                        # Mapping is durable before the second Discord write. A
+                        # failed flag edit is repairable, never a reason to recreate.
+                        phase = 'configure forum tag requirement'
+                        await community_forums.require_tag(resource)
                 elif mode == 'repair':
                     if not needs_repair(guild, row, placement=scope == 'placement'): continue
                     resource = row['resource']
@@ -1777,7 +1815,7 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                                 managed.store(state)
                         if not latest.pinned: await latest.pin(reason='Confirmed GamerHQ pin repair')
                         if not managed.load(key) and key in managed.specs(guild): persist(guild, row, latest)
-                    elif kind in ('text', 'voice'):
+                    elif kind in ('text', 'voice', 'forum'):
                         parent = row['destination'] if scope == 'placement' else target(guild, row)
                         if not row['private'] and private(resource):
                             skipped.append(row['label'] + ': private resource retained'); continue
@@ -1788,6 +1826,8 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                             changes['name'] = display_name(guild, row)
                         if parent and resource.category_id != parent.id: changes.update(category=parent, sync_permissions=False)
                         from services.channel_change_service import edit
+                        if kind == 'forum' and not resource.flags.require_tag and any(not tag.moderated for tag in resource.available_tags):
+                            changes['require_tag'] = True
                         updated = await edit(resource, **changes, reason='Confirmed GamerHQ repair')
                         if row['name'] == 'looking-for-group':
                             from services.community_structure_service import core_category, mark_lfg_layout
@@ -1795,7 +1835,7 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                     elif kind == 'category':
                         if not row['private'] and private(resource):
                             skipped.append(row['label'] + ': private category retained'); continue
-                        known = {r['resource'].id for r in fresh.values() if r['resource'] and r['kind'] in ('text', 'voice')}
+                        known = {r['resource'].id for r in fresh.values() if r['resource'] and r['kind'] in ('text', 'voice', 'forum')}
                         if any(getattr(c, 'category_id', None) == resource.id and c.id not in known
                                and c.overwrites == resource.overwrites for c in await channel_inventory.fetch(guild, bound_ids=(resource.id,))):
                             skipped.append(row['label'] + ': unknown permission-synced children retained'); continue

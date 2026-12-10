@@ -613,6 +613,27 @@ class ServerAdmin(commands.Cog):
         default_permissions=discord.Permissions(administrator=True),
     )
 
+    community = app_commands.Group(name="community", description="GamerHQ community moderation")
+
+    @community.command(name="post", description="Moderator: preview and publish as GamerHQ in the current chat.")
+    @app_commands.guild_only()
+    async def community_post(self, interaction: discord.Interaction):
+        from cogs.community_publishing import open_post
+        await open_post(interaction)
+
+    @community.command(name="poll", description="Moderator: create a native Discord poll in the current chat.")
+    @app_commands.guild_only()
+    @app_commands.describe(multiple="Allow voters to choose multiple answers")
+    async def community_poll(self, interaction: discord.Interaction, multiple: bool = False):
+        from cogs.community_publishing import open_post
+        await open_post(interaction, poll=True, multiple=multiple)
+
+    @community.command(name="forum-post", description="Moderator: create a new topic in a linked Community forum.")
+    @app_commands.guild_only()
+    async def community_forum_post(self, interaction: discord.Interaction, forum: discord.ForumChannel):
+        from cogs.community_publishing import open_post
+        await open_post(interaction, forum)
+
     @server.command(name='health', description='Owner/admin: open the read-only GamerHQ Server Check.')
     async def health(self, interaction: discord.Interaction):
         from cogs.health import open_server_check
@@ -932,7 +953,7 @@ class OperationsView(ReportErrors, RoleAdminSession):
         from services.server_operations import BULK_DECISIONS, bulk_decision
         rows = self.draft['rows']
         decisions = [bulk_decision(row, self.choices) for row in rows]
-        kinds = {'category': 'categories', 'text': 'text channels', 'voice': 'voice channels',
+        kinds = {'category': 'categories', 'text': 'text channels', 'voice': 'voice channels', 'forum': 'forum channels',
                  'role': 'profile roles', 'bot-role': 'bot grouping roles'}
         creates = [row for row, decision in zip(rows, decisions) if decision == 'create']
         lines = ['# Setup All Missing',
