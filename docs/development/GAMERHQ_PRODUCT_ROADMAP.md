@@ -191,3 +191,12 @@ A mirror means **functional/configuration parity**, not identical Discord snowfl
 Work in priority order; close real bugs before new capabilities. For each feature create one narrowly scoped issue/PR on `develop`, show baseline → desired behavior → tests → Staging acceptance → Production impact → exact next owner action. Keep AI/Codex context per project boundary; link cross-repo dependencies through durable handoffs. Do not treat a passing test or merge as permission to deploy.
 
 **Immediate next engineering work:** L01 permission/prepare gate, then RC6 functional acceptance L02–L09. The earlier broad audit-first sequence is superseded by the owner-approved targeted launch path. The roadmap is not approval to perform live writes.
+
+
+### 2026-12-10 — Private Skill message destinations (#445)
+
+- P1 launch follow-up: Host-side explicit channel selection for Recurring Posts,
+  effective Discord permission checks, no Skill upgrade or migration.
+- Status: implementation candidate; exact-head CI and Staging acceptance pending.
+- Next gate: verify private text channel create/edit and scheduled delivery on
+  Staging, confirm normal member cannot see it, then use protected release process.

@@ -153,14 +153,19 @@ class GamerHQDiscordAdapter:
             raise _translate_discord_error(exc) from exc
         return True
 
-    def _channel(self, channel_id: int):
+    async def _channel(self, channel_id: int):
         tenants.require_guild(self.guild_id)
         if int(channel_id) <= 0:
             raise InvalidHostOperationError("channel_id must be positive.")
         resolver = getattr(self.guild, "get_channel_or_thread", None)
         channel = resolver(int(channel_id)) if resolver else self.guild.get_channel(int(channel_id))
         if channel is None:
-            raise ResourceNotFoundError("Discord channel was not found in this guild.")
+            try:
+                channel = await self.guild.fetch_channel(int(channel_id))
+            except (discord.NotFound, discord.Forbidden, discord.InvalidData, AttributeError) as exc:
+                raise ResourceNotFoundError("Discord channel was not found in this guild.") from exc
+            except discord.HTTPException as exc:
+                raise _translate_discord_error(exc) from exc
         channel_guild = getattr(channel, "guild", None)
         if channel_guild is None or int(getattr(channel_guild, "id", 0)) != self.guild_id:
             raise ResourceNotFoundError("Discord channel was not found in this guild.")
@@ -168,7 +173,12 @@ class GamerHQDiscordAdapter:
 
     async def get_channel(self, *, channel_id: int) -> DiscordChannelInfo:
         self.permissions.require(SkillCapability.DISCORD_CHANNELS_READ.value)
-        channel = self._channel(channel_id)
+        from services.skill_channels import is_message_channel, require_readable_text_channel
+        channel = await self._channel(channel_id)
+        if is_message_channel(channel):
+            channel = await require_readable_text_channel(self.guild, channel_id=int(channel_id))
+        elif self.guild.me is None or not channel.permissions_for(self.guild.me).view_channel:
+            raise HostPermissionDeniedError("Bot channel permission View Channel is missing.")
         return DiscordChannelInfo(
             id=int(channel.id),
             name=str(getattr(channel, "name", ""))[:100],
@@ -242,7 +252,10 @@ class GamerHQDiscordAdapter:
         if content is not None and len(content) > 2000:
             raise InvalidHostOperationError("Message content exceeds Discord's limit.")
 
-        channel = self._channel(channel_id)
+        from services.skill_channels import is_message_channel, require_message_channel
+        channel = await self._channel(channel_id)
+        if is_message_channel(channel):
+            channel = await require_message_channel(self.guild, channel_id=int(channel_id), embed=embed is not None)
         if not hasattr(channel, "send"):
             raise InvalidHostOperationError("This Discord channel cannot receive messages.")
         try:
