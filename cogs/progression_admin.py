@@ -6,9 +6,8 @@ import uuid
 
 import discord
 
-from database import db
 from services.response_service import check_admin
-from services.role_service import assignable
+from services.progression_role_policy import require_cosmetic_role
 from cogs.server_management import (Menu, ProgressionView, ProgressionConfigConfirmView,
     _progression_call, _progression_overview)
 
@@ -45,19 +44,6 @@ def achievement_condition(kind, first, second, repeat):
             raise ValueError("Use yes or no for repeatable signals.")
         return {"type": kind, "provider": first, "signal": second}, repeat == "yes"
     raise ValueError("Unsupported achievement condition.")
-
-
-def require_cosmetic_role(guild, role_id):
-    role = guild.get_role(int(role_id))
-    if not assignable(role, guild):
-        raise ValueError("Choose a permissionless, manageable, non-Staff role.")
-    if any(int(row["role_id"]) == role.id for row in db.get_managed_roles() if row.get("role_id")):
-        raise ValueError("Managed profile and notification roles cannot be level rewards.")
-    if any(str(row.get("role_id")) == str(role.id) for row in db.get_all_games(active_only=False)):
-        raise ValueError("Game roles cannot be level rewards.")
-    if any(channel.overwrites_for(role).pair()[0].value for channel in guild.channels):
-        raise ValueError("Roles with explicit channel permissions are not cosmetic level roles.")
-    return role
 
 
 def validate_changed_reward_roles(guild, before, after):

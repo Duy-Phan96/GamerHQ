@@ -6,6 +6,7 @@ from unittest.mock import patch, MagicMock
 import discord
 
 from cogs import progression_admin as admin
+from services import progression_role_policy as policy
 
 
 class ProgressionAdminTests(unittest.TestCase):
@@ -37,14 +38,16 @@ class ProgressionAdminTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             admin.review_text(before, {"revision":1,"rewards":[{"id":"large","name":"x"*3000}]}, "Too large")
 
-    @patch.object(admin.db, "get_all_games", return_value=[])
-    @patch.object(admin.db, "get_managed_roles", return_value=[])
-    @patch.object(admin, "assignable", return_value=True)
-    def test_cosmetic_role_rejects_mappings_and_channel_permissions(self, assignable, roles, games):
+    @patch.object(policy.db, "get_all_games", return_value=[])
+    @patch.object(policy.db, "get_managed_roles", return_value=[])
+    @patch.object(policy, "assignable", return_value=True)
+    @patch.object(policy.db, "get_setting", return_value=None)
+    @patch.object(policy.tenants, "require_guild")
+    def test_cosmetic_role_rejects_mappings_and_channel_permissions(self, scope, setting, assignable, roles, games):
         role = SimpleNamespace(id=123)
         channel = MagicMock()
         channel.overwrites_for.return_value = discord.PermissionOverwrite()
-        guild = SimpleNamespace(get_role=lambda ident: role, channels=[channel])
+        guild = SimpleNamespace(id=1, get_role=lambda ident: role, channels=[channel])
         self.assertIs(admin.require_cosmetic_role(guild, 123), role)
         channel.overwrites_for.return_value = discord.PermissionOverwrite(view_channel=True)
         with self.assertRaisesRegex(ValueError, "channel permissions"):
