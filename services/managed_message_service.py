@@ -33,6 +33,8 @@ ACTIONS = {
     'SELECT_GAMES': ('Select Games', 'gamerhq:select_games_categories'),
     'SUGGEST_GAME': ('Suggest Game', 'gamerhq:suggest_game'),
 }
+from services.team_recruitment_board import ACTIONS as RECRUITMENT_ACTIONS
+ACTIONS.update(RECRUITMENT_ACTIONS)
 from services.role_service import ROLE_GROUPS
 ACTIONS.update({f'ROLE_{option.key}': (option.label, f'gamerhq:preference:base:{option.key}')
                 for options in ROLE_GROUPS.values() for option in options})
@@ -176,6 +178,9 @@ def specs(guild):
                                     ('ticket_entry', 'need-support', 'Need Support', 'CREATE_SUPPORT_TICKET'),
                                     ('community_events', 'community-events', 'Community Events', 'CREATE_EVENT')]:
         result[f'{key}:{guild.id}'] = (label, f'managed_channel:{guild.id}:{name}', [action] if action else [])
+    from services import team_recruitment_board as recruitment
+    if recruitment.requested(guild):
+        result[recruitment.key(guild)] = ('Applications', recruitment.mapping(guild), list(recruitment.ACTIONS))
     from services.role_panel_service import channel as role_channel, message_keys, SECTIONS, panel_groups
     board = role_channel(guild)
     if board:
@@ -332,6 +337,9 @@ def render(buttons, *, preview=False):
                       SuggestionEntryView() if action == 'SUBMIT_SUGGESTION' else
                       LFGHubView() if action == 'CREATE_EVENT' else
                       SupportOffers())
+            if action in RECRUITMENT_ACTIONS:
+                from cogs.tickets import TeamRecruitmentBoard
+                source = TeamRecruitmentBoard()
             if action == 'MANAGE_VOICE':
                 from cogs.voice_controls import VoiceManageEntry
                 source = VoiceManageEntry()
@@ -398,6 +406,13 @@ async def inspect(guild, state):
     channel = guild.get_channel(state['channel_id'])
     if channel not in guild.text_channels:
         raise ServerMessageError('Managed channel is missing.')
+    from services import team_recruitment_board as recruitment
+    if state['key'] == recruitment.key(guild):
+        from services.server_operations import public_message_issue
+        if channel != recruitment.destination(guild) or await public_message_issue(guild, channel, publish=True):
+            raise ServerMessageError('Applications destination or permissions need owner review.')
+        if problem := await recruitment.history_problem(guild, channel):
+            raise ServerMessageError(problem)
     message = await fetch_message(channel, state['message_id'])
     if (not owns(state, channel, message) or not message.pinned or state.get('pending')
             or digest(state['content']) != state['content_hash']):
@@ -540,6 +555,9 @@ def canonical_boards(guild, bot=None, *, warnings=None, defaults=False):
     result[f'suggestions_entry:{guild.id}'] = (core_channel(guild, 'suggestions'), ENTRY_TEXT)
     from services.ticket_service import ENTRY_TEXT as ticket_text
     result[f'ticket_entry:{guild.id}'] = (core_channel(guild, 'need-support'), ticket_text)
+    from services import team_recruitment_board as recruitment
+    if recruitment.requested(guild):
+        result[recruitment.key(guild)] = (recruitment.destination(guild), recruitment.COPY)
     # Owning renderers provide canonical defaults for both editable and audit-only boards.
     from cogs.server import setting_key_for, default_copy_for, resolve_channel_placeholders
     for name in ('create-event', 'looking-for-group'):
