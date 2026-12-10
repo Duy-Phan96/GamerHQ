@@ -613,6 +613,15 @@ class ServerAdmin(commands.Cog):
         default_permissions=discord.Permissions(administrator=True),
     )
 
+    community = app_commands.Group(name="community", description="GamerHQ community moderation")
+
+    @community.command(name="post", description="Moderator: preview and publish a message or forum post as GamerHQ.")
+    @app_commands.guild_only()
+    @app_commands.describe(channel="Choose a linked public Community forum, general or announcements")
+    async def community_post(self, interaction: discord.Interaction, channel: discord.TextChannel | discord.ForumChannel):
+        from cogs.community_publishing import open_post
+        await open_post(interaction, channel)
+
     @server.command(name='health', description='Owner/admin: open the read-only GamerHQ Server Check.')
     async def health(self, interaction: discord.Interaction):
         from cogs.health import open_server_check
