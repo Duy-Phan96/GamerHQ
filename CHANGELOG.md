@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc19] - 2026-12-10
+
+### Fixed
+
+- Discover eligible private and public Recurring Posts text destinations from current Discord channel, role and membership data; provide searchable, paginated options and refresh.
+- Validate effective destination permissions on preview, save and delivery; deny unavailable destinations without modifying Discord role or channel grants. Keep read-only capability separate from send rights.
+- Scope authenticated web channel resource projection to actor/bot visibility, retaining the existing trusted actorless service contract.
+
+### Safety
+
+- Host-only correction (#445 / #447); preserve RC18 functionality, existing schedules and immutable SDK/Skill pins. Exact candidate CI and live Staging acceptance required. Production activation not authorized.
+
 ## [1.0.0-beta.2-rc18] - 2026-12-10
 
 ### Added

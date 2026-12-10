@@ -234,3 +234,10 @@ A mirror means **functional/configuration parity**, not identical Discord snowfl
 Work in priority order; close real bugs before new capabilities. For each feature create one narrowly scoped issue/PR on `develop`, show baseline → desired behavior → tests → Staging acceptance → Production impact → exact next owner action. Keep AI/Codex context per project boundary; link cross-repo dependencies through durable handoffs. Do not treat a passing test or merge as permission to deploy.
 
 **Immediate next engineering work:** L01 permission/prepare gate, then RC6 functional acceptance L02–L09. The earlier broad audit-first sequence is superseded by the owner-approved targeted launch path. The roadmap is not approval to perform live writes.
+
+
+### 2026-12-10 — Private Skill message destinations (#445)
+
+- P1 concrete community promotion blocker: authorized private Staff text destinations in Recurring Posts, with explicit searchable selection and effective bot permissions. No new Skill release or privilege expansion.
+- Status: CI_VERIFIED on integration PR [#447](https://github.com/Duy-Phan96/GamerHQ/pull/447), merged into develop at `37e0e733c53a6dd3738e498cfe0ed2217e5721ce`. Exact RC19 port and candidate qualification pending. The RC18 main baseline is retained because develop has unrelated history and omits accepted RC18 functionality.
+- Next gate: candidate CI and protected Staging acceptance of create/edit/daily delivery, revocation, restart and member privacy. No Production activation authorized.

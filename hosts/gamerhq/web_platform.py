@@ -107,8 +107,18 @@ class GamerHQWebPlatformService:
         *,
         guild_id: int,
         authorized_guild_ids: Iterable[int],
+        actor_id: int | None = None,
     ) -> list[dict[str, Any]]:
         guild = self._require_guild(guild_id, authorized_guild_ids)
+        if actor_id is not None:
+            from services.skill_channels import visible_channel_resources
+            from skill_runtime.contracts.errors import HostPermissionDeniedError
+            try:
+                return await visible_channel_resources(guild, actor_id=actor_id)
+            except HostPermissionDeniedError as exc:
+                raise WebPlatformAuthorizationError("Channel access is not authorized.") from exc
+        # Legacy trusted service calls have no browser actor; preserve their
+        # existing authorized-guild contract. Browser calls must pass actor_id.
         result = []
         for channel in tuple(getattr(guild, "channels", ())):
             category = getattr(channel, "category", None)

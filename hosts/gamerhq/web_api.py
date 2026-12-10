@@ -121,6 +121,7 @@ async def list_discord_channels(request: web.Request) -> web.Response:
     result = await _service(request).list_discord_channels(
         guild_id=int(request.match_info["guild_id"]),
         authorized_guild_ids=_authorized_guild_ids(request),
+        **_trusted_actor(request),
     )
     return web.json_response({"channels": result})
 
