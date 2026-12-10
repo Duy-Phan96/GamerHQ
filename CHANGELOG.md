@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Add reviewed text-only Managed Rules publication, registration and template support (#438); preserve manual rules and native screening.
+
 ## [1.0.0-beta.2-rc19] - 2026-12-10
 
 ### Fixed

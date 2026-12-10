@@ -110,3 +110,14 @@ Free Games uses `partner_message:<guild>:free_games` with Markdown/buttons/previ
 ## Lost runtime mappings and duplicates
 
 The shared helper now performs exact-body recovery even without a feature-specific recovery filter. Multiple matching messages require manual review; it no longer picks the first. `/server message-duplicates` scans the complete canonical registry; optional `managed_key` limits the scan. Review shows candidate metadata and recommends the valid stored mapping before age. Every pair needs an explicit keep/remove choice; Skip/Cancel preserve unresolved groups. LFG, game selectors and generated guides participate in the audit without becoming editable in the pin editor. See [reconciliation and migration](DATABASE_MIGRATION.md) for scan limits, reference checks and whole-DB recovery.
+
+## Managed Rules
+
+The existing mapped read-only Rules channel is a text-only managed board. The
+owner uses **Review Rules** under `/server pinned-messages` to preview a new
+publication, safe registration or interrupted delivery. A manual Rules message
+is preserved until the owner verifies the official Host pin and independently
+removes the obsolete message in Discord. Owner/admin edits and guild-bound JSON
+export/import reuse the standard editor. New Gaming Community templates include
+Rules; no native Discord screening or onboarding settings are changed. See the
+[Phase 2 lifecycle and acceptance guide](development/MANAGED_RULES_PHASE_2.md).
