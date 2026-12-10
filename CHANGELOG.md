@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc21] - 2026-12-10
+
+### Added
+
+- Managed recruitment for Moderator, Event Manager and Commentator/Caster via existing private applications and staff decisions.
+- Official event classification, actor-bound organizer authorization and reviewed reassignment; preserve existing event flows.
+
+### Safety
+
+- SDK 0.3.3 and Event Manager 0.1.7 independently published; paired CI PASS. Public Skills unchanged. No new automatic role grants, voice/broadcast access or Web authority. Exact release-head and protected live qualification remain required.
+
 ## [1.0.0-beta.2-rc20] - 2026-12-10
 
 ### Added

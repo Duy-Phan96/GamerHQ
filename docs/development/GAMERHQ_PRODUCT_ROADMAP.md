@@ -260,3 +260,8 @@ Work in priority order; close real bugs before new capabilities. For each featur
 - Owner priority after RC20: Phase 4, then Phase 5 #458, then UX #468 and demand event voice #418. Community Forums #466 and other backlog remain separate.
 
 - Owner extension: ongoing Commentator / Caster recruitment as third position in Phase 4, using the existing board, private tickets and a dedicated permissionless role. Event-specific casting and broadcast/voice controls coordinated with #418/#468 afterward. No automatic Staff, organizer or voice access.
+
+### 2026-12-10 — RC21 Phase 4 release freeze
+
+- Phase 4 #469 6725c2e17a61ad2fc9be82a3e6198dde412dc4ae CI PASS; SDK 0.3.3 and Event Manager 0.1.7 published and paired CI PASS. See [RC21 snapshot](RC21_RELEASE_SNAPSHOT.md).
+- Exact freeze-head CI, public and protected overlay image, controller/restore, Staging and separately approved Production remain open. RC20 remains baseline. Phase 5 #458 remains next; no duplicate implementation.
