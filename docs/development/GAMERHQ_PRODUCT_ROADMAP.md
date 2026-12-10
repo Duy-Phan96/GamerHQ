@@ -228,3 +228,8 @@ Official event internal foundation: Skill PR #21 exact base d46f476 source
 CI passed (130 tests each Python version and installed-wheel Host CI). Optional
 management actor authority SDK/Host source now under paired review in #460;
 no released SDK change, no live official event activation. See #463.
+
+Official Events Discord UI source prepared in #460: existing Advanced Settings,
+My Events scoped picker, admin organizer review and public-card label. No new
+member slash commands or parallel dashboard channel. Paired SDK/Skill release,
+RC20 successor port and exact CI/live acceptance remain gated.

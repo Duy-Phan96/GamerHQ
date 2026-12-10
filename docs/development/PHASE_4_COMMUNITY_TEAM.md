@@ -202,3 +202,23 @@ event-manager.official.administer.v1. Skill must
 check before official user operations; no client-supplied privilege flag.
 The exact candidate SDK source needs independent version/release review; not
 part of released 0.3.2. Do not deploy official functionality on old SDK bytes.
+
+## Existing Discord event UI candidate
+
+The existing Event Builder uses the Skill describe officialPolicy only if all
+three official management contracts are exposed. New eligible draft gets a
+Type toggle in Advanced Settings; ordinary drafts have no new control. Official
+classification is independent of recurrence, visibility and participation.
+Existing official classification is displayed, never converted. Preview and save
+repeat Skill authorization. Existing My Events offers an ephemeral Official
+Events picker only for current eligible users, intersecting scoped official-mine
+IDs with actor-bound list hints. Admin assignment uses UserSelect and fresh
+preview/confirm, with eligibility/membership enforced by Skill. Existing public
+cards display the official label only for authoritative public official records;
+ordinary and private projections remain unchanged. No new member command,
+channel, role or publisher. Internal accepted member-change reconciliation uses
+trusted projection after private departure only. Mainchat must port the scoped
+UI diff onto the accepted RC20 successor, retaining Phase 3 ParticipationView,
+application routes, public-card Apply and newer cleanup semantics. Existing
+Skill 0.1.6/SDK 0.3.2 released bytes are not changed; exact paired candidate
+and versioned release are required before official activation.
