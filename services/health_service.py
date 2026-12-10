@@ -127,6 +127,38 @@ async def _scan(guild, bot=None, *, messages=True):
                 everyone=channel.overwrites_for(guild.default_role)
                 posting = everyone.send_messages is not False or any(o.send_messages is True and t!=guild.me and not (t in guild.roles and (t.permissions.administrator or t.permissions.manage_messages or t.permissions.manage_guild or t.permissions.moderate_members)) for t,o in channel.overwrites.items())
                 if posting: add(f'{name} permissions','REPAIRABLE','Normal posting is not fully disabled.')
+    # Forum health is separate from text-board diagnostics. No writes or tag replacement.
+    from services import community_forums, server_operations
+    from services.discord_permissions import snapshot_permissions
+    for name in community_forums.TAGS:
+        raw = db.get_setting(f'managed_channel:{guild.id}:{name}')
+        if removed(guild, name):
+            add(name, 'INFO', 'Intentionally removed; owner may restore explicitly.')
+            continue
+        forum = guild.get_channel(int(raw)) if raw and str(raw).isdigit() else None
+        if not isinstance(forum, discord.ForumChannel):
+            matches = [c for c in guild.channels if alias(c.name) == name]
+            add(name, 'MANUAL_REVIEW' if raw or matches else 'REPAIRABLE',
+                'Review existing resource identity in Server Structure.' if raw or matches else
+                'Forum missing; use confirmed template setup.')
+            continue
+        if server_operations.private(forum):
+            add(name, 'MANUAL_REVIEW', 'Forum visibility requires review; no permissions widened.')
+            continue
+        issues = community_forums.settings_issues(forum, name)
+        expected = desired_channel_parent(guild, name, next((c for c in guild.categories
+                    if alias(c.name) == 'community'), None))
+        if expected is None or forum.category_id != expected.id:
+            issues.append('Forum placement requires review')
+        # Guild-wide grants and channel overwrites both affect forum posting.
+        everyone = guild.get_role(guild.id)
+        if everyone is not None:
+            effective = snapshot_permissions(guild, forum, everyone)
+            if not all(getattr(effective, flag, False) for flag in
+                       ('view_channel', 'read_message_history', 'send_messages', 'send_messages_in_threads')):
+                issues.append('Default-role posting not verified; check normal member access')
+        add(name, 'MANUAL_REVIEW' if issues else 'PASS', '; '.join(issues) if issues else
+            f'Forum {forum.id}; default settings and visibility verified. Member test remains separate.')
     from services.community_structure_service import event_order
     try:
         current, ordered = event_order(guild, guild.channels)

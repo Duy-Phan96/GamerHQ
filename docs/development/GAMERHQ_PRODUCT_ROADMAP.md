@@ -200,3 +200,7 @@ Work in priority order; close real bugs before new capabilities. For each featur
 - Status: implementation candidate; exact-head CI and Staging acceptance pending.
 - Next gate: verify private text channel create/edit and scheduled delivery on
   Staging, confirm normal member cannot see it, then use protected release process.
+
+### Community forums and recurring event preparation — 2026-12-10
+
+Owner requested two native forums under COMMUNITY: discussions and hobbies, with reusable topic tags, list layout, seven-day archive default, required tags and normal member participation. Existing channels, custom tags and user threads must survive setup and repair. Keep setup explicitly reviewed; no automatic recurring content. Workstream `feat/community-forums` is independent of the current release. Initial Host implementation extends existing template/setup/reconciliation/health paths; full offline CI and Staging/Servertest acceptance remain required before integration. See [community forum acceptance](COMMUNITY_FORUMS.md). Recurring Posts forum delivery requires a reviewed Host/SDK capability and separate Skill implementation; ordinary text message delivery is not forum-thread creation. No release or Production authorization.

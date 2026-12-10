@@ -932,7 +932,7 @@ class OperationsView(ReportErrors, RoleAdminSession):
         from services.server_operations import BULK_DECISIONS, bulk_decision
         rows = self.draft['rows']
         decisions = [bulk_decision(row, self.choices) for row in rows]
-        kinds = {'category': 'categories', 'text': 'text channels', 'voice': 'voice channels',
+        kinds = {'category': 'categories', 'text': 'text channels', 'voice': 'voice channels', 'forum': 'forum channels',
                  'role': 'profile roles', 'bot-role': 'bot grouping roles'}
         creates = [row for row, decision in zip(rows, decisions) if decision == 'create']
         lines = ['# Setup All Missing',

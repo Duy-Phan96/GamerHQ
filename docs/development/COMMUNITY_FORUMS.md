@@ -1,0 +1,14 @@
+# Native Community forums — implementation & acceptance
+
+Scope: Gaming Community template adds `discussions` and `hobbies` under COMMUNITY. Existing setup ownership and per-guild managed channel mappings are retained. The creation path initializes tags and guidelines, list layout, seven-day archive default, then persists the resource mapping before requiring a tag. A failed second write must be reviewed or repaired without recreating the channel. Existing tag IDs, posts, history and custom settings are not replaced. Health reports missing defaults for owner review. Community mode is a prerequisite; same-name incompatible resources and stale mappings require review. The parent permission policy is preserved; no Administrator or extra member role is added. Normal-member effective access and staff moderation still require a live acceptance check.
+
+## Gates
+- Offline CI: full repository matrix plus focused tests for native defaults, duplicate and wrong-type handling, stale mappings, permission denial, no writes during preview/health, retry after tag-edit failure, existing tag/history preservation, owner-driven restore and tenant isolation.
+- Servertest: owner-reviewed partial/fresh template setup; repeat preview with no new duplicate creates; review existing text channel collision; confirm no implicit posts.
+- Staging: member can create tagged posts/reply; staff can moderate; no access to private channels; restart/repair preserves IDs, tags and content.
+- Production: existing release process, immutable artifacts, backup and rollback, explicit owner approval.
+
+## Recurring Posts / Event Manager handoff
+Recurring Posts currently validates and sends text/announcement messages through the Host/SDK contract. Native forum posting requires a separately reviewed capability with tenant-scoped discovery, live actor/bot authorization, forum-specific title/content/tag IDs, validation of moderated/missing/required tags, no unsolicited mentions, paused drafts, explicit test send, scheduler slot identity and uncertain-delivery handling. No automatic thread creation should retry an ambiguous Discord outcome. Existing text/news contracts and saved schedules must remain compatible. SDK and Host are owned here; external Recurring Posts Skill requires its own compatible release and repository branch. Generic Management UI must expose only supported field types/destinations. No implicit activation by template. Event Manager may use existing event creation flows; recurring events can initially be manually scheduled; document verified gaps rather than promise automation. Recurring and Special Events and general Party Game Nights are organizational formats, not new mandatory Host entities.
+
+Status: implementation candidate, not release accepted. No live Discord changes or scheduling performed.

@@ -12,7 +12,7 @@ _repair_locks = {}
 @dataclass(frozen=True)
 class ChannelSpec:
     name: str
-    kind: str = "text"  # text | voice
+    kind: str = "text"  # text | voice | forum
     optional: bool = False
 
 
@@ -48,6 +48,8 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
         "💬 COMMUNITY",
         (
             ChannelSpec("💬・general"),
+            ChannelSpec("💭・discussions", "forum"),
+            ChannelSpec("🌍・hobbies", "forum"),
             ChannelSpec("👋・newbies"),
             ChannelSpec("👋・introductions"),
 
@@ -120,7 +122,8 @@ def _find_channel(category: discord.CategoryChannel, spec: ChannelSpec):
     logical = {'purchases': 'ig-purchases', 'buyer-ranking': 'ig-buyer-ranking'}.get(wanted, wanted)
     raw = db.get_setting(f'managed_channel:{category.guild.id}:{logical}')
     mapped = category.guild.get_channel(int(raw)) if raw and str(raw).isdigit() else None
-    if isinstance(mapped, (discord.TextChannel, discord.VoiceChannel)):
+    expected = {"text": discord.TextChannel, "voice": discord.VoiceChannel, "forum": discord.ForumChannel}[spec.kind]
+    if isinstance(mapped, expected):
         return mapped
     from services.channel_adoption_service import supported
     if wanted in supported():
@@ -138,7 +141,9 @@ def _find_channel(category: discord.CategoryChannel, spec: ChannelSpec):
             return resolve(category.guild, wanted)
         except ServerMessageError:
             return None
-    candidates = category.voice_channels if spec.kind == "voice" else category.text_channels
+    candidates = (category.voice_channels if spec.kind == "voice" else
+                  [c for c in getattr(category, "channels", ()) if isinstance(c, discord.ForumChannel)]
+                  if spec.kind == "forum" else category.text_channels)
     for channel in candidates:
         if normalize_name(channel.name) == wanted:
             return channel
