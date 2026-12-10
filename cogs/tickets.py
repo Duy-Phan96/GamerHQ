@@ -75,9 +75,9 @@ class TeamApplicationModal(discord.ui.Modal):
         super().__init__(title=f'{label} Application', timeout=240)
         self.guild_id, self.actor_id, self.kind = guild_id, actor_id, kind
         self.motivation = discord.ui.TextInput(label='Why would you like to join the team?',
-            style=discord.TextStyle.paragraph, max_length=400)
+            style=discord.TextStyle.paragraph, max_length=300)
         self.contribution = discord.ui.TextInput(label=question,
-            style=discord.TextStyle.paragraph, max_length=400)
+            style=discord.TextStyle.paragraph, max_length=300)
         self.add_item(self.motivation)
         self.add_item(self.contribution)
 
@@ -148,6 +148,52 @@ class TeamApplicationEntry(SafeView):
             self.stop()
         except (ValueError, PermissionError) as error:
             await interaction.response.send_message(f'⚠️ {error}', ephemeral=True)
+
+
+class TeamDecisionConfirm(SafeView):
+    def __init__(self, draft):
+        super().__init__(timeout=120)
+        self.draft = draft
+        self.used = False
+
+    @discord.ui.button(label='Confirm decision', style=discord.ButtonStyle.primary)
+    async def confirm(self, interaction, button):
+        from services import team_recruitment_decisions as decisions
+        await interaction.response.defer(ephemeral=True)
+        try:
+            if self.used or interaction.guild_id != self.draft['guild_id'] or interaction.user.id != self.draft['actor_id']:
+                raise ValueError('This decision confirmation belongs to another session or expired.')
+            result = await decisions.confirm(interaction.guild, interaction.user, self.draft, confirmed=True)
+            self.used = True
+            self.stop()
+            text = 'Application decision recorded. ' + decisions.LABELS[result['outcome']]
+            if not result['synced']:
+                text += ' Private ticket delivery needs recovery; do not repeat the decision.'
+            await interaction.followup.send(text, ephemeral=True)
+        except Exception as error:
+            await reply_error(interaction, error)
+
+    @discord.ui.button(label='Cancel', style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction, button):
+        if interaction.guild_id != self.draft['guild_id'] or interaction.user.id != self.draft['actor_id']:
+            return await interaction.response.send_message('This confirmation belongs to another session.', ephemeral=True)
+        self.used = True
+        self.stop()
+        await interaction.response.edit_message(content='No decision was recorded.', view=None)
+
+
+async def review_team_decision(interaction, ticket_id, outcome):
+    from services import team_recruitment_decisions as decisions
+    await interaction.response.defer(ephemeral=True)
+    try:
+        draft = await decisions.review(interaction.guild, interaction.user, ticket_id, outcome)
+        await interaction.followup.send(
+            f'Application #{ticket_id:04d} — {decisions.LABELS[outcome]}\n'
+            'Record this final decision? The private ticket and its history will be retained. '
+            'No role is assigned and the ticket is not closed automatically.',
+            view=TeamDecisionConfirm(draft), ephemeral=True)
+    except Exception as error:
+        await reply_error(interaction, error)
 
 
 class TeamRecruitmentBoard(SafeView):
@@ -705,6 +751,16 @@ class Tickets(commands.Cog):
                 ephemeral=True)
         except (ValueError, PermissionError) as error:
             await interaction.response.send_message(f'⚠️ {error}', ephemeral=True)
+
+    @applications.command(name='decide', description='Owner: review a final team application decision.')
+    @app_commands.choices(decision=[app_commands.Choice(name='Accept', value='ACCEPTED'),
+                                    app_commands.Choice(name='Decline', value='DECLINED')])
+    async def decide_team(self, interaction: discord.Interaction, ticket_id: int, decision: str):
+        await review_team_decision(interaction, ticket_id, decision)
+
+    @applications.command(name='withdraw', description='Withdraw your own undecided team application.')
+    async def withdraw_team(self, interaction: discord.Interaction, ticket_id: int):
+        await review_team_decision(interaction, ticket_id, 'WITHDRAWN')
 
     @ticket_tools.command(name='overview', description='Review active and closed support tickets.')
     async def overview(self, interaction: discord.Interaction):

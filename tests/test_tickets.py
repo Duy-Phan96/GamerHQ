@@ -211,6 +211,79 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
                                 expected=True, confirmed=True)
         self.assertTrue(board.requested(self.guild))  # Pausing does not retire the board.
 
+    async def test_team_application_decision_owner_confirmation_and_audit(self):
+        from services import team_recruitment_decisions as decisions
+        kind = 'MODERATOR_APPLICATION'
+        self.guild.owner_id = self.mod.id
+        tickets.set_recruitment(self.guild, self.mod, kind, True, expected=False, confirmed=True)
+        item, _ = await tickets.open_team_application(self.guild, self.a, kind, 'Help', 'Welcome')
+        tid = item['id']
+        with self.assertRaisesRegex(ValueError, 'owner'):
+            await decisions.review(self.guild, self.other_mod, tid, 'ACCEPTED')
+        with self.assertRaisesRegex(ValueError, 'applicant'):
+            await decisions.review(self.guild, self.b, tid, 'WITHDRAWN')
+        draft = await decisions.review(self.guild, self.mod, tid, 'ACCEPTED')
+        self.assertIsNone(decisions.decision(self.guild.id, tid))
+        with self.assertRaisesRegex(ValueError, 'confirm'):
+            await decisions.confirm(self.guild, self.mod, draft)
+        result = await decisions.confirm(self.guild, self.mod, draft, confirmed=True)
+        self.assertEqual(result, {'outcome': 'ACCEPTED', 'synced': True})
+        self.assertEqual(tickets.get(tid)['status'], 'OPEN')
+        self.assertEqual(decisions.decision(self.guild.id, tid)['actor_id'], self.mod.id)
+        self.a.add_roles.assert_not_awaited()
+        channel = self.guild.get_channel(item['channel_id'])
+        self.assertIn('Accepted — role review', channel.messages[item['opening_message_id']].content)
+        with self.assertRaisesRegex(ValueError, 'already'):
+            await decisions.confirm(self.guild, self.mod, draft, confirmed=True)
+        with db.connect() as conn:
+            count = conn.execute('SELECT count(*) FROM ticket_audit WHERE ticket_id=? AND action=?',
+                                 (tid, decisions.ACTIONS['ACCEPTED'])).fetchone()[0]
+        self.assertEqual(count, 1)
+        await tickets.change(self.guild, self.a, tid, 'close')
+        with self.assertRaisesRegex(ValueError, 'retention'):
+            await tickets.review_delete(self.guild, self.mod, tid)
+        self.assertEqual(decisions.decision(self.guild.id, tid)['outcome'], 'ACCEPTED')
+
+    async def test_team_application_withdrawal_survives_private_delivery_failure(self):
+        from services import team_recruitment_decisions as decisions
+        kind = 'EVENT_MANAGER_APPLICATION'
+        self.guild.owner_id = self.mod.id
+        tickets.set_recruitment(self.guild, self.mod, kind, True, expected=False, confirmed=True)
+        item, _ = await tickets.open_team_application(self.guild, self.a, kind, 'Host', 'Co-op')
+        draft = await decisions.review(self.guild, self.a, item['id'], 'WITHDRAWN')
+        with patch.object(tickets, 'publish', side_effect=TimeoutError):
+            result = await decisions.confirm(self.guild, self.a, draft, confirmed=True)
+        self.assertFalse(result['synced'])
+        self.assertEqual(decisions.decision(self.guild.id, item['id'])['outcome'], 'WITHDRAWN')
+        with self.assertRaisesRegex(ValueError, 'already'):
+            await decisions.review(self.guild, self.mod, item['id'], 'ACCEPTED')
+        await tickets.recover(self.guild)
+        channel = self.guild.get_channel(item['channel_id'])
+        self.assertIn('Withdrawn by applicant.', channel.messages[item['opening_message_id']].content)
+
+    async def test_team_application_decision_rejects_stale_preview_and_closed_ticket(self):
+        from services import team_recruitment_decisions as decisions
+        kind = 'MODERATOR_APPLICATION'
+        self.guild.owner_id = self.mod.id
+        tickets.set_recruitment(self.guild, self.mod, kind, True, expected=False, confirmed=True)
+        item, _ = await tickets.open_team_application(self.guild, self.a, kind, 'Help', 'Welcome')
+        draft = await decisions.review(self.guild, self.mod, item['id'], 'DECLINED')
+        await tickets.change(self.guild, self.mod, item['id'], 'take')
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            await decisions.confirm(self.guild, self.mod, draft, confirmed=True)
+        await tickets.change(self.guild, self.a, item['id'], 'close')
+        with self.assertRaisesRegex(ValueError, 'closed'):
+            await decisions.review(self.guild, self.mod, item['id'], 'ACCEPTED')
+        self.assertIsNone(decisions.decision(self.guild.id, item['id']))
+
+    async def test_team_application_render_bounds_discord_message_length(self):
+        kind = 'MODERATOR_APPLICATION'
+        self.guild.owner_id = self.mod.id
+        tickets.set_recruitment(self.guild, self.mod, kind, True, expected=False, confirmed=True)
+        item, _ = await tickets.open_team_application(self.guild, self.a, kind, '*' * 300, '🎮' * 300)
+        self.assertLessEqual(len(tickets.opening_text(item).encode('utf-16-le')) // 2, 2000)
+        self.assertIn('Decision: Awaiting a decision.', tickets.opening_text(item))
+
     async def test_validation_required_fields_and_feature(self):
         for subject,description,feature in [('', 'body','Bot'),('subject',' ','Bot'),('x'*101,'body','Bot'),('subject','x'*901,'Bot'),('subject','body','bad')]:
             with self.assertRaises(ValueError): await tickets.open_ticket(self.guild,self.a,subject,description,feature)

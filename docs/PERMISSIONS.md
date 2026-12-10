@@ -135,3 +135,9 @@ support ticket requirements and recovery checks apply without new Discord
 permissions. The future moderator role must not carry Administrator, Manage
 Server or Manage Roles; no automatic Kick/Ban or unrelated private-area grants.
 Official-event actions must be separately authorized by the Skill.
+
+Application acceptance/decline is owner-only and separately confirmed; the
+applicant alone may withdraw an undecided open application. Decisions persist
+in the existing private ticket audit and do not assign a role, close the
+ticket, or change permissions. Application history is excluded from generic
+permanent ticket deletion until an explicit retention policy is reviewed.

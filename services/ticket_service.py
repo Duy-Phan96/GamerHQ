@@ -115,8 +115,8 @@ def recruitment_applicant(guild, member, kind):
 async def open_team_application(guild, member, kind, motivation, contribution):
     member = recruitment_applicant(guild, member, kind)
     motivation, contribution = motivation.strip(), contribution.strip()
-    if not 1 <= len(motivation) <= 400 or not 1 <= len(contribution) <= 400:
-        raise ValueError('Please answer both questions (1–400 characters each).')
+    if not 1 <= len(motivation) <= 300 or not 1 <= len(contribution) <= 300:
+        raise ValueError('Please answer both questions (1–300 characters each).')
     label, question = TEAM_APPLICATIONS[kind]
     description = f'Why would you like to join the team?\n{motivation}\n\n{question}\n{contribution}'
     return await open_ticket(guild, member, label + ' Application', description, ticket_type=kind)
@@ -262,6 +262,7 @@ def opening_text(item):
     unavailable = ' (left/unavailable)' if item['creator_left'] else ''
     kind = item.get('ticket_type', 'GENERAL_SUPPORT')
     if kind in TEAM_APPLICATIONS:
+        from services import team_recruitment_decisions as decisions
         answers = discord.utils.escape_markdown(discord.utils.escape_mentions(item['description']))
         intro = ('This application ticket is closed. Its private history is retained.'
                  if item['status'] == 'CLOSED' else
@@ -269,7 +270,8 @@ def opening_text(item):
                  'Ticket closure is not an acceptance decision. No role is granted by this ticket.')
         return (f'{ticket_title(item)}\n\n{intro}\n\n'
                 f'Applicant: <@{item["creator_discord_id"]}>{unavailable}\n'
-                f'Assigned to: {assigned}\nStatus: {item["status"]}\n\n{answers}')
+                f'Assigned to: {assigned}\nStatus: {item["status"]}\n'
+                f'Decision: {decisions.status(item)}\n\n{answers}')
     if kind == 'ELECTRICITY_REQUEST':
         intro = REQUEST_COPY[kind][1] if item['status'] != 'CLOSED' else 'This request is closed. Its history remains available to you and the GamerHQ team.'
         return (f'{ticket_title(item)}\n\n{intro}\n\n'
@@ -630,6 +632,8 @@ async def _review_delete(guild, actor, ticket_id):
     tenants.require_guild(guild.id)
     item = get(ticket_id)
     authorize(guild, actor, item, staff_only=True)
+    if item['ticket_type'] in TEAM_APPLICATIONS:
+        raise ValueError('Application retention requires separate owner review; generic deletion is unavailable.')
     current_actor = await guild.fetch_member(actor.id)
     if (current_actor.id != actor.id or current_actor.guild.id != guild.id
             or not staff(current_actor)):

@@ -2,9 +2,9 @@
 
 ## Status and ownership
 
-Development slices A and B1: private intake and optional managed Applications
-board (CI pending). No live activation, automatic role grant, recruitment
-decision, event team dashboard or official event Skill changes yet.
+Development slices A and B1/B2: private intake, optional managed Applications
+board and confirmed decisions (CI pending). No live activation, automatic
+role grant, event team dashboard or official event Skill changes yet.
 This is the chat's Phase 4; the canonical roadmap calls the broader work
 Applications & Event Team. Distinct from Phase 3 optional event participation
 applications (#453/#455, Event Manager Skill PR #19). Mainchat coordinates
@@ -53,7 +53,7 @@ channel/pin creation at startup, scheduled advertising or unsolicited pings.
   per guild; no automatic activation on an existing server or fresh template.
   For GamerHQ, intended ongoing recruitment after approved acceptance.
 - Member: `/applications apply` chooses position. Private notice explains
-  existing staff visibility before opening two required 1–400 character
+  existing staff visibility before opening two required 1–300 character
   answers. Modal and confirmation are actor/guild-bound.
 - Reuse existing support ticket reservation, persisted type, private category,
   pin, staff overview, audit and recovery. One open application per member
@@ -74,10 +74,16 @@ channel/pin creation at startup, scheduled advertising or unsolicited pings.
 ## Slice B — managed board and role decision
 
 The optional managed board above uses the existing registry/template. Staff
-can review/ask questions; decision is distinct from
-ticket close. Explicit owner approval required to grant Moderator or other
-elevated privileges. No self-approval. Durable decision and role-grant
-receipt: pending grant, observed exact role membership, completed or held;
+can review/ask questions. Owner-only `/applications decide` accepts or declines
+an open team application after a private snapshot-bound preview/confirmation.
+Applicant-only `/applications withdraw` records withdrawal; no self-review,
+duplicate decision, ordinary support ticket decision or decision on a closed
+ticket. Decisions are immutable existing ticket audit entries, rendered in the
+original private ticket. Closing is a separate action; uncertain message
+delivery recovers from the stored decision. Generic permanent deletion is
+blocked for applications pending an explicit retention policy. No role grant
+is implied. Future separate role grant receipt: pending grant, observed exact
+role membership, completed or held;
 no repeat grants on ambiguous effects. Verify guild, actor, applicant,
 role mapping/permissions/hierarchy and current membership at confirmation
 and effect. Revoke only owned grants on a separately reviewed action.
