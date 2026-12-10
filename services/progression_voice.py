@@ -26,6 +26,20 @@ class VoiceWindowTracker:
         self.policies.pop(guild_id, None)
         self.samples.pop(guild_id, None)
 
+    def invalidate(self, guild_id, member_ids):
+        """Discard unfinished intervals after a gateway eligibility interruption.
+
+        A completed pending receipt remains retryable. Remove interrupted
+        members from the last sample too, so an in-flight acknowledgement
+        cannot resurrect an invalidated interval.
+        """
+        affected = set(member_ids)
+        for member_id in affected:
+            self.windows.pop((guild_id, member_id), None)
+        if guild_id in self.samples:
+            minute, eligible = self.samples[guild_id]
+            self.samples[guild_id] = (minute, eligible - affected)
+
     def sample(self, guild_id, eligible, minute, window, *, policy):
         if self.policies.get(guild_id) != policy:
             self.clear_guild(guild_id)

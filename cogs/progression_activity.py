@@ -36,6 +36,21 @@ def eligible_voice_members(guild: discord.Guild, channel: discord.VoiceChannel, 
     return humans if len(humans) >= 2 else ()
 
 
+def interrupted_voice_members(guild, member, before, after, *, exclude_deafened):
+    """Use gateway transitions to notice gaps between minute samples."""
+    previous, current = getattr(before, "channel", None), getattr(after, "channel", None)
+    moved = getattr(previous, "id", None) != getattr(current, "id", None)
+    deaf_before = bool(getattr(before, "self_deaf", False) or getattr(before, "deaf", False))
+    deaf_after = bool(getattr(after, "self_deaf", False) or getattr(after, "deaf", False))
+    if getattr(member, "bot", False) or not (moved or (exclude_deafened and deaf_before != deaf_after)):
+        return set()
+    affected = {member.id}
+    for channel in (previous, current):
+        if channel is not None and not eligible_voice_members(guild, channel, exclude_deafened=exclude_deafened):
+            affected.update(item.id for item in channel.members if not item.bot)
+    return affected
+
+
 def _member_role_ids(member) -> set[int]:
     return {
         int(role.id)
@@ -270,6 +285,15 @@ class ProgressionActivity(commands.Cog):
     async def on_member_update(self, before: discord.Member, after: discord.Member):
         await dispatch_member_progression_signals(self.bot, before, after)
 
+    @commands.Cog.listener()
+    async def on_voice_state_update(self, member, before, after):
+        # The tracker is transient and keyed by guild; no DB or Discord writes.
+        guild = member.guild
+        policy = self._voice_windows.policies.get(guild.id)
+        if policy is not None:
+            self._voice_windows.invalidate(guild.id,
+                interrupted_voice_members(guild, member, before, after, exclude_deafened=policy[1]))
+
     @tasks.loop(minutes=1)
     @tenant_cycle
     async def voice_sampler(self):
@@ -316,6 +340,16 @@ async def award_completed_lfg(bot, guild: discord.Guild, event: dict) -> None:
             return
     except Exception:
         return
+
+    # The Phase 5 package requires confirmed completion evidence. The legacy
+    # LFG roster cannot prove attendance or successful hosting. Preserve the
+    # old package's compatibility path only; never silently award on upgrade.
+    registry = getattr(runtime, "registry", None)
+    if registry is not None and registry.contains("progression"):
+        manifest = registry.get("progression").manifest
+        if "progression.validate-config.v1" in {api.id for api in manifest.management_apis.exposes}:
+            log.debug("Legacy LFG completion excluded from confirmed progression guild=%s", guild.id)
+            return
 
     occurred_at = int(event.get("ended_at") or time.time())
     event_id = int(event["id"])
