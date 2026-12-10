@@ -356,6 +356,60 @@ def execute(operation, payload, policy, state, backend, save, *, verifier=verify
         raise Denied('HOST_' + evidence['stagingFailure'] if evidence else 'AUTOMATION_OPERATION_FAILED') from None
 
 
+# Only static, reviewed frame names and bounded exception categories are
+# retained locally. Never include exception messages, source text, locals,
+# request bodies, tokens, subprocess output, or absolute paths.
+_DIAGNOSTIC_FILES = frozenset({
+    'bridge.py', 'backend.py', 'policy.py', 'oidc.py', 'pilot_generation.py',
+    'pilot_activation.py', 'pilot_cutover.py', 'skill_staging.py',
+    'staging_configuration.py', 'staging_errors.py', 'staging_tenant_preview_entry.py',
+    'staging_dispatch.py', 'staging_tenant_rehearsal.py',
+})
+_DIAGNOSTIC_TYPES = frozenset({
+    'Denied', 'VerificationFailure', 'StagingFailure', 'ValueError', 'TypeError',
+    'KeyError', 'AttributeError', 'RuntimeError', 'PermissionError', 'OSError',
+    'FileNotFoundError', 'TimeoutError', 'BlockingIOError', 'CalledProcessError',
+    'TimeoutExpired', 'ImportError', 'ModuleNotFoundError', 'JSONDecodeError',
+    'OverflowError', 'IndexError', 'AssertionError', 'HTTPError', 'URLError',
+})
+
+
+def prepare_failure_evidence(error):
+    chain, seen = [], set()
+    while error is not None and id(error) not in seen and len(chain) < 3:
+        seen.add(id(error))
+        name = type(error).__name__
+        frames = []
+        tb = error.__traceback__
+        # Do not resolve source or access frame locals.
+        for _ in range(64):
+            if tb is None:
+                break
+            filename = Path(tb.tb_frame.f_code.co_filename).name
+            if filename in _DIAGNOSTIC_FILES:
+                frames.append({'file': filename, 'line': tb.tb_lineno})
+            tb = tb.tb_next
+        chain.append({'exceptionType': name if name in _DIAGNOSTIC_TYPES else 'OtherException',
+                      'frames': frames[-8:]})
+        # The outer public error intentionally suppresses messages/context.
+        # Keep only safe code positions of the suppressed exception.
+        error = error.__cause__ or error.__context__
+    return chain
+
+
+def audit_prepare_failure(audit_id, error):
+    import re
+    import syslog
+    if not isinstance(audit_id, str) or not re.fullmatch('[0-9a-f]{32}', audit_id):
+        return
+    syslog.openlog('gamerhq-staging', syslog.LOG_PID, syslog.LOG_AUTHPRIV)
+    syslog.syslog(syslog.LOG_NOTICE, json.dumps({
+        'operation': 'automation-tenant-pilot-activation-prepare',
+        'state': 'DIAGNOSTIC', 'id': audit_id, 'uid': os.geteuid(),
+        'exceptions': prepare_failure_evidence(error),
+    }))
+
+
 def main():
     import fcntl
     from tools.staging_dispatch import protected_file, PROFILE, CONTROL, environment
@@ -404,8 +458,14 @@ def main():
             backend = HostBackend(profile, policy)
             backend.operation_lock = lock.fileno()
             result = execute(operation, envelope['configuration'], policy, state, backend, lambda value: write_record(state_file, value))
-        except Exception:
-            audit('automation-' + operation, 'FAILED', audit_id=audit_id); raise
+        except Exception as error:
+            audit('automation-' + operation, 'FAILED', audit_id=audit_id)
+            if operation == 'tenant-pilot-activation-prepare' and profile.get('pilotGeneration') == 'active-pilot-rc21-v20':
+                try:
+                    audit_prepare_failure(audit_id, error)
+                except Exception:
+                    pass  # Diagnostics must never change the original denial.
+            raise
         audit('automation-' + operation, 'PASS', audit_id=audit_id)
         print(json.dumps({'result': 'PASS', 'operation': operation, 'auditId': audit_id, 'productionChanged': False, **result}))
 
