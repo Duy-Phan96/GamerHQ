@@ -2647,7 +2647,9 @@ def test_rc21_enrollment_preserves_rc20_and_resumes(active_upgrade_installed,mon
     from test_staging_rc21_enrollment import prepared_pair
     import pwd
     f=active_upgrade_installed
-    source=f.source
+    source='ff1c38d82564c946d22d6af2107b737459c0a85a'
+    git(f.mirror,'update-ref','refs/heads/main',source)
+    assert git(f.mirror,'show',source+':tools/enroll_staging_rc21.py') == Path(installer.__file__).read_bytes()
     account=pwd.getpwnam('gamerhq-staging-bridge')
     uid,gid=account.pw_uid,account.pw_gid
     control=f.marker.parent
@@ -2760,3 +2762,76 @@ def test_rc21_enrollment_preserves_rc20_and_resumes(active_upgrade_installed,mon
             assert (old/prefix/name).read_bytes()==git(f.mirror,'show',installer.PREVIOUS+':tools/staging_automation/'+name)
     assert json.loads(marker.read_bytes())['qualification']['packageQualification']['candidateLayers']==21
     assert installer.enroll(source,installer.APPROVAL)['alreadyEnrolled'] is True
+
+
+@pytest.mark.parametrize('boundary',[None,'PREPARED','entry','policy','COMMITTED','bad-proof','state-tampered'])
+def test_rc21_prepare_repair_preserves_enrollment_and_resumes(active_upgrade_installed,monkeypatch,boundary):
+    from tools import enroll_staging_rc21_prepare_repair as repair
+    f=active_upgrade_installed
+    test_rc21_enrollment_preserves_rc20_and_resumes(f,monkeypatch,None)
+    control=f.marker.parent
+    worker=f.root/'worker'
+    old=f.root/'automation-controller/revisions'/repair.PREVIOUS
+    old_policy=json.loads(f.policy.read_bytes())
+    # Simulate consumed prepare token; historical enrollment state is immutable.
+    state=json.loads(f.state.read_bytes())
+    state['usedTokens']={'failed-prepare-token':9999999999}
+    f.state.write_bytes(repair.encode(state))
+    retained={p:p.read_bytes() for p in (f.state,f.profile,control/repair.ENROLLMENT,
+                  worker/'tenant-pilot-cutover-rc20-v19.json')}
+    old_entry=f.entry.read_bytes()
+    old_policy_raw=f.policy.read_bytes()
+    old_modules={p.relative_to(old):p.read_bytes() for p in old.rglob('*') if p.is_file()}
+    monkeypatch.setattr(repair,'ROOT',f.root)
+    monkeypatch.setattr(repair,'CONTROL',control)
+    monkeypatch.setattr(repair,'REPOSITORY',f.mirror.as_uri())
+    original_run=subprocess.run
+    mode=[boundary]
+    def run(command,*args,**kwargs):
+        if command[0]=='/usr/sbin/runuser' and any('rc21-prepare-repair-' in part for part in command):
+            packet=json.loads(kwargs['input'])
+            assert packet['policy']=={**old_policy,'controllerCommit':f.source}
+            assert packet['candidate']==repair.CANDIDATE
+            assert packet['profile']['pilotGeneration']==repair.GENERATION
+            assert '--property=ProtectSystem=strict' in command
+            code=command[-2]
+            compile(code,'<rc21-prepare-repair>','exec')
+            assert 'verify_candidate_ci(q,q[\'tenantPilotActivation\'])' in code
+            assert 'pair=verify_pair(b)' in code
+            proof=repair.expected_proof()
+            if mode[0]=='bad-proof':
+                proof['ciRuns']=['48636793624']
+            return subprocess.CompletedProcess(command,0,json.dumps(proof),'')
+        return original_run(command,*args,**kwargs)
+    monkeypatch.setattr(subprocess,'run',run)
+    def interrupt(phase):
+        if phase==boundary:raise PowerLoss()
+    marker=control/repair.MARKER
+    if boundary=='state-tampered':
+        f.state.write_bytes(repair.encode({**state,'recoveryRequired':True}))
+        with pytest.raises(ValueError,match='REPAIR_STATE_REJECTED'):
+            repair.enroll(f.source,repair.APPROVAL)
+        assert not marker.exists() and f.entry.read_bytes()==old_entry and f.policy.read_bytes()==old_policy_raw
+        f.state.write_bytes(retained[f.state])
+    elif boundary=='bad-proof':
+        with pytest.raises(ValueError,match='REPAIR_PREFLIGHT_REJECTED'):
+            repair.enroll(f.source,repair.APPROVAL)
+        assert not marker.exists() and f.entry.read_bytes()==old_entry and f.policy.read_bytes()==old_policy_raw
+        mode[0]=None
+    elif boundary:
+        with pytest.raises(PowerLoss):
+            repair.enroll(f.source,repair.APPROVAL,checkpoint=interrupt)
+        assert json.loads(marker.read_bytes())['phase']==('COMMITTED' if boundary=='COMMITTED' else 'PREPARED')
+    result=repair.enroll(f.source,repair.APPROVAL)
+    assert result['state']=='RC21_PREPARE_REPAIR_ENROLLED'
+    assert result['activationAuthorized'] is False
+    assert json.loads(f.policy.read_bytes())=={**old_policy,'controllerCommit':f.source}
+    assert all(p.read_bytes()==body for p,body in retained.items())
+    assert all((old/p).read_bytes()==body for p,body in old_modules.items())
+    target=f.root/'automation-controller/revisions'/f.source
+    for name,body in old_modules.items():
+        expected=(git(f.mirror,'show',f.source+':tools/staging_automation/pilot_activation.py')
+                  if name.as_posix() in ('staging_automation/pilot_activation.py','pilot-source/tools/staging_automation/pilot_activation.py') else body)
+        assert (target/name).read_bytes()==expected
+    assert not (worker/repair.JOURNAL).exists()
+    assert repair.enroll(f.source,repair.APPROVAL)['alreadyEnrolled'] is True
