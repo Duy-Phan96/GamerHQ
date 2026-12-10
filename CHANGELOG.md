@@ -2,7 +2,17 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc20] - 2026-12-10
+
+### Added
+
 - Add reviewed text-only Managed Rules publication, registration and template support (#438); preserve manual rules and native screening.
+- Extend the existing Event Builder, invitations, public card and My Events with optional private participation applications for native one-time events (#453); Direct Join remains default.
+- Current event host reviews applications; atomic admission preserves event/resource identities, existing membership, and private answers. Best-effort private decision notice uses the existing delivery path.
+
+### Safety
+
+- Reviewed Event Manager 0.1.6 private overlay; SDK 0.3.2 and three public Skill pins unchanged. Generic Web application operations remain disabled. No automatic Rules migration or legacy cleanup. Exact candidate CI, paired image/restore rehearsal, protected Staging and owner acceptance required before Production.
 
 ## [1.0.0-beta.2-rc19] - 2026-12-10
 
