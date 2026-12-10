@@ -6,6 +6,7 @@ never its persistence, recurrence engine, channel creation or lifecycle handlers
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import secrets
 from datetime import date, datetime, time
@@ -177,8 +178,8 @@ class DraftPage(discord.ui.View):
     def __init__(self, builder):
         super().__init__(timeout=900)
         self.builder = builder
-        self.original = dict(builder.draft)
-        self.draft = dict(builder.draft)
+        self.original = copy.deepcopy(builder.draft)
+        self.draft = copy.deepcopy(builder.draft)
 
     async def interaction_check(self, interaction):
         if self.is_finished() or self.builder.draft != self.original:
@@ -215,6 +216,16 @@ class SettingsView(DraftPage):
     def __init__(self, builder):
         super().__init__(builder)
         fields = [field for field in builder.fields if field.config_path in self.LABELS]
+        if builder.participation_policy:
+            button = discord.ui.Button(label="Participation", row=1, style=discord.ButtonStyle.secondary)
+
+            async def participation(interaction):
+                if await self.interaction_check(interaction):
+                    page = ParticipationView(self)
+                    await interaction.response.edit_message(content=page.content(), view=page)
+
+            button.callback = participation
+            self.add_item(button)
         if not fields:
             return
         select = discord.ui.Select(placeholder="Choose an advanced setting", row=0,
@@ -244,8 +255,133 @@ class SettingsView(DraftPage):
                 f"**Duration:** {draft.get('durationMinutes', 120)} minutes\n"
                 f"**Description:** {safe(draft.get('description') or 'None', 350)}\n"
                 f"**Schedule:** {draft.get('startDate', '—')} at {draft.get('localTime', '—')} "
-                f"({safe(draft.get('timezone', 'UTC'))})\n**Player limit:** {draft.get('maxPlayers', 5)}\n\n"
-                "Apply updates this draft. Preview and save the event to publish your changes.")
+                f"({safe(draft.get('timezone', 'UTC'))})\n**Player limit:** {draft.get('maxPlayers', 5)}\n"
+                + (f"**Participation:** {participation_label(draft)}\n" if self.builder.participation_policy else "")
+                + "\nApply updates this draft. Preview and save the event to publish your changes.")
+
+
+def participation_label(draft):
+    return "Application Required" if draft.get("participationMode") == "application_required" else "Direct Join"
+
+
+class ParticipationQuestionsModal(discord.ui.Modal):
+    """Edit the existing draft only; leading * marks a required question."""
+
+    def __init__(self, page):
+        super().__init__(title="Application Questions")
+        self.page = page
+        self.inputs = []
+        current = page.questions
+        for index in range(page.policy["maxQuestions"]):
+            question = current[index] if index < len(current) else None
+            value = (("*" if question["required"] else "") + question["label"]) if question else ""
+            control = discord.ui.TextInput(label=f"Question {index + 1} (* = required)",
+                default=value, required=False, max_length=page.policy["maxQuestionLength"] + 1)
+            self.inputs.append(control)
+            self.add_item(control)
+
+    async def on_submit(self, interaction):
+        if not await self.page.interaction_check(interaction):
+            return
+        questions = []
+        for index, control in enumerate(self.inputs):
+            value = str(control).strip()
+            if not value:
+                continue
+            required = value.startswith("*")
+            label = (value[1:] if required else value).strip()
+            if not label or len(label) > self.page.policy["maxQuestionLength"]:
+                return await interaction.response.send_message("Enter a short question after the optional *.", ephemeral=True)
+            existing = self.page.questions[index] if index < len(self.page.questions) else None
+            questions.append({"id": existing["id"] if existing else secrets.token_hex(8),
+                              "label": label, "required": required})
+        self.page.questions = questions
+        await interaction.response.edit_message(content=self.page.content(), view=self.page,
+            allowed_mentions=discord.AllowedMentions.none())
+
+
+class ParticipationView(discord.ui.View):
+    """A nested settings page, not another event creator."""
+
+    def __init__(self, settings):
+        super().__init__(timeout=900)
+        self.settings = settings
+        self.policy = settings.builder.participation_policy
+        self.original = copy.deepcopy(settings.draft)
+        self.mode = self.original.get("participationMode", "direct_join")
+        self.questions = copy.deepcopy(self.original.get("applicationQuestions", []))
+        self.eligible = settings.builder.application_native and self.original.get("kind") == "once"
+        self.refresh_controls()
+
+    def refresh_controls(self):
+        self.direct.style = discord.ButtonStyle.primary if self.mode == "direct_join" else discord.ButtonStyle.secondary
+        self.required.style = discord.ButtonStyle.primary if self.mode == "application_required" else discord.ButtonStyle.secondary
+        self.required.disabled = not self.eligible
+        self.edit_questions.disabled = self.mode != "application_required" or not self.eligible
+        self.apply.disabled = self.mode == "application_required" and not self.eligible
+
+    async def interaction_check(self, interaction):
+        if self.is_finished() or self.settings.draft != self.original:
+            await interaction.response.send_message("Reopen Participation from Advanced Settings.", ephemeral=True)
+            return False
+        return await self.settings.interaction_check(interaction)
+
+    def content(self):
+        lines = ["# Participation", "", f"**Mode:** {participation_label({'participationMode': self.mode})}",
+                 "Direct Join: eligible players can join immediately.",
+                 "Application Required: the host reviews applications before admission."]
+        if not self.eligible:
+            lines.append("Applications are available only for native one-time events.")
+        if self.mode == "application_required":
+            lines.append("**Questions**")
+            lines.extend(f"{i + 1}. {safe(q['label'], 90)} ({'Required' if q['required'] else 'Optional'})"
+                         for i, q in enumerate(self.questions))
+            if not self.questions:
+                lines.append("No questions — players still apply for approval.")
+            lines.append("Use * at the start of a question to make the answer required. Leave a field blank to remove it.")
+        lines.append("Apply updates Advanced Settings only. Preview and save the original event to publish.")
+        return "\n".join(lines)
+
+    async def select_mode(self, interaction, mode):
+        if not await self.interaction_check(interaction):
+            return
+        if mode == "application_required" and not self.eligible:
+            return await interaction.response.send_message("Choose a native one-time event first.", ephemeral=True)
+        self.mode = mode
+        self.refresh_controls()
+        await interaction.response.edit_message(content=self.content(), view=self,
+            allowed_mentions=discord.AllowedMentions.none())
+
+    @discord.ui.button(label="Direct Join", row=0)
+    async def direct(self, interaction, button):
+        await self.select_mode(interaction, "direct_join")
+
+    @discord.ui.button(label="Application Required", row=0)
+    async def required(self, interaction, button):
+        await self.select_mode(interaction, "application_required")
+
+    @discord.ui.button(label="Edit Questions", row=1)
+    async def edit_questions(self, interaction, button):
+        if await self.interaction_check(interaction) and self.mode == "application_required" and self.eligible:
+            await interaction.response.send_modal(ParticipationQuestionsModal(self))
+
+    @discord.ui.button(label="Apply", style=discord.ButtonStyle.success, row=2)
+    async def apply(self, interaction, button):
+        if not await self.interaction_check(interaction):
+            return
+        if self.mode == "application_required" and not self.eligible:
+            return await interaction.response.send_message("Choose Direct Join for this event.", ephemeral=True)
+        self.settings.draft.update(participationMode=self.mode,
+            applicationQuestions=copy.deepcopy(self.questions) if self.mode == "application_required" else [])
+        await interaction.response.edit_message(content=self.settings.content(), view=self.settings,
+            allowed_mentions=discord.AllowedMentions.none())
+        self.stop()
+
+    @discord.ui.button(label="Back", row=2)
+    async def back(self, interaction, button):
+        if await self.interaction_check(interaction):
+            await interaction.response.edit_message(content=self.settings.content(), view=self.settings)
+            self.stop()
 
 
 class ParticipantSelect(discord.ui.UserSelect):
@@ -281,7 +417,9 @@ class ParticipantsView(DraftPage):
         host = f"<@{self.builder.owner_id}>" if self.builder.owner_id else "Unassigned"
         return (f"# Manage Players\n\n**Host:** {host}\n**Event members ({len(members)}/{self.builder.max_players}):** {names(members)}\n"
                 f"**Pending invitations ({len(invited)}):** {names(invited)}\n\n"
-                "Players can accept in /lfg invitations. Invitations do not reserve a slot. Apply updates the draft.")
+                + ("Players can apply in /lfg invitations; host approval is required. "
+                   if self.draft.get("participationMode") == "application_required" else "Players can accept in /lfg invitations. ")
+                + "Invitations do not reserve a slot. Apply updates the draft.")
 
     async def picker(self, interaction, *, remove):
         if not await self.interaction_check(interaction):
@@ -374,12 +512,15 @@ class GameView(DraftPage):
 
 
 class SkillEventEditor(discord.ui.View):
-    def __init__(self, actor_id, fields, draft, *, event_id=None, revision=None, guild_id=None, legacy_schedule=False, owner_id=None):
+    def __init__(self, actor_id, fields, draft, *, event_id=None, revision=None, guild_id=None, legacy_schedule=False, owner_id=None,
+                 participation_policy=None, application_native=True):
         super().__init__(timeout=900)
         self.actor_id, self.fields, self.draft, self.guild_id = actor_id, fields, draft, guild_id
         self.event_id, self.revision = event_id, revision
         self.original_invites = selected_ids(draft.get("invited", ""))
         self.legacy_schedule = legacy_schedule
+        self.participation_policy = participation_policy
+        self.application_native = application_native and not legacy_schedule
         self.owner_id = str(actor_id) if not event_id else owner_id
         self.recurring_days = list(draft.get("weekdays", []))
         self.request_id, self.reviewed = secrets.token_hex(16), None
@@ -529,6 +670,10 @@ class SkillEventEditor(discord.ui.View):
             content += f"\n**Event players:** {len(selected_ids(self.draft.get('members', '')))} · **Invited:** {len(selected_ids(self.draft.get('invited', '')))}"
             content += (f"\n**Duration:** {self.draft.get('durationMinutes', 120)} min"
                 f" · **Event chat:** {'On' if self.draft.get('chatEnabled', True) else 'Off'}")
+            if self.draft.get("participationMode") == "application_required":
+                content += "\n**Participation:** Application Required"
+                for index, question in enumerate(self.draft.get("applicationQuestions", [])):
+                    content += f"\n{index + 1}. {safe(question['label'], 90)} ({'Required' if question['required'] else 'Optional'})"
             if self.legacy_schedule and not self.draft.get("convertLegacySchedule"):
                 content += "\nImported schedule and existing end condition retained."
             if self.draft.get("convertLegacySchedule"):

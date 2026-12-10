@@ -77,6 +77,7 @@ class PublicCard:
     registered: int
     capacity: int
     recurring: bool
+    application_required: bool = False
 
 
 def project(snapshot, *, now=None):
@@ -109,7 +110,8 @@ def project(snapshot, *, now=None):
             raise ValueError("Invalid public event capacity or occurrence.")
         cards[event_id] = PublicCard(event_id, str(config["name"])[:100], str(config.get("game") or "")[:100],
             str(config.get("description") or "")[:500], str(event.get("ownerId") or ""),
-            row["startAt"], len(set(row["participants"])), capacity, config.get("kind") != "once")
+            row["startAt"], len(set(row["participants"])), capacity, config.get("kind") != "once",
+            config.get("participationMode") == "application_required")
     return cards
 
 
@@ -121,14 +123,14 @@ def controls(guild_id, card):
     token = card_token(guild_id, card.event_id)
     view = discord.ui.View(timeout=None)
     for action, label, style in (
-        ("join", "Join", discord.ButtonStyle.success),
+        ("apply", "Apply", discord.ButtonStyle.success) if card.application_required else ("join", "Join", discord.ButtonStyle.success),
         ("leave", "Leave", discord.ButtonStyle.secondary),
         ("details", "Details", discord.ButtonStyle.secondary),
         ("share", "Share", discord.ButtonStyle.secondary),
     ):
         view.add_item(discord.ui.Button(label=label, style=style,
             custom_id=f"gamerhq:lfg-card:{action}:{token}:{card.start_at}",
-            disabled=action == "join" and card.registered >= card.capacity))
+            disabled=action in ("join", "apply") and card.registered >= card.capacity))
     return view
 
 
@@ -145,6 +147,8 @@ def render(guild_id, card):
     embed.add_field(name="Date", value=f"<t:{card.start_at}:F>", inline=False)
     embed.add_field(name="Players", value=f"{card.registered} / {card.capacity}")
     embed.add_field(name="Schedule", value="Recurring" if card.recurring else "One-time")
+    if card.application_required:
+        embed.add_field(name="Participation", value="Application Required")
     embed.set_footer(text=marker(guild_id, card.event_id))
     return embed
 
@@ -238,7 +242,10 @@ async def publish(guild, channel, card, state=None):
         state = None
     state = state or {"eventId": event_id, "channelId": channel.id}
     message = await _message(guild, channel, event_id, state)
-    fingerprint = _digest(asdict(card))
+    projection = asdict(card)
+    if not card.application_required:
+        projection.pop("application_required")
+    fingerprint = _digest(projection)
     if message is None:
         state.update(messageId=None, pending=True, digest=None)
         save(guild.id, event_id, state)
