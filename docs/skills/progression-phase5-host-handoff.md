@@ -37,3 +37,6 @@ Admin scalar settings use the existing management schema. A guided
 achievement/reward configuration flow and explicit role mapping review still
 need verification; no roles are created or granted automatically. Existing
 permissionless role adapter remains authoritative. No production changes.
+
+## Admin slice
+The existing Progression menu now exposes paged achievement/reward editing, create metric or signal achievements, edit names/XP/conditions, enable/disable, cosmetic level-role selection, event caps, deafened policy and leaderboard activation. New rules initially disabled. All saves use the existing Confirm Save with read-only revision-bound Skill validation and actual bounded diff. Role preflight at review and confirm rejects managed and permission-bearing/access roles. Existing general reward bundles can be renamed/disabled; arbitrary multi-grant editing and changing claimed reward targets are not provided. No deletion, automatic role creation, retroactive grant or history reset. External Discord role reassignment after review still requires safety review; no live changes.

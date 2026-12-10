@@ -1,5 +1,6 @@
 """Friendly entry points over the existing reviewed server operations."""
 import uuid
+from copy import deepcopy
 from types import SimpleNamespace
 
 import discord
@@ -1449,6 +1450,8 @@ class ProgressionView(Menu):
         self.action('Achievements', self.achievements)
         self.action('Rewards', self.rewards)
         self.action('Announcements', self.announcements)
+        if 'leaderboard' in config:
+            self.action('Leaderboard', self.leaderboard)
         self.action('Back to Skill', self.back)
 
     async def xp_sources(self, interaction):
@@ -1463,6 +1466,9 @@ class ProgressionView(Menu):
         )
 
     async def achievements(self, interaction):
+        from cogs.progression_admin import open_rules, supports_review
+        if supports_review(interaction.client):
+            return await open_rules(interaction, self.guild, self.admin_id, self.config, 'achievements')
         lines = ['# 🏅 Achievements', 'Configured achievements:']
         for item in self.config.get('achievements', ())[:20]:
             lines.append(
@@ -1476,6 +1482,9 @@ class ProgressionView(Menu):
         )
 
     async def rewards(self, interaction):
+        from cogs.progression_admin import open_rules, supports_review
+        if supports_review(interaction.client):
+            return await open_rules(interaction, self.guild, self.admin_id, self.config, 'rewards')
         lines = ['# 🎁 Rewards']
         rewards = self.config.get('rewards', ())
         if not rewards:
@@ -1492,6 +1501,12 @@ class ProgressionView(Menu):
             content='\n'.join(lines)[:1950],
             view=ProgressionBackView(self.guild, self.admin_id, self.config),
         )
+
+    async def leaderboard(self, interaction):
+        from cogs.progression_admin import review
+        draft = deepcopy(self.config)
+        draft['leaderboard']['enabled'] = not draft['leaderboard']['enabled']
+        await review(interaction, self.guild, self.admin_id, self.config, draft, 'Leaderboard visibility')
 
     async def announcements(self, interaction):
         await interaction.response.edit_message(
@@ -1539,6 +1554,8 @@ def _progression_sources_text(config):
             detail += f" / {int(source.get('windowMinutes', 10))} min · cap {int(source.get('dailyCap', 0))}/day"
         elif key == 'chat':
             detail += f" / {int(source.get('cooldownMinutes', 5))} min · cap {int(source.get('dailyCap', 0))}/day"
+        elif 'dailyCap' in source:
+            detail += f" · cap {int(source['dailyCap'])}/day"
         lines.append(f"{state} **{labels.get(key, key)}** — {detail}")
     return '\n'.join(lines)[:1950]
 
@@ -1599,16 +1616,23 @@ class ProgressionSourceDetailView(Menu):
         source = (self.config.get('xpSources') or {}).get(key) or {}
         self.action('Disable' if source.get('enabled') else 'Enable', self.toggle)
         self.action('Edit Values', self.edit)
+        if key == 'voice' and 'excludeDeafened' in source:
+            self.action('Toggle Deafened Policy', self.deafened)
         self.action('Back', self.back)
+
+    async def deafened(self, interaction):
+        from cogs.progression_admin import review
+        draft = deepcopy(self.config)
+        source = draft['xpSources'][self.key]
+        source['excludeDeafened'] = not source['excludeDeafened']
+        await review(interaction, self.guild, self.admin_id, self.config, draft, 'Voice eligibility')
 
     async def toggle(self, interaction):
         draft = dict(self.config)
         draft['xpSources'] = {k: dict(v) for k, v in self.config['xpSources'].items()}
         draft['xpSources'][self.key]['enabled'] = not draft['xpSources'][self.key].get('enabled', True)
-        await interaction.response.edit_message(
-            content=_progression_config_review_text(self.config, draft, f'Update XP source: {self.key}'),
-            view=ProgressionConfigConfirmView(self.guild, self.admin_id, self.config, draft),
-        )
+        from cogs.progression_admin import review
+        await review(interaction, self.guild, self.admin_id, self.config, draft, f'Update XP source: {self.key}')
 
     async def edit(self, interaction):
         await interaction.response.send_modal(
@@ -1637,8 +1661,13 @@ class ProgressionSourceModal(discord.ui.Modal):
             self.timing = discord.ui.TextInput(label='Cooldown minutes', default=str(source.get('cooldownMinutes', 5)), max_length=5)
             self.cap = discord.ui.TextInput(label='Daily XP cap', default=str(source.get('dailyCap', 120)), max_length=8)
             self.add_item(self.timing); self.add_item(self.cap)
+        elif 'dailyCap' in source:
+            self.cap = discord.ui.TextInput(label='Daily XP cap', default=str(source['dailyCap']), max_length=8)
+            self.add_item(self.cap)
 
     async def on_submit(self, interaction):
+        if interaction.user.id != self.actor_id or not await check_admin(interaction, self.guild):
+            return
         try:
             xp = int(str(self.xp))
             if xp <= 0:
@@ -1653,12 +1682,15 @@ class ProgressionSourceModal(discord.ui.Modal):
                 field = 'windowMinutes' if self.key == 'voice' else 'cooldownMinutes'
                 draft['xpSources'][self.key][field] = timing
                 draft['xpSources'][self.key]['dailyCap'] = cap
+            elif hasattr(self, 'cap'):
+                cap = int(str(self.cap))
+                if cap <= 0:
+                    raise ValueError
+                draft['xpSources'][self.key]['dailyCap'] = cap
         except ValueError:
             return await interaction.response.send_message('Use positive whole numbers.', ephemeral=True)
-        await interaction.response.edit_message(
-            content=_progression_config_review_text(self.config, draft, f'Update XP source: {self.key}'),
-            view=ProgressionConfigConfirmView(self.guild, self.actor_id, self.config, draft),
-        )
+        from cogs.progression_admin import review
+        await review(interaction, self.guild, self.actor_id, self.config, draft, f'Update XP source: {self.key}')
 
 
 class ProgressionLevelCurveModal(discord.ui.Modal, title='Edit Level Curve'):
@@ -1673,6 +1705,8 @@ class ProgressionLevelCurveModal(discord.ui.Modal, title='Edit Level Curve'):
         for item in (self.base,self.linear,self.quadratic,self.max_level): self.add_item(item)
 
     async def on_submit(self, interaction):
+        if interaction.user.id != self.actor_id or not await check_admin(interaction, self.guild):
+            return
         try:
             values = [int(str(x)) for x in (self.base,self.linear,self.quadratic,self.max_level)]
             if values[0] <= 0 or min(values[1:]) < 0 or values[3] <= 0:
@@ -1683,10 +1717,8 @@ class ProgressionLevelCurveModal(discord.ui.Modal, title='Edit Level Curve'):
         draft['levelCurve'] = {
             'base': values[0], 'linear': values[1], 'quadratic': values[2], 'maxLevel': values[3],
         }
-        await interaction.response.edit_message(
-            content=_progression_config_review_text(self.config, draft, 'Update Level Curve'),
-            view=ProgressionConfigConfirmView(self.guild, self.actor_id, self.config, draft),
-        )
+        from cogs.progression_admin import review
+        await review(interaction, self.guild, self.actor_id, self.config, draft, 'Update Level Curve')
 
 
 def _progression_announcements_text(config):
@@ -1715,10 +1747,8 @@ class ProgressionAnnouncementChannelSelect(discord.ui.ChannelSelect):
         draft = dict(self.view.config)
         draft['announcements'] = dict(self.view.config.get('announcements') or {})
         draft['announcements']['channelId'] = int(self.values[0].id)
-        await interaction.response.edit_message(
-            content=_progression_config_review_text(self.view.config, draft, 'Change Announcement Channel'),
-            view=ProgressionConfigConfirmView(self.view.guild, self.view.admin_id, self.view.config, draft),
-        )
+        from cogs.progression_admin import review
+        await review(interaction, self.view.guild, self.view.admin_id, self.view.config, draft, 'Change Announcement Channel')
 
 
 class ProgressionAnnouncementsView(Menu):
@@ -1735,10 +1765,8 @@ class ProgressionAnnouncementsView(Menu):
         draft = dict(self.config)
         draft['announcements'] = dict(self.config.get('announcements') or {})
         draft['announcements']['enabled'] = not draft['announcements'].get('enabled', False)
-        await interaction.response.edit_message(
-            content=_progression_config_review_text(self.config, draft, 'Toggle Announcements'),
-            view=ProgressionConfigConfirmView(self.guild, self.admin_id, self.config, draft),
-        )
+        from cogs.progression_admin import review
+        await review(interaction, self.guild, self.admin_id, self.config, draft, 'Toggle Announcements')
 
     async def edit(self, interaction):
         await interaction.response.send_modal(
@@ -1773,6 +1801,8 @@ class ProgressionAnnouncementsModal(discord.ui.Modal, title='Edit Announcements'
         self.add_item(self.triggers); self.add_item(self.template)
 
     async def on_submit(self, interaction):
+        if interaction.user.id != self.actor_id or not await check_admin(interaction, self.guild):
+            return
         selected = {x.strip().lower() for x in str(self.triggers).split(',') if x.strip()}
         if not selected <= {'level','achievement','reward'}:
             return await interaction.response.send_message('Use only: level, achievement, reward.', ephemeral=True)
@@ -1784,10 +1814,8 @@ class ProgressionAnnouncementsModal(discord.ui.Modal, title='Edit Announcements'
             'reward': 'reward' in selected,
             'template': str(self.template),
         })
-        await interaction.response.edit_message(
-            content=_progression_config_review_text(self.config, draft, 'Update Announcement Rules'),
-            view=ProgressionConfigConfirmView(self.guild, self.actor_id, self.config, draft),
-        )
+        from cogs.progression_admin import review
+        await review(interaction, self.guild, self.actor_id, self.config, draft, 'Update Announcement Rules')
 
 
 def _progression_config_review_text(before, after, title):
@@ -1802,17 +1830,24 @@ def _progression_config_review_text(before, after, title):
 class ProgressionConfigConfirmView(Menu):
     def __init__(self, guild, actor_id, before, draft):
         super().__init__(guild, actor_id)
-        self.before, self.draft = dict(before), dict(draft)
+        self.before, self.draft = deepcopy(before), deepcopy(draft)
         self.used = False
         self.action('Confirm Save', self.confirm)
         self.action('Cancel', self.cancel)
 
     async def confirm(self, interaction):
+        from cogs.progression_admin import supports_review, validate_changed_reward_roles, VALIDATE
+        if not await self.interaction_check(interaction):
+            return
         if self.used:
             return await interaction.response.send_message('This review was already used.', ephemeral=True)
         self.used = True
         await interaction.response.defer(ephemeral=True)
         try:
+            validate_changed_reward_roles(self.guild, self.before, self.draft)
+            if supports_review(interaction.client):
+                await _progression_call(interaction, self.guild, VALIDATE,
+                    {'config': self.draft, 'expectedRevision': int(self.before['revision'])})
             response = await _progression_call(
                 interaction,
                 self.guild,
