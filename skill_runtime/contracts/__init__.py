@@ -1,6 +1,6 @@
 from .schedule import DailySchedule, IntervalSchedule, OnceSchedule, ScheduleSpec, WeeklySchedule, next_run_at, schedule_from_dict, schedule_to_dict
 from .capabilities import DiscordGuildPermission, SkillCapability
-from .context import DiscordChannelInfo, DiscordMemberInfo, ExternalHttpResponse, SchedulerJobStatus, SkillContext, SkillRegistrationContext
+from .context import DiscordChannelInfo, DiscordMemberInfo, ExternalHttpResponse, SchedulerJobStatus, SkillContext, SkillRegistrationContext, ManagementActorAuthorityPort
 from .errors import CapabilityUnavailableError, HostCapabilityError, HostPermissionDeniedError, InvalidHostOperationError, ResourceNotFoundError, TransientHostError
 from .events import EventContract, EventDeliveryReport, EventEnvelope
 from .lifecycle import Skill, SkillHealth
@@ -33,6 +33,7 @@ __all__ = [
     "EventDeliveryReport",
     "EventEnvelope",
     "ManagementApiContract",
+    "ManagementActorAuthorityPort",
     "ManagementConflictError",
     "ManagementCollectionOperations",
     "ManagementCollectionSchema",
