@@ -1,0 +1,121 @@
+"""Offline manual publishing coverage. No Discord login or scheduled writes."""
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+import unittest
+
+import discord
+
+from database import db
+from services import community_publishing as posts
+from services.server_service import ServerMessageError
+from tests import test_onboarding as fixtures
+
+
+class Forum(fixtures.FakeForum):
+    pass
+
+
+class PublishingTests(unittest.IsolatedAsyncioTestCase):
+    setUp = fixtures.OnboardingTests.setUp
+
+    async def asyncSetUp(self):
+        guild = self.guild
+        guild.owner_id = 42
+        guild.default_role.permissions = discord.Permissions(view_channel=True, read_message_history=True,
+                                                             send_messages=True, send_messages_in_threads=True)
+        guild.mod.permissions = discord.Permissions(manage_messages=True)
+        self.actor = SimpleNamespace(id=50, guild=guild, guild_permissions=guild.mod.permissions, bot=False)
+        self.normal = SimpleNamespace(id=51, guild=guild, guild_permissions=discord.Permissions.none(), bot=False)
+        guild.me.guild = guild
+        guild.members = [self.actor, self.normal]
+        guild.sequence += 1
+        self.general = Text(guild, 'general', self.community, guild.sequence)
+        guild.text_channels.append(self.general)
+        from services.community_forums import creation_options
+        self.forum = await guild.create_forum('discussions', category=self.community, **creation_options('discussions'))
+        self.forum.flags.require_tag = True
+        self.forum.create_thread = AsyncMock(return_value=SimpleNamespace(thread=SimpleNamespace(id=500), message=SimpleNamespace(id=500)))
+        self.general.send = AsyncMock(return_value=SimpleNamespace(id=501))
+        db.set_setting('managed_category:1:community', self.community.id)
+        db.set_setting('managed_channel:1:general', self.general.id)
+        db.set_setting('managed_channel:1:discussions', self.forum.id)
+        self.audit = AsyncMock(return_value=True)
+        self.enterContext(patch('services.server_log_service.emit', self.audit))
+        # Fresh actor membership and role snapshot are still exercised; the
+        # effective permission function is replaced with explicit channel policy.
+        def effective(channel, scope, subject):
+            if subject.id == guild.id:
+                return discord.Permissions(view_channel=not getattr(channel, 'hidden', False))
+            if subject.id == guild.me.id:
+                return discord.Permissions(view_channel=True, read_message_history=True,
+                    send_messages=not getattr(channel, 'bot_denied', False))
+            result = discord.Permissions(view_channel=not getattr(channel, 'actor_hidden', False),
+                                         read_message_history=True)
+            result.manage_messages = subject.guild_permissions.manage_messages
+            return result
+        self.enterContext(patch.object(posts, '_effective', side_effect=effective))
+
+    async def test_publish_text_and_forum_and_prevent_double_confirmation(self):
+        tag = self.forum.available_tags[0]
+        link, audited = await posts.publish(self.guild, self.actor.id, self.forum.id, 100, 'Hello', 'Gaming night', (tag.id,))
+        self.assertTrue(audited)
+        self.assertEqual(link, 'https://discord.com/channels/1/500/500')
+        kwargs = self.forum.create_thread.await_args.kwargs
+        self.assertEqual(kwargs['applied_tags'], [tag])
+        self.assertFalse(kwargs['allowed_mentions'].everyone)
+        self.assertFalse(kwargs['allowed_mentions'].users)
+        with self.assertRaisesRegex(ServerMessageError, 'already used'):
+            await posts.publish(self.guild, self.actor.id, self.forum.id, 100, 'Hello', 'Gaming night', (tag.id,))
+        self.forum.create_thread.assert_awaited_once()
+        self.assertIn('"state": "published"', db.get_setting('community_publish:1:100'))
+        link, _ = await posts.publish(self.guild, self.actor.id, self.general.id, 101, 'A message')
+        self.assertTrue(link.endswith('/501'))
+        self.general.send.assert_awaited_once()
+        self.assertEqual(self.audit.await_count, 2)
+
+    async def test_revocation_private_destination_invalid_tags_and_bot_denial(self):
+        tag = self.forum.available_tags[0]
+        await posts.destination(self.guild, self.actor.id, self.forum.id)
+        self.actor.guild_permissions = discord.Permissions.none()
+        with self.assertRaisesRegex(ServerMessageError, 'moderator'):
+            await posts.publish(self.guild, self.actor.id, self.forum.id, 110, 'Hello', 'Title', (tag.id,))
+        self.actor.guild_permissions = discord.Permissions(manage_messages=True)
+        with self.assertRaisesRegex(ServerMessageError, 'moderator'):
+            await posts.destination(self.guild, self.normal.id, self.forum.id)
+        self.forum.hidden = True
+        with self.assertRaisesRegex(ServerMessageError, 'Private'):
+            await posts.destination(self.guild, self.actor.id, self.forum.id)
+        self.forum.hidden = False
+        self.forum.bot_denied = True
+        with self.assertRaisesRegex(ServerMessageError, 'Send Messages'):
+            await posts.destination(self.guild, self.actor.id, self.forum.id)
+        self.forum.bot_denied = False
+        tag.moderated = True
+        for ids in ((), (tag.id,), (999999,)):
+            with self.assertRaises(ServerMessageError):
+                await posts.publish(self.guild, self.actor.id, self.forum.id, 110, 'Hello', 'Title', ids)
+        self.forum.create_thread.assert_not_awaited()
+        self.assertIsNone(db.get_setting('community_publish:1:110'))
+
+    async def test_ambiguous_delivery_is_reserved_and_never_automatically_retried(self):
+        self.general.send.side_effect = TimeoutError()
+        with self.assertRaisesRegex(ServerMessageError, 'do not retry blindly'):
+            await posts.publish(self.guild, self.actor.id, self.general.id, 120, 'Hello')
+        self.assertIn('"state": "reserved"', db.get_setting('community_publish:1:120'))
+        with self.assertRaisesRegex(ServerMessageError, 'already used'):
+            await posts.publish(self.guild, self.actor.id, self.general.id, 120, 'Hello')
+        self.general.send.assert_awaited_once()
+        self.audit.assert_not_awaited()
+
+    async def test_unmapped_and_foreign_resource_refused(self):
+        room = self.guild.add_channel('unapproved', self.community)
+        with self.assertRaisesRegex(ServerMessageError, 'linked public'):
+            await posts.destination(self.guild, self.actor.id, room.id)
+        self.forum.guild = SimpleNamespace(id=2)
+        with self.assertRaisesRegex(ServerMessageError, 'identity'):
+            await posts.destination(self.guild, self.actor.id, self.forum.id)
+        self.forum.create_thread.assert_not_awaited()
+
+
+class Text(fixtures.FakeChannel):
+    __class__ = discord.TextChannel

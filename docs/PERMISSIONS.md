@@ -124,3 +124,5 @@ never trigger automatic permission or role changes.
 ### Native Community forums
 
 Forum creation uses the reviewed existing Manage Channels capability and parent category permission policy. Forum posting needs effective View Channel, Read Message History and Send Messages; replies need Send Messages in Threads. Staff thread moderation requires the appropriate Discord Manage Threads permission (verify separately; no blanket grant or Core mask expansion). Verify actual member and staff permissions on Staging before declaring the feature accepted. Never repair private visibility by widening access.
+
+Manual `/community post` uses fresh current guild/member/role and destination evidence. Owner, Administrator or actual Manage Messages/Manage Threads authority; effective View Channel and Read Message History for the actor, plus moderation permission at destination for non-owners. Host needs View Channel, Read Message History and Send Messages. Public mapped category/channel only; non-moderated forum tags only. No new Core permission, no privilege grant to a role merely named Staff.

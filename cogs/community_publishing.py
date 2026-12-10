@@ -57,7 +57,7 @@ class PostModal(discord.ui.Modal, title='Post as GamerHQ'):
 
 class TagSelect(discord.ui.Select):
     def __init__(self, target):
-        super().__init__(placeholder='Select forum tags', min_values=1, max_values=min(5, len(target.tags)),
+        super().__init__(placeholder='Select forum tags', min_values=1 if target.require_tag else 0, max_values=min(5, len(target.tags)),
             options=[discord.SelectOption(label=t.name, value=str(t.id)) for t in target.tags])
 
     async def callback(self, interaction):

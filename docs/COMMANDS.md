@@ -108,3 +108,5 @@ or Ignore. Ignored/created candidates are not posted repeatedly.
 
 Owner Server Dev → Legacy Game Migration previews reusing the recorded chat ID.
 Old LFG/create-voice channels and categories remain for separate reviewed cleanup.
+
+- `/community post channel:<channel>` — Owner or moderator with actual moderation permissions: manually draft and preview an official bot message or tagged forum post in a linked public destination (general, announcements, discussions, hobbies). Confirm once; no scheduler or pin created. Private destinations excluded.
