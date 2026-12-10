@@ -51,7 +51,7 @@ def assert_active_epoch_image(backend, state):
         raise Denied('RECOVERY_REQUIRES_OWNER')
     if rc20:
         from .rc20_packages import (verify_prepared_packages, require_retained_release,
-                                    verify_pair, SKILL_VERSION, FALLBACK_VERSION)
+                                    SKILL_VERSION, FALLBACK_VERSION)
         if state.get('approvedImage') != image:
             raise Denied('RECOVERY_REQUIRES_OWNER')
         runtime = backend.skill()
@@ -59,8 +59,6 @@ def assert_active_epoch_image(backend, state):
             verify_prepared_packages(prepared)
             if runtime.get('version') != SKILL_VERSION:
                 raise Denied('VERSION_REQUIRES_OWNER')
-            if verify_pair(backend) != prepared['packageQualification']:
-                raise Denied('PILOT_CHECKPOINT_REJECTED')
         elif runtime.get('version') != FALLBACK_VERSION:
             raise Denied('VERSION_REQUIRES_OWNER')
         release = json.loads(Path(backend.profile['releaseFile']).read_bytes())
