@@ -219,7 +219,7 @@ Before declaring completion, verify:
 - tests require no production access;
 - docs match implementation.
 
-## Authenticated management actor policy (unreleased candidate)
+## Authenticated management actor policy (SDK 0.3.3 candidate)
 
 `SkillContext.management_authority` is an optional read-only
 `ManagementActorAuthorityPort`. It belongs to the current authenticated
@@ -229,5 +229,6 @@ actorless or expired invocation must deny. `allows(policy, subject_id=...)`
 may query another subject only under a separately checked Host authorization.
 The Skill cannot replace caller identity with a payload field. Do not retain
 the port past the invocation; do not treat it as a role/permission grant.
-This additive source proposal is not present in the released SDK 0.3.2 bytes;
-review and publish an independently versioned SDK before enabling consumers.
+This additive contract is proposed for SDK 0.3.3, retaining Runtime API 1.
+SDK 0.3.2 bytes are unchanged. Consumers must treat an absent port as denial;
+publication and Host/Skill integration require independent approval.
