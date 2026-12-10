@@ -21,4 +21,6 @@ Event Manager may use existing event creation flows; recurring events can initia
 ## CI checkpoint
 First PR #454 run (48561729878) failed two new tests in both Python matrix jobs; Python 3.12 reported 2247 passed, 35 skipped and 2 failed. The failures were missing authorized member fixtures, not a confirmed Discord forum failure. Register the actor in the existing fake guild member list, matching the existing operation tests; do not relax production authorization. Re-run changed-head CI before acceptance.
 
+CI run 48568683760 on 2849ec29a5f0cedc9a5ede047a79569096c46ef2: all five jobs passed. Python 3.12: 2257 passed, 35 skipped; Python 3.14: 2255 passed, 37 skipped. Final narrow polish corrects double-escaped poll-preview newlines and adds a regression assertion; no publishing, permissions or scheduler changes. Re-run exact-head CI before merge.
+
 Status: implementation candidate, not release accepted. No live Discord changes or scheduling performed.

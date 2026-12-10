@@ -176,6 +176,17 @@ class PublishingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.send_modal.await_args.args[0].channel_id, self.forum.id)
         self.assertEqual(response.send_modal.await_count, 3)
 
+    async def test_native_poll_preview_uses_real_line_breaks(self):
+        from cogs.community_publishing import PostReview
+        target = await posts.destination(self.guild, self.actor.id, self.general.id)
+        draft = posts.PollDraft('Which game?', ('ARAM', 'Party Games'), 24, True)
+        view = PostReview(self.guild.id, self.actor.id, self.general.id, 150,
+                          target, '', '', poll=draft)
+        self.assertEqual(view.preview().description,
+                         'Which game?\n\n1. ARAM\n2. Party Games\n\nDuration: 24 h · Multiple answers')
+        view.stop()
+        self.general.send.assert_not_awaited()
+
     async def test_poll_validation_and_forum_starter_rejection(self):
         draft = posts.PollDraft('Question?', ('A', 'B'), 24)
         with self.assertRaisesRegex(ServerMessageError, 'Create Polls'):
