@@ -43,9 +43,9 @@ sdocker image tag "$public" "$public_tag"
 cat > "$work/build/Dockerfile" <<EOF
 FROM $public_tag
 USER root
-COPY --chown=10001:10001 --chmod=0400 $sdk /opt/skill-release/$sdk
-COPY --chown=10001:10001 --chmod=0400 $event /opt/skill-release/$event
-RUN python -m pip install --no-index --no-deps --no-cache-dir --force-reinstall /opt/skill-release/$sdk /opt/skill-release/$event
+COPY --chown=0:10001 $sdk /opt/skill-release/$sdk
+COPY --chown=0:10001 $event /opt/skill-release/$event
+RUN chown 0:10001 /opt/skill-release /opt/skill-release/$sdk /opt/skill-release/$event && chmod 0750 /opt/skill-release && chmod 0440 /opt/skill-release/$sdk /opt/skill-release/$event && python -m pip install --no-index --no-deps --no-cache-dir --force-reinstall /opt/skill-release/$sdk /opt/skill-release/$event
 USER 10001:10001
 EOF
 tar -C "$work/build" -cf - . | sdocker build --network none --pull=false --no-cache --tag "$sealed_tag" -
@@ -69,7 +69,21 @@ print('RC18_IMAGE_METADATA_PASS')
 PY
 [[ $(offline "$candidate" -B -c 'from pathlib import Path; print(Path("/app/BUILD_COMMIT").read_text().strip())') == "$commit" ]]
 [[ $(offline "$candidate" -B -c 'from pathlib import Path; print(Path("/app/VERSION").read_text().strip())') == 1.0.0-beta.2-rc18 ]]
-offline "$candidate" -m pip check
+# Inspect directory traversal and actual read access as the intended runtime UID.
+offline "$candidate" -I -B -c '
+import hashlib, os, stat, sys
+from pathlib import Path
+print("Runtime UID:GID = %d:%d" % (os.getuid(), os.getgid()), flush=True)
+assert (os.getuid(), os.getgid()) == (10001, 10001)
+for name in ("/opt", "/opt/skill-release", sys.argv[1], sys.argv[3]):
+    p = Path(name)
+    info = p.stat()
+    print("%s mode=%04o uid=%d gid=%d" % (p, stat.S_IMODE(info.st_mode), info.st_uid, info.st_gid), flush=True)
+for name, expected in ((sys.argv[1], sys.argv[2]), (sys.argv[3], sys.argv[4])):
+    assert hashlib.sha256(Path(name).read_bytes()).hexdigest() == expected
+print("RC18_RUNTIME_WHEEL_ACCESS_PASS")
+' "/opt/skill-release/$sdk" "$sdk_sha" "/opt/skill-release/$event" "$event_sha"
+offline "$candidate" -m pip --no-cache-dir check
 offline "$candidate" -I -B -c '
 from importlib.metadata import distribution
 from pathlib import Path
