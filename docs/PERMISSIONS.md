@@ -165,3 +165,13 @@ No extra Core permissions or role/category grants are introduced. Publication an
 migration require the server owner; content editing uses the existing current
 owner/Administrator authorization. Moderators with Manage Messages alone are not
 authorized to edit the managed board. Native Discord Rules Screening is separate.
+
+### Commentator / Caster
+
+Commentator recruitment reuses the same private ticket decision policy. A
+separate owner-reviewed existing role has zero direct permissions, no Staff
+access, no unrelated private channel grants and no Official Event organizer
+authority. Moderator, Event Manager and Commentator role mappings must remain
+mutually distinct, including in the atomic mapping confirmation. No new bot
+permissions or automatic voice access. Event-specific casting access is deferred
+until the separately reviewed event voice design.

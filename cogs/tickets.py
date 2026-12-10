@@ -226,6 +226,11 @@ class TeamRecruitmentBoard(SafeView):
     async def event_manager(self, interaction, button):
         await self.open(interaction, 'EVENT_MANAGER_APPLICATION')
 
+    @discord.ui.button(label='Apply as Commentator', style=discord.ButtonStyle.primary,
+                       custom_id='gamerhq:recruitment:commentator', emoji='🎙️')
+    async def commentator(self, interaction, button):
+        await self.open(interaction, 'COMMENTATOR_APPLICATION')
+
 
 class TicketEntry(SafeView):
     def __init__(self): super().__init__(timeout=None)
@@ -795,7 +800,8 @@ class Tickets(commands.Cog):
 
     @applications.command(name='configure', description='Owner: review opening or pausing team recruitment.')
     @app_commands.choices(position=[app_commands.Choice(name='Moderator', value='MODERATOR_APPLICATION'),
-                                    app_commands.Choice(name='Event Manager', value='EVENT_MANAGER_APPLICATION')])
+                                    app_commands.Choice(name='Event Manager', value='EVENT_MANAGER_APPLICATION'),
+                                    app_commands.Choice(name='Commentator', value='COMMENTATOR_APPLICATION')])
     async def configure_recruitment(self, interaction: discord.Interaction, position: str, enabled: bool,
                                     role: discord.Role | None = None):
         from services import team_recruitment_roles as roles
@@ -812,7 +818,7 @@ class Tickets(commands.Cog):
                 f'{label} recruitment: {"Open" if expected else "Paused"} → '
                 f'{"Open" if enabled else "Paused"}.\nRole: {role_label}.\n'
                 'The existing private support-ticket access policy applies. Moderator roles with Manage Messages '
-                'are treated as Staff. Event Manager does not receive Staff access. Confirm the role only after '
+                'are treated as Staff. Event Manager and Commentator do not receive Staff access. Confirm the role only after '
                 'reviewing the permissions. No role is granted by setup.',
                 view=RecruitmentConfirm(interaction.guild_id, interaction.user.id, position, enabled, expected, role_draft),
                 ephemeral=True, allowed_mentions=discord.AllowedMentions.none())

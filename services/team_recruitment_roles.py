@@ -10,6 +10,7 @@ from services.server_service import ServerMessageError
 
 MOD = 'MODERATOR_APPLICATION'
 EVENT = 'EVENT_MANAGER_APPLICATION'
+COMMENTATOR = 'COMMENTATOR_APPLICATION'
 PUBLIC_BITS = ('view_channel', 'read_message_history', 'send_messages', 'send_messages_in_threads',
                'add_reactions', 'attach_files', 'embed_links', 'use_application_commands',
                'connect', 'speak', 'stream')
@@ -61,14 +62,14 @@ async def inspect_role(guild, kind, role_id):
             or any(str(row.get('role_id')) == str(role.id) for row in db.get_all_games(active_only=False))
             or db.get_setting(f'private_staff_role:{guild.id}') == str(role.id)):
         raise ServerMessageError('This role already belongs to another managed feature.')
-    for other in (MOD, EVENT):
+    for other in tickets.TEAM_APPLICATIONS:
         if other != kind:
             bound = mapping(guild, other)
             if bound and bound['role_id'] == role.id:
-                raise ServerMessageError('Moderator and Event Manager must have separate roles.')
+                raise ServerMessageError('Team positions must have separate roles.')
     # Do not silently grant private access or powerful channel overwrites.
     # Existing moderator Staff/support access is explicitly disclosed and is
-    # limited here to the already mapped private areas. Event Manager is not Staff.
+    # limited here to the already mapped private areas. Event Manager and Commentator are not Staff.
     from services.server_operations import private
     staff_ids = {db.get_setting(f'managed_category:{guild.id}:{name}')
                  for name in ('staff', 'support-tickets')}
@@ -108,10 +109,12 @@ async def confirm_mapping(guild, actor, draft, *, enabled=None, expected=None):
         raw = read(key(guild, kind))
         if (json.loads(raw) if raw else None) != draft['expected']:
             raise ValueError('Role configuration changed. Open a fresh preview.')
-        other = EVENT if kind == MOD else MOD
-        other_raw = read(key(guild, other))
-        if other_raw and json.loads(other_raw)['role_id'] == draft['role']['role_id']:
-            raise ValueError('Team roles must be separate.')
+        for other in tickets.TEAM_APPLICATIONS:
+            if other == kind:
+                continue
+            other_raw = read(key(guild, other))
+            if other_raw and json.loads(other_raw)['role_id'] == draft['role']['role_id']:
+                raise ValueError('Team roles must be separate.')
         recruitment_key = tickets.recruitment_key(guild, kind)
         if enabled is not None and (read(recruitment_key) == '1') != expected:
             raise ValueError('Recruitment settings changed. Open a fresh preview.')

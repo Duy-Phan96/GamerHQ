@@ -15,6 +15,9 @@ COPY = (
     '**🎮 Event Manager**\n'
     'Organize gaming nights, tournaments and community events. Help players find people '
     'to play with, coordinate schedules and bring new event ideas to life.\n\n'
+    '**🎙️ Commentator / Caster**\n'
+    'Bring events to life with live commentary, explain the action, highlight great plays '
+    'and keep the audience engaged. Help build excitement and support fair, friendly competition.\n\n'
     "Interested? Choose a position below to check if applications are open. We'll review your "
     'application privately and get back to you. Your answers are visible to existing authorized '
     'support staff. Do not share sensitive information.'
@@ -22,10 +25,12 @@ COPY = (
 ACTIONS = {
     'APPLY_MODERATOR': ('Apply as Moderator', 'gamerhq:recruitment:moderator'),
     'APPLY_EVENT_MANAGER': ('Apply as Event Manager', 'gamerhq:recruitment:event-manager'),
+    'APPLY_COMMENTATOR': ('Apply as Commentator', 'gamerhq:recruitment:commentator'),
 }
 KINDS = {
     'MODERATOR_APPLICATION': 'APPLY_MODERATOR',
     'EVENT_MANAGER_APPLICATION': 'APPLY_EVENT_MANAGER',
+    'COMMENTATOR_APPLICATION': 'APPLY_COMMENTATOR',
 }
 
 

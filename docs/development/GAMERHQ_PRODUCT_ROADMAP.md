@@ -258,3 +258,5 @@ Work in priority order; close real bugs before new capabilities. For each featur
 - Reuse isolated recruitment/official source #460 `266569687d7abef8cd2621834d1bea0a402471f8` and Skill #21 `b30c7107d7505a2b21ea14797c11522975f833dd`; qualification-only #467 and paired Skill CI 48592774052 pass, not released package identities. See [Phase 4 design](PHASE_4_COMMUNITY_TEAM.md).
 - Port to RC20 successor; preserve Managed Rules, Manage Voice, cleanup and Phase 3 application flows. No live recruitment, role grant or SDK/Skill release. Official creation/assignment Discord-only; role/privacy and exact successor paired tests required.
 - Owner priority after RC20: Phase 4, then Phase 5 #458, then UX #468 and demand event voice #418. Community Forums #466 and other backlog remain separate.
+
+- Owner extension: ongoing Commentator / Caster recruitment as third position in Phase 4, using the existing board, private tickets and a dedicated permissionless role. Event-specific casting and broadcast/voice controls coordinated with #418/#468 afterward. No automatic Staff, organizer or voice access.

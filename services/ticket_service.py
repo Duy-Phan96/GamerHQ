@@ -35,6 +35,7 @@ TICKET_TYPES = {
 TEAM_APPLICATIONS = {
     'MODERATOR_APPLICATION': ('Moderator', 'How would you help or resolve a conflict?'),
     'EVENT_MANAGER_APPLICATION': ('Event Manager', 'What kind of events would you organize?'),
+    'COMMENTATOR_APPLICATION': ('Commentator', 'Which games would you like to cast?'),
 }
 TICKET_TYPES.update({kind: label + ' Application' for kind, (label, _) in TEAM_APPLICATIONS.items()})
 ACTIVE_TICKET_TYPES = {'GENERAL_SUPPORT', 'ELECTRICITY_REQUEST'}

@@ -137,6 +137,60 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(tickets.get(item['id'])['status'], 'OPEN')
         self.assertEqual(len(tickets.list_tickets(self.guild.id)), 3)
 
+    async def test_commentator_recruitment_and_dedicated_role(self):
+        from services import team_recruitment_roles as roles, team_recruitment_decisions as decisions
+        from services import team_recruitment_board as board
+        from cogs.tickets import TeamRecruitmentBoard, TeamApplicationModal
+        kind = roles.COMMENTATOR
+        self.guild.owner_id = self.mod.id
+        self.assertFalse(tickets.recruitment_enabled(self.guild, kind))
+        with self.assertRaisesRegex(ValueError, 'paused'):
+            await tickets.open_team_application(self.guild, self.a, kind, 'Cast events', 'Overwatch')
+        tickets.set_recruitment(self.guild, self.mod, kind, True, expected=False, confirmed=True)
+        self.assertTrue(board.requested(self.guild))
+        self.assertFalse(tickets.recruitment_enabled(self.guild, roles.EVENT))
+        modal = TeamApplicationModal(self.guild.id, self.a.id, kind)
+        self.assertEqual(modal.title, 'Commentator Application')
+        self.assertEqual(modal.contribution.label, 'Which games would you like to cast?')
+        self.assertIn('gamerhq:recruitment:commentator',
+                      [item.custom_id for item in TeamRecruitmentBoard().children])
+        results = await asyncio.gather(*(tickets.open_team_application(
+            self.guild, self.a, kind, 'Cast events', 'Overwatch') for _ in range(3)))
+        self.assertEqual(sum(created for _, created in results), 1)
+        item = results[0][0]
+        self.assertEqual(item['ticket_type'], kind)
+        self.assertEqual(tickets.application_answers(item), ['Cast events', 'Overwatch'])
+        channel = self.guild.get_channel(item['channel_id'])
+        tickets.check_private(channel, self.a.id)
+        self.assertIsNone(channel.overwrites_for(self.b).view_channel)
+
+        unsafe = self.guild.role(80011, manage_messages=True)
+        event_role = self.guild.role(80012)
+        caster_role = self.guild.role(80013)
+        self.guild.roles.extend([unsafe, event_role, caster_role])
+        with self.assertRaises(tickets.ServerMessageError):
+            await roles.preview_mapping(self.guild, self.mod, kind, unsafe.id)
+        event_mapping = await roles.preview_mapping(self.guild, self.mod, roles.EVENT, event_role.id)
+        await roles.confirm_mapping(self.guild, self.mod, event_mapping)
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'separate'):
+            await roles.preview_mapping(self.guild, self.mod, kind, event_role.id)
+        caster_mapping = await roles.preview_mapping(self.guild, self.mod, kind, caster_role.id)
+        await roles.confirm_mapping(self.guild, self.mod, caster_mapping)
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'separate'):
+            await roles.preview_mapping(self.guild, self.mod, roles.EVENT, caster_role.id)
+
+        async def grant(granted, **kwargs):
+            self.a.roles.append(granted)
+        self.a.add_roles.side_effect = grant
+        draft = await decisions.review(self.guild, self.mod, item['id'], 'ACCEPTED')
+        result = await decisions.confirm(self.guild, self.mod, draft, confirmed=True)
+        self.assertEqual(result, {'outcome': 'ACCEPTED', 'synced': True})
+        self.assertIn(caster_role, self.a.roles)
+        self.assertNotIn(event_role, self.a.roles)
+        self.assertFalse(tickets.staff(self.a))
+        self.assertEqual(roles.allowed_mask(kind), 0)
+        self.a.add_roles.assert_awaited_once()
+
     async def test_team_application_rejects_stale_membership_and_other_guild_scope(self):
         kind = 'MODERATOR_APPLICATION'
         self.guild.owner_id = self.mod.id

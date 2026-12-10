@@ -227,3 +227,21 @@ Compatibility refinement: older Hosts or fixtures without a registry/official
 contract hide the new controls. Ordinary member reconciliation retains its
 existing actor-scoped lookup; only a failed official lookup in the internal
 accepted-member-change continuation can use the trusted projection fallback.
+
+
+## Owner extension: Commentator / Caster (2026-12-10)
+
+Third ongoing recruitment position on the same Applications board: live match
+commentary, explain gameplay and scores, highlight good plays, build atmosphere,
+engage spectators and coordinate with the organizer. Button **Apply as Commentator**,
+two questions: Why would you like to join the team? Which games would you like to
+cast? Reuse private application tickets, edit, Accept/Decline, verified role grant
+and 24-hour decline closure. Independent owner opt-in and separate existing role
+mapping; no direct permissions, Staff or Official Event organizer authority.
+No automatic private access, streaming permission or new channel. Roles must be
+distinct across all three positions in the review and atomic confirm paths.
+
+Event-specific caster assignment, event voice/spectator audio arrangements and
+broadcast controls are a later coordinated design with #418 / #468; this slice
+recruits commentators only. Avoid forced voice moves, automatic recording or
+publishing, and unrelated private event access. No new Skill API or XP grant.
