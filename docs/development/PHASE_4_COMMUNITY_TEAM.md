@@ -187,3 +187,18 @@ visibility, owner checked at execution). Role mapping and activation are
 committed atomically when supplied together. Decline closure publication has
 a durable completion marker and retries only the existing private pin/lock;
 if original delivery is repaired the full reading window restarts.
+
+## Official event actor authority — paired SDK source candidate
+
+The optional Host-neutral `ManagementActorAuthorityPort` on SkillContext
+provides current invocation-bound read-only policy checks. Host derives actor
+from trusted call_management, validates the guild, fetches current membership,
+uses owner/admin or the already reviewed Event Manager role mapping. Only
+owner/admin may ask whether another subject is organizer-eligible. Unknown
+policy, missing port, actorless, wrong Skill/tenant, expired call or changed
+role deny. No new Discord permissions, DB schema, SDK release or active RC20
+change. The paired public policy IDs are event-manager.official.organize.v1 and
+ event-manager.official.administer.v1 (without leading whitespace). Skill must
+check before official user operations; no client-supplied privilege flag.
+The exact candidate SDK source needs independent version/release review; not
+part of released 0.3.2. Do not deploy official functionality on old SDK bytes.

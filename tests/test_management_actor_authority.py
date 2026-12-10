@@ -1,0 +1,72 @@
+"""Offline management actor policy and optional portable port."""
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+import discord
+import pytest
+
+from database import tenants
+from hosts.gamerhq.management_actor_authority import (
+    ADMINISTER, ORGANIZE, ManagementActorAuthority, ManagementInvocation,
+)
+from services import team_recruitment_roles as roles
+from skill_runtime import ManagementActorAuthorityPort
+from skill_runtime.contracts.context import SkillContext
+
+
+def test_port_is_additive_and_optional():
+    assert ManagementActorAuthorityPort is not None
+    assert SkillContext.__dataclass_fields__["management_authority"].default is None
+
+
+@pytest.mark.asyncio
+async def test_actor_policy_fresh_roles_owner_admin_and_subject_denial():
+    guild = SimpleNamespace(id=1, owner_id=10)
+    role = SimpleNamespace(id=90)
+    def member(uid, *, admin=False, role_ids=(), bot=False):
+        return SimpleNamespace(id=uid, guild=guild, bot=bot,
+            guild_permissions=discord.Permissions(administrator=admin),
+            roles=[SimpleNamespace(id=r) for r in role_ids])
+    members = {10: member(10), 20: member(20, admin=True),
+               30: member(30, role_ids=(90,)), 40: member(40), 50: member(50, bot=True)}
+    async def fetch(uid):
+        return members[uid]
+    guild.fetch_member = AsyncMock(side_effect=fetch)
+    signature = {"role_id": 90, "permissions": 0}
+    with patch.object(tenants, "require_guild"), patch.object(roles, "mapping", return_value=signature), \
+         patch.object(roles, "inspect_role", new=AsyncMock(return_value=(role, signature))):
+        def port(uid, skill="event-manager"):
+            return ManagementActorAuthority(guild, ManagementInvocation(guild.id, skill, uid))
+        assert await port(10).allows(ADMINISTER)
+        assert await port(20).allows(ADMINISTER)
+        organizer = port(30)
+        assert await organizer.allows(ORGANIZE)
+        assert not await organizer.allows(ADMINISTER)
+        assert not await organizer.allows(ORGANIZE, subject_id=10)
+        assert await port(20).allows(ORGANIZE, subject_id=30)
+        assert not await port(20).allows(ORGANIZE, subject_id=40)
+        assert not await port(40).allows(ORGANIZE)
+        assert not await port(50).allows(ORGANIZE)
+        assert not await port(30, "other-skill").allows(ORGANIZE)
+        assert not await port(None).allows(ORGANIZE)
+        assert not await organizer.allows("forged")
+        members[30].roles.clear()
+        assert not await organizer.allows(ORGANIZE)
+        assert not await port(20).allows(ORGANIZE, subject_id=30)
+
+
+@pytest.mark.asyncio
+async def test_authority_fails_closed_after_invocation_and_foreign_tenant():
+    guild = SimpleNamespace(id=1, owner_id=10)
+    guild.fetch_member = AsyncMock(return_value=SimpleNamespace(
+        id=10, guild=guild, bot=False, guild_permissions=discord.Permissions.none()))
+    call = ManagementInvocation(1, "event-manager", 10)
+    authority = ManagementActorAuthority(guild, call)
+    with patch.object(tenants, "require_guild", side_effect=PermissionError):
+        assert not await authority.allows(ADMINISTER)
+    guild.fetch_member.assert_not_awaited()
+    with patch.object(tenants, "require_guild"):
+        assert await authority.allows(ADMINISTER)
+        call.active = False
+        assert not await authority.allows(ADMINISTER)
+    assert guild.fetch_member.await_count == 1

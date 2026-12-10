@@ -223,3 +223,8 @@ delivery. No member commands. Source in progress; no live activation.
 Button-only recruitment and role assignment source implemented in #460; exact-head
 CI, role configuration/visibility and release acceptance remain pending. Official
 Event Skill authorization is independent and not yet implemented.
+
+Official event internal foundation: Skill PR #21 exact base d46f476 source
+CI passed (130 tests each Python version and installed-wheel Host CI). Optional
+management actor authority SDK/Host source now under paired review in #460;
+no released SDK change, no live official event activation. See #463.

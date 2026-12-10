@@ -1,0 +1,77 @@
+"""Host-owned, invocation-scoped management actor policy. No Discord writes."""
+from dataclasses import dataclass
+
+import discord
+
+from database import tenants
+from services.server_service import ServerMessageError
+
+ORGANIZE = "event-manager.official.organize.v1"
+ADMINISTER = "event-manager.official.administer.v1"
+
+
+@dataclass(slots=True)
+class ManagementInvocation:
+    guild_id: int
+    skill_id: str
+    actor_id: int | None
+    active: bool = True
+
+    def matches(self, guild_id, skill_id, actor_id):
+        return (self.active and type(actor_id) is int and 0 < actor_id < 2**64
+                and (self.guild_id, self.skill_id, self.actor_id) == (guild_id, skill_id, actor_id))
+
+
+class ManagementActorAuthority:
+    def __init__(self, guild, invocation):
+        self._guild = guild
+        self._invocation = invocation
+
+    async def _member(self, member_id):
+        member = await self._guild.fetch_member(member_id)
+        if member.id != member_id or member.guild.id != self._guild.id or member.bot:
+            raise PermissionError("Current human guild membership required.")
+        return member
+
+    def _admin(self, member):
+        return member.id == self._guild.owner_id or member.guild_permissions.administrator
+
+    async def _organizer(self, member):
+        if self._admin(member):
+            return True
+        from services import team_recruitment_roles as roles
+        bound = roles.mapping(self._guild, roles.EVENT)
+        if not bound:
+            return False
+        # Reuse reviewed recruitment mapping and current role/overwrite policy.
+        role, signature = await roles.inspect_role(self._guild, roles.EVENT, bound["role_id"])
+        if signature != bound or roles.mapping(self._guild, roles.EVENT) != bound:
+            return False
+        current = await self._member(member.id)
+        return roles.holds(current, role.id)
+
+    async def allows(self, policy, *, subject_id=None):
+        call = self._invocation
+        guild = self._guild
+        if (not call.matches(guild.id, "event-manager", call.actor_id)
+                or policy not in (ORGANIZE, ADMINISTER)):
+            return False
+        try:
+            tenants.require_guild(guild.id)
+            actor = await self._member(call.actor_id)
+            if subject_id is not None:
+                if (policy != ORGANIZE or type(subject_id) is not int
+                        or not 0 < subject_id < 2**64 or not self._admin(actor)):
+                    return False
+                target = await self._member(subject_id)
+                result = await self._organizer(target)
+                actor = await self._member(call.actor_id)
+                result = result and self._admin(actor)
+            elif policy == ADMINISTER:
+                result = self._admin(actor)
+            else:
+                result = await self._organizer(actor)
+            return bool(result and call.matches(guild.id, "event-manager", call.actor_id))
+        except (discord.HTTPException, TimeoutError, PermissionError, ValueError,
+                TypeError, KeyError, ServerMessageError):
+            return False
