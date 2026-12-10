@@ -22,7 +22,14 @@ def preparation_state(evidence, pin, now):
             or evidence.get('activationAuthorized') is not False or evidence.get('gatewayStarted') is not False
             or evidence.get('containerRollbackRehearsal') != 'PASS'):
         return 'REJECTED'
-    from .pilot_generation import RC10_PIN, RC11_PIN, RC12_PIN, RC13_PIN, RC14_PIN, RC15_PIN, RC16_PIN, RC17_PIN, RC18_PIN, RC19_PIN, RC20_PIN
+    from .pilot_generation import RC10_PIN, RC11_PIN, RC12_PIN, RC13_PIN, RC14_PIN, RC15_PIN, RC16_PIN, RC17_PIN, RC18_PIN, RC19_PIN, RC20_PIN, RC21_PIN
+    if pin.get('commit') == RC21_PIN['commit']:
+        from .rc21_packages import verify_prepared_packages, verify_restore_rehearsal
+        try:
+            verify_prepared_packages(evidence)
+            verify_restore_rehearsal(evidence)
+        except Denied:
+            return 'REJECTED'
     if pin.get('commit') == RC20_PIN['commit']:
         from .rc20_packages import verify_prepared_packages, verify_restore_rehearsal
         try:
@@ -191,10 +198,16 @@ def require_candidate_permissions(backend, candidate, cohort):
 
 def prepare_session(backend, approved_image):
     """Called under the protected operation lock after owner-approved OIDC."""
-    from .pilot_generation import strict_upgrade_preflight, is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, RC10_BASELINE_IMAGE, RC11_BASELINE_IMAGE, RC12_BASELINE_IMAGE, RC13_BASELINE_IMAGE, is_rc14_upgrade, RC14_BASELINE_IMAGE, is_rc15_upgrade, RC15_BASELINE_IMAGE, is_rc16_upgrade, RC16_BASELINE_IMAGE, is_rc17_upgrade, RC17_BASELINE_IMAGE, is_rc18_upgrade, RC18_BASELINE_IMAGE, is_rc19_upgrade, RC19_BASELINE_IMAGE, is_rc20_upgrade, RC20_BASELINE_IMAGE
+    from .pilot_generation import strict_upgrade_preflight, is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, RC10_BASELINE_IMAGE, RC11_BASELINE_IMAGE, RC12_BASELINE_IMAGE, RC13_BASELINE_IMAGE, is_rc14_upgrade, RC14_BASELINE_IMAGE, is_rc15_upgrade, RC15_BASELINE_IMAGE, is_rc16_upgrade, RC16_BASELINE_IMAGE, is_rc17_upgrade, RC17_BASELINE_IMAGE, is_rc18_upgrade, RC18_BASELINE_IMAGE, is_rc19_upgrade, RC19_BASELINE_IMAGE, is_rc20_upgrade, RC20_BASELINE_IMAGE, is_rc21_upgrade, RC21_BASELINE_IMAGE
     policy = getattr(backend, 'policy', {})
     if strict_upgrade_preflight(policy):
         require_backup_capacity(backend, 4)
+    if is_rc21_upgrade(policy):
+        from .rc21_packages import verify_pair
+        if (approved_image != RC21_BASELINE_IMAGE or backend.inspect()['Image'] != approved_image
+                or backend.health()['state'] != 'HOST_READY'):
+            raise Denied('PILOT_BASELINE_CHANGED')
+        verify_pair(backend)
     if is_rc20_upgrade(policy):
         from .rc20_packages import verify_pair
         if (approved_image != RC20_BASELINE_IMAGE or backend.inspect()['Image'] != approved_image
@@ -337,7 +350,8 @@ def prepare(backend, preview, approved_image, *, now, read=github):
     verify_remote(profile, approved_pilot=cohort, read_only_artifacts=True, probe_storage=False)
     release = json.loads(Path(profile['releaseFile']).read_text())
     runtime = backend.skill()
-    from .pilot_generation import is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, is_rc14_upgrade, is_rc15_upgrade, is_rc16_upgrade, is_rc17_upgrade, is_rc18_upgrade, is_rc19_upgrade, is_rc20_upgrade
+    from .pilot_generation import is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, is_rc14_upgrade, is_rc15_upgrade, is_rc16_upgrade, is_rc17_upgrade, is_rc18_upgrade, is_rc19_upgrade, is_rc20_upgrade, is_rc21_upgrade
+    rc21 = is_rc21_upgrade(policy)
     rc20 = is_rc20_upgrade(policy)
     rc19 = is_rc19_upgrade(policy)
     rc18 = is_rc18_upgrade(policy)
@@ -348,7 +362,10 @@ def prepare(backend, preview, approved_image, *, now, read=github):
     rc13 = is_rc13_upgrade(policy)
     rc11 = is_rc11_upgrade(policy)
     rc12 = is_rc12_upgrade(policy)
-    if rc20:
+    if rc21:
+        from .rc21_packages import require_retained_release
+        require_retained_release(release, runtime['version'])
+    elif rc20:
         from .rc20_packages import require_retained_release
         require_retained_release(release, runtime['version'])
     elif rc19:
@@ -377,6 +394,10 @@ def prepare(backend, preview, approved_image, *, now, read=github):
     rc10 = is_rc10_upgrade(policy)
 
     def compatibility(git):
+        if rc21:
+            from .pilot_generation import verify_rc21_source_delta
+            verify_rc21_source_delta(git)
+            return
         if rc20:
             from .pilot_generation import verify_rc20_source_delta
             verify_rc20_source_delta(git)
@@ -470,7 +491,15 @@ def prepare(backend, preview, approved_image, *, now, read=github):
                 raise Denied('MIGRATION_REQUIRES_OWNER')
 
     package_evidence = {}
-    if rc20:
+    if rc21:
+        from .rc21_packages import verify_pair
+        from .pilot_generation import RC21_PIN
+        if any(pin.get(key) != value for key, value in RC21_PIN.items()):
+            raise Denied('IMMUTABLE_RELEASE_CHANGED')
+        proof = verify_pair(backend)
+        candidate = proof['candidateImage']
+        package_evidence = {'packageQualification': proof}
+    elif rc20:
         from .rc20_packages import verify_pair
         from .pilot_generation import RC20_PIN
         if any(pin.get(key) != value for key, value in RC20_PIN.items()):
@@ -587,8 +616,10 @@ def prepare(backend, preview, approved_image, *, now, read=github):
         rehearse_container_rollback(backend, approved_image, candidate, fallback)
         fallback_evidence = {'fallbackImage': fallback, 'fallbackCommit': pin['commit'],
                              'fallbackStartupOverrideSha256': digest(fallback_override), 'fallbackRollbackRehearsal': 'PASS'}
-    if rc20 or rc19 or rc18 or rc17 or rc16 or rc15 or rc14 or rc11 or rc12 or rc13:
-        if rc20:
+    if rc21 or rc20 or rc19 or rc18 or rc17 or rc16 or rc15 or rc14 or rc11 or rc12 or rc13:
+        if rc21:
+            from .rc21_packages import rehearse_restored_tenants
+        elif rc20:
             from .rc20_packages import rehearse_restored_tenants
         elif rc19:
             from .rc19_packages import rehearse_restored_tenants

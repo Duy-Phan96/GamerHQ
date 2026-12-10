@@ -243,7 +243,7 @@ def is_rc7_upgrade(policy):
 
 
 def strict_upgrade_preflight(policy):
-    return is_rc6_upgrade(policy) or is_rc7_upgrade(policy) or is_rc8_upgrade(policy) or is_rc9_upgrade(policy) or is_rc10_upgrade(policy) or is_rc11_upgrade(policy) or is_rc12_upgrade(policy) or is_rc13_upgrade(policy) or is_rc14_upgrade(policy) or is_rc15_upgrade(policy) or is_rc16_upgrade(policy) or is_rc17_upgrade(policy) or is_rc18_upgrade(policy) or is_rc19_upgrade(policy) or is_rc20_upgrade(policy)
+    return is_rc6_upgrade(policy) or is_rc7_upgrade(policy) or is_rc8_upgrade(policy) or is_rc9_upgrade(policy) or is_rc10_upgrade(policy) or is_rc11_upgrade(policy) or is_rc12_upgrade(policy) or is_rc13_upgrade(policy) or is_rc14_upgrade(policy) or is_rc15_upgrade(policy) or is_rc16_upgrade(policy) or is_rc17_upgrade(policy) or is_rc18_upgrade(policy) or is_rc19_upgrade(policy) or is_rc20_upgrade(policy) or is_rc21_upgrade(policy)
 
 
 def is_rc6_upgrade(policy):
@@ -255,7 +255,7 @@ def is_rc5_upgrade(policy):
 
 
 def is_active_upgrade(policy):
-    return policy.get('tenantPilotGeneration') in (ACTIVE_GENERATION, RC5_GENERATION, RC6_GENERATION, RC7_GENERATION, RC8_GENERATION, RC9_GENERATION, RC10_GENERATION, RC11_GENERATION, RC12_GENERATION, RC13_GENERATION, RC14_GENERATION, RC15_GENERATION, RC16_GENERATION, RC17_GENERATION, RC18_GENERATION, RC19_GENERATION, RC20_GENERATION)
+    return policy.get('tenantPilotGeneration') in (ACTIVE_GENERATION, RC5_GENERATION, RC6_GENERATION, RC7_GENERATION, RC8_GENERATION, RC9_GENERATION, RC10_GENERATION, RC11_GENERATION, RC12_GENERATION, RC13_GENERATION, RC14_GENERATION, RC15_GENERATION, RC16_GENERATION, RC17_GENERATION, RC18_GENERATION, RC19_GENERATION, RC20_GENERATION, RC21_GENERATION)
 
 
 def validate_generation(policy):
@@ -271,6 +271,7 @@ def validate_generation(policy):
         rc10 = is_rc10_upgrade(policy)
         rc11 = is_rc11_upgrade(policy)
         rc12 = is_rc12_upgrade(policy)
+        rc21 = is_rc21_upgrade(policy)
         rc20 = is_rc20_upgrade(policy)
         rc19 = is_rc19_upgrade(policy)
         rc18 = is_rc18_upgrade(policy)
@@ -279,9 +280,9 @@ def validate_generation(policy):
         rc15 = is_rc15_upgrade(policy)
         rc14 = is_rc14_upgrade(policy)
         rc13 = is_rc13_upgrade(policy)
-        baseline = RC19_PIN if rc20 else RC18_PIN if rc19 else RC17_PIN if rc18 else RC16_PIN if rc17 else RC15_PIN if rc16 else RC14_PIN if rc15 else RC13_PIN if rc14 else RC12_PIN if rc13 else RC11_PIN if rc12 else RC10_PIN if rc11 else RC9_PIN if rc10 else RC8_PIN if rc9 else RC7_PIN if rc8 else RC6_PIN if rc7 else RC5_PIN if rc6 else RC4_PIN if rc5 else {'commit': ACTIVE_BASELINE_COMMIT,
+        baseline = RC20_PIN if rc21 else RC19_PIN if rc20 else RC18_PIN if rc19 else RC17_PIN if rc18 else RC16_PIN if rc17 else RC15_PIN if rc16 else RC14_PIN if rc15 else RC13_PIN if rc14 else RC12_PIN if rc13 else RC11_PIN if rc12 else RC10_PIN if rc11 else RC9_PIN if rc10 else RC8_PIN if rc9 else RC7_PIN if rc8 else RC6_PIN if rc7 else RC5_PIN if rc6 else RC4_PIN if rc5 else {'commit': ACTIVE_BASELINE_COMMIT,
                                        'archiveSha256': ACTIVE_BASELINE_ARCHIVE, 'ciRun': ACTIVE_BASELINE_CI}
-        candidate = RC20_PIN if rc20 else RC19_PIN if rc19 else RC18_PIN if rc18 else RC17_PIN if rc17 else RC16_PIN if rc16 else RC15_PIN if rc15 else RC14_PIN if rc14 else RC13_PIN if rc13 else RC12_PIN if rc12 else RC11_PIN if rc11 else RC10_PIN if rc10 else RC9_PIN if rc9 else RC8_PIN if rc8 else RC7_PIN if rc7 else RC6_PIN if rc6 else RC5_PIN if rc5 else RC4_PIN
+        candidate = RC21_PIN if rc21 else RC20_PIN if rc20 else RC19_PIN if rc19 else RC18_PIN if rc18 else RC17_PIN if rc17 else RC16_PIN if rc16 else RC15_PIN if rc15 else RC14_PIN if rc14 else RC13_PIN if rc13 else RC12_PIN if rc12 else RC11_PIN if rc11 else RC10_PIN if rc10 else RC9_PIN if rc9 else RC8_PIN if rc8 else RC7_PIN if rc7 else RC6_PIN if rc6 else RC5_PIN if rc5 else RC4_PIN
         if (policy.get('tenantPilot') != COHORT
                 or promotion.get('commit') != baseline['commit']
                 or promotion.get('archiveSha256') != baseline['archiveSha256']
@@ -1594,8 +1595,7 @@ def verify_rc20_source_delta(git):
         if git('rev-parse', baseline + ':' + path) != git('rev-parse', candidate + ':' + path):
             raise Denied('MIGRATION_REQUIRES_OWNER')
 
-# RC21 reviewed identities. Admission remains disabled until the full
-# enrollment, protected workflow and cutover dispatch are implemented.
+# RC21 reviewed identities; actual enrollment and activation remain owner-controlled.
 RC21_BASELINE_IMAGE = 'sha256:ce44137209db3d4789f1b4d57c4f0efc03bf2a74d4e29fab6440da95e7a9ae7a'
 RC21_PIN = {'commit': 'f4bedf775716601a373260da0201df489743e4a6',
             'archiveSha256': 'e2e9ebe94f934d7c285bec00177f480bd9da0770b7e0279a2be91b2ea67745b2',
@@ -1733,5 +1733,9 @@ def rc21_upgrade_documents(policy, profile, state, journal, *, source, preparati
     new_state = {key: value for key, value in state.items()
                  if key not in {'tenantPilotPreview', 'tenantPilotActivationPrepared', 'challenge'}}
     new_state.update(approvedImage=RC21_BASELINE_IMAGE, pilotGeneration=RC21_GENERATION['id'])
-    # Proposed documents only; runtime admission is still deliberately disabled.
+    validate_generation(new_policy)
     return new_policy, new_profile, new_state
+
+
+def is_rc21_upgrade(policy):
+    return policy.get('tenantPilotGeneration') == RC21_GENERATION

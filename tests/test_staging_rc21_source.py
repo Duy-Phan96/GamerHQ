@@ -8,10 +8,11 @@ from tools.staging_automation import pilot_generation as gen
 from tools.staging_automation.policy import Denied
 
 
-def test_new_generation_not_admitted_before_wiring():
+def test_new_generation_exact_identity():
     assert gen.RC21_GENERATION["previousGeneration"] == gen.RC20_GENERATION["id"]
     assert gen.RC21_PREDECESSOR_ACTIVATION_RUN == "48597544776"
-    assert not gen.is_active_upgrade({"tenantPilotGeneration": gen.RC21_GENERATION})
+    assert gen.is_active_upgrade({"tenantPilotGeneration": gen.RC21_GENERATION})
+    assert gen.strict_upgrade_preflight({"tenantPilotGeneration": gen.RC21_GENERATION})
 
 
 def fake_git(*, extra=False, deleted=False, altered=None):

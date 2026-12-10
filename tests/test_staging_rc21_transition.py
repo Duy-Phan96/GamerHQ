@@ -42,9 +42,9 @@ def test_proposed_transition_preserves_previous_documents_and_replay():
     assert profile["releaseFile"] == before[1]["releaseFile"]
     assert state["usedTokens"] == before[2]["usedTokens"]
     assert "challenge" not in state and "tenantPilotActivationPrepared" not in state
-    # Until dispatch is completed, new documents must not pass runtime admission.
-    with pytest.raises(Denied):
-        gen.validate_generation(policy)
+    gen.validate_generation(policy)
+    assert gen.is_rc21_upgrade(policy)
+    assert not gen.is_rc20_upgrade(policy)
 
 
 @pytest.mark.parametrize("index,key,value", [
@@ -79,3 +79,49 @@ def test_tampered_old_receipt_denied_even_with_matching_digest(key, field, value
     packet[3]["binding"]["preparedSha256"] = digest(prepared)
     with pytest.raises(Denied):
         upgrade(packet)
+
+
+@pytest.mark.parametrize("key", ["tenantPilotActivation", "tenantPilotCutover"])
+def test_reject_moving_rc21_pins(key):
+    policy, _, _ = upgrade(terminal())
+    target = policy[key] if key == "tenantPilotActivation" else policy[key]["fallback"]
+    target["commit"] = "e" * 40
+    with pytest.raises(Denied):
+        gen.validate_generation(policy)
+
+
+@pytest.mark.parametrize("phase,flag,image,running", [
+    ("STARTING", True, "candidate", True), ("VERIFYING", True, "candidate", False),
+    ("ROLLING_BACK", True, "baseline", True), ("ROLLING_BACK", None, "baseline", False),
+    ("CHECKPOINTED", False, "candidate", True),
+])
+def test_rc21_cutover_denies_possible_start(phase, flag, image, running):
+    from unittest.mock import Mock
+    from tools.staging_automation.pilot_cutover import PilotCutover
+    from tools.staging_automation import rc21_packages as rc
+    tx = object.__new__(PilotCutover)
+    tx.rc21_upgrade = tx.active_upgrade = True
+    tx.baseline = tx.fallback = rc.BASELINE_IMAGE
+    tx.candidate = rc.CANDIDATE_IMAGE
+    tx.inspect = lambda: {"Image": getattr(tx, image), "State": {"Running": running}}
+    tx.compose = Mock()
+    tx.save = Mock()
+    tx.attest = Mock(side_effect=AssertionError("must not start fallback"))
+    tx.prove_rollback_compatibility = Mock(side_effect=AssertionError("must not downgrade"))
+    record = {"phase": phase, "candidateMayHaveStarted": flag, "checkpoint": {}}
+    with pytest.raises(Denied, match="RECOVERY_REQUIRES_OWNER"):
+        tx.rollback(record)
+    if running:
+        tx.compose.assert_called_once_with("stop", "--timeout", "30")
+    else:
+        tx.compose.assert_not_called()
+    tx.attest.assert_not_called()
+    tx.prove_rollback_compatibility.assert_not_called()
+
+
+def test_rc21_journal_is_distinct(tmp_path):
+    from tools.staging_automation.pilot_cutover import journal_path
+    prior = tmp_path / "tenant-pilot-cutover-rc20-v19.json"
+    prior.write_bytes(b"old journal")
+    assert journal_path({"workRoot": tmp_path, "pilotGeneration": gen.RC21_GENERATION["id"]}).name == "tenant-pilot-cutover-rc21-v20.json"
+    assert prior.read_bytes() == b"old journal"
