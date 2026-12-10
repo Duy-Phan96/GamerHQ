@@ -137,6 +137,45 @@ class PublishingTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(db.get_setting('community_publish:1:131'))
         room.send.assert_awaited_once()
 
+    async def test_existing_public_forum_thread_keeps_current_destination(self):
+        guild = self.guild
+        guild.sequence += 1
+        thread = Thread(guild, 'Existing discussion', self.community, guild.sequence)
+        thread.parent_id = self.forum.id
+        guild.text_channels.append(thread)
+        thread.send = AsyncMock(return_value=SimpleNamespace(id=601))
+        target = await posts.destination(guild, self.actor.id, thread.id)
+        self.assertFalse(target.forum)
+        link, _ = await posts.publish(guild, self.actor.id, thread.id, 140, 'A reply', expected_forum=False)
+        self.assertTrue(link.endswith(f'/{thread.id}/601'))
+        thread.send.assert_awaited_once()
+        self.forum.create_thread.assert_not_awaited()
+        thread.archived = True
+        with self.assertRaisesRegex(ServerMessageError, 'open public threads'):
+            await posts.destination(guild, self.actor.id, thread.id)
+        thread.archived = False
+        thread.type = discord.ChannelType.private_thread
+        with self.assertRaisesRegex(ServerMessageError, 'open public threads'):
+            await posts.destination(guild, self.actor.id, thread.id)
+
+    async def test_command_binds_current_chat_without_selector(self):
+        from cogs.community_publishing import open_post, PostModal, PollModal
+        response = SimpleNamespace(send_message=AsyncMock(), send_modal=AsyncMock())
+        interaction = SimpleNamespace(guild=self.guild, guild_id=self.guild.id,
+            channel=self.general, channel_id=self.general.id, user=self.actor, response=response)
+        await open_post(interaction)
+        modal = response.send_modal.await_args.args[0]
+        self.assertIsInstance(modal, PostModal)
+        self.assertEqual(modal.channel_id, self.general.id)
+        self.assertFalse(modal.forum)
+        await open_post(interaction, poll=True)
+        self.assertIsInstance(response.send_modal.await_args.args[0], PollModal)
+        self.assertEqual(response.send_modal.await_args.args[0].channel_id, self.general.id)
+        await open_post(interaction, self.forum)
+        self.assertTrue(response.send_modal.await_args.args[0].forum)
+        self.assertEqual(response.send_modal.await_args.args[0].channel_id, self.forum.id)
+        self.assertEqual(response.send_modal.await_count, 3)
+
     async def test_poll_validation_and_forum_starter_rejection(self):
         draft = posts.PollDraft('Question?', ('A', 'B'), 24)
         with self.assertRaisesRegex(ServerMessageError, 'Create Polls'):
@@ -151,3 +190,10 @@ class PublishingTests(unittest.IsolatedAsyncioTestCase):
 
 class Text(fixtures.FakeChannel):
     __class__ = discord.TextChannel
+
+
+class Thread(fixtures.FakeChannel):
+    __class__ = discord.Thread
+    type = discord.ChannelType.public_thread
+    archived = False
+    locked = False

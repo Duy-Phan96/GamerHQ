@@ -136,7 +136,7 @@ class PostReview(SafeView):
         if self.poll is not None:
             description = '\\n'.join(f'{i}. {answer}' for i, answer in enumerate(self.poll.answers, 1))
             description += f'\\n\\nDuration: {self.poll.hours} h · ' + ('Multiple answers' if self.poll.multiple else 'Single answer')
-            return discord.Embed(title=self.poll.question, description=description)
+            return discord.Embed(title='Native poll preview', description=self.poll.question + '\n\n' + description)
         return discord.Embed(title=self.post_title or 'Message preview', description=self.content)
 
     @discord.ui.button(label='Publish', style=discord.ButtonStyle.success)
