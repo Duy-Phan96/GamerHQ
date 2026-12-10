@@ -2029,7 +2029,7 @@ class MessageChannelPicker(Menu):
         self.page = min(max(0, page), self.pages - 1)
         options = [discord.SelectOption(
             label=choice.name[:100], value=str(choice.id),
-            description=((choice.category or 'No category') + (' · Private' if choice.private else ' · Public'))[:100],
+            description=(('Private · ' if choice.private else 'Public · ') + (choice.category or 'No category'))[:100],
         ) for choice in self.matches[self.page * 25:(self.page + 1) * 25]]
         if options:
             self.add_item(RecurringChannelSelect(options) if post is None else RecurringPostEditChannelSelect(post, options))

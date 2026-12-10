@@ -177,7 +177,8 @@ class GamerHQDiscordAdapter:
         channel = await self._channel(channel_id)
         if is_message_channel(channel):
             channel = await require_readable_text_channel(self.guild, channel_id=int(channel_id))
-        elif self.guild.me is None or not channel.permissions_for(self.guild.me).view_channel:
+        elif (self.guild.me is None or not callable(getattr(channel, "permissions_for", None))
+              or not channel.permissions_for(self.guild.me).view_channel):
             raise HostPermissionDeniedError("Bot channel permission View Channel is missing.")
         return DiscordChannelInfo(
             id=int(channel.id),

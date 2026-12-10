@@ -122,3 +122,29 @@ async def require_readable_text_channel(guild, *, channel_id):
     if not _effective(channel, scope, bot).view_channel:
         raise HostPermissionDeniedError('Bot channel permission View Channel is missing.')
     return channel
+
+
+async def visible_channel_resources(guild, *, actor_id):
+    """Actor-aware projection for generic management clients, not send-only fields."""
+    if actor_id is None:
+        raise HostPermissionDeniedError('Discord management access is required.')
+    scope, bot, actor, channels = await _snapshot(guild, actor_id)
+    visible = {}
+    for channel in channels:
+        bot_rights = _effective(channel, scope, bot)
+        if bot_rights.view_channel and _effective(channel, scope, actor).view_channel:
+            visible[channel.id] = (channel, bot_rights)
+    result = []
+    for channel, rights in visible.values():
+        category = visible.get(getattr(channel, 'category_id', None))
+        result.append({
+            'id': str(channel.id),
+            'name': str(channel.name),
+            'kind': str(channel.type),
+            'position': int(channel.position),
+            'categoryId': str(category[0].id) if category else None,
+            'categoryName': str(category[0].name) if category else None,
+            'private': not _effective(channel, scope, scope.default_role).view_channel,
+            'canSendMessages': is_message_channel(channel) and not missing(rights, MESSAGE_PERMISSIONS),
+        })
+    return sorted(result, key=lambda item: (item['categoryName'] or '', item['position'], item['name'].lower()))
