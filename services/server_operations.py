@@ -354,8 +354,8 @@ async def scan(guild, bot=None, *, fresh=False, message_keys=None, affected=None
             r['kind'] in ('role', 'bot-role', 'message') or 'create_overwrites' in r
             or r['name'] in REUSE_ALIASES for r in affected)
         if not channels or (fresh and structure):
-            ids = {r.id for row in affected or [] if row['kind'] in ('text', 'voice') for r in row['candidates']}
-            ids.update(r.category_id for row in affected or [] if row['kind'] in ('text', 'voice')
+            ids = {r.id for row in affected or [] if row['kind'] in ('text', 'voice', 'forum') for r in row['candidates']}
+            ids.update(r.category_id for row in affected or [] if row['kind'] in ('text', 'voice', 'forum')
                        for r in row['candidates'] if r.category_id is not None)
             for row in affected or []:
                 if row['kind'] == 'message':
@@ -367,7 +367,7 @@ async def scan(guild, bot=None, *, fresh=False, message_keys=None, affected=None
                 except ServerMessageError: parent = None
                 if parent: ids.add(parent.id)
             targeted = (not verify_placement and affected and ids and len(ids) <= 2 and hasattr(guild, 'fetch_channel')
-                        and all((r['kind'] in ('text', 'voice', 'forum', 'message')
+                        and all((r['kind'] in ('text', 'voice', 'message')
                                 and r['resource'] is not None and str(r['resource'].id) == r['raw']) for r in affected))
             if targeted:
                 async def fetch(cid):

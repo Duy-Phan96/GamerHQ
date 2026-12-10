@@ -100,6 +100,31 @@ class FakeChannel:
         for msg in list(self.messages.values()): yield msg
 
 
+class FakeForum(FakeChannel):
+    __class__ = discord.ForumChannel
+
+    def __init__(self, guild, name, category, cid, **kwargs):
+        super().__init__(guild, name, category, cid)
+        self.overwrites = kwargs.get('overwrites', {})
+        self.topic = kwargs.get('topic')
+        self.available_tags = [SimpleNamespace(id=cid * 100 + i, name=tag.name,
+                                               moderated=tag.moderated)
+                               for i, tag in enumerate(kwargs.get('available_tags', ()), 1)]
+        self.flags = SimpleNamespace(require_tag=False)
+        self.default_layout = kwargs.get('default_layout', discord.ForumLayoutType.not_set)
+        self.default_auto_archive_duration = kwargs.get('default_auto_archive_duration', 1440)
+        self.threads = []
+
+    async def edit(self, **kwargs):
+        await super().edit(**kwargs)
+        if 'require_tag' in kwargs:
+            self.flags.require_tag = kwargs['require_tag']
+        return self
+
+    async def delete(self, **kwargs):
+        self.guild.forum_channels.remove(self)
+
+
 class FakeCategory:
     __class__ = discord.CategoryChannel
     set_permissions = FakeChannel.set_permissions
@@ -119,7 +144,7 @@ class FakeCategory:
     @property
     def voice_channels(self): return []
     @property
-    def channels(self): return self.text_channels + self.voice_channels
+    def channels(self): return self.text_channels + self.voice_channels + [c for c in self.guild.forum_channels if c.category is self]
     async def create_text_channel(self, name, **kwargs):
         channel = self.guild.add_channel(name, self)
         channel.overwrites = kwargs.get('overwrites', {})
@@ -150,7 +175,8 @@ class FakeGuild:
 
     def __init__(self):
         self.id, self.sequence = 1, 1000
-        self.categories, self.text_channels = [], []
+        self.categories, self.text_channels, self.forum_channels = [], [], []
+        self.features = ['COMMUNITY']
         self.position_updates = []
         self._state = SimpleNamespace(http=SimpleNamespace(bulk_channel_update=self.bulk_channel_update))
         self.default_role = self.role(1, default=True, view_channel=True, read_message_history=True)
@@ -196,7 +222,7 @@ class FakeGuild:
         return self.roles
 
     @property
-    def channels(self): return self.categories + self.text_channels
+    def channels(self): return self.categories + self.text_channels + self.forum_channels
     def get_channel(self, cid): return next((c for c in self.channels if c.id == cid), None)
     async def create_category(self, name, **kwargs):
         category = self.add_category(name)
@@ -211,6 +237,11 @@ class FakeGuild:
             category.permissions_for = lambda target: target.guild_permissions
         self.categories.append(category)
         return category
+    async def create_forum(self, name, *, category, **kwargs):
+        self.sequence += 1
+        channel = FakeForum(self, name, category, self.sequence, **kwargs)
+        self.forum_channels.append(channel)
+        return channel
     def add_channel(self, name, category):
         self.sequence += 1
         channel = FakeChannel(self, name, category, self.sequence)
