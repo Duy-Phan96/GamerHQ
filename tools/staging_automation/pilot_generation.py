@@ -1598,7 +1598,7 @@ def verify_rc20_source_delta(git):
 # RC21 reviewed identities; actual enrollment and activation remain owner-controlled.
 RC21_BASELINE_IMAGE = 'sha256:ce44137209db3d4789f1b4d57c4f0efc03bf2a74d4e29fab6440da95e7a9ae7a'
 RC21_PIN = {'commit': 'f4bedf775716601a373260da0201df489743e4a6',
-            'archiveSha256': 'e2e9ebe94f934d7c285bec00177f480bd9da0770b7e0279a2be91b2ea67745b2',
+            'archiveSha256': 'ad6720d06aead0da9c25660f69f2ee57b1179ffff462bcbb8895346071293e1d',
             'ciRun': '48636793624'}
 RC21_GENERATION = {'id': 'active-pilot-rc21-v20', 'baselineCommit': RC20_PIN['commit'],
                    'baselineImage': RC21_BASELINE_IMAGE, 'baselineAdmission': 'PILOT_ACTIVE',
