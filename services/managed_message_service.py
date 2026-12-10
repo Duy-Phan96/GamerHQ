@@ -229,6 +229,9 @@ def specs(guild):
         result[f'temporary_voice_intro:{guild.id}'] = ('Temporary Voice', f'managed_channel:{guild.id}:manage-voice', ['MANAGE_VOICE'])
     if public_events_board(guild):
         result[f'public_events_intro:{guild.id}'] = ('Public Events', f'managed_channel:{guild.id}:public-events', [])
+    from services import managed_rules as rules
+    if rules.destination(guild):
+        result[rules.key(guild)] = ('Rules', rules.mapping(guild), [])
     for key, (_, mapping, label, _) in information_boards(guild).items():
         result[key] = (label, mapping, [])
     from services.channel_change_service import removed
@@ -272,6 +275,9 @@ def validate(guild, key, content, buttons):
         raise ServerMessageError('Content must contain 1–2000 Discord characters. Nothing was saved.')
     if not isinstance(buttons, list) or len(buttons) > 25:
         raise ServerMessageError('A message supports at most 25 buttons.')
+    from services import managed_rules as rules
+    if key == rules.key(guild) and buttons:
+        raise ServerMessageError('Rules is a text-only board; buttons are not supported.')
     seen = set()
     for b in buttons:
         if not isinstance(b, dict) or set(b) != {'label', 'emoji', 'type', 'target', 'enabled'}:
@@ -412,6 +418,13 @@ async def inspect(guild, state):
     if channel not in guild.text_channels:
         raise ServerMessageError('Managed channel is missing.')
     message = await fetch_message(channel, state['message_id'])
+    from services import managed_rules as rules
+    if state['key'] == rules.key(guild):
+        from database import tenants
+        from services.server_operations import public_message_issue
+        tenants.require_guild(guild.id)
+        if channel != rules.destination(guild) or not rules.plain(message) or await public_message_issue(guild, channel):
+            raise ServerMessageError('Rules destination or text-only message identity needs review.')
     if (not owns(state, channel, message) or not message.pinned or state.get('pending')
             or digest(state['content']) != state['content_hash']):
         raise ServerMessageError('Message ownership, fingerprint, pin or pending delivery needs repair. Reopen after health/setup.')
@@ -568,6 +581,11 @@ async def save(guild, user, draft, *, reset=False, confirmed=False, content_only
                 draft.get('snapshot') != digest(state)):
             raise ServerMessageError('This content preview is stale. Export and review again.')
         message = await inspect(guild, state)
+        from services import managed_rules as rules
+        if key == rules.key(guild):
+            from services.server_operations import public_message_issue
+            if issue := await public_message_issue(guild, message.channel, publish=True):
+                raise ServerMessageError(issue)
         require_admin(guild, user)
         if notification_repair:
             if reset or content_only or draft != await notification_control_draft(guild, state, message):
@@ -585,7 +603,7 @@ async def save(guild, user, draft, *, reset=False, confirmed=False, content_only
         updated['buttons'] = copy.deepcopy(state['buttons'] if content_only else
                                            state['default_buttons'] if reset else draft['buttons'])
         validate(guild, key, updated['content'], updated['buttons'])
-        view = None if content_only else render(updated['buttons'])
+        view = None if content_only or key == rules.key(guild) else render(updated['buttons'])
         if notification_repair or compact_selector_repair:
             updated['default_buttons'] = copy.deepcopy(updated['buttons'])
         if compact_selector_repair and key == 'choose_games_message_id':
@@ -699,6 +717,9 @@ def canonical_boards(guild, bot=None, *, warnings=None, defaults=False):
             mapped_channel(guides.STREAMER_GUIDE_CHANNEL_KEY), guarded(guides.build_streamer_command_guide)(bot, guild))
     from services import streamer_hub_service as hub
     result['streamer_guide_message_id'] = (hub.channel(guild, 'streamer-guide'), guarded(hub.guide_text)(guild))
+    from services import managed_rules as rules
+    if (rules_channel := rules.destination(guild)):
+        result[rules.key(guild)] = (rules_channel, rules.default_copy(guild))
     for key, (channel, _, _, legacy_copy) in information_boards(guild).items():
         state = load(key)
         result[key] = (channel, state['default_content'] if state else legacy_copy)

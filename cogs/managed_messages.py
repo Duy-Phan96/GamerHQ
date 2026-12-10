@@ -84,7 +84,28 @@ class Channels(EditorView):
             self.button('Review Compact Selectors', self.review_compact_selectors)
             self.button('Review Voice Channel', self.review_voice_channel)
             self.button('Review Information Pins', self.review_introduction_setup)
+            self.button('Review Rules', self.review_rules)
         self.button('Cancel', self.cancel)
+
+    async def review_rules(self, interaction):
+        from services import managed_rules as rules
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        draft = await rules.preview(interaction.guild, interaction.user, interaction.client)
+        row = draft['row']
+        if draft['action'] in rules.ACTIONS:
+            await interaction.followup.send(row['content'], ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+        other_ids = row['other_ids']
+        ids = ', '.join(str(mid) for mid in other_ids[:10]) or 'None'
+        if len(other_ids) > 10:
+            ids += f' (+{len(other_ids) - 10} more)'
+        text = f"Rules: {draft['action']} · {row['reason']}\nOther message IDs (preserved): {ids}\nNo original message will be deleted or unpinned."
+        if row.get('selected') and draft['action'] != 'REGISTERED':
+            text += f"\nReviewed existing message ID: {row['selected'].id}. It will not be deleted or unpinned."
+        if draft['action'] == 'REGISTERED':
+            text += f"\nVerified official message ID: {row['selected'].id}. After reviewing the official pin, the owner may remove an obsolete manual message in Discord."
+        controls = {'view': ConfirmRules(self.session, draft)} if draft['action'] in rules.ACTIONS else {}
+        await interaction.followup.send(text, ephemeral=True, allowed_mentions=discord.AllowedMentions.none(), **controls)
+
 
     async def review_compact_selectors(self, interaction):
         from services import compact_selector_migration as migration
@@ -196,7 +217,9 @@ class Main(EditorView):
         super().__init__(session)
         self.draft = draft
         self.button('Edit Content', self.edit)
-        self.button('Manage Buttons', self.buttons)
+        from services import managed_rules as rules
+        if draft['key'] != rules.key(session.guild):
+            self.button('Manage Buttons', self.buttons)
         self.button('Preview', self.preview)
         self.button('Save', self.preview, style=discord.ButtonStyle.primary)
         self.button('Reset to Default', self.reset)
@@ -508,6 +531,22 @@ class ConfirmPinRegistration(EditorView):
                    "No Discord messages, buttons or channels were changed. Reopen /server pinned-messages.", None)
         await interaction.followup.send(file=discord.File(io.BytesIO(batch.encode(results)),
             filename='pin-registration-result.json'), ephemeral=True)
+
+
+class ConfirmRules(EditorView):
+    def __init__(self, session, draft):
+        super().__init__(session)
+        self.draft = draft
+        self.button('Confirm Rules', self.apply, style=discord.ButtonStyle.success)
+        self.button('Cancel', self.cancel)
+
+    async def apply(self, interaction):
+        from services import managed_rules as rules
+        await interaction.response.defer(ephemeral=True)
+        message = await rules.confirm(interaction.guild, interaction.user, self.draft, interaction.client, confirmed=True)
+        self.session.finished = True
+        self.stop()
+        await show(interaction, f'Rules verified and registered: <#{message.channel.id}> · message ID `{message.id}`. All previous messages retained. Reopen Review Rules before any manual cleanup.', None)
 
 
 class ConfirmContentBatch(EditorView):

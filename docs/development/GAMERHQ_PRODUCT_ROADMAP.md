@@ -91,6 +91,7 @@ Production RC14 reference launch accepted by owner; [#419](https://github.com/Du
 | Priority | Outcome | Status / next gate |
 | --- | --- | --- |
 | P0 | Reviewed batch text updates using existing Managed Pinned Messages | Production public pin inventory received. Feature branch implements guild-bound export/import, preview, snapshot conflict protection, content-only save; CI and Staging acceptance pending. Only existing editable registry entries supported in first slice; expand canonical board coverage separately. No Production change. |
+| P0 | Official managed Rules pin (#438) | Managed Rules development complete in #452 (exact head `6a8fd69b`, CI 5/5 PASS); port reviewed diff to RC19 successor, preserve existing content, text-only editor, JSON and fresh templates. Integration #456 and combined #457 CI PASS; included in RC20 candidate. Owner-reviewed fresh install, migration, editing and live acceptance pending. Canonical Phase 4; no native screening changes. See [handoff](MANAGED_RULES_PHASE_2.md). |
 | P0 | Clear copy, current guides and links | Prepare channel-specific text updates, preserve existing components, affiliate disclosures, custom edits and identity; inspect skipped/restricted boards separately. No new announcement or duplicate cleanup without reviewed scope. |
 | P1 | Consistent member UX | Reduce public controls; selective confirmations, game navigation #417; existing My Events button retained. |
 | P1 | Event invitation and voice-ready link | #418, private invitation surface and explicit acceptance before chat access; T-16 when voice ready, scheduler/identity/retry checks. |
@@ -239,5 +240,13 @@ Work in priority order; close real bugs before new capabilities. For each featur
 ### 2026-12-10 — Private Skill message destinations (#445)
 
 - P1 concrete community promotion blocker: authorized private Staff text destinations in Recurring Posts, with explicit searchable selection and effective bot permissions. No new Skill release or privilege expansion.
-- Status: CI_VERIFIED on integration PR [#447](https://github.com/Duy-Phan96/GamerHQ/pull/447), merged into develop at `37e0e733c53a6dd3738e498cfe0ed2217e5721ce`. Exact RC19 port and candidate qualification pending. The RC18 main baseline is retained because develop has unrelated history and omits accepted RC18 functionality.
+- Status: CI_VERIFIED on integration PR [#447](https://github.com/Duy-Phan96/GamerHQ/pull/447), merged into develop at `37e0e733c53a6dd3738e498cfe0ed2217e5721ce`. RC19 source `3816966f` qualified; protected Staging prepare/cutover PASS, reduced owner functional acceptance, main promotion #448 `b9ff1512`, Production exact sealed image healthy. Final Production Discord smoke check unconfirmed; skipped live permission checks are not PASS. Preserve RC19 as successor baseline.
 - Next gate: candidate CI and protected Staging acceptance of create/edit/daily delivery, revocation, restart and member privacy. No Production activation authorized.
+
+
+### 2026-12-10 — RC20 Managed Rules and Event Participation Applications
+
+- Combined Host integration [#457](https://github.com/Duy-Phan96/GamerHQ/pull/457), exact head `827c7a5ae004e633f3f9b02222a766adcc6776b3`, all five CI jobs PASS. Managed Rules #438 and optional event participation applications #453 only; no duplicate implementation or unrelated history merge.
+- Owner approved bounded native one-time application policy, current host decisions, private answer redaction and best-effort notice. Direct Join remains default for existing/recurring/imported events. Event Manager 0.1.6 independently published after exact paired CI; published wheel checksum readback PASS. SDK 0.3.2 and public Skills unchanged.
+- Freeze RC20 for exact candidate qualification; private package overlay, protected controller/restore, targeted Servertest and Staging acceptance and separately approved Production upgrade remain pending. See [RC20 snapshot](RC20_RELEASE_SNAPSHOT.md). Production RC19 remains active; final RC19 smoke not newly verified.
+- Event participation applications are not staff applications/Event Team (canonical Phase 2); XP/Progression preparation #458 and VPS migration #446/#449 remain separate and excluded. Do not mark broader phases complete.

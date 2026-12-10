@@ -242,6 +242,9 @@ async def _audit(guild, user=None, *, bot=None, managed_key=None):
 async def preview(guild, user, key, *, bot=None):
     from services import managed_message_service as managed
     managed.require_admin(guild, user)
+    from services import managed_rules as rules
+    if key == rules.key(guild):
+        raise ServerMessageError('Rules messages are preserved; use the owner Rules review and manually remove legacy messages only after verification.')
     channel, content = boards(guild, bot).get(key, (None, None))
     if channel not in guild.text_channels or content is None:
         raise ServerMessageError('Select a known canonical message key with an existing target channel.')

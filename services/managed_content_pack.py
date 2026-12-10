@@ -26,7 +26,7 @@ CHANNELS = frozenset({
     "gaming-news", "gaming-deals", "free-games", "amazon", "ai-tools", "electricity",
 })
 FIXED = {
-    "guide": "central_guide", "suggestions-entry": "suggestions_entry",
+    "rules": "rules_board", "guide": "central_guide", "suggestions-entry": "suggestions_entry",
     "need-support": "ticket_entry", "community-events": "community_events",
     "public-events": "public_events_intro", "temporary-voice": "temporary_voice_intro",
 }

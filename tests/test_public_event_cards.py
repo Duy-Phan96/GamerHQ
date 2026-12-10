@@ -104,6 +104,29 @@ class PublicCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(view.children[0].disabled)
         self.assertFalse(view.children[1].disabled)
 
+    async def test_application_mode_edits_existing_card_and_direct_digest_is_unchanged(self):
+        from dataclasses import asdict
+        snapshot = self.snapshot(event("one", kind="once"), rows=[occurrence("one", 11000)])
+        direct = cards.project(snapshot, now=10000)["one"]
+        await cards.publish(self.guild, self.channel, direct)
+        state = cards.load(10, "one")
+        original_digest = asdict(direct)
+        original_digest.pop("application_required")
+        self.assertEqual(state["digest"], cards._digest(original_digest))
+        mid = state["messageId"]
+        snapshot["events"][0]["config"].update(participationMode="application_required",
+            applicationQuestions=[{"id": "q", "label": "Private question", "required": True}])
+        opt_in = cards.project(snapshot, now=10000)["one"]
+        await cards.publish(self.guild, self.channel, opt_in, state)
+        self.assertEqual(self.channel.sends, 1)
+        self.assertEqual(cards.load(10, "one")["messageId"], mid)
+        self.assertEqual(self.channel.messages[mid].view.children[0].label, "Apply")
+        self.assertNotIn("Private question", str(self.channel.messages[mid].embeds[0].to_dict()))
+        await cards.publish(self.guild, self.channel, direct, cards.load(10, "one"))
+        self.assertEqual(self.channel.sends, 1)
+        self.assertEqual(self.channel.messages[mid].view.children[0].label, "Join")
+        self.assertEqual(cards.load(10, "one")["digest"], state["digest"])
+
     async def test_repeat_restart_and_participant_changes_update_same_message(self):
         one = cards.project(self.snapshot(event("one"), rows=[occurrence("one", 11000)]), now=10000)["one"]
         await cards.publish(self.guild, self.channel, one)

@@ -136,16 +136,17 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
                 'Blocked': 8, 'Optional/Skipped': 1, 'Optional modules': 15, 'Skill-owned': 0,
             })
             self.assertIn('create-event', first['new_boards'])
+            self.assertIn('rules', first['new_boards'])
             self.assertFalse(self.guild.channels)
             self.assertIsNone(db.get_setting(templates.progress_key(self.guild, templates.GAMERHQ)))
             optional = [row for row in first['structure']['rows']
                         if templates.template_decision(row, first['choices']) == 'optional']
             result, counts, remaining = await templates.apply(self.guild, owner, first, self.bot)
-            self.assertEqual((counts['Already configured'], remaining), (57, 10))
+            self.assertEqual((counts['Already configured'], remaining), (58, 10))
             self.assertFalse(result['failed'])
             resumed = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             result, counts, remaining = await templates.apply(self.guild, owner, resumed, self.bot)
-            self.assertEqual(counts['Already configured'], 67)
+            self.assertEqual(counts['Already configured'], 68)
             self.assertEqual(len(result['created']), 10)
             game_draft = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertTrue(templates.can_apply(game_draft))
@@ -182,8 +183,16 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             before = ({resource.id for resource in self.guild.channels + self.guild.roles},
                       {message.id for channel in self.guild.text_channels for message in channel.messages.values()})
             repeat = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
-            self.assertEqual(len(repeat['boards']['rows']), 13)
             from services import managed_message_service as managed
+            self.assertEqual(len(repeat['boards']['rows']), 14)
+            from services import managed_rules as rules
+            rules_channel = structure.core_channel(self.guild, 'rules')
+            rules_rows = [row for row in repeat['boards']['rows'] if row['key'] == rules.key(self.guild)]
+            self.assertEqual(len(rules_rows), 1)
+            self.assertEqual(rules_rows[0]['resource'].channel.id, rules_channel.id)
+            self.assertEqual(rules_channel.sends, 1)
+            self.assertEqual(managed.load(rules.key(self.guild))['buttons'], [])
+            self.assertIn(structure.core_channel(self.guild, 'need-support').mention, rules_rows[0]['resource'].content)
             expected_selectors = {
                 f'role_message:{self.guild.id}:gaming_content': ['OPEN_PLATFORMS'],
                 f'role_message:{self.guild.id}:language': ['OPEN_INTERESTS'],
