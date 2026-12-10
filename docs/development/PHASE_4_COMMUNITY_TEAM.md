@@ -222,3 +222,8 @@ UI diff onto the accepted RC20 successor, retaining Phase 3 ParticipationView,
 application routes, public-card Apply and newer cleanup semantics. Existing
 Skill 0.1.6/SDK 0.3.2 released bytes are not changed; exact paired candidate
 and versioned release are required before official activation.
+
+Compatibility refinement: older Hosts or fixtures without a registry/official
+contract hide the new controls. Ordinary member reconciliation retains its
+existing actor-scoped lookup; only a failed official lookup in the internal
+accepted-member-change continuation can use the trusted projection fallback.

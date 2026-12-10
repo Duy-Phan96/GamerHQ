@@ -39,10 +39,11 @@ def can_view(member, event):
 
 
 def supports_official(interaction):
-    runtime = interaction.client.skill_runtime
-    if not runtime.registry.contains(SKILL):
+    runtime = getattr(getattr(interaction, "client", None), "skill_runtime", None)
+    registry = getattr(runtime, "registry", None)
+    if registry is None or not registry.contains(SKILL):
         return False
-    exposed = {api.id for api in runtime.registry.get(SKILL).manifest.management_apis.exposes}
+    exposed = {api.id for api in registry.get(SKILL).manifest.management_apis.exposes}
     return all(f"event-manager.{name}.v1" in exposed for name in
                ("official-mine", "official-reassign-preview", "official-reassign"))
 
@@ -113,11 +114,15 @@ async def call(interaction, operation, payload, *, after_member_change=False):
 
     if operation in {"update", "delete", "delete-preview", "set-active", "transition", "occurrences-update", "reconcile"}:
         event_id = payload["occurrenceId"].rsplit(":", 1)[0] if operation == "occurrences-update" else payload["eventId"]
-        if operation == "reconcile" and after_member_change:
+        try:
+            current = (await dispatch("get", {"eventId": event_id}))["state"]
+        except (PermissionError, ValueError, RuntimeError):
+            if not (operation == "reconcile" and after_member_change and supports_official(interaction)):
+                raise
             current = (await runtime.call_management(guild_id=interaction.guild.id, skill_id=SKILL,
                 contract_id="event-manager.get.v1", payload={"eventId": event_id}))["state"]
-        else:
-            current = (await dispatch("get", {"eventId": event_id}))["state"]
+            if current.get("official") is not True:
+                raise
         if not can_manage(interaction.user, current) and not (operation == "reconcile" and after_member_change):
             raise PermissionError("You don't have permission to manage this event.")
     if operation in {"create", "validate", "update", "reconcile"}:

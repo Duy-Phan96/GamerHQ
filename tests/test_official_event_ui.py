@@ -24,6 +24,13 @@ class OfficialEventUITests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(event_manager.can_manage(member, {**event, "canManageOfficial": True}))
         self.assertTrue(event_manager.can_manage(member, {"ownerId": "10"}))
 
+    async def test_old_runtime_without_official_contracts_preserves_ordinary_ui(self):
+        interaction = self.interaction()
+        self.assertFalse(event_manager.supports_official(interaction))
+        self.assertIsNone(await event_manager.official_policy(interaction))
+        interaction.client = SimpleNamespace(skill_runtime=SimpleNamespace())
+        self.assertFalse(event_manager.supports_official(interaction))
+
     async def test_settings_offer_official_only_for_authorized_new_drafts(self):
         draft = {"name": "Raid", "startDate": "2030-01-01", "localTime": "19:00",
                  "timezone": "UTC", "kind": "once", "maxPlayers": 5, "visibility": "private"}
