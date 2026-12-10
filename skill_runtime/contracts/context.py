@@ -126,6 +126,17 @@ class PermissionPort(Protocol):
     def require(self, capability: str) -> None: ...
 
 
+class ManagementActorAuthorityPort(Protocol):
+    """Optional Host policy for an authenticated management invocation.
+
+    Decisions are current, guild-/Skill-/actor-bound and read-only. Unknown
+    policies and unavailable authorization fail closed. This is not a Skill
+    capability grant. A subject other than the caller requires a separate
+    Host policy check; callers cannot select an authority identity.
+    """
+    async def allows(self, policy: str, *, subject_id: int | None = None) -> bool: ...
+
+
 class SkillApiPort(Protocol):
     async def call(self, *, skill_id: str, contract_id: str, payload: Mapping[str, Any]) -> Mapping[str, Any]: ...
 
@@ -200,6 +211,7 @@ class SkillContext:
     logger: SkillLogger
     resources: ManagedResourcePort | None = None
     actor_id: int | None = None
+    management_authority: ManagementActorAuthorityPort | None = None
 
     def __post_init__(self) -> None:
         if self.guild_id <= 0:
