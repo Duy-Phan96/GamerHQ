@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import logging
+import time
 
 from database import db
 from services.tenant_routing import add_shared_entry_view
@@ -23,6 +24,8 @@ from database import tenants
 from services import public_event_cards, my_event_channels
 
 from cogs.event_editor import SkillEventEditor, safe
+from cogs.event_applications import (APPLICATION_OPERATIONS, NOTIFICATION_OPERATIONS,
+    supports_applications, editor_policy, open_application, show_mine, show_review, MyApplicationsEntry)
 
 SKILL = "event-manager"
 
@@ -42,21 +45,50 @@ def supports_attendance(interaction):
         for api in registry.get(SKILL).manifest.management_apis.exposes)
 
 
+async def send_private_event_notice(guild, user, message, *, expires_at=None):
+    """Existing best-effort private delivery pattern, shared by invite and decision notices."""
+    tenants.require_guild(guild.id)
+    try:
+        # Application delivery requires a live same-guild member lookup;
+        # existing invitation behavior remains unchanged.
+        member = (guild.get_member(int(user)) if expires_at is None else None) or await guild.fetch_member(int(user))
+        if member.id != int(user) or member.guild.id != guild.id or member.bot:
+            return False
+        if expires_at is not None and time.time() >= expires_at:
+            return False
+        await member.send(message, allowed_mentions=discord.AllowedMentions.none())
+        return True
+    except (discord.HTTPException, TimeoutError, OSError):
+        return False
+
+
 async def notify_invited(guild, users):
     """Best-effort private delivery; the Skill's inbox remains authoritative."""
     tenants.require_guild(guild.id)
     delivered = 0
     for user in sorted(users)[:25]:
-        try:
-            member = guild.get_member(int(user)) or await guild.fetch_member(int(user))
-            if member.id != int(user) or member.guild.id != guild.id or member.bot:
-                continue
-            await member.send(f"You have an event invitation in **{safe(guild.name, 100)}**. Open /lfg invitations there.",
-                              allowed_mentions=discord.AllowedMentions.none())
-            delivered += 1
-        except (discord.HTTPException, TimeoutError, OSError):
-            continue
+        delivered += await send_private_event_notice(guild, user,
+            f"You have an event invitation in **{safe(guild.name, 100)}**. Open /lfg invitations there.")
     return {"delivered": delivered, "unconfirmed": len(users) - delivered}
+
+
+async def deliver_application_notice(interaction, event_id, member_id, revision):
+    """Trusted continuation of a saved decision; never retry an uncertain send."""
+    payload = {"eventId": event_id, "memberId": member_id, "revision": revision}
+    claim = await call(interaction, "application-notification-claim", payload, notification_transport=True)
+    if claim.get("sendAuthorized") is not True:
+        return claim["notificationState"]
+    if (claim.get("eventId") != event_id or claim.get("memberId") != member_id
+            or claim.get("revision") != revision or type(claim.get("expiresAt")) is not int
+            or not isinstance(claim.get("attemptId"), str)):
+        raise ValueError("Notification authorization does not match the saved decision.")
+    guild = interaction.guild
+    delivered = await send_private_event_notice(guild, member_id,
+        f"Your event application in **{safe(guild.name, 100)}** has an update. Open My Events → Applications in the server.",
+        expires_at=claim["expiresAt"])
+    receipt = await call(interaction, "application-notification-result", {**payload,
+        "attemptId": claim["attemptId"], "delivered": delivered}, notification_transport=True)
+    return receipt["notificationState"]
 
 
 async def require_event_ready(interaction, *, public=False, recovery=False):
@@ -82,7 +114,7 @@ async def require_event_ready(interaction, *, public=False, recovery=False):
             raise ValueError("Public events are not authorized. Ask the server owner to review Public Events in Skill settings.")
 
 
-async def call(interaction, operation, payload, *, after_member_change=False):
+async def call(interaction, operation, payload, *, after_member_change=False, notification_transport=False):
     if not interaction.guild or not isinstance(interaction.user, discord.Member):
         raise PermissionError("Use Event Manager as a member of this server.")
     runtime = interaction.client.skill_runtime
@@ -92,6 +124,44 @@ async def call(interaction, operation, payload, *, after_member_change=False):
         return await runtime.call_management(guild_id=interaction.guild.id, skill_id=SKILL,
             contract_id=f"event-manager.{op}.v1", payload=data, actor_id=interaction.user.id)
 
+    if operation in APPLICATION_OPERATIONS:
+        if not supports_applications(interaction):
+            raise ValueError("Event applications require a compatible Event Manager update.")
+        if interaction.user.bot or interaction.user.guild.id != interaction.guild.id:
+            raise PermissionError("Use Event Manager as a member of this server.")
+        if operation in NOTIFICATION_OPERATIONS and not notification_transport:
+            raise PermissionError("Notification delivery is a trusted Host continuation.")
+        if operation in {"application-preview", "application-submit", "application-review"}:
+            try:
+                state = (await dispatch("get", {"eventId": payload["eventId"]}))["state"]
+            except ValueError:
+                raise PermissionError("This event is unavailable.") from None
+            if operation == "application-review" and state.get("ownerId") != str(interaction.user.id):
+                raise PermissionError("Only the current event host can manage applications.")
+            if operation in {"application-preview", "application-submit"} and state["config"]["visibility"] == "private":
+                if str(interaction.user.id) not in state.get("invited", ()):
+                    # Let the Skill replay an existing application, but do not
+                    # reveal private event policy or bypass its invite check.
+                    result = await dispatch(operation, payload)
+                    if "error" in result:
+                        error = {"conflict": ManagementConflictError, "forbidden": PermissionError}.get(result["code"], ValueError)
+                        raise error(result["error"])
+                    return result
+            if operation != "application-review" or payload.get("accept") is True:
+                await require_event_ready(interaction, public=state["config"]["visibility"] == "public")
+            if operation == "application-review" and payload.get("accept") is True:
+                member_id = payload.get("memberId")
+                if not isinstance(member_id, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", member_id) or int(member_id) >= 2**64:
+                    raise ValueError("Choose a current server member.")
+                try:
+                    member = await interaction.guild.fetch_member(int(member_id))
+                except (discord.NotFound, discord.Forbidden):
+                    raise PermissionError("The applicant is no longer an eligible server member.") from None
+                if member.id != int(member_id) or member.guild.id != interaction.guild.id or member.bot:
+                    raise PermissionError("The applicant is no longer an eligible server member.")
+    if operation in {"create", "validate", "update"} and (
+            "participationMode" in payload or "applicationQuestions" in payload) and not supports_applications(interaction):
+        raise ValueError("Event applications require a compatible Event Manager update.")
     if operation in {"update", "delete", "delete-preview", "set-active", "transition", "occurrences-update", "reconcile"}:
         event_id = payload["occurrenceId"].rsplit(":", 1)[0] if operation == "occurrences-update" else payload["eventId"]
         current = (await dispatch("get", {"eventId": event_id}))["state"]
@@ -109,7 +179,8 @@ async def call(interaction, operation, payload, *, after_member_change=False):
     if payload.get("convertLegacySchedule") is True and not interaction.user.guild_permissions.administrator:
         raise PermissionError("Only an administrator can replace an imported schedule.")
     result = await dispatch(operation, payload)
-    if operation in {"attendance-plan", "attendance-save", "invitations", "invite-response", "leave-membership"} and "error" in result:
+    if (operation in {"attendance-plan", "attendance-save", "invitations", "invite-response", "leave-membership"}
+            or operation in APPLICATION_OPERATIONS) and "error" in result:
         error = {"conflict": ManagementConflictError, "forbidden": PermissionError}.get(result["code"], ValueError)
         raise error(result["error"])
     if operation == "reconcile" and public:
@@ -196,11 +267,15 @@ async def open_editor(interaction, event_id=None, *, players=False, convert=Fals
             draft["remindersEnabled"] = reminder != "off"
             if reminder != "off":
                 draft["voiceLeadMinutes"] = int(reminder)
+    policy = None
+    if supports_applications(interaction):
+        policy = editor_policy(await call(interaction, "describe", {}) if event_id else result)
     schema = interaction.client.skill_runtime.management_ui_schema(SKILL)
     collection = next(field.collection for section in schema.sections for field in section.fields if field.collection)
     view = SkillEventEditor(interaction.user.id, collection.item_fields, draft, event_id=event_id, revision=revision,
         guild_id=interaction.guild.id, legacy_schedule=bool(event_id and result["state"].get("legacyRecurrence")),
-        owner_id=result["state"].get("ownerId") if event_id else None)
+        owner_id=result["state"].get("ownerId") if event_id else None, participation_policy=policy,
+        application_native=not event_id or not any(key in result["state"] for key in ("legacy", "legacyEventIds", "legacyRecurrence")))
     if players:
         from cogs.event_editor import ParticipantsView
         view = ParticipantsView(view)
@@ -331,7 +406,10 @@ class EventManager(commands.Cog):
                               for row in result.get("occurrences", ()))]
         if action == "convert":
             events = [event for event in events if event.get("legacyRecurrence")]
+        application_menu = action == "manage" and not server and (ignore_channel or not admin) and supports_applications(interaction)
         if not events:
+            if application_menu:
+                return await interaction.followup.send("# My Events\nNo events available.", view=MyApplicationsEntry(self, interaction), ephemeral=True)
             return await interaction.followup.send("No upcoming public events." if action == "browse-public" else "No events available.", ephemeral=True)
         counts = {}
         for row in sorted(result.get("occurrences", ()), key=lambda item: item["startAt"]):
@@ -340,12 +418,16 @@ class EventManager(commands.Cog):
         title = ("All Events" if admin and (server or not ignore_channel) else "My Events") if action == "manage" or manageable else "Choose Event"
         if action == "browse-public":
             title = "Public Events"
-        picker = EventPicker(self, interaction, events, counts, action, title)
+        picker = EventPicker(self, interaction, events, counts, action, title, applications=application_menu)
         await interaction.followup.send(content=picker.content(), view=picker, ephemeral=True)
 
     async def action(self, interaction, event_id, action):
         if action in ("join", "leave"):
             return await self.member_action(interaction, event_id, action)
+        if action == "apply":
+            return await open_application(self, interaction, event_id)
+        if action == "manage-applications":
+            return await show_review(self, interaction, event_id)
         if action in ("switch-event", "server-events"):
             return await self.navigate(interaction, "manage", ignore_channel=True, server=action == "server-events")
         if action == "attendance-plan":
@@ -377,7 +459,7 @@ class EventManager(commands.Cog):
             manages = can_manage(interaction.user, state)
             available = hasattr(interaction, "client") and supports_attendance(interaction)
             view = EventActions(self, interaction, state, result.get("history", {}).get("occurrences", ()), manages,
-                                attendance=available)
+                                attendance=available, applications=supports_applications(interaction))
             return await interaction.followup.send(content=view.content(), view=view, ephemeral=True)
         if not can_manage(interaction.user, state):
             raise PermissionError("You don't have permission to manage this event.")
@@ -479,6 +561,11 @@ class EventManager(commands.Cog):
         await interaction.response.send_message("Default event reminder saved.", ephemeral=True)
 
     async def member_action(self, interaction, event_id, action, *, start_at=None, defer_finish=False):
+        if action == "join" and supports_applications(interaction):
+            state = (await call(interaction, "get", {"eventId": event_id}))["state"]
+            if state["config"].get("participationMode") == "application_required" and str(interaction.user.id) not in state["members"]:
+                await open_application(self, interaction, event_id)
+                return None
         manifest = interaction.client.skill_runtime.registry.get(SKILL).manifest
         if any(contract.id == "event-manager.attendance.v1" for contract in manifest.management_apis.exposes):
             result = await call(interaction, "attendance", {"eventId": event_id, "action": action, "startAt": start_at})
@@ -561,7 +648,7 @@ class EventManager(commands.Cog):
     async def on_interaction(self, interaction):
         data = interaction.data or {}
         custom_id = str(data.get("custom_id", ""))
-        public = re.fullmatch(r"gamerhq:lfg-card:(join|leave|details|share):([0-9a-f]{32}):([0-9]{1,12})", custom_id)
+        public = re.fullmatch(r"gamerhq:lfg-card:(join|apply|leave|details|share):([0-9a-f]{32}):([0-9]{1,12})", custom_id)
         if public and not interaction.response.is_done() and interaction.guild and interaction.message:
             await interaction.response.defer(ephemeral=True)
             try:
@@ -582,6 +669,10 @@ class EventManager(commands.Cog):
                         # non-reentrant lock, so it must run after we release it.
                         member_message = await self.member_action(
                             interaction, event_id, public[1], start_at=start_at, defer_finish=True)
+                    elif public[1] == "apply":
+                        if not cards[event_id].application_required:
+                            raise ValueError("This event changed. Use the updated public card.")
+                        await open_application(self, interaction, event_id)
                     elif public[1] == "details":
                         await self.action(interaction, event_id, "browse-public")
                     else:

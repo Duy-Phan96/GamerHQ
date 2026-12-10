@@ -335,3 +335,231 @@ async def show_mine(cog, interaction):
     view = MyApplications(cog, interaction, rows)
     await interaction.followup.send(content=view.content(), view=view, ephemeral=True,
         allowed_mentions=discord.AllowedMentions.none())
+
+
+class ReviewApplications(PrivateApplicationView):
+    """Owner-only paged review; fetch fresh state before displaying any answers."""
+
+    def __init__(self, cog, interaction, event_id, listing):
+        super().__init__(cog, interaction)
+        self.event_id, self.listing = event_id, listing
+        self.cursors = [""]
+        self.selected = None
+        self.decision = None
+        self.rebuild(interaction.guild)
+
+    def content(self):
+        count = self.listing["members"]
+        maximum = self.listing["capacity"]
+        lines = ["# Manage Applications", f"{count}/{maximum} registered · Page {len(self.cursors)}"]
+        if not self.listing["applications"]:
+            lines.append("No applications on this page.")
+        if self.selected:
+            lines.append(f"**Status:** {status_text(self.selected)}")
+            if self.decision is not None:
+                lines.append("Confirm accepting this applicant into the event." if self.decision else "Confirm declining this application.")
+            elif self.selected["status"] in ("accepted", "declined"):
+                lines.append("Private notice: " + self.selected.get("notificationState", "unconfirmed").title())
+        else:
+            lines.append("Choose an applicant to review.")
+        return "\n".join(lines)
+
+    def embed(self, guild):
+        if not self.selected:
+            return None
+        member = guild.get_member(int(self.selected["memberId"]))
+        name = member.display_name if member else "Server member"
+        return details_embed(name, self.selected.get("questions", []), self.selected.get("answers", {}))
+
+    async def current(self, interaction):
+        return await api(interaction, "application-list", {"eventId": self.event_id,
+            "after": self.cursors[-1], "limit": 25})
+
+    def verify_selected(self, listing):
+        if not self.selected:
+            raise ValueError("Choose an applicant first.")
+        selected = next((row for row in listing["applications"] if row["memberId"] == self.selected["memberId"]), None)
+        if (selected is None or selected["revision"] != self.selected["revision"]
+                or selected["status"] != self.selected["status"]
+                or listing["eventRevision"] != self.listing["eventRevision"]):
+            raise ManagementConflictError("Application or event changed. Refresh applications.")
+        return selected
+
+    def rebuild(self, guild):
+        self.clear_items()
+        rows = self.listing["applications"]
+        if rows:
+            options = []
+            for index, row in enumerate(rows):
+                member = guild.get_member(int(row["memberId"]))
+                name = member.display_name if member else "Server member"
+                options.append(discord.SelectOption(label=f"{index + 1}. {name}"[:100], value=str(index),
+                    description=status_text(row), default=bool(self.selected and self.selected["memberId"] == row["memberId"])))
+            select = discord.ui.Select(placeholder="Choose an applicant", row=0, options=options)
+
+            async def choose(interaction):
+                if not await self.interaction_check(interaction):
+                    return
+                self.busy = True
+                await interaction.response.defer(ephemeral=True)
+                try:
+                    member_id = rows[int(select.values[0])]["memberId"]
+                    self.listing = await self.current(interaction)
+                    self.selected = next((row for row in self.listing["applications"] if row["memberId"] == member_id), None)
+                    self.decision = None
+                    await self.render(interaction)
+                except ERRORS as error:
+                    await self.clear_private(interaction, error)
+                finally:
+                    self.busy = False
+
+            select.callback = choose
+            self.add_item(select)
+
+        def button(label, row, callback, *, disabled=False, style=discord.ButtonStyle.secondary):
+            item = discord.ui.Button(label=label, row=row, disabled=disabled, style=style)
+            item.callback = callback
+            self.add_item(item)
+
+        async def previous(interaction):
+            await self.turn(interaction, -1)
+
+        async def next_page(interaction):
+            await self.turn(interaction, 1)
+
+        async def refresh(interaction):
+            await self.turn(interaction, 0)
+
+        button("Previous", 1, previous, disabled=len(self.cursors) == 1)
+        button("Next", 1, next_page, disabled=self.listing.get("nextCursor") is None)
+        button("Refresh", 1, refresh)
+        if self.decision is not None:
+            button("Confirm Accept" if self.decision else "Confirm Decline", 2, self.confirm,
+                   style=discord.ButtonStyle.success if self.decision else discord.ButtonStyle.danger)
+            button("Cancel", 2, self.cancel_decision)
+        elif self.selected and self.selected["status"] == "pending":
+            async def accept(interaction):
+                await self.prepare(interaction, True)
+
+            async def decline(interaction):
+                await self.prepare(interaction, False)
+
+            button("Accept", 2, accept, disabled=self.listing["members"] >= self.listing["capacity"],
+                   style=discord.ButtonStyle.success)
+            button("Decline", 2, decline, style=discord.ButtonStyle.danger)
+        elif self.selected and self.selected.get("notificationState") == "pending":
+            button("Send Private Notice", 2, self.send_notice)
+
+        async def back(interaction):
+            if await self.interaction_check(interaction):
+                self.stop()
+                await interaction.response.edit_message(content="Application review closed.", embed=None, view=None)
+        button("Close", 3, back)
+
+    async def render(self, interaction):
+        self.rebuild(interaction.guild)
+        await interaction.edit_original_response(content=self.content(), embed=self.embed(interaction.guild), view=self,
+            allowed_mentions=discord.AllowedMentions.none())
+
+    async def clear_private(self, interaction, error):
+        # Do not keep a cached private answer visible after authorization or
+        # revision failure. Reopening performs a new owner-authorized read.
+        self.selected = None
+        self.stop()
+        await interaction.edit_original_response(content=safe(error, 300), embed=None, view=None,
+            allowed_mentions=discord.AllowedMentions.none())
+
+    async def turn(self, interaction, delta):
+        if not await self.interaction_check(interaction):
+            return
+        self.busy = True
+        await interaction.response.defer(ephemeral=True)
+        try:
+            if delta < 0 and len(self.cursors) > 1:
+                self.cursors.pop()
+            elif delta > 0 and self.listing.get("nextCursor") is not None:
+                self.cursors.append(self.listing["nextCursor"])
+            self.listing = await self.current(interaction)
+            self.selected, self.decision = None, None
+            await self.render(interaction)
+        except ERRORS as error:
+            await self.clear_private(interaction, error)
+        finally:
+            self.busy = False
+
+    async def prepare(self, interaction, accept):
+        if not await self.interaction_check(interaction):
+            return
+        self.busy = True
+        await interaction.response.defer(ephemeral=True)
+        try:
+            listing = await self.current(interaction)
+            self.selected = self.verify_selected(listing)
+            if self.selected["status"] != "pending":
+                raise ValueError("This application is no longer pending.")
+            self.listing, self.decision = listing, accept
+            await self.render(interaction)
+        except ERRORS as error:
+            await self.clear_private(interaction, error)
+        finally:
+            self.busy = False
+
+    async def cancel_decision(self, interaction):
+        await self.turn(interaction, 0)
+
+    async def confirm(self, interaction):
+        if not await self.interaction_check(interaction) or self.decision is None:
+            return
+        self.busy = True
+        await interaction.response.defer(ephemeral=True)
+        try:
+            listing = await self.current(interaction)
+            selected = self.verify_selected(listing)
+            result = await api(interaction, "application-review", {"eventId": self.event_id,
+                "memberId": selected["memberId"], "revision": selected["revision"],
+                "eventRevision": listing["eventRevision"], "accept": self.decision})
+        except ERRORS as error:
+            await self.clear_private(interaction, error)
+            return
+        finally:
+            self.busy = False
+        # Decision is already committed. No external effect may roll it back.
+        self.stop()
+        await interaction.edit_original_response(content=f"Application: {status_text(result)}. Decision saved.", embed=None, view=None)
+        if result.get("synchronizationPending"):
+            await self.cog.finish(interaction, self.event_id, "Membership saved.", after_member_change=True)
+        await self.notice(interaction, result)
+
+    async def notice(self, interaction, result):
+        from cogs.event_manager import deliver_application_notice
+        try:
+            state = await deliver_application_notice(interaction, self.event_id, result["memberId"], result["revision"])
+        except Exception:
+            state = "unconfirmed"
+        await interaction.followup.send(f"Private notification: {state}. Application status remains available in My Events.",
+            ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
+    async def send_notice(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        self.busy = True
+        await interaction.response.defer(ephemeral=True)
+        try:
+            listing = await self.current(interaction)
+            selected = self.verify_selected(listing)
+            if selected.get("notificationState") != "pending":
+                raise ValueError("This notification is no longer pending.")
+            self.stop()
+            await interaction.edit_original_response(content="Decision retained.", embed=None, view=None)
+            await self.notice(interaction, selected)
+        except ERRORS as error:
+            await self.clear_private(interaction, error)
+        finally:
+            self.busy = False
+
+
+async def show_review(cog, interaction, event_id):
+    listing = await api(interaction, "application-list", {"eventId": event_id, "limit": 25})
+    view = ReviewApplications(cog, interaction, event_id, listing)
+    await interaction.followup.send(content=view.content(), view=view, ephemeral=True,
+        allowed_mentions=discord.AllowedMentions.none())

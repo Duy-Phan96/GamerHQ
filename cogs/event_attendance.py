@@ -169,6 +169,7 @@ class InvitationView(EventView):
         select.callback = choose
         self.add_item(select)
         self.accept.disabled = self.decline.disabled = self.selected is None
+        self.accept.label = "Apply" if self.selected and self.selected.get("participationMode") == "application_required" else "Accept"
         self.next_page.disabled = len(self.rows) <= 25
 
     async def respond(self, interaction, accept):
@@ -178,6 +179,11 @@ class InvitationView(EventView):
         await interaction.response.defer(ephemeral=True)
         row = self.selected
         try:
+            if accept is True and row.get("participationMode") == "application_required":
+                from cogs.event_applications import open_application
+                await open_application(self.cog, interaction, row["eventId"])
+                self.stop()
+                return
             result = await call(interaction, "invite-response", {"eventId": row["eventId"], "revision": row["revision"], "accept": accept})
         except (ValueError, PermissionError, ManagementConflictError) as error:
             return await interaction.followup.send(str(error)[:300], ephemeral=True)
