@@ -43,8 +43,8 @@ sdocker image tag "$public" "$public_tag"
 cat > "$work/build/Dockerfile" <<EOF
 FROM $public_tag
 USER root
-COPY $sdk /opt/skill-release/$sdk
-COPY $event /opt/skill-release/$event
+COPY --chown=10001:10001 --chmod=0400 $sdk /opt/skill-release/$sdk
+COPY --chown=10001:10001 --chmod=0400 $event /opt/skill-release/$event
 RUN python -m pip install --no-index --no-deps --no-cache-dir --force-reinstall /opt/skill-release/$sdk /opt/skill-release/$event
 USER 10001:10001
 EOF
