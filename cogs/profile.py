@@ -4,6 +4,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from services.member_profile_service import profile_embed, project_member_profile
+from services.progression_member_ui import ProgressionProfileEntry, supports_member_progression
 
 
 class Profile(commands.Cog):
@@ -27,9 +28,13 @@ class Profile(commands.Cog):
             )
 
         profile = project_member_profile(target)
+        kwargs = {}
+        if target.id == interaction.user.id and supports_member_progression(self.bot):
+            kwargs["view"] = ProgressionProfileEntry(interaction)
         await interaction.response.send_message(
             embed=profile_embed(target, profile),
             ephemeral=False,
+            **kwargs,
         )
 
 

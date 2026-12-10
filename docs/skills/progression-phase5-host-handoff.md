@@ -1,0 +1,39 @@
+# Phase 5 Host adapter preparation
+
+Owner coordination: [#458](https://github.com/Duy-Phan96/GamerHQ/issues/458).
+Skill draft: [gamerhq-skill-xp-progression #33](https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/pull/33),
+head 91111d01fa6c5613c6ddca395b14f18eaf522d11, unpublished 0.3.0 with
+storage.atomic on SDK 0.3.2. No Host pin, workflow, release or deployment change.
+
+Existing /profile gets a transient owner-only My Progression button only when
+the complete new member contract set is available. The public profile stays
+unchanged; XP, achievements, titles and status use an ephemeral member view.
+Leaderboard visibility requires explicit confirmation, no public board/channel.
+No new slash command or member database.
+
+Existing minute voice sampler uses consecutive elapsed intervals, distinct
+minute boundaries, two eligible humans, no AFK, configurable deafened policy,
+stable interval/dedupe payload, exact retry until acknowledged, no catchup for
+missed samples. Partial windows may be lost on restart; pending retries expire
+after ten minutes. The Skill is authoritative for atomic receipt and overlap.
+First Game signal now only comes from zero-to-one-or-more game-role transition;
+member-stable dedupe remains. Bots excluded. No voice audio or speech detection.
+
+The existing private award-notice implementation and tests from PR #215 are
+reused in this branch (not a second log). Do not apply #215 separately if this
+combined Host patch is selected; no edit to #215 itself. Shared changelog is
+reserved for Mainchat. Generic Skill audit still exists; review staff log
+volume/duplicate notices before enabling (no claim of eliminating all audit
+spam).
+
+Phase 4 #459/#460 owns official event classification/authorization, Phase 3
+#453 owns event applications. The existing legacy completed-LFG adapter is
+preserved, not proof of actual attendance. No native award on create, join,
+application or elapsed time. The reviewed public completed-occurrence evidence
+contract is a blocking dependency for native event XP; issue #459 has a
+cross-phase handoff comment. No event manager code modified by this patch.
+
+Admin scalar settings use the existing management schema. A guided
+achievement/reward configuration flow and explicit role mapping review still
+need verification; no roles are created or granted automatically. Existing
+permissionless role adapter remains authoritative. No production changes.
