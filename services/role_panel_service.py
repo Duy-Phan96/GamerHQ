@@ -65,8 +65,9 @@ async def refresh(guild, *, section=None):
         db.set_setting(f'managed_channel:{guild.id}:choose-your-roles', board.id)
         await set_read_only(board)
         keys = message_keys(guild, board)
+        from services.managed_message_service import selector_default_view
         panels = [('intro', INTRO, ChooseRolesHubView())] + [
-            (key, panel_text(group, text), RoleToggleView(group))
+            (key, panel_text(group, text), selector_default_view(keys[key], RoleToggleView(group)))
             for key, group, text in SECTIONS]
         for key, content, view in panels:
             if section is not None and key != section:

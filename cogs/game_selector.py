@@ -12,7 +12,7 @@ LETTER_RANGES = ('A–E', 'F–J', 'K–O', 'P–T', 'U–Z')
 
 
 class GameSelectionSession(SafeView):
-    def __init__(self, member, games):
+    def __init__(self, member, games, *, initial_group=None):
         super().__init__(timeout=300)
         self.member_id, self.guild_id = member.id, member.guild.id
         self.guild, self.games = member.guild, games
@@ -27,7 +27,11 @@ class GameSelectionSession(SafeView):
                        for g in rows]
             if entries:
                 self.games_by_group[label] = sorted(entries, key=lambda g: (g['name'].casefold(), g['id']))
-        self.current_group = next(iter(self.games_by_group), None)
+        # Direct entry points share this same private, actor-bound selector.
+        # Never silently open a different group when a requested range is empty.
+        if initial_group is not None and initial_group not in self.games_by_group:
+            raise ValueError('No games are currently available in this group.')
+        self.current_group = initial_group if initial_group is not None else next(iter(self.games_by_group), None)
         self.page = 0
         self.browsing = False
         self.busy = False

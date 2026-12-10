@@ -32,6 +32,15 @@ ACTIONS = {
     'MANAGE_VOICE': ('Manage Voice', 'gamerhq:voice:manage'),
     'SELECT_GAMES': ('Select Games', 'gamerhq:select_games_categories'),
     'SUGGEST_GAME': ('Suggest Game', 'gamerhq:suggest_game'),
+    'OPEN_PLATFORMS': ('Choose Your Platforms', 'gamerhq:roles:open-platforms'),
+    'OPEN_INTERESTS': ('Choose Interests & Notifications', 'gamerhq:roles:open-interests'),
+    'GAME_QUICK_POPULAR': ('Popular', 'gamerhq:games:quick:popular'),
+    'GAME_QUICK_A_E': ('A–E', 'gamerhq:games:quick:a-e'),
+    'GAME_QUICK_F_J': ('F–J', 'gamerhq:games:quick:f-j'),
+    'GAME_QUICK_K_O': ('K–O', 'gamerhq:games:quick:k-o'),
+    'GAME_QUICK_P_T': ('P–T', 'gamerhq:games:quick:p-t'),
+    'GAME_QUICK_U_Z': ('U–Z', 'gamerhq:games:quick:u-z'),
+    'GAME_QUICK_OTHER': ('0–9 / Other', 'gamerhq:games:quick:other'),
 }
 from services.role_service import ROLE_GROUPS
 ACTIONS.update({f'ROLE_{option.key}': (option.label, f'gamerhq:preference:base:{option.key}')
@@ -176,6 +185,10 @@ def specs(guild):
                 actions.append('ROLE_gender-unspecified')
             if section == 'platform':
                 actions.append('ROLE_SUGGEST')
+            if section == 'gaming_content':
+                actions.append('OPEN_PLATFORMS')
+            elif section == 'language':
+                actions.append('OPEN_INTERESTS')
             # Keep old customized controls valid until the owner resets that pin.
             legacy = {'notifications': '🔔 Notifications', 'gaming_content': '📰 Gaming Content',
                       'language': '🗣️ Language', 'platform': '🖥️ Platform'}[section]
@@ -204,7 +217,7 @@ def specs(guild):
     games_board = guild.get_channel(int(raw)) if raw and raw.isdigit() else None
     if (games_board in guild.text_channels and games_board.id == choose_games_channel_id(guild.id)
             and not private(games_board)):
-        result['choose_games_message_id'] = ('Choose Your Games', mapping, ['SELECT_GAMES', 'SUGGEST_GAME'])
+        result['choose_games_message_id'] = ('Choose Your Games', mapping, ['SELECT_GAMES', 'SUGGEST_GAME'] + [action for action in ACTIONS if action.startswith('GAME_QUICK_')])
     from services.command_guide_service import COMMUNITY_GUIDE_CHANNEL_KEY, COMMUNITY_GUIDE_MESSAGE_KEYS
     raw = db.get_setting(COMMUNITY_GUIDE_CHANNEL_KEY)
     commands = guild.get_channel(int(raw)) if raw and raw.isdigit() else None
@@ -301,6 +314,12 @@ def serialize_view(view):
 
 def render(buttons, *, preview=False):
     view = discord.ui.View(timeout=180 if preview else None)
+    # Only the complete canonical compact game layout has special grouping.
+    compact_targets = ['SELECT_GAMES', 'GAME_QUICK_POPULAR', 'GAME_QUICK_A_E',
+                       'GAME_QUICK_F_J', 'GAME_QUICK_K_O', 'GAME_QUICK_P_T',
+                       'GAME_QUICK_U_Z', 'GAME_QUICK_OTHER', 'SUGGEST_GAME']
+    compact_rows = [0, 1, 2, 2, 2, 2, 2, 3, 4]
+    compact = [b.get('target') for b in buttons] == compact_targets
     for index, config in enumerate(buttons):
         if config['type'] == 'ACTION' and not preview:
             from cogs.tickets import SupportOffers, TicketEntry
@@ -326,6 +345,12 @@ def render(buttons, *, preview=False):
             if action in {'SELECT_GAMES', 'SUGGEST_GAME'}:
                 from cogs.games import ChooseGamesButtons
                 source = ChooseGamesButtons()
+            if action in {'OPEN_PLATFORMS', 'OPEN_INTERESTS'}:
+                from cogs.roles import PreferenceEntryView
+                source = PreferenceEntryView()
+            if action.startswith('GAME_QUICK_'):
+                from cogs.games import GameQuickEntryView
+                source = GameQuickEntryView()
             if action == 'BROWSE_PUBLIC_EVENTS':
                 source = EventBrowseEntry()
             elif action in {'MY_EVENTS', 'EVENT_INVITATIONS'}:
@@ -352,7 +377,7 @@ def render(buttons, *, preview=False):
             # Preview controls cannot open links or trigger real ticket actions.
             item = discord.ui.Button(style=discord.ButtonStyle.secondary, custom_id=f'preview:{index}')
         item.label, item.emoji = config['label'], config['emoji'] or None
-        item.disabled, item.row = preview or not config['enabled'], index // 5
+        item.disabled, item.row = preview or not config['enabled'], compact_rows[index] if compact else index // 5
         view.add_item(item)
     return view
 
@@ -497,8 +522,40 @@ async def preview_notification_controls(guild, user):
     return draft
 
 
+def has_compact_selector_defaults(state):
+    return bool(state and any(
+        b.get('target') in {'OPEN_PLATFORMS', 'OPEN_INTERESTS'}
+        or str(b.get('target', '')).startswith('GAME_QUICK_')
+        for b in state.get('default_buttons', ())))
+
+
+def compact_selector_defaults(key):
+    return has_compact_selector_defaults(load(key))
+
+
+def new_compact_selector_buttons(guild, key):
+    """Defaults for a genuinely new, verified Host board, never adoption."""
+    from cogs.roles import PreferenceEntryView
+    from cogs.games import ChooseGamesButtons, GameQuickEntryView
+    if key == f'role_message:{guild.id}:gaming_content':
+        return [serialize_view(PreferenceEntryView())[0]]
+    if key == f'role_message:{guild.id}:language':
+        return [serialize_view(PreferenceEntryView())[1]]
+    if key == 'choose_games_message_id':
+        browse, suggest = serialize_view(ChooseGamesButtons())
+        browse['label'] = 'Browse Games'
+        return [browse, *serialize_view(GameQuickEntryView()), suggest]
+    return None
+
+
+def selector_default_view(key, legacy_view):
+    # Retain owner-approved compact defaults across refresh/reconciliation.
+    state = load(key)
+    return render(state['default_buttons']) if has_compact_selector_defaults(state) else legacy_view
+
+
 async def save(guild, user, draft, *, reset=False, confirmed=False, content_only=False,
-               notification_repair=False):
+               notification_repair=False, compact_selector_repair=False):
     require_admin(guild, user)
     if not confirmed:
         raise ServerMessageError('Preview and explicitly confirm before saving or resetting.')
@@ -516,26 +573,38 @@ async def save(guild, user, draft, *, reset=False, confirmed=False, content_only
             if reset or content_only or draft != await notification_control_draft(guild, state, message):
                 raise ServerMessageError('Notification control preview changed; review again.')
             require_admin(guild, user)
+        if compact_selector_repair:
+            from services import compact_selector_migration as migration
+            migration.require_owner(guild, user)
+            if (reset or content_only or notification_repair
+                    or draft != await migration.draft_for(guild, state, message)):
+                raise ServerMessageError('Selector preview changed; review again.')
+            migration.require_owner(guild, user)
         updated = copy.deepcopy(state)
         updated['content'] = state['default_content'] if reset else draft['content']
         updated['buttons'] = copy.deepcopy(state['buttons'] if content_only else
                                            state['default_buttons'] if reset else draft['buttons'])
         validate(guild, key, updated['content'], updated['buttons'])
         view = None if content_only else render(updated['buttons'])
-        if notification_repair:
+        if notification_repair or compact_selector_repair:
             updated['default_buttons'] = copy.deepcopy(updated['buttons'])
-        updated.update(customized=state['customized'] if notification_repair else not reset,
+        if compact_selector_repair and key == 'choose_games_message_id':
+            from services.game_service import build_choose_games_message
+            updated['default_content'] = build_choose_games_message(compact=True)
+        updated.update(customized=state['customized'] if notification_repair or compact_selector_repair else not reset,
                        version=state['version'] + 1, pending=True)
         # Durable intent before Discord: failed/uncertain HTTP is recovered by
         # normal refresh, never by recreating a pin from an editor interaction.
         audit = (guild.id, user.id, state['channel_id'], key,
                  state['content'] != updated['content'], state['buttons'] != updated['buttons'],
                  digest([state['content'], state['buttons']]), digest([updated['content'], updated['buttons']]),
-                 'notification-control-repair' if notification_repair else 'content-update' if content_only else 'reset' if reset else 'edit', int(time.time()))
+                 'compact-selector-repair' if compact_selector_repair else 'notification-control-repair' if notification_repair else 'content-update' if content_only else 'reset' if reset else 'edit', int(time.time()))
         store(updated, audit)
         try:
             if notification_repair:
                 await message.edit(view=view, allowed_mentions=discord.AllowedMentions.none())
+            elif compact_selector_repair:
+                await message.edit(content=updated['content'], view=view, allowed_mentions=discord.AllowedMentions.none())
             elif content_only:
                 await message.edit(content=updated['content'], allowed_mentions=discord.AllowedMentions.none())
             else:
@@ -613,7 +682,7 @@ def canonical_boards(guild, bot=None, *, warnings=None, defaults=False):
     board = guild.get_channel(games.choose_games_channel_id(guild.id))
     from services.server_operations import private
     if board in guild.text_channels and (games.CHOOSE_GAMES_CHANNEL_ID or not private(board)):
-        result['choose_games_message_id'] = (board, games.build_choose_games_message())
+        result['choose_games_message_id'] = (board, games.build_choose_games_message(compact=compact_selector_defaults('choose_games_message_id')))
         for title, _ in games.build_choose_games_sections():
             result['choose_games_section_message_ids:' + games._choose_games_section_key(title)] = (board, title)
     from services import command_guide_service as guides

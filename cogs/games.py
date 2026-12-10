@@ -858,7 +858,7 @@ class NotificationSelectionSession(discord.ui.View):
         await interaction.response.edit_message(content="✖️ Game selection cancelled. Nothing was changed.", view=None); self.stop()
 
 
-async def open_game_selector(interaction: discord.Interaction):
+async def open_game_selector(interaction: discord.Interaction, *, initial_group=None):
     """Open the canonical member game selector from any trusted entry point."""
     games = db.get_selector_games()
     if not games:
@@ -872,7 +872,11 @@ async def open_game_selector(interaction: discord.Interaction):
                 'No games are currently available for selection.')
         await interaction.response.send_message(text, ephemeral=True)
         return
-    session = GameSelectionSession(interaction.user, games)
+    try:
+        session = GameSelectionSession(interaction.user, games, initial_group=initial_group)
+    except ValueError:
+        await interaction.response.send_message('No games are currently available in this group. Try Browse Games.', ephemeral=True)
+        return
     await interaction.response.send_message(session.status_text(), view=session, ephemeral=True)
 
 
@@ -888,6 +892,37 @@ class ChooseGamesButtons(discord.ui.View):
     @discord.ui.button(label="Suggest Game", emoji="💡", style=discord.ButtonStyle.secondary, custom_id="gamerhq:suggest_game")
     async def suggest_game(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_modal(SuggestGameModal(self.cog))
+
+
+# Stable actions for direct entry into the canonical private game selector.
+# The separate view keeps the legacy public board unchanged until reviewed migration.
+GAME_QUICK_ENTRIES = {
+    'GAME_QUICK_POPULAR': ('Popular', '🔥 Popular', 'popular', '🔥'),
+    'GAME_QUICK_A_E': ('A–E', 'A–E', 'a-e', ''),
+    'GAME_QUICK_F_J': ('F–J', 'F–J', 'f-j', ''),
+    'GAME_QUICK_K_O': ('K–O', 'K–O', 'k-o', ''),
+    'GAME_QUICK_P_T': ('P–T', 'P–T', 'p-t', ''),
+    'GAME_QUICK_U_Z': ('U–Z', 'U–Z', 'u-z', ''),
+    'GAME_QUICK_OTHER': ('0–9 / Other', '#', 'other', ''),
+}
+
+
+class GameQuickEntryView(discord.ui.View):
+    """Persistent public shortcuts; all member state remains in the private view."""
+    def __init__(self):
+        super().__init__(timeout=None)
+        for label, group, suffix, emoji in GAME_QUICK_ENTRIES.values():
+            button = discord.ui.Button(
+                label=label, emoji=emoji or None,
+                style=discord.ButtonStyle.secondary,
+                custom_id=f'gamerhq:games:quick:{suffix}')
+            async def callback(interaction, group=group):
+                if not interaction.guild or not isinstance(interaction.user, discord.Member):
+                    return await interaction.response.send_message(
+                        'Use game selection inside GamerHQ.', ephemeral=True)
+                await open_game_selector(interaction, initial_group=group)
+            button.callback = callback
+            self.add_item(button)
 
 
 class SuggestGameModal(discord.ui.Modal, title="💡 Suggest a Game"):
@@ -1336,6 +1371,7 @@ class Games(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         add_shared_entry_view(self.bot, ChooseGamesButtons(self))
+        add_shared_entry_view(self.bot, GameQuickEntryView())
         if getattr(bot, 'guild_routes', None) is not None:
             return  # Pilot candidates are restored by their tenant and saved message ID.
         from cogs.game_channels import CandidateView

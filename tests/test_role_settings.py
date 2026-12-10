@@ -219,8 +219,11 @@ class RoleSettingsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(messages, list(self.board.messages))
         bot = SimpleNamespace(add_view=MagicMock())
         await Roles(bot).cog_load()
-        self.assertEqual(bot.add_view.call_count, 5)
+        self.assertEqual(bot.add_view.call_count, 6)
         self.assertTrue(all(call.args[0].is_persistent() for call in bot.add_view.call_args_list))
+        ids = [b.custom_id for call in bot.add_view.call_args_list for b in call.args[0].children]
+        for entry in ('gamerhq:roles:open-platforms', 'gamerhq:roles:open-interests'):
+            self.assertEqual(ids.count(entry), 1)
 
     async def test_game_rename_reuses_notification_role_and_other_game_is_independent(self):
         role = roles.preference_role(self.guild, 'lfg', str(self.game['id']))
@@ -301,3 +304,30 @@ class RoleSettingsTests(unittest.IsolatedAsyncioTestCase):
         await button.callback(self.interaction())
         self.member.add_roles.assert_not_called()
         self.member.remove_roles.assert_not_called()
+
+    async def test_compact_platform_entry_only_opens_current_private_selection(self):
+        from cogs.roles import PreferenceEntryView, PersonalPreferenceView
+        self.member.roles.append(roles.preference_role(self.guild, 'base', 'pc'))
+        entry = PreferenceEntryView()
+        self.assertTrue(entry.is_persistent())
+        interaction = self.interaction()
+        await entry.children[0].callback(interaction)
+        self.member.add_roles.assert_not_called()
+        self.member.remove_roles.assert_not_called()
+        interaction.followup.send.assert_awaited_once()
+        kwargs = interaction.followup.send.await_args.kwargs
+        self.assertTrue(kwargs['ephemeral'])
+        self.assertIsInstance(kwargs['view'], PersonalPreferenceView)
+        self.assertEqual(next(b for b in kwargs['view'].children if b.label == 'PC').style,
+                         discord.ButtonStyle.success)
+
+    async def test_compact_role_actions_roundtrip_managed_renderer(self):
+        from cogs.roles import PreferenceEntryView
+        buttons = managed.serialize_view(PreferenceEntryView())
+        self.assertEqual([b['target'] for b in buttons], ['OPEN_PLATFORMS', 'OPEN_INTERESTS'])
+        keys = panels.message_keys(self.guild, self.board)
+        for key, button in zip(('gaming_content', 'language'), buttons):
+            managed.validate(self.guild, keys[key], 'Existing custom text', [button])
+            self.assertEqual(managed.serialize_view(managed.render([button])), [button])
+        self.assertNotIn('OPEN_INTERESTS', managed.specs(self.guild)[keys['gaming_content']][2])
+        self.assertNotIn('OPEN_PLATFORMS', managed.specs(self.guild)[keys['language']][2])

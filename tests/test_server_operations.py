@@ -183,6 +183,24 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
                       {message.id for channel in self.guild.text_channels for message in channel.messages.values()})
             repeat = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertEqual(len(repeat['boards']['rows']), 13)
+            from services import managed_message_service as managed
+            expected_selectors = {
+                f'role_message:{self.guild.id}:gaming_content': ['OPEN_PLATFORMS'],
+                f'role_message:{self.guild.id}:language': ['OPEN_INTERESTS'],
+                'choose_games_message_id': ['SELECT_GAMES', 'GAME_QUICK_POPULAR',
+                    'GAME_QUICK_A_E', 'GAME_QUICK_F_J', 'GAME_QUICK_K_O',
+                    'GAME_QUICK_P_T', 'GAME_QUICK_U_Z', 'GAME_QUICK_OTHER', 'SUGGEST_GAME'],
+            }
+            for key, targets in expected_selectors.items():
+                state = managed.load(key)
+                self.assertIsNotNone(state, key)
+                self.assertEqual([b['target'] for b in state['buttons']], targets)
+                self.assertEqual(state['buttons'], state['default_buttons'])
+                row = next(row for row in repeat['boards']['rows'] if row['key'] == key)
+                self.assertEqual(row['resource'].id, state['message_id'])
+                self.assertEqual(managed.serialize_view(row['resource'].view), state['buttons'])
+                self.assertNotIn('new_compact_buttons', row)
+            self.assertIn('**Quick Select**', managed.load('choose_games_message_id')['content'])
             voice_rows = [row for row in repeat['boards']['rows']
                           if row['key'] == f'temporary_voice_intro:{self.guild.id}']
             self.assertEqual(len(voice_rows), 1)
