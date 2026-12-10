@@ -1,5 +1,6 @@
 """Offline Phase 3 Host adapter regressions. Real domain behavior remains in Skill tests."""
 from types import SimpleNamespace
+import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import discord
@@ -53,280 +54,268 @@ def button(view, label):
     return next(item for item in view.children if getattr(item, "label", None) == label)
 
 
-def test_manifest_and_descriptor_gate_requires_complete_pair():
-    assert supports_applications(interaction())
-    for missing in APPLICATION_CONTRACTS:
-        assert not supports_applications(interaction(contracts=APPLICATION_CONTRACTS - {missing}))
-    assert editor_policy({"participationPolicy": POLICY}) == POLICY
-    assert editor_policy({"participationPolicy": {**POLICY, "maxQuestions": 6}}) is None
-    assert editor_policy({}) is None
+class EventApplicationsHostTests(unittest.IsolatedAsyncioTestCase):
+    def test_manifest_and_descriptor_gate_requires_complete_pair(self):
+        assert supports_applications(interaction())
+        for missing in APPLICATION_CONTRACTS:
+            assert not supports_applications(interaction(contracts=APPLICATION_CONTRACTS - {missing}))
+        assert editor_policy({"participationPolicy": POLICY}) == POLICY
+        assert editor_policy({"participationPolicy": {**POLICY, "maxQuestions": 6}}) is None
+        assert editor_policy({}) is None
 
 
-@pytest.mark.asyncio
-async def test_existing_editor_settings_draft_isolated_cancel_apply_and_preview():
-    actor = interaction()
-    editor = SkillEventEditor(10, (), dict(DRAFT), guild_id=1, participation_policy=POLICY)
-    assert len(editor.children) == 9
-    assert "participationMode" not in editor.payload()
-    assert not any(getattr(item, "label", None) == "Participation" for item in editor.children)
-    settings = SettingsView(editor)
-    await button(settings, "Participation").callback(actor)
-    page = actor.response.edit_message.await_args.kwargs["view"]
-    assert isinstance(page, ParticipationView)
-    await page.required.callback(actor)
-    page.questions = [dict(QUESTION)]
-    await page.back.callback(actor)
-    assert "participationMode" not in settings.draft
-    page = ParticipationView(settings)
-    await page.required.callback(actor)
-    page.questions = [dict(QUESTION)]
-    await page.apply.callback(actor)
-    assert "participationMode" not in editor.draft
-    assert settings.draft["applicationQuestions"] == [QUESTION]
-    await settings.apply.callback(actor)
-    assert editor.payload()["participationMode"] == "application_required"
-    assert editor.payload()["applicationQuestions"] == [QUESTION]
-    request_id = editor.request_id
-    with patch("cogs.event_manager.call", AsyncMock(side_effect=[{"nextOccurrence": 1900000000}, {"event": STATE}, {}])) as api:
-        await editor.preview.callback(actor)
-        assert "Current rank?" in actor.edit_original_response.await_args.kwargs["content"]
-        await editor.save(actor)
-        assert [item.args[1] for item in api.await_args_list] == ["validate", "create", "reconcile"]
-        assert api.await_args_list[1].args[2]["requestId"] == request_id
-    legacy = SkillEventEditor(10, (), {**DRAFT, "kind": "recurring"}, participation_policy=POLICY)
-    assert ParticipationView(SettingsView(legacy)).required.disabled
-    old = SkillEventEditor(10, (), dict(DRAFT))
-    assert not any(getattr(item, "label", None) == "Participation" for item in SettingsView(old).children)
+    async def test_existing_editor_settings_draft_isolated_cancel_apply_and_preview(self):
+        actor = interaction()
+        editor = SkillEventEditor(10, (), dict(DRAFT), guild_id=1, participation_policy=POLICY)
+        assert len(editor.children) == 9
+        assert "participationMode" not in editor.payload()
+        assert not any(getattr(item, "label", None) == "Participation" for item in editor.children)
+        settings = SettingsView(editor)
+        await button(settings, "Participation").callback(actor)
+        page = actor.response.edit_message.await_args.kwargs["view"]
+        assert isinstance(page, ParticipationView)
+        await page.required.callback(actor)
+        page.questions = [dict(QUESTION)]
+        await page.back.callback(actor)
+        assert "participationMode" not in settings.draft
+        page = ParticipationView(settings)
+        await page.required.callback(actor)
+        page.questions = [dict(QUESTION)]
+        await page.apply.callback(actor)
+        assert "participationMode" not in editor.draft
+        assert settings.draft["applicationQuestions"] == [QUESTION]
+        await settings.apply.callback(actor)
+        assert editor.payload()["participationMode"] == "application_required"
+        assert editor.payload()["applicationQuestions"] == [QUESTION]
+        request_id = editor.request_id
+        with patch("cogs.event_manager.call", AsyncMock(side_effect=[{"nextOccurrence": 1900000000}, {"event": STATE}, {}])) as api:
+            await editor.preview.callback(actor)
+            assert "Current rank?" in actor.edit_original_response.await_args.kwargs["content"]
+            await editor.save(actor)
+            assert [item.args[1] for item in api.await_args_list] == ["validate", "create", "reconcile"]
+            assert api.await_args_list[1].args[2]["requestId"] == request_id
+        legacy = SkillEventEditor(10, (), {**DRAFT, "kind": "recurring"}, participation_policy=POLICY)
+        assert ParticipationView(SettingsView(legacy)).required.disabled
+        old = SkillEventEditor(10, (), dict(DRAFT))
+        assert not any(getattr(item, "label", None) == "Participation" for item in SettingsView(old).children)
 
 
-@pytest.mark.asyncio
-async def test_existing_editor_discovers_policy_for_create_and_edit():
-    actor = interaction()
-    actor.client.skill_runtime.management_ui_schema = lambda _: SimpleNamespace(sections=[
-        SimpleNamespace(fields=[SimpleNamespace(collection=SimpleNamespace(item_fields=()))])])
-    with patch("cogs.event_manager.db.get_setting", return_value=None), patch("cogs.event_manager.call", AsyncMock(
-            return_value={"defaultDraft": DRAFT, "participationPolicy": POLICY})):
-        await open_editor(actor)
-    assert actor.followup.send.await_args.kwargs["view"].participation_policy == POLICY
-    with patch("cogs.event_manager.call", AsyncMock(side_effect=[
-            {"event": {**DRAFT, "id": EVENT_ID, "revision": 7}, "state": STATE},
-            {"participationPolicy": POLICY}])) as api:
-        await open_editor(actor, EVENT_ID)
-    assert [item.args[1] for item in api.await_args_list] == ["get", "describe"]
-    assert actor.followup.send.await_args.kwargs["view"].event_id == EVENT_ID
+    async def test_existing_editor_discovers_policy_for_create_and_edit(self):
+        actor = interaction()
+        actor.client.skill_runtime.management_ui_schema = lambda _: SimpleNamespace(sections=[
+            SimpleNamespace(fields=[SimpleNamespace(collection=SimpleNamespace(item_fields=()))])])
+        with patch("cogs.event_manager.db.get_setting", return_value=None), patch("cogs.event_manager.call", AsyncMock(
+                return_value={"defaultDraft": DRAFT, "participationPolicy": POLICY})):
+            await open_editor(actor)
+        assert actor.followup.send.await_args.kwargs["view"].participation_policy == POLICY
+        with patch("cogs.event_manager.call", AsyncMock(side_effect=[
+                {"event": {**DRAFT, "id": EVENT_ID, "revision": 7}, "state": STATE},
+                {"participationPolicy": POLICY}])) as api:
+            await open_editor(actor, EVENT_ID)
+        assert [item.args[1] for item in api.await_args_list] == ["get", "describe"]
+        assert actor.followup.send.await_args.kwargs["view"].event_id == EVENT_ID
 
 
-@pytest.mark.asyncio
-async def test_application_requires_preview_and_trusted_actor_guild():
-    actor = interaction(20)
-    view = ApplicationDraft(None, actor, PREVIEW)
-    assert view.confirm.disabled
-    with patch("cogs.event_manager.call", AsyncMock()) as api:
-        await view.confirm.callback(actor)
-        await view.preview.callback(interaction(21))
-        await view.preview.callback(interaction(20, guild_id=2))
-        api.assert_not_awaited()
-    view.answers = {"rank": "Gold"}
-    with patch("cogs.event_manager.call", AsyncMock(side_effect=[{**PREVIEW, "answers": view.answers}, PENDING])) as api:
-        await view.preview.callback(actor)
-        assert not view.confirm.disabled
-        await view.confirm.callback(actor)
-        assert api.await_args_list[1].args[1] == "application-submit"
-        assert api.await_args_list[1].args[2] == {"eventId": EVENT_ID, "eventRevision": 7,
-            "requestId": view.request_id, "answers": {"rank": "Gold"}}
-        assert actor.edit_original_response.await_args.kwargs["embed"] is None
-        await view.confirm.callback(actor)
-        assert api.await_count == 2
-
-
-@pytest.mark.asyncio
-async def test_stale_preview_and_cancel_do_not_write():
-    actor = interaction(20)
-    view = ApplicationDraft(None, actor, PREVIEW)
-    view.answers = {"rank": "Gold"}
-    with patch("cogs.event_manager.call", AsyncMock(return_value={**PREVIEW, "eventRevision": 8, "answers": view.answers})) as api:
-        await view.preview.callback(actor)
+    async def test_application_requires_preview_and_trusted_actor_guild(self):
+        actor = interaction(20)
+        view = ApplicationDraft(None, actor, PREVIEW)
         assert view.confirm.disabled
-        await view.confirm.callback(actor)
-        await view.cancel.callback(actor)
-        assert [item.args[1] for item in api.await_args_list] == ["application-preview"]
+        with patch("cogs.event_manager.call", AsyncMock()) as api:
+            await view.confirm.callback(actor)
+            await view.preview.callback(interaction(21))
+            await view.preview.callback(interaction(20, guild_id=2))
+            api.assert_not_awaited()
+        view.answers = {"rank": "Gold"}
+        with patch("cogs.event_manager.call", AsyncMock(side_effect=[{**PREVIEW, "answers": view.answers}, PENDING])) as api:
+            await view.preview.callback(actor)
+            assert not view.confirm.disabled
+            await view.confirm.callback(actor)
+            assert api.await_args_list[1].args[1] == "application-submit"
+            assert api.await_args_list[1].args[2] == {"eventId": EVENT_ID, "eventRevision": 7,
+                "requestId": view.request_id, "answers": {"rank": "Gold"}}
+            assert actor.edit_original_response.await_args.kwargs["embed"] is None
+            await view.confirm.callback(actor)
+            assert api.await_count == 2
 
 
-@pytest.mark.asyncio
-async def test_owner_review_requires_explicit_confirmation_and_fresh_revision():
-    actor = interaction()
-    cog = SimpleNamespace(finish=AsyncMock())
-    view = ReviewApplications(cog, actor, EVENT_ID, LISTING)
-    view.selected = PENDING
-    view.rebuild(actor.guild)
-    accepted = {**PENDING, "status": "accepted", "revision": 2, "synchronizationPending": True, "answers": {}, "questions": []}
-    with patch("cogs.event_manager.call", AsyncMock(side_effect=[LISTING, LISTING, accepted])) as api, \
-            patch("cogs.event_manager.deliver_application_notice", AsyncMock(return_value="unconfirmed")) as notice:
-        await button(view, "Accept").callback(actor)
-        assert [item.args[1] for item in api.await_args_list] == ["application-list"]
-        await button(view, "Confirm Accept").callback(actor)
-        assert [item.args[1] for item in api.await_args_list] == ["application-list", "application-list", "application-review"]
-        assert api.await_args.args[2] == {"eventId": EVENT_ID, "memberId": "20", "revision": 1, "eventRevision": 7, "accept": True}
-        cog.finish.assert_awaited_once_with(actor, EVENT_ID, "Membership saved.", after_member_change=True)
-        notice.assert_awaited_once_with(actor, EVENT_ID, "20", 2)
+    async def test_stale_preview_and_cancel_do_not_write(self):
+        actor = interaction(20)
+        view = ApplicationDraft(None, actor, PREVIEW)
+        view.answers = {"rank": "Gold"}
+        with patch("cogs.event_manager.call", AsyncMock(return_value={**PREVIEW, "eventRevision": 8, "answers": view.answers})) as api:
+            await view.preview.callback(actor)
+            assert view.confirm.disabled
+            await view.confirm.callback(actor)
+            await view.cancel.callback(actor)
+            assert [item.args[1] for item in api.await_args_list] == ["application-preview"]
+
+
+    async def test_owner_review_requires_explicit_confirmation_and_fresh_revision(self):
+        actor = interaction()
+        cog = SimpleNamespace(finish=AsyncMock())
+        view = ReviewApplications(cog, actor, EVENT_ID, LISTING)
+        view.selected = PENDING
+        view.rebuild(actor.guild)
+        accepted = {**PENDING, "status": "accepted", "revision": 2, "synchronizationPending": True, "answers": {}, "questions": []}
+        with patch("cogs.event_manager.call", AsyncMock(side_effect=[LISTING, LISTING, accepted])) as api, \
+                patch("cogs.event_manager.deliver_application_notice", AsyncMock(return_value="unconfirmed")) as notice:
+            await button(view, "Accept").callback(actor)
+            assert [item.args[1] for item in api.await_args_list] == ["application-list"]
+            await button(view, "Confirm Accept").callback(actor)
+            assert [item.args[1] for item in api.await_args_list] == ["application-list", "application-list", "application-review"]
+            assert api.await_args.args[2] == {"eventId": EVENT_ID, "memberId": "20", "revision": 1, "eventRevision": 7, "accept": True}
+            cog.finish.assert_awaited_once_with(actor, EVENT_ID, "Membership saved.", after_member_change=True)
+            notice.assert_awaited_once_with(actor, EVENT_ID, "20", 2)
+            assert actor.edit_original_response.await_args.kwargs["embed"] is None
+        stale = ReviewApplications(cog, actor, EVENT_ID, LISTING)
+        stale.selected = PENDING
+        stale.decision = True
+        with patch("cogs.event_manager.call", AsyncMock(return_value={**LISTING, "eventRevision": 8})) as api:
+            await stale.confirm(actor)
+            assert [item.args[1] for item in api.await_args_list] == ["application-list"]
+            assert actor.edit_original_response.await_args.kwargs["embed"] is None
+
+
+    async def test_review_refresh_revoked_owner_removes_private_answers(self):
+        actor = interaction()
+        view = ReviewApplications(None, actor, EVENT_ID, LISTING)
+        view.selected = PENDING
+        assert "Gold" in view.embed(actor.guild).fields[0].value
+        with patch("cogs.event_manager.call", AsyncMock(side_effect=PermissionError("Only the current event host can manage applications."))):
+            await view.turn(actor, 0)
+        assert view.selected is None and view.is_finished()
         assert actor.edit_original_response.await_args.kwargs["embed"] is None
-    stale = ReviewApplications(cog, actor, EVENT_ID, LISTING)
-    stale.selected = PENDING
-    stale.decision = True
-    with patch("cogs.event_manager.call", AsyncMock(return_value={**LISTING, "eventRevision": 8})) as api:
-        await stale.confirm(actor)
-        assert [item.args[1] for item in api.await_args_list] == ["application-list"]
-        assert actor.edit_original_response.await_args.kwargs["embed"] is None
 
 
-@pytest.mark.asyncio
-async def test_review_refresh_revoked_owner_removes_private_answers():
-    actor = interaction()
-    view = ReviewApplications(None, actor, EVENT_ID, LISTING)
-    view.selected = PENDING
-    assert "Gold" in view.embed(actor.guild).fields[0].value
-    with patch("cogs.event_manager.call", AsyncMock(side_effect=PermissionError("Only the current event host can manage applications."))):
-        await view.turn(actor, 0)
-    assert view.selected is None and view.is_finished()
-    assert actor.edit_original_response.await_args.kwargs["embed"] is None
-
-
-@pytest.mark.asyncio
-async def test_host_acceptance_guards_public_policy_owner_and_current_non_bot_member():
-    actor = interaction()
-    runtime = actor.client.skill_runtime
-    runtime.call_management.side_effect = lambda **kw: {"state": STATE} if kw["contract_id"] == "event-manager.get.v1" else {"status": "accepted"}
-    payload = {"eventId": EVENT_ID, "eventRevision": 7, "memberId": "20", "revision": 1, "accept": True}
-    target = SimpleNamespace(id=20, guild=actor.guild, bot=False)
-    actor.guild.fetch_member.return_value = target
-    with patch("cogs.event_manager.db.get_setting", return_value='{"allowPublic": false}'):
-        with pytest.raises(ValueError, match="not authorized"):
-            await call(actor, "application-review", payload)
-    actor.guild.fetch_member.assert_not_awaited()
-    with patch("cogs.event_manager.db.get_setting", return_value='{"allowPublic": true}'):
-        actor.user.id = 30
-        actor.user.guild_permissions.administrator = True
-        with pytest.raises(PermissionError, match="current event host"):
-            await call(actor, "application-review", payload)
-        actor.user.id = 10
-        for wrong in (SimpleNamespace(id=20, guild=actor.guild, bot=True),
-                      SimpleNamespace(id=20, guild=SimpleNamespace(id=2), bot=False)):
-            actor.guild.fetch_member.return_value = wrong
-            with pytest.raises(PermissionError, match="eligible server member"):
-                await call(actor, "application-review", payload)
+    async def test_host_acceptance_guards_public_policy_owner_and_current_non_bot_member(self):
+        actor = interaction()
+        runtime = actor.client.skill_runtime
+        runtime.call_management.side_effect = lambda **kw: {"state": STATE} if kw["contract_id"] == "event-manager.get.v1" else {"status": "accepted"}
+        payload = {"eventId": EVENT_ID, "eventRevision": 7, "memberId": "20", "revision": 1, "accept": True}
+        target = SimpleNamespace(id=20, guild=actor.guild, bot=False)
         actor.guild.fetch_member.return_value = target
-        with pytest.raises(ManagementConflictError):
-            await call(actor, "application-review", {**payload, "eventRevision": 8})
-        assert all(item.kwargs["contract_id"] == "event-manager.get.v1" for item in runtime.call_management.await_args_list)
-        assert await call(actor, "application-review", payload) == {"status": "accepted"}
-        assert runtime.call_management.await_args.kwargs["actor_id"] == 10
-        assert runtime.call_management.await_args.kwargs["guild_id"] == 1
+        with patch("cogs.event_manager.db.get_setting", return_value='{"allowPublic": false}'):
+            with pytest.raises(ValueError, match="not authorized"):
+                await call(actor, "application-review", payload)
+        actor.guild.fetch_member.assert_not_awaited()
+        with patch("cogs.event_manager.db.get_setting", return_value='{"allowPublic": true}'):
+            actor.user.id = 30
+            actor.user.guild_permissions.administrator = True
+            with pytest.raises(PermissionError, match="current event host"):
+                await call(actor, "application-review", payload)
+            actor.user.id = 10
+            for wrong in (SimpleNamespace(id=20, guild=actor.guild, bot=True),
+                          SimpleNamespace(id=20, guild=SimpleNamespace(id=2), bot=False)):
+                actor.guild.fetch_member.return_value = wrong
+                with pytest.raises(PermissionError, match="eligible server member"):
+                    await call(actor, "application-review", payload)
+            actor.guild.fetch_member.return_value = target
+            with pytest.raises(ManagementConflictError):
+                await call(actor, "application-review", {**payload, "eventRevision": 8})
+            assert all(item.kwargs["contract_id"] == "event-manager.get.v1" for item in runtime.call_management.await_args_list)
+            assert await call(actor, "application-review", payload) == {"status": "accepted"}
+            assert runtime.call_management.await_args.kwargs["actor_id"] == 10
+            assert runtime.call_management.await_args.kwargs["guild_id"] == 1
 
 
-@pytest.mark.asyncio
-async def test_private_preview_does_not_disclose_guessed_event_or_bypass_ready():
-    actor = interaction(30)
-    runtime = actor.client.skill_runtime
-    runtime.call_management.return_value = {"state": {**STATE, "config": {**STATE["config"], "visibility": "private"}}}
-    with pytest.raises(PermissionError, match="This event is unavailable"):
-        await call(actor, "application-preview", {"eventId": EVENT_ID})
-    assert runtime.call_management.await_count == 1
-    runtime.call_management.side_effect = ValueError("Event does not exist in this tenant.")
-    with pytest.raises(PermissionError, match="This event is unavailable"):
-        await call(actor, "application-preview", {"eventId": "unknown"})
+    async def test_private_preview_does_not_disclose_guessed_event_or_bypass_ready(self):
+        actor = interaction(30)
+        runtime = actor.client.skill_runtime
+        runtime.call_management.return_value = {"state": {**STATE, "config": {**STATE["config"], "visibility": "private"}}}
+        with pytest.raises(PermissionError, match="This event is unavailable"):
+            await call(actor, "application-preview", {"eventId": EVENT_ID})
+        assert runtime.call_management.await_count == 1
+        runtime.call_management.side_effect = ValueError("Event does not exist in this tenant.")
+        with pytest.raises(PermissionError, match="This event is unavailable"):
+            await call(actor, "application-preview", {"eventId": "unknown"})
 
 
-@pytest.mark.asyncio
-async def test_application_dm_exact_claim_verified_recipient_and_no_repeat():
-    actor = interaction()
-    claim = {"eventId": EVENT_ID, "memberId": "20", "revision": 2, "attemptId": "attempt", "expiresAt": 4102444800,
-        "sendAuthorized": True, "notificationState": "claimed"}
-    target = SimpleNamespace(id=20, guild=actor.guild, bot=False, send=AsyncMock())
-    actor.guild.fetch_member.return_value = target
-    with patch("cogs.event_manager.call", AsyncMock(side_effect=[
-            claim, {"notificationState": "delivered"}, {"notificationState": "delivered", "sendAuthorized": False}])) as api:
-        assert await deliver_application_notice(actor, EVENT_ID, "20", 2) == "delivered"
-        assert await deliver_application_notice(actor, EVENT_ID, "20", 2) == "delivered"
-        target.send.assert_awaited_once()
-        actor.guild.fetch_member.assert_awaited_once_with(20)
-        assert "My Events" in target.send.await_args.args[0]
-        assert "Raid" not in target.send.await_args.args[0]
-        assert "Gold" not in target.send.await_args.args[0]
-        assert api.await_args_list[1].kwargs["notification_transport"] is True
-        assert api.await_args_list[1].args[2]["delivered"] is True
-    target.send.reset_mock()
-    with patch("cogs.event_manager.call", AsyncMock(side_effect=[
-            {**claim, "expiresAt": 1}, {"notificationState": "unconfirmed"}])) as api:
-        assert await deliver_application_notice(actor, EVENT_ID, "20", 2) == "unconfirmed"
-        target.send.assert_not_awaited()
-        assert api.await_args_list[1].args[2]["delivered"] is False
-    with pytest.raises(PermissionError, match="trusted Host"):
-        await call(actor, "application-notification-result", {"eventId": EVENT_ID})
+    async def test_application_dm_exact_claim_verified_recipient_and_no_repeat(self):
+        actor = interaction()
+        claim = {"eventId": EVENT_ID, "memberId": "20", "revision": 2, "attemptId": "attempt", "expiresAt": 4102444800,
+            "sendAuthorized": True, "notificationState": "claimed"}
+        target = SimpleNamespace(id=20, guild=actor.guild, bot=False, send=AsyncMock())
+        actor.guild.fetch_member.return_value = target
+        with patch("cogs.event_manager.call", AsyncMock(side_effect=[
+                claim, {"notificationState": "delivered"}, {"notificationState": "delivered", "sendAuthorized": False}])) as api:
+            assert await deliver_application_notice(actor, EVENT_ID, "20", 2) == "delivered"
+            assert await deliver_application_notice(actor, EVENT_ID, "20", 2) == "delivered"
+            target.send.assert_awaited_once()
+            actor.guild.fetch_member.assert_awaited_once_with(20)
+            assert "My Events" in target.send.await_args.args[0]
+            assert "Raid" not in target.send.await_args.args[0]
+            assert "Gold" not in target.send.await_args.args[0]
+            assert api.await_args_list[1].kwargs["notification_transport"] is True
+            assert api.await_args_list[1].args[2]["delivered"] is True
+        target.send.reset_mock()
+        with patch("cogs.event_manager.call", AsyncMock(side_effect=[
+                {**claim, "expiresAt": 1}, {"notificationState": "unconfirmed"}])) as api:
+            assert await deliver_application_notice(actor, EVENT_ID, "20", 2) == "unconfirmed"
+            target.send.assert_not_awaited()
+            assert api.await_args_list[1].args[2]["delivered"] is False
+        with pytest.raises(PermissionError, match="trusted Host"):
+            await call(actor, "application-notification-result", {"eventId": EVENT_ID})
 
 
-@pytest.mark.asyncio
-async def test_no_membership_yet_my_events_and_stale_join_use_same_paths():
-    actor = interaction(20)
-    manager = EventManager(None)
-    with patch("cogs.event_manager.call", AsyncMock(return_value={"events": []})):
-        await manager.navigate(actor, "manage", ignore_channel=True)
-    assert isinstance(actor.followup.send.await_args.kwargs["view"], MyApplicationsEntry)
-    with patch("cogs.event_manager.call", AsyncMock(return_value={"state": STATE})) as api, \
-            patch("cogs.event_manager.open_application", AsyncMock()) as draft:
-        assert await manager.member_action(actor, EVENT_ID, "join", start_at=123, defer_finish=True) is None
-        draft.assert_awaited_once_with(manager, actor, EVENT_ID)
-        assert [item.args[1] for item in api.await_args_list] == ["get"]
-    actions = EventActions(manager, actor, STATE, [], False, applications=True)
-    assert button(actions, "Apply")
-    assert not any(getattr(item, "label", None) == "Manage Applications" for item in actions.children)
-    owner = EventActions(manager, interaction(), STATE, [], True, applications=True)
-    assert button(owner, "Manage Applications")
+    async def test_no_membership_yet_my_events_and_stale_join_use_same_paths(self):
+        actor = interaction(20)
+        manager = EventManager(None)
+        with patch("cogs.event_manager.call", AsyncMock(return_value={"events": []})):
+            await manager.navigate(actor, "manage", ignore_channel=True)
+        assert isinstance(actor.followup.send.await_args.kwargs["view"], MyApplicationsEntry)
+        with patch("cogs.event_manager.call", AsyncMock(return_value={"state": STATE})) as api, \
+                patch("cogs.event_manager.open_application", AsyncMock()) as draft:
+            assert await manager.member_action(actor, EVENT_ID, "join", start_at=123, defer_finish=True) is None
+            draft.assert_awaited_once_with(manager, actor, EVENT_ID)
+            assert [item.args[1] for item in api.await_args_list] == ["get"]
+        actions = EventActions(manager, actor, STATE, [], False, applications=True)
+        assert button(actions, "Apply")
+        assert not any(getattr(item, "label", None) == "Manage Applications" for item in actions.children)
+        owner = EventActions(manager, interaction(), STATE, [], True, applications=True)
+        assert button(owner, "Manage Applications")
 
 
-@pytest.mark.asyncio
-async def test_invitation_uses_apply_not_direct_admission_even_for_stale_view():
-    actor = interaction(20)
-    old = {"eventId": EVENT_ID, "name": "Raid", "revision": 7}
-    current = {**old, "participationMode": "application_required"}
-    cog = SimpleNamespace(finish=AsyncMock())
-    view = InvitationView(cog, actor, [old])
-    view.selected = old
-    with patch("cogs.event_manager.call", AsyncMock(return_value={"invitations": [current]})) as api, \
-            patch("cogs.event_applications.open_application", AsyncMock()) as draft:
-        await view.respond(actor, True)
-        draft.assert_awaited_once_with(cog, actor, EVENT_ID)
-        assert [item.args[1] for item in api.await_args_list] == ["invitations"]
-        cog.finish.assert_not_awaited()
-    fresh = InvitationView(cog, actor, [current])
-    fresh.selected = current
-    fresh.rebuild()
-    assert fresh.accept.label == "Apply"
+    async def test_invitation_uses_apply_not_direct_admission_even_for_stale_view(self):
+        actor = interaction(20)
+        old = {"eventId": EVENT_ID, "name": "Raid", "revision": 7}
+        current = {**old, "participationMode": "application_required"}
+        cog = SimpleNamespace(finish=AsyncMock())
+        view = InvitationView(cog, actor, [old])
+        view.selected = old
+        with patch("cogs.event_manager.call", AsyncMock(return_value={"invitations": [current]})) as api, \
+                patch("cogs.event_applications.open_application", AsyncMock()) as draft:
+            await view.respond(actor, True)
+            draft.assert_awaited_once_with(cog, actor, EVENT_ID)
+            assert [item.args[1] for item in api.await_args_list] == ["invitations"]
+            cog.finish.assert_not_awaited()
+        fresh = InvitationView(cog, actor, [current])
+        fresh.selected = current
+        fresh.rebuild()
+        assert fresh.accept.label == "Apply"
 
 
-@pytest.mark.asyncio
-async def test_public_card_updates_same_identity_without_answers_and_default_digest():
-    snapshot = {"events": [{**STATE, "id": "one", "config": {**DRAFT}}],
-                "occurrences": [{"eventId": "one", "status": "scheduled", "startAt": 20000, "participants": ["10"]}]}
-    direct = public_event_cards.project(snapshot, now=10000)["one"]
-    snapshot["events"][0]["config"].update(participationMode="application_required", applicationQuestions=[QUESTION])
-    opt_in = public_event_cards.project(snapshot, now=10000)["one"]
-    assert direct.event_id == opt_in.event_id and direct.start_at == opt_in.start_at
-    old_view, new_view = public_event_cards.controls(1, direct), public_event_cards.controls(1, opt_in)
-    assert [item.label for item in old_view.children] == ["Join", "Leave", "Details", "Share"]
-    assert [item.label for item in new_view.children] == ["Apply", "Leave", "Details", "Share"]
-    assert old_view.children[0].custom_id.replace(":join:", ":apply:") == new_view.children[0].custom_id
-    assert public_event_cards.render(1, direct).footer.text == public_event_cards.render(1, opt_in).footer.text
-    assert "Current rank?" not in str(public_event_cards.render(1, opt_in).to_dict())
+    async def test_public_card_updates_same_identity_without_answers_and_default_digest(self):
+        snapshot = {"events": [{**STATE, "id": "one", "config": {**DRAFT}}],
+                    "occurrences": [{"eventId": "one", "status": "scheduled", "startAt": 20000, "participants": ["10"]}]}
+        direct = public_event_cards.project(snapshot, now=10000)["one"]
+        snapshot["events"][0]["config"].update(participationMode="application_required", applicationQuestions=[QUESTION])
+        opt_in = public_event_cards.project(snapshot, now=10000)["one"]
+        assert direct.event_id == opt_in.event_id and direct.start_at == opt_in.start_at
+        old_view, new_view = public_event_cards.controls(1, direct), public_event_cards.controls(1, opt_in)
+        assert [item.label for item in old_view.children] == ["Join", "Leave", "Details", "Share"]
+        assert [item.label for item in new_view.children] == ["Apply", "Leave", "Details", "Share"]
+        assert old_view.children[0].custom_id.replace(":join:", ":apply:") == new_view.children[0].custom_id
+        assert public_event_cards.render(1, direct).footer.text == public_event_cards.render(1, opt_in).footer.text
+        assert "Current rank?" not in str(public_event_cards.render(1, opt_in).to_dict())
 
 
-@pytest.mark.asyncio
-async def test_web_generic_management_rejects_all_application_contracts_and_opt_in_drafts():
-    guild = SimpleNamespace(id=1)
-    runtime = SimpleNamespace(call_management=AsyncMock())
-    service = GamerHQWebPlatformService(bot=SimpleNamespace(get_guild=lambda _: guild), skill_runtime=runtime)
-    for actor in (None, 10, 20):
-        for contract in APPLICATION_CONTRACTS | {"event-manager.create.v1", "event-manager.update.v1", "event-manager.validate.v1"}:
-            with pytest.raises(WebPlatformAuthorizationError, match="managed in Discord"):
-                await service.call_management(guild_id=1, skill_id="event-manager", contract_id=contract,
-                    payload={"participationMode": "application_required"}, authorized_guild_ids=[1], actor_id=actor)
-    runtime.call_management.assert_not_awaited()
+    async def test_web_generic_management_rejects_all_application_contracts_and_opt_in_drafts(self):
+        guild = SimpleNamespace(id=1)
+        runtime = SimpleNamespace(call_management=AsyncMock())
+        service = GamerHQWebPlatformService(bot=SimpleNamespace(get_guild=lambda _: guild), skill_runtime=runtime)
+        for actor in (None, 10, 20):
+            for contract in APPLICATION_CONTRACTS | {"event-manager.create.v1", "event-manager.update.v1", "event-manager.validate.v1"}:
+                with pytest.raises(WebPlatformAuthorizationError, match="managed in Discord"):
+                    await service.call_management(guild_id=1, skill_id="event-manager", contract_id=contract,
+                        payload={"participationMode": "application_required"}, authorized_guild_ids=[1], actor_id=actor)
+        runtime.call_management.assert_not_awaited()
