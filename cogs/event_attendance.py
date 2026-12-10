@@ -179,11 +179,21 @@ class InvitationView(EventView):
         await interaction.response.defer(ephemeral=True)
         row = self.selected
         try:
-            if accept is True and row.get("participationMode") == "application_required":
-                from cogs.event_applications import open_application
-                await open_application(self.cog, interaction, row["eventId"])
-                self.stop()
-                return
+            if accept is True:
+                from cogs.event_applications import open_application, supports_applications
+                if supports_applications(interaction):
+                    current = (await call(interaction, "invitations", {}))["invitations"]
+                    fresh = next((item for item in current if item["eventId"] == row["eventId"]), None)
+                    if fresh is None:
+                        raise ValueError("This invitation is no longer available.")
+                    if fresh.get("participationMode") == "application_required":
+                        await open_application(self.cog, interaction, row["eventId"])
+                        self.stop()
+                        return
+                    if row.get("participationMode") == "application_required":
+                        raise ValueError("Participation changed. Reopen Invitations.")
+                elif row.get("participationMode") == "application_required":
+                    raise ValueError("Event applications require a compatible Event Manager update.")
             result = await call(interaction, "invite-response", {"eventId": row["eventId"], "revision": row["revision"], "accept": accept})
         except (ValueError, PermissionError, ManagementConflictError) as error:
             return await interaction.followup.send(str(error)[:300], ephemeral=True)

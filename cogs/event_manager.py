@@ -25,7 +25,7 @@ from services import public_event_cards, my_event_channels
 
 from cogs.event_editor import SkillEventEditor, safe
 from cogs.event_applications import (APPLICATION_OPERATIONS, NOTIFICATION_OPERATIONS,
-    supports_applications, editor_policy, open_application, show_mine, show_review, MyApplicationsEntry)
+    supports_applications, editor_policy, open_application, show_review, MyApplicationsEntry)
 
 SKILL = "event-manager"
 
@@ -140,13 +140,12 @@ async def call(interaction, operation, payload, *, after_member_change=False, no
                 raise PermissionError("Only the current event host can manage applications.")
             if operation in {"application-preview", "application-submit"} and state["config"]["visibility"] == "private":
                 if str(interaction.user.id) not in state.get("invited", ()):
-                    # Let the Skill replay an existing application, but do not
-                    # reveal private event policy or bypass its invite check.
-                    result = await dispatch(operation, payload)
-                    if "error" in result:
-                        error = {"conflict": ManagementConflictError, "forbidden": PermissionError}.get(result["code"], ValueError)
-                        raise error(result["error"])
-                    return result
+                    # Historical status is still available through application-get;
+                    # never reveal private policy or perform a new unguarded write.
+                    raise PermissionError("This event is unavailable.")
+            if operation != "application-preview" and (
+                    type(payload.get("eventRevision")) is not int or payload["eventRevision"] != state["revision"]):
+                raise ManagementConflictError("Event changed. Reopen applications.")
             if operation != "application-review" or payload.get("accept") is True:
                 await require_event_ready(interaction, public=state["config"]["visibility"] == "public")
             if operation == "application-review" and payload.get("accept") is True:
@@ -183,6 +182,8 @@ async def call(interaction, operation, payload, *, after_member_change=False, no
             or operation in APPLICATION_OPERATIONS) and "error" in result:
         error = {"conflict": ManagementConflictError, "forbidden": PermissionError}.get(result["code"], ValueError)
         raise error(result["error"])
+    if operation == "application-preview" and result["eventRevision"] != state["revision"]:
+        raise ManagementConflictError("Event changed. Reopen applications.")
     if operation == "reconcile" and public:
         try:
             result = {**result, "publicCard": await public_event_cards.sync(

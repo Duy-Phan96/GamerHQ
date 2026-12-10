@@ -4,7 +4,7 @@ No event persistence, admission rule, scheduler or Discord resource identity liv
 """
 from __future__ import annotations
 
-import asyncio
+import logging
 import secrets
 
 import discord
@@ -26,7 +26,8 @@ ERRORS = (ValueError, PermissionError, ManagementConflictError)
 def supports_applications(interaction):
     runtime = getattr(getattr(interaction, "client", None), "skill_runtime", None)
     registry = getattr(runtime, "registry", None)
-    return bool(registry is not None and registry.contains("event-manager") and
+    return bool(registry is not None and callable(getattr(registry, "contains", None))
+        and callable(getattr(registry, "get", None)) and registry.contains("event-manager") and
         APPLICATION_CONTRACTS <= {contract.id for contract in registry.get("event-manager").manifest.management_apis.exposes})
 
 
@@ -83,6 +84,15 @@ class PrivateApplicationView(EventView):
     async def fail(self, interaction, error):
         response = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
         await response(safe(error, 300), ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
+    async def on_error(self, interaction, error, item):
+        # Unexpected external errors may contain private payload details.
+        # Log only the class, never the exception text/trace or answers.
+        logging.getLogger(__name__).warning("Application interaction failed guild=%s error=%s",
+            self.guild_id, type(error).__name__)
+        response = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
+        await response("Application action could not be completed. Reopen My Events to check the saved status.",
+            ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
 
 class AnswerModal(discord.ui.Modal):
@@ -525,10 +535,15 @@ class ReviewApplications(PrivateApplicationView):
             self.busy = False
         # Decision is already committed. No external effect may roll it back.
         self.stop()
-        await interaction.edit_original_response(content=f"Application: {status_text(result)}. Decision saved.", embed=None, view=None)
-        if result.get("synchronizationPending"):
-            await self.cog.finish(interaction, self.event_id, "Membership saved.", after_member_change=True)
-        await self.notice(interaction, result)
+        try:
+            await interaction.edit_original_response(content=f"Application: {status_text(result)}. Decision saved.", embed=None, view=None)
+        finally:
+            # Even a failed UI response must not suppress resource recovery.
+            try:
+                if result.get("synchronizationPending"):
+                    await self.cog.finish(interaction, self.event_id, "Membership saved.", after_member_change=True)
+            finally:
+                await self.notice(interaction, result)
 
     async def notice(self, interaction, result):
         from cogs.event_manager import deliver_application_notice
@@ -538,6 +553,20 @@ class ReviewApplications(PrivateApplicationView):
             state = "unconfirmed"
         await interaction.followup.send(f"Private notification: {state}. Application status remains available in My Events.",
             ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
+    async def on_error(self, interaction, error, item):
+        self.selected = None
+        self.stop()
+        try:
+            if interaction.response.is_done():
+                await interaction.edit_original_response(content="Reopen Manage Applications to check the saved status.",
+                    embed=None, view=None, allowed_mentions=discord.AllowedMentions.none())
+            else:
+                await interaction.response.edit_message(content="Reopen Manage Applications to check the saved status.",
+                    embed=None, view=None, allowed_mentions=discord.AllowedMentions.none())
+        except Exception:
+            pass
+        logging.getLogger(__name__).warning("Application review failed guild=%s error=%s", self.guild_id, type(error).__name__)
 
     async def send_notice(self, interaction):
         if not await self.interaction_check(interaction):
