@@ -135,3 +135,12 @@ without explicit confirmation.
 - Mainchat handles actual staging/template tests, backup/rollback, exact Skill
   pairing and release approvals. Issue #459 remains open until all slices and
   live acceptance are complete. No VPS, production or active RC20 change.
+
+## Source validation notes
+
+Initial intake CI 48568622357 (Python 3.12) reported 2243 passed, 35 skipped,
+2 failed: existing energy/support tests expected ACTIVE_TICKET_TYPES to mean
+ordinary support types. Preserve that existing constant, admit the separately
+opt-in TEAM_APPLICATIONS only in the ticket writer, and keep both existing
+regression tests unchanged. Applications is an optional template entry and must
+not count as deferred Core work when recruitment has never been enabled.

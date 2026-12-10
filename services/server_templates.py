@@ -174,11 +174,14 @@ async def preview(guild, owner, template, bot=None):
     absent = discord_permissions.missing(identity['bulk_permissions'], discord_permissions.CORE_INSTALL) if identity else ()
     install_issue = (discord_permissions.install_remediation(absent) if absent else ''
                      if identity else 'Core bot identity or role inventory could not be verified.')
+    from services import team_recruitment_board as recruitment
+    required_entries = tuple(name for name in template.entry_points
+                             if name != 'applications' or recruitment.requested(guild))
     draft = dict(template=template, structure=structure, choices=choices, boards=boards, progress=record,
                 pin_grants=await server_template_pins.plan(boards['rows']),
                 install_permissions=install_issue,
                 new_boards=new_boards,
-                deferred=[name for name in template.entry_points if name not in inspected and name not in new_boards
+                deferred=[name for name in required_entries if name not in inspected and name not in new_boards
                           and not any(row['name'] == name and row.get('skill_protected') for row in structure['rows'])])
     # Game roles can change the role inventory used to confirm Core structure.
     # Review them only after Core has converged, under the same template flow.

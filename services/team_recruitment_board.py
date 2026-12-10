@@ -72,7 +72,7 @@ def destination(guild):
 async def history_problem(guild, channel):
     """No publication, registration or repair through ambiguous/manual history."""
     from services import message_reconciliation as messages, managed_message_service as managed
-    if channel != destination(guild):
+    if channel is None or channel != destination(guild):
         return 'Applications needs a verified mapped public read-only START HERE channel.'
     found, total = await messages.history_snapshot(channel)
     normal = [m for m in found.values() if m.type == discord.MessageType.default]
@@ -104,6 +104,8 @@ async def binding(guild, message, channel_id, kind):
     """Public controls are usable only on the exact registered and current board."""
     from services import managed_message_service as managed, server_operations as ops
     from services import message_reconciliation as messages
+    if guild is None or kind not in KINDS:
+        raise ServerMessageError('Use the current registered Applications board.')
     channel = destination(guild)
     if (channel is None or message is None or message.channel.id != channel.id
             or channel_id != channel.id or message.guild.id != guild.id

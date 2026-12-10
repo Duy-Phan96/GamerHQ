@@ -8,9 +8,10 @@ Workstream Phase 4 (chat sequencing; canonical Applications & Event Team E01–E
 Keep role recruitment distinct from Phase 3 per-event participation applications.
 GamerHQ intends to recruit Moderators and Event Managers on an ongoing basis once
 owner-approved. See [#459](https://github.com/Duy-Phan96/GamerHQ/issues/459) and
-[design/acceptance](PHASE_4_COMMUNITY_TEAM.md). Intake source is in development;
-no live recruitment enabled, no role or official-event authority granted.
-The managed Applications board and role decision/grant workflow require follow-up.
+[design/acceptance](PHASE_4_COMMUNITY_TEAM.md). Intake and opt-in managed board
+source are prepared in draft PR #460; exact-head CI pending. No live recruitment
+enabled, no role or official-event authority granted. Role decision/grant
+workflow requires follow-up.
 Official-event authorization and persistence remain in the Event Manager Skill;
 do not duplicate those in Host. Preserve #454 community forums/publisher and #457
 RC20 integration; Mainchat owns release coordination. Phase 5 XP is out of scope.
