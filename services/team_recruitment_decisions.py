@@ -112,7 +112,8 @@ async def verified_message(guild, item):
     message = await channel.fetch_message(item['opening_message_id'])
     if (message.id != item['opening_message_id'] or message.channel.id != channel.id
             or message.author.id != guild.me.id or not message.pinned
-            or message.type != discord.MessageType.default or message.embeds or message.attachments):
+            or message.type != discord.MessageType.default or message.embeds or message.attachments
+            or not message.content.startswith(tickets.ticket_title(item) + '\n')):
         raise ServerMessageError('Application message needs private history review.')
     return channel, message
 
@@ -130,7 +131,10 @@ async def review(guild, actor, ticket_id, outcome):
     pending = roles.effect(item)
     if pending and outcome != 'ACCEPTED':
         raise ValueError('Role assignment is pending verification; no other decision is allowed.')
-    if message.content != tickets.opening_text(item) and not pending:
+    expected_text = tickets.opening_text(item)
+    prior_text = expected_text.replace('Role assignment pending verification. Staff can review Accept again; no duplicate grant.',
+                                       LABELS['PENDING'], 1) if pending else expected_text
+    if message.content not in (expected_text, prior_text):
         raise ServerMessageError('Application message needs private history review.')
     role_signature = None
     if outcome == 'ACCEPTED':
@@ -142,6 +146,34 @@ async def review(guild, actor, ticket_id, outcome):
     return dict(guild_id=guild.id, actor_id=actor.id, ticket_id=ticket_id,
                 outcome=outcome, snapshot=digest(item), role=role_signature,
                 pending=pending, created=time.time())
+
+
+def modal_preview(guild, actor, item, message, *, outcome=None):
+    """Fast local envelope gate; submit rechecks fresh Discord state before writing."""
+    item = _ticket(guild, item['id'])
+    current = guild.get_member(actor.id)
+    if (not current or current.bot or actor.guild.id != guild.id
+            or item['status'] == 'CLOSED' or decision(guild.id, item['id']) or roles.effect(item)):
+        raise ValueError('Application is no longer available for this action.')
+    if outcome is None:
+        if current.id != item['creator_discord_id']:
+            raise ValueError('Only the applicant may edit their application.')
+    elif outcome == 'DECLINED':
+        if (current.id == item['creator_discord_id'] or
+                current.id != guild.owner_id and not current.guild_permissions.administrator):
+            raise ValueError('Only the owner or an administrator can decline another member’s application.')
+    else:
+        raise ValueError('Invalid application action.')
+    if (message.id != item['opening_message_id'] or message.channel.id != item['channel_id']
+            or message.guild.id != guild.id or message.author.id != guild.me.id or not message.pinned
+            or message.content != tickets.opening_text(item)):
+        raise ServerMessageError('Use the current private application ticket.')
+    tickets.check_private(message.channel, item['creator_discord_id'])
+    result = dict(guild_id=guild.id, actor_id=actor.id, ticket_id=item['id'],
+                  snapshot=digest(item), created=time.time())
+    if outcome:
+        result.update(outcome=outcome, role=None, pending=None)
+    return result
 
 
 async def review_edit(guild, actor, ticket_id):
@@ -241,7 +273,8 @@ async def accept(guild, actor, item, draft):
     role, signature = await roles.verified_role(guild, item)
     member = await roles.applicant(guild, item)
     await _actor(guild, actor, item, 'ACCEPTED')
-    if signature != draft['role'] or roles.effect(item) != draft['pending']:
+    if (signature != draft['role'] or roles.effect(item) != draft['pending']
+            or roles.mapping(guild, item['ticket_type']) != signature):
         raise ValueError('Role or earlier assignment changed. Open a fresh preview.')
     pending = draft['pending']
     held = roles.holds(member, role.id)
@@ -256,6 +289,10 @@ async def accept(guild, actor, item, draft):
                                (guild.id, tid)).fetchone()
             if row is None or digest(dict(row)) != draft['snapshot'] or _decision(conn, guild.id, tid):
                 raise ValueError('Application changed. Open a fresh preview.')
+            configured = conn.execute('SELECT value FROM settings WHERE key=?',
+                                      (roles.key(guild, item['ticket_type']),)).fetchone()
+            if configured is None or json.loads(configured['value']) != signature:
+                raise ValueError('Role configuration changed. Open a fresh preview.')
             conn.execute('INSERT INTO settings(key,value) VALUES(?,?)',
                          (roles.effect_key(guild.id, tid), json.dumps(pending)))
         if not held:
@@ -301,6 +338,11 @@ async def mark_delivered(guild, item, *, now=None):
     _, message = await verified_message(guild, item)
     if message.content != tickets.opening_text(item):
         raise ServerMessageError('Decline message delivery is not verified.')
+    applicant = guild.get_member(item['creator_discord_id'])
+    if applicant:
+        permissions = message.channel.permissions_for(applicant)
+        if not permissions.view_channel or not permissions.read_message_history:
+            raise ServerMessageError('Applicant cannot read the private decline message.')
     record['due'] = int(time.time() if now is None else now) + 86400
     db.set_setting(decline_key(guild.id, item['id']), json.dumps(record))
 
@@ -310,13 +352,14 @@ async def close_due(guild, *, now=None):
     tenants.require_guild(guild.id)
     now = int(time.time() if now is None else now)
     for item in tickets.list_tickets(guild.id):
-        if item['ticket_type'] not in tickets.TEAM_APPLICATIONS or item['status'] == 'CLOSED':
+        if item['ticket_type'] not in tickets.TEAM_APPLICATIONS:
+            continue
+        initial = decline_record(item)
+        if not initial or (item['status'] == 'CLOSED' and initial.get('closed_synced')):
             continue
         tid = item['id']
         async with tickets._ticket_locks.setdefault(tid, asyncio.Lock()):
             item = _ticket(guild, tid)
-            if item['status'] == 'CLOSED':
-                continue
             try:
                 result = decision(guild.id, tid)
                 if not result or result['outcome'] != 'DECLINED':
@@ -325,8 +368,16 @@ async def close_due(guild, *, now=None):
                 if not record:
                     continue
                 channel, message = await verified_message(guild, item)
+                if item['status'] == 'CLOSED':
+                    if not record.get('closed_synced'):
+                        await tickets.publish(guild, item, channel=channel)
+                        record['closed_synced'] = True
+                        db.set_setting(decline_key(guild.id, tid), json.dumps(record))
+                    continue
                 if message.content != tickets.opening_text(item):
-                    # Only update the exact existing pin through the ticket publisher.
+                    # Repaired delivery gets a new full reading period.
+                    record['due'] = None
+                    db.set_setting(decline_key(guild.id, tid), json.dumps(record))
                     await tickets.publish(guild, item, channel=channel)
                 if record['due'] is None:
                     await mark_delivered(guild, item, now=now)
@@ -346,5 +397,7 @@ async def close_due(guild, *, now=None):
                     conn.execute('INSERT INTO ticket_audit(ticket_id,actor_id,action,created_at) VALUES(?,?,?,?)',
                                  (tid, None, 'team-decline-auto-closed', now))
                 await tickets.publish(guild, _ticket(guild, tid), channel=channel)
+                record['closed_synced'] = True
+                db.set_setting(decline_key(guild.id, tid), json.dumps(record))
             except (discord.HTTPException, TimeoutError, ServerMessageError, ValueError):
                 log.warning('Declined application closure needs review guild=%s ticket=%s', guild.id, tid)

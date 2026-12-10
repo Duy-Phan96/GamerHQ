@@ -178,3 +178,12 @@ Manager requires zero direct elevated permissions and no unrelated private
 channel grants. Role mapping and channel grants are checked before assignment;
 no auto role creation/revocation. Official Event authorization still requires
 Skill contract and Host adapter. CI and live acceptance pending.
+
+Final source refinement: member form opens directly from validated board
+interaction and revalidates exact registered version/pin on submit. Edit and
+Decline modal launch uses a fast local check; submit repeats fresh checks.
+Only owner configuration remains a slash command (administrator default
+visibility, owner checked at execution). Role mapping and activation are
+committed atomically when supplied together. Decline closure publication has
+a durable completion marker and retries only the existing private pin/lock;
+if original delivery is repaired the full reading window restarts.

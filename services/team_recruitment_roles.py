@@ -94,12 +94,32 @@ async def preview_mapping(guild, actor, kind, role_id):
                 expected=mapping(guild, kind), role=signature, label=role.name)
 
 
-async def confirm_mapping(guild, actor, draft):
+async def confirm_mapping(guild, actor, draft, *, enabled=None, expected=None):
     if (draft['guild_id'] != guild.id or draft['actor_id'] != actor.id
             or await preview_mapping(guild, actor, draft['kind'], draft['role']['role_id']) != draft):
         raise ValueError('Role configuration changed. Open a fresh preview.')
     tickets.recruitment_owner(guild, actor)
-    db.set_setting(key(guild, draft['kind']), json.dumps(draft['role']))
+    kind = draft['kind']
+    with db.connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        def read(k):
+            row = conn.execute('SELECT value FROM settings WHERE key=?', (k,)).fetchone()
+            return row['value'] if row else None
+        raw = read(key(guild, kind))
+        if (json.loads(raw) if raw else None) != draft['expected']:
+            raise ValueError('Role configuration changed. Open a fresh preview.')
+        other = EVENT if kind == MOD else MOD
+        other_raw = read(key(guild, other))
+        if other_raw and json.loads(other_raw)['role_id'] == draft['role']['role_id']:
+            raise ValueError('Team roles must be separate.')
+        recruitment_key = tickets.recruitment_key(guild, kind)
+        if enabled is not None and (read(recruitment_key) == '1') != expected:
+            raise ValueError('Recruitment settings changed. Open a fresh preview.')
+        conn.execute('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+                     (key(guild, kind), json.dumps(draft['role'])))
+        if enabled is not None:
+            conn.execute('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+                         (recruitment_key, '1' if enabled else '0'))
 
 
 async def verified_role(guild, item):

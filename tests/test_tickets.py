@@ -151,7 +151,8 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(tickets.list_tickets(self.guild.id), [])
 
     async def test_team_recruitment_controls_reject_foreign_actor_and_paused_position(self):
-        from cogs.tickets import TeamApplicationEntry, TeamApplicationModal, RecruitmentConfirm
+        from cogs.tickets import TeamRecruitmentBoard, TeamApplicationModal, RecruitmentConfirm
+        from services import team_recruitment_board as board
         kind = 'MODERATOR_APPLICATION'
         self.guild.owner_id = self.mod.id
         interaction = SimpleNamespace(guild=self.guild, guild_id=self.guild.id, user=self.b,
@@ -170,11 +171,16 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         interaction.user = self.mod
         await confirm.confirm.callback(interaction)
         self.assertTrue(tickets.recruitment_enabled(self.guild, kind))
-        entry = TeamApplicationEntry(self.guild.id, self.a.id, kind)
         interaction.user = self.a
-        tickets.set_recruitment(self.guild, self.mod, kind, False, expected=True, confirmed=True)
-        await entry.continue_application.callback(interaction)
-        interaction.response.send_modal.assert_not_awaited()
+        interaction.message = None
+        interaction.channel_id = 123
+        with patch.object(board, 'source_binding', return_value={'version': 1}):
+            await TeamRecruitmentBoard().open(interaction, kind)
+            interaction.response.send_modal.assert_awaited_once()
+            interaction.response.send_modal.reset_mock()
+            tickets.set_recruitment(self.guild, self.mod, kind, False, expected=True, confirmed=True)
+            await TeamRecruitmentBoard().open(interaction, kind)
+            interaction.response.send_modal.assert_not_awaited()
         self.assertEqual(tickets.list_tickets(self.guild.id), [])
 
     async def test_optional_applications_board_uses_existing_registry_and_controls(self):
