@@ -61,6 +61,29 @@ class ProgressionAdminTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Game roles"):
             admin.require_cosmetic_role(guild, 123)
 
+    @patch.object(policy.db, "get_all_games", return_value=[])
+    @patch.object(policy.db, "get_managed_roles", return_value=[])
+    @patch.object(policy.db, "get_setting", return_value=None)
+    @patch.object(policy.tenants, "require_guild")
+    def test_phase4_team_role_mapping_is_reserved_even_when_permissionless(self, scope, setting, roles, games):
+        guild = SimpleNamespace(id=1)
+        role = SimpleNamespace(id=123)
+        team = SimpleNamespace(MOD="moderator", EVENT="event",
+            mapping=lambda guild, kind: {"role_id":123} if kind=="event" else None)
+        with patch.object(policy, "import_module", return_value=team):
+            with self.assertRaisesRegex(ValueError, "team roles"):
+                policy.require_unreserved_role(guild, role)
+            self.assertEqual(policy.require_unreserved_role(guild, SimpleNamespace(id=456)).id, 456)
+            team.mapping = lambda guild, kind: {"role_id":"invalid"}
+            with self.assertRaisesRegex(ValueError, "could not be verified"):
+                policy.require_unreserved_role(guild, role)
+        with patch.object(policy, "import_module",
+                side_effect=ModuleNotFoundError(name="services.team_recruitment_roles")):
+            self.assertIs(policy.require_unreserved_role(guild, role), role)
+        with patch.object(policy, "import_module", side_effect=ModuleNotFoundError(name="other_dependency")):
+            with self.assertRaises(ModuleNotFoundError):
+                policy.require_unreserved_role(guild, role)
+
     @patch.object(admin, "require_cosmetic_role")
     def test_disabling_unsafe_role_never_blocks_recovery(self, check):
         before = {"rewards":[{"id":"existing","trigger":{"type":"level","level":5},

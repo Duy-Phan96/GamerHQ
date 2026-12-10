@@ -1,7 +1,24 @@
 """Shared Progression role checks; no role or permission mutation."""
+from importlib import import_module
+
 from database import db, tenants
 from services.role_service import assignable
 from services.staff_access import key as staff_key
+
+
+def _team_role_mappings(guild):
+    """Reuse the reviewed Phase 4 mapping API when the companion is installed.
+
+    Absence of the module is supported on earlier Host revisions. A broken
+    import or invalid mapping is not equivalent to absence: fail closed.
+    """
+    try:
+        team = import_module("services.team_recruitment_roles")
+    except ModuleNotFoundError as exc:
+        if exc.name != "services.team_recruitment_roles":
+            raise
+        return ()
+    return tuple(team.mapping(guild, kind) for kind in (team.MOD, team.EVENT))
 
 
 def require_unreserved_role(guild, role):
@@ -12,6 +29,12 @@ def require_unreserved_role(guild, role):
         raise ValueError("Managed profile and notification roles cannot be Progression rewards.")
     if any(str(row.get("role_id")) == str(role.id) for row in db.get_all_games(active_only=False)):
         raise ValueError("Game roles cannot be Progression rewards.")
+    for mapping in _team_role_mappings(guild):
+        if mapping is not None:
+            if not isinstance(mapping, dict) or type(mapping.get("role_id")) is not int or mapping["role_id"] <= 0:
+                raise ValueError("Team role mapping could not be verified.")
+            if mapping["role_id"] == role.id:
+                raise ValueError("Reviewed team roles cannot be Progression rewards.")
     return role
 
 
