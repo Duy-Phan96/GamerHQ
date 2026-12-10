@@ -594,6 +594,9 @@ async def _review_staff_close(guild, actor, ticket_id):
     if item['ticket_type'] in TEAM_APPLICATIONS:
         from services import team_recruitment_decisions as decisions
         result = decisions.decision(guild.id, ticket_id)
+        from services import team_recruitment_roles as roles
+        if not result and roles.effect(item):
+            raise ValueError('Role assignment is pending verification; close is blocked.')
         if result and result['outcome'] == 'DECLINED' and item['status'] != 'CLOSED':
             raise ValueError('Declined applications close automatically after the private message has been delivered for 24 hours.')
     if item['status'] == 'CLOSED':
@@ -766,6 +769,9 @@ async def change(guild,actor,ticket_id,action):
         if item['ticket_type'] in TEAM_APPLICATIONS:
             from services import team_recruitment_decisions as decisions
             result = decisions.decision(guild.id, ticket_id)
+            from services import team_recruitment_roles as roles
+            if not result and roles.effect(item):
+                raise ValueError('Role assignment is pending verification; ticket changes are blocked.')
             if action == 'close' and result and result['outcome'] == 'DECLINED':
                 raise ValueError('Declined applications close automatically after 24 hours.')
         assigned=item['assigned_staff_id']

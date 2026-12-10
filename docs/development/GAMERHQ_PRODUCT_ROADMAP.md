@@ -219,3 +219,7 @@ Owner UX clarification (#459, 2026-12-10): member applications are button-only,
 with short editable answers and private ticket. Admin Accept assigns the reviewed
 role; Decline includes a private message and closes after 24 hours of verified
 delivery. No member commands. Source in progress; no live activation.
+
+Button-only recruitment and role assignment source implemented in #460; exact-head
+CI, role configuration/visibility and release acceptance remain pending. Official
+Event Skill authorization is independent and not yet implemented.

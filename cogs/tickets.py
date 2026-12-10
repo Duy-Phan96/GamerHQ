@@ -70,11 +70,12 @@ class TicketModal(discord.ui.Modal, title='Create Support Ticket'):
         await report_error(interaction,error,'ticket form')
 
 class TeamApplicationModal(discord.ui.Modal):
-    def __init__(self, guild_id, actor_id, kind, *, edit_draft=None, answers=None):
+    def __init__(self, guild_id, actor_id, kind, *, edit_draft=None, answers=None, board_version=None):
         label, question = tickets.TEAM_APPLICATIONS[kind]
         super().__init__(title=f'{label} Application', timeout=240)
         self.guild_id, self.actor_id, self.kind = guild_id, actor_id, kind
         self.edit_draft = edit_draft
+        self.board_version = board_version
         self.motivation = discord.ui.TextInput(label='Why would you like to join the team?',
             style=discord.TextStyle.paragraph, max_length=250, default=answers[0] if answers else None)
         self.contribution = discord.ui.TextInput(label=question,
@@ -95,6 +96,12 @@ class TeamApplicationModal(discord.ui.Modal):
                 await interaction.followup.send('Application updated.' if synced else
                     'Your answers are saved; private ticket delivery needs recovery.', ephemeral=True)
                 return
+            from services import team_recruitment_board as recruitment, managed_message_service as managed
+            state = managed.load(recruitment.key(interaction.guild))
+            if not state or self.board_version is None or state['version'] != self.board_version:
+                raise ValueError('Applications board changed. Open the current Apply button again.')
+            message = await managed.inspect(interaction.guild, state)
+            recruitment.source_binding(interaction.guild, message, state['channel_id'], self.kind)
             item, created = await tickets.open_team_application(
                 interaction.guild, interaction.user, self.kind, str(self.motivation), str(self.contribution))
             await reply_opened_ticket(interaction, item, created, request=True)
@@ -106,10 +113,11 @@ class TeamApplicationModal(discord.ui.Modal):
 
 
 class RecruitmentConfirm(SafeView):
-    def __init__(self, guild_id, actor_id, kind, enabled, expected):
+    def __init__(self, guild_id, actor_id, kind, enabled, expected, role_draft=None):
         super().__init__(timeout=120)
         self.guild_id, self.actor_id, self.kind = guild_id, actor_id, kind
         self.enabled, self.expected = enabled, expected
+        self.role_draft = role_draft
         self.used = False
 
     @discord.ui.button(label='Confirm recruitment settings', style=discord.ButtonStyle.primary)
@@ -119,6 +127,11 @@ class RecruitmentConfirm(SafeView):
             if (self.used or interaction.guild_id != self.guild_id
                     or interaction.user.id != self.actor_id or interaction.guild is None):
                 raise ValueError('This recruitment confirmation is no longer available.')
+            if tickets.recruitment_enabled(interaction.guild, self.kind) != self.expected:
+                raise ValueError('Recruitment settings changed. Open a fresh preview.')
+            if self.role_draft is not None:
+                from services import team_recruitment_roles as roles
+                await roles.confirm_mapping(interaction.guild, interaction.user, self.role_draft)
             tickets.set_recruitment(interaction.guild, interaction.user, self.kind,
                                     self.enabled, expected=self.expected, confirmed=True)
             self.used = True
@@ -196,9 +209,9 @@ async def review_team_decision(interaction, ticket_id, outcome):
     try:
         draft = await decisions.review(interaction.guild, interaction.user, ticket_id, outcome)
         await interaction.followup.send(
-            f'Application #{ticket_id:04d} — {decisions.LABELS[outcome]}\n'
-            'Record this final decision? The private ticket and its history will be retained. '
-            'No role is assigned and the ticket is not closed automatically.',
+            f'Application #{ticket_id:04d} — {decisions.LABELS[outcome]}\n' +
+            ('Confirm assigning the reviewed team role to the applicant? The private ticket and history remain.' if outcome == 'ACCEPTED' else
+             'Record this final decision? The private ticket and its history remain.'),
             view=TeamDecisionConfirm(draft), ephemeral=True)
     except Exception as error:
         await reply_error(interaction, error)
@@ -211,10 +224,10 @@ class TeamRecruitmentBoard(SafeView):
     async def open(self, interaction, kind):
         from services import team_recruitment_board as recruitment
         try:
-            recruitment.source_binding(interaction.guild, interaction.message, interaction.channel_id, kind)
+            state = recruitment.source_binding(interaction.guild, interaction.message, interaction.channel_id, kind)
             tickets.recruitment_applicant(interaction.guild, interaction.user, kind)
             await interaction.response.send_modal(
-                TeamApplicationModal(interaction.guild_id, interaction.user.id, kind))
+                TeamApplicationModal(interaction.guild_id, interaction.user.id, kind, board_version=state['version']))
         except (ValueError, PermissionError, tickets.ServerMessageError) as error:
             await interaction.response.send_message(f'⚠️ {error}', ephemeral=True)
         except Exception as error:
@@ -807,20 +820,28 @@ class Tickets(commands.Cog):
     @applications.command(name='configure', description='Owner: review opening or pausing team recruitment.')
     @app_commands.choices(position=[app_commands.Choice(name='Moderator', value='MODERATOR_APPLICATION'),
                                     app_commands.Choice(name='Event Manager', value='EVENT_MANAGER_APPLICATION')])
-    async def configure_recruitment(self, interaction: discord.Interaction, position: str, enabled: bool):
+    async def configure_recruitment(self, interaction: discord.Interaction, position: str, enabled: bool,
+                                    role: discord.Role | None = None):
+        from services import team_recruitment_roles as roles
+        await interaction.response.defer(ephemeral=True)
         try:
             tickets.recruitment_owner(interaction.guild, interaction.user)
             expected = tickets.recruitment_enabled(interaction.guild, position)
             label = tickets.TEAM_APPLICATIONS[position][0]
-            await interaction.response.send_message(
+            role_draft = await roles.preview_mapping(interaction.guild, interaction.user, position, role.id) if role else None
+            if enabled and not role_draft and not roles.mapping(interaction.guild, position):
+                raise ValueError('Select the dedicated team role before opening recruitment.')
+            role_label = discord.utils.escape_markdown(role_draft['label']) if role_draft else 'Keep current mapping'
+            await interaction.followup.send(
                 f'{label} recruitment: {"Open" if expected else "Paused"} → '
-                f'{"Open" if enabled else "Paused"}.\n'
-                'The existing private support-ticket access policy applies. No role or channel will be '
-                'created or granted. Existing application history is retained.',
-                view=RecruitmentConfirm(interaction.guild_id, interaction.user.id, position, enabled, expected),
-                ephemeral=True)
-        except (ValueError, PermissionError) as error:
-            await interaction.response.send_message(f'⚠️ {error}', ephemeral=True)
+                f'{"Open" if enabled else "Paused"}.\nRole: {role_label}.\n'
+                'The existing private support-ticket access policy applies. Moderator roles with Manage Messages '
+                'are treated as Staff. Event Manager does not receive Staff access. Confirm the role only after '
+                'reviewing the permissions. No role is granted by setup.',
+                view=RecruitmentConfirm(interaction.guild_id, interaction.user.id, position, enabled, expected, role_draft),
+                ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+        except Exception as error:
+            await reply_error(interaction, error)
 
     @ticket_tools.command(name='overview', description='Review active and closed support tickets.')
     async def overview(self, interaction: discord.Interaction):

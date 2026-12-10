@@ -223,6 +223,14 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
             await decisions.review(self.guild, self.other_mod, tid, 'ACCEPTED')
         with self.assertRaisesRegex(ValueError, 'applicant'):
             await decisions.review(self.guild, self.b, tid, 'WITHDRAWN')
+        from services import team_recruitment_roles as roles
+        role = self.guild.role(80001, manage_messages=True)
+        self.guild.roles.append(role)
+        mapping = await roles.preview_mapping(self.guild, self.mod, kind, role.id)
+        await roles.confirm_mapping(self.guild, self.mod, mapping)
+        async def grant(granted, **kwargs):
+            self.a.roles.append(granted)
+        self.a.add_roles.side_effect = grant
         draft = await decisions.review(self.guild, self.mod, tid, 'ACCEPTED')
         self.assertIsNone(decisions.decision(self.guild.id, tid))
         with self.assertRaisesRegex(ValueError, 'confirm'):
@@ -231,9 +239,10 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, {'outcome': 'ACCEPTED', 'synced': True})
         self.assertEqual(tickets.get(tid)['status'], 'OPEN')
         self.assertEqual(decisions.decision(self.guild.id, tid)['actor_id'], self.mod.id)
-        self.a.add_roles.assert_not_awaited()
+        self.a.add_roles.assert_awaited_once()
+        self.assertIn(role, self.a.roles)
         channel = self.guild.get_channel(item['channel_id'])
-        self.assertIn('Accepted — role review', channel.messages[item['opening_message_id']].content)
+        self.assertIn('Accepted — team role assigned.', channel.messages[item['opening_message_id']].content)
         with self.assertRaisesRegex(ValueError, 'already'):
             await decisions.confirm(self.guild, self.mod, draft, confirmed=True)
         with db.connect() as conn:
@@ -317,6 +326,37 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         channel = self.guild.get_channel(item['channel_id'])
         self.assertIn('Thanks for applying!', channel.messages[item['opening_message_id']].content)
         self.assertFalse(channel.overwrites_for(self.a).send_messages)
+
+    async def test_team_acceptance_unknown_role_effect_never_replays(self):
+        from services import team_recruitment_decisions as decisions, team_recruitment_roles as roles
+        kind = 'EVENT_MANAGER_APPLICATION'
+        self.guild.owner_id = self.mod.id
+        tickets.set_recruitment(self.guild, self.mod, kind, True, expected=False, confirmed=True)
+        item, _ = await tickets.open_team_application(self.guild, self.a, kind, 'Host', 'Co-op')
+        unsafe = self.guild.role(80002, administrator=True)
+        self.guild.roles.append(unsafe)
+        with self.assertRaises(tickets.ServerMessageError):
+            await roles.preview_mapping(self.guild, self.mod, kind, unsafe.id)
+        role = self.guild.role(80003)
+        self.guild.roles.append(role)
+        mapping = await roles.preview_mapping(self.guild, self.mod, kind, role.id)
+        await roles.confirm_mapping(self.guild, self.mod, mapping)
+        self.a.add_roles.side_effect = TimeoutError
+        draft = await decisions.review(self.guild, self.mod, item['id'], 'ACCEPTED')
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'not verified'):
+            await decisions.confirm(self.guild, self.mod, draft, confirmed=True)
+        self.assertIsNone(decisions.decision(self.guild.id, item['id']))
+        self.assertEqual(roles.effect(item)['state'], 'PENDING')
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'unresolved'):
+            await decisions.review(self.guild, self.mod, item['id'], 'ACCEPTED')
+        with self.assertRaisesRegex(ValueError, 'no longer'):
+            await decisions.review_edit(self.guild, self.a, item['id'])
+        self.a.roles.append(role)  # Later observed success, not a second API call.
+        recovery = await decisions.review(self.guild, self.mod, item['id'], 'ACCEPTED')
+        await decisions.confirm(self.guild, self.mod, recovery, confirmed=True)
+        self.a.add_roles.assert_awaited_once()
+        self.assertEqual(roles.effect(item)['state'], 'VERIFIED')
+        self.assertEqual(decisions.decision(self.guild.id, item['id'])['outcome'], 'ACCEPTED')
 
     async def test_validation_required_fields_and_feature(self):
         for subject,description,feature in [('', 'body','Bot'),('subject',' ','Bot'),('x'*101,'body','Bot'),('subject','x'*901,'Bot'),('subject','body','bad')]:

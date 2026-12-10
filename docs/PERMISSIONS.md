@@ -147,3 +147,11 @@ applications in the private ticket; ordinary Staff cannot decide. Applicant edit
 are limited to their own undecided ticket. Decline note is private; automatic
 closure after verified delivery plus 24 hours retains history. Role assignment
 still requires reviewed owner configuration and separate authorization checks.
+
+Accept role assignment uses owner-configured existing dedicated role with exact
+permission fingerprint, current hierarchy and channel grants checked. Moderator
+may have Manage Messages, Manage Threads and Moderate Members only (existing
+Staff ticket visibility applies); Event Manager role has zero direct permissions,
+no arbitrary private access. No Administrator, Manage Server, Manage Roles,
+Kick/Ban or role creation. Durable pending grant is verified before acceptance;
+uncertain effects are observed, never replayed automatically.

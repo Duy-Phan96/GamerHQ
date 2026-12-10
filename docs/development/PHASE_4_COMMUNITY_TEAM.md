@@ -163,3 +163,18 @@ private delivery. Tenant-scoped ticket maintenance closes (locks writing, keeps
 history) after deadline; no channel deletion. Restart-safe due scan, no in-memory
 24h timer. Generic premature close is blocked. Owner-only configuration remains
 for setup. Accept role delivery is the next source slice; do not activate yet.
+
+Accept implementation: one-time owner configuration via `/applications configure`
+selects exact existing dedicated role; no role is created or elevated by the
+bot. Owner/current admin Accept preview and confirmation binds the application
+snapshot, mapped role ID/permissions and pending effect. On confirm, persist
+role intent before Discord add_roles, verify actual member role by fresh fetch,
+then atomically record acceptance and verified effect. An unknown effect blocks
+other decisions and edits; a new Accept review may observe an already assigned
+role, never issue a second grant. Existing role membership is not claimed as a
+new grant. Moderator requires Manage Messages and at most Manage Threads and
+Moderate Members, with existing Staff visibility explicitly disclosed; Event
+Manager requires zero direct elevated permissions and no unrelated private
+channel grants. Role mapping and channel grants are checked before assignment;
+no auto role creation/revocation. Official Event authorization still requires
+Skill contract and Host adapter. CI and live acceptance pending.

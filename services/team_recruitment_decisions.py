@@ -1,8 +1,4 @@
-"""Owner-confirmed team recruitment decisions in the existing ticket audit.
-
-A decision is not a role grant, and ticket closure is not a decision.
-No public output or new storage schema.
-"""
+"""Private team recruitment decisions and reviewed, durable role effects."""
 import asyncio
 import time
 import logging
@@ -11,7 +7,7 @@ import json
 import discord
 
 from database import db, tenants
-from services import ticket_service as tickets
+from services import ticket_service as tickets, team_recruitment_roles as roles
 from services.managed_message_service import digest
 from services.server_service import ServerMessageError
 
@@ -22,7 +18,7 @@ ACTIONS = {
     'WITHDRAWN': 'team-application-withdrawn',
 }
 LABELS = {
-    'ACCEPTED': 'Accepted — role review and assignment still required.',
+    'ACCEPTED': 'Accepted — team role assigned.',
     'DECLINED': 'Declined.',
     'WITHDRAWN': 'Withdrawn by applicant.',
     'PENDING': 'Awaiting a decision.',
@@ -61,6 +57,8 @@ def decline_record(item):
 
 def status(item):
     record = decision(item['guild_id'], item['id'])
+    if not record and roles.effect(item):
+        return 'Role assignment pending verification. Staff can review Accept again; no duplicate grant.'
     if record and record['outcome'] == 'DECLINED':
         declined = decline_record(item)
         if not declined:
@@ -129,11 +127,21 @@ async def review(guild, actor, ticket_id, outcome):
     if db.get_setting(tickets.deletion_checkpoint(guild.id, ticket_id)):
         raise ValueError('Application retention needs owner review.')
     _, message = await verified_message(guild, item)
-    if message.content != tickets.opening_text(item):
+    pending = roles.effect(item)
+    if pending and outcome != 'ACCEPTED':
+        raise ValueError('Role assignment is pending verification; no other decision is allowed.')
+    if message.content != tickets.opening_text(item) and not pending:
         raise ServerMessageError('Application message needs private history review.')
-    # The receipt binds exact saved answers without copying them into the UI.
+    role_signature = None
+    if outcome == 'ACCEPTED':
+        role, role_signature = await roles.verified_role(guild, item)
+        member = await roles.applicant(guild, item)
+        if pending and (pending['role'] != role_signature or pending['snapshot'] != digest(item)
+                        or not roles.holds(member, role.id)):
+            raise ServerMessageError('Earlier role assignment is unresolved; owner review required. No second grant.')
     return dict(guild_id=guild.id, actor_id=actor.id, ticket_id=ticket_id,
-                outcome=outcome, snapshot=digest(item), created=time.time())
+                outcome=outcome, snapshot=digest(item), role=role_signature,
+                pending=pending, created=time.time())
 
 
 async def review_edit(guild, actor, ticket_id):
@@ -142,7 +150,7 @@ async def review_edit(guild, actor, ticket_id):
     if (actor.guild.id != guild.id or current.guild.id != guild.id or current.bot
             or current.id != actor.id or current.id != item['creator_discord_id']):
         raise ValueError('Only the applicant may edit their application.')
-    if item['status'] == 'CLOSED' or decision(guild.id, ticket_id):
+    if item['status'] == 'CLOSED' or decision(guild.id, ticket_id) or roles.effect(item):
         raise ValueError('This application can no longer be edited.')
     _, message = await verified_message(guild, item)
     if message.content != tickets.opening_text(item):
@@ -189,13 +197,15 @@ async def confirm(guild, actor, draft, *, confirmed=False, note=None):
     ticket_id, outcome = draft['ticket_id'], draft['outcome']
     async with tickets._ticket_locks.setdefault(ticket_id, asyncio.Lock()):
         current = await review(guild, actor, ticket_id, outcome)
-        if any(current[k] != draft[k] for k in ('guild_id', 'actor_id', 'ticket_id', 'outcome', 'snapshot')):
+        if any(current[k] != draft[k] for k in ('guild_id', 'actor_id', 'ticket_id', 'outcome', 'snapshot', 'role', 'pending')):
             raise ValueError('Application changed since preview. Review it again.')
         # No await between the final cached permission check and durable compare/write.
         live_actor = guild.get_member(actor.id)
         if not live_actor or live_actor.bot or (outcome != 'WITHDRAWN' and
                 live_actor.id != guild.owner_id and not live_actor.guild_permissions.administrator):
             raise ValueError('Current application authorization is required.')
+        if outcome == 'ACCEPTED':
+            return await accept(guild, actor, _ticket(guild, ticket_id), draft)
         if outcome == 'DECLINED':
             note = (note or '').strip()
             if not 1 <= len(note.encode('utf-16-le')) // 2 <= 180:
@@ -223,6 +233,64 @@ async def confirm(guild, actor, draft, *, confirmed=False, note=None):
             log.warning('Private application decision delivery pending guild=%s ticket=%s',
                         guild.id, ticket_id)
         return dict(outcome=outcome, synced=synced)
+
+
+async def accept(guild, actor, item, draft):
+    """Persist the exact role intent before Discord; never replay an unknown grant."""
+    tid = item['id']
+    role, signature = await roles.verified_role(guild, item)
+    member = await roles.applicant(guild, item)
+    await _actor(guild, actor, item, 'ACCEPTED')
+    if signature != draft['role'] or roles.effect(item) != draft['pending']:
+        raise ValueError('Role or earlier assignment changed. Open a fresh preview.')
+    pending = draft['pending']
+    held = roles.holds(member, role.id)
+    if pending and not held:
+        raise ServerMessageError('Earlier role assignment is unresolved. No second grant.')
+    if not pending:
+        pending = dict(role=signature, snapshot=draft['snapshot'], actor_id=actor.id,
+                       applicant_id=member.id, initially_held=held, state='PENDING')
+        with db.connect() as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            row = conn.execute('SELECT * FROM support_tickets WHERE guild_id=? AND id=?',
+                               (guild.id, tid)).fetchone()
+            if row is None or digest(dict(row)) != draft['snapshot'] or _decision(conn, guild.id, tid):
+                raise ValueError('Application changed. Open a fresh preview.')
+            conn.execute('INSERT INTO settings(key,value) VALUES(?,?)',
+                         (roles.effect_key(guild.id, tid), json.dumps(pending)))
+        if not held:
+            try:
+                await member.add_roles(role, reason=f'GamerHQ reviewed application #{tid}')
+            except (discord.HTTPException, TimeoutError):
+                # Observe below; an unknown outcome is not permission to retry.
+                pass
+    member = await roles.applicant(guild, item)
+    if not roles.holds(member, role.id):
+        raise ServerMessageError('Role assignment not verified; owner review required. No repeat grant.')
+    _, checked = await roles.verified_role(guild, item)
+    await _actor(guild, actor, item, 'ACCEPTED')
+    if checked != signature:
+        raise ServerMessageError('Role permissions changed after assignment; owner review required.')
+    live_actor = guild.get_member(actor.id)
+    if not live_actor or (live_actor.id != guild.owner_id and not live_actor.guild_permissions.administrator):
+        raise ValueError('Current administrator authorization required.')
+    with db.connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        row = conn.execute('SELECT * FROM support_tickets WHERE guild_id=? AND id=?', (guild.id, tid)).fetchone()
+        stored = conn.execute('SELECT value FROM settings WHERE key=?', (roles.effect_key(guild.id, tid),)).fetchone()
+        if (row is None or digest(dict(row)) != draft['snapshot'] or _decision(conn, guild.id, tid)
+                or stored is None or json.loads(stored['value']) != pending):
+            raise ValueError('Application or role receipt changed. Owner review required.')
+        conn.execute('UPDATE settings SET value=? WHERE key=?',
+                     (json.dumps({**pending, 'state': 'VERIFIED', 'verified_by': actor.id}),
+                      roles.effect_key(guild.id, tid)))
+        conn.execute('INSERT INTO ticket_audit(ticket_id,actor_id,action,created_at) VALUES(?,?,?,?)',
+                     (tid, actor.id, ACTIONS['ACCEPTED'], int(time.time())))
+    try:
+        await tickets.publish(guild, _ticket(guild, tid))
+    except (discord.HTTPException, TimeoutError, ServerMessageError):
+        return dict(outcome='ACCEPTED', synced=False)
+    return dict(outcome='ACCEPTED', synced=True)
 
 
 async def mark_delivered(guild, item, *, now=None):
