@@ -1661,3 +1661,77 @@ def verify_rc21_source_delta(git):
     for path in RC21_PROTECTED_SOURCE_PATHS:
         if git('rev-parse', baseline + ':' + path) != git('rev-parse', candidate + ':' + path):
             raise Denied('MIGRATION_REQUIRES_OWNER')
+
+def rc21_upgrade_documents(policy, profile, state, journal, *, source, preparation_digest, cutover_digest):
+    """Construct documents from the terminal RC20 transaction; never authorize activation.
+
+    The protected installer must independently verify the old journal bytes,
+    actual container identity, effective admission, live health and storage
+    before committing these documents under the existing operation lock.
+    """
+    validate_generation(policy)
+    effective_profile(profile, policy)
+    prepared = state.get('tenantPilotActivationPrepared')
+    if (policy.get('tenantPilotGeneration') != RC20_GENERATION
+            or not isinstance(prepared, dict) or not isinstance(journal, dict)
+            or state.get('pilotGeneration') != RC20_GENERATION['id']
+            or state.get('enabled') is not True or state.get('bootstrapVerified') is not True
+            or state.get('recoveryRequired') is not False
+            or state.get('approvedImage') != RC21_BASELINE_IMAGE
+            or profile.get('baseImage') != RC20_BASELINE_IMAGE
+            or profile.get('applicationHostCommit') != RC19_PIN['commit']
+            or prepared.get('candidateCommit') != RC20_PIN['commit']
+            or prepared.get('candidateImage') != RC21_BASELINE_IMAGE
+            or prepared.get('fallbackImage') != RC20_BASELINE_IMAGE
+            or prepared.get('generation') != RC20_GENERATION['id']
+            or prepared.get('state') != 'PILOT_ACTIVATION_PREPARED'
+            or prepared.get('activationAuthorized') is not False
+            or prepared.get('gatewayStarted') is not False
+            or prepared.get('containerRollbackRehearsal') != 'PASS'
+            or prepared.get('fallbackRollbackRehearsal') != 'PASS'
+            or journal.get('phase') != 'PILOT_ACTIVE'
+            or journal.get('candidateMayHaveStarted') is not True
+            or not isinstance(journal.get('checkpoint'), dict)
+            or journal.get('binding') != {
+                'generation': RC20_GENERATION['id'], 'baselineImage': RC20_BASELINE_IMAGE,
+                'candidateImage': RC21_BASELINE_IMAGE, 'fallbackImage': RC20_BASELINE_IMAGE,
+                'preparedSha256': hashlib.sha256(json.dumps(prepared, sort_keys=True,
+                                                    separators=(',', ':')).encode()).hexdigest()}
+            or not re.fullmatch(r'[0-9a-f]{64}', str(journal.get('baselineContainer', '')))
+            or journal.get('activationRun') != RC21_PREDECESSOR_ACTIVATION_RUN
+            or not all(isinstance(value, str) and re.fullmatch(r'[0-9a-f]{' + str(size) + '}', value)
+                       for value, size in ((source, 40), (preparation_digest, 64), (cutover_digest, 64)))):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+    # Require the old generation's full package and restore evidence, not just
+    # a terminal journal string. Existing private package descriptors remain immutable.
+    # Pure root-side proof check: never import the application or private Skills here.
+    package = prepared.get('packageQualification')
+    receipt = prepared.get('preview', {}).get('backupReceiptSha256')
+    if (not isinstance(package, dict) or type(package.get('candidateLayers')) is not int
+            or package['candidateLayers'] != 21
+            or not isinstance(receipt, str) or not re.fullmatch('[0-9a-f]{64}', receipt)
+            or package != {'state': 'RC20_PAIR_VERIFIED', 'candidateImage': RC21_BASELINE_IMAGE,
+                'candidateCommit': RC20_PIN['commit'], 'fallbackImage': RC20_BASELINE_IMAGE,
+                'candidateLayers': package['candidateLayers'], 'sdkVersion': RC11_SDK_RELEASE['version'],
+                'sdkSha256': RC11_SDK_RELEASE['sha256'], 'candidateVersion': '0.1.6',
+                'fallbackVersion': '0.1.5',
+                'skillSha256': 'd4691fb25764a276d9fda98e125baab32ffbacc530485d93890a638bb7b02049',
+                'fallbackSkillSha256': 'ae384e1acb648b70517fd9d4cb40c25067a84ad0a1856a2479f50cf89fe9ca49',
+                'gatewayStarted': False, 'activationAuthorized': False}
+            or prepared.get('restoreStartupRehearsal') != {
+                'state': 'DUAL_TENANT_SKILL_RESTORE_PASS', 'candidateImage': RC21_BASELINE_IMAGE,
+                'fallbackImage': RC20_BASELINE_IMAGE, 'backupReceiptSha256': receipt,
+                'tenantCount': 2, 'candidateVersion': '0.1.6', 'fallbackVersion': '0.1.5',
+                'gatewayStarted': False, 'schedulerStarted': False}):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+    new_policy = {**policy, 'controllerCommit': source, 'tenantPilotGeneration': RC21_GENERATION,
+                  'hostPromotion': {**policy['hostPromotion'], 'commit': RC20_PIN['commit'],
+                                    'archiveSha256': RC20_PIN['archiveSha256']},
+                  'tenantPilotActivation': {**RC21_PIN, 'workflowSha256': preparation_digest},
+                  'tenantPilotCutover': {'workflowSha256': cutover_digest, 'fallback': dict(RC20_PIN)}}
+    new_profile = {**profile, 'applicationHostCommit': RC20_PIN['commit'], 'baseImage': RC21_BASELINE_IMAGE}
+    new_state = {key: value for key, value in state.items()
+                 if key not in {'tenantPilotPreview', 'tenantPilotActivationPrepared', 'challenge'}}
+    new_state.update(approvedImage=RC21_BASELINE_IMAGE, pilotGeneration=RC21_GENERATION['id'])
+    # Proposed documents only; runtime admission is still deliberately disabled.
+    return new_policy, new_profile, new_state
