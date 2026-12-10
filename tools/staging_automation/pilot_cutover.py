@@ -58,7 +58,8 @@ def journal_path(profile):
               'active-pilot-rc15-v14': 'tenant-pilot-cutover-rc15-v14.json',
                'active-pilot-rc16-v15': 'tenant-pilot-cutover-rc16-v15.json',
                'active-pilot-rc17-v16': 'tenant-pilot-cutover-rc17-v16.json',
-               'active-pilot-rc18-v17': 'tenant-pilot-cutover-rc18-v17.json'}
+               'active-pilot-rc18-v17': 'tenant-pilot-cutover-rc18-v17.json',
+               'active-pilot-rc19-v18': 'tenant-pilot-cutover-rc19-v18.json'}
     if generation not in names:
         raise Denied('PILOT_CHECKPOINT_REJECTED')
     return Path(profile['workRoot']) / names[generation]
@@ -101,7 +102,12 @@ class PilotCutover:
 
         self.backend = backend
         self.policy = backend.policy
-        from .pilot_generation import is_active_upgrade, is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, is_rc14_upgrade, is_rc15_upgrade, is_rc16_upgrade, is_rc17_upgrade, is_rc18_upgrade
+        from .pilot_generation import is_active_upgrade, is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, is_rc14_upgrade, is_rc15_upgrade, is_rc16_upgrade, is_rc17_upgrade, is_rc18_upgrade, is_rc19_upgrade
+        self.rc19_upgrade = is_rc19_upgrade(self.policy)
+        if self.rc19_upgrade:
+            from .rc19_packages import verify_prepared_packages, verify_restore_rehearsal
+            verify_prepared_packages(prepared)
+            verify_restore_rehearsal(prepared)
         self.rc18_upgrade = is_rc18_upgrade(self.policy)
         if self.rc18_upgrade:
             from .rc18_packages import verify_prepared_packages, verify_restore_rehearsal
@@ -230,7 +236,11 @@ class PilotCutover:
                 or source_commit(self.backend, self.candidate) != pin['commit']
                 or source_commit(self.backend, self.fallback) != expected_fallback):
             raise Denied('PILOT_CHECKPOINT_REJECTED')
-        if getattr(self, 'rc18_upgrade', False):
+        if getattr(self, 'rc19_upgrade', False):
+            from .rc19_packages import verify_pair
+            if verify_pair(self.backend) != self.prepared['packageQualification']:
+                raise Denied('PILOT_CHECKPOINT_REJECTED')
+        elif getattr(self, 'rc18_upgrade', False):
             from .rc18_packages import verify_pair
             if verify_pair(self.backend) != self.prepared['packageQualification']:
                 raise Denied('PILOT_CHECKPOINT_REJECTED')
@@ -334,7 +344,10 @@ class PilotCutover:
             require_retained(before, after)
         with confirmation_step('EVENT_MANAGER_LIFECYCLE'):
             runtime = self.backend.skill()
-            if getattr(self, 'rc18_upgrade', False):
+            if getattr(self, 'rc19_upgrade', False):
+                from .rc19_packages import require_runtime_package
+                require_runtime_package(self.backend, image, after, runtime)
+            elif getattr(self, 'rc18_upgrade', False):
                 from .rc18_packages import require_runtime_package
                 require_runtime_package(self.backend, image, after, runtime)
             elif getattr(self, 'rc17_upgrade', False):
@@ -457,7 +470,11 @@ class PilotCutover:
         # The repaired controller permits only the existing protected transaction
         # with exact package and dual-tenant restore proofs. No bypass of fresh
         # checkpoint, permission, capacity, journal or rollback gates below.
-        if getattr(self, 'rc18_upgrade', False):
+        if getattr(self, 'rc19_upgrade', False):
+            from .rc19_packages import verify_prepared_packages, verify_restore_rehearsal
+            verify_prepared_packages(self.prepared)
+            verify_restore_rehearsal(self.prepared)
+        elif getattr(self, 'rc18_upgrade', False):
             from .rc18_packages import verify_prepared_packages, verify_restore_rehearsal
             verify_prepared_packages(self.prepared)
             verify_restore_rehearsal(self.prepared)
