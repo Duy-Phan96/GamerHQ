@@ -2,9 +2,9 @@
 
 ## Status and ownership
 
-Development slice A: private team-role application intake (CI pending). No
-live activation, automatic role grant, recruitment decision, public managed
-Applications board, event team dashboard or official event Skill changes yet.
+Development slices A and B1: private intake and optional managed Applications
+board (CI pending). No live activation, automatic role grant, recruitment
+decision, event team dashboard or official event Skill changes yet.
 This is the chat's Phase 4; the canonical roadmap calls the broader work
 Applications & Event Team. Distinct from Phase 3 optional event participation
 applications (#453/#455, Event Manager Skill PR #19). Mainchat coordinates
@@ -34,13 +34,17 @@ people to play with, coordinate schedules and bring new event ideas to life.
 Interested? Apply for the position that suits you. We'll review your
 application privately and get back to you.
 
-Future managed board: one mapped public read-only Applications channel in
-START HERE, with Apply as Moderator / Apply as Event Manager. Preserve
-customized content and existing channel/pin identities. Buttons must use the
-same actor-bound entry and existing registry, preview/confirm, health and
-persistent routing; no automatic channel/pin creation at startup. Display
-current position availability; owner can pause either position. No scheduled
-advertising or unsolicited pings.
+Managed board: one mapped public read-only Applications channel in START HERE,
+with Apply as Moderator / Apply as Event Manager. The existing template
+preview includes it only after an owner has enabled at least one recruitment
+position, or an existing mapping is present. Use the template's durable
+creation checkpoints; generic uncheckpointed setup is blocked. Existing
+customized content and channel/pin identities remain. Buttons are bound to
+the current registered pin, its exact content and controls, then check
+position availability privately; pausing never removes the board. Manual,
+multiple, incomplete, unregistered noncanonical or otherwise ambiguous
+message history is held for review, never overwritten/deleted. No automatic
+channel/pin creation at startup, scheduled advertising or unsolicited pings.
 
 ## Slice A — private intake
 
@@ -69,8 +73,8 @@ advertising or unsolicited pings.
 
 ## Slice B — managed board and role decision
 
-Review the existing managed content/Rules integration and template before
-adding one board. Staff can review/ask questions; decision is distinct from
+The optional managed board above uses the existing registry/template. Staff
+can review/ask questions; decision is distinct from
 ticket close. Explicit owner approval required to grant Moderator or other
 elevated privileges. No self-approval. Durable decision and role-grant
 receipt: pending grant, observed exact role membership, completed or held;

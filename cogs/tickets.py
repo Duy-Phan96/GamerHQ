@@ -150,6 +150,41 @@ class TeamApplicationEntry(SafeView):
             await interaction.response.send_message(f'⚠️ {error}', ephemeral=True)
 
 
+class TeamRecruitmentBoard(SafeView):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    async def open(self, interaction, kind):
+        from services import team_recruitment_board as recruitment
+        await interaction.response.defer(ephemeral=True)
+        try:
+            await recruitment.binding(interaction.guild, interaction.message, interaction.channel_id, kind)
+            tickets.recruitment_applicant(interaction.guild, interaction.user, kind)
+            await interaction.followup.send(
+                application_notice(kind), ephemeral=True,
+                view=TeamApplicationEntry(interaction.guild_id, interaction.user.id, kind))
+        except Exception as error:
+            await reply_error(interaction, error)
+
+    @discord.ui.button(label='Apply as Moderator', style=discord.ButtonStyle.primary,
+                       custom_id='gamerhq:recruitment:moderator', emoji='🛡️')
+    async def moderator(self, interaction, button):
+        await self.open(interaction, 'MODERATOR_APPLICATION')
+
+    @discord.ui.button(label='Apply as Event Manager', style=discord.ButtonStyle.primary,
+                       custom_id='gamerhq:recruitment:event-manager', emoji='🎮')
+    async def event_manager(self, interaction, button):
+        await self.open(interaction, 'EVENT_MANAGER_APPLICATION')
+
+
+def application_notice(kind):
+    label = tickets.TEAM_APPLICATIONS[kind][0]
+    return (f'Apply as {label}. Your answers will be saved in a private support ticket '
+            'visible to you and the server’s existing authorized support staff. '
+            'Do not include personal contact details, passwords or sensitive information. '
+            'Submitting does not grant a role.')
+
+
 class TicketEntry(SafeView):
     def __init__(self): super().__init__(timeout=None)
 
@@ -647,12 +682,8 @@ class Tickets(commands.Cog):
     async def apply_team(self, interaction: discord.Interaction, position: str):
         try:
             tickets.recruitment_applicant(interaction.guild, interaction.user, position)
-            label = tickets.TEAM_APPLICATIONS[position][0]
             await interaction.response.send_message(
-                f'Apply as {label}. Your answers will be saved in a private support ticket '
-                'visible to you and the server’s existing authorized support staff. '
-                'Do not include personal contact details, passwords or sensitive information. '
-                'Submitting does not grant a role.',
+                application_notice(position),
                 view=TeamApplicationEntry(interaction.guild_id, interaction.user.id, position), ephemeral=True)
         except (ValueError, PermissionError) as error:
             await interaction.response.send_message(f'⚠️ {error}', ephemeral=True)
@@ -691,6 +722,7 @@ class Tickets(commands.Cog):
         add_shared_entry_view(self.bot, TicketEntry())
         add_shared_entry_view(self.bot, TicketActions())
         add_shared_entry_view(self.bot, SupportOffers())
+        add_shared_entry_view(self.bot, TeamRecruitmentBoard())
 
     async def reconcile(self,guild,member_id=None):
         try:

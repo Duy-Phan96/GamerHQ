@@ -177,6 +177,40 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         interaction.response.send_modal.assert_not_awaited()
         self.assertEqual(tickets.list_tickets(self.guild.id), [])
 
+    async def test_optional_applications_board_uses_existing_registry_and_controls(self):
+        from services import team_recruitment_board as board, managed_message_service as managed
+        from services import server_operations as ops, server_templates as templates
+        from cogs.tickets import TeamRecruitmentBoard
+        self.assertFalse(board.requested(self.guild))
+        self.assertNotIn(board.key(self.guild), managed.specs(self.guild))
+        self.assertNotIn(board.mapping(self.guild), {r['key'] for r in ops.definitions(self.guild)})
+        self.guild.owner_id = self.mod.id
+        tickets.set_recruitment(self.guild, self.mod, 'MODERATOR_APPLICATION', True,
+                                expected=False, confirmed=True)
+        self.assertIn(board.mapping(self.guild), {r['key'] for r in ops.definitions(self.guild)})
+        self.assertIn('applications', templates.GAMERHQ.entry_points)
+        channel = self.guild.add_channel('applications', self.start)
+        channel.overwrites[self.guild.default_role] = discord.PermissionOverwrite(
+            view_channel=True, read_message_history=True, send_messages=False)
+        db.set_setting(board.mapping(self.guild), channel.id)
+        db.set_setting(f'managed_category:{self.guild.id}:start-here', self.start.id)
+        self.assertEqual(board.destination(self.guild), channel)
+        buttons = managed.serialize_view(TeamRecruitmentBoard())
+        self.assertEqual({b['target'] for b in buttons}, set(board.ACTIONS))
+        managed.validate(self.guild, board.key(self.guild), board.COPY, buttons)
+        self.assertEqual(managed.render(buttons).to_components(), TeamRecruitmentBoard().to_components())
+        self.assertIsNone(await board.history_problem(self.guild, channel))
+        original = await channel.send(content='Existing manual copy')
+        original.author.id = self.a.id
+        self.assertIn('unverified', await board.history_problem(self.guild, channel))
+        self.assertFalse(original.deleted)
+        with self.assertRaises(tickets.ServerMessageError):
+            await board.binding(self.guild, original, channel.id, 'MODERATOR_APPLICATION')
+        self.assertEqual(tickets.list_tickets(self.guild.id), [])
+        tickets.set_recruitment(self.guild, self.mod, 'MODERATOR_APPLICATION', False,
+                                expected=True, confirmed=True)
+        self.assertTrue(board.requested(self.guild))  # Pausing does not retire the board.
+
     async def test_validation_required_fields_and_feature(self):
         for subject,description,feature in [('', 'body','Bot'),('subject',' ','Bot'),('x'*101,'body','Bot'),('subject','x'*901,'Bot'),('subject','body','bad')]:
             with self.assertRaises(ValueError): await tickets.open_ticket(self.guild,self.a,subject,description,feature)
@@ -232,7 +266,7 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         await Tickets(bot).cog_load()
         views=[c.args[0] for c in bot.add_view.call_args_list]
         self.assertTrue(all(v.is_persistent() for v in views))
-        self.assertEqual(len(views),3)
+        self.assertEqual(len(views),4)
         db.set_setting(f'ticket_opening:1:{item["id"]}','')
         await tickets.recover(self.guild)
         restored=tickets.get(item['id'])

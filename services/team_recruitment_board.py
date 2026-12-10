@@ -1,0 +1,123 @@
+"""Optional team-recruitment board over the existing managed content lifecycle."""
+import discord
+
+from database import db, tenants
+from services.server_service import ServerMessageError
+
+COPY = (
+    '# 📋 Join the GamerHQ Team\n\n'
+    '**Help us build a friendly gaming community!**\n\n'
+    "We're always looking for people who want to make GamerHQ a welcoming place "
+    'to find mates, play together and have fun.\n\n'
+    '**🛡️ Moderator**\n'
+    'Help new members, answer questions, support the community, keep discussions friendly, '
+    'enforce our rules fairly and help resolve conflicts. Reliability, patience and a positive attitude matter.\n\n'
+    '**🎮 Event Manager**\n'
+    'Organize gaming nights, tournaments and community events. Help players find people '
+    'to play with, coordinate schedules and bring new event ideas to life.\n\n'
+    "Interested? Choose a position below to check if applications are open. We'll review your "
+    'application privately and get back to you.'
+)
+ACTIONS = {
+    'APPLY_MODERATOR': ('Apply as Moderator', 'gamerhq:recruitment:moderator'),
+    'APPLY_EVENT_MANAGER': ('Apply as Event Manager', 'gamerhq:recruitment:event-manager'),
+}
+KINDS = {
+    'MODERATOR_APPLICATION': 'APPLY_MODERATOR',
+    'EVENT_MANAGER_APPLICATION': 'APPLY_EVENT_MANAGER',
+}
+
+
+def key(guild):
+    return f'applications_board:{guild.id}'
+
+
+def mapping(guild):
+    return f'managed_channel:{guild.id}:applications'
+
+
+def requested(guild):
+    from services import ticket_service as tickets
+    tenants.require_guild(guild.id)
+    return bool(db.get_setting(mapping(guild)) or db.get_setting(key(guild))
+                or any(tickets.recruitment_enabled(guild, kind) for kind in KINDS))
+
+
+def destination(guild):
+    from services.onboarding_service import alias
+    from services.channel_change_service import removed
+    from services.server_operations import private
+    from services.managed_content_pack import verify_host_destination
+    tenants.require_guild(guild.id)
+    raw = db.get_setting(mapping(guild))
+    parent_raw = db.get_setting(f'managed_category:{guild.id}:start-here')
+    channel = guild.get_channel(int(raw)) if raw and raw.isascii() and raw.isdigit() else None
+    if (removed(guild, 'applications') or channel not in guild.text_channels
+            or channel.guild.id != guild.id or alias(channel.name) != 'applications'
+            or str(channel.category_id) != parent_raw or private(channel)
+            or sum(alias(c.name) == 'applications' for c in guild.text_channels) != 1):
+        return None
+    parent = guild.get_channel(channel.category_id)
+    everyone = guild.get_role(guild.id)
+    if (parent not in guild.categories or alias(parent.name) != 'start-here'
+            or everyone is None or channel.overwrites_for(everyone).send_messages is not False):
+        return None
+    try:
+        verify_host_destination(guild, channel)
+    except (ServerMessageError, ValueError, KeyError, TypeError):
+        return None
+    return channel
+
+
+async def history_problem(guild, channel):
+    """No publication, registration or repair through ambiguous/manual history."""
+    from services import message_reconciliation as messages, managed_message_service as managed
+    if channel != destination(guild):
+        return 'Applications needs a verified mapped public read-only START HERE channel.'
+    found, total = await messages.history_snapshot(channel)
+    normal = [m for m in found.values() if m.type == discord.MessageType.default]
+    if total > messages.SCAN_LIMIT or any(
+            m.type not in (discord.MessageType.default, discord.MessageType.pins_add)
+            for m in found.values()):
+        return 'Applications history is incomplete or contains unsupported messages.'
+    raw = db.get_setting(key(guild))
+    state = managed.load(key(guild))
+    if not normal:
+        return 'Previously registered Applications message is missing; owner review required.' if raw or state else None
+    if len(normal) != 1:
+        return 'Applications contains multiple messages; preserve them for owner review.'
+    message = normal[0]
+    if (message.author.id != guild.me.id or message.guild.id != guild.id
+            or message.channel.id != channel.id or message.embeds or message.attachments
+            or getattr(message, 'webhook_id', None)):
+        return 'Applications contains an unverified message; preserve it for owner review.'
+    if raw and raw != str(message.id):
+        return 'Applications message mapping changed; owner review required.'
+    if not state and (message.content != COPY or not message.pinned):
+        return 'Unregistered Applications text or pin needs owner review; no replacement.'
+    if state and (not managed.owns(state, channel, message) or message.content != state['content']):
+        return 'Registered Applications content changed; preserve it for owner review.'
+    return None
+
+
+async def binding(guild, message, channel_id, kind):
+    """Public controls are usable only on the exact registered and current board."""
+    from services import managed_message_service as managed, server_operations as ops
+    from services import message_reconciliation as messages
+    channel = destination(guild)
+    if (channel is None or message is None or message.channel.id != channel.id
+            or channel_id != channel.id or message.guild.id != guild.id
+            or message.author.id != guild.me.id or not message.pinned
+            or db.get_setting(key(guild)) != str(message.id)):
+        raise ServerMessageError('Use the current registered Applications board.')
+    state = managed.load(key(guild))
+    if not state or state.get('retired') or not managed.owns(state, channel, message):
+        raise ServerMessageError('Applications board registration needs owner review.')
+    managed.validate(guild, key(guild), state['content'], state['buttons'])
+    live = await managed.inspect(guild, state)
+    if (live.content != state['content'] or messages.fingerprint(live) != messages.fingerprint(message)
+            or not ops.component_payload_matches([p.to_dict() for p in getattr(live, 'components', [])],
+                                                   managed.render(state['buttons']).to_components())
+            or not any(b['type'] == 'ACTION' and b['target'] == KINDS[kind] and b['enabled']
+                       for b in state['buttons'])):
+        raise ServerMessageError('Applications board controls or content changed. Contact the owner.')
