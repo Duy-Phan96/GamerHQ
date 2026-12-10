@@ -72,3 +72,42 @@ def test_invalid_receipt_rejected_both_places(section, field, value):
 def test_source_and_image_archive_hashes_are_not_interchangeable():
     assert gen.RC21_PIN["archiveSha256"] == "ad6720d06aead0da9c25660f69f2ee57b1179ffff462bcbb8895346071293e1d"
     assert gen.RC21_PIN["archiveSha256"] != "e2e9ebe94f934d7c285bec00177f480bd9da0770b7e0279a2be91b2ea67745b2"
+
+
+def test_rc21_prepare_checks_both_exact_ci_runs():
+    from tools.staging_automation.pilot_activation import verify_candidate_ci
+    policy = {"tenantPilotGeneration": gen.RC21_GENERATION}
+    expected = {"48636793624": 442191026, "48636071496": 361334574}
+    calls = []
+    def read(received, path):
+        assert received == policy
+        run_id = path.rsplit("/", 1)[-1]
+        calls.append(run_id)
+        return {"workflow_id": expected[run_id], "head_sha": gen.RC21_PIN["commit"], "conclusion": "success"}
+    verify_candidate_ci(policy, gen.RC21_PIN, read=read)
+    assert calls == list(expected)
+
+
+@pytest.mark.parametrize("run_id", ["48636793624", "48636071496"])
+@pytest.mark.parametrize("field,bad", [("workflow_id", 0), ("head_sha", "a" * 40), ("conclusion", "failure"), ("conclusion", None)])
+def test_rc21_prepare_rejects_bad_ci_evidence(run_id, field, bad):
+    from tools.staging_automation.pilot_activation import verify_candidate_ci
+    expected = {"48636793624": 442191026, "48636071496": 361334574}
+    def read(policy, path):
+        current = path.rsplit("/", 1)[-1]
+        result = {"workflow_id": expected[current], "head_sha": gen.RC21_PIN["commit"], "conclusion": "success"}
+        if current == run_id:
+            result[field] = bad
+        return result
+    with pytest.raises(Denied, match="OFFLINE_PROBE_FAILED"):
+        verify_candidate_ci({"tenantPilotGeneration": gen.RC21_GENERATION}, gen.RC21_PIN, read=read)
+
+
+def test_rc20_prepare_retains_original_offline_binding():
+    from tools.staging_automation.pilot_activation import verify_candidate_ci
+    calls = []
+    def read(policy, path):
+        calls.append(path)
+        return {"workflow_id": 361334574, "head_sha": gen.RC20_PIN["commit"], "conclusion": "success"}
+    verify_candidate_ci({"tenantPilotGeneration": gen.RC20_GENERATION}, gen.RC20_PIN, read=read)
+    assert calls == ["/actions/runs/" + gen.RC20_PIN["ciRun"]]

@@ -312,6 +312,26 @@ def rehearse_container_rollback(backend, baseline, candidate, fallback=None):
             backend.run(['docker', 'compose', '--file', str(compose), 'down', '--timeout', '5'])
 
 
+def verify_candidate_ci(policy, pin, *, read=github):
+    """RC21 requires both its pinned public-image proof and exact offline CI.
+
+    Earlier generations retain their original offline-only run binding.
+    Keep the already enrolled RC21 policy and source/archive pins immutable.
+    """
+    from .pilot_generation import is_rc21_upgrade, RC21_PIN
+    if is_rc21_upgrade(policy):
+        if any(pin.get(key) != value for key, value in RC21_PIN.items()):
+            raise Denied('IMMUTABLE_RELEASE_CHANGED')
+        runs = ((pin['ciRun'], 442191026), ('48636071496', 361334574))
+    else:
+        runs = ((pin['ciRun'], 361334574),)
+    for run_id, workflow_id in runs:
+        result = read(policy, '/actions/runs/' + run_id)
+        if (result.get('workflow_id'), result.get('head_sha'), result.get('conclusion')) != (
+                workflow_id, pin['commit'], 'success'):
+            raise Denied('OFFLINE_PROBE_FAILED')
+
+
 def prepare(backend, preview, approved_image, *, now, read=github):
     from hosts.gamerhq.skill_staging import verify_remote
     from tools.staging_tenant_rehearsal import approved_binding, rehearsal_binding, startup_override, verify_activation_checkpoint
@@ -327,9 +347,7 @@ def prepare(backend, preview, approved_image, *, now, read=github):
     if preview.get('state') != 'PILOT_PREVIEW_VERIFIED' or preview.get('gatewayStarted') is not False:
         raise Denied('PILOT_CHECKPOINT_REJECTED')
     verified_at = preview.get('verifiedAt')
-    candidate_ci = read(policy, '/actions/runs/' + pin['ciRun'])
-    if (candidate_ci.get('workflow_id'), candidate_ci.get('head_sha'), candidate_ci.get('conclusion')) != (361334574, pin['commit'], 'success'):
-        raise Denied('OFFLINE_PROBE_FAILED')
+    verify_candidate_ci(policy, pin, read=read)
     container = backend.inspect()
     if container['Image'] != approved_image or backend.health()['state'] != 'HOST_READY':
         raise Denied('PILOT_BASELINE_CHANGED')
