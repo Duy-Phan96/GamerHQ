@@ -2398,6 +2398,9 @@ def test_rc19_enrollment_preserves_rc18_and_resumes(active_upgrade_installed,mon
     from test_staging_rc19_enrollment import terminal, prepared_pair
     import pwd
     f=active_upgrade_installed
+    # Replay the exact accepted RC19 controller, never the RC20 successor.
+    f.source='ab9695536cca85615940cc0d7001fc2f1b5572d4'
+    git(f.mirror,'update-ref','refs/heads/main',f.source)
     account=pwd.getpwnam('gamerhq-staging-bridge')
     uid,gid=account.pw_uid,account.pw_gid
     control=f.marker.parent
