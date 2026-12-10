@@ -11,7 +11,7 @@ from skill_runtime.contracts.context import SkillContext, SkillRegistrationConte
 from skill_runtime.contracts.errors import CapabilityUnavailableError, ResourceNotFoundError
 from skill_runtime.runtime.api_router import SkillApiRouter
 from skill_runtime.runtime.event_bus import EventBus
-from skill_runtime.runtime.management_router import SkillManagementRouter
+from skill_runtime.runtime.management_router import SkillManagementRouter, SkillManagementError
 from skill_runtime.runtime.manager import SkillManager
 from skill_runtime.runtime.registry import SkillRegistry
 from skill_runtime.runtime.scheduler import SchedulerEngine, ScopedScheduler
@@ -275,6 +275,17 @@ class GamerHQSkillRuntime:
                         contracts.add(contract_id)
         return frozenset(contracts)
 
+    async def list_message_channels(self, *, guild_id: int, skill_id: str, actor_id: int):
+        """Host management discovery; not a new portable Skill capability."""
+        from services.skill_channels import message_channels
+        guild = self._guild(guild_id)
+        permissions = self.permissions(skill_id)
+        permissions.require(SkillCapability.DISCORD_CHANNELS_READ.value)
+        permissions.require(SkillCapability.DISCORD_MESSAGES_SEND.value)
+        if not await self.state.is_installed(guild_id=guild_id, skill_id=skill_id) or not await self.state.is_enabled(guild_id=guild_id, skill_id=skill_id):
+            raise SkillManagementError("Target Skill is not enabled for this guild.")
+        return await message_channels(guild, actor_id=actor_id)
+
     async def call_management(
         self,
         *,
@@ -289,6 +300,28 @@ class GamerHQSkillRuntime:
             self._require_event_authority(guild_id)
         if actor_id is not None and (type(actor_id) is not int or not 0 < actor_id < 2**64):
             raise ValueError("Invalid trusted management actor identity.")
+        # Runtime API 1's discord_channel field does not express a send
+        # requirement. Bind the existing Recurring Posts write contracts to
+        # the reusable Host destination check, without changing the SDK.
+        if skill_id == "recurring-posts" and contract_id in (
+            "recurring-posts.validate.v1", "recurring-posts.create.v1", "recurring-posts.update.v1",
+        ):
+            from services.skill_channels import require_message_channel
+            from skill_runtime.contracts.errors import HostPermissionDeniedError, TransientHostError
+            permissions = self.permissions(skill_id)
+            permissions.require(SkillCapability.DISCORD_CHANNELS_READ.value)
+            permissions.require(SkillCapability.DISCORD_MESSAGES_SEND.value)
+            if not await self.state.is_installed(guild_id=guild_id, skill_id=skill_id) or not await self.state.is_enabled(guild_id=guild_id, skill_id=skill_id):
+                raise SkillManagementError("Target Skill is not enabled for this guild.")
+            try:
+                channel_id = int(payload["channelId"])
+                if channel_id <= 0:
+                    raise ValueError("Invalid channel.")
+                await require_message_channel(self._guild(guild_id), channel_id=channel_id, actor_id=actor_id)
+            except (KeyError, TypeError, ValueError):
+                raise SkillManagementError("Choose a valid destination channel.") from None
+            except (HostPermissionDeniedError, ResourceNotFoundError, TransientHostError) as exc:
+                raise SkillManagementError(str(exc)) from exc
         token = _MANAGEMENT_ACTOR.set(actor_id)
         try:
             if skill_id == "event-manager" and contract_id == "event-manager.update.v1":

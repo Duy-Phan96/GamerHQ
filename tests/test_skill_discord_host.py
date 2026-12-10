@@ -57,6 +57,9 @@ class FakeChannel:
         self.name = name
         self.send = AsyncMock(return_value=SimpleNamespace(id=9001))
 
+    def permissions_for(self, member):
+        return discord.Permissions(view_channel=True, send_messages=True)
+
 
 class FakeSkill:
     def __init__(self, permissions=()):

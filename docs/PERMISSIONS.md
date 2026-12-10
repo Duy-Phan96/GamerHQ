@@ -107,3 +107,16 @@ An Administrator can still see the channel. Only the non-sensitive launcher is
 posted there; history, change details and Undo/restore actions are owner-authorized
 ephemeral responses. See [Owner Change Log](OWNER_CHANGELOG.md) for setup, retries,
 privacy limitations and regression coverage.
+
+
+### Skill message destinations (Issue #445)
+
+Recurring Posts destination discovery is Host-owned and uses the current Discord
+channel/role/member inventory. Text and announcement channels are eligible for
+plain messages when the bot has effective View Channel and Send Messages and
+the authenticated manager can view the channel. Private or Staff channels are
+not excluded just because @everyone cannot view them. No global Administrator,
+Embed Links or Read Message History grant is required for plain text; embeds
+need Embed Links at send time. Preview/create/update and delivery revalidate
+permissions; Discord remains authoritative at the send boundary. Missing rights
+never trigger automatic permission or role changes.

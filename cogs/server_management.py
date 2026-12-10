@@ -1851,6 +1851,7 @@ async def _recurring_call(interaction, guild, contract_id, payload):
         skill_id='recurring-posts',
         contract_id=contract_id,
         payload=payload,
+        actor_id=interaction.user.id,
     )
 
 
@@ -1967,15 +1968,7 @@ class RecurringPostsView(Menu):
         self.action('Back to Skill', self.back, row=2)
 
     async def add(self, interaction):
-        if interaction.user.id != self.guild.owner_id:
-            return await interaction.response.send_message(
-                'Only the server owner can create recurring posts.',
-                ephemeral=True,
-            )
-        await interaction.response.edit_message(
-            content='# 🔁 New Recurring Post\nChoose the destination channel first.',
-            view=RecurringPostChannelView(self.guild, self.admin_id),
-        )
+        await open_message_channel_picker(interaction, self.guild, self.admin_id)
 
     async def back(self, interaction):
         runtime = interaction.client.skill_runtime
@@ -1986,31 +1979,117 @@ class RecurringPostsView(Menu):
         )
 
 
-class RecurringChannelSelect(discord.ui.ChannelSelect):
-    def __init__(self):
-        super().__init__(
-            placeholder='Choose destination channel',
-            min_values=1,
-            max_values=1,
-            channel_types=[discord.ChannelType.text, discord.ChannelType.news],
+async def _message_channel_choices(interaction, guild, actor_id):
+    if interaction.guild_id != guild.id or interaction.user.id != actor_id:
+        raise PermissionError('This management session is not available.')
+    return await interaction.client.skill_runtime.list_message_channels(
+        guild_id=guild.id, skill_id='recurring-posts', actor_id=actor_id,
+    )
+
+
+async def open_message_channel_picker(interaction, guild, actor_id, *, post=None, query='', page=0):
+    await interaction.response.defer()
+    try:
+        choices = await _message_channel_choices(interaction, guild, actor_id)
+    except Exception:
+        return await interaction.edit_original_response(
+            content='Channel access could not be verified. Reopen Skill Management and check bot permissions.',
+            view=None,
         )
+    view = (RecurringPostChannelView(guild, actor_id, choices, query=query, page=page)
+            if post is None else RecurringPostEditChannelView(guild, actor_id, post, choices, query=query, page=page))
+    await interaction.edit_original_response(content=view.text(), view=view)
+
+
+class MessageChannelSearch(discord.ui.Modal):
+    def __init__(self, picker):
+        super().__init__(title='Search destination channels')
+        self.picker = picker
+        self.query = discord.ui.TextInput(label='Channel or category name', required=False, max_length=100,
+                                          default=picker.query)
+        self.add_item(self.query)
+
+    async def on_submit(self, interaction):
+        if interaction.user.id != self.picker.admin_id or not await check_admin(interaction, self.picker.guild):
+            if not interaction.response.is_done():
+                await interaction.response.send_message('This management session is not available.', ephemeral=True)
+            return
+        await open_message_channel_picker(interaction, self.picker.guild, self.picker.admin_id,
+                                          post=self.picker.post, query=str(self.query.value).strip())
+
+
+class MessageChannelPicker(Menu):
+    """Paginated Host options, refreshed on navigation and selection."""
+    def __init__(self, guild, actor_id, choices, *, post=None, query='', page=0):
+        super().__init__(guild, actor_id)
+        self.post, self.query = post, query
+        self.matches = tuple(choice for choice in choices if query.casefold() in
+                             (choice.category + ' ' + choice.name).casefold())
+        self.pages = max(1, (len(self.matches) + 24) // 25)
+        self.page = min(max(0, page), self.pages - 1)
+        options = [discord.SelectOption(
+            label=choice.name[:100], value=str(choice.id),
+            description=(('Private · ' if choice.private else 'Public · ') + (choice.category or 'No category'))[:100],
+        ) for choice in self.matches[self.page * 25:(self.page + 1) * 25]]
+        if options:
+            self.add_item(RecurringChannelSelect(options) if post is None else RecurringPostEditChannelSelect(post, options))
+        if self.page:
+            self.action('Previous', self.previous, row=1)
+        if self.page + 1 < self.pages:
+            self.action('Next', self.next, row=1)
+        self.action('Search', self.search, row=1)
+        self.action('Refresh', self.refresh, row=1)
+        self.action('Cancel', self.cancel, row=2)
+
+    def text(self):
+        heading = 'New Recurring Post' if self.post is None else 'Change Destination Channel'
+        detail = ('Choose a public or private channel. Only channels with effective bot View Channel and Send Messages are listed.'
+                  if self.matches else 'No eligible channels found. Check View Channel and Send Messages or change the search.')
+        return f'# 🔁 {heading}\n{detail}\nPage {self.page + 1}/{self.pages}.'
+
+    async def previous(self, interaction):
+        await open_message_channel_picker(interaction, self.guild, self.admin_id, post=self.post,
+                                          query=self.query, page=self.page - 1)
+
+    async def next(self, interaction):
+        await open_message_channel_picker(interaction, self.guild, self.admin_id, post=self.post,
+                                          query=self.query, page=self.page + 1)
+
+    async def refresh(self, interaction):
+        await open_message_channel_picker(interaction, self.guild, self.admin_id, post=self.post, query=self.query, page=self.page)
+
+    async def search(self, interaction):
+        await interaction.response.send_modal(MessageChannelSearch(self))
+
+    async def cancel(self, interaction):
+        if self.post is not None:
+            return await interaction.response.edit_message(content=_recurring_post_detail(self.post),
+                view=RecurringPostDetailView(self.guild, self.admin_id, self.post))
+        await open_recurring_posts(interaction, self.guild, self.admin_id)
+
+
+class RecurringChannelSelect(discord.ui.Select):
+    def __init__(self, options):
+        super().__init__(placeholder='Choose destination channel', options=options, min_values=1, max_values=1)
 
     async def callback(self, interaction):
-        channel_id = int(self.values[0].id)
-        await interaction.response.edit_message(
+        channel_id = int(self.values[0])
+        await interaction.response.defer()
+        try:
+            choices = await _message_channel_choices(interaction, self.view.guild, self.view.admin_id)
+            if not any(choice.id == channel_id for choice in choices):
+                raise PermissionError('Destination is no longer available.')
+        except Exception:
+            return await interaction.edit_original_response(
+                content='That channel is no longer available. Reopen Skill Management and check bot permissions.', view=None)
+        await interaction.edit_original_response(
             content='# 🔁 New Recurring Post\nChoose a schedule type.',
             view=RecurringPostScheduleView(self.view.guild, self.view.admin_id, channel_id),
         )
 
 
-class RecurringPostChannelView(Menu):
-    def __init__(self, guild, actor_id):
-        super().__init__(guild, actor_id)
-        self.add_item(RecurringChannelSelect())
-        self.action('Cancel', self.cancel, row=2)
-
-    async def cancel(self, interaction):
-        await open_recurring_posts(interaction, self.guild, self.admin_id)
+class RecurringPostChannelView(MessageChannelPicker):
+    pass
 
 
 class RecurringPostScheduleView(Menu):
@@ -2165,11 +2244,10 @@ class RecurringPostModal(discord.ui.Modal):
         }
 
     async def on_submit(self, interaction):
-        if interaction.user.id != self.guild.owner_id:
-            return await interaction.response.send_message(
-                'Only the server owner can change recurring posts.',
-                ephemeral=True,
-            )
+        if interaction.user.id != self.actor_id:
+            return await interaction.response.send_message('This management session belongs to another administrator.', ephemeral=True)
+        if not await check_admin(interaction, self.guild):
+            return
         try:
             payload = {
                 'name': str(self.name.value),
@@ -2180,6 +2258,7 @@ class RecurringPostModal(discord.ui.Modal):
             if self.post is not None:
                 payload['postId'] = self.post.id
                 payload['active'] = self.post.active
+            await interaction.response.defer()
             response = await _recurring_call(
                 interaction,
                 self.guild,
@@ -2188,17 +2267,16 @@ class RecurringPostModal(discord.ui.Modal):
             )
             preview = response['preview']
         except (ValueError, KeyError):
-            return await interaction.response.send_message(
+            reply = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
+            return await reply(
                 'That schedule is invalid. Use at least 15 minutes, a valid HH:MM time, and an IANA timezone such as Europe/Berlin.',
                 ephemeral=True,
             )
         except Exception:
-            return await interaction.response.send_message(
-                'Recurring Post could not be validated. Check the private server log.',
-                ephemeral=True,
-            )
+            reply = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
+            return await reply('Recurring Post could not be validated. Check View Channel and Send Messages and retry.', ephemeral=True)
 
-        await interaction.response.edit_message(
+        await interaction.edit_original_response(
             content=_recurring_review_text(preview, editing=self.post is not None),
             view=RecurringPostSaveConfirmView(
                 self.guild,
@@ -2235,22 +2313,18 @@ class RecurringPostSaveConfirmView(Menu):
         self.action('Cancel', self.cancel)
 
     async def confirm(self, interaction):
-        if interaction.user.id != self.guild.owner_id:
-            return await interaction.response.send_message(
-                'Only the server owner can change recurring posts.',
-                ephemeral=True,
-            )
+        await interaction.response.defer()
         contract = _RECURRING_UPDATE_API if self.editing else _RECURRING_CREATE_API
         try:
             await _recurring_call(interaction, self.guild, contract, self.payload)
             response = await _recurring_call(interaction, self.guild, _RECURRING_LIST_API, {})
             posts = tuple(_recurring_post(value) for value in response.get('posts', ()))
         except Exception:
-            return await interaction.response.send_message(
-                'Recurring Post could not be saved. Check the private server log.',
+            return await interaction.followup.send(
+                'Recurring Post could not be saved. Check View Channel and Send Messages and reopen the review.',
                 ephemeral=True,
             )
-        await interaction.response.edit_message(
+        await interaction.edit_original_response(
             content=(
                 ('✅ Recurring Post updated.\n\n' if self.editing else '✅ Recurring Post created.\n\n')
                 + _recurring_overview(posts)
@@ -2289,18 +2363,13 @@ def _recurring_post_detail(post):
     )[:1950]
 
 
-class RecurringPostEditChannelSelect(discord.ui.ChannelSelect):
-    def __init__(self, post):
-        super().__init__(
-            placeholder='Choose new destination channel',
-            min_values=1,
-            max_values=1,
-            channel_types=[discord.ChannelType.text, discord.ChannelType.news],
-        )
+class RecurringPostEditChannelSelect(discord.ui.Select):
+    def __init__(self, post, options):
+        super().__init__(placeholder='Choose new destination channel', options=options, min_values=1, max_values=1)
         self.post = post
 
     async def callback(self, interaction):
-        channel_id = int(self.values[0].id)
+        channel_id = int(self.values[0])
         payload = {
             'postId': self.post.id,
             'name': self.post.name,
@@ -2309,41 +2378,21 @@ class RecurringPostEditChannelSelect(discord.ui.ChannelSelect):
             'schedule': self.post.schedule,
             'active': self.post.active,
         }
+        await interaction.response.defer()
         try:
-            response = await _recurring_call(
-                interaction,
-                self.view.guild,
-                _RECURRING_VALIDATE_API,
-                payload,
-            )
+            response = await _recurring_call(interaction, self.view.guild, _RECURRING_VALIDATE_API, payload)
         except Exception:
-            return await interaction.response.send_message(
-                'That channel could not be used for this Recurring Post.',
-                ephemeral=True,
-            )
-        await interaction.response.edit_message(
+            return await interaction.edit_original_response(
+                content='That channel could not be used. Reopen Skill Management and check bot permissions.', view=None)
+        await interaction.edit_original_response(
             content=_recurring_review_text(response['preview'], editing=True),
-            view=RecurringPostSaveConfirmView(
-                self.view.guild,
-                self.view.admin_id,
-                payload,
-                editing=True,
-            ),
+            view=RecurringPostSaveConfirmView(self.view.guild, self.view.admin_id, payload, editing=True),
         )
 
 
-class RecurringPostEditChannelView(Menu):
-    def __init__(self, guild, actor_id, post):
-        super().__init__(guild, actor_id)
-        self.post = post
-        self.add_item(RecurringPostEditChannelSelect(post))
-        self.action('Cancel', self.cancel, row=2)
-
-    async def cancel(self, interaction):
-        await interaction.response.edit_message(
-            content=_recurring_post_detail(self.post),
-            view=RecurringPostDetailView(self.guild, self.admin_id, self.post),
-        )
+class RecurringPostEditChannelView(MessageChannelPicker):
+    def __init__(self, guild, actor_id, post, choices, *, query='', page=0):
+        super().__init__(guild, actor_id, choices, post=post, query=query, page=page)
 
 
 class RecurringPostDetailView(Menu):
@@ -2359,11 +2408,6 @@ class RecurringPostDetailView(Menu):
         self.action('Back', self.back)
 
     async def edit(self, interaction):
-        if interaction.user.id != self.guild.owner_id:
-            return await interaction.response.send_message(
-                'Only the server owner can change recurring posts.',
-                ephemeral=True,
-            )
         await interaction.response.edit_message(
             content='# 🔁 Edit Recurring Post\nChoose the schedule type. Existing values are prefilled when the type stays the same.',
             view=RecurringPostScheduleView(
@@ -2375,15 +2419,7 @@ class RecurringPostDetailView(Menu):
         )
 
     async def change_channel(self, interaction):
-        if interaction.user.id != self.guild.owner_id:
-            return await interaction.response.send_message(
-                'Only the server owner can change recurring posts.',
-                ephemeral=True,
-            )
-        await interaction.response.edit_message(
-            content='# 🔁 Change Destination Channel\nChoose the new channel. You will review the change before saving.',
-            view=RecurringPostEditChannelView(self.guild, self.admin_id, self.post),
-        )
+        await open_message_channel_picker(interaction, self.guild, self.admin_id, post=self.post)
 
     async def toggle(self, interaction):
         if interaction.user.id != self.guild.owner_id:
