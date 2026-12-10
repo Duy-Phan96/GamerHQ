@@ -1593,3 +1593,71 @@ def verify_rc20_source_delta(git):
                  'data/games_seed.json', 'data/game_catalog_expansion.json'):
         if git('rev-parse', baseline + ':' + path) != git('rev-parse', candidate + ':' + path):
             raise Denied('MIGRATION_REQUIRES_OWNER')
+
+# RC21 reviewed identities. Admission remains disabled until the full
+# enrollment, protected workflow and cutover dispatch are implemented.
+RC21_BASELINE_IMAGE = 'sha256:ce44137209db3d4789f1b4d57c4f0efc03bf2a74d4e29fab6440da95e7a9ae7a'
+RC21_PIN = {'commit': 'f4bedf775716601a373260da0201df489743e4a6',
+            'archiveSha256': 'e2e9ebe94f934d7c285bec00177f480bd9da0770b7e0279a2be91b2ea67745b2',
+            'ciRun': '48636793624'}
+RC21_GENERATION = {'id': 'active-pilot-rc21-v20', 'baselineCommit': RC20_PIN['commit'],
+                   'baselineImage': RC21_BASELINE_IMAGE, 'baselineAdmission': 'PILOT_ACTIVE',
+                   'previousGeneration': RC20_GENERATION['id']}
+RC21_PREDECESSOR_ACTIVATION_RUN = '48597544776'
+
+RC21_SOURCE_PATHS = (
+    ".github/workflows/staging-rc20-pilot-cutover.yml",
+    ".github/workflows/staging-rc20-pilot-prepare.yml",
+    ".github/workflows/tests.yml",
+    "CHANGELOG.md",
+    "VERSION",
+    "cogs/event_editor.py",
+    "cogs/event_manager.py",
+    "cogs/event_navigation.py",
+    "cogs/event_official.py",
+    "cogs/tickets.py",
+    "docs/PERMISSIONS.md",
+    "docs/development/GAMERHQ_PRODUCT_ROADMAP.md",
+    "docs/development/PHASE_4_COMMUNITY_TEAM.md",
+    "docs/development/RC21_RELEASE_SNAPSHOT.md",
+    "docs/skills/authoring-contract.md",
+    "hosts/gamerhq/management_actor_authority.py",
+    "hosts/gamerhq/skill_runtime.py",
+    "hosts/gamerhq/web_platform.py",
+    "pyproject.toml",
+    "services/managed_content_pack.py",
+    "services/managed_message_service.py",
+    "services/message_reconciliation.py",
+    "services/onboarding_service.py",
+    "services/public_event_cards.py",
+    "services/server_operations.py",
+    "services/server_templates.py",
+    "services/team_recruitment_board.py",
+    "services/team_recruitment_decisions.py",
+    "services/team_recruitment_roles.py",
+    "services/ticket_service.py",
+    "skill_runtime/__init__.py",
+    "skill_runtime/contracts/__init__.py",
+    "skill_runtime/contracts/context.py",
+    "tests/test_management_actor_authority.py",
+    "tests/test_official_event_ui.py",
+    "tests/test_public_event_cards.py",
+    "tests/test_skill_sdk_packaging.py",
+    "tests/test_tickets.py",
+)
+RC21_PROTECTED_SOURCE_PATHS = (
+    'requirements.txt', 'requirements.lock', 'requirements-skills.lock',
+    'Dockerfile', 'database', 'skills', 'tools', 'bot.py', 'config.py',
+    'release_info.py', '.env.example', 'data/games_seed.json', 'data/game_catalog_expansion.json',
+)
+
+
+def verify_rc21_source_delta(git):
+    """Allow only the reviewed immutable RC20-to-RC21 source delta."""
+    baseline, candidate = RC20_PIN['commit'], RC21_PIN['commit']
+    if (git('diff', '--no-renames', '--name-only', baseline, candidate, '--').decode().splitlines() != list(RC21_SOURCE_PATHS)
+            or git('diff', '--no-renames', '--diff-filter=D', '--name-only', baseline, candidate, '--')):
+        raise Denied('MIGRATION_REQUIRES_OWNER')
+    for path in RC21_PROTECTED_SOURCE_PATHS:
+        if git('rev-parse', baseline + ':' + path) != git('rev-parse', candidate + ':' + path):
+            raise Denied('MIGRATION_REQUIRES_OWNER')
