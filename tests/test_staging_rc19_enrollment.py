@@ -125,3 +125,24 @@ def test_reject_moving_candidate_and_fallback_pins():
         target['commit'] = 'e' * 40
         with pytest.raises(Denied):
             generation.validate_generation(modified)
+
+
+def test_source_delta_rejects_unreviewed_paths():
+    def git(*args):
+        if args[:2] == ('diff', '--no-renames'):
+            return b'hosts/gamerhq/unreviewed.py\n'
+        raise AssertionError(args)
+    with pytest.raises(Denied):
+        generation.verify_rc19_source_delta(git)
+
+
+def test_rc19_exact_public_source_scope():
+    # Real immutable source check when explicitly enabled in CI; never fetch
+    # or consult live VPS in ordinary unit tests.
+    import os
+    import subprocess
+    if os.environ.get('GAMERHQ_RC19_SOURCE_PROOF') != 'true':
+        pytest.skip('Exact pinned Git proof is exercised in the controller job')
+    def git(*args):
+        return subprocess.check_output(['git', *args], timeout=30)
+    generation.verify_rc19_source_delta(git)

@@ -379,19 +379,6 @@ def prepare(backend, preview, approved_image, *, now, read=github):
                                     '--', 'hosts').decode().splitlines()
                 if changed_hosts != ['hosts/gamerhq/skill_resources.py', 'hosts/gamerhq/skill_runtime.py']:
                     raise Denied('MIGRATION_REQUIRES_OWNER')
-            elif rc19:
-                from .host_promotion import DIRECTORIES, FILES
-                paths = tuple(path for path in paths if path != 'hosts')
-                paths += ('tools', 'release_info.py', '.env.example')
-                if git('diff', '--no-renames', '--diff-filter=D', '--name-only', baseline, pin['commit'], '--'):
-                    raise Denied('MIGRATION_REQUIRES_OWNER')
-                expected = ['CHANGELOG.md', 'VERSION', 'cogs/server_management.py',
-                            'hosts/gamerhq/skill_discord.py', 'hosts/gamerhq/skill_runtime.py',
-                            'hosts/gamerhq/web_api.py', 'hosts/gamerhq/web_platform.py',
-                            'services/skill_channels.py']
-                if git('diff', '--no-renames', '--name-only', baseline, pin['commit'],
-                       '--', *DIRECTORIES, *FILES).decode().splitlines() != expected:
-                    raise Denied('MIGRATION_REQUIRES_OWNER')
             elif is_rc9_upgrade(policy):
                 from .host_promotion import DIRECTORIES, FILES
                 # One explicitly qualified Host adapter change; every other

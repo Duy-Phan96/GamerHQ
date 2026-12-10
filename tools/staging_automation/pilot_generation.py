@@ -1042,6 +1042,31 @@ def rc14_upgrade_documents(policy, profile, state, journal, *, source, preparati
 
 
 
+def verify_rc19_source_delta(git):
+    """Check exact frozen RC18-to-RC19 source scope, independent of image build."""
+    baseline, candidate = RC18_PIN['commit'], RC19_PIN['commit']
+    expected = [
+        '.github/workflows/staging-rc18-pilot-cutover.yml',
+        '.github/workflows/staging-rc18-pilot-prepare.yml',
+        'CHANGELOG.md', 'VERSION', 'cogs/server_management.py',
+        'docs/PERMISSIONS.md', 'docs/development/GAMERHQ_PRODUCT_ROADMAP.md',
+        'docs/development/RC19_PRIVATE_SKILL_DESTINATIONS.md', 'docs/skills/web-host-api-v1.md',
+        'hosts/gamerhq/skill_discord.py', 'hosts/gamerhq/skill_runtime.py',
+        'hosts/gamerhq/web_api.py', 'hosts/gamerhq/web_platform.py',
+        'services/skill_channels.py', 'tests/test_skill_channel_discovery.py',
+        'tests/test_skill_discord_host.py', 'tests/test_web_api.py',
+    ]
+    if (git('diff', '--no-renames', '--name-only', baseline, candidate, '--').decode().splitlines() != expected
+            or git('diff', '--no-renames', '--diff-filter=D', '--name-only', baseline, candidate, '--')):
+        raise Denied('MIGRATION_REQUIRES_OWNER')
+    for path in ('requirements.txt', 'requirements.lock', 'requirements-skills.lock',
+                 'pyproject.toml', 'Dockerfile', 'database', 'skill_runtime', 'skills',
+                 'tools', 'bot.py', 'config.py', 'release_info.py', '.env.example',
+                 'data/games_seed.json', 'data/game_catalog_expansion.json'):
+        if git('rev-parse', baseline + ':' + path) != git('rev-parse', candidate + ':' + path):
+            raise Denied('MIGRATION_REQUIRES_OWNER')
+
+
 def rc19_upgrade_documents(policy, profile, state, journal, *, source, preparation_digest, cutover_digest):
     """Construct documents from the terminal RC18 transaction; never authorize activation.
 

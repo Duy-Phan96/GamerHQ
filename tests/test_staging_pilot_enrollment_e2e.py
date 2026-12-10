@@ -2415,7 +2415,7 @@ def test_rc19_enrollment_preserves_rc18_and_resumes(active_upgrade_installed,mon
     old=f.root/'automation-controller/revisions'/installer.PREVIOUS
     old.mkdir(parents=True);os.chown(old,0,gid);old.chmod(0o750)
     for prefix in ('staging_automation','pilot-source/tools/staging_automation'):
-        for name in installer.MODULES | {'shallow_packages.py','rc18_packages.py','rc17_packages.py','rc15_packages.py','rc14_packages.py','rc10_packages.py'}:
+        for name in installer.MODULES | {'shallow_packages.py','rc18_packages.py','rc17_packages.py','rc16_packages.py','rc15_packages.py','rc14_packages.py','rc10_packages.py'}:
             put(old/prefix/name,git(f.mirror,'show',installer.PREVIOUS+':tools/staging_automation/'+name))
     # Pure generation module imports the existing policy guard. Copy it
     # unchanged, as the real installed controller does.

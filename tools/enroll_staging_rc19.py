@@ -334,6 +334,7 @@ def enroll(source, approval, *, checkpoint=lambda _: None):
                 git('fetch','--quiet','--depth=1',REPOSITORY,pin['commit'])
                 if digest(git('archive','--format=tar',pin['commit'])) != pin['archiveSha256']:
                     raise ValueError('ARCHIVE_PIN_REJECTED')
+            generation.verify_rc19_source_delta(git)
             policy, profile, state = generation.rc19_upgrade_documents(old_policy, old_profile, old_state, journal,
                 source=source, preparation_digest=hashes[WORKFLOWS[0]], cutover_digest=hashes[WORKFLOWS[1]])
             # Preserve the exact accepted RC18 descriptors and both private wheels.

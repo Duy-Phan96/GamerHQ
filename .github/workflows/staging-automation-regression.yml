@@ -171,6 +171,12 @@ jobs:
       - name: Focused active-pilot controller and rollback regressions
         run: |
           "$RUNNER_TEMP/enrollment-tests/bin/python" -m pytest -q tests/test_staging_pilot_generation.py tests/test_staging_pilot_activation.py tests/test_staging_host_promotion.py tests/test_staging_rc4_overlay_repair.py tests/test_staging_rc5_enrollment.py tests/test_staging_rc14_packages.py tests/test_staging_rc14_enrollment.py tests/test_staging_rc15_packages.py tests/test_staging_rc15_enrollment.py tests/test_staging_rc16_packages.py tests/test_staging_rc16_enrollment.py tests/test_staging_rc17_packages.py tests/test_staging_rc17_enrollment.py tests/test_staging_rc18_packages.py tests/test_staging_rc18_enrollment.py tests/test_staging_rc19_packages.py tests/test_staging_rc19_enrollment.py
+      - name: Verify frozen RC19 source scope
+        if: github.head_ref == 'chore/rc19-host-only-controller'
+        run: |
+          set -euo pipefail
+          git fetch origin 3816966f9d51c6aeff8d5da39ca39e654af9fcae
+          GAMERHQ_RC19_SOURCE_PROOF=true "$RUNNER_TEMP/enrollment-tests/bin/python" -m pytest -q tests/test_staging_rc19_enrollment.py::test_rc19_exact_public_source_scope
       - name: Publish exact reviewed RC19 installer checksum
         if: github.head_ref == 'chore/rc19-host-only-controller'
         env:
