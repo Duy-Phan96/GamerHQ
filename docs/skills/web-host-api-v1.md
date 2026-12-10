@@ -339,3 +339,17 @@ For Management UI Schema V1, configuration mutations include:
 
 Existing lifecycle rows migrate as configured to preserve deployed server
 behavior. Enablement remains independent from configuration.
+
+
+### Actor-aware channel resources (Issue #445)
+
+`GET /api/v1/servers/{guildId}/resources/channels` accepts the existing
+trusted `X-GamerHQ-Actor-Id` service header. When supplied, the Host verifies
+current manager membership and effective actor/bot View Channel access against
+a fresh Discord inventory before returning names or category metadata. The
+response adds `private` and `canSendMessages` for eligible text/news channels
+without treating all readable resources as sendable. Browser clients must
+forward the authenticated actor; legacy actorless trusted service calls keep
+their existing authorized-guild contract. The Discord Recurring Posts picker
+uses Host message-destination discovery directly. A web client may use the
+new eligibility flags without importing Skill-private code.

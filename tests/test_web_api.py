@@ -11,11 +11,11 @@ class FakePlatformService:
         return [{"id": str(value), "name": f"Guild {value}", "memberCount": 1, "manageable": True}
                 for value in authorized_guild_ids]
 
-    async def list_discord_channels(self, *, guild_id, authorized_guild_ids):
+    async def list_discord_channels(self, *, guild_id, authorized_guild_ids, actor_id=None):
         if guild_id not in set(authorized_guild_ids):
             from hosts.gamerhq.web_platform import WebPlatformAuthorizationError
             raise WebPlatformAuthorizationError()
-        return [{"id": "10", "name": "general", "kind": "text"}]
+        return [{"id": "10", "name": "general", "kind": "text", "actorId": actor_id}]
 
     async def list_discord_roles(self, *, guild_id, authorized_guild_ids):
         if guild_id not in set(authorized_guild_ids):
@@ -124,6 +124,15 @@ class WebApiTransportTests(unittest.IsolatedAsyncioTestCase):
             headers=self.headers("123"),
         )
         self.assertEqual(forbidden.status, 403)
+
+    async def test_channel_resource_route_forwards_only_trusted_actor(self):
+        headers = {**self.headers(), "X-GamerHQ-Actor-Id": "50"}
+        response = await self.client.get("/api/v1/servers/123/resources/channels?actorId=999", headers=headers)
+        self.assertEqual(response.status, 200)
+        self.assertEqual((await response.json())["channels"][0]["actorId"], 50)
+        headers["X-GamerHQ-Actor-Id"] = "invalid"
+        response = await self.client.get("/api/v1/servers/123/resources/channels", headers=headers)
+        self.assertEqual(response.status, 400)
 
     async def test_invalid_authorized_guild_header_is_rejected(self):
         response = await self.client.get(
