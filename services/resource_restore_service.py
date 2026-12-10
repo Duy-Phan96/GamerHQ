@@ -85,9 +85,17 @@ async def restore(guild, owner, draft):
         guild=guild, name=row["label"], id=0, category=parent,
         overwrites={}, overwrites_for=lambda _: discord.PermissionOverwrite(),
     )
-    rights = operations.rights(guild, row, blank)
-    create = parent.create_voice_channel if row["kind"] == "voice" else parent.create_text_channel
-    resource = await create(row["label"], overwrites=rights, reason="Confirmed GamerHQ removed-resource restore")
+    from services import community_forums
+    if row["kind"] == "forum":
+        if community_forums.creation_issue(guild) or operations.private(parent):
+            raise ServerMessageError("Forum restore requires a verified public Community category.")
+        rights = operations.setup_policy(guild, row, parent)
+        resource = await guild.create_forum(row["label"], category=parent, overwrites=rights,
+            reason="Confirmed GamerHQ removed-resource restore", **community_forums.creation_options(row["name"]))
+    else:
+        rights = operations.rights(guild, row, blank)
+        create = parent.create_voice_channel if row["kind"] == "voice" else parent.create_text_channel
+        resource = await create(row["label"], overwrites=rights, reason="Confirmed GamerHQ removed-resource restore")
     operations.persist(guild, row, resource)
     db.set_setting(f"managed_channel_removed:{guild.id}:{row['name']}", "0")
 
@@ -97,6 +105,8 @@ async def restore(guild, owner, draft):
         guild, "channel", row["name"], resource.id, owner.id, "channel_restore",
         {"removed": True}, structure.snapshot_channel(resource), reversible=False,
     )
+    if row["kind"] == "forum":
+        await community_forums.require_tag(resource)
     await structure._announce(
         guild, change, "Managed Channel Restored",
         f"{resource.mention} was explicitly restored by the server owner.",
