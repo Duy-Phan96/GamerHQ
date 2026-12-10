@@ -51,10 +51,11 @@ class EventView(discord.ui.View):
 class EventPicker(EventView):
     PAGE_SIZE = 25
 
-    def __init__(self, cog, interaction, events, counts, action, title):
+    def __init__(self, cog, interaction, events, counts, action, title, *, applications=False):
         super().__init__(cog, interaction)
         self.events = sorted(events, key=lambda event: (event.get("nextOccurrence") or float("inf"), event["config"]["name"].casefold()))
         self.action, self.title, self.counts = action, title, counts
+        self.applications = applications
         self.page = 0
         self.rebuild()
 
@@ -94,10 +95,21 @@ class EventPicker(EventView):
 
             button.callback = turn
             self.add_item(button)
+        if self.applications:
+            button = discord.ui.Button(label="Applications", row=1)
+
+            async def applications(interaction):
+                if await self.interaction_check(interaction):
+                    from cogs.event_applications import show_mine
+                    await interaction.response.defer(ephemeral=True)
+                    await show_mine(self.cog, interaction)
+
+            button.callback = applications
+            self.add_item(button)
 
 
 class EventActions(EventView):
-    def __init__(self, cog, interaction, event, occurrences, manages, *, attendance=False):
+    def __init__(self, cog, interaction, event, occurrences, manages, *, attendance=False, applications=False):
         super().__init__(cog, interaction)
         self.event = event
         self.session = min((row for row in occurrences if session_open(row, event)),
@@ -111,7 +123,13 @@ class EventActions(EventView):
             actions.append(("leave", "Skip Session" if event["config"].get("kind") == "recurring" else "Leave Event"))
         elif event["status"] == "active" and (event["config"]["visibility"] == "public"
                 or user in event["members"] or user == event.get("ownerId")):
-            actions.append(("join", "Join"))
+            if applications and event["config"].get("participationMode") == "application_required" and user not in event["members"]:
+                actions.append(("apply", "Apply"))
+            else:
+                actions.append(("join", "Join"))
+        if applications and user == event.get("ownerId") and (
+                event["config"].get("participationMode") == "application_required" or "applicationPolicyRevision" in event):
+            actions.append(("manage-applications", "Manage Applications"))
         if event["config"].get("kind") == "recurring" and (
                 user in event["members"] or user == event.get("ownerId") or attending):
             actions.append(("leave-series", "Leave Event Permanently"))

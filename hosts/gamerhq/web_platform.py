@@ -300,6 +300,14 @@ class GamerHQWebPlatformService:
         actor_id: int | None = None,
     ) -> dict[str, Any]:
         guild = self._require_guild(guild_id, authorized_guild_ids)
+        # Phase 3 is Discord-only until a separately reviewed Web adapter.
+        # Never route a browser-supplied delivery receipt, application answer,
+        # or unsupported opt-in draft via generic management endpoints.
+        if skill_id == "event-manager" and (
+                contract_id.startswith("event-manager.application-")
+                or (contract_id in {"event-manager.create.v1", "event-manager.validate.v1", "event-manager.update.v1"}
+                    and ("participationMode" in payload or "applicationQuestions" in payload))):
+            raise WebPlatformAuthorizationError("Event applications are managed in Discord.")
         if skill_id == "event-manager" and contract_id in MEMBER_EVENT_CONTRACTS:
             await self._require_member(guild, actor_id)
             if contract_id == "event-manager.attendance-plan.v1":
