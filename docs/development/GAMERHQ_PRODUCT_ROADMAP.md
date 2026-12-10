@@ -2,6 +2,19 @@
 
 _Owner direction clarified 2026-12-03; actionable plan, not a claim that all checks passed._
 
+## Community team recruitment — owner extension 2026-12-10 (#459)
+
+Workstream Phase 4 (chat sequencing; canonical Applications & Event Team E01–E03).
+Keep role recruitment distinct from Phase 3 per-event participation applications.
+GamerHQ intends to recruit Moderators and Event Managers on an ongoing basis once
+owner-approved. See [#459](https://github.com/Duy-Phan96/GamerHQ/issues/459) and
+[design/acceptance](PHASE_4_COMMUNITY_TEAM.md). Intake source is in development;
+no live recruitment enabled, no role or official-event authority granted.
+The managed Applications board and role decision/grant workflow require follow-up.
+Official-event authorization and persistence remain in the Event Manager Skill;
+do not duplicate those in Host. Preserve #454 community forums/publisher and #457
+RC20 integration; Mainchat owns release coordination. Phase 5 XP is out of scope.
+
 ## Product goal and priority
 
 **Ship a ready-to-use reusable Gaming Community template on the Discord Host.** GamerHQ is the owner's first reference installation, not the product boundary. The first usable template includes coherent core structure, entry messages, roles/game selection, reviewed onboarding and the existing basic member journeys. Support independent optional Skill selection and later expansion, not a mandatory all-features bundle. Keep the existing deployment and privacy gates.

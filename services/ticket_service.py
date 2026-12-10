@@ -31,7 +31,12 @@ TICKET_TYPES = {
     'ENERGY_COURSE_REQUEST': 'Energy Course Request',
     'FINANCE_REQUEST': 'Finance Request',
 }
-ACTIVE_TICKET_TYPES = {'GENERAL_SUPPORT', 'ELECTRICITY_REQUEST'}
+TEAM_APPLICATIONS = {
+    'MODERATOR_APPLICATION': ('Moderator', 'How would you help members or handle a conflict?'),
+    'EVENT_MANAGER_APPLICATION': ('Event Manager', 'What kind of events would you organize?'),
+}
+TICKET_TYPES.update({kind: label + ' Application' for kind, (label, _) in TEAM_APPLICATIONS.items()})
+ACTIVE_TICKET_TYPES = {'GENERAL_SUPPORT', 'ELECTRICITY_REQUEST'} | TEAM_APPLICATIONS.keys()
 # Legacy types remain readable/closable, but cannot open new requests.
 REQUEST_COPY = {
     'ELECTRICITY_REQUEST': ('⚡ Electricity Tariff Request',
@@ -58,6 +63,56 @@ _user_locks, _ticket_locks, _recovery_locks, _entry_locks = {}, {}, {}, {}
 
 def staff(member):
     return member.id == member.guild.owner_id or any(is_staff(role) for role in member.roles)
+
+
+def recruitment_key(guild, kind):
+    tenants.require_guild(guild.id)
+    if kind not in TEAM_APPLICATIONS:
+        raise ValueError('Unknown team position.')
+    return f'team_recruitment:{guild.id}:{kind}'
+
+
+def recruitment_enabled(guild, kind):
+    return db.get_setting(recruitment_key(guild, kind)) == '1'
+
+
+def recruitment_owner(guild, actor):
+    if (guild is None or actor is None or actor.guild.id != guild.id
+            or actor.id != guild.owner_id or actor.bot
+            or guild.get_member(actor.id) is None):
+        raise ValueError('Only the current server owner can configure recruitment.')
+    tenants.require_guild(guild.id)
+
+
+def set_recruitment(guild, actor, kind, enabled, *, expected, confirmed=False):
+    recruitment_owner(guild, actor)
+    if not confirmed or type(enabled) is not bool or type(expected) is not bool:
+        raise ValueError('Review and explicitly confirm recruitment settings.')
+    if recruitment_enabled(guild, kind) != expected:
+        raise ValueError('Recruitment settings changed. Open a fresh preview.')
+    db.set_setting(recruitment_key(guild, kind), '1' if enabled else '0')
+
+
+def recruitment_applicant(guild, member, kind):
+    if guild is None or member is None or member.guild.id != guild.id or member.bot:
+        raise ValueError('Team applications are available to current server members.')
+    tenants.require_guild(guild.id)
+    current = guild.get_member(member.id)
+    if current is None or current.guild.id != guild.id or current.bot:
+        raise ValueError('Team applications are available to current server members.')
+    if not recruitment_enabled(guild, kind):
+        raise ValueError('Recruitment for this position is currently paused.')
+    return current
+
+
+async def open_team_application(guild, member, kind, motivation, contribution):
+    member = recruitment_applicant(guild, member, kind)
+    motivation, contribution = motivation.strip(), contribution.strip()
+    if not 1 <= len(motivation) <= 400 or not 1 <= len(contribution) <= 400:
+        raise ValueError('Please answer both questions (1–400 characters each).')
+    label, question = TEAM_APPLICATIONS[kind]
+    description = f'Why would you like to join the team?\n{motivation}\n\n{question}\n{contribution}'
+    return await open_ticket(guild, member, label + ' Application', description, ticket_type=kind)
 
 
 def get(ticket_id):
@@ -190,6 +245,8 @@ def marker(guild_id,ticket_id): return f'gamerhq:ticket:{guild_id}:{ticket_id}'
 
 def ticket_title(item):
     kind = item.get('ticket_type', 'GENERAL_SUPPORT')
+    if kind in TEAM_APPLICATIONS:
+        return f'# {TEAM_APPLICATIONS[kind][0]} Application · #{item["id"]:04d}'
     return '# ' + REQUEST_COPY[kind][0] if kind in REQUEST_COPY else f'# 🎫 Support Ticket #{item["id"]:04d}'
 
 
@@ -197,6 +254,15 @@ def opening_text(item):
     assigned = f'<@{item["assigned_staff_id"]}>' if item['assigned_staff_id'] else 'Not assigned'
     unavailable = ' (left/unavailable)' if item['creator_left'] else ''
     kind = item.get('ticket_type', 'GENERAL_SUPPORT')
+    if kind in TEAM_APPLICATIONS:
+        answers = discord.utils.escape_markdown(discord.utils.escape_mentions(item['description']))
+        intro = ('This application ticket is closed. Its private history is retained.'
+                 if item['status'] == 'CLOSED' else
+                 'Thank you for applying! Existing authorized support staff can review this private application. '
+                 'Ticket closure is not an acceptance decision. No role is granted by this ticket.')
+        return (f'{ticket_title(item)}\n\n{intro}\n\n'
+                f'Applicant: <@{item["creator_discord_id"]}>{unavailable}\n'
+                f'Assigned to: {assigned}\nStatus: {item["status"]}\n\n{answers}')
     if kind == 'ELECTRICITY_REQUEST':
         intro = REQUEST_COPY[kind][1] if item['status'] != 'CLOSED' else 'This request is closed. Its history remains available to you and the GamerHQ team.'
         return (f'{ticket_title(item)}\n\n{intro}\n\n'
@@ -303,6 +369,8 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
     if member.guild.id!=guild.id or member.bot:
         raise ValueError('Tickets are available to server members.')
     async with _user_locks.setdefault((guild.id,member.id),asyncio.Lock()):
+        if ticket_type in TEAM_APPLICATIONS:
+            member = recruitment_applicant(guild, member, ticket_type)
         category=mapped(guild,'support-tickets',True)
         if not category:
             raise ServerMessageError('Tickets are not set up yet. Please contact an admin.')
@@ -314,7 +382,7 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
         with db.connect() as conn:
             conn.execute('BEGIN IMMEDIATE')
             rows=conn.execute("SELECT * FROM support_tickets WHERE guild_id=? AND creator_discord_id=? AND ticket_type=? AND status!='CLOSED' ORDER BY id",(guild.id,member.id,ticket_type)).fetchall()
-            if len(rows)>=limit(guild):
+            if len(rows) >= (1 if ticket_type in TEAM_APPLICATIONS else limit(guild)):
                 return dict(rows[0]),False
             same=next((r for r in rows if r['subject']==subject and r['description']==description and r['created_at']>=now-30),None)
             if same:return dict(same),False

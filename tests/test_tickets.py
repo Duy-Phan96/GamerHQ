@@ -83,6 +83,73 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((await tickets.open_ticket(self.guild,self.a,'Different','Body'))[1])
         self.assertFalse((await tickets.open_ticket(self.guild,self.a,'Third','Body'))[1])
 
+    async def test_team_recruitment_opt_in_is_owner_only_and_role_specific(self):
+        moderator = 'MODERATOR_APPLICATION'
+        events = 'EVENT_MANAGER_APPLICATION'
+        with self.assertRaisesRegex(ValueError, 'paused'):
+            await tickets.open_team_application(self.guild, self.a, moderator, 'Help', 'Listen')
+        with self.assertRaisesRegex(ValueError, 'owner'):
+            tickets.set_recruitment(self.guild, self.mod, moderator, True, expected=False, confirmed=True)
+        self.guild.owner_id = self.mod.id
+        with self.assertRaisesRegex(ValueError, 'confirm'):
+            tickets.set_recruitment(self.guild, self.mod, moderator, True, expected=False)
+        tickets.set_recruitment(self.guild, self.mod, moderator, True, expected=False, confirmed=True)
+        self.assertTrue(tickets.recruitment_enabled(self.guild, moderator))
+        self.assertFalse(tickets.recruitment_enabled(self.guild, events))
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            tickets.set_recruitment(self.guild, self.mod, moderator, False, expected=False, confirmed=True)
+        with self.assertRaisesRegex(ValueError, 'paused'):
+            await tickets.open_team_application(self.guild, self.a, events, 'Host', 'Co-op')
+        with self.assertRaisesRegex(ValueError, 'both questions'):
+            await tickets.open_team_application(self.guild, self.a, moderator, ' ', 'Help')
+        self.assertEqual(tickets.list_tickets(self.guild.id), [])
+
+    async def test_team_application_private_deduplication_and_independent_support(self):
+        moderator = 'MODERATOR_APPLICATION'
+        events = 'EVENT_MANAGER_APPLICATION'
+        self.guild.owner_id = self.mod.id
+        for kind in (moderator, events):
+            tickets.set_recruitment(self.guild, self.mod, kind, True, expected=False, confirmed=True)
+        db.set_setting('ticket_open_limit:1', 5)
+        results = await asyncio.gather(*(tickets.open_team_application(
+            self.guild, self.a, moderator, f'Help {i}', 'Welcome and guide') for i in range(3)))
+        self.assertEqual(sum(created for _, created in results), 1)
+        item = results[0][0]
+        self.assertTrue(all(row['id'] == item['id'] for row, _ in results))
+        self.assertEqual(item['ticket_type'], moderator)
+        channel = self.guild.get_channel(item['channel_id'])
+        tickets.check_private(channel, self.a.id)
+        self.assertIsNone(channel.overwrites_for(self.b).view_channel)
+        self.assertFalse(channel.overwrites_for(self.guild.default_role).view_channel)
+        opening = channel.messages[item['opening_message_id']]
+        self.assertIn('Moderator Application', opening.content)
+        self.assertIn('Welcome and guide', opening.content)
+        self.assertIn('No role is granted', opening.content)
+        event_item, created = await tickets.open_team_application(self.guild, self.a, events, 'Host', 'Co-op')
+        self.assertTrue(created)
+        self.assertNotEqual(item['id'], event_item['id'])
+        support = await self.create(self.a)
+        self.assertNotEqual(item['id'], support['id'])
+        self.assertEqual(len(tickets.list_tickets(self.guild.id)), 3)
+        tickets.set_recruitment(self.guild, self.mod, moderator, False, expected=True, confirmed=True)
+        with self.assertRaisesRegex(ValueError, 'paused'):
+            await tickets.open_team_application(self.guild, self.a, moderator, 'Again', 'Help')
+        self.assertEqual(tickets.get(item['id'])['status'], 'OPEN')
+        self.assertEqual(len(tickets.list_tickets(self.guild.id)), 3)
+
+    async def test_team_application_rejects_stale_membership_and_other_guild_scope(self):
+        kind = 'MODERATOR_APPLICATION'
+        self.guild.owner_id = self.mod.id
+        tickets.set_recruitment(self.guild, self.mod, kind, True, expected=False, confirmed=True)
+        self.members.pop(self.a.id)
+        with self.assertRaisesRegex(ValueError, 'current server members'):
+            await tickets.open_team_application(self.guild, self.a, kind, 'Help', 'Welcome')
+        from database import tenants
+        with tenants._bind(tenants.GuildTenant(71, db.current_path())):
+            with self.assertRaises(PermissionError):
+                tickets.recruitment_enabled(self.guild, kind)
+        self.assertEqual(tickets.list_tickets(self.guild.id), [])
+
     async def test_validation_required_fields_and_feature(self):
         for subject,description,feature in [('', 'body','Bot'),('subject',' ','Bot'),('x'*101,'body','Bot'),('subject','x'*901,'Bot'),('subject','body','bad')]:
             with self.assertRaises(ValueError): await tickets.open_ticket(self.guild,self.a,subject,description,feature)

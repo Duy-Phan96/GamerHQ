@@ -69,6 +69,87 @@ class TicketModal(discord.ui.Modal, title='Create Support Ticket'):
     async def on_error(self, interaction, error):
         await report_error(interaction,error,'ticket form')
 
+class TeamApplicationModal(discord.ui.Modal):
+    def __init__(self, guild_id, actor_id, kind):
+        label, question = tickets.TEAM_APPLICATIONS[kind]
+        super().__init__(title=f'{label} Application', timeout=240)
+        self.guild_id, self.actor_id, self.kind = guild_id, actor_id, kind
+        self.motivation = discord.ui.TextInput(label='Why would you like to join the team?',
+            style=discord.TextStyle.paragraph, max_length=400)
+        self.contribution = discord.ui.TextInput(label=question,
+            style=discord.TextStyle.paragraph, max_length=400)
+        self.add_item(self.motivation)
+        self.add_item(self.contribution)
+
+    async def on_submit(self, interaction):
+        await interaction.response.defer(ephemeral=True)
+        try:
+            if (interaction.guild_id != self.guild_id or interaction.user.id != self.actor_id
+                    or interaction.guild is None):
+                raise ValueError('This application belongs to another member or server.')
+            item, created = await tickets.open_team_application(
+                interaction.guild, interaction.user, self.kind, str(self.motivation), str(self.contribution))
+            await reply_opened_ticket(interaction, item, created, request=True)
+        except Exception as error:
+            await reply_error(interaction, error)
+
+    async def on_error(self, interaction, error):
+        await report_error(interaction, error, 'team application')
+
+
+class RecruitmentConfirm(SafeView):
+    def __init__(self, guild_id, actor_id, kind, enabled, expected):
+        super().__init__(timeout=120)
+        self.guild_id, self.actor_id, self.kind = guild_id, actor_id, kind
+        self.enabled, self.expected = enabled, expected
+        self.used = False
+
+    @discord.ui.button(label='Confirm recruitment settings', style=discord.ButtonStyle.primary)
+    async def confirm(self, interaction, button):
+        await interaction.response.defer(ephemeral=True)
+        try:
+            if (self.used or interaction.guild_id != self.guild_id
+                    or interaction.user.id != self.actor_id or interaction.guild is None):
+                raise ValueError('This recruitment confirmation is no longer available.')
+            tickets.set_recruitment(interaction.guild, interaction.user, self.kind,
+                                    self.enabled, expected=self.expected, confirmed=True)
+            self.used = True
+            self.stop()
+            await interaction.followup.send('Recruitment settings saved. Existing tickets are unchanged.',
+                                            ephemeral=True)
+        except Exception as error:
+            await reply_error(interaction, error)
+
+    @discord.ui.button(label='Cancel', style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction, button):
+        if interaction.guild_id != self.guild_id or interaction.user.id != self.actor_id:
+            return await interaction.response.send_message('This confirmation belongs to another session.',
+                                                           ephemeral=True)
+        self.used = True
+        self.stop()
+        await interaction.response.edit_message(content='Recruitment settings unchanged.', view=None)
+
+
+class TeamApplicationEntry(SafeView):
+    """Private, actor-bound selection and explicit notice before the modal."""
+    def __init__(self, guild_id, actor_id, kind):
+        super().__init__(timeout=120)
+        self.guild_id, self.actor_id, self.kind = guild_id, actor_id, kind
+
+    @discord.ui.button(label='Continue to application', style=discord.ButtonStyle.primary)
+    async def continue_application(self, interaction, button):
+        try:
+            if (interaction.guild_id != self.guild_id or interaction.user.id != self.actor_id
+                    or interaction.guild is None):
+                raise ValueError('This application belongs to another member or server.')
+            tickets.recruitment_applicant(interaction.guild, interaction.user, self.kind)
+            await interaction.response.send_modal(
+                TeamApplicationModal(self.guild_id, self.actor_id, self.kind))
+            self.stop()
+        except (ValueError, PermissionError) as error:
+            await interaction.response.send_message(f'⚠️ {error}', ephemeral=True)
+
+
 class TicketEntry(SafeView):
     def __init__(self): super().__init__(timeout=None)
 
@@ -556,8 +637,43 @@ class TicketRecoveryConfirmView(SafeView):
 
 class Tickets(commands.Cog):
     ticket_tools = app_commands.Group(name='tickets', description='Support ticket tools for GamerHQ staff.')
+    applications = app_commands.Group(name='applications', description='Apply to join the community team.')
 
     def __init__(self,bot): self.bot=bot
+
+    @applications.command(name='apply', description='Apply privately for a community team position.')
+    @app_commands.choices(position=[app_commands.Choice(name='Moderator', value='MODERATOR_APPLICATION'),
+                                    app_commands.Choice(name='Event Manager', value='EVENT_MANAGER_APPLICATION')])
+    async def apply_team(self, interaction: discord.Interaction, position: str):
+        try:
+            tickets.recruitment_applicant(interaction.guild, interaction.user, position)
+            label = tickets.TEAM_APPLICATIONS[position][0]
+            await interaction.response.send_message(
+                f'Apply as {label}. Your answers will be saved in a private support ticket '
+                'visible to you and the server’s existing authorized support staff. '
+                'Do not include personal contact details, passwords or sensitive information. '
+                'Submitting does not grant a role.',
+                view=TeamApplicationEntry(interaction.guild_id, interaction.user.id, position), ephemeral=True)
+        except (ValueError, PermissionError) as error:
+            await interaction.response.send_message(f'⚠️ {error}', ephemeral=True)
+
+    @applications.command(name='configure', description='Owner: review opening or pausing team recruitment.')
+    @app_commands.choices(position=[app_commands.Choice(name='Moderator', value='MODERATOR_APPLICATION'),
+                                    app_commands.Choice(name='Event Manager', value='EVENT_MANAGER_APPLICATION')])
+    async def configure_recruitment(self, interaction: discord.Interaction, position: str, enabled: bool):
+        try:
+            tickets.recruitment_owner(interaction.guild, interaction.user)
+            expected = tickets.recruitment_enabled(interaction.guild, position)
+            label = tickets.TEAM_APPLICATIONS[position][0]
+            await interaction.response.send_message(
+                f'{label} recruitment: {"Open" if expected else "Paused"} → '
+                f'{"Open" if enabled else "Paused"}.\n'
+                'The existing private support-ticket access policy applies. No role or channel will be '
+                'created or granted. Existing application history is retained.',
+                view=RecruitmentConfirm(interaction.guild_id, interaction.user.id, position, enabled, expected),
+                ephemeral=True)
+        except (ValueError, PermissionError) as error:
+            await interaction.response.send_message(f'⚠️ {error}', ephemeral=True)
 
     @ticket_tools.command(name='overview', description='Review active and closed support tickets.')
     async def overview(self, interaction: discord.Interaction):

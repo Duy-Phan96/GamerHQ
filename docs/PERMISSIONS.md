@@ -120,3 +120,18 @@ Embed Links or Read Message History grant is required for plain text; embeds
 need Embed Links at send time. Preview/create/update and delivery revalidate
 permissions; Discord remains authoritative at the send boundary. Missing rights
 never trigger automatic permission or role changes.
+
+## Community team recruitment (Phase 4, #459)
+
+Initial private intake is optional, disabled by default per guild and position.
+Only the current server owner can preview and confirm opening/pausing via
+`/applications configure`. No permission or role grant is performed. Applicants
+must be current members; answers go into the existing private support ticket
+using its existing staff access policy, not a public channel. Existing staff
+with approved ticket visibility can see application answers. This access scope
+and retention must be reviewed before live activation; do not broaden Staff
+permissions or grant access to applications merely to support events. Existing
+support ticket requirements and recovery checks apply without new Discord
+permissions. The future moderator role must not carry Administrator, Manage
+Server or Manage Roles; no automatic Kick/Ban or unrelated private-area grants.
+Official-event actions must be separately authorized by the Skill.
