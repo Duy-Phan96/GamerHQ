@@ -2,6 +2,20 @@
 
 _Owner direction clarified 2026-12-03; actionable plan, not a claim that all checks passed._
 
+## Community team recruitment — owner extension 2026-12-10 (#459)
+
+Workstream Phase 4 (chat sequencing; canonical Applications & Event Team E01–E03).
+Keep role recruitment distinct from Phase 3 per-event participation applications.
+GamerHQ intends to recruit Moderators and Event Managers on an ongoing basis once
+owner-approved. See [#459](https://github.com/Duy-Phan96/GamerHQ/issues/459) and
+[design/acceptance](PHASE_4_COMMUNITY_TEAM.md). Intake and opt-in managed board
+source are prepared in draft PR #460; exact-head CI pending. No live recruitment
+enabled, no role or official-event authority granted. Role decision/grant
+workflow requires follow-up.
+Official-event authorization and persistence remain in the Event Manager Skill;
+do not duplicate those in Host. Preserve #454 community forums/publisher and #457
+RC20 integration; Mainchat owns release coordination. Phase 5 XP is out of scope.
+
 ## Product goal and priority
 
 **Ship a ready-to-use reusable Gaming Community template on the Discord Host.** GamerHQ is the owner's first reference installation, not the product boundary. The first usable template includes coherent core structure, entry messages, roles/game selection, reviewed onboarding and the existing basic member journeys. Support independent optional Skill selection and later expansion, not a mandatory all-features bundle. Keep the existing deployment and privacy gates.
@@ -200,3 +214,12 @@ Work in priority order; close real bugs before new capabilities. For each featur
 - Status: implementation candidate; exact-head CI and Staging acceptance pending.
 - Next gate: verify private text channel create/edit and scheduled delivery on
   Staging, confirm normal member cannot see it, then use protected release process.
+
+Owner UX clarification (#459, 2026-12-10): member applications are button-only,
+with short editable answers and private ticket. Admin Accept assigns the reviewed
+role; Decline includes a private message and closes after 24 hours of verified
+delivery. No member commands. Source in progress; no live activation.
+
+Button-only recruitment and role assignment source implemented in #460; exact-head
+CI, role configuration/visibility and release acceptance remain pending. Official
+Event Skill authorization is independent and not yet implemented.

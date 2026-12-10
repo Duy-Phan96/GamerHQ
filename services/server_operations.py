@@ -89,6 +89,11 @@ def definitions(guild):
             result.append(dict(key=f'managed_channel:{guild.id}:{child}', kind=channel.kind, name=child,
                                label=channel.name, aliases=names, private=category.private, parent=parent,
                                optional=channel.optional))
+    from services import team_recruitment_board as recruitment
+    if recruitment.requested(guild) and not removed(guild, 'applications'):
+        result.append(dict(key=recruitment.mapping(guild), kind='text', name='applications',
+                           label='📋・applications', aliases={'applications'}, private=False,
+                           parent=f'managed_category:{guild.id}:start-here', optional=False))
     for group, options in ROLE_GROUPS.items():
         for option in options:
             result.append(dict(key='base:' + option.key, kind='role', name=option.key,
@@ -328,6 +333,9 @@ def message_view(guild, key):
     if key.startswith('ticket_entry:'):
         from cogs.tickets import TicketEntry
         return TicketEntry()
+    if key == f'applications_board:{guild.id}':
+        from cogs.tickets import TeamRecruitmentBoard
+        return TeamRecruitmentBoard()
     if key == f'temporary_voice_intro:{guild.id}':
         from cogs.voice_controls import VoiceManageEntry
         return VoiceManageEntry()
@@ -1046,6 +1054,10 @@ async def inspect_message(guild, key, channel, content, default_content, *, boar
     if content is None or default_content is None:
         return dict(row, reason='Default content unavailable; review the destination configuration')
     try:
+        from services import team_recruitment_board as recruitment
+        if key == recruitment.key(guild):
+            if problem := await recruitment.history_problem(guild, channel):
+                return dict(row, reason=problem)
         state = managed.load(key)
         raw = messages.mapping(key)
         row['raw'] = raw
@@ -1323,6 +1335,13 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
             if bulk and actor.id != guild.owner_id:
                 raise ServerMessageError('Owner required.')
             key, kind = row['key'], row['kind']
+            if key in (f'applications_board:{guild.id}', f'managed_channel:{guild.id}:applications'):
+                if actor.id != guild.owner_id:
+                    skipped.append(row['label'] + ': owner review required')
+                    continue
+                if mode == 'setup' and create_checkpoint is None:
+                    skipped.append(row['label'] + ': use confirmed server template setup for checkpointed creation')
+                    continue
             if bulk and bulk_action(row) == 'reuse' and row['status'] == 'EXACT_MATCH':
                 available[key] = row['resource']
                 result['already_configured'].append(row['label'])

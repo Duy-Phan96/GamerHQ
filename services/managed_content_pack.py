@@ -21,13 +21,13 @@ SCOPE = "GamerHQ reference community"
 TOKEN = re.compile(r"\{([a-z0-9-]+)\}")
 CHANNELS = frozenset({
     "welcome", "guide", "choose-your-games", "choose-your-roles", "suggestions",
-    "need-support", "community-events", "looking-for-group", "create-event",
+    "need-support", "community-events", "looking-for-group", "create-event", "applications",
     "public-events", "bot-commands", "announcements", "general", "support-gamerhq",
     "gaming-news", "gaming-deals", "free-games", "amazon", "ai-tools", "electricity",
 })
 FIXED = {
     "guide": "central_guide", "suggestions-entry": "suggestions_entry",
-    "need-support": "ticket_entry", "community-events": "community_events",
+    "need-support": "ticket_entry", "community-events": "community_events", "applications": "applications_board",
     "public-events": "public_events_intro", "temporary-voice": "temporary_voice_intro",
 }
 ROLES = {
