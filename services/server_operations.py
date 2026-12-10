@@ -1335,6 +1335,10 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
             if bulk and actor.id != guild.owner_id:
                 raise ServerMessageError('Owner required.')
             key, kind = row['key'], row['kind']
+            from services import managed_rules as rules
+            if key == rules.key(guild) and actor.id != guild.owner_id:
+                skipped.append(row['label'] + ': owner review required')
+                continue
             if bulk and bulk_action(row) == 'reuse' and row['status'] == 'EXACT_MATCH':
                 available[key] = row['resource']
                 result['already_configured'].append(row['label'])
@@ -1357,6 +1361,10 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                             raise ServerMessageError('Message changed; reopen reconciliation.')
                         messages.references(selected, key)
                         managed.require_admin(guild, actor)
+                        if key == rules.key(guild):
+                            if actor.id != guild.owner_id or rules.evidence(latest) != rules.evidence(resource):
+                                raise ServerMessageError('Rules changed or owner review required; reopen the preview.')
+                            resource = latest
                     elif kind in ('role', 'bot-role', 'staff-role'):
                         if any(g.get('role_id') == selected for g in db.get_all_games(active_only=False)):
                             if bulk:
@@ -1458,7 +1466,6 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                         managed.require_admin(guild, actor)
                         if actor.id != guild.owner_id:
                             raise ServerMessageError('Owner required.')
-                        from services import managed_rules as rules
                         if key == rules.key(guild):
                             resource = await create_checked(key, rules.apply_reviewed, guild, actor, current, confirmed=True)
                         else:

@@ -244,6 +244,8 @@ async def apply_reviewed(guild, actor, row, *, confirmed=False):
         if evidence(message) != evidence(row['selected']):
             raise ServerMessageError('Rules message changed; reopen the preview.')
         managed.require_admin(guild, actor)
+        if actor.id != guild.owner_id:
+            raise ServerMessageError('Owner required to register Rules.')
         return register(guild, row, message)
     if action in ('CREATE', 'MIGRATE'):
         legacy = list(evidence(row['selected'])) if action == 'MIGRATE' else None
@@ -276,12 +278,19 @@ async def apply_reviewed(guild, actor, row, *, confirmed=False):
             if message.content != state['content']:
                 await message.edit(content=state['content'], view=None, allowed_mentions=discord.AllowedMentions.none())
             message = await channel.fetch_message(message.id)
+            managed.require_admin(guild, actor)
+            if actor.id != guild.owner_id:
+                raise ServerMessageError('Owner required to finish Rules recovery.')
             return register(guild, row, message, state=state)
     managed.require_admin(guild, actor)
+    if actor.id != guild.owner_id:
+        raise ServerMessageError('Owner required to pin Rules.')
     if not message.pinned:
         await message.pin(reason='Owner-confirmed managed Rules publication')
     message = await channel.fetch_message(message.id)
     managed.require_admin(guild, actor)
+    if actor.id != guild.owner_id:
+        raise ServerMessageError('Owner required to finish Rules registration.')
     return register(guild, row, message, state=state)
 
 

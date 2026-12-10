@@ -1,5 +1,5 @@
 """Offline Rules lifecycle tests using the existing stateful Discord fakes."""
-import copy
+import asyncio
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -124,6 +124,31 @@ class ManagedRulesTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(state['customized'])
         self.assertEqual(original.edits, 0)
         self.assertEqual(self.channel.sends, 0)
+        self.assertEqual((await self.preview())['action'], 'REGISTERED')
+
+    async def test_generic_reconcile_cannot_bypass_owner_review(self):
+        pin = self.add_message(self.channel, rules.DEFAULT_COPY, pinned=True)
+        for actor in (self.admin, self.owner):
+            draft = await ops.preview(self.guild, actor, 'reconcile', self.bot, scope='messages')
+            row = next(r for r in draft['rows'] if r['key'] == self.key)
+            self.assertEqual(row['status'], 'SAFE_ADOPTION')
+            done, skipped = await ops.apply(self.guild, actor, dict(draft, rows=[row]), self.bot,
+                                            confirmed=True, choices={self.key: pin.id})
+            if actor is self.admin:
+                self.assertEqual(done, [])
+                self.assertIsNone(managed.load(self.key))
+                self.assertIsNone(db.get_setting(self.key))
+            else:
+                self.assertEqual(len(done), 1)
+                self.assertEqual(managed.load(self.key)['message_id'], pin.id)
+        self.assertEqual(pin.edits, 0)
+        self.assertEqual(self.channel.sends, 0)
+
+    async def test_concurrent_confirmations_publish_at_most_once(self):
+        draft = await self.preview()
+        results = await asyncio.gather(self.confirm(draft), self.confirm(draft), return_exceptions=True)
+        self.assertEqual(sum(isinstance(r, ServerMessageError) for r in results), 1)
+        self.assertEqual(self.channel.sends, 1)
         self.assertEqual((await self.preview())['action'], 'REGISTERED')
 
     async def test_manual_migration_only_owner_can_confirm_and_old_pin_is_retained(self):
