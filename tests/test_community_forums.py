@@ -59,7 +59,9 @@ class ForumOperationTests(unittest.IsolatedAsyncioTestCase):
 
     def owner(self):
         self.guild.owner_id = 42
-        return SimpleNamespace(id=42, guild_permissions=discord.Permissions(administrator=True))
+        actor = SimpleNamespace(id=42, guild_permissions=discord.Permissions(administrator=True))
+        self.guild.members = [actor]
+        return actor
 
     async def test_wrong_type_and_disabled_community_never_offer_creation(self):
         from services import server_operations as ops
