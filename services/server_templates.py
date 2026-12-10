@@ -117,6 +117,9 @@ def entry_message_keys(guild, destinations):
     if 'gaming-deals' in destinations:
         from services.support_service import message_key
         keys[message_key(guild, 'instant_gaming')] = 'gaming-deals'
+    if 'rules' in destinations:
+        from services import managed_rules as rules
+        keys[rules.key(guild)] = 'rules'
     if 'welcome' in destinations:
         keys[f"server_pinned_message_{destinations['welcome']}"] = 'welcome'
     if 'choose-your-games' in destinations:

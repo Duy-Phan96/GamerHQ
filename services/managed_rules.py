@@ -29,7 +29,8 @@ DEFAULT_COPY = (
     "7. **🎮 Have Fun**\n"
     "Meet new people, find some mates and enjoy gaming together! Breaking the rules may result in warnings, timeouts or removal from GamerHQ depending on the situation."
 )
-HEADINGS = frozenset({"# 📜 GamerHQ Rules", "# 📜 GamerHQ Community Rules"})
+HEADINGS = frozenset({"# 📜 GamerHQ Rules", "# 📜 GamerHQ Community Rules", "# GamerHQ Rules",
+                      "# [📜](https://discord.com/assets/9b50a2e1be3cd515.svg) GamerHQ Rules"})
 ACTIONS = frozenset({'CREATE', 'ADOPT', 'MIGRATE', 'RESUME', 'RESUME_EDIT'})
 
 
@@ -66,9 +67,12 @@ def destination(guild, name='rules'):
         allowed = target.overwrites_for(everyone).send_messages
         if allowed is True or (allowed is None and everyone.permissions.send_messages):
             return None
-    owned = owned_ids(guild)
-    protected, _ = skill_configuration(guild)
-    if blocked_destination(guild, target, protected, shared=shared_id(guild, owned=owned), owned=owned):
+    try:
+        owned = owned_ids(guild)
+        protected, _ = skill_configuration(guild)
+        if blocked_destination(guild, target, protected, shared=shared_id(guild, owned=owned), owned=owned):
+            return None
+    except (ServerMessageError, ValueError, KeyError, TypeError):
         return None
     return target
 
@@ -207,7 +211,9 @@ async def inspect_row(guild, channel):
 def register(guild, row, message, *, state=None):
     """Persist via the same setting and registry used by all managed boards."""
     channel = row['channel']
-    if (channel.guild.id != guild.id or message.channel.id != channel.id or message.guild.id != guild.id
+    tenants.require_guild(guild.id)
+    if (db.get_setting(mapping(guild)) != str(channel.id) or channel.guild.id != guild.id
+            or message.channel.id != channel.id or message.guild.id != guild.id
             or message.author.id != guild.me.id or not message.pinned or not plain(message)
             or message.content != row['content']):
         raise ServerMessageError('Rules publication could not be verified; no other message will be changed.')
@@ -234,7 +240,11 @@ async def apply_reviewed(guild, actor, row, *, confirmed=False):
     k = key(guild)
     action = row['rules_action']
     if action == 'ADOPT':
-        return register(guild, row, await channel.fetch_message(row['selected'].id))
+        message = await channel.fetch_message(row['selected'].id)
+        if evidence(message) != evidence(row['selected']):
+            raise ServerMessageError('Rules message changed; reopen the preview.')
+        managed.require_admin(guild, actor)
+        return register(guild, row, message)
     if action in ('CREATE', 'MIGRATE'):
         legacy = list(evidence(row['selected'])) if action == 'MIGRATE' else None
         state = state_for(guild, channel, row['content'], row['content'], pending=True,
@@ -271,6 +281,7 @@ async def apply_reviewed(guild, actor, row, *, confirmed=False):
     if not message.pinned:
         await message.pin(reason='Owner-confirmed managed Rules publication')
     message = await channel.fetch_message(message.id)
+    managed.require_admin(guild, actor)
     return register(guild, row, message, state=state)
 
 

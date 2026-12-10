@@ -120,3 +120,13 @@ Embed Links or Read Message History grant is required for plain text; embeds
 need Embed Links at send time. Preview/create/update and delivery revalidate
 permissions; Discord remains authoritative at the send boundary. Missing rights
 never trigger automatic permission or role changes.
+
+### Managed Rules
+
+Rules uses the existing public-board permission contract: View Channel and Read
+Message History for review; additionally Send Messages and Pin Messages for
+publication/recovery. The existing read-only public Rules channel is required.
+No extra Core permissions or role/category grants are introduced. Publication and
+migration require the server owner; content editing uses the existing current
+owner/Administrator authorization. Moderators with Manage Messages alone are not
+authorized to edit the managed board. Native Discord Rules Screening is separate.

@@ -481,7 +481,7 @@ async def save(guild, user, draft, *, reset=False, confirmed=False, content_only
         updated['buttons'] = copy.deepcopy(state['buttons'] if content_only else
                                            state['default_buttons'] if reset else draft['buttons'])
         validate(guild, key, updated['content'], updated['buttons'])
-        view = None if content_only else render(updated['buttons'])
+        view = None if content_only or key == rules.key(guild) else render(updated['buttons'])
         updated.update(customized=not reset, version=state['version'] + 1, pending=True)
         # Durable intent before Discord: failed/uncertain HTTP is recovered by
         # normal refresh, never by recreating a pin from an editor interaction.

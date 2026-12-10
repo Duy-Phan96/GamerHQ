@@ -87,8 +87,13 @@ class Channels(EditorView):
         row = draft['row']
         if draft['action'] in rules.ACTIONS:
             await interaction.followup.send(row['content'], ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
-        ids = ', '.join(str(mid) for mid in row['other_ids']) or 'None'
+        other_ids = row['other_ids']
+        ids = ', '.join(str(mid) for mid in other_ids[:10]) or 'None'
+        if len(other_ids) > 10:
+            ids += f' (+{len(other_ids) - 10} more)'
         text = f"Rules: {draft['action']} · {row['reason']}\nOther message IDs (preserved): {ids}\nNo original message will be deleted or unpinned."
+        if row.get('selected') and draft['action'] != 'REGISTERED':
+            text += f"\nReviewed existing message ID: {row['selected'].id}. It will not be deleted or unpinned."
         if draft['action'] == 'REGISTERED':
             text += f"\nVerified official message ID: {row['selected'].id}. After reviewing the official pin, the owner may remove an obsolete manual message in Discord."
         controls = {'view': ConfirmRules(self.session, draft)} if draft['action'] in rules.ACTIONS else {}

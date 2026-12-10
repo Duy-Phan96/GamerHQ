@@ -48,6 +48,7 @@ Production RC14 reference launch accepted by owner; [#419](https://github.com/Du
 | Priority | Outcome | Status / next gate |
 | --- | --- | --- |
 | P0 | Reviewed batch text updates using existing Managed Pinned Messages | Production public pin inventory received. Feature branch implements guild-bound export/import, preview, snapshot conflict protection, content-only save; CI and Staging acceptance pending. Only existing editable registry entries supported in first slice; expand canonical board coverage separately. No Production change. |
+| P0 | Official managed Rules pin (#438) | Phase 2 isolated develop feature; owner review, existing message preservation, text-only editor, JSON, fresh templates. CI and RC19-successor integration pending; no RC19 or live change. See [Phase 2](MANAGED_RULES_PHASE_2.md). |
 | P0 | Clear copy, current guides and links | Prepare channel-specific text updates, preserve existing components, affiliate disclosures, custom edits and identity; inspect skipped/restricted boards separately. No new announcement or duplicate cleanup without reviewed scope. |
 | P1 | Consistent member UX | Reduce public controls; selective confirmations, game navigation #417; existing My Events button retained. |
 | P1 | Event invitation and voice-ready link | #418, private invitation surface and explicit acceptance before chat access; T-16 when voice ready, scheduler/identity/retry checks. |
