@@ -13,17 +13,24 @@ def _matches(interaction, guild_id, actor_id):
             and posts.can_open(interaction.guild, interaction.user))
 
 
-async def open_post(interaction, channel):
+async def open_post(interaction, forum=None, *, poll=False, multiple=False):
+    channel = forum if forum is not None else interaction.channel
     if not posts.can_open(interaction.guild, interaction.user):
         return await interaction.response.send_message('Moderator access required.', ephemeral=True)
-    if channel.guild.id != interaction.guild_id:
+    if channel is None or getattr(getattr(channel, 'guild', None), 'id', None) != interaction.guild_id:
         return await interaction.response.send_message('Choose a destination in this server.', ephemeral=True)
-    try:
-        posts._mapping(interaction.guild, channel.id)
-    except ServerMessageError as exc:
-        return await interaction.response.send_message(str(exc), ephemeral=True)
-    await interaction.response.send_modal(PostModal(interaction.guild_id, interaction.user.id,
-        channel.id, isinstance(channel, discord.ForumChannel)))
+    if forum is not None:
+        try:
+            posts._mapping(interaction.guild, channel.id)
+        except ServerMessageError as exc:
+            return await interaction.response.send_message(str(exc), ephemeral=True)
+    elif not isinstance(channel, (discord.TextChannel, discord.Thread)):
+        return await interaction.response.send_message('Use this command in a text chat or an open public thread. For a new topic, use /community forum-post.', ephemeral=True)
+    if poll:
+        modal = PollModal(interaction.guild_id, interaction.user.id, channel.id, multiple)
+    else:
+        modal = PostModal(interaction.guild_id, interaction.user.id, channel.id, forum is not None)
+    await interaction.response.send_modal(modal)
 
 
 class PostModal(discord.ui.Modal, title='Post as GamerHQ'):
@@ -43,7 +50,7 @@ class PostModal(discord.ui.Modal, title='Post as GamerHQ'):
         await interaction.response.defer(ephemeral=True, thinking=True)
         try:
             target = await posts.destination(interaction.guild, self.actor_id, self.channel_id)
-            if target.forum != self.forum:
+            if (not self.forum and interaction.channel_id != self.channel_id) or target.forum != self.forum:
                 raise ServerMessageError('Destination type changed; open a fresh command.')
             title = self.post_title.value.strip() if self.forum else ''
             content = self.content.value
@@ -51,6 +58,35 @@ class PostModal(discord.ui.Modal, title='Post as GamerHQ'):
             view = PostReview(self.guild_id, self.actor_id, self.channel_id, interaction.id, target, content, title)
         except ServerMessageError as exc:
             return await interaction.edit_original_response(content=str(exc), embed=None, view=None)
+        await interaction.edit_original_response(content=view.summary(), embed=view.preview(), view=view,
+                                                allowed_mentions=discord.AllowedMentions.none())
+
+
+class PollModal(discord.ui.Modal, title='Create a Discord poll'):
+    def __init__(self, guild_id, actor_id, channel_id, multiple):
+        super().__init__(timeout=300)
+        self.guild_id, self.actor_id, self.channel_id = guild_id, actor_id, channel_id
+        self.multiple = multiple
+        self.question = discord.ui.TextInput(label='Question', max_length=300)
+        self.answers = discord.ui.TextInput(label='Answers (one per line)', style=discord.TextStyle.paragraph, max_length=600)
+        self.hours = discord.ui.TextInput(label='Duration in hours (1–168)', default='24', max_length=3)
+        for item in (self.question, self.answers, self.hours):
+            self.add_item(item)
+
+    async def on_submit(self, interaction):
+        if not _matches(interaction, self.guild_id, self.actor_id) or interaction.channel_id != self.channel_id:
+            return await interaction.response.send_message('Moderator access required in the original channel.', ephemeral=True)
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            target = await posts.destination(interaction.guild, self.actor_id, self.channel_id)
+            draft = posts.PollDraft(self.question.value.strip(),
+                tuple(line.strip() for line in self.answers.value.splitlines() if line.strip()),
+                int(self.hours.value), self.multiple)
+            posts.native_poll(target, draft)
+            view = PostReview(self.guild_id, self.actor_id, self.channel_id, interaction.id, target, '', '', poll=draft)
+        except (ValueError, ServerMessageError) as exc:
+            return await interaction.edit_original_response(content=str(exc) if isinstance(exc, ServerMessageError)
+                else 'Enter a whole number of hours.', embed=None, view=None)
         await interaction.edit_original_response(content=view.summary(), embed=view.preview(), view=view,
                                                 allowed_mentions=discord.AllowedMentions.none())
 
@@ -73,10 +109,11 @@ class TagSelect(discord.ui.Select):
 
 
 class PostReview(SafeView):
-    def __init__(self, guild_id, actor_id, channel_id, intent_id, target, content, title):
+    def __init__(self, guild_id, actor_id, channel_id, intent_id, target, content, title, *, poll=None):
         super().__init__(timeout=240)
         self.guild_id, self.actor_id, self.channel_id, self.intent_id = guild_id, actor_id, channel_id, intent_id
         self.target, self.content, self.post_title = target, content, title
+        self.poll = poll
         self.tag_ids = ()
         self.finished = False
         self.expires = time.monotonic() + 240
@@ -85,7 +122,7 @@ class PostReview(SafeView):
             self.add_item(TagSelect(target))
 
     async def interaction_check(self, interaction):
-        if self.finished or time.monotonic() >= self.expires or not _matches(interaction, self.guild_id, self.actor_id):
+        if self.finished or time.monotonic() >= self.expires or not _matches(interaction, self.guild_id, self.actor_id) or (not self.target.forum and interaction.channel_id != self.channel_id):
             await interaction.response.send_message('This preview expired, was used, or your access changed.', ephemeral=True)
             return False
         return True
@@ -96,18 +133,22 @@ class PostReview(SafeView):
         return f'**Preview only** · <#{self.channel_id}>' + (f'\nTags: {tags}' if self.target.forum else '')
 
     def preview(self):
+        if self.poll is not None:
+            description = '\\n'.join(f'{i}. {answer}' for i, answer in enumerate(self.poll.answers, 1))
+            description += f'\\n\\nDuration: {self.poll.hours} h · ' + ('Multiple answers' if self.poll.multiple else 'Single answer')
+            return discord.Embed(title=self.poll.question, description=description)
         return discord.Embed(title=self.post_title or 'Message preview', description=self.content)
 
     @discord.ui.button(label='Publish', style=discord.ButtonStyle.success)
     async def publish_button(self, interaction, button):
-        if self.finished or time.monotonic() >= self.expires or not _matches(interaction, self.guild_id, self.actor_id):
+        if self.finished or time.monotonic() >= self.expires or not _matches(interaction, self.guild_id, self.actor_id) or (not self.target.forum and interaction.channel_id != self.channel_id):
             return await interaction.response.send_message('This preview is no longer available.', ephemeral=True)
         # Close before the first await; the service also reserves the durable intent.
         self.finished = True
         await interaction.response.defer(ephemeral=True, thinking=True)
         try:
             link, audited = await posts.publish(interaction.guild, self.actor_id, self.channel_id, self.intent_id,
-                self.content, self.post_title, self.tag_ids)
+                self.content, self.post_title, self.tag_ids, poll=self.poll, expected_forum=self.target.forum)
             result = f'Published: {link}'
             if not audited:
                 result += '\nPrivate server-log delivery unavailable; the local audit receipt was saved.'

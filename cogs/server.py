@@ -615,12 +615,24 @@ class ServerAdmin(commands.Cog):
 
     community = app_commands.Group(name="community", description="GamerHQ community moderation")
 
-    @community.command(name="post", description="Moderator: preview and publish a message or forum post as GamerHQ.")
+    @community.command(name="post", description="Moderator: preview and publish as GamerHQ in the current chat.")
     @app_commands.guild_only()
-    @app_commands.describe(channel="Choose a linked public Community forum, general or announcements")
-    async def community_post(self, interaction: discord.Interaction, channel: discord.TextChannel | discord.ForumChannel):
+    async def community_post(self, interaction: discord.Interaction):
         from cogs.community_publishing import open_post
-        await open_post(interaction, channel)
+        await open_post(interaction)
+
+    @community.command(name="poll", description="Moderator: create a native Discord poll in the current chat.")
+    @app_commands.guild_only()
+    @app_commands.describe(multiple="Allow voters to choose multiple answers")
+    async def community_poll(self, interaction: discord.Interaction, multiple: bool = False):
+        from cogs.community_publishing import open_post
+        await open_post(interaction, poll=True, multiple=multiple)
+
+    @community.command(name="forum-post", description="Moderator: create a new topic in a linked Community forum.")
+    @app_commands.guild_only()
+    async def community_forum_post(self, interaction: discord.Interaction, forum: discord.ForumChannel):
+        from cogs.community_publishing import open_post
+        await open_post(interaction, forum)
 
     @server.command(name='health', description='Owner/admin: open the read-only GamerHQ Server Check.')
     async def health(self, interaction: discord.Interaction):

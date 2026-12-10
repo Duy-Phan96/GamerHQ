@@ -48,7 +48,9 @@ class PublishingTests(unittest.IsolatedAsyncioTestCase):
                 return discord.Permissions(view_channel=not getattr(channel, 'hidden', False))
             if subject.id == guild.me.id:
                 return discord.Permissions(view_channel=True, read_message_history=True,
-                    send_messages=not getattr(channel, 'bot_denied', False))
+                    send_messages=not getattr(channel, 'bot_denied', False),
+                    send_messages_in_threads=not getattr(channel, 'bot_denied', False),
+                    create_polls=not getattr(channel, 'poll_denied', False))
             result = discord.Permissions(view_channel=not getattr(channel, 'actor_hidden', False),
                                          read_message_history=True)
             result.manage_messages = subject.guild_permissions.manage_messages
@@ -107,13 +109,43 @@ class PublishingTests(unittest.IsolatedAsyncioTestCase):
         self.general.send.assert_awaited_once()
         self.audit.assert_not_awaited()
 
-    async def test_unmapped_and_foreign_resource_refused(self):
-        room = self.guild.add_channel('unapproved', self.community)
-        with self.assertRaisesRegex(ServerMessageError, 'linked public'):
+    async def test_unsupported_and_foreign_resource_refused(self):
+        room = self.guild.add_channel('unsupported', self.community)
+        with self.assertRaisesRegex(ServerMessageError, 'public text'):
             await posts.destination(self.guild, self.actor.id, room.id)
         self.forum.guild = SimpleNamespace(id=2)
         with self.assertRaisesRegex(ServerMessageError, 'identity'):
             await posts.destination(self.guild, self.actor.id, self.forum.id)
+        self.forum.create_thread.assert_not_awaited()
+
+    async def test_current_unmapped_public_text_and_native_poll(self):
+        guild = self.guild
+        guild.sequence += 1
+        room = Text(guild, 'new-public-chat', self.community, guild.sequence)
+        guild.text_channels.append(room)
+        room.send = AsyncMock(return_value=SimpleNamespace(id=600))
+        draft = posts.PollDraft('Which game?', ('ARAM', 'Party Games'), 24, True)
+        link, _ = await posts.publish(guild, self.actor.id, room.id, 130, '', poll=draft, expected_forum=False)
+        self.assertTrue(link.endswith(f'/{room.id}/600'))
+        payload = room.send.await_args.kwargs
+        self.assertIsInstance(payload['poll'], discord.Poll)
+        self.assertNotIn('content', payload)
+        self.assertEqual(len(payload['poll'].answers), 2)
+        room.poll_denied = True
+        with self.assertRaisesRegex(ServerMessageError, 'Create Polls'):
+            await posts.publish(guild, self.actor.id, room.id, 131, '', poll=draft)
+        self.assertIsNone(db.get_setting('community_publish:1:131'))
+        room.send.assert_awaited_once()
+
+    async def test_poll_validation_and_forum_starter_rejection(self):
+        draft = posts.PollDraft('Question?', ('A', 'B'), 24)
+        with self.assertRaisesRegex(ServerMessageError, 'Create Polls'):
+            await posts.publish(self.guild, self.actor.id, self.forum.id, 132, '', poll=draft)
+        for invalid in (posts.PollDraft('Q', ('A',)), posts.PollDraft('Q', ('A', 'a')),
+                        posts.PollDraft('Q', ('A', 'B'), 169)):
+            with self.assertRaises(ServerMessageError):
+                await posts.publish(self.guild, self.actor.id, self.general.id, 133, '', poll=invalid)
+        self.general.send.assert_not_awaited()
         self.forum.create_thread.assert_not_awaited()
 
 
