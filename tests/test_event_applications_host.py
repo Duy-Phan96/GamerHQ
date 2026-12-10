@@ -17,6 +17,7 @@ from cogs.event_navigation import EventActions
 from hosts.gamerhq.web_platform import GamerHQWebPlatformService, WebPlatformAuthorizationError
 from services import public_event_cards
 from skill_runtime import ManagementConflictError
+from skill_runtime.runtime.management_router import SkillManagementError
 
 POLICY = {"default": "direct_join", "maxQuestions": 5, "maxQuestionLength": 45,
     "maxAnswerLength": 500, "privateInvitationRequired": True,
@@ -225,9 +226,11 @@ class EventApplicationsHostTests(unittest.IsolatedAsyncioTestCase):
         with pytest.raises(PermissionError, match="This event is unavailable"):
             await call(actor, "application-preview", {"eventId": EVENT_ID})
         assert runtime.call_management.await_count == 1
-        runtime.call_management.side_effect = ValueError("Event does not exist in this tenant.")
-        with pytest.raises(PermissionError, match="This event is unavailable"):
-            await call(actor, "application-preview", {"eventId": "unknown"})
+        for failure in (ValueError("Event does not exist in this tenant."),
+                        SkillManagementError("Target Skill rejected the management request.")):
+            runtime.call_management.side_effect = failure
+            with pytest.raises(PermissionError, match="This event is unavailable"):
+                await call(actor, "application-preview", {"eventId": "unknown"})
 
 
     async def test_application_dm_exact_claim_verified_recipient_and_no_repeat(self):

@@ -13,6 +13,7 @@ from database import db
 from services.tenant_routing import add_shared_entry_view
 from hosts.gamerhq.skill_resources import event_channel_identity
 from skill_runtime import ManagementConflictError
+from skill_runtime.runtime.management_router import SkillManagementError
 from cogs.event_navigation import EventPicker, EventActions, ConfirmEventChange, session_open
 from cogs.event_attendance import AttendanceView, InvitationView, LeaveMembershipView
 
@@ -134,7 +135,7 @@ async def call(interaction, operation, payload, *, after_member_change=False, no
         if operation in {"application-preview", "application-submit", "application-review"}:
             try:
                 state = (await dispatch("get", {"eventId": payload["eventId"]}))["state"]
-            except ValueError:
+            except (ValueError, SkillManagementError):
                 raise PermissionError("This event is unavailable.") from None
             if operation == "application-review" and state.get("ownerId") != str(interaction.user.id):
                 raise PermissionError("Only the current event host can manage applications.")

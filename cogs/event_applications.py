@@ -9,6 +9,7 @@ import secrets
 
 import discord
 from skill_runtime import ManagementConflictError
+from skill_runtime.runtime.management_router import SkillManagementError
 
 from cogs.event_editor import safe
 from cogs.event_navigation import EventView
@@ -20,7 +21,7 @@ MEMBER_APPLICATION_OPERATIONS = frozenset({
 NOTIFICATION_OPERATIONS = frozenset({"application-notification-claim", "application-notification-result"})
 APPLICATION_OPERATIONS = MEMBER_APPLICATION_OPERATIONS | NOTIFICATION_OPERATIONS
 APPLICATION_CONTRACTS = frozenset(f"event-manager.{op}.v1" for op in APPLICATION_OPERATIONS)
-ERRORS = (ValueError, PermissionError, ManagementConflictError)
+ERRORS = (ValueError, PermissionError, ManagementConflictError, SkillManagementError)
 
 
 def supports_applications(interaction):
@@ -115,6 +116,9 @@ class AnswerModal(discord.ui.Modal):
         await interaction.response.edit_message(content=self.view.content(), embed=self.view.embed(), view=self.view,
             allowed_mentions=discord.AllowedMentions.none())
 
+    async def on_error(self, interaction, error):
+        await self.view.on_error(interaction, error, None)
+
 
 class ApplicationDraft(PrivateApplicationView):
     def __init__(self, cog, interaction, preview):
@@ -132,7 +136,9 @@ class ApplicationDraft(PrivateApplicationView):
 
     def embed(self):
         return details_embed(self.name, self.questions, self.answers,
-            description="Reviewed. Confirm to submit." if self.reviewed is not None else "Answer the questions, then preview.")
+            description=("Reviewed. Confirm to submit." if self.reviewed is not None
+                         else "Answer the questions, then preview." if self.questions
+                         else "No questions required. Preview before confirming."))
 
     @discord.ui.button(label="Answer Questions", row=0)
     async def fill(self, interaction, button):
