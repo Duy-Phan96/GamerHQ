@@ -204,6 +204,37 @@ class DiscordAdapterTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(await adapter.grant_role(member_id=7, role_id=44))
         member.add_roles.assert_awaited_once()
 
+    async def test_candidate_reward_role_rechecks_channel_grants_at_effect_time(self):
+        role = MagicMock(spec=discord.Role)
+        role.id = 44
+        role.managed = False
+        role.permissions = discord.Permissions.none()
+        role.is_default.return_value = False
+        role.__lt__.return_value = True
+        member = SimpleNamespace(id=7, guild=self.guild, bot=False, roles=[], add_roles=AsyncMock())
+        self.guild.roles[44] = role
+        self.guild.members[7] = member
+        channel = MagicMock()
+        channel.overwrites_for.return_value = discord.PermissionOverwrite()
+        self.guild.channels = [channel]
+        candidate = GamerHQDiscordAdapter(guild=self.guild, skill_id="progression",
+            permissions=CapabilityPermissions(("discord.roles.manage", "storage.atomic"), available=HOST_CAPABILITIES))
+        legacy = GamerHQDiscordAdapter(guild=self.guild, skill_id="progression",
+            permissions=CapabilityPermissions(("discord.roles.manage",), available=HOST_CAPABILITIES))
+        with patch("services.progression_role_policy.require_unreserved_role"):
+            self.assertTrue(await candidate.grant_role(member_id=7, role_id=44))
+            member.add_roles.reset_mock()
+            channel.overwrites_for.return_value = discord.PermissionOverwrite(view_channel=True)
+            with self.assertRaisesRegex(Exception, "channel permissions"):
+                await candidate.grant_role(member_id=7, role_id=44)
+            member.add_roles.assert_not_awaited()
+            self.assertTrue(await legacy.grant_role(member_id=7, role_id=44))
+            member.add_roles.reset_mock()
+            self.guild.channels = [object()]
+            with self.assertRaisesRegex(Exception, "could not be verified"):
+                await candidate.grant_role(member_id=7, role_id=44)
+            member.add_roles.assert_not_awaited()
+
     async def test_preexisting_reward_role_is_not_regranted(self):
         role = MagicMock(spec=discord.Role)
         role.id = 46

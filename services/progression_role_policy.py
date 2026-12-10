@@ -15,11 +15,23 @@ def require_unreserved_role(guild, role):
     return role
 
 
+def require_no_channel_grants(guild, role):
+    """Check current channel/category overrides; fail closed on missing evidence."""
+    channels = getattr(guild, "channels", None)
+    if channels is None:
+        raise ValueError("Current channel permissions could not be verified.")
+    for channel in channels:
+        lookup = getattr(channel, "overwrites_for", None)
+        if not callable(lookup):
+            raise ValueError("Current channel permissions could not be verified.")
+        if lookup(role).pair()[0].value:
+            raise ValueError("Roles with explicit channel permissions are not cosmetic level roles.")
+    return role
+
+
 def require_cosmetic_role(guild, role_id):
     role = guild.get_role(int(role_id))
     if not assignable(role, guild):
         raise ValueError("Choose a permissionless, manageable, non-Staff role.")
     require_unreserved_role(guild, role)
-    if any(channel.overwrites_for(role).pair()[0].value for channel in guild.channels):
-        raise ValueError("Roles with explicit channel permissions are not cosmetic level roles.")
-    return role
+    return require_no_channel_grants(guild, role)

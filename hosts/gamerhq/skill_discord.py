@@ -138,6 +138,17 @@ class GamerHQDiscordAdapter:
         if self.skill_id == "progression" and (
                 getattr(member, "bot", False) or getattr(getattr(member, "guild", None), "id", None) != self.guild_id):
             raise InvalidHostOperationError("Progression rewards require a current human member.")
+        if self.skill_id == "progression" and self.permissions.allows(SkillCapability.STORAGE_ATOMIC.value):
+            # Candidate level-role effects must remain cosmetic at the point
+            # of grant. The public grant_role contract carries no grant purpose;
+            # fail closed for access-bearing roles until a purpose-bound public
+            # contract exists. Old 0.2.0 behavior remains compatible.
+            from services.progression_role_policy import require_no_channel_grants
+            role = self._reward_role(role_id)
+            try:
+                require_no_channel_grants(self.guild, role)
+            except ValueError as exc:
+                raise InvalidHostOperationError(str(exc)) from exc
         if role in member.roles:
             return False
         try:
