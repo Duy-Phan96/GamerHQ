@@ -73,7 +73,7 @@ GamerHQ is the first/reference customer and gaming community, not the boundary o
 | F11 | Game stats integrations (official Riot, Steam, Battle.net APIs) | #46; deferred, API and privacy dependent. |
 | F12 | Affiliate/Deals integrations, separate provider Skills (Awin, Amazon, future supported providers) | #46/#157; Awin reviewed integration exists but live acceptance open; separate Amazon bot is a distinct product/repository. |
 | F13 | Reviewable moderation/reputation, appeals and staff controls | #46; deferred, no opaque punishment. |
-| F14 | Health redesign and private Host Web API for first web alpha | Handoff queue #164/#166; P1 queued, not current P0. |
+| F14 | Health redesign and private Host Web API for first web alpha | #164 independent owner-facing read-only health presentation, prioritized actions and safe navigation prepared; exact-head CI/review and later Staging acceptance pending. #166 remains separate and queued. No change to release order or active environments. |
 | F15 | Public Runtime/SDK, independent Skill repos, versioned capabilities, storage, scheduler, Marketplace and safe Skill management | #46; ongoing separate workstream; existing Recurring Posts/Progression reference pattern; optional permissions per Skill. |
 | F16 | GamerHQ web portal and Discord login, marketplace, future mobile app | Separate web repository/roadmap; future product, use documented handoffs. |
 | F17 | AI integration and assisted Skill authoring through public contracts | Future owner vision; PLANNED, not launch dependency; authorization and review boundaries retained. |
