@@ -68,3 +68,26 @@ def test_exact_candidate_ci_binds_export_and_offline():
             verify_candidate_ci(policy, gen.RC22_PIN, read=reject)
     with pytest.raises(Denied):
         verify_candidate_ci(policy, gen.RC21_PIN, read=read)
+
+
+def test_rc22_retained_rc21_fallback_requires_both_exact_runs():
+    from tools.staging_automation.pilot_activation import verify_fallback_ci
+    policy = {"tenantPilotGeneration": gen.RC22_GENERATION}
+    expected = {"48636793624": 442191026, "48636071496": 361334574}
+    seen = []
+    def read(received, path):
+        assert received == policy
+        run = path.rsplit("/", 1)[-1]
+        seen.append(run)
+        return {"workflow_id": expected[run], "head_sha": gen.RC21_PIN["commit"], "conclusion": "success"}
+    verify_fallback_ci(policy, gen.RC21_PIN, read=read)
+    assert seen == list(expected)
+    def wrong_offline(received, path):
+        result = read(received, path)
+        if path.endswith("48636071496"):
+            result["conclusion"] = "failure"
+        return result
+    with pytest.raises(Denied):
+        verify_fallback_ci(policy, gen.RC21_PIN, read=wrong_offline)
+    with pytest.raises(Denied):
+        verify_fallback_ci(policy, gen.RC22_PIN, read=read)

@@ -349,6 +349,18 @@ def verify_candidate_ci(policy, pin, *, read=github):
             raise Denied('OFFLINE_PROBE_FAILED')
 
 
+def verify_fallback_ci(policy, pin, *, read=github):
+    """RC22's retained RC21 fallback is pinned by both export and offline CI."""
+    from .pilot_generation import is_rc22_upgrade, RC21_GENERATION
+    if is_rc22_upgrade(policy):
+        verify_candidate_ci({**policy, 'tenantPilotGeneration': RC21_GENERATION}, pin,
+                            read=lambda _, path: read(policy, path))
+    else:
+        ci = read(policy, '/actions/runs/' + pin['ciRun'])
+        if (ci.get('workflow_id'), ci.get('head_sha'), ci.get('conclusion')) != (
+                361334574, pin['commit'], 'success'):
+            raise Denied('OFFLINE_PROBE_FAILED')
+
 def prepare(backend, preview, approved_image, *, now, read=github):
     from hosts.gamerhq.skill_staging import verify_remote
     from tools.staging_tenant_rehearsal import approved_binding, rehearsal_binding, startup_override, verify_activation_checkpoint
@@ -645,16 +657,7 @@ def prepare(backend, preview, approved_image, *, now, read=github):
     fallback_evidence = {}
     if 'tenantPilotCutover' in policy:
         pin = policy['tenantPilotCutover']['fallback']
-        if rc22:
-            # RC21 is pinned to its public export; require the exact RC21 offline
-            # test result as well. Never reinterpret an export as an offline run.
-            from .pilot_generation import RC21_GENERATION
-            verify_candidate_ci({**policy, 'tenantPilotGeneration': RC21_GENERATION}, pin,
-                                read=lambda _, path: read(policy, path))
-        else:
-            ci = read(policy, '/actions/runs/' + pin['ciRun'])
-            if (ci.get('workflow_id'), ci.get('head_sha'), ci.get('conclusion')) != (361334574, pin['commit'], 'success'):
-                raise Denied('OFFLINE_PROBE_FAILED')
+        verify_fallback_ci(policy, pin, read=read)
         if 'tenantPilotGeneration' in policy:
             from .pilot_generation import validate_generation
             validate_generation(policy)

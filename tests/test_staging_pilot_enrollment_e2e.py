@@ -2843,6 +2843,8 @@ def test_rc21_prepare_repair_preserves_enrollment_and_resumes(active_upgrade_ins
 def test_rc21_prepare_diagnostics_preserves_repair_and_resumes(active_upgrade_installed,monkeypatch,boundary):
     from tools import enroll_staging_rc21_prepare_diagnostics as diag
     f=active_upgrade_installed
+    source='a79fb245d4104e25d58bd56a910ad4903c1c48fd'
+    assert git(f.mirror,'show',source+':tools/enroll_staging_rc21_prepare_diagnostics.py')==Path(diag.__file__).read_bytes()
     test_rc21_prepare_repair_preserves_enrollment_and_resumes(f,monkeypatch,None)
     control=f.marker.parent
     worker=f.root/'worker'
@@ -2864,7 +2866,7 @@ def test_rc21_prepare_diagnostics_preserves_repair_and_resumes(active_upgrade_in
     def run(command,*args,**kwargs):
         if command[0]=='/usr/sbin/runuser' and any('rc21-prepare-diagnostics-' in part for part in command):
             packet=json.loads(kwargs['input'])
-            assert packet['policy']=={**old_policy,'controllerCommit':f.source}
+            assert packet['policy']=={**old_policy,'controllerCommit':source}
             assert packet['candidate']==diag.CANDIDATE
             assert packet['profile']['pilotGeneration']==diag.GENERATION
             assert '--property=ProtectSystem=strict' in command
@@ -2884,31 +2886,31 @@ def test_rc21_prepare_diagnostics_preserves_repair_and_resumes(active_upgrade_in
     if boundary=='state-tampered':
         f.state.write_bytes(diag.encode({**state,'recoveryRequired':True}))
         with pytest.raises(ValueError,match='REPAIR_STATE_REJECTED'):
-            diag.enroll(f.source,diag.APPROVAL)
+            diag.enroll(source,diag.APPROVAL)
         assert not marker.exists() and f.entry.read_bytes()==old_entry and f.policy.read_bytes()==old_policy_raw
         f.state.write_bytes(retained[f.state])
     elif boundary=='bad-proof':
         with pytest.raises(ValueError,match='REPAIR_PREFLIGHT_REJECTED'):
-            diag.enroll(f.source,diag.APPROVAL)
+            diag.enroll(source,diag.APPROVAL)
         assert not marker.exists() and f.entry.read_bytes()==old_entry and f.policy.read_bytes()==old_policy_raw
         mode[0]=None
     elif boundary:
         with pytest.raises(PowerLoss):
-            diag.enroll(f.source,diag.APPROVAL,checkpoint=interrupt)
+            diag.enroll(source,diag.APPROVAL,checkpoint=interrupt)
         assert json.loads(marker.read_bytes())['phase']==('COMMITTED' if boundary=='COMMITTED' else 'PREPARED')
-    result=diag.enroll(f.source,diag.APPROVAL)
+    result=diag.enroll(source,diag.APPROVAL)
     assert result['state']=='RC21_PREPARE_DIAGNOSTICS_ENROLLED'
     assert result['activationAuthorized'] is False
-    assert json.loads(f.policy.read_bytes())=={**old_policy,'controllerCommit':f.source}
+    assert json.loads(f.policy.read_bytes())=={**old_policy,'controllerCommit':source}
     assert all(p.read_bytes()==body for p,body in retained.items())
     assert all((old/p).read_bytes()==body for p,body in old_modules.items())
-    target=f.root/'automation-controller/revisions'/f.source
+    target=f.root/'automation-controller/revisions'/source
     for name,body in old_modules.items():
-        expected=(git(f.mirror,'show',f.source+':tools/staging_automation/bridge.py')
+        expected=(git(f.mirror,'show',source+':tools/staging_automation/bridge.py')
                   if name.as_posix() in ('staging_automation/bridge.py','pilot-source/tools/staging_automation/bridge.py') else body)
         assert (target/name).read_bytes()==expected
     assert not (worker/diag.JOURNAL).exists()
-    assert diag.enroll(f.source,diag.APPROVAL)['alreadyEnrolled'] is True
+    assert diag.enroll(source,diag.APPROVAL)['alreadyEnrolled'] is True
 
 
 @pytest.mark.parametrize('boundary',[None,'PREPARED','entry','profile','state','policy','COMMITTED',
@@ -2920,9 +2922,7 @@ def test_rc22_enrollment_preserves_rc21_repairs_and_resumes(active_upgrade_insta
     import pwd
     f=active_upgrade_installed
     source=f.source
-    f.source=installer.PREVIOUS
     test_rc21_prepare_diagnostics_preserves_repair_and_resumes(f,monkeypatch,None)
-    f.source=source
     git(f.mirror,'update-ref','refs/heads/main',source)
     assert git(f.mirror,'show',source+':tools/enroll_staging_rc22.py')==Path(installer.__file__).read_bytes()
     account=pwd.getpwnam('gamerhq-staging-bridge')
