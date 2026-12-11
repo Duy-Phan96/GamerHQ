@@ -58,17 +58,21 @@ class ServerCheckDashboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(rows["Security & Privacy"]), 1)
         self.assertEqual(group_for(Finding("Runtime / commands", "PASS", "ok")), "Core")
 
-    def test_dashboard_shows_area_status_not_long_flat_finding_list(self):
+    def test_dashboard_prioritizes_actions_and_hides_raw_details(self):
         text = dashboard(self.findings())
         self.assertIn("# 🩺 GamerHQ Server Check", text)
-        self.assertIn("Games", text)
-        self.assertIn("Integrations", text)
-        self.assertIn("areas need attention", text)
+        self.assertIn("ACTION REQUIRED", text)
+        self.assertIn("Game channel configuration", text)
+        self.assertIn("Amazon bot channel access", text)
+        self.assertIn("Recommended next actions", text)
+        self.assertNotIn("Other", text)
         self.assertNotIn("Minecraft mapping needs review", text)
 
     def test_selected_area_shows_only_important_findings_and_pass_count(self):
         text = group_detail(self.findings(), "Games")
-        self.assertIn("Minecraft mapping needs review", text)
+        self.assertIn("Game channel configuration", text)
+        self.assertIn("Next: Review the existing game setup.", text)
+        self.assertNotIn("Minecraft mapping needs review", text)
         self.assertNotIn("Required tables readable", text)
         self.assertIn("No repair is performed here", text)
 
@@ -108,7 +112,7 @@ class ServerCheckDashboardTests(unittest.IsolatedAsyncioTestCase):
         view.selected = "Games"
         view.rebuild()
         self.assertEqual(before_channels, [(c.id, c.name) for c in self.guild.channels])
-        self.assertIn("Minecraft mapping needs review", view.text())
+        self.assertIn("Game channel configuration", view.text())
 
     async def test_area_select_callback_keeps_parent_view_after_rebuild(self):
         owner = self.owner()
@@ -122,7 +126,7 @@ class ServerCheckDashboardTests(unittest.IsolatedAsyncioTestCase):
         interaction.response.edit_message.assert_awaited_once()
         payload = interaction.response.edit_message.await_args.kwargs
         self.assertIs(payload["view"], view)
-        self.assertIn("Minecraft mapping needs review", payload["content"])
+        self.assertIn("Game channel configuration", payload["content"])
         self.assertEqual(view.selected, "Games")
 
     async def test_other_member_cannot_use_existing_server_check_session(self):
@@ -133,3 +137,73 @@ class ServerCheckDashboardTests(unittest.IsolatedAsyncioTestCase):
         allowed = await view.interaction_check(interaction)
         self.assertFalse(allowed)
         interaction.response.send_message.assert_awaited_once()
+
+    async def test_pagination_shows_every_nonpass_finding_without_mutations(self):
+        owner = self.owner()
+        rows = [Finding("Database", "PASS", "ok")] + [
+            Finding("Game channel", "MANUAL_REVIEW", f"raw channel {i}")
+            for i in range(7)
+        ]
+        view = HealthView(self.guild, owner.id, rows, selected="Games")
+        interaction = self.interaction(owner)
+        before = [(c.id, c.name) for c in self.guild.channels]
+        self.assertIn("Page 1 of 3", view.text())
+        self.assertEqual(view.text().count("Game channel configuration"), 3)
+        await view.next_page(interaction)
+        self.assertIn("Page 2 of 3", view.text())
+        await view.next_page(self.interaction(owner))
+        self.assertIn("Page 3 of 3", view.text())
+        self.assertEqual(view.text().count("Game channel configuration"), 1)
+        await view.next_page(self.interaction(owner))
+        self.assertEqual(view.page, 2)
+        self.assertEqual(before, [(c.id, c.name) for c in self.guild.channels])
+        self.assertNotIn("raw channel", view.text())
+
+    async def test_review_action_routes_only_visible_allowed_destination(self):
+        owner = self.owner()
+        view = HealthView(self.guild, owner.id, self.findings())
+        interaction = self.interaction(owner)
+        fake_view = SimpleNamespace(text=lambda: "Games management")
+        with patch("cogs.game_channels.GamesMenu", return_value=fake_view) as menu:
+            await view.open_destination(interaction, "games")
+        menu.assert_called_once_with(self.guild, owner.id)
+        interaction.response.edit_message.assert_awaited_once_with(
+            content="Games management", view=fake_view)
+        interaction = self.interaction(owner)
+        await view.open_destination(interaction, "support")
+        interaction.response.send_message.assert_awaited_once()
+        interaction.response.edit_message.assert_not_awaited()
+
+    async def test_cross_guild_callback_denied_even_for_same_admin(self):
+        owner = self.owner()
+        view = HealthView(self.guild, owner.id, self.findings())
+        interaction = self.interaction(owner)
+        interaction.guild = SimpleNamespace(id=self.guild.id + 1)
+        self.assertFalse(await view.interaction_check(interaction))
+        interaction.response.send_message.assert_awaited_once()
+
+    async def test_admin_cannot_open_owner_only_support_repair(self):
+        self.owner()
+        admin = SimpleNamespace(id=43, guild=self.guild,
+                                guild_permissions=discord.Permissions(administrator=True), roles=[])
+        view = HealthView(self.guild, admin.id, [
+            Finding("Database", "PASS", "ok"),
+            Finding("Ticket System", "MANUAL_REVIEW", "private detail"),
+        ])
+        interaction = self.interaction(admin)
+        with patch("cogs.ticket_entry_repair.open_management", AsyncMock()) as repair:
+            await view.open_destination(interaction, "support")
+        repair.assert_not_awaited()
+        interaction.response.send_message.assert_awaited_once()
+
+    def test_dashboard_contains_no_more_than_three_action_titles(self):
+        rows = [Finding("Database", "PASS", "ok")] + [
+            Finding(name, "MANUAL_REVIEW", "raw") for name in (
+                "Host permissions", "Game channel", "Game role", "Ticket System",
+                "Staff suggestions privacy", "Affiliate Stats")
+        ]
+        text = dashboard(rows)
+        self.assertIn("1. **", text)
+        self.assertIn("3. **", text)
+        self.assertNotIn("4. **", text)
+        self.assertLess(len(text), 1900)
