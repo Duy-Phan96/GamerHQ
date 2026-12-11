@@ -8,7 +8,7 @@ import pytest
 
 from tools.staging_automation import rc24_packages as rc
 from tools.staging_automation.policy import Denied
-from tools.staging_automation.rc22_inventory import _expected
+from tools.staging_automation.rc21_inventory import _expected
 
 
 def backend():

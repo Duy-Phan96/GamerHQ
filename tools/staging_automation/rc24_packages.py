@@ -10,7 +10,7 @@ import re
 from .policy import Denied
 from .shallow_packages import inspect_image
 from . import rc23_packages as retained_rc23
-from .rc22_inventory import _expected
+from .rc21_inventory import _expected
 from .rc10_packages import (
     CAPABILITIES, SDK_PROBE,
     _rehearse_restored_tenants, _verify_restore_rehearsal,
