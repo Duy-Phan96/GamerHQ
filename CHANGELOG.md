@@ -1,5 +1,7 @@
 # GamerHQ Changelog
 
+## [Unreleased]
+
 ## [1.0.0-beta.2-rc22] - 2026-12-11
 
 ### Fixed
