@@ -300,6 +300,8 @@ class GamerHQWebPlatformService:
         actor_id: int | None = None,
     ) -> dict[str, Any]:
         guild = self._require_guild(guild_id, authorized_guild_ids)
+        if skill_id == "event-manager" and contract_id.startswith("event-manager.completion-"):
+            raise WebPlatformAuthorizationError("Event completion is managed in Discord; delivery is Host-only.")
         # Phase 3 is Discord-only until a separately reviewed Web adapter.
         # Never route a browser-supplied delivery receipt, application answer,
         # or unsupported opt-in draft via generic management endpoints.

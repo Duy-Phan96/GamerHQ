@@ -536,6 +536,9 @@ class EventManager(commands.Cog):
             view = OrganizerPicker(self, interaction, state)
             return await interaction.followup.send(view.content(), view=view, ephemeral=True,
                                                    allowed_mentions=discord.AllowedMentions.none())
+        if action == "confirm-attendance":
+            from cogs.event_completion import open_completion
+            return await open_completion(self, interaction, state, result.get("history", {}).get("occurrences", ()))
         if action == "sync":
             try:
                 result = await call(interaction, "reconcile", {"eventId": event_id})

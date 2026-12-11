@@ -251,6 +251,7 @@ class ProgressionActivity(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
         self._voice_windows = VoiceWindowTracker()
+        self._completion_cursors = {}
         self.voice_sampler.start()
 
     def cog_unload(self):
@@ -298,6 +299,19 @@ class ProgressionActivity(commands.Cog):
     @tenant_cycle
     async def voice_sampler(self):
         for guild in tuple(self.bot.guilds):
+            # In admitted multi-tenant operation the existing cycle calls once
+            # per scope; never traverse another tenant's outbox.
+            from database import tenants
+            try:
+                tenants.require_guild(guild.id)
+            except Exception:
+                continue
+            from services.progression_completion import deliver_page
+            try:
+                self._completion_cursors[guild.id] = await deliver_page(self.bot,guild,
+                    after=self._completion_cursors.get(guild.id,""))
+            except Exception as exc:
+                log.warning("Completion page unavailable guild=%s error=%s",guild.id,type(exc).__name__)
             config = await self._enabled_config(guild)
             source = dict(((config or {}).get("xpSources") or {}).get("voice") or {})
             if not source.get("enabled"):
