@@ -22,7 +22,14 @@ def preparation_state(evidence, pin, now):
             or evidence.get('activationAuthorized') is not False or evidence.get('gatewayStarted') is not False
             or evidence.get('containerRollbackRehearsal') != 'PASS'):
         return 'REJECTED'
-    from .pilot_generation import RC10_PIN, RC11_PIN, RC12_PIN, RC13_PIN, RC14_PIN, RC15_PIN, RC16_PIN, RC17_PIN, RC18_PIN, RC19_PIN, RC20_PIN, RC21_PIN, RC22_PIN, RC23_PIN
+    from .pilot_generation import RC10_PIN, RC11_PIN, RC12_PIN, RC13_PIN, RC14_PIN, RC15_PIN, RC16_PIN, RC17_PIN, RC18_PIN, RC19_PIN, RC20_PIN, RC21_PIN, RC22_PIN, RC23_PIN, RC24_PIN
+    if pin.get('commit') == RC24_PIN['commit']:
+        from .rc24_packages import verify_prepared_packages, verify_restore_rehearsal
+        try:
+            verify_prepared_packages(evidence)
+            verify_restore_rehearsal(evidence)
+        except Denied:
+            return 'REJECTED'
     if pin.get('commit') == RC23_PIN['commit']:
         from .rc23_packages import verify_prepared_packages, verify_restore_rehearsal
         try:
@@ -212,10 +219,16 @@ def require_candidate_permissions(backend, candidate, cohort):
 
 def prepare_session(backend, approved_image):
     """Called under the protected operation lock after owner-approved OIDC."""
-    from .pilot_generation import strict_upgrade_preflight, is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, RC10_BASELINE_IMAGE, RC11_BASELINE_IMAGE, RC12_BASELINE_IMAGE, RC13_BASELINE_IMAGE, is_rc14_upgrade, RC14_BASELINE_IMAGE, is_rc15_upgrade, RC15_BASELINE_IMAGE, is_rc16_upgrade, RC16_BASELINE_IMAGE, is_rc17_upgrade, RC17_BASELINE_IMAGE, is_rc18_upgrade, RC18_BASELINE_IMAGE, is_rc19_upgrade, RC19_BASELINE_IMAGE, is_rc20_upgrade, RC20_BASELINE_IMAGE, is_rc21_upgrade, RC21_BASELINE_IMAGE, is_rc22_upgrade, RC22_BASELINE_IMAGE, is_rc23_upgrade, RC23_BASELINE_IMAGE
+    from .pilot_generation import strict_upgrade_preflight, is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, RC10_BASELINE_IMAGE, RC11_BASELINE_IMAGE, RC12_BASELINE_IMAGE, RC13_BASELINE_IMAGE, is_rc14_upgrade, RC14_BASELINE_IMAGE, is_rc15_upgrade, RC15_BASELINE_IMAGE, is_rc16_upgrade, RC16_BASELINE_IMAGE, is_rc17_upgrade, RC17_BASELINE_IMAGE, is_rc18_upgrade, RC18_BASELINE_IMAGE, is_rc19_upgrade, RC19_BASELINE_IMAGE, is_rc20_upgrade, RC20_BASELINE_IMAGE, is_rc21_upgrade, RC21_BASELINE_IMAGE, is_rc22_upgrade, RC22_BASELINE_IMAGE, is_rc23_upgrade, is_rc24_upgrade, RC23_BASELINE_IMAGE, RC24_BASELINE_IMAGE
     policy = getattr(backend, 'policy', {})
     if strict_upgrade_preflight(policy):
         require_backup_capacity(backend, 4)
+    if is_rc24_upgrade(policy):
+        from .rc24_packages import verify_pair
+        if (approved_image != RC24_BASELINE_IMAGE or backend.inspect()['Image'] != approved_image
+                or backend.health()['state'] != 'HOST_READY'):
+            raise Denied('PILOT_BASELINE_CHANGED')
+        verify_pair(backend)
     if is_rc23_upgrade(policy):
         from .rc23_packages import verify_pair
         if (approved_image != RC23_BASELINE_IMAGE or backend.inspect()['Image'] != approved_image
@@ -344,8 +357,12 @@ def verify_candidate_ci(policy, pin, *, read=github):
     Earlier generations retain their original offline-only run binding.
     Keep the already enrolled RC21 policy and source/archive pins immutable.
     """
-    from .pilot_generation import is_rc21_upgrade, is_rc22_upgrade, is_rc23_upgrade, RC21_PIN, RC22_PIN, RC23_PIN
-    if is_rc23_upgrade(policy):
+    from .pilot_generation import is_rc21_upgrade, is_rc22_upgrade, is_rc23_upgrade, is_rc24_upgrade, RC21_PIN, RC22_PIN, RC23_PIN, RC24_PIN
+    if is_rc24_upgrade(policy):
+        if any(pin.get(key) != value for key, value in RC24_PIN.items()):
+            raise Denied('IMMUTABLE_RELEASE_CHANGED')
+        runs = ((pin['ciRun'], 442191026), ('48823064105', 361334574))
+    elif is_rc23_upgrade(policy):
         if any(pin.get(key) != value for key, value in RC23_PIN.items()):
             raise Denied('IMMUTABLE_RELEASE_CHANGED')
         runs = ((pin['ciRun'], 442191026), ('48789093038', 361334574))
@@ -368,8 +385,11 @@ def verify_candidate_ci(policy, pin, *, read=github):
 
 def verify_fallback_ci(policy, pin, *, read=github):
     """RC22's retained RC21 fallback is pinned by both export and offline CI."""
-    from .pilot_generation import is_rc22_upgrade, is_rc23_upgrade, RC21_GENERATION, RC22_GENERATION
-    if is_rc23_upgrade(policy):
+    from .pilot_generation import is_rc22_upgrade, is_rc23_upgrade, is_rc24_upgrade, RC21_GENERATION, RC22_GENERATION, RC23_GENERATION
+    if is_rc24_upgrade(policy):
+        verify_candidate_ci({**policy, 'tenantPilotGeneration': RC23_GENERATION}, pin,
+                            read=lambda _, path: read(policy, path))
+    elif is_rc23_upgrade(policy):
         verify_candidate_ci({**policy, 'tenantPilotGeneration': RC22_GENERATION}, pin,
                             read=lambda _, path: read(policy, path))
     elif is_rc22_upgrade(policy):
@@ -417,7 +437,8 @@ def prepare(backend, preview, approved_image, *, now, read=github):
     verify_remote(profile, approved_pilot=cohort, read_only_artifacts=True, probe_storage=False)
     release = json.loads(Path(profile['releaseFile']).read_text())
     runtime = backend.skill()
-    from .pilot_generation import is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, is_rc14_upgrade, is_rc15_upgrade, is_rc16_upgrade, is_rc17_upgrade, is_rc18_upgrade, is_rc19_upgrade, is_rc20_upgrade, is_rc21_upgrade, is_rc22_upgrade, is_rc23_upgrade
+    from .pilot_generation import is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, is_rc14_upgrade, is_rc15_upgrade, is_rc16_upgrade, is_rc17_upgrade, is_rc18_upgrade, is_rc19_upgrade, is_rc20_upgrade, is_rc21_upgrade, is_rc22_upgrade, is_rc23_upgrade, is_rc24_upgrade
+    rc24 = is_rc24_upgrade(policy)
     rc23 = is_rc23_upgrade(policy)
     rc22 = is_rc22_upgrade(policy)
     rc21 = is_rc21_upgrade(policy)
@@ -431,7 +452,10 @@ def prepare(backend, preview, approved_image, *, now, read=github):
     rc13 = is_rc13_upgrade(policy)
     rc11 = is_rc11_upgrade(policy)
     rc12 = is_rc12_upgrade(policy)
-    if rc23:
+    if rc24:
+        from .rc24_packages import require_retained_release
+        require_retained_release(release, runtime['version'])
+    elif rc23:
         from .rc23_packages import require_retained_release
         require_retained_release(release, runtime['version'])
     elif rc22:
@@ -469,6 +493,10 @@ def prepare(backend, preview, approved_image, *, now, read=github):
     rc10 = is_rc10_upgrade(policy)
 
     def compatibility(git):
+        if rc24:
+            from .pilot_generation import verify_rc24_source_delta
+            verify_rc24_source_delta(git)
+            return
         if rc23:
             from .pilot_generation import verify_rc23_source_delta
             verify_rc23_source_delta(git)
@@ -574,7 +602,15 @@ def prepare(backend, preview, approved_image, *, now, read=github):
                 raise Denied('MIGRATION_REQUIRES_OWNER')
 
     package_evidence = {}
-    if rc23:
+    if rc24:
+        from .rc24_packages import verify_pair
+        from .pilot_generation import RC24_PIN
+        if any(pin.get(key) != value for key, value in RC24_PIN.items()):
+            raise Denied('IMMUTABLE_RELEASE_CHANGED')
+        proof = verify_pair(backend)
+        candidate = proof['candidateImage']
+        package_evidence = {'packageQualification': proof}
+    elif rc23:
         from .rc23_packages import verify_pair
         from .pilot_generation import RC23_PIN
         if any(pin.get(key) != value for key, value in RC23_PIN.items()):
@@ -713,8 +749,10 @@ def prepare(backend, preview, approved_image, *, now, read=github):
         rehearse_container_rollback(backend, approved_image, candidate, fallback)
         fallback_evidence = {'fallbackImage': fallback, 'fallbackCommit': pin['commit'],
                              'fallbackStartupOverrideSha256': digest(fallback_override), 'fallbackRollbackRehearsal': 'PASS'}
-    if rc23 or rc22 or rc21 or rc20 or rc19 or rc18 or rc17 or rc16 or rc15 or rc14 or rc11 or rc12 or rc13:
-        if rc23:
+    if rc24 or rc23 or rc22 or rc21 or rc20 or rc19 or rc18 or rc17 or rc16 or rc15 or rc14 or rc11 or rc12 or rc13:
+        if rc24:
+            from .rc24_packages import rehearse_restored_tenants
+        elif rc23:
             from .rc23_packages import rehearse_restored_tenants
         elif rc22:
             from .rc22_packages import rehearse_restored_tenants
