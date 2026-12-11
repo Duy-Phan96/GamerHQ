@@ -141,6 +141,7 @@ class EventActions(EventView):
     def __init__(self, cog, interaction, event, occurrences, manages, *, attendance=False, applications=False, menu="main"):
         super().__init__(cog, interaction)
         self.event = event
+        self.manages = manages
         self.menu = "main"
         self.session = min((row for row in occurrences if session_open(row, event)),
                            key=lambda row: row["startAt"], default=None)
@@ -200,6 +201,11 @@ class EventActions(EventView):
         lines = [f"# {safe(config['name'], 100)}", f"{event['status'].title()} · {config['visibility'].title()}"]
         if event.get("official") is True:
             lines.insert(1, "🏆 Official GamerHQ Event")
+            if self.manages and event.get("canReassignOfficial") is not True:
+                lines.append("Only a server administrator can assign an official organizer.")
+        elif self.manages:
+            lines.insert(1, "Member Event")
+            lines.append("Official organizer assignment is only available for official events. Normal host succession is unchanged.")
         if config.get("game"):
             lines.append(f"Game: {safe(config['game'], 100)}")
         if event.get("summary"):

@@ -31,6 +31,16 @@ from cogs.event_applications import (APPLICATION_OPERATIONS, NOTIFICATION_OPERAT
 SKILL = "event-manager"
 
 
+def public_share_link(guild, channel, message):
+    """Call only after public-card identity and current projection validation."""
+    identifiers = (guild.id, channel.id, message.id)
+    if any(type(value) is not int or not 0 < value < 2**64 for value in identifiers):
+        raise ValueError("This public event link is unavailable.")
+    if message.guild is None or message.guild.id != guild.id or message.channel.id != channel.id:
+        raise ValueError("This public event link is unavailable.")
+    return "https://discord.com/channels/" + "/".join(str(value) for value in identifiers)
+
+
 def can_manage(member, event):
     if event.get("official") is True:
         return event.get("canManageOfficial") is True
@@ -768,8 +778,13 @@ class EventManager(commands.Cog):
                     elif public[1] == "details":
                         await self.action(interaction, event_id, "browse-public")
                     else:
-                        await interaction.followup.send(interaction.message.jump_url, ephemeral=True,
-                            allowed_mentions=discord.AllowedMentions.none())
+                        url = public_share_link(interaction.guild, interaction.channel, interaction.message)
+                        view = discord.ui.View()
+                        view.add_item(discord.ui.Button(label="Open Event", url=url))
+                        await interaction.followup.send(
+                            "# Share Event\nCopy this link and send it to other server members:\n"
+                            + url + "\nThe link opens the public event card; it does not join the event.",
+                            view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
                 if member_message is not None:
                     await self.finish(interaction, event_id, member_message, after_member_change=True)
             except (ValueError, PermissionError, RuntimeError, ManagementConflictError):

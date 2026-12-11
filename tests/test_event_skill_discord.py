@@ -614,3 +614,95 @@ class PublicCardLockRegressionTests(unittest.IsolatedAsyncioTestCase):
                 cog.member_action.assert_awaited_once()
                 cog.finish.assert_awaited_once()
                 self.assertFalse(lock.locked())
+
+
+class PublicEventShareRegressionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_share_returns_copyable_public_card_url_without_mutating_event(self):
+        from services import public_event_cards as cards
+        guild = SimpleNamespace(id=900)
+        channel = SimpleNamespace(id=901)
+        message = SimpleNamespace(id=902, guild=guild, channel=channel,
+                                  jump_url="https://invalid.example/not-the-card")
+        interaction = SimpleNamespace(
+            data={"custom_id": "gamerhq:lfg-card:share:" + "a" * 32 + ":123"},
+            guild=guild, channel=channel, message=message,
+            response=SimpleNamespace(is_done=lambda: False, defer=AsyncMock()),
+            followup=SimpleNamespace(send=AsyncMock()))
+        cog = MagicMock(spec=EventManager)
+        with patch.object(cards, "guild_lock", return_value=asyncio.Lock()), \
+             patch.object(cards, "resolve_control", return_value=("one", 123)), \
+             patch.object(cards, "project", return_value={"one": SimpleNamespace(start_at=123)}), \
+             patch("cogs.event_manager.require_event_ready", AsyncMock()), \
+             patch("cogs.event_manager.call", AsyncMock(return_value={})) as api:
+            await EventManager.on_interaction(cog, interaction)
+        url = "https://discord.com/channels/900/901/902"
+        sent = interaction.followup.send.await_args
+        self.assertIn(url, sent.args[0])
+        self.assertNotIn(message.jump_url, sent.args[0])
+        self.assertTrue(sent.kwargs["ephemeral"])
+        self.assertEqual(sent.kwargs["view"].children[0].label, "Open Event")
+        self.assertEqual(sent.kwargs["view"].children[0].url, url)
+        self.assertEqual([item.args[1] for item in api.await_args_list], ["list"])
+        cog.member_action.assert_not_called()
+        cog.finish.assert_not_called()
+
+    async def test_share_denies_stale_private_or_foreign_card(self):
+        from services import public_event_cards as cards
+        guild = SimpleNamespace(id=900)
+        channel = SimpleNamespace(id=901)
+        for identity, projected, message_guild in (
+            (None, {}, guild),
+            (("one", 123), {}, guild),
+            (("one", 123), {"one": SimpleNamespace(start_at=124)}, guild),
+            (("one", 123), {"one": SimpleNamespace(start_at=123)}, SimpleNamespace(id=999)),
+        ):
+            with self.subTest(identity=identity, projected=projected, guild=message_guild.id):
+                interaction = SimpleNamespace(
+                    data={"custom_id": "gamerhq:lfg-card:share:" + "a" * 32 + ":123"},
+                    guild=guild, channel=channel,
+                    message=SimpleNamespace(id=902, guild=message_guild, channel=channel),
+                    response=SimpleNamespace(is_done=lambda: False, defer=AsyncMock()),
+                    followup=SimpleNamespace(send=AsyncMock()))
+                cog = MagicMock(spec=EventManager)
+                with patch.object(cards, "guild_lock", return_value=asyncio.Lock()), \
+                     patch.object(cards, "resolve_control", return_value=identity), \
+                     patch.object(cards, "project", return_value=projected), \
+                     patch("cogs.event_manager.require_event_ready", AsyncMock()), \
+                     patch("cogs.event_manager.call", AsyncMock(return_value={})):
+                    await EventManager.on_interaction(cog, interaction)
+                sent = interaction.followup.send.await_args
+                self.assertIn("no longer available", sent.args[0])
+                self.assertNotIn("https://", sent.args[0])
+                self.assertNotIn("view", sent.kwargs)
+                cog.member_action.assert_not_called()
+                cog.finish.assert_not_called()
+
+    def test_share_link_rejects_mismatched_message_channel(self):
+        from cogs.event_manager import public_share_link
+        guild = SimpleNamespace(id=1)
+        channel = SimpleNamespace(id=2)
+        with self.assertRaises(ValueError):
+            public_share_link(guild, channel,
+                SimpleNamespace(id=3, guild=guild, channel=SimpleNamespace(id=4)))
+
+
+class OrganizerDiscoverabilityTests(unittest.IsolatedAsyncioTestCase):
+    async def test_event_classification_explains_organizer_authority_without_granting_it(self):
+        actor = SimpleNamespace(id=10, guild_permissions=discord.Permissions.none())
+        interaction = SimpleNamespace(user=actor, guild=SimpleNamespace(id=1))
+        event = {"id": "one", "ownerId": "10", "members": ["10"], "status": "active",
+                 "config": {"name": "Raid", "visibility": "public", "kind": "once"}}
+        member_view = EventActions(None, interaction, event, [], True)
+        self.assertIn("Member Event", member_view.content())
+        self.assertIn("only available for official events", member_view.content())
+        self.assertNotIn("Organizer & Team", [item.label for item in member_view.children])
+        official = {**event, "official": True, "canManageOfficial": True, "canReassignOfficial": False}
+        organizer_view = EventActions(None, interaction, official, [], True)
+        self.assertIn("Only a server administrator", organizer_view.content())
+        self.assertNotIn("Organizer & Team", [item.label for item in organizer_view.children])
+        administrator = EventActions(None, interaction, {**official, "canReassignOfficial": True}, [], True)
+        self.assertIn("Organizer & Team", [item.label for item in administrator.children])
+        self.assertNotIn("Only a server administrator", administrator.content())
+        ordinary = EventActions(None, interaction, official, [], False)
+        self.assertNotIn("Only a server administrator", ordinary.content())
+        self.assertNotIn("Organizer & Team", [item.label for item in ordinary.children])
