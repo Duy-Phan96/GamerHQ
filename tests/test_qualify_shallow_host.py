@@ -24,6 +24,11 @@ def test_current_lock_and_reviewed_dockerfile():
     versions, urls = locked_packages(ROOT)
     assert versions["discord.py"]
     assert versions["gamerhq-skill-recurring-posts"] == "1.2.3"
+    assert versions["gamerhq-skill-xp-progression"] == "0.3.0"
+    assert urls["gamerhq-skill-xp-progression"] == (
+        "https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/archive/"
+        "1d1ae38c83cccb5ed85b0e3ed40e18fbec9d7c1f.zip"
+    )
     assert len(urls) == 3 and all("/archive/" in url for url in urls.values())
     base = "docker.io/library/python@" + DIGEST
     assert BASE.fullmatch(base)

@@ -22,7 +22,7 @@ MAX_PUBLIC_LAYERS = MAX_LAYERS - 4
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = {
     "gamerhq-skill-recurring-posts": "1.2.3",
-    "gamerhq-skill-xp-progression": "0.2.0",
+    "gamerhq-skill-xp-progression": "0.3.0",
     "gamerhq-skill-awin-affiliate": "0.9.3",
 }
 PROBE = """

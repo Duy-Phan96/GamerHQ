@@ -40,7 +40,7 @@ class ReviewedSkillDeploymentPlanTests(unittest.TestCase):
         )
         self.assertEqual(
             progression.reviewed_commit,
-            "b8226977adad5ea966f77805f6a4c0f56b78be17",
+            "1d1ae38c83cccb5ed85b0e3ed40e18fbec9d7c1f",
         )
         self.assertEqual(awin.source_kind, "github-commit")
         self.assertEqual(
