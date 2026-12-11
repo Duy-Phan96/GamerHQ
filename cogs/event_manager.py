@@ -325,6 +325,8 @@ async def call(interaction, operation, payload, *, after_member_change=False, no
         return await runtime.call_management(guild_id=interaction.guild.id, skill_id=SKILL,
             contract_id=f"event-manager.{op}.v1", payload=data, actor_id=interaction.user.id)
 
+    if operation in {"reminders-due", "reminder-claim"}:
+        raise PermissionError("Reminder dispatch is a trusted Host system operation.")
     if operation in INVITE_NOTIFICATION_OPERATIONS:
         if (not notification_transport or not supports_direct_invites(interaction)
                 or interaction.user.bot or interaction.user.guild.id != interaction.guild.id):
@@ -618,6 +620,13 @@ class EventManager(commands.Cog):
                 await my_event_channels.sync(self.bot.skill_runtime, guild)
             except Exception as error:
                 logging.getLogger(__name__).warning("My Events synchronization pending guild=%s error=%s",
+                    guild.id, type(error).__name__)
+
+            try:
+                from services import event_reminders
+                await event_reminders.sync(self.bot.skill_runtime, guild)
+            except Exception as error:
+                logging.getLogger(__name__).warning("Event reminder synchronization pending guild=%s error=%s",
                     guild.id, type(error).__name__)
 
     @public_cards.before_loop

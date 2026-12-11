@@ -59,6 +59,33 @@ def event_card_controls(marker, *, voice_join=False, invitations=False):
     return view
 
 
+def event_reminder_identity(channel, message, *, guild_id, event_id):
+    """Only the currently reconciled native private event card is a destination."""
+    tenants.require_guild(guild_id)
+    if (not isinstance(channel, discord.TextChannel) or channel.guild.id != guild_id
+            or getattr(getattr(message, "channel", None), "id", None) != channel.id
+            or getattr(getattr(message, "guild", None), "id", None) != guild_id
+            or channel.guild.me is None or message.author.id != channel.guild.me.id):
+        return False
+    with db.connect() as conn:
+        rows = conn.execute("SELECT skill_id,resource_key,state_json FROM skill_managed_resources WHERE guild_id=? "
+            "AND kind='text' AND json_extract(state_json,'$.channelId')=?", (guild_id, channel.id)).fetchall()
+    if len(rows) != 1 or rows[0][0] != "event-manager" or rows[0][1] != "event:" + event_id:
+        return False
+    try:
+        state = json.loads(rows[0][2])
+        policy = json.loads(db.get_setting(f"skill_resources:{guild_id}:event-manager") or "{}")
+        if (channel.category_id != int(policy["categoryId"]) or channel.topic != state.get("marker")
+                or state.get("messageId") != message.id or any(state.get(flag) for flag in
+                ("creating", "retiring", "retired", "messagePending", "synchronizationPending", "retainLegacy"))):
+            return False
+        return (channel.overwrites_for(channel.guild.default_role).view_channel is False
+                and any(getattr(component, "custom_id", None) == event_card_id(state["marker"])
+                        for row in message.components for component in row.children))
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return False
+
+
 def event_invitation_identity(channel, member, *, guild_id, event_id):
     """Check current reconciled text ownership and effective recipient ACL."""
     tenants.require_guild(guild_id)
