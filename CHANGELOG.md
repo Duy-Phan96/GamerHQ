@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc23] - 2026-12-11
+
+### Fixed
+
+- Reuse the reviewed fresh channel inventory for Skill destination discovery when Discord returns an opaque ServerHome resource (#445). Preserve per-channel effective permission and tenant checks; unknown or malformed resources still fail closed.
+
 ## [1.0.0-beta.2-rc22] - 2026-12-11
 
 ### Fixed

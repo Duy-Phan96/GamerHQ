@@ -247,3 +247,56 @@ def test_generic_web_resource_projection_requires_current_actor_visibility():
         with pytest.raises(WebPlatformAuthorizationError):
             await service.list_discord_channels(**args, actor_id=40)
     asyncio.run(check())
+
+
+def test_real_guild_serverhome_does_not_abort_message_destination_discovery():
+    """Reproduce the known raw type-20 decoder failure using the pinned library."""
+    from unittest.mock import PropertyMock, patch
+    from tests.test_serverhome_setup_inventory import fixture as inventory_fixture
+
+    async def check():
+        guild, raw = inventory_fixture()
+        def role(ident, **flags):
+            value = object.__new__(discord.Role)
+            value.guild, value.id = guild, ident
+            value._permissions = discord.Permissions(**flags).value
+            return value
+
+        everyone = role(guild.id, view_channel=True, send_messages=True)
+        manager = role(112, administrator=True)
+        bot = Member(guild, 10, [guild.id])
+        actor = Member(guild, 20, [guild.id, 112])
+        members = {member.id: member for member in (bot, actor)}
+        deny = {'id': str(guild.id), 'type': 0, 'allow': '0',
+                'deny': str(discord.Permissions(view_channel=True).value)}
+        allow_bot = {'id': str(bot.id), 'type': 1, 'deny': '0',
+                     'allow': str(discord.Permissions(view_channel=True, send_messages=True).value)}
+        raw.extend([
+            {'id': '224', 'type': 0, 'name': 'staff-fixture', 'position': 1,
+             'parent_id': '222', 'permission_overwrites': [deny, allow_bot]},
+            {'id': '225', 'type': 0, 'name': 'hidden-fixture', 'position': 2,
+             'parent_id': '222', 'permission_overwrites': [deny]},
+        ])
+        with (
+            patch.object(discord.Guild, 'me', new_callable=PropertyMock, return_value=bot),
+            patch.object(discord.Guild, 'fetch_roles', new_callable=AsyncMock, return_value=[everyone, manager]),
+            patch.object(discord.Guild, 'fetch_member', new_callable=AsyncMock, side_effect=members.get),
+            patch.object(type(guild._state.http), 'get_all_guild_channels', new_callable=AsyncMock) as rest,
+        ):
+            rest.return_value = raw
+            # The previous RC19 snapshot used this exact failing path.
+            with pytest.raises(discord.InvalidData):
+                await guild.fetch_channels()
+            # Exercise the actual service, not just the inventory helper.
+            choices = await message_channels(guild, actor_id=actor.id)
+            assert {choice.id for choice in choices} == {223, 224}
+            assert next(choice for choice in choices if choice.id == 224).private
+            assert list(guild.channels) == []  # never use stale Gateway state
+            # Unknown or malformed opaque resources still fail closed.
+            rest.return_value = [dict(row, type=99) if row['type'] == 20 else row for row in raw]
+            with pytest.raises(ValueError, match='Unsupported Discord channel type'):
+                await message_channels(guild, actor_id=actor.id)
+            rest.return_value = [dict(row, parent_id='222') if row['type'] == 20 else row for row in raw]
+            with pytest.raises(ValueError, match='Unsupported ServerHome resource shape'):
+                await message_channels(guild, actor_id=actor.id)
+    asyncio.run(check())
