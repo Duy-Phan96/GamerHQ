@@ -1,9 +1,12 @@
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import discord
 
+from database import db
 from hosts.gamerhq.skill_discord import GamerHQDiscordAdapter
 from hosts.gamerhq.skill_host import CapabilityPermissions
 from hosts.gamerhq.skill_runtime import GamerHQSkillRuntime, HOST_CAPABILITIES
@@ -95,6 +98,12 @@ class FakeSkill:
 
 class DiscordAdapterTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        db_patch = patch.object(db, "DB_PATH", Path(temp.name) / "roles.db")
+        db_patch.start()
+        self.addCleanup(db_patch.stop)
+        db.init_db()
         self.guild = FakeGuild()
         self.channel = FakeChannel(self.guild)
         self.guild.channels[self.channel.id] = self.channel
@@ -203,6 +212,31 @@ class DiscordAdapterTests(unittest.IsolatedAsyncioTestCase):
             member.bot = False
             self.assertTrue(await adapter.grant_role(member_id=7, role_id=44))
         member.add_roles.assert_awaited_once()
+
+    async def test_progression_role_intent_survives_ambiguous_discord_grant(self):
+        from services import progression_team_role_guard as guard
+        from services.server_service import ServerMessageError
+        role = MagicMock(spec=discord.Role)
+        role.id = 44
+        role.managed = False
+        role.permissions = discord.Permissions.none()
+        role.is_default.return_value = False
+        role.__lt__.return_value = True
+        member = SimpleNamespace(id=7, guild=self.guild, bot=False, roles=[],
+                                 add_roles=AsyncMock(side_effect=TimeoutError))
+        self.guild.roles[44] = role
+        self.guild.members[7] = member
+        self.guild.channels = []
+        adapter = GamerHQDiscordAdapter(guild=self.guild, skill_id="progression",
+            permissions=CapabilityPermissions(("discord.roles.manage", "storage.atomic"), available=HOST_CAPABILITIES))
+        with self.assertRaises(TimeoutError):
+            await adapter.grant_role(member_id=7, role_id=44)
+        self.assertEqual(db.get_setting(guard.history_key(self.guild.id, role.id)), "1")
+        with self.assertRaisesRegex(ServerMessageError, "Progression"):
+            guard.require_no_history(self.guild, role.id)
+        self.assertEqual(member.add_roles.await_count, 1)
+        other = FakeGuild(guild_id=2)
+        guard.require_no_history(other, role.id)
 
     async def test_candidate_reward_role_rechecks_channel_grants_at_effect_time(self):
         role = MagicMock(spec=discord.Role)

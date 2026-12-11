@@ -347,6 +347,14 @@ class GamerHQSkillRuntime:
                 async with public_event_cards.guild_lock(guild_id):
                     await public_event_cards.before_private_update(self, guild_id, payload)
                     result = await self.management.call(guild_id=guild_id, skill_id=skill_id, contract_id=contract_id, payload=payload)
+            elif skill_id == "progression" and contract_id == "progression.update-config.v1":
+                from collections.abc import Mapping
+                from services import progression_team_role_guard as guard
+                async with guard.guild_lock(guild_id):
+                    config = payload.get("config") if isinstance(payload, Mapping) else None
+                    if isinstance(config, Mapping) and "rewards" in config:
+                        guard.require_no_team_rewards(self._guild(guild_id), config)
+                    result = await self.management.call(guild_id=guild_id, skill_id=skill_id, contract_id=contract_id, payload=payload)
             else:
                 result = await self.management.call(guild_id=guild_id, skill_id=skill_id, contract_id=contract_id, payload=payload)
         finally:

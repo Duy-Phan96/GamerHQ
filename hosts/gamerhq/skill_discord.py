@@ -149,6 +149,12 @@ class GamerHQDiscordAdapter:
                 require_no_channel_grants(self.guild, role)
             except ValueError as exc:
                 raise InvalidHostOperationError(str(exc)) from exc
+        if self.skill_id == "progression":
+            from services.progression_team_role_guard import reserve_reward_role
+            try:
+                reserve_reward_role(self.guild, role.id)
+            except ValueError as exc:
+                raise InvalidHostOperationError(str(exc)) from exc
         if role in member.roles:
             return False
         try:
