@@ -529,6 +529,9 @@ class EventManager(commands.Cog):
             raise PermissionError("You don't have permission to manage this event.")
         if state["status"] == "deleted":
             raise ValueError("This event has ended.")
+        if action == "confirm-attendance":
+            from cogs.event_completion import open_completion
+            return await open_completion(self, interaction, state, result.get("history", {}).get("occurrences", ()))
         if action == "assign-organizer":
             if state.get("official") is not True or state.get("canReassignOfficial") is not True:
                 raise PermissionError("Only a current administrator may assign an official organizer.")
