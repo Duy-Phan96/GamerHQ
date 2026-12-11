@@ -68,3 +68,10 @@ Setup is owner/admin only; moderators gain no additional server permissions.
 Private and official moderation, and any change to the original admin channel ACL,
 remain outside this delegated scope. Existing role mapping and accepted staff
 access are preserved. No production setup or activation is authorized here.
+
+The generic reason modal does not reveal event details and opens without a Discord
+role-inventory round trip; its submit checks current Skill authority before the
+preview, and confirmation checks it again. Opening the panel or paging likewise
+requires fresh authority. Panel publication requires the current Host's existing
+View Channel, Read Message History, Send Messages and Manage Messages on the mapped
+channel; those checks are read-only and do not add a role or Core install grant.

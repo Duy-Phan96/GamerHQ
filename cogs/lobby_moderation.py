@@ -9,7 +9,6 @@ from services.response_service import SafeView
 from services.server_service import ServerMessageError, upsert_fixed_message
 from services import team_recruitment_roles as roles
 from hosts.gamerhq.event_cutover import owns_events
-from hosts.gamerhq.management_actor_authority import ManagementActorAuthority, ManagementInvocation, MODERATE
 from skill_runtime import ManagementConflictError
 from skill_runtime.runtime.management_router import SkillManagementError
 from cogs.event_editor import safe
@@ -57,10 +56,12 @@ def require_native(interaction):
 def bound_channel(interaction):
     guild = interaction.guild
     channel = interaction.channel
-    return (guild is not None and isinstance(channel, discord.TextChannel)
-            and channel.guild.id == guild.id
-            and channel.id == mapping_id(guild, "channel", "mod-commands")
-            and channel.category_id == mapping_id(guild, "category", "staff"))
+    if guild is None or not isinstance(channel, discord.TextChannel):
+        return False
+    channel_id = mapping_id(guild, "channel", "mod-commands")
+    parent_id = mapping_id(guild, "category", "staff")
+    return (channel_id is not None and parent_id is not None and channel.guild.id == guild.id
+            and channel.id == channel_id and channel.category_id == parent_id)
 
 
 async def moderator_call(interaction, operation, payload):
@@ -73,17 +74,6 @@ async def moderator_call(interaction, operation, payload):
     # Skill resolves the current trusted role on every call, including list
     # navigation and confirm. No raw Discord permission substitutes for MODERATE.
     return await call(interaction, operation, payload)
-
-
-async def current_moderator(interaction):
-    require_native(interaction)
-    if not bound_channel(interaction):
-        return False
-    invocation = ManagementInvocation(interaction.guild.id, SKILL, interaction.user.id)
-    try:
-        return await ManagementActorAuthority(interaction.guild, invocation).allows(MODERATE)
-    finally:
-        invocation.active = False
 
 
 async def setup_snapshot(interaction):
@@ -115,6 +105,8 @@ async def setup_snapshot(interaction):
     if guild.me is None:
         raise ValueError("Host membership unavailable.")
     bot = await guild.fetch_member(guild.me.id)
+    if bot.id != guild.me.id or bot.guild.id != guild.id or not bot.bot:
+        raise ValueError("Host membership unavailable.")
     rights = channel.permissions_for(bot)
     if not (rights.view_channel and rights.send_messages and rights.read_message_history and rights.manage_messages):
         raise ValueError("Host cannot publish and pin the moderator panel with its current permissions.")
@@ -187,7 +179,9 @@ def entry_matches(interaction):
     guild, message = interaction.guild, interaction.message
     return (bound_channel(interaction) and message is not None and guild.me is not None
             and message.author.id == guild.me.id
-            and str(message.id) == db.get_setting(board_key(guild))
+            and str(message.id) == str(db.get_setting(board_key(guild)) or "")
+            and getattr(getattr(message, "channel", None), "id", None) == interaction.channel.id
+            and getattr(getattr(message, "guild", None), "id", None) == guild.id
             and known_message(message))
 
 
@@ -259,13 +253,16 @@ class ModeratorList(ModeratorSession):
             async def choose(interaction):
                 if not await self.interaction_check(interaction):
                     return
+                # The modal contains no event data; respond within Discord's
+                # interaction deadline. Fresh Skill authority is checked on
+                # submit before any preview is returned or mutation attempted.
                 try:
-                    if not await current_moderator(interaction):
-                        raise PermissionError("Current moderator required.")
-                    row = rows[int(picker.values[0])]
-                    await interaction.response.send_modal(CloseReason(interaction, row))
-                except EXPECTED_FAILURES:
-                    await interaction.response.send_message("Lobby moderation is unavailable.", ephemeral=True)
+                    index = int(picker.values[0])
+                    if not 0 <= index < len(rows):
+                        raise ValueError("Invalid selection.")
+                    await interaction.response.send_modal(CloseReason(interaction, rows[index]))
+                except (ValueError, IndexError, TypeError):
+                    await interaction.response.send_message("Choose a current lobby.", ephemeral=True)
             picker.callback = choose
             self.add_item(picker)
         for label, delta in (("Previous", -1), ("Refresh", 0), ("Next", 1)):
