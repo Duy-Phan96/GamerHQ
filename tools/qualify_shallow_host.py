@@ -25,6 +25,10 @@ SKILLS = {
     "gamerhq-skill-xp-progression": "0.3.0",
     "gamerhq-skill-awin-affiliate": "0.9.3",
 }
+# Only this reviewed release wheel is admitted by the RC25 public image gate.
+PROGRESSION_WHEEL_URL = "https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.3.0/gamerhq_skill_xp_progression-0.3.0-py3-none-any.whl"
+PROGRESSION_WHEEL_SHA256 = "e07c16b28aa975d3032166c8e51088d1bbf876607e7fab2bfda9af64659aca9d"
+PROGRESSION_WHEEL_PIN = f"gamerhq-skill-xp-progression @ {PROGRESSION_WHEEL_URL}#sha256={PROGRESSION_WHEEL_SHA256}"
 PROBE = """
 from importlib.metadata import distribution
 from pathlib import Path
@@ -44,6 +48,8 @@ for name, version in expected['versions'].items():
         assert provenance['url'] == expected['urls'][name], name
         digest = provenance['archive_info']['hashes']['sha256']
         assert len(digest) == 64 and all(c in '0123456789abcdef' for c in digest)
+        if name in expected['wheelHashes']:
+            assert digest == expected['wheelHashes'][name], name
         row['sourceSha256'] = digest
     inventory[name] = row
 print(json.dumps(inventory, sort_keys=True))
@@ -78,8 +84,14 @@ def locked_packages(source):
         line = line.strip()
         if not line or line.startswith("#"):
             continue
+        if line == PROGRESSION_WHEEL_PIN:
+            if "gamerhq-skill-xp-progression" in urls:
+                raise ValueError("Unexpected external Skill lock entry.")
+            urls["gamerhq-skill-xp-progression"] = PROGRESSION_WHEEL_URL
+            continue
         match = re.fullmatch(r"([a-z0-9-]+) @ (https://github\.com/Duy-Phan96/([a-z0-9-]+)/archive/[0-9a-f]{40}\.zip)", line)
-        if not match or match[1] != match[3] or match[1] not in SKILLS or match[1] in urls:
+        if (not match or match[1] != match[3] or match[1] not in SKILLS or match[1] in urls
+                or match[1] == "gamerhq-skill-xp-progression"):
             raise ValueError("Unexpected external Skill lock entry.")
         urls[match[1]] = match[2]
     if set(urls) != set(SKILLS):
@@ -164,7 +176,8 @@ def qualify(commit, base, *, output, image_archive=None):
                  "--entrypoint", "python", image]
         run(probe + ["-I", "-B", "-m", "pip", "check"])
         inventory = json.loads(run(probe + ["-I", "-B", "-c", PROBE,
-            json.dumps({"commit": commit, "versions": versions, "urls": urls, "locks": locks})]))
+            json.dumps({"commit": commit, "versions": versions, "urls": urls, "locks": locks,
+                        "wheelHashes": {"gamerhq-skill-xp-progression": PROGRESSION_WHEEL_SHA256}})]))
         if set(inventory) != set(versions):
             raise ValueError("Package inventory incomplete.")
         proof = {"state": "PUBLIC_HOST_BASE_QUALIFIED", "commit": commit, "base": base,

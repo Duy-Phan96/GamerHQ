@@ -2,7 +2,7 @@
 # Pin immutable commits or released artifacts; never track a moving branch.
 # Recurring Posts 1.2.3 — generic schedule hints binding enabled.
 gamerhq-skill-recurring-posts @ https://github.com/Duy-Phan96/gamerhq-skill-recurring-posts/archive/7656616a3259d70bc09ac10446cb0965d9ec6a6c.zip
-# XP & Progression 0.3.0 — immutable candidate source, offline qualification only.
-gamerhq-skill-xp-progression @ https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/archive/1d1ae38c83cccb5ed85b0e3ed40e18fbec9d7c1f.zip
+# XP & Progression 0.3.0 — reviewed released wheel; #458 published pair CI PASS.
+gamerhq-skill-xp-progression @ https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.3.0/gamerhq_skill_xp_progression-0.3.0-py3-none-any.whl#sha256=e07c16b28aa975d3032166c8e51088d1bbf876607e7fab2bfda9af64659aca9d
 # Awin Affiliate 0.9.3 — reviewed candidate for controlled host integration.
 gamerhq-skill-awin-affiliate @ https://github.com/Duy-Phan96/gamerhq-skill-awin-affiliate/archive/efdfc37256f69b1f868e6355c0d7906e0f85d078.zip
