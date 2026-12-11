@@ -236,3 +236,23 @@ def require_prestart_rollback(record, current):
             or not isinstance(current, dict) or current.get('Image') != BASELINE_IMAGE
             or current.get('State', {}).get('Running') is not False):
         raise Denied('RECOVERY_REQUIRES_OWNER')
+
+def require_retained_release(release, installed_version):
+    retained_rc24.require_retained_release(release, installed_version)
+
+
+def require_runtime_package(backend, image, retained, runtime):
+    from .host_promotion import require_runtime_lifecycle
+    require_staging(backend)
+    if image == CANDIDATE_IMAGE:
+        version = SKILL_VERSION
+        verify_candidate_image(backend)
+        if inventory(backend, image) != expected_inventory():
+            raise Denied("IMMUTABLE_RELEASE_CHANGED")
+    elif image == BASELINE_IMAGE:
+        return retained_rc24.require_runtime_package(backend, image, retained, runtime)
+    else:
+        raise Denied("IMMUTABLE_RELEASE_CHANGED")
+    if runtime.get("version") != version:
+        raise Denied("VERSION_REQUIRES_OWNER")
+    require_runtime_lifecycle(retained, runtime)

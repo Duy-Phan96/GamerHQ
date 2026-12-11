@@ -122,3 +122,40 @@ def test_bool_like_retained_evidence_rejected(key, field, value):
     packet[3]["binding"]["preparedSha256"] = digest(prepared)
     with pytest.raises(Denied):
         upgrade(packet)
+
+
+@pytest.mark.parametrize("phase,flag,image,running", [
+    ("STARTING", True, "candidate", True), ("VERIFYING", True, "candidate", False),
+    ("ROLLING_BACK", True, "baseline", True), ("ROLLING_BACK", None, "baseline", False),
+    ("CHECKPOINTED", False, "candidate", True),
+])
+def test_rc25_cutover_denies_possible_start(phase, flag, image, running):
+    from unittest.mock import Mock
+    from tools.staging_automation.pilot_cutover import PilotCutover
+    from tools.staging_automation import rc25_packages as rc
+    tx = object.__new__(PilotCutover)
+    tx.rc25_upgrade = tx.active_upgrade = True
+    tx.baseline = tx.fallback = rc.BASELINE_IMAGE
+    tx.candidate = rc.CANDIDATE_IMAGE
+    tx.inspect = lambda: {"Image": getattr(tx, image), "State": {"Running": running}}
+    tx.compose = Mock()
+    tx.save = Mock()
+    tx.attest = Mock(side_effect=AssertionError("must not start fallback"))
+    tx.prove_rollback_compatibility = Mock(side_effect=AssertionError("must not downgrade"))
+    record = {"phase": phase, "candidateMayHaveStarted": flag, "checkpoint": {}}
+    with pytest.raises(Denied, match="RECOVERY_REQUIRES_OWNER"):
+        tx.rollback(record)
+    if running:
+        tx.compose.assert_called_once_with("stop", "--timeout", "30")
+    else:
+        tx.compose.assert_not_called()
+    tx.attest.assert_not_called()
+    tx.prove_rollback_compatibility.assert_not_called()
+
+
+def test_rc25_journal_is_distinct(tmp_path):
+    from tools.staging_automation.pilot_cutover import journal_path
+    prior = tmp_path / "tenant-pilot-cutover-rc24-v23.json"
+    prior.write_bytes(b"old journal")
+    assert journal_path({"workRoot": tmp_path, "pilotGeneration": gen.RC25_GENERATION["id"]}).name == "tenant-pilot-cutover-rc25-v24.json"
+    assert prior.read_bytes() == b"old journal"
