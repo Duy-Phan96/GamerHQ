@@ -14,7 +14,7 @@ Owner direction, 2026-12-11. This protocol extends the existing GitHub handoff q
 1. Read AGENTS.md, this protocol, relevant launch checkpoint, current release/roadmap and open handoff queue. For a known task also read its issue body, latest comments, linked PRs and actual current branch heads/CI. Do not select work from stale chat memory.
 2. Respond to messages addressed to the task/workstream, check dependencies, review requested assistance and active claims affecting your scope. Search for duplicate issues/PRs. If a new user request matches an existing issue, reuse it; otherwise create a task issue with priority, desired outcome, acceptance criteria, constraints and target repository.
 3. Identify the correct role for this session: worker by default; recognize IRM continuity when this chat's established release work matches the current uncontested GitHub checkpoint, or follow explicit owner assignment. Ask only if uncertain; do not assume authority from repository access. If a task is already owned, help read-only, request a scoped subtask, or arrange an explicit handover. Never silently start a second implementation.
-4. Work on one coherent task to a safe checkpoint; if blocked, record why and choose independent authorized work rather than repeatedly retrying. Do not interrupt a frozen release for an ordinary new task.
+4. Continue the claimed task autonomously across active sessions through implementation, documentation, focused tests, exact-head CI, corrections, self-review and readiness. Do not stop at an avoidable intermediate checkpoint or ask the owner to relay progress. If a genuine dependency or required approval blocks progress, record the exact blocker and choose independent authorized work rather than repeatedly retrying. Do not interrupt a frozen release for an ordinary new task.
 
 The IRM discovers work by reading open handoff issues and linked PRs, especially latest READY_FOR_INTEGRATION and BLOCKED records. No prompt relay by the owner is required once all sessions follow this protocol.
 
@@ -37,7 +37,7 @@ DEPENDENCIES: <issue/PR/contract or none>
 NEXT: <next action and expected evidence>
 ```
 
-Record claim before code writes; re-read issue and active overlapping claims after posting and before changing any shared coordination state. Use latest issue/PR evidence, not GitHub assignee alone (many workers share a login). Record significant scope changes before editing newly overlapping areas. Do not post repetitive heartbeat comments with no change.
+Record claim before code writes. Keep a visible current status/reservation, worker, branch and next gate at the top of the issue body (preserve the original requirements and historical comments). Update that header at meaningful state changes; mirror existing status labels if available, preserving unrelated labels. Re-read issue and active overlapping claims after posting and before changing any shared coordination state. Use latest issue/PR evidence, not GitHub assignee alone (many workers share a login). Record significant scope changes before editing newly overlapping areas. Do not post repetitive heartbeat comments with no change.
 
 For collaboration, post a targeted message in the relevant issue/PR:
 
@@ -65,7 +65,7 @@ The recipient checks and responds in the same thread, linking the original messa
 
 ## 5. Task state and readiness
 
-Use consistent STATUS comments in the existing queue. Labels may later mirror the latest explicit state if approved, but are not another source of truth. Preserve older statuses and evidence; map existing descriptive statuses rather than deleting history.
+Use consistent STATUS comments and a current visible issue header in the existing queue. Existing status labels, if available, may mirror the latest explicit state; do not create a competing tracker. Preserve older statuses and evidence; map existing descriptive statuses rather than deleting history.
 
 | State | Meaning / next owner |
 | --- | --- |
@@ -75,15 +75,17 @@ Use consistent STATUS comments in the existing queue. Labels may later mirror th
 | CI_RUNNING | Candidate frozen for current tests |
 | NEEDS_REVIEW | Explicit review requested; not yet ready |
 | BLOCKED | Exact unresolved dependency/owner decision; record whether write claim released |
-| READY_FOR_INTEGRATION | Worker complete; integration prerequisites and evidence recorded |
+| READY_FOR_INTEGRATION | Worker complete; integration prerequisites and evidence recorded; reserved for IRM, worker write claim released |
 | INTEGRATED | IRM records target commit/PR, exact checks and included scope |
 | STAGING_VERIFIED | Required representative live tests passed; list any explicitly accepted residual gaps |
 | READY_FOR_PRODUCTION | Required release gates satisfied, awaiting owner approval |
 | RELEASED | Exact deployed image/version and live acceptance recorded, close task when actual acceptance is complete |
 
+A released write claim is not an unclaimed feature. IN_PROGRESS, CI_RUNNING, BLOCKED, NEEDS_REVIEW and all integration/release queue states reserve the work against duplicate implementation, including across project chats. Only BACKLOG or an explicitly recorded handover/reassignment permits a new writer. READY_FOR_INTEGRATION freezes the tested head and transfers the next decision to the IRM; the IRM records acknowledgement, acceptance or a scoped rejection/correction request. A rejected candidate returns to its worker or an explicitly assigned successor; other workers may review or offer help, not silently rewrite it. READY_FOR_PRODUCTION is a separate IRM gate after staging/release checks, never automatic owner approval. Keep the issue open until its agreed acceptance is achieved.
+
 Separate development readiness from unresolved live diagnosis. A code-equivalent CI pass or offline-only result does not automatically make a task ready for integration when a required root-cause/contract gate remains blocked. For #445, report offline verified with live diagnosis pending; the IRM owns the deferred live checkpoint, not a second implementation.
 
-A worker's READY_FOR_INTEGRATION record links the issue and PR, exact head/base, intended target, changed files, dependency order, acceptance criteria, test/CI evidence (including skipped tests, warnings and limitations), security/tenant/migration/persistence impact, release impact, known risks, rollback considerations, and the precise next action. Use draft PRs while incomplete; only mark ready when the stated gates are satisfied. If GitHub cannot support a correct PR base, document the scoped commit transfer instead of forcing a merge. A new head invalidates old exact-head evidence until revalidated. For docs-only work record link/diff review and applicable checks; do not require a separate release just to deliver documentation.
+A worker's READY_FOR_INTEGRATION record links the issue and PR, exact head/base, intended target, changed files, dependency order, acceptance criteria, test/CI evidence (including skipped tests, warnings and limitations), security/tenant/migration/persistence impact, release impact, known risks, rollback considerations, and the precise next action. Use draft PRs while incomplete; when stated worker gates are satisfied, explicitly mark ready for review if supported, record READY_FOR_INTEGRATION in the issue header and comment, and release the write claim. Do not change the qualified head unless a new correction is assigned. If GitHub cannot support a correct PR base, document the scoped commit transfer instead of forcing a merge. A new head invalidates old exact-head evidence until revalidated. For docs-only work record link/diff review and applicable checks; do not require a separate release just to deliver documentation.
 
 ## 6. Integration and release manager checklist
 
