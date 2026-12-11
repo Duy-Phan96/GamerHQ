@@ -35,6 +35,12 @@ RC17 Production is active and member acceptance was reported successful. See [re
 - Role has no Administrator, Manage Server, Manage Roles or generalized staff privileges. Members retain their own existing public/private/recurring event rights. Event Manager may create official events, manage own/assigned official events, coordinate and publish scoped announcements; authorized staff manage official events. Never grant access to unrelated private events or applications. Revalidate permission on every action.
 - Proposed private `event-team` under EVENTS, dashboard and /event-team create/manage/upcoming/stats/announce. Reuse portable Event Manager Skill with versioned authorization and official-event metadata; no parallel event database. Review exact cross-repo contracts and ownership before implementation.
 
+### RC23 scoped Production configuration blocker — 2026-12-11
+
+- RC22 technical Production activation and basic health/Skill entry smoke passed; all four Skills enabled. Seven health areas still need review; no blanket repair. Owner prioritizes completing already Staging-tested Production configuration before Phase 5. See #458/#486.
+- Private Staff Recurring Posts picker fails on Production RC22. Actual read-only REST replay: 121 resources, legacy decoder `InvalidData`, reviewed inventory 120 modeled + one opaque ServerHome (type 20), total 121. #445 confirms the inventory failure mechanism, not the exact caught interaction exception or individual destination eligibility.
+- RC23 transfers only #476's reviewed two-file fix and regression onto exact RC22 main. Keep all Skill/SDK pins, permissions and private data unchanged. Exact CI, sealed artifact, Staging, protected Production gates and actual Staff destination/post setup remain pending. A04/A09/A10/A13 remain deferred Staging checks; privileged team recruitment stays unconfigured until accepted. Phase 5 and unrelated features remain queued.
+
 ### RC22 security successor — 2026-12-11
 
 - Scope: #480 Moderator board permission compatibility, #483 reciprocal role protection for existing Progression 0.2.0, #485 installed-package contract tests, and reviewed #479 coordination documentation. Phase 5, new Skill versions, #445 diagnosis, and unrelated feature work remain separate.

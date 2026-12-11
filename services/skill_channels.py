@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import discord
 
 from database import tenants
+from services import channel_inventory
 from services.discord_permissions import permission_guild, missing, permission_names
 from services.operation_context import read_once, gather_reads
 from skill_runtime.contracts.errors import HostPermissionDeniedError, ResourceNotFoundError, TransientHostError
@@ -40,7 +41,7 @@ async def _snapshot(guild, actor_id=None, channel_id=None):
     reads = [
         read_once(('roles', guild.id), guild.fetch_roles),
         read_once(('skill-channel-member', guild.id, bot.id), lambda: guild.fetch_member(bot.id)),
-        (read_once(('skill-channels', guild.id), guild.fetch_channels) if channel_id is None else
+        (read_once(('skill-channels', guild.id), lambda: channel_inventory.fetch(guild)) if channel_id is None else
          read_once(('skill-channel', guild.id, channel_id), lambda: guild.fetch_channel(channel_id))),
     ]
     if actor_id is not None:
