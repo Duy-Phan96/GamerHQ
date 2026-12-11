@@ -357,8 +357,12 @@ def verify_candidate_ci(policy, pin, *, read=github):
     Earlier generations retain their original offline-only run binding.
     Keep the already enrolled RC21 policy and source/archive pins immutable.
     """
-    from .pilot_generation import is_rc21_upgrade, is_rc22_upgrade, is_rc23_upgrade, is_rc24_upgrade, RC21_PIN, RC22_PIN, RC23_PIN, RC24_PIN
-    if is_rc24_upgrade(policy):
+    from .pilot_generation import is_rc21_upgrade, is_rc22_upgrade, is_rc23_upgrade, is_rc24_upgrade, is_rc25_upgrade, RC21_PIN, RC22_PIN, RC23_PIN, RC24_PIN, RC25_PIN
+    if is_rc25_upgrade(policy):
+        if any(pin.get(key) != value for key, value in RC25_PIN.items()):
+            raise Denied('IMMUTABLE_RELEASE_CHANGED')
+        runs = ((pin['ciRun'], 442191026), ('48887569864', 361334574), ('48887569839', 426278587))
+    elif is_rc24_upgrade(policy):
         if any(pin.get(key) != value for key, value in RC24_PIN.items()):
             raise Denied('IMMUTABLE_RELEASE_CHANGED')
         runs = ((pin['ciRun'], 442191026), ('48823064105', 361334574))
@@ -385,8 +389,11 @@ def verify_candidate_ci(policy, pin, *, read=github):
 
 def verify_fallback_ci(policy, pin, *, read=github):
     """RC22's retained RC21 fallback is pinned by both export and offline CI."""
-    from .pilot_generation import is_rc22_upgrade, is_rc23_upgrade, is_rc24_upgrade, RC21_GENERATION, RC22_GENERATION, RC23_GENERATION
-    if is_rc24_upgrade(policy):
+    from .pilot_generation import is_rc22_upgrade, is_rc23_upgrade, is_rc24_upgrade, is_rc25_upgrade, RC21_GENERATION, RC22_GENERATION, RC23_GENERATION, RC24_GENERATION
+    if is_rc25_upgrade(policy):
+        verify_candidate_ci({**policy, 'tenantPilotGeneration': RC24_GENERATION}, pin,
+                            read=lambda _, path: read(policy, path))
+    elif is_rc24_upgrade(policy):
         verify_candidate_ci({**policy, 'tenantPilotGeneration': RC23_GENERATION}, pin,
                             read=lambda _, path: read(policy, path))
     elif is_rc23_upgrade(policy):
