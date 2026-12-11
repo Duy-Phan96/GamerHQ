@@ -18,7 +18,13 @@ def _team_role_mappings(guild):
         if exc.name != "services.team_recruitment_roles":
             raise
         return ()
-    return tuple(team.mapping(guild, kind) for kind in (team.MOD, team.EVENT))
+    # The recruitment registry is the authority for supported positions.
+    # Includes Commentator and future reviewed positions without copying
+    # their keys, role names or settings schema.
+    kinds = team.tickets.TEAM_APPLICATIONS
+    if not isinstance(kinds, dict) or not {team.MOD, team.EVENT} <= set(kinds):
+        raise ValueError("Team role registry could not be verified.")
+    return tuple(team.mapping(guild, kind) for kind in kinds)
 
 
 def require_unreserved_role(guild, role):

@@ -69,13 +69,21 @@ class ProgressionAdminTests(unittest.TestCase):
         guild = SimpleNamespace(id=1)
         role = SimpleNamespace(id=123)
         team = SimpleNamespace(MOD="moderator", EVENT="event",
+            tickets=SimpleNamespace(TEAM_APPLICATIONS={"moderator": (), "event": (), "commentator": (), "future-position": ()}),
             mapping=lambda guild, kind: {"role_id":123} if kind=="event" else None)
         with patch.object(policy, "import_module", return_value=team):
             with self.assertRaisesRegex(ValueError, "team roles"):
                 policy.require_unreserved_role(guild, role)
             self.assertEqual(policy.require_unreserved_role(guild, SimpleNamespace(id=456)).id, 456)
+            for position in ("commentator", "future-position"):
+                team.mapping = lambda guild, kind: {"role_id":123} if kind == position else None
+                with self.assertRaisesRegex(ValueError, "team roles"):
+                    policy.require_unreserved_role(guild, role)
             team.mapping = lambda guild, kind: {"role_id":"invalid"}
             with self.assertRaisesRegex(ValueError, "could not be verified"):
+                policy.require_unreserved_role(guild, role)
+            team.tickets.TEAM_APPLICATIONS = {"commentator": ()}
+            with self.assertRaisesRegex(ValueError, "registry could not be verified"):
                 policy.require_unreserved_role(guild, role)
         with patch.object(policy, "import_module",
                 side_effect=ModuleNotFoundError(name="services.team_recruitment_roles")):
