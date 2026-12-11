@@ -72,8 +72,16 @@ Apply this policy to Host, Skills, Web and future platform components. See
 - When another repository is required, prefer a handoff by default. If the owner explicitly authorizes end-to-end cross-repository work, make the target change in that repository on its own branch/PR and leave a traceable handoff/completion record in both projects. Each target repository still owns its implementation and release.
 - Use ADRs only for durable architectural decisions; see [ADR guidance](docs/architecture/decisions/README.md).
 
+## Shared AI development team (owner decision, 2026-12-11)
+
+- Read and follow [Multi-agent workflow](docs/development/MULTI_AGENT_WORKFLOW.md) on startup and every continuation (including "weiter"). GitHub Issues/PRs are the shared communication and task record for all development sessions, not only cross-repository handoffs.
+- Workers have flexible responsibilities: develop, diagnose, review, test, document, assist or explicitly take over tasks. Record task-scoped write claims, exact branch/base/head, scope, dependencies and next action; re-read overlapping claims before writes. Do not edit another worker's branch without recorded transfer. Claims are advisory, not atomic locks.
+- The owner-designated Mainchat is the Integration & Release Manager: discover ready work from the queue, review/resolve dependencies, own shared-branch integration and coordinate live Staging/Servertest/Production under existing approval and release gates. Workers prepare scoped changes, tests and PRs on their own branches. No simultaneous live release controllers. Do not copy prompts between chats as a required handoff step.
+- Use targeted issue/PR messages for assistance, reviews, dependencies, conflicts and handovers. Do not assume inactive chats receive or act on messages. If blocked, record the exact gate and pursue independent authorized work; preserve other workers' changes and the frozen release.
+- The normal PR target remains develop where compatible. If branch histories or prerequisites differ, record the reviewed scoped transfer for the IRM; never force integration or weaken CI. Cross-repository authorization and existing protected release requirements remain unchanged.
+
 ## Cross-project handoff queue
-- GitHub Issues in `Duy-Phan96/GamerHQ` are the durable queue for requests originating in gamerhq-web, external Skills or other repositories.
+- GitHub Issues in `Duy-Phan96/GamerHQ` are the durable queue for shared worker tasks and requests originating in gamerhq-web, external Skills or other repositories.
 - Queue issues use the title prefix `[HANDOFF QUEUE]`, include a priority such as `[P0]`–`[P3]`, and record the source repository, problem, requested public outcome, acceptance criteria, compatibility/security constraints and release impact.
 - At the start of every new work session, and whenever the owner says `weiter` or asks for the next task, inspect open `[HANDOFF QUEUE]` issues before inventing or selecting new work.
 - Do not interrupt an active coherent workstream merely because a new queue item appears. Respect priority, dependencies and safe checkpoints. P0 incidents/release blockers may supersede normal work; otherwise leave the item queued.
