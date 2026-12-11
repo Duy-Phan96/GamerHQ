@@ -4,6 +4,7 @@ import json
 import discord
 
 from database import db, tenants
+from services import channel_inventory
 from services import ticket_service as tickets
 from services.discord_permissions import role_below_host
 from services.server_service import ServerMessageError
@@ -75,17 +76,27 @@ async def inspect_role(guild, kind, role_id):
     from services.server_operations import private
     staff_ids = {db.get_setting(f'managed_category:{guild.id}:{name}')
                  for name in ('staff', 'support-tickets')}
-    for channel in await guild.fetch_channels():
-        if channel.guild.id != guild.id:
-            raise ServerMessageError('Channel inventory is unverified.')
+    # Accept only the reviewed ACL-free opaque ServerHome shape; a managed
+    # binding to that resource, or any unverified inventory, still fails closed.
+    channels = await channel_inventory.fetch(guild, bound_ids=staff_ids)
+    by_id = {channel.id: channel for channel in channels}
+    if len(by_id) != len(channels) or any(channel.guild.id != guild.id for channel in channels):
+        raise ServerMessageError('Channel inventory is unverified.')
+    for channel in channels:
         overwrite = channel.overwrites_for(role)
         allow, _ = overwrite.pair()
         if allow.value & ~allowed_mask(kind, channel=True):
             raise ServerMessageError('The selected role has an unexpected channel permission grant.')
-        if overwrite.view_channel is True and private(channel):
-            parent = getattr(channel, 'category_id', None)
-            if kind != MOD or (str(channel.id) not in staff_ids and str(parent) not in staff_ids):
-                raise ServerMessageError('The selected role grants access to an unrelated private area.')
+        if overwrite.view_channel is True:
+            parent_id = getattr(channel, 'category_id', None)
+            parent = by_id.get(parent_id)
+            if parent_id is not None and not isinstance(parent, discord.CategoryChannel):
+                raise ServerMessageError('Channel parent inventory is unverified.')
+            # Keep the existing private check and also consult the fresh
+            # parent: its current ACL may not yet be present in Gateway cache.
+            if private(channel) or (parent is not None and private(parent)):
+                if kind != MOD or (str(channel.id) not in staff_ids and str(parent_id) not in staff_ids):
+                    raise ServerMessageError('The selected role grants access to an unrelated private area.')
     return role, dict(role_id=role.id, permissions=role.permissions.value)
 
 
