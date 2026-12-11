@@ -131,10 +131,23 @@ def test_large_catalog_uses_existing_popular_and_letter_pagination(catalog, tmp_
         assert selector.page_count() == 2
         assert selector.children[0].label.startswith("✅ ")
         selector.current_group = "A–E"
-        assert selector.page_count() == 20
-        selector.page = selector.page_count() - 1
-        selector.rebuild()
-        assert len(selector.children) <= 25
+        # Alphabetical pages reserve two navigation rows; Popular retains 20 games.
+        assert selector.page_count() == 27
+        reached = []
+        for page in range(selector.page_count()):
+            selector.page = page
+            selector.rebuild()
+            game_buttons = [
+                child for child in selector.children
+                if child.custom_id.startswith("gamerhq:personal_game:")
+            ]
+            assert len(game_buttons) == (10 if page == 26 else 15)
+            assert len(selector.children) <= 25
+            assert all(sum(child.row == row for child in selector.children) <= 5
+                       for row in range(5))
+            reached.extend(child.custom_id for child in game_buttons)
+        assert len(reached) == 400
+        assert set(reached) == {f'gamerhq:personal_game:{game["id"]}' for game in games}
         assert any(child.label.endswith("399") for child in selector.children)
 
     asyncio.run(check())
