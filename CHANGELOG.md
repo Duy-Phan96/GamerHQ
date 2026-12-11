@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep the reviewed dedicated Moderator recruitment role assignable after managed board setup and repair by excluding incompatible thread-creation grants (#480); retain strict role validation and unrelated Staff policy.
+
 ## [1.0.0-beta.2-rc21] - 2026-12-10
 
 ### Added
