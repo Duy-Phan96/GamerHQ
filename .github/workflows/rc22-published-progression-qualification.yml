@@ -1,0 +1,82 @@
+name: RC22 published Progression wheel qualification (offline only)
+on:
+  push:
+    branches: [test/rc22-published-progression-wheel]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.14']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4019a5aee53d57f160d27424234389fc89c4aee1
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install exact candidate source-pinned dependencies
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "4019a5aee53d57f160d27424234389fc89c4aee1"
+          python -m pip install -r requirements.lock -r requirements-dev.txt
+          python -m pip install --no-deps -r requirements-skills.lock
+          python -m pip check
+      - name: Verify published wheel and installed source payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          wheel="$RUNNER_TEMP/gamerhq_skill_xp_progression-0.2.0-py3-none-any.whl"
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 2 --max-time 120 \
+            -o "$wheel" \
+            https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.2.0/gamerhq_skill_xp_progression-0.2.0-py3-none-any.whl
+          printf '%s  %s\n' '6cc792988a8d450cab398e603bbd5a97127149082fd1d4267b64a02aa2eb761b' "$wheel" | sha256sum --check --strict
+          cat > "$RUNNER_TEMP/compare_progression.py" <<'PY'
+          import hashlib
+          import sys
+          import zipfile
+          from importlib import metadata
+          from pathlib import Path, PurePosixPath
+
+          dist = metadata.distribution("gamerhq-skill-xp-progression")
+          assert dist.version == "0.2.0"
+          entry = [e.value for e in dist.entry_points
+                   if e.group == "gamerhq.skills" and e.name == "progression"]
+          assert entry == ["gamerhq_skill_xp_progression:create_skill"]
+          package = "gamerhq_skill_xp_progression/"
+          meta = "gamerhq_skill_xp_progression-0.2.0.dist-info/"
+          with zipfile.ZipFile(sys.argv[1]) as wheel:
+              members = [i.filename for i in wheel.infolist() if not i.is_dir()]
+              assert len(members) == len(set(members)), "duplicate wheel members"
+              assert all(not PurePosixPath(p).is_absolute() and ".." not in PurePosixPath(p).parts
+                         and (p.startswith(package) or p.startswith(meta))
+                         for p in members), "unexpected wheel layout"
+              payload = {p for p in members if p.startswith(package)}
+              assert package + "__init__.py" in payload, "missing package"
+              installed = {str(f) for f in (dist.files or ())
+                           if str(f).startswith(package)
+                           and "__pycache__" not in f.parts and f.suffix != ".pyc"}
+              assert payload == installed, "installed and published package file sets differ"
+              for name in sorted(payload | {meta + "METADATA", meta + "entry_points.txt"}):
+                  expected = hashlib.sha256(wheel.read(name)).digest()
+                  actual = hashlib.sha256(Path(dist.locate_file(name)).read_bytes()).digest()
+                  assert actual == expected, "package or metadata byte mismatch: " + name
+              print(f"PROGRESSION_PACKAGE_PAYLOAD_PASS files={len(payload)} metadata=2")
+          PY
+          python "$RUNNER_TEMP/compare_progression.py" "$wheel"
+      - name: Install verified release wheel and exercise actual public contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          wheel="$RUNNER_TEMP/gamerhq_skill_xp_progression-0.2.0-py3-none-any.whl"
+          printf '%s  %s\n' '6cc792988a8d450cab398e603bbd5a97127149082fd1d4267b64a02aa2eb761b' "$wheel" | sha256sum --check --strict
+          python -m pip install --no-deps --force-reinstall "$wheel"
+          python -m pip check
+          python "$RUNNER_TEMP/compare_progression.py" "$wheel"
+          python -m pytest -q tests/test_rc22_progression_role_pair.py
