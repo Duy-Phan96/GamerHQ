@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc24] - 2026-12-11
+
+### Fixed
+
+- Reuse the reviewed fresh channel inventory for recruitment role validation when Discord returns an opaque ServerHome resource (#496). Retain role permission limits, tenant checks, private-area restrictions and reciprocal Progression role protection; check fresh parent ACLs as well as existing privacy checks.
+
 ## [1.0.0-beta.2-rc23] - 2026-12-11
 
 ### Fixed

@@ -35,6 +35,12 @@ RC17 Production is active and member acceptance was reported successful. See [re
 - Role has no Administrator, Manage Server, Manage Roles or generalized staff privileges. Members retain their own existing public/private/recurring event rights. Event Manager may create official events, manage own/assigned official events, coordinate and publish scoped announcements; authorized staff manage official events. Never grant access to unrelated private events or applications. Revalidate permission on every action.
 - Proposed private `event-team` under EVENTS, dashboard and /event-team create/manage/upcoming/stats/announce. Reuse portable Event Manager Skill with versioned authorization and official-event metadata; no parallel event database. Review exact cross-repo contracts and ownership before implementation.
 
+### RC24 Applications configuration blocker — 2026-12-11
+
+- RC23 Production active/healthy; actual Staff destination selection PASS, owner accepted Staff recurring post configured and closed #445; first scheduled delivery 2026-12-12 not yet observed, nonblocking per owner. All three dedicated recruitment roles created, no assignments, legacy Moderator preserved. Applications board absent and owner configuration preview blocked by actual legacy `InvalidData` (#496).
+- #498 exact two-file qualification head `6834d2a9d372384c2e3190fcb0c804acb6d974a4` passed offline CI 5/5 (2365/2363 tests passed). Draft RC24 candidate preparation is not independent authorization acceptance or release approval. Independent review, exact release candidate tests, immutable artifact, protected Staging and Production gates still required. No package upgrades, Phase 5, role grants or permission widening.
+- Resume reviewed role mappings and optional Applications template entry; paused role mapping alone does not request the board. Preserve separate A04/A09/A10/A13 acceptance and official-event authorization requirements. No broad setup repair.
+
 ### RC23 scoped Production configuration blocker — 2026-12-11
 
 - RC22 technical Production activation and basic health/Skill entry smoke passed; all four Skills enabled. Seven health areas still need review; no blanket repair. Owner prioritizes completing already Staging-tested Production configuration before Phase 5. See #458/#486.
