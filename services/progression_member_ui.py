@@ -58,6 +58,32 @@ def progress_embed(status):
     return embed
 
 
+ACHIEVEMENTS_PER_PAGE = 6
+
+
+def achievement_page(status, page=0):
+    """Project only the unlocked details returned by the existing Skill API."""
+    details = status.get("achievementDetails", ())
+    pages = max(1, (len(details) + ACHIEVEMENTS_PER_PAGE - 1) // ACHIEVEMENTS_PER_PAGE)
+    page = max(0, min(page, pages - 1))
+    start = page * ACHIEVEMENTS_PER_PAGE
+    return page, pages, len(details), details[start:start + ACHIEVEMENTS_PER_PAGE]
+
+
+def achievement_collection_embed(status, page=0):
+    page, pages, total, details = achievement_page(status, page)
+    embed = discord.Embed(title="My Achievements",
+        description=f"**{total:,} unlocked achievements** with available details."
+        if total else "No unlocked achievements to display yet.")
+    for item in details:
+        name = f"{safe(item.get('emoji', ''), 20)} {safe(item['name'])}".strip()
+        count = int(item["occurrences"])
+        embed.add_field(name=name or "Achievement",
+            value=f"Unlocked · {count:,} times" if count > 1 else "Unlocked", inline=False)
+    embed.set_footer(text=f"Page {page + 1} of {pages} · Only your unlocked achievements")
+    return embed
+
+
 def leaderboard_embed(result):
     embed = discord.Embed(title="Community Leaderboard")
     if not result.get("enabled"):
@@ -120,6 +146,15 @@ class ProgressionView(OwnedView):
             await interaction.response.defer()
             await self.replace(interaction)
 
+    @discord.ui.button(label="My Achievements", row=0)
+    async def achievements(self, interaction, button):
+        if await self.interaction_check(interaction):
+            await interaction.response.defer()
+            status = await member_call(interaction, STATUS)
+            await interaction.edit_original_response(embed=achievement_collection_embed(status),
+                view=AchievementCollectionView(interaction, status), allowed_mentions=discord.AllowedMentions.none())
+            self.stop()
+
     @discord.ui.button(label="Leaderboard", row=0)
     async def leaderboard(self, interaction, button):
         if await self.interaction_check(interaction):
@@ -148,6 +183,45 @@ class ProgressionView(OwnedView):
     async def close(self, interaction, button):
         if await self.interaction_check(interaction):
             await interaction.response.edit_message(content="Progression closed.", embed=None, view=None)
+            self.stop()
+
+
+class AchievementCollectionView(OwnedView):
+    def __init__(self, interaction, status, page=0):
+        super().__init__(interaction)
+        self.page, pages, _, _ = achievement_page(status, page)
+        self.previous.disabled = self.page == 0
+        self.next_page.disabled = self.page + 1 >= pages
+
+    async def replace(self, interaction, page):
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.defer()
+        status = await member_call(interaction, STATUS)
+        view = AchievementCollectionView(interaction, status, page)
+        await interaction.edit_original_response(embed=achievement_collection_embed(status, view.page),
+            view=view, allowed_mentions=discord.AllowedMentions.none())
+        self.stop()
+
+    @discord.ui.button(label="Previous", row=0)
+    async def previous(self, interaction, button):
+        await self.replace(interaction, self.page - 1)
+
+    @discord.ui.button(label="Next", row=0)
+    async def next_page(self, interaction, button):
+        await self.replace(interaction, self.page + 1)
+
+    @discord.ui.button(label="Refresh", row=0)
+    async def refresh(self, interaction, button):
+        await self.replace(interaction, self.page)
+
+    @discord.ui.button(label="Back to My Progression", row=1)
+    async def back(self, interaction, button):
+        if await self.interaction_check(interaction):
+            await interaction.response.defer()
+            status = await member_call(interaction, STATUS)
+            await interaction.edit_original_response(embed=progress_embed(status), view=ProgressionView(interaction, status),
+                allowed_mentions=discord.AllowedMentions.none())
             self.stop()
 
 

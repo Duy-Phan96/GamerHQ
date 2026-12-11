@@ -79,3 +79,80 @@ class ProgressionMemberTests(unittest.IsolatedAsyncioTestCase):
         view = ui.ProgressionView(actor, status(enabled=False))
         self.assertTrue(view.leaderboard.disabled)
         self.assertTrue(view.visibility.disabled)
+
+
+def collection_status(count):
+    return {**status(), "achievementDetails": [
+        {"id": f"award-{i}", "name": f"Award {i}", "emoji": "🏆", "occurrences": i + 1}
+        for i in range(count)]}
+
+
+class AchievementCollectionTests(unittest.IsolatedAsyncioTestCase):
+    def test_collection_pages_show_all_and_only_authoritative_unlocked_details(self):
+        snapshot = collection_status(13)
+        snapshot["achievements"] = ["historical-id-without-display-data"]
+        snapshot["hiddenAchievements"] = [{"name": "Secret Requirement"}]
+        pages = [ui.achievement_collection_embed(snapshot, i) for i in range(3)]
+        self.assertEqual([len(embed.fields) for embed in pages], [6, 6, 1])
+        self.assertEqual([field.name for embed in pages for field in embed.fields],
+            [f"🏆 Award {i}" for i in range(13)])
+        self.assertIn("13 unlocked achievements", pages[0].description)
+        self.assertEqual(pages[0].fields[0].value, "Unlocked")
+        self.assertEqual(pages[-1].fields[0].value, "Unlocked · 13 times")
+        self.assertEqual(pages[-1].footer.text, "Page 3 of 3 · Only your unlocked achievements")
+        self.assertNotIn("Secret Requirement", str([embed.to_dict() for embed in pages]))
+        self.assertNotIn("historical-id-without-display-data", str([embed.to_dict() for embed in pages]))
+
+    def test_empty_and_out_of_range_pages(self):
+        actor, _ = fixture()
+        view = ui.AchievementCollectionView(actor, collection_status(0), 999)
+        self.assertEqual(view.page, 0)
+        self.assertTrue(view.previous.disabled)
+        self.assertTrue(view.next_page.disabled)
+        embed = ui.achievement_collection_embed({}, -10)
+        self.assertEqual(len(embed.fields), 0)
+        self.assertIn("No unlocked", embed.description)
+
+    def test_names_and_emoji_are_bounded_and_mentions_escaped(self):
+        snapshot = collection_status(1)
+        snapshot["achievementDetails"][0].update(name="@everyone **" + "x" * 500, emoji="a" * 500)
+        field = ui.achievement_collection_embed(snapshot).fields[0]
+        self.assertLessEqual(len(field.name), 121)
+        self.assertNotIn("@everyone", field.name)
+
+    async def test_open_refresh_page_and_back_use_current_private_actor_status(self):
+        actor, runtime = fixture()
+        snapshot = collection_status(13)
+        runtime.call_management.side_effect = [snapshot, snapshot, collection_status(1), snapshot]
+        entry = ui.ProgressionView(actor, snapshot)
+        await entry.achievements.callback(actor)
+        first = actor.edit_original_response.await_args.kwargs["view"]
+        self.assertIsInstance(first, ui.AchievementCollectionView)
+        self.assertTrue(first.previous.disabled)
+        self.assertFalse(first.next_page.disabled)
+        await first.next_page.callback(actor)
+        second = actor.edit_original_response.await_args.kwargs["view"]
+        self.assertEqual(second.page, 1)
+        self.assertFalse(second.previous.disabled)
+        await second.refresh.callback(actor)
+        refreshed = actor.edit_original_response.await_args.kwargs["view"]
+        self.assertEqual(refreshed.page, 0)
+        self.assertTrue(refreshed.next_page.disabled)
+        await refreshed.back.callback(actor)
+        self.assertIsInstance(actor.edit_original_response.await_args.kwargs["view"], ui.ProgressionView)
+        self.assertEqual(runtime.call_management.await_count, 4)
+        for call in runtime.call_management.await_args_list:
+            self.assertEqual(call.kwargs, {"guild_id": 1, "skill_id": "progression",
+                "contract_id": ui.STATUS, "actor_id": 7, "payload": {}})
+
+    async def test_foreign_actor_guild_and_stopped_view_never_request_status(self):
+        actor, runtime = fixture()
+        view = ui.AchievementCollectionView(actor, collection_status(13))
+        for other in (fixture(8)[0], fixture(guild_id=2)[0]):
+            await view.next_page.callback(other)
+            other.response.send_message.assert_awaited_once()
+        runtime.call_management.assert_not_awaited()
+        view.stop()
+        await view.refresh.callback(actor)
+        actor.response.send_message.assert_awaited_once()
+        runtime.call_management.assert_not_awaited()
