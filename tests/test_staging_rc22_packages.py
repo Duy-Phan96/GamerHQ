@@ -54,7 +54,7 @@ def test_inventory_rejects_all_deltas(side, change):
 def payload():
     return {name: "a" * 64 for name in (
         "gamerhq_skill_xp_progression/__init__.py",
-        "gamerhq_skill_xp_progression/skill.py",
+        "gamerhq_skill_xp_progression/progression.py",
         "gamerhq_skill_xp_progression-0.2.0.dist-info/METADATA",
         "gamerhq_skill_xp_progression-0.2.0.dist-info/entry_points.txt")}
 
@@ -88,7 +88,7 @@ def test_candidate_rejects_layer_and_payload_changes(monkeypatch):
     b.run.return_value = json.dumps({"healthy": True, "gatewayStarted": False,
         "artifactSha256": rc.SKILL_SHA256, "runtimeApi": "1", "capabilities": list(rc.CAPABILITIES)})
     altered = payload()
-    altered["gamerhq_skill_xp_progression/skill.py"] = "b" * 64
+    altered["gamerhq_skill_xp_progression/progression.py"] = "b" * 64
     monkeypatch.setattr(rc, "progression_payload", MagicMock(side_effect=[payload(), altered]))
     with pytest.raises(Denied):
         rc.verify_candidate_image(b)

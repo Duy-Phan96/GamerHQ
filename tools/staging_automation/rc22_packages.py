@@ -58,7 +58,7 @@ files = [p for p in package.rglob("*")
 names = {prefix + p.relative_to(package).as_posix() for p in files}
 recorded = {str(f) for f in dist.files if str(f).startswith(prefix)
             and "__pycache__" not in f.parts and f.suffix != ".pyc"}
-if names != recorded or len(names) != 2 or prefix + "__init__.py" not in names:
+if names != recorded or names != {prefix + "__init__.py", prefix + "progression.py"}:
     raise ValueError("Progression file set mismatch")
 names |= {meta + "METADATA", meta + "entry_points.txt"}
 print(json.dumps({n: sha256(Path(dist.locate_file(n)).read_bytes()).hexdigest()
@@ -79,6 +79,7 @@ def progression_payload(backend, image):
         proof = json.loads(backend.run(argv, timeout=60))
         if (not isinstance(proof, dict) or len(proof) != 4
                 or "gamerhq_skill_xp_progression/__init__.py" not in proof
+                or "gamerhq_skill_xp_progression/progression.py" not in proof
                 or "gamerhq_skill_xp_progression-0.2.0.dist-info/METADATA" not in proof
                 or "gamerhq_skill_xp_progression-0.2.0.dist-info/entry_points.txt" not in proof
                 or any(not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value)
