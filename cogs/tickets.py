@@ -2,11 +2,11 @@
 import logging
 import discord
 from discord import app_commands
-from discord.ext import commands
-from database import db
+from discord.ext import commands, tasks
+from database import db, tenants
 from services import ticket_service as tickets
 from services.response_service import SafeView, report_error
-from services.tenant_routing import add_shared_entry_view
+from services.tenant_routing import add_shared_entry_view, tenant_cycle
 
 log = logging.getLogger(__name__)
 
@@ -69,6 +69,170 @@ class TicketModal(discord.ui.Modal, title='Create Support Ticket'):
     async def on_error(self, interaction, error):
         await report_error(interaction,error,'ticket form')
 
+class TeamApplicationModal(discord.ui.Modal):
+    def __init__(self, guild_id, actor_id, kind, *, edit_draft=None, answers=None, board_version=None):
+        label, question = tickets.TEAM_APPLICATIONS[kind]
+        super().__init__(title=f'{label} Application', timeout=240)
+        self.guild_id, self.actor_id, self.kind = guild_id, actor_id, kind
+        self.edit_draft = edit_draft
+        self.board_version = board_version
+        self.motivation = discord.ui.TextInput(label='Why would you like to join the team?',
+            style=discord.TextStyle.paragraph, max_length=250, default=answers[0] if answers else None,
+            placeholder='Visible to authorized staff; no sensitive details.')
+        self.contribution = discord.ui.TextInput(label=question,
+            style=discord.TextStyle.paragraph, max_length=250, default=answers[1] if answers else None)
+        self.add_item(self.motivation)
+        self.add_item(self.contribution)
+
+    async def on_submit(self, interaction):
+        await interaction.response.defer(ephemeral=True)
+        try:
+            if (interaction.guild_id != self.guild_id or interaction.user.id != self.actor_id
+                    or interaction.guild is None):
+                raise ValueError('This application belongs to another member or server.')
+            if self.edit_draft is not None:
+                from services import team_recruitment_decisions as decisions
+                synced = await decisions.edit(interaction.guild, interaction.user, self.edit_draft,
+                                              str(self.motivation), str(self.contribution))
+                await interaction.followup.send('Application updated.' if synced else
+                    'Your answers are saved; private ticket delivery needs recovery.', ephemeral=True)
+                return
+            from services import team_recruitment_board as recruitment, managed_message_service as managed
+            state = managed.load(recruitment.key(interaction.guild))
+            if not state or self.board_version is None or state['version'] != self.board_version:
+                raise ValueError('Applications board changed. Open the current Apply button again.')
+            message = await managed.inspect(interaction.guild, state)
+            recruitment.source_binding(interaction.guild, message, state['channel_id'], self.kind)
+            item, created = await tickets.open_team_application(
+                interaction.guild, interaction.user, self.kind, str(self.motivation), str(self.contribution))
+            await reply_opened_ticket(interaction, item, created, request=True)
+        except Exception as error:
+            await reply_error(interaction, error)
+
+    async def on_error(self, interaction, error):
+        await report_error(interaction, error, 'team application')
+
+
+class RecruitmentConfirm(SafeView):
+    def __init__(self, guild_id, actor_id, kind, enabled, expected, role_draft=None):
+        super().__init__(timeout=120)
+        self.guild_id, self.actor_id, self.kind = guild_id, actor_id, kind
+        self.enabled, self.expected = enabled, expected
+        self.role_draft = role_draft
+        self.used = False
+
+    @discord.ui.button(label='Confirm recruitment settings', style=discord.ButtonStyle.primary)
+    async def confirm(self, interaction, button):
+        await interaction.response.defer(ephemeral=True)
+        try:
+            if (self.used or interaction.guild_id != self.guild_id
+                    or interaction.user.id != self.actor_id or interaction.guild is None):
+                raise ValueError('This recruitment confirmation is no longer available.')
+            if tickets.recruitment_enabled(interaction.guild, self.kind) != self.expected:
+                raise ValueError('Recruitment settings changed. Open a fresh preview.')
+            if self.role_draft is not None:
+                from services import team_recruitment_roles as roles
+                await roles.confirm_mapping(interaction.guild, interaction.user, self.role_draft,
+                                            enabled=self.enabled, expected=self.expected,
+                                            runtime=getattr(getattr(interaction, 'client', None), 'skill_runtime', None))
+            else:
+                tickets.set_recruitment(interaction.guild, interaction.user, self.kind,
+                                        self.enabled, expected=self.expected, confirmed=True)
+            self.used = True
+            self.stop()
+            await interaction.followup.send('Recruitment settings saved. Existing tickets are unchanged.',
+                                            ephemeral=True)
+        except Exception as error:
+            await reply_error(interaction, error)
+
+    @discord.ui.button(label='Cancel', style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction, button):
+        if interaction.guild_id != self.guild_id or interaction.user.id != self.actor_id:
+            return await interaction.response.send_message('This confirmation belongs to another session.',
+                                                           ephemeral=True)
+        self.used = True
+        self.stop()
+        await interaction.response.edit_message(content='Recruitment settings unchanged.', view=None)
+
+
+class TeamDecisionConfirm(SafeView):
+    def __init__(self, draft):
+        super().__init__(timeout=120)
+        self.draft = draft
+        self.used = False
+
+    @discord.ui.button(label='Confirm decision', style=discord.ButtonStyle.primary)
+    async def confirm(self, interaction, button):
+        from services import team_recruitment_decisions as decisions
+        await interaction.response.defer(ephemeral=True)
+        try:
+            if self.used or interaction.guild_id != self.draft['guild_id'] or interaction.user.id != self.draft['actor_id']:
+                raise ValueError('This decision confirmation belongs to another session or expired.')
+            result = await decisions.confirm(interaction.guild, interaction.user, self.draft, confirmed=True)
+            self.used = True
+            self.stop()
+            text = 'Application decision recorded. ' + decisions.LABELS[result['outcome']]
+            if not result['synced']:
+                text += ' Private ticket delivery needs recovery; do not repeat the decision.'
+            await interaction.followup.send(text, ephemeral=True)
+        except Exception as error:
+            await reply_error(interaction, error)
+
+    @discord.ui.button(label='Cancel', style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction, button):
+        if interaction.guild_id != self.draft['guild_id'] or interaction.user.id != self.draft['actor_id']:
+            return await interaction.response.send_message('This confirmation belongs to another session.', ephemeral=True)
+        self.used = True
+        self.stop()
+        await interaction.response.edit_message(content='No decision was recorded.', view=None)
+
+
+async def review_team_decision(interaction, ticket_id, outcome):
+    from services import team_recruitment_decisions as decisions
+    await interaction.response.defer(ephemeral=True)
+    try:
+        draft = await decisions.review(interaction.guild, interaction.user, ticket_id, outcome)
+        await interaction.followup.send(
+            f'Application #{ticket_id:04d} — review decision\n' +
+            (f'Confirm assigning role <@&{draft["role"]["role_id"]}> to the applicant? The private ticket and history remain.'
+             if outcome == 'ACCEPTED' else 'Record this final decision? The private ticket and its history remain.'),
+            view=TeamDecisionConfirm(draft), ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+    except Exception as error:
+        await reply_error(interaction, error)
+
+
+class TeamRecruitmentBoard(SafeView):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    async def open(self, interaction, kind):
+        from services import team_recruitment_board as recruitment
+        try:
+            state = recruitment.source_binding(interaction.guild, interaction.message, interaction.channel_id, kind)
+            tickets.recruitment_applicant(interaction.guild, interaction.user, kind)
+            await interaction.response.send_modal(
+                TeamApplicationModal(interaction.guild_id, interaction.user.id, kind, board_version=state['version']))
+        except (ValueError, PermissionError, tickets.ServerMessageError) as error:
+            await interaction.response.send_message(f'⚠️ {error}', ephemeral=True)
+        except Exception as error:
+            await report_error(interaction, error, 'team application')
+
+    @discord.ui.button(label='Apply as Moderator', style=discord.ButtonStyle.primary,
+                       custom_id='gamerhq:recruitment:moderator', emoji='🛡️')
+    async def moderator(self, interaction, button):
+        await self.open(interaction, 'MODERATOR_APPLICATION')
+
+    @discord.ui.button(label='Apply as Event Manager', style=discord.ButtonStyle.primary,
+                       custom_id='gamerhq:recruitment:event-manager', emoji='🎮')
+    async def event_manager(self, interaction, button):
+        await self.open(interaction, 'EVENT_MANAGER_APPLICATION')
+
+    @discord.ui.button(label='Apply as Commentator', style=discord.ButtonStyle.primary,
+                       custom_id='gamerhq:recruitment:commentator', emoji='🎙️')
+    async def commentator(self, interaction, button):
+        await self.open(interaction, 'COMMENTATOR_APPLICATION')
+
+
 class TicketEntry(SafeView):
     def __init__(self): super().__init__(timeout=None)
 
@@ -122,6 +286,80 @@ class CloseConfirmation(SafeView):
         self.used=True
         self.stop()
         await interaction.response.edit_message(content='ℹ️ Ticket remains open.',view=None)
+
+class TeamDeclineModal(discord.ui.Modal, title='Decline Application'):
+    note = discord.ui.TextInput(label='Message to applicant', style=discord.TextStyle.paragraph,
+                                max_length=180)
+
+    def __init__(self, draft):
+        super().__init__(timeout=120)
+        self.draft = draft
+
+    async def on_submit(self, interaction):
+        from services import team_recruitment_decisions as decisions
+        await interaction.response.defer(ephemeral=True)
+        try:
+            result = await decisions.confirm(interaction.guild, interaction.user, self.draft,
+                                             confirmed=True, note=str(self.note))
+            await interaction.followup.send(
+                'Application declined. The ticket closes 24 hours after the message is delivered.' if result['synced'] else
+                'Decline saved. Delivery needs recovery; the 24-hour timer has not been confirmed.',
+                ephemeral=True)
+        except Exception as error:
+            await reply_error(interaction, error)
+
+
+class TeamApplicationActions(SafeView):
+    def __init__(self, *, status=None, decided=False):
+        super().__init__(timeout=None)
+        if status == 'CLOSED':
+            self.clear_items()
+        elif decided:
+            self.clear_items()
+
+    def application(self, interaction):
+        item = bound_ticket(interaction)
+        if item['ticket_type'] not in tickets.TEAM_APPLICATIONS:
+            raise ValueError('Use the current application ticket.')
+        return item
+
+    @discord.ui.button(label='Edit Application', style=discord.ButtonStyle.secondary,
+                       custom_id='gamerhq:recruitment:edit')
+    async def edit_application(self, interaction, button):
+        from services import team_recruitment_decisions as decisions
+        try:
+            item = self.application(interaction)
+            draft = decisions.modal_preview(interaction.guild, interaction.user, item, interaction.message)
+            await interaction.response.send_modal(TeamApplicationModal(
+                interaction.guild_id, interaction.user.id, item['ticket_type'],
+                edit_draft=draft, answers=tickets.application_answers(item)))
+        except (ValueError, PermissionError, tickets.ServerMessageError) as error:
+            await interaction.response.send_message(f'⚠️ {error}', ephemeral=True)
+        except Exception as error:
+            await report_error(interaction, error, 'application edit')
+
+    @discord.ui.button(label='Accept', style=discord.ButtonStyle.success,
+                       custom_id='gamerhq:recruitment:accept')
+    async def accept(self, interaction, button):
+        try:
+            item = self.application(interaction)
+        except ValueError as error:
+            return await interaction.response.send_message(f'⚠️ {error}', ephemeral=True)
+        await review_team_decision(interaction, item['id'], 'ACCEPTED')
+
+    @discord.ui.button(label='Decline', style=discord.ButtonStyle.danger,
+                       custom_id='gamerhq:recruitment:decline')
+    async def decline(self, interaction, button):
+        from services import team_recruitment_decisions as decisions
+        try:
+            item = self.application(interaction)
+            draft = decisions.modal_preview(interaction.guild, interaction.user, item, interaction.message, outcome='DECLINED')
+            await interaction.response.send_modal(TeamDeclineModal(draft))
+        except (ValueError, PermissionError, tickets.ServerMessageError) as error:
+            await interaction.response.send_message(f'⚠️ {error}', ephemeral=True)
+        except Exception as error:
+            await report_error(interaction, error, 'application decline')
+
 
 class TicketActions(SafeView):
     def __init__(self, *, status=None):
@@ -556,8 +794,39 @@ class TicketRecoveryConfirmView(SafeView):
 
 class Tickets(commands.Cog):
     ticket_tools = app_commands.Group(name='tickets', description='Support ticket tools for GamerHQ staff.')
+    applications = app_commands.Group(name='applications', description='Owner setup for community team recruitment.',
+                                      default_permissions=discord.Permissions(administrator=True))
 
     def __init__(self,bot): self.bot=bot
+
+    @applications.command(name='configure', description='Owner: review opening or pausing team recruitment.')
+    @app_commands.choices(position=[app_commands.Choice(name='Moderator', value='MODERATOR_APPLICATION'),
+                                    app_commands.Choice(name='Event Manager', value='EVENT_MANAGER_APPLICATION'),
+                                    app_commands.Choice(name='Commentator', value='COMMENTATOR_APPLICATION')])
+    async def configure_recruitment(self, interaction: discord.Interaction, position: str, enabled: bool,
+                                    role: discord.Role | None = None):
+        from services import team_recruitment_roles as roles
+        await interaction.response.defer(ephemeral=True)
+        try:
+            tickets.recruitment_owner(interaction.guild, interaction.user)
+            expected = tickets.recruitment_enabled(interaction.guild, position)
+            label = tickets.TEAM_APPLICATIONS[position][0]
+            role_draft = await roles.preview_mapping(
+                interaction.guild, interaction.user, position, role.id,
+                runtime=getattr(getattr(interaction, 'client', None), 'skill_runtime', None)) if role else None
+            if enabled and not role_draft and not roles.mapping(interaction.guild, position):
+                raise ValueError('Select the dedicated team role before opening recruitment.')
+            role_label = discord.utils.escape_markdown(role_draft['label']) if role_draft else 'Keep current mapping'
+            await interaction.followup.send(
+                f'{label} recruitment: {"Open" if expected else "Paused"} → '
+                f'{"Open" if enabled else "Paused"}.\nRole: {role_label}.\n'
+                'The existing private support-ticket access policy applies. Moderator roles with Manage Messages '
+                'are treated as Staff. Event Manager and Commentator do not receive Staff access. Confirm the role only after '
+                'reviewing the permissions. No role is granted by setup.',
+                view=RecruitmentConfirm(interaction.guild_id, interaction.user.id, position, enabled, expected, role_draft),
+                ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+        except Exception as error:
+            await reply_error(interaction, error)
 
     @ticket_tools.command(name='overview', description='Review active and closed support tickets.')
     async def overview(self, interaction: discord.Interaction):
@@ -575,6 +844,24 @@ class Tickets(commands.Cog):
         add_shared_entry_view(self.bot, TicketEntry())
         add_shared_entry_view(self.bot, TicketActions())
         add_shared_entry_view(self.bot, SupportOffers())
+        add_shared_entry_view(self.bot, TeamRecruitmentBoard())
+        add_shared_entry_view(self.bot, TeamApplicationActions())
+
+    def cog_unload(self):
+        self.application_closures.cancel()
+
+    @tasks.loop(seconds=60)
+    @tenant_cycle
+    async def application_closures(self):
+        from services import team_recruitment_decisions as decisions
+        binding = tenants.current()
+        for guild in self.bot.guilds:
+            if binding is not None and binding.guild_id != guild.id:
+                continue
+            try:
+                await decisions.close_due(guild)
+            except Exception:
+                log.exception('Application closure needs review guild=%s', guild.id)
 
     async def reconcile(self,guild,member_id=None):
         try:
@@ -594,6 +881,8 @@ class Tickets(commands.Cog):
     @commands.Cog.listener()
     async def on_ready(self):
         for guild in self.bot.guilds: await self.reconcile(guild)
+        if not self.application_closures.is_running():
+            self.application_closures.start()
 
     @commands.Cog.listener()
     async def on_member_remove(self,member): await self.reconcile(member.guild,member.id)

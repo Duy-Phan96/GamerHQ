@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc22] - 2026-12-11
+
+### Fixed
+
+- Keep the reviewed dedicated Moderator recruitment role assignable after managed board setup and repair by excluding incompatible thread-creation grants (#480); retain strict role validation and unrelated Staff policy.
+
+- Separate reviewed team role bindings from existing Progression 0.2.0 reward configuration and grant/removal effects; no Phase 5 activation (#458).
+
+### Safety
+
+- Qualify actual installed source-pinned Progression 0.2.0 against the Host with synthetic Discord, including reciprocal mapping denial, safe rewards and replay. No new Skill versions or automatic role revocation. Keep legacy role audit and immutable package provenance open until verified. Exact candidate CI and protected live gates required.
+- Shared AI worker coordination documentation (#479); no runtime or authority expansion.
+
+## [1.0.0-beta.2-rc21] - 2026-12-10
+
+### Added
+
+- Managed recruitment for Moderator, Event Manager and Commentator/Caster via existing private applications and staff decisions.
+- Official event classification, actor-bound organizer authorization and reviewed reassignment; preserve existing event flows.
+
+### Safety
+
+- SDK 0.3.3 and Event Manager 0.1.7 independently published; paired CI PASS. Public Skills unchanged. No new automatic role grants, voice/broadcast access or Web authority. Exact release-head and protected live qualification remain required.
+
 ## [1.0.0-beta.2-rc20] - 2026-12-10
 
 ### Added

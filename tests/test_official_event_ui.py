@@ -1,0 +1,110 @@
+"""Official event UI uses the existing editor and actor-scoped contract."""
+import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+import discord
+
+from cogs import event_manager, event_official
+from cogs.event_editor import SkillEventEditor, SettingsView, ParticipationView
+from cogs.event_navigation import EventPicker
+
+
+class OfficialEventUITests(unittest.IsolatedAsyncioTestCase):
+    def interaction(self):
+        return SimpleNamespace(user=SimpleNamespace(id=10, guild_permissions=discord.Permissions.none()),
+            guild=SimpleNamespace(id=1), response=SimpleNamespace(defer=AsyncMock(), send_message=AsyncMock(),
+                                                                  edit_message=AsyncMock()),
+            followup=SimpleNamespace(send=AsyncMock()))
+
+    def test_official_management_hints_do_not_fall_back_to_owner_or_manage_guild(self):
+        member = SimpleNamespace(id=10, guild_permissions=discord.Permissions(manage_guild=True))
+        event = {"ownerId": "10", "official": True}
+        self.assertFalse(event_manager.can_manage(member, event))
+        self.assertTrue(event_manager.can_manage(member, {**event, "canManageOfficial": True}))
+        self.assertTrue(event_manager.can_manage(member, {"ownerId": "10"}))
+
+    async def test_old_runtime_without_official_contracts_preserves_ordinary_ui(self):
+        interaction = self.interaction()
+        self.assertFalse(event_manager.supports_official(interaction))
+        self.assertIsNone(await event_manager.official_policy(interaction))
+        interaction.client = SimpleNamespace(skill_runtime=SimpleNamespace())
+        self.assertFalse(event_manager.supports_official(interaction))
+
+    async def test_settings_offer_official_only_for_authorized_new_drafts(self):
+        draft = {"name": "Raid", "startDate": "2030-01-01", "localTime": "19:00",
+                 "timezone": "UTC", "kind": "once", "maxPlayers": 5, "visibility": "private"}
+        ordinary = SkillEventEditor(10, (), dict(draft), guild_id=1)
+        self.assertFalse(any("Type:" in item.label for item in SettingsView(ordinary).children
+                             if getattr(item, "label", None)))
+        organizer = SkillEventEditor(10, (), dict(draft), guild_id=1,
+                                     official_policy={"version": 1, "canCreate": True})
+        page = SettingsView(organizer)
+        toggle = next(item for item in page.children if getattr(item, "label", "") == "Type: Member Event")
+        interaction = self.interaction()
+        await toggle.callback(interaction)
+        self.assertTrue(page.draft["official"])
+        self.assertNotIn("official", organizer.draft)
+        await page.finish(interaction, apply=True)
+        self.assertTrue(organizer.payload()["official"])
+        self.assertIn("Official GamerHQ Event", organizer.content())
+        page = SettingsView(organizer)
+        toggle = next(item for item in page.children if getattr(item, "label", "") == "Type: Official Event")
+        await toggle.callback(interaction)
+        await page.finish(interaction, apply=True)
+        self.assertNotIn("official", organizer.payload())
+
+    async def test_dashboard_only_uses_authoritative_official_ids_and_hints(self):
+        interaction = self.interaction()
+        entry = event_official.OfficialTeamEntry(SimpleNamespace(), interaction)
+        def event(eid, managed):
+            return {"id": eid, "official": True, "canManageOfficial": managed, "members": ["10"],
+                    "status": "active", "config": {"name": eid, "timezone": "UTC", "maxPlayers": 5}}
+        with patch.object(event_manager, "official_policy", new=AsyncMock(return_value={"canCreate": True})), \
+             patch.object(event_manager, "call", new=AsyncMock(side_effect=[
+                 {"events": [{"eventId": "mine"}, {"eventId": "revoked"}]},
+                 {"events": [event("mine", True), event("other", True), event("revoked", False)], "occurrences": []}
+             ])):
+            await entry.children[0].callback(interaction)
+        picker = interaction.followup.send.await_args.kwargs["view"]
+        self.assertIsInstance(picker, EventPicker)
+        self.assertEqual([row["id"] for row in picker.events], ["mine"])
+        self.assertTrue(interaction.followup.send.await_args.kwargs["ephemeral"])
+
+
+    async def test_official_and_application_controls_coexist(self):
+        draft = {"name": "Raid", "startDate": "2030-01-01", "localTime": "19:00",
+                 "timezone": "UTC", "kind": "once", "maxPlayers": 5, "visibility": "public"}
+        policy = {"default": "direct_join", "maxQuestions": 5, "maxQuestionLength": 45,
+                  "maxAnswerLength": 500, "privateInvitationRequired": True,
+                  "modes": [{"value": "direct_join", "label": "Direct Join"},
+                            {"value": "application_required", "label": "Application Required",
+                             "eventKinds": ["once"], "nativeOnly": True}]}
+        editor = SkillEventEditor(10, (), dict(draft), guild_id=1,
+                                  official_policy={"version": 1, "canCreate": True},
+                                  participation_policy=policy)
+        page = SettingsView(editor)
+        toggle = next(item for item in page.children if getattr(item, "label", "") == "Type: Member Event")
+        participation = next(item for item in page.children if getattr(item, "label", "") == "Participation")
+        actor = self.interaction()
+        await toggle.callback(actor)
+        self.assertEqual(toggle.label, "Type: Official Event")
+        self.assertEqual(participation.label, "Participation")
+        await participation.callback(actor)
+        self.assertIsInstance(actor.response.edit_message.await_args.kwargs["view"], ParticipationView)
+        await page.finish(actor, apply=True)
+        self.assertTrue(editor.payload()["official"])
+
+    async def test_web_new_official_operations_require_discord_adapter(self):
+        from hosts.gamerhq.web_platform import GamerHQWebPlatformService, WebPlatformAuthorizationError
+        guild = SimpleNamespace(id=1)
+        runtime = SimpleNamespace(call_management=AsyncMock())
+        service = GamerHQWebPlatformService(bot=SimpleNamespace(get_guild=lambda _: guild), skill_runtime=runtime)
+        for actor in (None, 10, 20):
+            for name in ("official-mine", "official-reassign-preview", "official-reassign", "create", "validate", "update"):
+                with self.assertRaises(WebPlatformAuthorizationError):
+                    await service.call_management(guild_id=1, skill_id="event-manager",
+                        contract_id=f"event-manager.{name}.v1",
+                        payload={"official": True} if name in ("create", "validate", "update") else {},
+                        authorized_guild_ids=[1], actor_id=actor)
+        runtime.call_management.assert_not_awaited()

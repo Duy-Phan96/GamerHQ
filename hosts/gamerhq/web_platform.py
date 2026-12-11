@@ -308,6 +308,13 @@ class GamerHQWebPlatformService:
                 or (contract_id in {"event-manager.create.v1", "event-manager.validate.v1", "event-manager.update.v1"}
                     and ("participationMode" in payload or "applicationQuestions" in payload))):
             raise WebPlatformAuthorizationError("Event applications are managed in Discord.")
+        # Phase 4 official creation and assignment require the Discord adapter.
+        # Existing actor-bound operations remain subject to the Skill's fresh authority checks.
+        if skill_id == "event-manager" and (
+                contract_id.startswith("event-manager.official-")
+                or (contract_id in {"event-manager.create.v1", "event-manager.validate.v1", "event-manager.update.v1"}
+                    and "official" in payload)):
+            raise WebPlatformAuthorizationError("Official events are managed in Discord.")
         if skill_id == "event-manager" and contract_id in MEMBER_EVENT_CONTRACTS:
             await self._require_member(guild, actor_id)
             if contract_id == "event-manager.attendance-plan.v1":

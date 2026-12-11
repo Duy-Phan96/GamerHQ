@@ -96,7 +96,7 @@ READ_ONLY_INTERACTIVE = 'interactive'
 INTERACTIVE_BOARDS = frozenset({
     'welcome', 'choose-your-games', 'choose-your-roles', 'suggestions',
     'looking-for-group', 'create-event', 'public-events', 'support-gamerhq', 'need-support', 'gaming-deals',
-    'amazon', 'ai-tools', 'electricity', 'community-events', 'manage-voice',
+    'amazon', 'ai-tools', 'electricity', 'community-events', 'manage-voice', 'applications',
 })
 STATIC_BOARDS = frozenset({'rules', 'announcements', 'guide', 'gaming-news', 'free-games'})
 
@@ -129,12 +129,25 @@ def interaction_overwrites(guild, overwrites, mode):
 def guide_overwrites(channel, *, mode=None):
     """Apply a board's posting/interaction contract, retaining unrelated custom bits."""
     guild = channel.guild
+    # The reviewed recruitment role must remain assignable after template setup
+    # or repair. Unlike general Staff, it is not approved to create threads on
+    # read-only boards. Resolve its persisted identity, never its display name.
+    from services import team_recruitment_roles as recruitment
+    moderator = recruitment.mapping(guild, recruitment.MOD)
+    moderator_id = moderator['role_id'] if moderator else None
     result = dict(channel.overwrites)
     for target in set(result) | {guild.default_role} | {r for r in guild.roles if is_staff(r)}:
         overwrite = channel.overwrites_for(target)
         staff = target in guild.roles and is_staff(target)
         bot = guild.me and target.id == guild.me.id
         for field in ('send_messages', 'send_messages_in_threads', 'create_public_threads', 'create_private_threads'):
+            if (staff and target.id == moderator_id
+                    and field in ('create_public_threads', 'create_private_threads')):
+                # Remove only the incompatible allow; retain explicit denies.
+                # @everyone's board policy continues to deny thread creation.
+                if getattr(overwrite, field) is True:
+                    setattr(overwrite, field, None)
+                continue
             setattr(overwrite, field, bool(staff or bot))
         if target == guild.default_role:
             overwrite.view_channel = True

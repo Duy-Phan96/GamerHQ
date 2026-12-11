@@ -18,6 +18,12 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.members={}
         self.guild.get_member=lambda uid:self.members.get(uid)
         self.a=self.member(10);self.b=self.member(11);self.mod=self.member(20,True);self.other_mod=self.member(21,True)
+        async def fetch_members(*, limit):
+            self.assertIsNone(limit)
+            yield SimpleNamespace(id=self.guild.me.id, guild=self.guild, roles=[])
+            for member in self.members.values():
+                yield member
+        self.guild.fetch_members = fetch_members
         await repair_server(self.guild,self.bot)
 
     def member(self,uid,staff=False):
@@ -83,6 +89,526 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((await tickets.open_ticket(self.guild,self.a,'Different','Body'))[1])
         self.assertFalse((await tickets.open_ticket(self.guild,self.a,'Third','Body'))[1])
 
+    async def test_reciprocal_team_role_mapping_rejects_existing_holders_and_late_reward_intent(self):
+        from services import team_recruitment_roles as roles, progression_team_role_guard as guard
+        self.guild.owner_id = self.mod.id
+        role = self.guild.role(80034)
+        self.guild.roles.append(role)
+        self.a.roles.append(role)
+        for kind in (roles.EVENT, roles.COMMENTATOR):
+            with self.assertRaisesRegex(tickets.ServerMessageError, 'existing members'):
+                await roles.preview_mapping(self.guild, self.mod, kind, role.id)
+        self.a.roles.remove(role)
+        draft = await roles.preview_mapping(self.guild, self.mod, roles.EVENT, role.id)
+        guard.reserve_reward_role(self.guild, role.id)
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'Progression'):
+            await roles.confirm_mapping(self.guild, self.mod, draft)
+        self.assertIsNone(roles.mapping(self.guild, roles.EVENT))
+        fresh = self.guild.role(80035)
+        self.guild.roles.append(fresh)
+        draft = await roles.preview_mapping(self.guild, self.mod, roles.EVENT, fresh.id)
+        self.a.roles.append(fresh)
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'existing members'):
+            await roles.confirm_mapping(self.guild, self.mod, draft)
+        self.a.roles.remove(fresh)
+        await roles.confirm_mapping(self.guild, self.mod, draft)
+        with self.assertRaisesRegex(ValueError, 'team roles'):
+            guard.reserve_reward_role(self.guild, fresh.id)
+        self.assertIsNone(db.get_setting(guard.history_key(self.guild.id, fresh.id)))
+
+    async def test_reciprocal_config_checks_disabled_roles_and_unavailable_progression(self):
+        from services import team_recruitment_roles as roles, progression_team_role_guard as guard
+        self.guild.owner_id = self.mod.id
+        role = self.guild.role(80036)
+        self.guild.roles.append(role)
+        with db.connect() as conn:
+            conn.execute("INSERT INTO skill_guild_state(guild_id,skill_id,installed,configured,enabled,version,updated_at) VALUES(?,?,1,1,0,?,0)",
+                         (self.guild.id, "progression", "0.2.0"))
+        config = {"rewards":[{"enabled":False,"grants":[{"type":"channel_access","roleId":str(role.id)}]}]}
+        runtime = SimpleNamespace(call_management=AsyncMock(return_value={"config":config}))
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'configured Progression'):
+            await roles.preview_mapping(self.guild, self.mod, roles.EVENT, role.id, runtime=runtime)
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'unavailable'):
+            await roles.preview_mapping(self.guild, self.mod, roles.EVENT, role.id)
+        runtime.call_management.return_value = {"config":{"rewards":[]}}
+        draft = await roles.preview_mapping(self.guild, self.mod, roles.EVENT, role.id, runtime=runtime)
+        runtime.call_management.return_value = {"config":config}
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'configured Progression'):
+            await roles.confirm_mapping(self.guild, self.mod, draft, runtime=runtime)
+        runtime.call_management.return_value = {"config":{"rewards":[]}}
+        await roles.confirm_mapping(self.guild, self.mod, draft, runtime=runtime)
+        with self.assertRaisesRegex(ValueError, 'team roles'):
+            guard.require_no_team_rewards(self.guild, config)
+        self.assertEqual(roles.mapping(self.guild, roles.EVENT)["role_id"], role.id)
+        from hosts.gamerhq.skill_runtime import GamerHQSkillRuntime
+        from database import tenants
+        host = SimpleNamespace(_require_scope=tenants.require_guild, _guild=lambda _: self.guild,
+                               management=SimpleNamespace(call=AsyncMock()),
+                               _configuration_mutation_contracts=lambda _: frozenset())
+        with self.assertRaisesRegex(ValueError, 'team roles'):
+            await GamerHQSkillRuntime.call_management(host, guild_id=self.guild.id,
+                skill_id="progression", contract_id="progression.update-config.v1", payload={"config":config})
+        host.management.call.assert_not_awaited()
+
+    async def test_reciprocal_mapping_serializes_against_public_config_update(self):
+        from services import team_recruitment_roles as roles
+        from hosts.gamerhq.skill_runtime import GamerHQSkillRuntime
+        from database import tenants
+        self.guild.owner_id = self.mod.id
+        role = self.guild.role(80037)
+        self.guild.roles.append(role)
+        with db.connect() as conn:
+            conn.execute("INSERT INTO skill_guild_state(guild_id,skill_id,installed,configured,enabled,version,updated_at) VALUES(?,?,1,1,1,?,0)",
+                         (self.guild.id, "progression", "0.2.0"))
+        config = {"rewards":[]}
+        entered, release = asyncio.Event(), asyncio.Event()
+
+        async def route(*, guild_id, skill_id, contract_id, payload):
+            if contract_id == "progression.update-config.v1":
+                entered.set()
+                await release.wait()
+                config.update(payload["config"])
+            return {"config":config}
+
+        runtime = SimpleNamespace(_require_scope=tenants.require_guild, _guild=lambda _: self.guild,
+                                  management=SimpleNamespace(call=route),
+                                  _configuration_mutation_contracts=lambda _: frozenset())
+        runtime.call_management = lambda **kwargs: GamerHQSkillRuntime.call_management(runtime, **kwargs)
+        draft = await roles.preview_mapping(self.guild, self.mod, roles.EVENT, role.id, runtime=runtime)
+        reward = {"rewards":[{"enabled":True,"grants":[{"type":"role","roleId":role.id}]}]}
+        write = asyncio.create_task(runtime.call_management(guild_id=self.guild.id,
+            skill_id="progression", contract_id="progression.update-config.v1", payload={"config":reward}))
+        await entered.wait()
+        confirmation = asyncio.create_task(roles.confirm_mapping(self.guild, self.mod, draft, runtime=runtime))
+        try:
+            await asyncio.sleep(0)
+            self.assertFalse(confirmation.done())
+        finally:
+            release.set()
+        await write
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'configured Progression'):
+            await confirmation
+        self.assertIsNone(roles.mapping(self.guild, roles.EVENT))
+
+    async def test_reciprocal_mapping_fails_closed_on_incomplete_member_inventory(self):
+        from services import team_recruitment_roles as roles
+        self.guild.owner_id = self.mod.id
+        role = self.guild.role(80038)
+        self.guild.roles.append(role)
+
+        async def incomplete(*, limit):
+            yield self.a
+
+        self.guild.fetch_members = incomplete
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'could not be verified'):
+            await roles.preview_mapping(self.guild, self.mod, roles.EVENT, role.id)
+        self.assertIsNone(roles.mapping(self.guild, roles.EVENT))
+
+    async def test_team_recruitment_opt_in_is_owner_only_and_role_specific(self):
+        moderator = 'MODERATOR_APPLICATION'
+        events = 'EVENT_MANAGER_APPLICATION'
+        with self.assertRaisesRegex(ValueError, 'paused'):
+            await tickets.open_team_application(self.guild, self.a, moderator, 'Help', 'Listen')
+        with self.assertRaisesRegex(ValueError, 'owner'):
+            tickets.set_recruitment(self.guild, self.mod, moderator, True, expected=False, confirmed=True)
+        self.guild.owner_id = self.mod.id
+        with self.assertRaisesRegex(ValueError, 'confirm'):
+            tickets.set_recruitment(self.guild, self.mod, moderator, True, expected=False)
+        tickets.set_recruitment(self.guild, self.mod, moderator, True, expected=False, confirmed=True)
+        self.assertTrue(tickets.recruitment_enabled(self.guild, moderator))
+        self.assertFalse(tickets.recruitment_enabled(self.guild, events))
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            tickets.set_recruitment(self.guild, self.mod, moderator, False, expected=False, confirmed=True)
+        with self.assertRaisesRegex(ValueError, 'paused'):
+            await tickets.open_team_application(self.guild, self.a, events, 'Host', 'Co-op')
+        with self.assertRaisesRegex(ValueError, 'both questions'):
+            await tickets.open_team_application(self.guild, self.a, moderator, ' ', 'Help')
+        self.assertEqual(tickets.list_tickets(self.guild.id), [])
+
+    async def test_team_application_private_deduplication_and_independent_support(self):
+        moderator = 'MODERATOR_APPLICATION'
+        events = 'EVENT_MANAGER_APPLICATION'
+        self.guild.owner_id = self.mod.id
+        for kind in (moderator, events):
+            tickets.set_recruitment(self.guild, self.mod, kind, True, expected=False, confirmed=True)
+        db.set_setting('ticket_open_limit:1', 5)
+        results = await asyncio.gather(*(tickets.open_team_application(
+            self.guild, self.a, moderator, f'Help {i}', 'Welcome and guide') for i in range(3)))
+        self.assertEqual(sum(created for _, created in results), 1)
+        item = results[0][0]
+        self.assertTrue(all(row['id'] == item['id'] for row, _ in results))
+        self.assertEqual(item['ticket_type'], moderator)
+        channel = self.guild.get_channel(item['channel_id'])
+        tickets.check_private(channel, self.a.id)
+        self.assertIsNone(channel.overwrites_for(self.b).view_channel)
+        self.assertFalse(channel.overwrites_for(self.guild.default_role).view_channel)
+        opening = channel.messages[item['opening_message_id']]
+        self.assertIn('Moderator Application', opening.content)
+        self.assertIn('Welcome and guide', opening.content)
+        self.assertIn('No role is granted', opening.content)
+        event_item, created = await tickets.open_team_application(self.guild, self.a, events, 'Host', 'Co-op')
+        self.assertTrue(created)
+        self.assertNotEqual(item['id'], event_item['id'])
+        support = await self.create(self.a)
+        self.assertNotEqual(item['id'], support['id'])
+        self.assertEqual(len(tickets.list_tickets(self.guild.id)), 3)
+        tickets.set_recruitment(self.guild, self.mod, moderator, False, expected=True, confirmed=True)
+        with self.assertRaisesRegex(ValueError, 'paused'):
+            await tickets.open_team_application(self.guild, self.a, moderator, 'Again', 'Help')
+        self.assertEqual(tickets.get(item['id'])['status'], 'OPEN')
+        self.assertEqual(len(tickets.list_tickets(self.guild.id)), 3)
+
+    async def test_commentator_recruitment_and_dedicated_role(self):
+        from services import team_recruitment_roles as roles, team_recruitment_decisions as decisions
+        from services import team_recruitment_board as board
+        from cogs.tickets import TeamRecruitmentBoard, TeamApplicationModal
+        kind = roles.COMMENTATOR
+        self.guild.owner_id = self.mod.id
+        self.assertFalse(tickets.recruitment_enabled(self.guild, kind))
+        with self.assertRaisesRegex(ValueError, 'paused'):
+            await tickets.open_team_application(self.guild, self.a, kind, 'Cast events', 'Overwatch')
+        tickets.set_recruitment(self.guild, self.mod, kind, True, expected=False, confirmed=True)
+        self.assertTrue(board.requested(self.guild))
+        self.assertFalse(tickets.recruitment_enabled(self.guild, roles.EVENT))
+        modal = TeamApplicationModal(self.guild.id, self.a.id, kind)
+        self.assertEqual(modal.title, 'Commentator Application')
+        self.assertEqual(modal.contribution.label, 'Which games would you like to cast?')
+        self.assertIn('gamerhq:recruitment:commentator',
+                      [item.custom_id for item in TeamRecruitmentBoard().children])
+        results = await asyncio.gather(*(tickets.open_team_application(
+            self.guild, self.a, kind, 'Cast events', 'Overwatch') for _ in range(3)))
+        self.assertEqual(sum(created for _, created in results), 1)
+        item = results[0][0]
+        self.assertEqual(item['ticket_type'], kind)
+        self.assertEqual(tickets.application_answers(item), ['Cast events', 'Overwatch'])
+        channel = self.guild.get_channel(item['channel_id'])
+        tickets.check_private(channel, self.a.id)
+        self.assertIsNone(channel.overwrites_for(self.b).view_channel)
+
+        unsafe = self.guild.role(80011, manage_messages=True)
+        event_role = self.guild.role(80012)
+        caster_role = self.guild.role(80013)
+        self.guild.roles.extend([unsafe, event_role, caster_role])
+        with self.assertRaises(tickets.ServerMessageError):
+            await roles.preview_mapping(self.guild, self.mod, kind, unsafe.id)
+        event_mapping = await roles.preview_mapping(self.guild, self.mod, roles.EVENT, event_role.id)
+        await roles.confirm_mapping(self.guild, self.mod, event_mapping)
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'separate'):
+            await roles.preview_mapping(self.guild, self.mod, kind, event_role.id)
+        caster_mapping = await roles.preview_mapping(self.guild, self.mod, kind, caster_role.id)
+        await roles.confirm_mapping(self.guild, self.mod, caster_mapping)
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'separate'):
+            await roles.preview_mapping(self.guild, self.mod, roles.EVENT, caster_role.id)
+
+        async def grant(granted, **kwargs):
+            self.a.roles.append(granted)
+        self.a.add_roles.side_effect = grant
+        draft = await decisions.review(self.guild, self.mod, item['id'], 'ACCEPTED')
+        result = await decisions.confirm(self.guild, self.mod, draft, confirmed=True)
+        self.assertEqual(result, {'outcome': 'ACCEPTED', 'synced': True})
+        self.assertIn(caster_role, self.a.roles)
+        self.assertNotIn(event_role, self.a.roles)
+        self.assertFalse(tickets.staff(self.a))
+        self.assertEqual(roles.allowed_mask(kind), 0)
+        self.a.add_roles.assert_awaited_once()
+
+    async def test_team_application_rejects_stale_membership_and_other_guild_scope(self):
+        kind = 'MODERATOR_APPLICATION'
+        self.guild.owner_id = self.mod.id
+        tickets.set_recruitment(self.guild, self.mod, kind, True, expected=False, confirmed=True)
+        self.members.pop(self.a.id)
+        with self.assertRaisesRegex(ValueError, 'current server members'):
+            await tickets.open_team_application(self.guild, self.a, kind, 'Help', 'Welcome')
+        from database import tenants
+        with tenants._bind(tenants.GuildTenant(71, db.current_path())):
+            with self.assertRaises(PermissionError):
+                tickets.recruitment_enabled(self.guild, kind)
+        self.assertEqual(tickets.list_tickets(self.guild.id), [])
+
+    async def test_team_recruitment_controls_reject_foreign_actor_and_paused_position(self):
+        from cogs.tickets import TeamRecruitmentBoard, TeamApplicationModal, RecruitmentConfirm
+        from services import team_recruitment_board as board
+        kind = 'MODERATOR_APPLICATION'
+        self.guild.owner_id = self.mod.id
+        interaction = SimpleNamespace(guild=self.guild, guild_id=self.guild.id, user=self.b,
+            response=SimpleNamespace(defer=AsyncMock(), send_message=AsyncMock(), send_modal=AsyncMock(),
+                                     edit_message=AsyncMock()),
+            followup=SimpleNamespace(send=AsyncMock()))
+        modal = TeamApplicationModal(self.guild.id, self.a.id, kind)
+        self.assertTrue(modal.motivation.required and modal.contribution.required)
+        self.assertLessEqual(len(modal.contribution.label), 45)
+        await modal.on_submit(interaction)
+        interaction.followup.send.assert_awaited_once()
+        self.assertIn('another member or server', interaction.followup.send.await_args.args[0])
+        confirm = RecruitmentConfirm(self.guild.id, self.mod.id, kind, True, False)
+        await confirm.confirm.callback(interaction)
+        self.assertFalse(tickets.recruitment_enabled(self.guild, kind))
+        interaction.user = self.mod
+        await confirm.confirm.callback(interaction)
+        self.assertTrue(tickets.recruitment_enabled(self.guild, kind))
+        interaction.user = self.a
+        interaction.message = None
+        interaction.channel_id = 123
+        with patch.object(board, 'source_binding', return_value={'version': 1}):
+            await TeamRecruitmentBoard().open(interaction, kind)
+            interaction.response.send_modal.assert_awaited_once()
+            interaction.response.send_modal.reset_mock()
+            tickets.set_recruitment(self.guild, self.mod, kind, False, expected=True, confirmed=True)
+            await TeamRecruitmentBoard().open(interaction, kind)
+            interaction.response.send_modal.assert_not_awaited()
+        self.assertEqual(tickets.list_tickets(self.guild.id), [])
+
+    async def test_optional_applications_board_uses_existing_registry_and_controls(self):
+        from services import team_recruitment_board as board, managed_message_service as managed
+        from services import server_operations as ops, server_templates as templates
+        from cogs.tickets import TeamRecruitmentBoard
+        self.assertFalse(board.requested(self.guild))
+        self.assertNotIn(board.key(self.guild), managed.specs(self.guild))
+        self.assertNotIn(board.mapping(self.guild), {r['key'] for r in ops.definitions(self.guild)})
+        self.guild.owner_id = self.mod.id
+        tickets.set_recruitment(self.guild, self.mod, 'MODERATOR_APPLICATION', True,
+                                expected=False, confirmed=True)
+        self.assertIn(board.mapping(self.guild), {r['key'] for r in ops.definitions(self.guild)})
+        self.assertIn('applications', templates.GAMERHQ.entry_points)
+        channel = self.guild.add_channel('applications', self.start)
+        channel.overwrites[self.guild.default_role] = discord.PermissionOverwrite(
+            view_channel=True, read_message_history=True, send_messages=False)
+        db.set_setting(board.mapping(self.guild), channel.id)
+        db.set_setting(f'managed_category:{self.guild.id}:start-here', self.start.id)
+        self.assertEqual(board.destination(self.guild), channel)
+        buttons = managed.serialize_view(TeamRecruitmentBoard())
+        self.assertEqual({b['target'] for b in buttons}, set(board.ACTIONS))
+        managed.validate(self.guild, board.key(self.guild), board.COPY, buttons)
+        self.assertEqual(managed.render(buttons).to_components(), TeamRecruitmentBoard().to_components())
+        self.assertIsNone(await board.history_problem(self.guild, channel))
+        original = await channel.send(content='Existing manual copy')
+        original.author.id = self.a.id
+        self.assertIn('unverified', await board.history_problem(self.guild, channel))
+        self.assertFalse(original.deleted)
+        with self.assertRaises(tickets.ServerMessageError):
+            await board.binding(self.guild, original, channel.id, 'MODERATOR_APPLICATION')
+        self.assertEqual(tickets.list_tickets(self.guild.id), [])
+        tickets.set_recruitment(self.guild, self.mod, 'MODERATOR_APPLICATION', False,
+                                expected=True, confirmed=True)
+        self.assertTrue(board.requested(self.guild))  # Pausing does not retire the board.
+
+    async def test_mapped_moderator_remains_assignable_after_board_setup_and_repair(self):
+        from services import team_recruitment_roles as roles, team_recruitment_decisions as decisions
+        from services import team_recruitment_board as board, server_operations as ops
+        kind = roles.MOD
+        self.guild.owner_id = self.mod.id
+        role = self.guild.role(80001, manage_messages=True)
+        self.guild.roles.append(role)
+        draft = await roles.preview_mapping(self.guild, self.mod, kind, role.id)
+        await roles.confirm_mapping(self.guild, self.mod, draft, enabled=True, expected=False)
+        row = next(r for r in ops.definitions(self.guild) if r['key'] == board.mapping(self.guild))
+        channel = self.guild.add_channel('applications', self.start)
+        db.set_setting(board.mapping(self.guild), channel.id)
+        db.set_setting(f'managed_category:{self.guild.id}:start-here', self.start.id)
+        channel.overwrites = ops.setup_policy(self.guild, row, self.start)
+        initial = channel.overwrites_for(role)
+        self.assertIsNone(initial.create_public_threads)
+        self.assertIsNone(initial.create_private_threads)
+        self.assertTrue(initial.send_messages)
+        self.assertTrue(channel.overwrites_for(self.guild.mod).create_public_threads)
+        self.assertTrue(channel.overwrites_for(self.guild.mod).create_private_threads)
+        self.assertFalse(channel.overwrites_for(self.guild.default_role).create_public_threads)
+        self.assertFalse(channel.overwrites_for(self.guild.default_role).create_private_threads)
+        await roles.inspect_role(self.guild, kind, role.id)
+
+        # Reproduce the legacy setup grants from the live RC21 failure.
+        initial.create_public_threads = True
+        initial.create_private_threads = True
+        initial.attach_files = False
+        channel.overwrites[role] = initial
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'unexpected channel'):
+            await roles.inspect_role(self.guild, kind, role.id)
+        channel.overwrites = ops.rights(self.guild, row, channel)
+        repaired = channel.overwrites_for(role)
+        self.assertIsNone(repaired.create_public_threads)
+        self.assertIsNone(repaired.create_private_threads)
+        self.assertFalse(repaired.attach_files)
+        self.assertTrue(repaired.manage_messages)
+        self.assertTrue(channel.overwrites_for(self.guild.mod).create_private_threads)
+        self.assertEqual(ops.rights(self.guild, row, channel), channel.overwrites)
+        await roles.inspect_role(self.guild, kind, role.id)
+
+        # Preserve a deliberate deny and reject unrelated grants, rather than
+        # broadening the validator or accepting similarly named manual channels.
+        repaired.create_private_threads = False
+        channel.overwrites[role] = repaired
+        channel.overwrites = ops.rights(self.guild, row, channel)
+        self.assertFalse(channel.overwrites_for(role).create_private_threads)
+        unrelated = self.guild.add_channel('manual-discussion', self.community)
+        unrelated.overwrites[role] = discord.PermissionOverwrite(create_public_threads=True)
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'unexpected channel'):
+            await roles.inspect_role(self.guild, kind, role.id)
+        unrelated.overwrites.clear()
+        unexpected = channel.overwrites_for(role)
+        unexpected.manage_channels = True
+        channel.overwrites[role] = unexpected
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'unexpected channel'):
+            await roles.inspect_role(self.guild, kind, role.id)
+        unexpected.manage_channels = None
+        channel.overwrites[role] = unexpected
+
+        item, _ = await tickets.open_team_application(self.guild, self.a, kind, 'Help', 'Welcome')
+        async def grant(granted, **kwargs):
+            self.a.roles.append(granted)
+        self.a.add_roles.side_effect = grant
+        decision = await decisions.review(self.guild, self.mod, item['id'], 'ACCEPTED')
+        result = await decisions.confirm(self.guild, self.mod, decision, confirmed=True)
+        self.assertEqual(result, {'outcome': 'ACCEPTED', 'synced': True})
+        self.assertIn(role, self.a.roles)
+        self.a.add_roles.assert_awaited_once()
+
+    async def test_team_application_decision_owner_confirmation_and_audit(self):
+        from services import team_recruitment_decisions as decisions
+        kind = 'MODERATOR_APPLICATION'
+        self.guild.owner_id = self.mod.id
+        tickets.set_recruitment(self.guild, self.mod, kind, True, expected=False, confirmed=True)
+        item, _ = await tickets.open_team_application(self.guild, self.a, kind, 'Help', 'Welcome')
+        tid = item['id']
+        self.other_mod.guild_permissions = discord.Permissions(manage_messages=True)
+        with self.assertRaisesRegex(ValueError, 'administrator'):
+            await decisions.review(self.guild, self.other_mod, tid, 'ACCEPTED')
+        with self.assertRaisesRegex(ValueError, 'applicant'):
+            await decisions.review(self.guild, self.b, tid, 'WITHDRAWN')
+        from services import team_recruitment_roles as roles
+        role = self.guild.role(80001, manage_messages=True)
+        self.guild.roles.append(role)
+        mapping = await roles.preview_mapping(self.guild, self.mod, kind, role.id)
+        await roles.confirm_mapping(self.guild, self.mod, mapping)
+        async def grant(granted, **kwargs):
+            self.a.roles.append(granted)
+        self.a.add_roles.side_effect = grant
+        draft = await decisions.review(self.guild, self.mod, tid, 'ACCEPTED')
+        self.assertIsNone(decisions.decision(self.guild.id, tid))
+        with self.assertRaisesRegex(ValueError, 'confirm'):
+            await decisions.confirm(self.guild, self.mod, draft)
+        result = await decisions.confirm(self.guild, self.mod, draft, confirmed=True)
+        self.assertEqual(result, {'outcome': 'ACCEPTED', 'synced': True})
+        self.assertEqual(tickets.get(tid)['status'], 'OPEN')
+        self.assertEqual(decisions.decision(self.guild.id, tid)['actor_id'], self.mod.id)
+        self.a.add_roles.assert_awaited_once()
+        self.assertIn(role, self.a.roles)
+        channel = self.guild.get_channel(item['channel_id'])
+        self.assertIn('Accepted — team role assigned.', channel.messages[item['opening_message_id']].content)
+        with self.assertRaisesRegex(ValueError, 'already'):
+            await decisions.confirm(self.guild, self.mod, draft, confirmed=True)
+        with db.connect() as conn:
+            count = conn.execute('SELECT count(*) FROM ticket_audit WHERE ticket_id=? AND action=?',
+                                 (tid, decisions.ACTIONS['ACCEPTED'])).fetchone()[0]
+        self.assertEqual(count, 1)
+        await tickets.change(self.guild, self.a, tid, 'close')
+        with self.assertRaisesRegex(ValueError, 'retention'):
+            await tickets.review_delete(self.guild, self.mod, tid)
+        self.assertEqual(decisions.decision(self.guild.id, tid)['outcome'], 'ACCEPTED')
+
+    async def test_team_application_withdrawal_survives_private_delivery_failure(self):
+        from services import team_recruitment_decisions as decisions
+        kind = 'EVENT_MANAGER_APPLICATION'
+        self.guild.owner_id = self.mod.id
+        tickets.set_recruitment(self.guild, self.mod, kind, True, expected=False, confirmed=True)
+        item, _ = await tickets.open_team_application(self.guild, self.a, kind, 'Host', 'Co-op')
+        draft = await decisions.review(self.guild, self.a, item['id'], 'WITHDRAWN')
+        with patch.object(tickets, 'publish', side_effect=TimeoutError):
+            result = await decisions.confirm(self.guild, self.a, draft, confirmed=True)
+        self.assertFalse(result['synced'])
+        self.assertEqual(decisions.decision(self.guild.id, item['id'])['outcome'], 'WITHDRAWN')
+        with self.assertRaisesRegex(ValueError, 'already'):
+            await decisions.review(self.guild, self.mod, item['id'], 'ACCEPTED')
+        await tickets.recover(self.guild)
+        channel = self.guild.get_channel(item['channel_id'])
+        self.assertIn('Withdrawn by applicant.', channel.messages[item['opening_message_id']].content)
+
+    async def test_team_application_decision_rejects_stale_preview_and_closed_ticket(self):
+        from services import team_recruitment_decisions as decisions
+        kind = 'MODERATOR_APPLICATION'
+        self.guild.owner_id = self.mod.id
+        tickets.set_recruitment(self.guild, self.mod, kind, True, expected=False, confirmed=True)
+        item, _ = await tickets.open_team_application(self.guild, self.a, kind, 'Help', 'Welcome')
+        draft = await decisions.review(self.guild, self.mod, item['id'], 'DECLINED')
+        await tickets.change(self.guild, self.mod, item['id'], 'take')
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            await decisions.confirm(self.guild, self.mod, draft, confirmed=True)
+        await tickets.change(self.guild, self.a, item['id'], 'close')
+        with self.assertRaisesRegex(ValueError, 'closed'):
+            await decisions.review(self.guild, self.mod, item['id'], 'ACCEPTED')
+        self.assertIsNone(decisions.decision(self.guild.id, item['id']))
+
+    async def test_team_application_render_bounds_discord_message_length(self):
+        kind = 'MODERATOR_APPLICATION'
+        self.guild.owner_id = self.mod.id
+        tickets.set_recruitment(self.guild, self.mod, kind, True, expected=False, confirmed=True)
+        item, _ = await tickets.open_team_application(self.guild, self.a, kind, '*' * 250, '🎮' * 125)
+        self.assertLessEqual(len(tickets.opening_text(item).encode('utf-16-le')) // 2, 2000)
+        self.assertIn('Decision: Awaiting a decision.', tickets.opening_text(item))
+
+    async def test_application_edit_and_decline_closure_after_delivery(self):
+        from services import team_recruitment_decisions as decisions
+        kind = 'MODERATOR_APPLICATION'
+        self.guild.owner_id = self.mod.id
+        tickets.set_recruitment(self.guild, self.mod, kind, True, expected=False, confirmed=True)
+        item, _ = await tickets.open_team_application(self.guild, self.a, kind, 'Help', 'Welcome')
+        tid = item['id']
+        draft = await decisions.review_edit(self.guild, self.a, tid)
+        with self.assertRaisesRegex(ValueError, 'applicant'):
+            await decisions.review_edit(self.guild, self.b, tid)
+        self.assertTrue(await decisions.edit(self.guild, self.a, draft, 'Help more', 'Guide members'))
+        self.assertEqual(tickets.application_answers(tickets.get(tid)), ['Help more', 'Guide members'])
+        self.assertEqual(tickets.get(tid)['opening_message_id'], item['opening_message_id'])
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            await decisions.edit(self.guild, self.a, draft, 'Replay', 'Replay')
+        self.other_mod.guild_permissions = discord.Permissions(administrator=True)
+        decline = await decisions.review(self.guild, self.other_mod, tid, 'DECLINED')
+        result = await decisions.confirm(self.guild, self.other_mod, decline,
+                                         confirmed=True, note='Thanks for applying!')
+        self.assertTrue(result['synced'])
+        due = decisions.decline_record(tickets.get(tid))['due']
+        self.assertIsNotNone(due)
+        with self.assertRaisesRegex(ValueError, 'automatically'):
+            await tickets.change(self.guild, self.a, tid, 'close')
+        await decisions.close_due(self.guild, now=due-1)
+        self.assertEqual(tickets.get(tid)['status'], 'OPEN')
+        await decisions.close_due(self.guild, now=due)
+        await decisions.close_due(self.guild, now=due+1)
+        self.assertEqual(tickets.get(tid)['status'], 'CLOSED')
+        channel = self.guild.get_channel(item['channel_id'])
+        self.assertIn('Thanks for applying!', channel.messages[item['opening_message_id']].content)
+        self.assertFalse(channel.overwrites_for(self.a).send_messages)
+
+    async def test_team_acceptance_unknown_role_effect_never_replays(self):
+        from services import team_recruitment_decisions as decisions, team_recruitment_roles as roles
+        kind = 'EVENT_MANAGER_APPLICATION'
+        self.guild.owner_id = self.mod.id
+        tickets.set_recruitment(self.guild, self.mod, kind, True, expected=False, confirmed=True)
+        item, _ = await tickets.open_team_application(self.guild, self.a, kind, 'Host', 'Co-op')
+        unsafe = self.guild.role(80002, administrator=True)
+        self.guild.roles.append(unsafe)
+        with self.assertRaises(tickets.ServerMessageError):
+            await roles.preview_mapping(self.guild, self.mod, kind, unsafe.id)
+        role = self.guild.role(80003)
+        self.guild.roles.append(role)
+        mapping = await roles.preview_mapping(self.guild, self.mod, kind, role.id)
+        await roles.confirm_mapping(self.guild, self.mod, mapping)
+        self.a.add_roles.side_effect = TimeoutError
+        draft = await decisions.review(self.guild, self.mod, item['id'], 'ACCEPTED')
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'not verified'):
+            await decisions.confirm(self.guild, self.mod, draft, confirmed=True)
+        self.assertIsNone(decisions.decision(self.guild.id, item['id']))
+        self.assertEqual(roles.effect(item)['state'], 'PENDING')
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'unresolved'):
+            await decisions.review(self.guild, self.mod, item['id'], 'ACCEPTED')
+        with self.assertRaisesRegex(ValueError, 'no longer'):
+            await decisions.review_edit(self.guild, self.a, item['id'])
+        self.a.roles.append(role)  # Later observed success, not a second API call.
+        recovery = await decisions.review(self.guild, self.mod, item['id'], 'ACCEPTED')
+        await decisions.confirm(self.guild, self.mod, recovery, confirmed=True)
+        self.a.add_roles.assert_awaited_once()
+        self.assertEqual(roles.effect(item)['state'], 'VERIFIED')
+        self.assertEqual(decisions.decision(self.guild.id, item['id'])['outcome'], 'ACCEPTED')
+
     async def test_validation_required_fields_and_feature(self):
         for subject,description,feature in [('', 'body','Bot'),('subject',' ','Bot'),('x'*101,'body','Bot'),('subject','x'*901,'Bot'),('subject','body','bad')]:
             with self.assertRaises(ValueError): await tickets.open_ticket(self.guild,self.a,subject,description,feature)
@@ -138,7 +664,7 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         await Tickets(bot).cog_load()
         views=[c.args[0] for c in bot.add_view.call_args_list]
         self.assertTrue(all(v.is_persistent() for v in views))
-        self.assertEqual(len(views),3)
+        self.assertEqual(len(views),5)
         db.set_setting(f'ticket_opening:1:{item["id"]}','')
         await tickets.recover(self.guild)
         restored=tickets.get(item['id'])

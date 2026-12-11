@@ -49,6 +49,7 @@ HOST_CAPABILITIES = frozenset({
     SkillCapability.HTTP_EXTERNAL.value,
 })
 _MANAGEMENT_ACTOR = ContextVar("skill_management_actor", default=None)
+_MANAGEMENT_AUTHORITY = ContextVar("skill_management_authority", default=None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,6 +199,11 @@ class GamerHQSkillRuntime:
         permissions.require_all_declared()
         policy_raw = db.get_setting(f"skill_resources:{guild.id}:{skill_id}") if permissions.allows("discord.resources.manage") else None
         policy = json.loads(policy_raw) if policy_raw else {}
+        from .management_actor_authority import ManagementActorAuthority
+        invocation = _MANAGEMENT_AUTHORITY.get()
+        authority = None
+        if invocation is not None and invocation.matches(guild.id, skill_id, _MANAGEMENT_ACTOR.get()):
+            authority = ManagementActorAuthority(guild, invocation)
         return SkillContext(
             guild_id=guild.id,
             skill_id=skill_id,
@@ -245,6 +251,7 @@ class GamerHQSkillRuntime:
             resources=GamerHQManagedResources(guild=guild, skill_id=skill_id, permissions=permissions, policy=policy,
                 user_lookup=getattr(self.bot, "fetch_user", None)),
             actor_id=_MANAGEMENT_ACTOR.get(),
+            management_authority=authority,
         )
 
     def management_ui_schema(self, skill_id: str):
@@ -330,6 +337,9 @@ class GamerHQSkillRuntime:
                 raise SkillManagementError("Choose a valid destination channel.") from None
             except (HostPermissionDeniedError, ResourceNotFoundError, TransientHostError) as exc:
                 raise SkillManagementError(str(exc)) from exc
+        from .management_actor_authority import ManagementInvocation
+        invocation = ManagementInvocation(guild_id, skill_id, actor_id)
+        authority_token = _MANAGEMENT_AUTHORITY.set(invocation)
         token = _MANAGEMENT_ACTOR.set(actor_id)
         try:
             if skill_id == "event-manager" and contract_id == "event-manager.update.v1":
@@ -337,9 +347,19 @@ class GamerHQSkillRuntime:
                 async with public_event_cards.guild_lock(guild_id):
                     await public_event_cards.before_private_update(self, guild_id, payload)
                     result = await self.management.call(guild_id=guild_id, skill_id=skill_id, contract_id=contract_id, payload=payload)
+            elif skill_id == "progression" and contract_id == "progression.update-config.v1":
+                from collections.abc import Mapping
+                from services import progression_team_role_guard as guard
+                async with guard.guild_lock(guild_id):
+                    config = payload.get("config") if isinstance(payload, Mapping) else None
+                    if isinstance(config, Mapping) and "rewards" in config:
+                        guard.require_no_team_rewards(self._guild(guild_id), config)
+                    result = await self.management.call(guild_id=guild_id, skill_id=skill_id, contract_id=contract_id, payload=payload)
             else:
                 result = await self.management.call(guild_id=guild_id, skill_id=skill_id, contract_id=contract_id, payload=payload)
         finally:
+            invocation.active = False
+            _MANAGEMENT_AUTHORITY.reset(authority_token)
             _MANAGEMENT_ACTOR.reset(token)
         if contract_id in self._configuration_mutation_contracts(skill_id):
             skill = self.registry.get(skill_id)

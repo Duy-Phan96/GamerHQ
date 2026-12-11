@@ -32,12 +32,32 @@ SKILL = "event-manager"
 
 
 def can_manage(member, event):
+    if event.get("official") is True:
+        return event.get("canManageOfficial") is True
     rights = member.guild_permissions
     return bool(rights.administrator or rights.manage_guild or str(member.id) == event.get("ownerId"))
 
 
 def can_view(member, event):
     return can_manage(member, event) or event["config"]["visibility"] == "public" or str(member.id) in event["members"]
+
+
+def supports_official(interaction):
+    runtime = getattr(getattr(interaction, "client", None), "skill_runtime", None)
+    registry = getattr(runtime, "registry", None)
+    if registry is None or not registry.contains(SKILL):
+        return False
+    exposed = {api.id for api in registry.get(SKILL).manifest.management_apis.exposes}
+    return all(f"event-manager.{name}.v1" in exposed for name in
+               ("official-mine", "official-reassign-preview", "official-reassign"))
+
+
+async def official_policy(interaction, described=None):
+    if not supports_official(interaction):
+        return None
+    result = described if described is not None else await call(interaction, "describe", {})
+    policy = result.get("officialPolicy")
+    return policy if isinstance(policy, dict) and policy.get("version") == 1 and policy.get("canCreate") is True else None
 
 
 def supports_attendance(interaction):
@@ -171,7 +191,15 @@ async def call(interaction, operation, payload, *, after_member_change=False, no
         raise ValueError("Event applications require a compatible Event Manager update.")
     if operation in {"update", "delete", "delete-preview", "delete-retire", "delete-retire-preview", "set-active", "transition", "occurrences-update", "reconcile"}:
         event_id = payload["occurrenceId"].rsplit(":", 1)[0] if operation == "occurrences-update" else payload["eventId"]
-        current = (await dispatch("get", {"eventId": event_id}))["state"]
+        try:
+            current = (await dispatch("get", {"eventId": event_id}))["state"]
+        except (PermissionError, ValueError, RuntimeError):
+            if not (operation == "reconcile" and after_member_change and supports_official(interaction)):
+                raise
+            current = (await runtime.call_management(guild_id=interaction.guild.id, skill_id=SKILL,
+                contract_id="event-manager.get.v1", payload={"eventId": event_id}))["state"]
+            if current.get("official") is not True:
+                raise
         if not can_manage(interaction.user, current) and not (operation == "reconcile" and after_member_change):
             raise PermissionError("You don't have permission to manage this event.")
     if operation in {"create", "validate", "update", "reconcile"}:
@@ -185,7 +213,11 @@ async def call(interaction, operation, payload, *, after_member_change=False, no
         payload = {**payload, "manager": can_manage(interaction.user, current)}
     if payload.get("convertLegacySchedule") is True and not interaction.user.guild_permissions.administrator:
         raise PermissionError("Only an administrator can replace an imported schedule.")
-    result = await dispatch(operation, payload)
+    if operation == "reconcile" and after_member_change and current.get("official") is True:
+        result = await runtime.call_management(guild_id=interaction.guild.id, skill_id=SKILL,
+            contract_id="event-manager.reconcile.v1", payload={"eventId": event_id})
+    else:
+        result = await dispatch(operation, payload)
     if (operation in {"attendance-plan", "attendance-save", "invitations", "invite-response", "leave-membership"}
             or operation in APPLICATION_OPERATIONS) and "error" in result:
         error = {"conflict": ManagementConflictError, "forbidden": PermissionError}.get(result["code"], ValueError)
@@ -284,7 +316,8 @@ async def open_editor(interaction, event_id=None, *, players=False, convert=Fals
     view = SkillEventEditor(interaction.user.id, collection.item_fields, draft, event_id=event_id, revision=revision,
         guild_id=interaction.guild.id, legacy_schedule=bool(event_id and result["state"].get("legacyRecurrence")),
         owner_id=result["state"].get("ownerId") if event_id else None, participation_policy=policy,
-        application_native=not event_id or not any(key in result["state"] for key in ("legacy", "legacyEventIds", "legacyRecurrence")))
+        application_native=not event_id or not any(key in result["state"] for key in ("legacy", "legacyEventIds", "legacyRecurrence")),
+        official_policy=await official_policy(interaction, result) if not event_id else None)
     if players:
         from cogs.event_editor import ParticipantsView
         view = ParticipantsView(view)
@@ -416,9 +449,18 @@ class EventManager(commands.Cog):
         if action == "convert":
             events = [event for event in events if event.get("legacyRecurrence")]
         application_menu = action == "manage" and not server and (ignore_channel or not admin) and supports_applications(interaction)
+        team = bool(action == "manage" and not server and await official_policy(interaction))
         if not events:
             if application_menu:
-                return await interaction.followup.send("# My Events\nNo events available.", view=MyApplicationsEntry(self, interaction), ephemeral=True)
+                view = MyApplicationsEntry(self, interaction)
+                if team:
+                    from cogs.event_official import add_team_button
+                    add_team_button(view, row=1)
+                return await interaction.followup.send("# My Events\nNo events available.", view=view, ephemeral=True)
+            if team:
+                from cogs.event_official import OfficialTeamEntry
+                return await interaction.followup.send("No personal events available.", view=OfficialTeamEntry(self, interaction),
+                                                       ephemeral=True)
             return await interaction.followup.send("No upcoming public events." if action == "browse-public" else "No events available.", ephemeral=True)
         counts = {}
         for row in sorted(result.get("occurrences", ()), key=lambda item: item["startAt"]):
@@ -427,7 +469,7 @@ class EventManager(commands.Cog):
         title = ("All Events" if admin and (server or not ignore_channel) else "My Events") if action == "manage" or manageable else "Choose Event"
         if action == "browse-public":
             title = "Public Events"
-        picker = EventPicker(self, interaction, events, counts, action, title, applications=application_menu)
+        picker = EventPicker(self, interaction, events, counts, action, title, applications=application_menu, official_team=team)
         await interaction.followup.send(content=picker.content(), view=picker, ephemeral=True)
 
     async def cleanup_picker(self, interaction):
@@ -487,6 +529,13 @@ class EventManager(commands.Cog):
             raise PermissionError("You don't have permission to manage this event.")
         if state["status"] == "deleted":
             raise ValueError("This event has ended.")
+        if action == "assign-organizer":
+            if state.get("official") is not True or state.get("canReassignOfficial") is not True:
+                raise PermissionError("Only a current administrator may assign an official organizer.")
+            from cogs.event_official import OrganizerPicker
+            view = OrganizerPicker(self, interaction, state)
+            return await interaction.followup.send(view.content(), view=view, ephemeral=True,
+                                                   allowed_mentions=discord.AllowedMentions.none())
         if action == "sync":
             try:
                 result = await call(interaction, "reconcile", {"eventId": event_id})

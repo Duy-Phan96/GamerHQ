@@ -112,6 +112,7 @@ class PublicCardTests(unittest.IsolatedAsyncioTestCase):
         state = cards.load(10, "one")
         original_digest = asdict(direct)
         original_digest.pop("application_required")
+        original_digest.pop("official")
         self.assertEqual(state["digest"], cards._digest(original_digest))
         mid = state["messageId"]
         snapshot["events"][0]["config"].update(participationMode="application_required",
@@ -126,6 +127,19 @@ class PublicCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.channel.sends, 1)
         self.assertEqual(self.channel.messages[mid].view.children[0].label, "Join")
         self.assertEqual(cards.load(10, "one")["digest"], state["digest"])
+
+    def test_official_label_does_not_publish_private_events_or_trust_config(self):
+        official = {**event("official"), "official": True}
+        private = {**event("private", "private"), "official": True}
+        forged = event("ordinary", official=True)
+        projected = cards.project(self.snapshot(official, private, forged,
+            rows=[occurrence("official", 11000), occurrence("private", 11000), occurrence("ordinary", 11000)]),
+            now=10000)
+        self.assertEqual(set(projected), {"official", "ordinary"})
+        self.assertTrue(projected["official"].official)
+        self.assertFalse(projected["ordinary"].official)
+        self.assertIn("Official GamerHQ Event", str(cards.render(10, projected["official"]).to_dict()))
+        self.assertNotIn("Official GamerHQ Event", str(cards.render(10, projected["ordinary"]).to_dict()))
 
     async def test_repeat_restart_and_participant_changes_update_same_message(self):
         one = cards.project(self.snapshot(event("one"), rows=[occurrence("one", 11000)]), now=10000)["one"]

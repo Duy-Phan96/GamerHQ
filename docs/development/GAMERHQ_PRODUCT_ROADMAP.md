@@ -2,6 +2,10 @@
 
 _Owner direction clarified 2026-12-03; actionable plan, not a claim that all checks passed._
 
+## Development coordination — owner decision 2026-12-11
+
+Use flexible AI workers on separate issue-scoped branches and GitHub Issues/PRs as their shared communication channel; the Release & Stability Manager (recognized from established release responsibility and fresh GitHub evidence, or assigned by the owner; independent of chat title) primarily integrates, coordinates live acceptance, manages protected releases and may diagnose/fix operational bugs or delegate them. Independent feature workers do not interfere with live operations or frozen releases. See [shared AI development team](MULTI_AGENT_WORKFLOW.md) and [#478](https://github.com/Duy-Phan96/GamerHQ/issues/478). Roll out after review; no new runtime, branch-protection changes, release or change to the existing product priorities is implied. The current release remains independent.
+
 ## Post-launch development roadmap V2 — owner approval 2026-12-09
 
 RC17 Production is active and member acceptance was reported successful. See [release PR #437](https://github.com/Duy-Phan96/GamerHQ/pull/437): protected deployment, healthy container, 15/15 content updates, 17 editable boards, all four Skills enabled. Individual detailed Skill health remains a separate operational check. This post-launch decision supersedes the earlier development freeze and immediate pre-launch work order below; historical evidence remains intact. Community growth is handled in a separate conversation; this register covers engineering and server optimization.
@@ -11,9 +15,9 @@ RC17 Production is active and member acceptance was reported successful. See [re
 | M01 | Compact profile/role entry boards | Planned | Reuse private selector; one entry button per section, no role write on open |
 | M02 | Browse Games and Quick Select | In development | Shared selector initial-group contract, persistent controls, safe managed-pin migration |
 | M03 | Phase 1 release | Planned | Verify two members, restart, exact existing IDs, current text and roles; Staging then reviewed Production |
-| E01 | Applications in START HERE | Planned | Two-question private application routed into support tickets |
-| E02 | Event Manager role and decision workflow | Planned | Staff-only approval/rejection; explicit safe role mapping and audit |
-| E03 | Official community events and team dashboard | Planned | Separate authorization; public announcements with controlled scope; portable Skill contract review |
+| E01 | Applications in START HERE | RC21 Staging verified | Preserve managed board; qualify shared board/Moderator permission fix |
+| E02 | Event Manager role and decision workflow | Partial Staging acceptance | Moderator Accept and Event Manager Decline verified; 24-hour closure, positive Event Manager grant and explicit edit/self-approval tests pending; post-decline cooldown proposal not implemented |
+| E03 | Official community events and team dashboard | Partial Staging acceptance | Owner creation, ordinary participation and negative organizer selection observed; verify eligible organizer transfer, role revocation and isolation |
 | P01 | Progression baseline and award integrity | Planned | Audit existing v0.2.0 data, config, adapter delivery and deduplication |
 | P02 | Member progression UI | Planned | Private profile, XP/levels, achievements, ranks, leaderboard and public information board |
 | P03 | Progression administration | Planned | Achievement/reward editors, announcement policy, correction audit, staged upgrade |
@@ -30,6 +34,17 @@ RC17 Production is active and member acceptance was reported successful. See [re
 - Extend existing private support-ticket flow with EVENT_MANAGER_APPLICATION; one open application per member/position; authorized staff and applicant only. Staff review, optional questions, Accept/Decline, explicit confirmation and recorded decision. Acceptance grants only verified Event Manager role; handle role failure/retry and duplicate decisions safely. Preserve ticket history; no self-approval.
 - Role has no Administrator, Manage Server, Manage Roles or generalized staff privileges. Members retain their own existing public/private/recurring event rights. Event Manager may create official events, manage own/assigned official events, coordinate and publish scoped announcements; authorized staff manage official events. Never grant access to unrelated private events or applications. Revalidate permission on every action.
 - Proposed private `event-team` under EVENTS, dashboard and /event-team create/manage/upcoming/stats/announce. Reuse portable Event Manager Skill with versioned authorization and official-event metadata; no parallel event database. Review exact cross-repo contracts and ownership before implementation.
+
+### RC22 security successor — 2026-12-11
+
+- Scope: #480 Moderator board permission compatibility, #483 reciprocal role protection for existing Progression 0.2.0, #485 installed-package contract tests, and reviewed #479 coordination documentation. Phase 5, new Skill versions, #445 diagnosis, and unrelated feature work remain separate.
+- Qualification #485 exact `5357e733292048ed33395b9eb7145aa2aa802e97`, offline [48763713022](https://github.com/Duy-Phan96/GamerHQ/actions/runs/48763713022) 5/5 PASS; Python 3.12 2361 passed/35 skipped/37 warnings, 3.14 2359 passed/37 skipped/1302 warnings. Both real installed package tests passed. Source pin unchanged; this is not published-wheel byte equivalence or live acceptance.
+- Next: exact RC22 release-head CI, immutable artifact/provenance, legacy role-holder audit, protected controller/restore, reviewed Staging repair and remaining RC21/RC22 acceptance, separate owner Production approval. See [RC22 snapshot](RC22_RELEASE_SNAPSHOT.md).
+
+### RC21 Phase 4 acceptance — 2026-12-11
+- [RC21 acceptance and incident record #471](https://github.com/Duy-Phan96/GamerHQ/pull/471): newly configured Moderator role received unexpected channel thread-creation grants from Applications template setup; acceptance was blocked by the role validator. A bounded Staging-only correction removed those grants; the owner then confirmed acceptance. The durable successor must prevent both incompatible allows during normal shared board setup/repair, without weakening role eligibility or unrelated private-channel safeguards. Existing managed boards with old grants require a reviewed repair; never rewrite manual channel permissions on startup.
+- [UX follow-up #468](https://github.com/Duy-Phan96/GamerHQ/issues/468): copyable event-specific share URLs and actionable organizer eligibility errors are queued, not part of this fix. The 30-day per-member/per-position decline cooldown remains an unapproved proposal; currently one open request per position prevents duplicate submissions.
+- RC21 remains frozen and active only on Staging; Production release awaits exact successor CI, reviewed board repair and acceptance. Retain all application and event history, including declined applications.
 
 ### Phase 3 — Progression & Achievements
 - Existing external Skill 0.2.0; preserve namespace, existing XP, member IDs, configuration and reward ownership. Audit live config and trusted source delivery first, particularly external Event Manager completion integration (legacy LFG adapter alone is insufficient).
@@ -107,7 +122,7 @@ GamerHQ is the first/reference customer and gaming community, not the boundary o
 | F01 | Frictionless Guild Install: canonical permission mask, Developer Portal defaults, Add to Discord, scoped repair for older installs | P1 productization; RC6 core install URL and permission check source exist; portal/fresh-install live validation open. See incident guide. |
 | F02 | Tenant/function-level degraded operation when grants missing; healthy unrelated tenants continue | Future platform; PLANNED, preserve fail-closed authorization and tenant isolation. Not a current admission change. |
 | F03 | Server Booster experience: actual Discord boost state, lounge, thanks, perks and cosmetic milestones | #46; planned/live status unverified. No duplicate boost truth or pay-to-win. |
-| F04 | XP, achievements, profile level/badges, meaningful event/voice/first-game/booster signals; private Staff award log | Progression external Skill; #46/#214; actual installed release and acceptance must be verified; no raw-message spam. |
+| F04 | XP, achievements, profile level/badges, meaningful event/voice/first-game/booster signals; private Staff award log | Progression external Skill; #46/#214/#458; RC22 security-only qualification of existing 0.2.0 on #480 base; reciprocal team-role protection before new XP features. Exact #485 installed source-pinned 0.2.0 pair and full CI PASS (48763713022); exact RC22 candidate CI, published wheel provenance and legacy role audit remain pending; no raw-message spam or live activation. |
 | F05 | Portable member profile, platform/playstyle and community opt-ins | #46; planned expansion, preserve privacy and native profile. |
 | F06 | Recurring Events and standalone Event Manager V2, one persistent event area and occurrence identity | #152/#153/#172/#208; 0.1.4 recurring permanent membership skip/leave LIVE_VERIFIED on RC10. Public Join currently means next session only; distinct Join Session / Join Series is a UX and domain-contract follow-up, not a launch blocker or implicit behavior change. Owner proposes temporary per-event invitation lobby with Accept/Decline, no actual chat access before acceptance; optional, bundle with next necessary release after privacy/lifecycle review. | Keep current semantics; separate reviewed series-enrollment operation, capacity, consent and regression tests in a later scope. |
 | F07 | Tournaments, signups/check-in, brackets, host reputation, reminders and history | #46; deferred, separate legal/payment review before paid entry or prizes. |
@@ -250,3 +265,18 @@ Work in priority order; close real bugs before new capabilities. For each featur
 - Owner approved bounded native one-time application policy, current host decisions, private answer redaction and best-effort notice. Direct Join remains default for existing/recurring/imported events. Event Manager 0.1.6 independently published after exact paired CI; published wheel checksum readback PASS. SDK 0.3.2 and public Skills unchanged.
 - Freeze RC20 for exact candidate qualification; private package overlay, protected controller/restore, targeted Servertest and Staging acceptance and separately approved Production upgrade remain pending. See [RC20 snapshot](RC20_RELEASE_SNAPSHOT.md). Production RC19 remains active; final RC19 smoke not newly verified.
 - Event participation applications are not staff applications/Event Team (canonical Phase 2); XP/Progression preparation #458 and VPS migration #446/#449 remain separate and excluded. Do not mark broader phases complete.
+
+
+### 2026-12-10 — Phase 4 successor integration (#459, #463)
+
+- RC20 exact merged main `77d66779ff54a3682a041eb6655b0d9c2f965bd7` is live and technically healthy; owner Production smoke remains unconfirmed. Keep RC20 frozen.
+- Reuse isolated recruitment/official source #460 `266569687d7abef8cd2621834d1bea0a402471f8` and Skill #21 `b30c7107d7505a2b21ea14797c11522975f833dd`; qualification-only #467 and paired Skill CI 48592774052 pass, not released package identities. See [Phase 4 design](PHASE_4_COMMUNITY_TEAM.md).
+- Port to RC20 successor; preserve Managed Rules, Manage Voice, cleanup and Phase 3 application flows. No live recruitment, role grant or SDK/Skill release. Official creation/assignment Discord-only; role/privacy and exact successor paired tests required.
+- Owner priority after RC20: Phase 4, then Phase 5 #458, then UX #468 and demand event voice #418. Community Forums #466 and other backlog remain separate.
+
+- Owner extension: ongoing Commentator / Caster recruitment as third position in Phase 4, using the existing board, private tickets and a dedicated permissionless role. Event-specific casting and broadcast/voice controls coordinated with #418/#468 afterward. No automatic Staff, organizer or voice access.
+
+### 2026-12-10 — RC21 Phase 4 release freeze
+
+- Phase 4 #469 6725c2e17a61ad2fc9be82a3e6198dde412dc4ae CI PASS; SDK 0.3.3 and Event Manager 0.1.7 published and paired CI PASS. See [RC21 snapshot](RC21_RELEASE_SNAPSHOT.md).
+- Exact freeze-head CI, public and protected overlay image, controller/restore, Staging and separately approved Production remain open. RC20 remains baseline. Phase 5 #458 remains next; no duplicate implementation.
