@@ -61,7 +61,8 @@ def journal_path(profile):
                'active-pilot-rc18-v17': 'tenant-pilot-cutover-rc18-v17.json',
                'active-pilot-rc19-v18': 'tenant-pilot-cutover-rc19-v18.json',
                'active-pilot-rc20-v19': 'tenant-pilot-cutover-rc20-v19.json',
-               'active-pilot-rc21-v20': 'tenant-pilot-cutover-rc21-v20.json'}
+               'active-pilot-rc21-v20': 'tenant-pilot-cutover-rc21-v20.json',
+               'active-pilot-rc22-v21': 'tenant-pilot-cutover-rc22-v21.json'}
     if generation not in names:
         raise Denied('PILOT_CHECKPOINT_REJECTED')
     return Path(profile['workRoot']) / names[generation]
@@ -104,7 +105,12 @@ class PilotCutover:
 
         self.backend = backend
         self.policy = backend.policy
-        from .pilot_generation import is_active_upgrade, is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, is_rc14_upgrade, is_rc15_upgrade, is_rc16_upgrade, is_rc17_upgrade, is_rc18_upgrade, is_rc19_upgrade, is_rc20_upgrade, is_rc21_upgrade
+        from .pilot_generation import is_active_upgrade, is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, is_rc14_upgrade, is_rc15_upgrade, is_rc16_upgrade, is_rc17_upgrade, is_rc18_upgrade, is_rc19_upgrade, is_rc20_upgrade, is_rc21_upgrade, is_rc22_upgrade
+        self.rc22_upgrade = is_rc22_upgrade(self.policy)
+        if self.rc22_upgrade:
+            from .rc22_packages import verify_prepared_packages, verify_restore_rehearsal
+            verify_prepared_packages(prepared)
+            verify_restore_rehearsal(prepared)
         self.rc21_upgrade = is_rc21_upgrade(self.policy)
         if self.rc21_upgrade:
             from .rc21_packages import verify_prepared_packages, verify_restore_rehearsal
@@ -248,7 +254,11 @@ class PilotCutover:
                 or source_commit(self.backend, self.candidate) != pin['commit']
                 or source_commit(self.backend, self.fallback) != expected_fallback):
             raise Denied('PILOT_CHECKPOINT_REJECTED')
-        if getattr(self, 'rc21_upgrade', False):
+        if getattr(self, 'rc22_upgrade', False):
+            from .rc22_packages import verify_pair
+            if verify_pair(self.backend) != self.prepared['packageQualification']:
+                raise Denied('PILOT_CHECKPOINT_REJECTED')
+        elif getattr(self, 'rc21_upgrade', False):
             from .rc21_packages import verify_pair
             if verify_pair(self.backend) != self.prepared['packageQualification']:
                 raise Denied('PILOT_CHECKPOINT_REJECTED')
@@ -364,7 +374,10 @@ class PilotCutover:
             require_retained(before, after)
         with confirmation_step('EVENT_MANAGER_LIFECYCLE'):
             runtime = self.backend.skill()
-            if getattr(self, 'rc21_upgrade', False):
+            if getattr(self, 'rc22_upgrade', False):
+                from .rc22_packages import require_runtime_package
+                require_runtime_package(self.backend, image, after, runtime)
+            elif getattr(self, 'rc21_upgrade', False):
                 from .rc21_packages import require_runtime_package
                 require_runtime_package(self.backend, image, after, runtime)
             elif getattr(self, 'rc20_upgrade', False):
@@ -456,7 +469,7 @@ class PilotCutover:
 
     def rollback(self, record):
         current = self.inspect()
-        if getattr(self, 'rc21_upgrade', False) or getattr(self, 'rc20_upgrade', False):
+        if getattr(self, 'rc22_upgrade', False) or getattr(self, 'rc21_upgrade', False) or getattr(self, 'rc20_upgrade', False):
             # A possible start permanently closes the automatic downgrade path.
             # Keep the protected journal and checkpoint; do not restore live data.
             if (record.get('candidateMayHaveStarted') is not False
@@ -492,7 +505,10 @@ class PilotCutover:
             except Exception:
                 raise Denied('RECOVERY_REQUIRES_OWNER') from None
             record = self.save(record, 'ROLLING_BACK', rollbackCompatibility=proof)
-        if getattr(self, 'rc21_upgrade', False):
+        if getattr(self, 'rc22_upgrade', False):
+            from .rc22_packages import require_prestart_rollback
+            require_prestart_rollback(record, self.inspect())
+        elif getattr(self, 'rc21_upgrade', False):
             from .rc21_packages import require_prestart_rollback
             require_prestart_rollback(record, self.inspect())
         elif getattr(self, 'rc20_upgrade', False):
@@ -512,7 +528,11 @@ class PilotCutover:
         # The repaired controller permits only the existing protected transaction
         # with exact package and dual-tenant restore proofs. No bypass of fresh
         # checkpoint, permission, capacity, journal or rollback gates below.
-        if getattr(self, 'rc21_upgrade', False):
+        if getattr(self, 'rc22_upgrade', False):
+            from .rc22_packages import verify_prepared_packages, verify_restore_rehearsal
+            verify_prepared_packages(self.prepared)
+            verify_restore_rehearsal(self.prepared)
+        elif getattr(self, 'rc21_upgrade', False):
             from .rc21_packages import verify_prepared_packages, verify_restore_rehearsal
             verify_prepared_packages(self.prepared)
             verify_restore_rehearsal(self.prepared)
@@ -624,7 +644,7 @@ class PilotCutover:
                 require_backup_capacity(self.backend, 3)
             record = self.save({'binding': self.binding, 'baselineContainer': current['Id'],
                                 'activationRun': self.run_id,
-                                **({'candidateMayHaveStarted': False} if (getattr(self, 'rc21_upgrade', False) or getattr(self, 'rc20_upgrade', False)) else {})}, 'STOPPING')
+                                **({'candidateMayHaveStarted': False} if (getattr(self, 'rc22_upgrade', False) or getattr(self, 'rc21_upgrade', False) or getattr(self, 'rc20_upgrade', False)) else {})}, 'STOPPING')
             try:
                 # Legacy workers require a singleton proof. Its in-window
                 # cache predating Servertest must not survive this transition.
