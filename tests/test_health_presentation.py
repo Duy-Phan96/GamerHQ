@@ -68,3 +68,24 @@ def test_unknown_check_preserves_raw_detail_only_for_technical_rendering():
     assert "123456789" not in row.rule.title + row.rule.impact + row.rule.next_action
     assert row.technical_name == "Synthetic 123456789"
     assert row.technical_detail == "internal technical detail"
+
+
+def test_optional_external_identity_checks_do_not_hide_security_drift():
+    rows = [database(), finding("Instant Gaming bot ID", "WARN"),
+            finding("Jockie Music → 🎵 Music Bots", "WARN"),
+            finding("Amazon Affiliate → Marketplace", "WARN")]
+    status = project(rows)
+    assert status.verdict == "READY"
+    assert status.count(Priority.OPTIONAL) == 3
+    for name in ("Gaming Bots privacy", "jockie permissions", "Partner category permissions"):
+        assert classify(finding(name, "WARN")).priority == Priority.ACTION
+    assert classify(finding("Instant Gaming bot ID", "CRITICAL")).priority == Priority.CRITICAL
+
+
+def test_exact_board_keys_and_unknown_keys_preserve_safe_priority():
+    row = classify(finding("choose-your-games mapping", "RECONCILE"))
+    assert row.rule.area == "Games"
+    assert row.rule.core
+    assert row.priority == Priority.ACTION
+    assert classify(finding("welcome permissions", "REPAIRABLE")).priority == Priority.ACTION
+    assert classify(finding("unrecognized optional permission", "WARN")).priority == Priority.ACTION
