@@ -1,4 +1,4 @@
-"""RC22 qualification of real pinned Progression 0.2.0 and Host role boundary.
+"""Phase 5 qualification of real pinned Progression 0.3.0 and Host role boundary.
 
 All Discord identities and state are synthetic. Load the installed public
 package through its entry point, use real Host Runtime/SQLite/public contracts,
@@ -14,21 +14,21 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import test_onboarding as fixtures
-from database import db
+from database import db, tenants
 from hosts.gamerhq.skill_packages import load_external_skill_packages
 from hosts.gamerhq.skill_runtime import GamerHQSkillRuntime
 from services import progression_team_role_guard as guard
 from services import team_recruitment_roles as team
 from services.server_service import ServerMessageError
 from skill_runtime.contracts.errors import InvalidHostOperationError
-from skill_runtime.runtime.management_router import SkillManagementError
 
 
-class RC22ProgressionRolePairTests(unittest.IsolatedAsyncioTestCase):
+class Phase5ProgressionRolePairTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        db_patch = patch.object(db, "DB_PATH", Path(temp.name) / "pair.db")
+        self.root = Path(temp.name)
+        db_patch = patch.object(db, "DB_PATH", self.root / "pair.db")
         db_patch.start()
         self.addCleanup(db_patch.stop)
         db.init_db()
@@ -55,12 +55,11 @@ class RC22ProgressionRolePairTests(unittest.IsolatedAsyncioTestCase):
 
         self.member.add_roles = AsyncMock(side_effect=add)
         self.member.remove_roles = AsyncMock()
-        self.runtime = GamerHQSkillRuntime(SimpleNamespace(
-            guilds=[self.guild],
-            get_guild=lambda guild_id: self.guild if guild_id == self.guild.id else None,
-        ))
+        self.bot = SimpleNamespace(guilds=[self.guild],
+            get_guild=lambda guild_id: next((g for g in self.bot.guilds if g.id == guild_id), None))
+        self.runtime = GamerHQSkillRuntime(self.bot)
         self.addAsyncCleanup(self.runtime.close)
-        self.assertEqual(metadata.version("gamerhq-skill-xp-progression"), "0.2.0")
+        self.assertEqual(metadata.version("gamerhq-skill-xp-progression"), "0.3.0")
         report = load_external_skill_packages(self.runtime, ("progression",))
         self.assertEqual(report.loaded, ("progression",))
         self.assertEqual(report.unavailable, ())
@@ -87,9 +86,9 @@ class RC22ProgressionRolePairTests(unittest.IsolatedAsyncioTestCase):
         }))["config"]
 
     @staticmethod
-    def role_reward(role_id, *, enabled=True, kind="role"):
+    def role_reward(role_id, *, enabled=True, kind="role", reward_id="test-reward"):
         return {
-            "id": "test-reward", "name": "Synthetic reward", "enabled": enabled,
+            "id": reward_id, "name": "Synthetic reward", "enabled": enabled,
             "trigger": {"type": "achievement", "achievementId": "first-game"},
             "grants": [{"type": kind, "roleId": role_id}],
         }
@@ -132,21 +131,112 @@ class RC22ProgressionRolePairTests(unittest.IsolatedAsyncioTestCase):
             "signal": "first_game_added", "dedupeKey": "synthetic-first-game",
             "occurredAt": 1700000000,
         }
-        with self.assertRaises(SkillManagementError) as rejected:
-            await self.call("record-signal", signal)
-        self.assertIsInstance(rejected.exception.__cause__, InvalidHostOperationError)
-        self.member.add_roles.assert_not_awaited()
-        self.member.remove_roles.assert_not_awaited()
-        self.assertEqual((await self.call("member-status", {"memberId": self.member.id}))["totalXp"], 0)
-
-        # Resolve the synthetic conflict through the existing public config API.
-        await self.update(configured, [self.role_reward(self.reward.id)])
         awarded = await self.call("record-signal", signal)
         self.assertEqual(awarded["totalXp"], 25)
-        self.member.add_roles.assert_awaited_once_with(self.reward, reason="Skill reward: progression")
-        self.assertEqual(self.member.roles, [self.reward])
+        self.assertIn("test-reward", awarded["pendingRewardIds"])
+
+        async def assert_blocked():
+            status = await self.call("member-status", {"memberId": self.member.id})
+            self.assertEqual(status["totalXp"], 25)
+            self.assertEqual(tuple(status["pendingRewardIds"]), ("test-reward",))
+            self.assertNotIn("test-reward", status["claimedRewards"])
+            self.assertEqual(tuple(status["ownedRoleGrants"]), ())
+            self.member.add_roles.assert_not_awaited()
+            self.member.remove_roles.assert_not_awaited()
+            self.assertIsNone(db.get_setting(guard.history_key(self.guild.id, self.organizer.id)))
+
+        await assert_blocked()
+        # Even a direct role removal must not cross the reciprocal boundary.
+        context = await self.runtime.context(self.guild.id, "progression")
+        with self.assertRaisesRegex(InvalidHostOperationError, "team roles"):
+            await context.discord.remove_role(member_id=self.member.id, role_id=self.organizer.id)
+        replay = await self.call("record-signal", signal)
+        self.assertEqual(replay["reason"], "duplicate")
+        await assert_blocked()
+
+        # New Runtime, same database, registered public package, no private mutation.
+        await self.runtime.close()
+        self.runtime = GamerHQSkillRuntime(self.bot)
+        self.addAsyncCleanup(self.runtime.close)
+        self.assertEqual(load_external_skill_packages(self.runtime, ("progression",)).loaded,
+                         ("progression",))
+        await self.runtime.register_all()
+        await self.runtime.enable_skill(guild_id=self.guild.id, skill_id="progression")
+        replay = await self.call("record-signal", signal)
+        self.assertEqual(replay["reason"], "duplicate")
+        await assert_blocked()
+
+        # Resolve config through public API, not by erasing the pending effect.
+        # A distinct reward ID and independent member exercise safe fresh grant.
+        await self.update(configured, [self.role_reward(self.reward.id, reward_id="safe-reward")])
+        safe = SimpleNamespace(id=43, guild=self.guild, bot=False, roles=[],
+                               remove_roles=AsyncMock())
+        async def add_safe(role, **kwargs):
+            safe.roles.append(role)
+        safe.add_roles = AsyncMock(side_effect=add_safe)
+        self.guild.members.append(safe)
+        fresh_signal = {**signal, "memberId": safe.id, "dedupeKey": "synthetic-safe-first-game"}
+        result = await self.call("record-signal", fresh_signal)
+        self.assertEqual(result["totalXp"], 25)
+        safe.add_roles.assert_awaited_once_with(self.reward, reason="Skill reward: progression")
+        status = await self.call("member-status", {"memberId": safe.id})
+        self.assertIn("safe-reward", status["claimedRewards"])
+        self.assertIn(f"safe-reward:{self.reward.id}", status["ownedRoleGrants"])
+        self.assertEqual(tuple(status["pendingRewardIds"]), ())
         self.assertEqual(db.get_setting(guard.history_key(self.guild.id, self.reward.id)), "1")
-        self.assertIsNone(db.get_setting(guard.history_key(self.guild.id, self.organizer.id)))
-        repeated = await self.call("record-signal", signal)
-        self.assertEqual(repeated["reason"], "duplicate")
-        self.member.add_roles.assert_awaited_once()
+        self.assertEqual((await self.call("record-signal", fresh_signal))["reason"], "duplicate")
+        safe.add_roles.assert_awaited_once()
+        await assert_blocked()
+
+    async def test_real_two_database_role_and_signal_isolation(self):
+        store = tenants.GuildTenantStore(primary_guild=self.guild.id,
+            primary_database=self.root / "pair.db", tenant_directory=self.root / "tenants",
+            additional_guilds=(2,))
+        self.assertTrue(store.provision(2))
+        other = fixtures.FakeGuild()
+        other.id = 2
+        other_reward = other.role(self.organizer.id)
+        other.roles.append(other_reward)
+        member = SimpleNamespace(id=self.member.id, guild=other, bot=False, roles=[],
+                                 remove_roles=AsyncMock())
+        async def add(role, **kwargs):
+            member.roles.append(role)
+        member.add_roles = AsyncMock(side_effect=add)
+        other.members = [member]
+        self.bot.guilds.append(other)
+        signal = {"memberId": self.member.id, "provider": "profile",
+                  "signal": "first_game_added", "dedupeKey": "same-tenant-local-signal",
+                  "occurredAt": 1700000000}
+        with store.scope(self.guild.id):
+            await self.runtime.enable_skill(guild_id=self.guild.id, skill_id="progression")
+            await self.update(await self.config(), [self.role_reward(self.organizer.id)])
+            db.set_setting(team.key(self.guild, team.EVENT),
+                           json.dumps({"role_id": self.organizer.id, "permissions": 0}))
+            self.assertEqual((await self.call("record-signal", signal))["totalXp"], 25)
+            self.member.add_roles.assert_not_awaited()
+            with self.assertRaises(PermissionError):
+                await self.runtime.call_management(guild_id=2, skill_id="progression",
+                    contract_id="progression.member-status.v1", payload={"memberId": member.id})
+        async def other_call(contract, payload):
+            return await self.runtime.call_management(guild_id=2, skill_id="progression",
+                contract_id="progression." + contract + ".v1", payload=payload)
+        with store.scope(2):
+            await self.runtime.install_skill(guild_id=2, skill_id="progression")
+            await self.runtime.enable_skill(guild_id=2, skill_id="progression")
+            self.assertIsNone(team.mapping(other, team.EVENT))
+            config = deepcopy((await other_call("get-config", {}))["config"])
+            config["rewards"] = [self.role_reward(other_reward.id)]
+            await other_call("update-config", {"config": config, "expectedRevision": config["revision"]})
+            self.assertEqual((await other_call("member-status", {"memberId": member.id}))["totalXp"], 0)
+            self.assertEqual((await other_call("record-signal", signal))["totalXp"], 25)
+            member.add_roles.assert_awaited_once_with(other_reward, reason="Skill reward: progression")
+            self.assertEqual(db.get_setting(guard.history_key(2, other_reward.id)), "1")
+            await self.runtime.manager.stop_guild(guild_id=2)
+        self.bot.guilds.remove(other)
+        with store.scope(self.guild.id):
+            status = await self.call("member-status", {"memberId": self.member.id})
+            self.assertEqual(status["totalXp"], 25)
+            self.assertEqual(tuple(status["pendingRewardIds"]), ("test-reward",))
+            self.assertEqual(tuple(status["ownedRoleGrants"]), ())
+            self.assertIsNone(db.get_setting(guard.history_key(self.guild.id, self.organizer.id)))
+            self.member.add_roles.assert_not_awaited()
