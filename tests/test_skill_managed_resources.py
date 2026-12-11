@@ -520,3 +520,49 @@ def test_compatible_event_card_adds_voice_without_replacing_manage(fixture):
         assert event_channel_identity(channel, guild_id=2, message_id=card.id,
                                       control_id=controls[1].custom_id) is None
     asyncio.run(scenario())
+
+
+def test_voice_link_identity_requires_unique_owned_binding_and_effective_participant_acl(fixture):
+    from hosts.gamerhq.skill_resources import event_voice_identity
+    guild, member = fixture.guild, fixture.member
+    member.bot = False
+    channel = MagicMock(spec=discord.VoiceChannel)
+    channel.id, channel.guild, channel.category_id = 300, guild, 10
+    role_access = discord.PermissionOverwrite(view_channel=False)
+    member_access = discord.PermissionOverwrite(view_channel=True, connect=True)
+    channel.overwrites_for.side_effect = lambda target: role_access if target == guild.default_role else member_access
+    channel.permissions_for.return_value = discord.Permissions(view_channel=True, connect=True)
+    db.set_setting("skill_resources:1:event-manager", '{"categoryId": 10}')
+    adapter = fixture.adapter()
+    key = "voice:raid:123"
+    with adapter._claim(key, "voice") as (state, save):
+        state.update(channelId=300, members={"50": [None, None]}, synchronizationPending=False)
+        save()
+    assert event_voice_identity(channel, member, guild_id=1, key=key)
+    assert not event_voice_identity(channel, member, guild_id=1, key="voice:other:123")
+    assert not event_voice_identity(channel, member, guild_id=2, key=key)
+    channel.permissions_for.return_value.connect = False
+    assert not event_voice_identity(channel, member, guild_id=1, key=key)
+    channel.permissions_for.return_value.connect = True
+    member_access.connect = False
+    assert not event_voice_identity(channel, member, guild_id=1, key=key)
+    member_access.connect = True
+    role_access.view_channel = True
+    assert not event_voice_identity(channel, member, guild_id=1, key=key)
+    role_access.view_channel = False
+    with adapter._claim(key, "voice") as (state, save):
+        state["synchronizationPending"] = True
+        save()
+    assert not event_voice_identity(channel, member, guild_id=1, key=key)
+    with adapter._claim(key, "voice") as (state, save):
+        state["synchronizationPending"] = False
+        state["members"] = {}
+        save()
+    assert not event_voice_identity(channel, member, guild_id=1, key=key)
+    with adapter._claim(key, "voice") as (state, save):
+        state["members"] = {"50": [None, None]}
+        save()
+    with fixture.adapter(skill_id="other-skill")._claim("foreign", "voice") as (state, save):
+        state["channelId"] = 300
+        save()
+    assert not event_voice_identity(channel, member, guild_id=1, key=key)
