@@ -14,7 +14,7 @@ from services.tenant_routing import add_shared_entry_view
 from hosts.gamerhq.skill_resources import event_channel_identity
 from skill_runtime import ManagementConflictError
 from skill_runtime.runtime.management_router import SkillManagementError
-from cogs.event_navigation import EventPicker, EventActions, ConfirmEventChange, session_open
+from cogs.event_navigation import EventPicker, EventActions, ConfirmEventChange, session_open, EVENT_MENU_NAMES
 from cogs.event_attendance import AttendanceView, InvitationView, LeaveMembershipView
 
 import discord
@@ -480,6 +480,12 @@ class EventManager(commands.Cog):
         await interaction.followup.send(content=picker.content(), view=picker, ephemeral=True)
 
     async def action(self, interaction, event_id, action):
+        menu = None
+        if action.startswith("menu:"):
+            menu = action.removeprefix("menu:")
+            if menu != "main" and menu not in EVENT_MENU_NAMES:
+                raise ValueError("Choose an event menu.")
+            action = "manage"
         if action == "cleanup-list":
             return await self.cleanup_picker(interaction)
         if action == "cleanup":
@@ -523,7 +529,13 @@ class EventManager(commands.Cog):
             manages = can_manage(interaction.user, state)
             available = hasattr(interaction, "client") and supports_attendance(interaction)
             view = EventActions(self, interaction, state, result.get("history", {}).get("occurrences", ()), manages,
-                                attendance=available, applications=supports_applications(interaction))
+                                attendance=available, applications=supports_applications(interaction),
+                                menu=menu or "main")
+            if menu is not None:
+                # The deferred component update replaces the actor-bound view
+                # using freshly fetched state and authority.
+                return await interaction.edit_original_response(content=view.content(), view=view,
+                    allowed_mentions=discord.AllowedMentions.none())
             return await interaction.followup.send(content=view.content(), view=view, ephemeral=True)
         if not can_manage(interaction.user, state):
             raise PermissionError("You don't have permission to manage this event.")

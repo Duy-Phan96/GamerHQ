@@ -113,10 +113,35 @@ class EventPicker(EventView):
             add_team_button(self, row=2)
 
 
+# Group already-eligible actions; the public Skill operations remain unchanged.
+EVENT_MENUS = (
+    ("players", "Players & Invitations", ("players", "manage-applications", "leave-series")),
+    ("settings", "Event Settings", ("edit",)),
+    ("organizer", "Organizer & Team", ("assign-organizer",)),
+    ("attendance", "Attendance", ("attendance-plan", "confirm-attendance")),
+    ("more", "More Actions", ("pause", "resume", "cancel-session", "sync", "delete",
+                              "server-events", "cleanup-list")),
+)
+EVENT_MENU_NAMES = {key: label for key, label, _ in EVENT_MENUS}
+
+
+def event_menu(actions, requested="main"):
+    """Partition existing eligible actions without adding or removing operations."""
+    groups = {key: [(action, label) for action, label in actions if action in keys]
+              for key, _, keys in EVENT_MENUS}
+    if requested in groups and groups[requested]:
+        return requested, groups[requested] + [("menu:main", "Back")]
+    grouped = {action for _, _, keys in EVENT_MENUS for action in keys}
+    root = [(action, label) for action, label in actions if action not in grouped]
+    root.extend((f"menu:{key}", label) for key, label, _ in EVENT_MENUS if groups[key])
+    return "main", root
+
+
 class EventActions(EventView):
-    def __init__(self, cog, interaction, event, occurrences, manages, *, attendance=False, applications=False):
+    def __init__(self, cog, interaction, event, occurrences, manages, *, attendance=False, applications=False, menu="main"):
         super().__init__(cog, interaction)
         self.event = event
+        self.menu = "main"
         self.session = min((row for row in occurrences if session_open(row, event)),
                            key=lambda row: row["startAt"], default=None)
         if event["status"] == "deleted":
@@ -158,7 +183,8 @@ class EventActions(EventView):
             actions.append(("delete", "Delete Event"))
             if event.get("official") is True and event.get("canReassignOfficial") is True:
                 actions.append(("assign-organizer", "Assign Organizer"))
-        for index, (action, label) in enumerate(actions):
+        self.menu, visible_actions = event_menu(actions, menu)
+        for index, (action, label) in enumerate(visible_actions):
             button = discord.ui.Button(label=label, row=index // 4,
                 style=discord.ButtonStyle.danger if action in ("delete", "cancel-session") else discord.ButtonStyle.secondary)
 
@@ -183,6 +209,8 @@ class EventActions(EventView):
             lines.append(f"<t:{self.session['startAt']}:F> · {len(self.session['participants'])}/{config['maxPlayers']} registered")
         elif event.get("nextOccurrence"):
             lines.append(f"Next session: <t:{event['nextOccurrence']}:F>")
+        if self.menu != "main":
+            lines.append(f"\n**{EVENT_MENU_NAMES[self.menu]}**")
         return "\n".join(lines)
 
 

@@ -274,8 +274,18 @@ class EventApplicationsHostTests(unittest.IsolatedAsyncioTestCase):
         actions = EventActions(manager, actor, STATE, [], False, applications=True)
         assert button(actions, "Apply")
         assert not any(getattr(item, "label", None) == "Manage Applications" for item in actions.children)
-        owner = EventActions(manager, interaction(), STATE, [], True, applications=True)
-        assert button(owner, "Manage Applications")
+        owner_actor = interaction()
+        owner = EventActions(manager, owner_actor, STATE, [], True, applications=True)
+        assert button(owner, "Players & Invitations")
+        with patch("cogs.event_manager.call", AsyncMock(return_value={"state": STATE})) as api:
+            await button(owner, "Players & Invitations").callback(owner_actor)
+            menu = owner_actor.edit_original_response.await_args.kwargs["view"]
+            assert button(menu, "Manage Applications")
+            assert button(menu, "Manage Players")
+            await button(menu, "Back").callback(owner_actor)
+            root = owner_actor.edit_original_response.await_args.kwargs["view"]
+            assert button(root, "Players & Invitations")
+            assert [item.args[1] for item in api.await_args_list] == ["get", "get"]
 
 
     async def test_invitation_uses_apply_not_direct_admission_even_for_stale_view(self):
@@ -322,3 +332,65 @@ class EventApplicationsHostTests(unittest.IsolatedAsyncioTestCase):
                     await service.call_management(guild_id=1, skill_id="event-manager", contract_id=contract,
                         payload={"participationMode": "application_required"}, authorized_guild_ids=[1], actor_id=actor)
         runtime.call_management.assert_not_awaited()
+
+
+def test_event_menu_partition_preserves_operations_and_future_completion():
+    from cogs.event_navigation import EVENT_MENUS, event_menu
+
+    actions = [("join", "Join"), ("switch-event", "Switch Event"),
+               ("future-action", "Future Action")]
+    actions += [(key, key) for _, _, keys in EVENT_MENUS for key in keys]
+    root_name, root = event_menu(actions)
+    assert root_name == "main"
+    restored = [action for action, _ in root if not action.startswith("menu:")]
+    for action, _ in root:
+        if action.startswith("menu:"):
+            name = action.removeprefix("menu:")
+            selected, children = event_menu(actions, name)
+            assert selected == name
+            assert children[-1] == ("menu:main", "Back")
+            restored.extend(key for key, _ in children[:-1])
+            assert len(children) <= 20
+    assert sorted(restored) == sorted(key for key, _ in actions)
+    assert len(root) <= 20
+    assert event_menu([("join", "Join")], "organizer") == ("main", [("join", "Join")])
+
+
+class EventExperienceNavigationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_navigation_refreshes_official_authority_and_actor_binding(self):
+        actor = interaction(admin=True)
+        manager = EventManager(None)
+        state = {**STATE, "official": True, "canManageOfficial": True, "canReassignOfficial": True}
+        root = EventActions(manager, actor, state, [], True, applications=True)
+        group = button(root, "Organizer & Team")
+        outsider = interaction(actor=20, admin=True)
+        with patch("cogs.event_manager.call", AsyncMock(return_value={"state": state})) as api:
+            await group.callback(outsider)
+            api.assert_not_awaited()
+            outsider.response.send_message.assert_awaited_once()
+            await group.callback(actor)
+            sub = actor.edit_original_response.await_args.kwargs["view"]
+            assert button(sub, "Assign Organizer")
+            assert button(sub, "Back")
+            assert api.await_args.args[1] == "get"
+        revoked = {**state, "canManageOfficial": False, "canReassignOfficial": False}
+        with patch("cogs.event_manager.call", AsyncMock(return_value={"state": revoked})) as api:
+            await group.callback(actor)
+            refreshed = actor.edit_original_response.await_args.kwargs["view"]
+            assert refreshed.menu == "main"
+            assert not any(item.label in ("Organizer & Team", "Assign Organizer", "Event Settings")
+                           for item in refreshed.children)
+            api.assert_awaited_once()
+
+    async def test_navigation_does_not_disclose_a_private_event_after_revocation(self):
+        actor = interaction(actor=20)
+        manager = EventManager(None)
+        event = {**STATE, "members": ["10", "20"], "config": {**STATE["config"], "visibility": "private",
+                  "kind": "recurring"}}
+        root = EventActions(manager, actor, event, [], False, attendance=True, applications=True)
+        group = button(root, "Players & Invitations")
+        revoked = {**event, "members": ["10"], "revokedAccess": ["20"]}
+        with patch("cogs.event_manager.call", AsyncMock(return_value={"state": revoked})):
+            await group.callback(actor)
+        actor.edit_original_response.assert_not_awaited()
+        assert "don't have access" in actor.followup.send.await_args.args[0]
