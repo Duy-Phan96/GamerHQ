@@ -1,0 +1,103 @@
+# GamerHQ — shared AI development team
+
+Owner direction, 2026-12-11. This protocol extends the existing GitHub handoff queue; it does not replace repository ownership, the SDLC, the release workflow, or protected environment gates.
+
+## 1. Flexible responsibilities, one integration authority
+
+- The owner sets outcomes, priorities and approvals. A worker is any authorized development chat/session, not a permanent job title. Workers may develop features, diagnose bugs, review, test, document, help other workers or take over their tasks.
+- The designated Mainchat is the Integration & Release Manager (IRM): read the queue, review ready work, reconcile dependencies/conflicts, prepare integration and merges, coordinate Staging/Servertest acceptance, and manage protected Production releases under existing approvals. It may delegate review or conflict resolution; it is not the default feature developer. A temporary transfer of IRM responsibility requires an explicit owner decision and release checkpoint. Never operate two live release controllers in parallel.
+- GitHub Issues and PRs are the durable shared message bus and task registry. A chat's private history or a pasted prompt is not authoritative. A worker cannot wake or directly message another ChatGPT conversation by posting here; active sessions must read the queue. Workers may share the same GitHub login; worker IDs identify workstreams for coordination only, not authenticated identities.
+
+## 2. Read before working (including "weiter")
+
+1. Read AGENTS.md, this protocol, relevant launch checkpoint, current release/roadmap and open handoff queue. For a known task also read its issue body, latest comments, linked PRs and actual current branch heads/CI. Do not select work from stale chat memory.
+2. Respond to messages addressed to the task/workstream, check dependencies, review requested assistance and active claims affecting your scope. Search for duplicate issues/PRs. If a new user request matches an existing issue, reuse it; otherwise create a task issue with priority, desired outcome, acceptance criteria, constraints and target repository.
+3. Identify the correct role for this session: worker by default; designated Mainchat uses IRM. If a task is already owned, help read-only, request a scoped subtask, or arrange an explicit handover. Never silently start a second implementation.
+4. Work on one coherent task to a safe checkpoint; if blocked, record why and choose independent authorized work rather than repeatedly retrying. Do not interrupt a frozen release for an ordinary new task.
+
+The Mainchat discovers work by reading open handoff issues and linked PRs, especially latest READY_FOR_INTEGRATION and BLOCKED records. No prompt relay by the owner is required once all sessions follow this protocol.
+
+## 3. Shared coordination record and message format
+
+Use existing issue comments for updates and durable decisions, PR comments/reviews for code-specific feedback. Link related issues in both directions. Keep messages scoped and sanitized; never post secrets, private logs, real Discord user/channel inventories, or production data.
+
+A claim/checkpoint comment uses the following compact format (include only relevant optional fields):
+
+```text
+STATUS: IN PROGRESS
+WORKER: <stable workstream ID, e.g. worker-445-inventory>
+ISSUE: #<task>
+REPOSITORY: <owner/repo>
+BRANCH: <dedicated branch>
+BASE: <ref + immutable SHA>
+HEAD: <last verified SHA, if created>
+SCOPE: <modules/contracts/files intended for writes>
+DEPENDENCIES: <issue/PR/contract or none>
+NEXT: <next action and expected evidence>
+```
+
+Record claim before code writes; re-read issue and active overlapping claims after posting and before changing any shared coordination state. Use latest issue/PR evidence, not GitHub assignee alone (many workers share a login). Record significant scope changes before editing newly overlapping areas. Do not post repetitive heartbeat comments with no change.
+
+For collaboration, post a targeted message in the relevant issue/PR:
+
+```text
+TO: <worker ID | issue # | IRM>
+FROM: <worker ID>
+TYPE: REQUEST | REPLY | REVIEW | DEPENDENCY | CONFLICT | HANDOVER
+SUBJECT: <short purpose>
+DETAIL: <decision/question/required outcome>
+REFERENCE: <issue/PR/commit, if useful>
+NEXT: <requested action or none>
+```
+
+The recipient checks and responds in the same thread, linking the original message. A REQUEST is not permission to change scope, live resources, or another repository. If a response is not yet available, record the blocker and work on independent tasks. A completed answer or decision belongs in GitHub even if the owner already saw it in a chat.
+
+## 4. Work claims, assistance and takeovers
+
+- One active write-owner per task/branch; other workers may inspect, review and suggest changes at any time. A stable worker ID may be chosen per task/session; never impersonate a previous worker or infer another chat's state.
+- Branches are isolated and issue-scoped (e.g. feat/480-topic, fix/445-topic, docs/478-topic). Record exact starting commit. A collaborator can implement a non-overlapping subtask in a separate branch with a linked issue, or take ownership via the protocol below.
+- GitHub issue comments are advisory claims, not atomic distributed locks. If competing claims appear, stop before writes; prefer the first clearly valid recorded claim, resolve ambiguity with the current owner/IRM, and re-read. Do not assume GitHub timestamps prove a worker is inactive. Never force-push or overwrite another worker's branch. Verify expected current head/blob before each write; if the head changes unexpectedly, stop and inspect.
+- Assistance: offer review, investigation or a patch on an independent branch; record the boundary and expected integration dependency. The current write-owner keeps responsibility unless explicitly transferred. A shared file is not automatically a conflict if changes are disjoint, but declare shared contracts and coordinate before overlapping edits.
+- Handover: the departing worker records PAUSED or HANDOVER_AVAILABLE, exact branch/head, work already done, known defects/tests, open decisions and next action, explicitly releasing its write claim. The accepting worker records HANDOVER_ACCEPTED with its own ID, checks the current head and outstanding claims, and continues. Preserve history and existing commits. The old worker must re-read and must not resume writes after transfer.
+- Owner-directed takeover is allowed after recording the owner decision. If the previous worker's state is unknown, do not edit its branch: fork the last verified head into a separate continuation branch and record the conflict/transfer for the IRM. No automatic claim expiration or unsafe assumption that a closed chat stopped all actions.
+- Do not use shared main/develop, live database, Staging, Servertest or Production as worker scratch space. Workers may prepare offline diagnostics and fixtures; live activity is coordinated by the IRM and existing owner approval rules. Security incidents follow existing escalation/gates, never an ad hoc deployment.
+
+## 5. Task state and readiness
+
+Use consistent STATUS comments in the existing queue. Labels may later mirror the latest explicit state if approved, but are not another source of truth. Preserve older statuses and evidence; map existing descriptive statuses rather than deleting history.
+
+| State | Meaning / next owner |
+| --- | --- |
+| BACKLOG | Approved or queued task, not claimed |
+| IN PROGRESS | Active writer, branch and scope recorded |
+| PAUSED / HANDOVER_AVAILABLE | Checkpoint recorded; write claim released |
+| CI_RUNNING | Candidate frozen for current tests |
+| NEEDS_REVIEW | Explicit review requested; not yet ready |
+| BLOCKED | Exact unresolved dependency/owner decision; record whether write claim released |
+| READY_FOR_INTEGRATION | Worker complete; integration prerequisites and evidence recorded |
+| INTEGRATED | IRM records target commit/PR, exact checks and included scope |
+| STAGING_VERIFIED | Required representative live tests passed; list any explicitly accepted residual gaps |
+| READY_FOR_PRODUCTION | Required release gates satisfied, awaiting owner approval |
+| RELEASED | Exact deployed image/version and live acceptance recorded, close task when actual acceptance is complete |
+
+Separate development readiness from unresolved live diagnosis. A code-equivalent CI pass or offline-only result does not automatically make a task ready for integration when a required root-cause/contract gate remains blocked. For #445, report offline verified with live diagnosis pending; the IRM owns the deferred live checkpoint, not a second implementation.
+
+A worker's READY_FOR_INTEGRATION record links the issue and PR, exact head/base, intended target, changed files, dependency order, acceptance criteria, test/CI evidence (including skipped tests, warnings and limitations), security/tenant/migration/persistence impact, release impact, known risks, rollback considerations, and the precise next action. Use draft PRs while incomplete; only mark ready when the stated gates are satisfied. If GitHub cannot support a correct PR base, document the scoped commit transfer instead of forcing a merge. A new head invalidates old exact-head evidence until revalidated. For docs-only work record link/diff review and applicable checks; do not require a separate release just to deliver documentation.
+
+## 6. Integration and release manager checklist
+
+At each continuation:
+
+1. First check active release phase, actual workflow results, approved candidate/controller/tenant identities and recovery state. Finish or safely checkpoint that coherent operation before adding scope.
+2. Scan open tasks and ready PRs; prioritize P0/P1 and owner-directed work, check stale CI, dependency order, duplicate fixes, overlapping modules/contracts and cross-repository ownership. Ask workers for specific follow-up in the issue rather than recreating their implementation.
+3. Select a bounded batch and record included/deferred issues, integration base and target. Reserve integration/shared branch writes to the IRM. Review exact diff; resolve conflicts or ask the worker for a scoped revision. Respect existing branch topology. Never merge unrelated histories or reset/force-push a branch to make a PR work. If develop lacks released prerequisites, port only reviewed scoped changes to the proper next candidate and verify prerequisites.
+4. Run normal exact integrated candidate CI and protected release checks. Worker CI evidence is useful but not a substitute. Keep staging/production/Servertest separate; run representative acceptance including security, tenant isolation, migrations and rollback when affected. Record tested versions, actual outcomes and residual limitations.
+5. Apply existing explicit owner approvals, backup/restore, immutable image and protected cutover rules. No automatic promotion from green CI. Record terminal Production outcome and close only accepted tasks. If regression occurs, reopen existing issue and hand back precise failure evidence; do not start a parallel live release.
+
+## 7. Rollout and limitations
+
+This protocol is a repository-level operating agreement, not a new runtime or automated multi-agent scheduler. Existing branch protection, exact-head CI and release controls are unchanged. GitHub comments do not wake inactive sessions, prove a worker identity or provide hard mutexes; this requires cooperative participation and re-reading. Do not claim automatic enforcement or asynchronous agent-to-agent chat. If actual simultaneous branch edits become a recurring problem, design an independently reviewed atomic claim mechanism later instead of adding it speculatively now.
+
+After integration, new/resumed project chats should read the current AGENTS.md and this document. The owner designates the Mainchat once; there is no need to transfer a prompt for every task. Where a chat does not already follow repository instructions, add one standing instruction to the ChatGPT project settings to read the current repository coordination rules on startup/continuation. No project setting is changed by this PR.
+
+Pilot: #445 demonstrates a scoped implementation, independent CI and durable handoff with Production verification still pending. Do not create a new live release solely for this documentation. The canonical roadmap remains the product priority source; the existing issue queue remains the shared task registry.
