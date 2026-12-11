@@ -36,24 +36,56 @@ def event_channel_identity(channel, *, guild_id, message_id=None, control_id=Non
         return None
     if message_id is not None and state.get("messageId") != message_id:
         return None
-    if control_id is not None and control_id not in (event_card_id(state["marker"]), event_card_id(state["marker"], "voice")):
+    if control_id is not None and control_id not in tuple(event_card_id(state["marker"], action)
+            for action in ("manage", "voice", "invitation")):
         return None
     return key.removeprefix("event:")
 
 
 def event_card_id(marker, action="manage"):
-    if action not in ("manage", "voice"):
+    if action not in ("manage", "voice", "invitation"):
         raise ValueError("Invalid event card action.")
     return "gamerhq:event:" + action + ":" + hashlib.sha256(marker.encode()).hexdigest()[:32]
 
 
-def event_card_controls(marker, *, voice_join=False):
+def event_card_controls(marker, *, voice_join=False, invitations=False):
     view = discord.ui.View(timeout=None)
     view.add_item(discord.ui.Button(label="Manage", custom_id=event_card_id(marker)))
     if voice_join:
         view.add_item(discord.ui.Button(label="Join Event Voice", style=discord.ButtonStyle.success,
                                        custom_id=event_card_id(marker, "voice")))
+    if invitations:
+        view.add_item(discord.ui.Button(label="Review Invitation", custom_id=event_card_id(marker, "invitation")))
     return view
+
+
+def event_invitation_identity(channel, member, *, guild_id, event_id):
+    """Check current reconciled text ownership and effective recipient ACL."""
+    tenants.require_guild(guild_id)
+    if (not isinstance(channel, discord.TextChannel) or channel.guild.id != guild_id
+            or member.guild.id != guild_id or member.bot):
+        return False
+    with db.connect() as conn:
+        rows = conn.execute("SELECT skill_id,resource_key,state_json FROM skill_managed_resources WHERE guild_id=? "
+            "AND kind='text' AND json_extract(state_json,'$.channelId')=?", (guild_id, channel.id)).fetchall()
+    if len(rows) != 1 or rows[0][0] != "event-manager" or rows[0][1] != "event:" + event_id:
+        return False
+    try:
+        state = json.loads(rows[0][2])
+        policy = json.loads(db.get_setting(f"skill_resources:{guild_id}:event-manager") or "{}")
+        if (channel.category_id != int(policy["categoryId"]) or channel.topic != state.get("marker")
+                or not state.get("messageId") or any(state.get(flag) for flag in
+                ("creating", "retiring", "retired", "messagePending", "synchronizationPending", "retainLegacy"))
+                or str(member.id) not in state["members"]):
+            return False
+        overwrite = channel.overwrites_for(member)
+        rights = channel.permissions_for(member)
+        return (channel.overwrites_for(channel.guild.default_role).view_channel is False
+                and overwrite.view_channel is True and overwrite.send_messages is True
+                and rights.view_channel is True and rights.send_messages is True
+                and rights.read_message_history is True)
+    except (KeyError, TypeError, ValueError):
+        return False
 
 
 def event_voice_identity(channel, member, *, guild_id, key):
@@ -224,7 +256,8 @@ def enable_event_public_areas(guild, actor_id, reviewed):
 
 class GamerHQManagedResources:
     def __init__(self, *, guild, skill_id, permissions, policy=None, clock=time.time, user_lookup=None,
-                 voice_on_demand=False, voice_join_authorized=None, voice_observations=None):
+                 voice_on_demand=False, voice_join_authorized=None, voice_observations=None,
+                 direct_invites_enabled=False):
         _valid_identity(guild.id, skill_id)
         self.guild, self.skill_id, self.permissions = guild, skill_id, permissions
         self.policy = policy or {}
@@ -233,6 +266,7 @@ class GamerHQManagedResources:
         self.voice_on_demand = skill_id == "event-manager" and voice_on_demand is True
         self.voice_join_authorized = voice_join_authorized
         self.voice_observations = voice_observations
+        self.direct_invites_enabled = skill_id == "event-manager" and direct_invites_enabled is True
 
     def _policy(self, *, voice=False):
         tenants.require_guild(self.guild.id)
@@ -428,7 +462,8 @@ class GamerHQManagedResources:
                     raise TransientHostError("Overview publication outcome is uncertain; manual reconciliation required.")
                 message = matches[0]
             embed = discord.Embed(description=overview)
-            view = event_card_controls(state["marker"], voice_join=self.voice_on_demand and chat_enabled) if self.skill_id == "event-manager" else None
+            view = (event_card_controls(state["marker"], voice_join=self.voice_on_demand and chat_enabled,
+                invitations=self.direct_invites_enabled and chat_enabled) if self.skill_id == "event-manager" else None)
             if view is None:
                 embed.set_footer(text=state["marker"])
             if message is None:

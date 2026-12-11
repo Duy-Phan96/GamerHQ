@@ -11,7 +11,7 @@ import time
 
 from database import db
 from services.tenant_routing import add_shared_entry_view
-from hosts.gamerhq.skill_resources import event_channel_identity, event_voice_identity
+from hosts.gamerhq.skill_resources import event_channel_identity, event_voice_identity, event_invitation_identity
 from skill_runtime import ManagementConflictError
 from skill_runtime.runtime.management_router import SkillManagementError
 from cogs.event_navigation import EventPicker, EventActions, ConfirmEventChange, session_open, EVENT_MENU_NAMES
@@ -29,6 +29,7 @@ from cogs.event_applications import (APPLICATION_OPERATIONS, NOTIFICATION_OPERAT
     supports_applications, editor_policy, open_application, show_review, MyApplicationsEntry)
 
 SKILL = "event-manager"
+INVITE_NOTIFICATION_OPERATIONS = frozenset(("invite-notification-claim", "invite-notification-result"))
 
 
 def public_share_link(guild, channel, message):
@@ -163,6 +164,108 @@ async def notify_invited(guild, users):
     return {"delivered": delivered, "unconfirmed": len(users) - delivered}
 
 
+def supports_direct_invites(interaction):
+    runtime = getattr(getattr(interaction, "client", None), "skill_runtime", None)
+    registry = getattr(runtime, "registry", None)
+    if registry is None or not registry.contains(SKILL):
+        return False
+    exposed = {api.id for api in registry.get(SKILL).manifest.management_apis.exposes}
+    return all(f"event-manager.{operation}.v1" in exposed for operation in INVITE_NOTIFICATION_OPERATIONS)
+
+
+def discord_id(value):
+    return isinstance(value, str) and re.fullmatch(r"[1-9][0-9]{0,19}", value) is not None and int(value) < 2**64
+
+
+async def deliver_direct_invite(interaction, event_id, member_id, generation):
+    """One durable attempt, no fallback send after an uncertain delivery."""
+    payload = {"eventId": event_id, "memberId": member_id, "generation": generation}
+    if not discord_id(member_id) or type(generation) is not int or generation < 1:
+        return "unconfirmed"
+    claim = await call(interaction, "invite-notification-claim", payload, notification_transport=True)
+    if claim.get("sendAuthorized") is not True:
+        return claim.get("notificationState", "unconfirmed")
+    channel_id, attempt, deadline = claim.get("channelId"), claim.get("attemptId"), claim.get("expiresAt")
+    if (any(claim.get(key) != value for key, value in payload.items())
+            or claim.get("resourceKey") != "event:" + event_id or not discord_id(channel_id)
+            or not isinstance(attempt, str) or not re.fullmatch(r"[0-9a-f]{32}", attempt)
+            or type(deadline) is not int or not isinstance(claim.get("name"), str)):
+        raise ValueError("Invitation notification authorization did not match the saved invitation.")
+    delivered = False
+    guild = interaction.guild
+    try:
+        member = await guild.fetch_member(int(member_id))
+        channel = await guild.fetch_channel(int(channel_id))
+        # Re-read domain state after Discord lookups. A revoked, expired or
+        # resynchronized invitation must not be sent using an earlier claim.
+        state = (await call(interaction, "get", {"eventId": event_id}))["state"]
+        if (member.id == int(member_id) and getattr(channel, "id", None) == int(channel_id)
+                and state.get("id") == event_id and state.get("status") == "active"
+                and state.get("config", {}).get("chatEnabled") is True
+                and member_id in state.get("invited", ()) and member_id not in state.get("revokedAccess", ())
+                and state.get("directInviteGenerations", {}).get(member_id) == generation
+                and state.get("directInviteSynced", {}).get(member_id) == generation
+                and (state.get("chat") or {}).get("channelId") == channel_id
+                and time.time() < deadline
+                and event_invitation_identity(channel, member, guild_id=guild.id, event_id=event_id)):
+            message = (f"You have been invited to **{safe(state['config']['name'], 100)}** in "
+                       f"**{safe(guild.name, 100)}**.\n"
+                       f"https://discord.com/channels/{guild.id}/{channel.id}\n"
+                       "Open the event chat and choose **Review Invitation** to accept, apply or decline. "
+                       "Chat access alone does not register you for the event.")
+            view = discord.ui.View()
+            view.add_item(discord.ui.Button(label="Open Event Chat", url=f"https://discord.com/channels/{guild.id}/{channel.id}"))
+            await member.send(message, view=view, allowed_mentions=discord.AllowedMentions.none())
+            delivered = True
+    except (discord.HTTPException, SkillManagementError, ManagementConflictError, ValueError, PermissionError, TimeoutError, OSError):
+        # The DM may have reached Discord even if its response was lost.
+        # Record uncertainty and never issue a second notice for this generation.
+        pass
+    receipt = await call(interaction, "invite-notification-result", {**payload, "attemptId": attempt,
+        "delivered": delivered}, notification_transport=True)
+    return receipt.get("notificationState", "unconfirmed")
+
+
+async def notify_saved_invites(interaction, event, users, *, synchronized):
+    """Only newly saved recipients; preserve generic notices for old contracts."""
+    if not supports_direct_invites(interaction):
+        return await notify_invited(interaction.guild, users)
+    delivered = 0
+    generations = event.get("directInviteGenerations", {})
+    for user in sorted(users)[:25]:
+        generation = generations.get(user)
+        try:
+            if generation is None:
+                # Legacy/imported or consent-only invitations remain unchanged.
+                delivered += (await notify_invited(interaction.guild, {user}))["delivered"]
+            elif synchronized and await deliver_direct_invite(interaction, event["id"], user, generation) == "delivered":
+                delivered += 1
+        except (discord.HTTPException, SkillManagementError, ManagementConflictError, ValueError, PermissionError, TimeoutError, OSError):
+            logging.getLogger(__name__).warning("Event invitation delivery unconfirmed guild=%s", interaction.guild.id)
+    return {"delivered": delivered, "unconfirmed": len(users) - delivered}
+
+
+async def review_event_invitation(cog, interaction, event_id):
+    """Open only the actor's current invitation, not the event manager view."""
+    if not supports_direct_invites(interaction) or not isinstance(interaction.user, discord.Member):
+        raise PermissionError("This invitation is unavailable.")
+    guild = interaction.guild
+    member = await guild.fetch_member(interaction.user.id)
+    if member.id != interaction.user.id or member.guild.id != guild.id or member.bot:
+        raise PermissionError("This invitation is unavailable.")
+    channel = await guild.fetch_channel(interaction.channel.id)
+    if not event_invitation_identity(channel, member, guild_id=guild.id, event_id=event_id):
+        raise PermissionError("This invitation is unavailable.")
+    rows = (await call(interaction, "invitations", {}))["invitations"]
+    row = next((row for row in rows if row["eventId"] == event_id), None)
+    if row is None:
+        raise ValueError("You have no pending invitation for this event. Use Manage for event membership.")
+    view = InvitationView(cog, interaction, [row])
+    view.selected = row
+    view.rebuild()
+    await interaction.followup.send(view.content(), view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
+
 async def deliver_application_notice(interaction, event_id, member_id, revision):
     """Trusted continuation of a saved decision; never retry an uncertain send."""
     payload = {"eventId": event_id, "memberId": member_id, "revision": revision}
@@ -222,6 +325,10 @@ async def call(interaction, operation, payload, *, after_member_change=False, no
         return await runtime.call_management(guild_id=interaction.guild.id, skill_id=SKILL,
             contract_id=f"event-manager.{op}.v1", payload=data, actor_id=interaction.user.id)
 
+    if operation in INVITE_NOTIFICATION_OPERATIONS:
+        if (not notification_transport or not supports_direct_invites(interaction)
+                or interaction.user.bot or interaction.user.guild.id != interaction.guild.id):
+            raise PermissionError("Invitation delivery is a trusted Host continuation.")
     if operation in APPLICATION_OPERATIONS:
         if not supports_applications(interaction):
             raise ValueError("Event applications require a compatible Event Manager update.")
@@ -885,7 +992,7 @@ class EventManager(commands.Cog):
                 await interaction.followup.send("This public event is no longer available or the action could not be completed.",
                     ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
             return
-        card = re.fullmatch(r"gamerhq:event:(manage|voice):[0-9a-f]{32}", custom_id)
+        card = re.fullmatch(r"gamerhq:event:(manage|voice|invitation):[0-9a-f]{32}", custom_id)
         if card and not interaction.response.is_done() and interaction.guild and interaction.message:
             event_id = event_channel_identity(interaction.channel, guild_id=interaction.guild.id,
                                               message_id=interaction.message.id, control_id=custom_id)
@@ -895,6 +1002,8 @@ class EventManager(commands.Cog):
             try:
                 if card[1] == "voice":
                     await join_event_voice(interaction, event_id)
+                elif card[1] == "invitation":
+                    await review_event_invitation(self, interaction, event_id)
                 else:
                     await self.action(interaction, event_id, "manage")
             except (ValueError, PermissionError, ManagementConflictError) as error:

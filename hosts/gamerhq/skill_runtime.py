@@ -208,9 +208,11 @@ class GamerHQSkillRuntime:
         authority = None
         if invocation is not None and invocation.matches(guild.id, skill_id, _MANAGEMENT_ACTOR.get()):
             authority = ManagementActorAuthority(guild, invocation)
-        on_demand_voice = (skill_id == "event-manager" and any(
-            api.id == "event-manager.voice-join.v1"
-            for api in self.registry.get(skill_id).manifest.management_apis.exposes))
+        exposed = {api.id for api in self.registry.get(skill_id).manifest.management_apis.exposes}
+        on_demand_voice = skill_id == "event-manager" and "event-manager.voice-join.v1" in exposed
+        direct_invites = skill_id == "event-manager" and {
+            "event-manager.invite-notification-claim.v1", "event-manager.invite-notification-result.v1"
+        } <= exposed
         def explicit_voice_join():
             return (invocation is not None
                     and invocation.matches(guild.id, skill_id, _MANAGEMENT_ACTOR.get())
@@ -261,7 +263,8 @@ class GamerHQSkillRuntime:
             logger=logging.getLogger(f"gamerhq.skill.{skill_id}"),
             resources=GamerHQManagedResources(guild=guild, skill_id=skill_id, permissions=permissions, policy=policy,
                 user_lookup=getattr(self.bot, "fetch_user", None), voice_on_demand=on_demand_voice,
-                voice_join_authorized=explicit_voice_join, voice_observations=self.event_voice_observations),
+                voice_join_authorized=explicit_voice_join, voice_observations=self.event_voice_observations,
+                direct_invites_enabled=direct_invites),
             actor_id=_MANAGEMENT_ACTOR.get(),
             management_authority=authority,
         )
@@ -350,7 +353,9 @@ class GamerHQSkillRuntime:
             except (HostPermissionDeniedError, ResourceNotFoundError, TransientHostError) as exc:
                 raise SkillManagementError(str(exc)) from exc
         from .management_actor_authority import ManagementInvocation
-        if skill_id == "event-manager" and contract_id == "event-manager.voice-join.v1":
+        if skill_id == "event-manager" and contract_id in (
+                "event-manager.voice-join.v1", "event-manager.invite-notification-claim.v1",
+                "event-manager.invite-notification-result.v1"):
             if type(actor_id) is not int or not 0 < actor_id < 2**64:
                 raise PermissionError("Current human guild membership required.")
             member = await self._guild(guild_id).fetch_member(actor_id)
