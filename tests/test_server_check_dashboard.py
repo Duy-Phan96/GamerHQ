@@ -8,6 +8,7 @@ import discord
 import test_onboarding as fixtures
 from cogs.health import AreaSelect, HealthView, dashboard, group_detail, group_for, grouped, open_server_check
 from services.health_service import Finding
+from database import db
 
 
 class ServerCheckDashboardTests(unittest.IsolatedAsyncioTestCase):
@@ -147,6 +148,7 @@ class ServerCheckDashboardTests(unittest.IsolatedAsyncioTestCase):
         view = HealthView(self.guild, owner.id, rows, selected="Games")
         interaction = self.interaction(owner)
         before = [(c.id, c.name) for c in self.guild.channels]
+        before_db = db.current_path().read_bytes()
         self.assertIn("Page 1 of 3", view.text())
         self.assertEqual(view.text().count("Game channel configuration"), 3)
         await view.next_page(interaction)
@@ -158,6 +160,7 @@ class ServerCheckDashboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(view.page, 2)
         self.assertEqual(before, [(c.id, c.name) for c in self.guild.channels])
         self.assertNotIn("raw channel", view.text())
+        self.assertEqual(before_db, db.current_path().read_bytes())
 
     async def test_review_action_routes_only_visible_allowed_destination(self):
         owner = self.owner()
