@@ -300,6 +300,8 @@ class GamerHQWebPlatformService:
         actor_id: int | None = None,
     ) -> dict[str, Any]:
         guild = self._require_guild(guild_id, authorized_guild_ids)
+        if skill_id == "event-manager" and contract_id.startswith("event-manager.completion-"):
+            raise WebPlatformAuthorizationError("Event completion is managed in Discord; delivery is Host-only.")
         if skill_id == "event-manager" and contract_id in MEMBER_EVENT_CONTRACTS:
             await self._require_member(guild, actor_id)
             if contract_id == "event-manager.attendance-plan.v1":

@@ -128,6 +128,11 @@ class EventActions(EventView):
                 actions.append(("cancel-session", "Cancel Session"))
             actions.append(("sync", "Sync Event"))
             actions.append(("delete", "Delete Event"))
+        if manages and user == event.get("ownerId"):
+            from services.progression_completion import supports_completion, cutover, eligible_rows
+            if supports_completion(getattr(interaction, "client", None)) and eligible_rows(
+                    event, occurrences, interaction.user.id, not_before=cutover(interaction.guild.id), now=int(time.time())):
+                actions.append(("confirm-attendance", "Confirm Attendance"))
         for index, (action, label) in enumerate(actions):
             button = discord.ui.Button(label=label, row=index // 4,
                 style=discord.ButtonStyle.danger if action in ("delete", "cancel-session") else discord.ButtonStyle.secondary)
