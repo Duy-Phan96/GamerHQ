@@ -174,3 +174,14 @@ class LobbyModerationHostTests(unittest.IsolatedAsyncioTestCase):
                     assert publish.await_args.kwargs["content"] == mod.CONTENT
                 await view.confirm.callback(interaction)
                 assert publish.await_count == int(not changed)
+
+
+    async def test_close_recovery_does_not_require_new_public_event_publication_permission(self):
+        interaction = self.interaction()
+        with patch.object(mod, "owns_events", return_value=True), \
+             patch("cogs.event_manager.require_event_ready", AsyncMock()) as ready, \
+             patch("cogs.event_manager.call", AsyncMock(return_value=PROOF)) as api:
+            payload = {key: PROOF[key] for key in ("eventId", "startAt", "eventRevision", "occurrenceRevision", "reason")}
+            assert await mod.moderator_call(interaction, "lobby-close-preview", payload) == PROOF
+            ready.assert_awaited_once_with(interaction, recovery=True)
+            api.assert_awaited_once_with(interaction, "lobby-close-preview", payload)

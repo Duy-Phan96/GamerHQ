@@ -70,7 +70,10 @@ async def moderator_call(interaction, operation, payload):
         raise PermissionError("Open Lobby Admin in the reviewed moderator channel.")
     from cogs.event_manager import call, require_event_ready
     if operation != "lobby-list":
-        await require_event_ready(interaction, public=True)
+        # Closing is a safety/recovery action, not authorization to publish
+        # new public events. Revoked publication policy must not prevent a
+        # moderator closing an already existing eligible public lobby.
+        await require_event_ready(interaction, recovery=True)
     # Skill resolves the current trusted role on every call, including list
     # navigation and confirm. No raw Discord permission substitutes for MODERATE.
     return await call(interaction, operation, payload)
@@ -310,7 +313,7 @@ async def synchronize_closed_lobby(interaction, result, proof):
         raise ValueError("Closure result did not match the reviewed session.")
     from services import public_event_cards
     from cogs.event_manager import require_event_ready
-    await require_event_ready(interaction, public=True, recovery=True)
+    await require_event_ready(interaction, recovery=True)
     runtime = interaction.client.skill_runtime
     await runtime.call_management(guild_id=interaction.guild.id, skill_id=SKILL,
         contract_id="event-manager.reconcile.v1", payload={"eventId": result["eventId"]})

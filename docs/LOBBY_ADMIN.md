@@ -75,3 +75,9 @@ preview, and confirmation checks it again. Opening the panel or paging likewise
 requires fresh authority. Panel publication requires the current Host's existing
 View Channel, Read Message History, Send Messages and Manage Messages on the mapped
 channel; those checks are read-only and do not add a role or Core install grant.
+
+Closing an already existing public lobby is a recovery action, not permission to
+publish new public events. The Host still requires an active compatible Skill
+and its existing recovery health gate; an owner disabling new public publication
+does not itself prevent an authorized closure. If card synchronization cannot
+complete, the saved closure remains and normal recovery continues.
