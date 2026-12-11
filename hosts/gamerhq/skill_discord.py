@@ -121,6 +121,17 @@ class GamerHQDiscordAdapter:
             raise HostPermissionDeniedError("GamerHQ cannot safely manage this reward role.")
         return role
 
+    def _reserve_progression_role_effect(self, member, role):
+        if self.skill_id != "progression":
+            return
+        if getattr(getattr(member, "guild", None), "id", None) != self.guild_id:
+            raise ResourceNotFoundError("Discord member was not found in this guild.")
+        from services import progression_team_role_guard as guard
+        try:
+            guard.reserve_reward_role(self.guild, role.id)
+        except (ValueError, TypeError, KeyError) as exc:
+            raise InvalidHostOperationError("Progression role effect conflicts with reviewed team roles.") from exc
+
     async def grant_role(self, *, member_id: int, role_id: int) -> bool:
         role = self._reward_role(role_id)
         member = self.guild.get_member(int(member_id))
@@ -129,6 +140,7 @@ class GamerHQDiscordAdapter:
                 member = await self.guild.fetch_member(int(member_id))
             except (discord.Forbidden, discord.NotFound, discord.HTTPException) as exc:
                 raise _translate_discord_error(exc) from exc
+        self._reserve_progression_role_effect(member, role)
         if role in member.roles:
             return False
         try:
@@ -145,6 +157,7 @@ class GamerHQDiscordAdapter:
                 member = await self.guild.fetch_member(int(member_id))
             except (discord.Forbidden, discord.NotFound, discord.HTTPException) as exc:
                 raise _translate_discord_error(exc) from exc
+        self._reserve_progression_role_effect(member, role)
         if role not in member.roles:
             return False
         try:
