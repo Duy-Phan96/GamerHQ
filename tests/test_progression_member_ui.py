@@ -156,3 +156,46 @@ class AchievementCollectionTests(unittest.IsolatedAsyncioTestCase):
         await view.refresh.callback(actor)
         actor.response.send_message.assert_awaited_once()
         runtime.call_management.assert_not_awaited()
+
+
+    def test_removed_definitions_are_counted_without_revealing_ids(self):
+        snapshot = collection_status(2)
+        snapshot["achievements"] = ["award-0", "award-1", "retired-secret", "retired-secret"]
+        self.assertEqual(ui.retained_achievement_count(snapshot), 1)
+        collection = ui.achievement_collection_embed(snapshot)
+        self.assertIn("1 additional unlocks are retained", collection.description)
+        summary = ui.progress_embed(snapshot)
+        self.assertIn("Retained achievement history", [field.name for field in summary.fields])
+        for embed in (collection, summary):
+            self.assertNotIn("retired-secret", str(embed.to_dict()))
+
+    def test_only_retained_history_is_not_reported_as_no_achievements(self):
+        snapshot = collection_status(0)
+        snapshot["achievements"] = ["retired-private-a", "retired-private-b"]
+        self.assertEqual(ui.retained_achievement_count(snapshot), 2)
+        self.assertIn("2 additional unlocks", ui.achievement_collection_embed(snapshot).description)
+        summary = ui.progress_embed(snapshot)
+        self.assertEqual(summary.fields[0].value, "No achievement details available.")
+        self.assertNotIn("retired-private", str(summary.to_dict()))
+
+    def test_incomplete_or_inconsistent_id_projection_does_not_guess(self):
+        cases = [
+            collection_status(1),
+            {**collection_status(1), "achievements": ["different-id"]},
+            {**collection_status(1), "achievements": "award-0"},
+            {**collection_status(1), "achievements": ["award-0", None]},
+            {**status(), "achievements": ["historical-id"]},
+        ]
+        for snapshot in cases:
+            with self.subTest(snapshot=snapshot):
+                self.assertIsNone(ui.retained_achievement_count(snapshot))
+                self.assertNotIn("additional unlocks", ui.achievement_collection_embed(snapshot).description)
+
+    async def test_navigation_rechecks_running_skill_and_never_uses_stale_snapshot(self):
+        actor, runtime = fixture()
+        view = ui.AchievementCollectionView(actor, collection_status(13))
+        runtime.status.return_value = SimpleNamespace(installed=True, enabled=False, running=False)
+        with self.assertRaises(ValueError):
+            await view.next_page.callback(actor)
+        runtime.call_management.assert_not_awaited()
+        actor.edit_original_response.assert_not_awaited()

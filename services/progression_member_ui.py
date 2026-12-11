@@ -45,7 +45,12 @@ def progress_embed(status):
     details = status.get("achievementDetails", ())
     lines = [f"{safe(item.get('emoji', ''), 20)} {safe(item['name'])}"
              + (f" ×{int(item['occurrences'])}" if int(item["occurrences"]) > 1 else "") for item in details[:8]]
-    embed.add_field(name="Achievements", value="\n".join(lines) or "No achievements yet.", inline=False)
+    retained = retained_achievement_count(status)
+    empty_summary = "No achievement details available." if retained else "No achievements yet."
+    embed.add_field(name="Achievements", value="\n".join(lines) or empty_summary, inline=False)
+    if retained:
+        embed.add_field(name="Retained achievement history",
+            value=f"{retained:,} additional unlocks without available details.", inline=False)
     if len(details) > 8:
         embed.add_field(name="More", value=f"{len(details) - 8} more achievements unlocked.")
     for key, label in (("badges", "Badges"), ("titles", "Titles")):
@@ -59,6 +64,24 @@ def progress_embed(status):
 
 
 ACHIEVEMENTS_PER_PAGE = 6
+
+
+def retained_achievement_count(status):
+    """Count owned historical unlocks without leaking IDs or guessing missing data."""
+    owned = status.get("achievements")
+    details = status.get("achievementDetails", ())
+    if not isinstance(owned, (list, tuple)) or not isinstance(details, (list, tuple)):
+        return None
+    if any(not isinstance(ident, str) or not ident for ident in owned):
+        return None
+    if any(not isinstance(item, dict) or not isinstance(item.get("id"), str)
+           or not item["id"] for item in details):
+        return None
+    owned_ids = set(owned)
+    shown_ids = {item["id"] for item in details}
+    if not shown_ids <= owned_ids or len(shown_ids) != len(details):
+        return None
+    return len(owned_ids - shown_ids)
 
 
 def achievement_page(status, page=0):
@@ -75,6 +98,9 @@ def achievement_collection_embed(status, page=0):
     embed = discord.Embed(title="My Achievements",
         description=f"**{total:,} unlocked achievements** with available details."
         if total else "No unlocked achievements to display yet.")
+    retained = retained_achievement_count(status)
+    if retained:
+        embed.description += f"\n{retained:,} additional unlocks are retained without available details."
     for item in details:
         name = f"{safe(item.get('emoji', ''), 20)} {safe(item['name'])}".strip()
         count = int(item["occurrences"])
