@@ -44,3 +44,27 @@ history window. Event records and the administrative audit remain in SQLite.
 No deployment, bot login, existing lobby closure or live Discord cleanup is part
 of implementing or testing this feature. Test via pytest with temporary databases
 as described in [Development workflow](DEVELOPMENT_WORKFLOW.md).
+
+
+## Native Event Manager moderator panel (Event Experience Patch)
+
+When the compatible successor Skill is installed and owns events, an administrator
+can use the existing **Lobby Admin** setup → **Moderator Lobby Admin** →
+**Publish Moderator Panel**. This publishes a separate generic button in the
+already reviewed mapped **mod-commands** channel. The existing admin-only
+lobby-admin channel, message history and all legacy setup/close functions stay
+unchanged. No channel creation, role assignment or permission overwrite occurs.
+The owner/admin must preview and confirm the exact current role and channel
+binding; missing permissions or mappings stop setup instead of broadening access.
+
+The button opens a private paginated view of public nonofficial active lobbies
+with name, date, session state and registration count/capacity only. Select an
+eligible session, enter a reason, review and confirm within two minutes. The
+Skill verifies current reviewed moderator authority and revisions at each
+operation and records closure and audit atomically. No legacy SQL or impersonation.
+Only the selected occurrence is cancelled, not the event series or text history.
+Occupied/unknown voice is retained by the existing resource lifecycle.
+Setup is owner/admin only; moderators gain no additional server permissions.
+Private and official moderation, and any change to the original admin channel ACL,
+remain outside this delegated scope. Existing role mapping and accepted staff
+access are preserved. No production setup or activation is authorized here.
