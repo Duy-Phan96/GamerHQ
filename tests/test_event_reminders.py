@@ -8,7 +8,7 @@ import discord
 from services import event_reminders as reminders
 
 ITEM = {"eventId": "raid", "name": "Raid", "startAt": 2000000000, "eventRevision": 2,
-        "occurrenceRevision": 3, "voiceEnabled": True,
+        "occurrenceRevision": 3, "voiceEnabled": True, "sendBefore": 2000000000,
         "card": {"channelId": "100", "messageId": "200", "resourceKey": "event:raid"},
         "targets": ["chat", "10"]}
 
@@ -17,13 +17,13 @@ class EventReminderTests(unittest.IsolatedAsyncioTestCase):
     def fixture(self):
         guild = SimpleNamespace(id=1, me=SimpleNamespace(id=999), unavailable=False)
         channel = MagicMock(spec=discord.TextChannel)
-        channel.id, channel.guild = 100, guild
+        channel.id, channel.guild, channel.topic = 100, guild, "skill-resource:" + "a" * 48
         channel.send = AsyncMock()
         channel.permissions_for.return_value = discord.Permissions(view_channel=True, send_messages=True,
                                                                   read_message_history=True)
         message = SimpleNamespace(id=200, channel=channel, guild=guild, author=guild.me,
             components=[SimpleNamespace(children=[SimpleNamespace(label="Join Event Voice",
-                custom_id="gamerhq:event:voice:" + "a" * 32)])])
+                custom_id=reminders.event_card_id(channel.topic, "voice"))])])
         channel.fetch_message = AsyncMock(return_value=message)
         guild.fetch_channel = AsyncMock(return_value=channel)
         member = MagicMock(spec=discord.Member)
@@ -91,7 +91,7 @@ class EventReminderTests(unittest.IsolatedAsyncioTestCase):
     async def test_sync_uses_existing_contract_gate_and_isolates_failed_delivery(self):
         runtime, guild, channel, message, member = self.fixture()
         with patch.object(reminders, "owns_events", return_value=True), \
-             patch.object(reminders, "verified_card", AsyncMock(return_value=None)), \
+             patch.object(reminders, "verified_card", AsyncMock(return_value=(channel, message))), \
              patch.object(reminders, "dispatch", AsyncMock(side_effect=[TimeoutError(), True])) as dispatch, \
              patch.object(reminders.time, "time", return_value=ITEM["startAt"] - 30):
             runtime.call_management.return_value = {"reminders": [ITEM]}
@@ -103,3 +103,29 @@ class EventReminderTests(unittest.IsolatedAsyncioTestCase):
             runtime.registry.get = lambda _: SimpleNamespace(manifest=SimpleNamespace(management_apis=[]))
             await reminders.sync(runtime, guild)
             runtime.call_management.assert_not_awaited()
+
+
+    async def test_at_start_deadline_and_exact_voice_control(self):
+        runtime, guild, channel, message, member = self.fixture()
+        item = {**ITEM, "sendBefore": ITEM["startAt"] + 60}
+        runtime.call_management.return_value = {**item, "target": "10", "sendAuthorized": True}
+        with patch.object(reminders.time, "time", return_value=ITEM["startAt"]), \
+             patch.object(reminders, "event_reminder_identity", return_value=True):
+            assert await reminders.dispatch(runtime, guild, item, "10", None)
+            assert "Started" in member.send.await_args.args[0]
+            message.components[0].children[0].custom_id = "gamerhq:event:voice:" + "b" * 32
+            assert await reminders.verified_card(guild, item) is None
+        with patch.object(reminders.time, "time", return_value=item["sendBefore"]):
+            assert not await reminders.dispatch(runtime, guild, item, "10", None)
+        member.send.assert_awaited_once()
+
+    async def test_projection_cycle_bounds_dispatch_work(self):
+        runtime, guild, channel, message, member = self.fixture()
+        runtime.call_management.return_value = {"reminders": [{**ITEM, "targets": [str(i) for i in range(1, 80)]}]}
+        with patch.object(reminders, "owns_events", return_value=True), \
+             patch.object(reminders, "verified_card", AsyncMock(return_value=None)), \
+             patch.object(reminders, "dispatch", AsyncMock(return_value=True)) as dispatch, \
+             patch.object(reminders.time, "time", return_value=ITEM["startAt"] - 30), \
+             patch.object(reminders.time, "monotonic", return_value=1):
+            await reminders.sync(runtime, guild)
+        assert dispatch.await_count == reminders.MAX_DISPATCHES

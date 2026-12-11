@@ -7,13 +7,15 @@ import discord
 
 from database import tenants
 from hosts.gamerhq.event_cutover import owns_events
-from hosts.gamerhq.skill_resources import event_reminder_identity, event_invitation_identity
+from hosts.gamerhq.skill_resources import event_reminder_identity, event_invitation_identity, event_card_id
 from cogs.event_editor import safe
 
 SKILL = "event-manager"
 CONTRACTS = frozenset(("event-manager.reminders-due.v1", "event-manager.reminder-claim.v1"))
 FIELDS = ("eventId", "startAt", "eventRevision", "occurrenceRevision")
-PROJECTION = FIELDS + ("name", "voiceEnabled", "card")
+PROJECTION = FIELDS + ("name", "voiceEnabled", "card", "sendBefore")
+MAX_DISPATCHES = 25
+DISPATCH_BUDGET_SECONDS = 8
 log = logging.getLogger(__name__)
 
 
@@ -41,7 +43,7 @@ async def verified_card(guild, item):
             return None
         if item["voiceEnabled"] and not any(
                 getattr(component, "label", None) == "Join Event Voice"
-                and str(getattr(component, "custom_id", "")).startswith("gamerhq:event:voice:")
+                and getattr(component, "custom_id", None) == event_card_id(channel.topic, "voice")
                 for row in message.components for component in row.children):
             return None
         return channel, message
@@ -50,7 +52,8 @@ async def verified_card(guild, item):
 
 
 def message_content(item, guild, destination):
-    text = f"**Event reminder: {safe(item['name'], 100)}**\nStarts <t:{item['startAt']}:R> · <t:{item['startAt']}:F>."
+    verb = "Started" if time.time() >= item["startAt"] else "Starts"
+    text = f"**Event reminder: {safe(item['name'], 100)}**\n{verb} <t:{item['startAt']}:R> · <t:{item['startAt']}:F>."
     if destination:
         channel, message = destination
         url = f"https://discord.com/channels/{guild.id}/{channel.id}/{message.id}"
@@ -86,7 +89,7 @@ async def dispatch(runtime, guild, item, target, destination):
     claim = await call(runtime, guild, "reminder-claim", payload)
     if (claim.get("sendAuthorized") is not True or claim.get("target") != target
             or any(claim.get(key) != item.get(key) for key in PROJECTION)
-            or time.time() >= item["startAt"]):
+            or type(item.get("sendBefore")) is not int or time.time() >= item["sendBefore"]):
         return False
     # Fresh domain claim and synchronous ownership/ACL checks immediately
     # before dispatch. Discord delivery cannot be atomic with the domain CAS.
@@ -115,11 +118,22 @@ async def sync(runtime, guild):
     snapshot = await call(runtime, guild, "reminders-due", {})
     # Each recipient has its own durable reservation. A failed DM never
     # prevents other participants or chat reminders, and is not resent.
+    remaining = MAX_DISPATCHES
+    deadline = time.monotonic() + DISPATCH_BUDGET_SECONDS
     for item in snapshot["reminders"]:
-        if time.time() >= item["startAt"]:
+        if remaining <= 0 or time.monotonic() >= deadline:
+            return
+        if type(item.get("sendBefore")) is not int or time.time() >= item["sendBefore"]:
             continue
         destination = await verified_card(guild, item)
         for target in item["targets"]:
+            if remaining <= 0 or time.monotonic() >= deadline:
+                return
+            if time.time() >= item["sendBefore"]:
+                break
+            if target == "chat" and destination is None:
+                continue
+            remaining -= 1
             try:
                 await dispatch(runtime, guild, item, target, destination)
             except Exception as error:
