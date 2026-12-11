@@ -2,6 +2,10 @@
 
 _Owner direction clarified 2026-12-03; actionable plan, not a claim that all checks passed._
 
+## Development coordination — owner decision 2026-12-11
+
+Use flexible AI workers on separate issue-scoped branches and GitHub Issues/PRs as their shared communication channel; the Release & Stability Manager (recognized from established release responsibility and fresh GitHub evidence, or assigned by the owner; independent of chat title) primarily integrates, coordinates live acceptance, manages protected releases and may diagnose/fix operational bugs or delegate them. Independent feature workers do not interfere with live operations or frozen releases. See [shared AI development team](MULTI_AGENT_WORKFLOW.md) and [#478](https://github.com/Duy-Phan96/GamerHQ/issues/478). Roll out after review; no new runtime, branch-protection changes, release or change to the existing product priorities is implied. The current release remains independent.
+
 ## Product goal and priority
 
 **Ship a ready-to-use reusable Gaming Community template on the Discord Host.** GamerHQ is the owner's first reference installation, not the product boundary. The first usable template includes coherent core structure, entry messages, roles/game selection, reviewed onboarding and the existing basic member journeys. Support independent optional Skill selection and later expansion, not a mandatory all-features bundle. Keep the existing deployment and privacy gates.
