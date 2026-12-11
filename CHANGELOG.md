@@ -6,6 +6,8 @@
 
 - Keep the reviewed dedicated Moderator recruitment role assignable after managed board setup and repair by excluding incompatible thread-creation grants (#480); retain strict role validation and unrelated Staff policy.
 
+- Separate reviewed team role bindings from existing Progression 0.2.0 reward configuration and grant/removal effects; no Phase 5 activation (#458).
+
 ## [1.0.0-beta.2-rc21] - 2026-12-10
 
 ### Added
