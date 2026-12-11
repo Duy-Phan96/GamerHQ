@@ -400,6 +400,40 @@ class EventManager(commands.Cog):
 
     def cog_unload(self):
         self.public_cards.cancel()
+        self._reset_voice_observations()
+
+    def _reset_voice_observations(self, guild_id=None):
+        observer = getattr(getattr(self.bot, "skill_runtime", None), "event_voice_observations", None)
+        if observer is not None:
+            observer.invalidate(guild_id)
+
+    @commands.Cog.listener()
+    async def on_voice_state_update(self, member, before, after):
+        observer = getattr(getattr(self.bot, "skill_runtime", None), "event_voice_observations", None)
+        if observer is not None:
+            for channel in (before.channel, after.channel):
+                if channel is not None:
+                    observer.invalidate(member.guild.id, channel.id)
+
+    @commands.Cog.listener()
+    async def on_disconnect(self):
+        self._reset_voice_observations()
+
+    @commands.Cog.listener()
+    async def on_ready(self):
+        self._reset_voice_observations()
+
+    @commands.Cog.listener()
+    async def on_resumed(self):
+        self._reset_voice_observations()
+
+    @commands.Cog.listener()
+    async def on_shard_disconnect(self, _shard_id):
+        self._reset_voice_observations()
+
+    @commands.Cog.listener()
+    async def on_guild_unavailable(self, guild):
+        self._reset_voice_observations(guild.id)
 
     @tasks.loop(seconds=30)
     @tenant_cycle

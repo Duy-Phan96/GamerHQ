@@ -31,6 +31,7 @@ from .skill_scheduler import GamerHQSchedulerStore
 from .skill_http import GamerHQExternalHttp
 from .skill_secrets import GamerHQSkillSecrets
 from .skill_resources import GamerHQManagedResources
+from .event_voice_observations import EventVoiceObservations
 from database import db, tenants
 from services.discord_permissions import DiscordPermissionPreflightError, installation_issues
 import json
@@ -77,6 +78,9 @@ class GamerHQSkillRuntime:
 
     def __init__(self, bot):
         self.bot = bot
+        self.event_voice_observations = EventVoiceObservations(
+            ready=lambda: (self.bot.is_ready() is True and self.bot.intents.voice_states is True
+                           and self.bot.get_cog("EventManager") is not None))
         self.registry = SkillRegistry()
         self.state = GamerHQSkillStateStore()
         self.scheduler_store = GamerHQSchedulerStore()
@@ -204,6 +208,13 @@ class GamerHQSkillRuntime:
         authority = None
         if invocation is not None and invocation.matches(guild.id, skill_id, _MANAGEMENT_ACTOR.get()):
             authority = ManagementActorAuthority(guild, invocation)
+        on_demand_voice = (skill_id == "event-manager" and any(
+            api.id == "event-manager.voice-join.v1"
+            for api in self.registry.get(skill_id).manifest.management_apis.exposes))
+        def explicit_voice_join():
+            return (invocation is not None
+                    and invocation.matches(guild.id, skill_id, _MANAGEMENT_ACTOR.get())
+                    and invocation.contract_id == "event-manager.voice-join.v1")
         return SkillContext(
             guild_id=guild.id,
             skill_id=skill_id,
@@ -249,7 +260,8 @@ class GamerHQSkillRuntime:
             ),
             logger=logging.getLogger(f"gamerhq.skill.{skill_id}"),
             resources=GamerHQManagedResources(guild=guild, skill_id=skill_id, permissions=permissions, policy=policy,
-                user_lookup=getattr(self.bot, "fetch_user", None)),
+                user_lookup=getattr(self.bot, "fetch_user", None), voice_on_demand=on_demand_voice,
+                voice_join_authorized=explicit_voice_join, voice_observations=self.event_voice_observations),
             actor_id=_MANAGEMENT_ACTOR.get(),
             management_authority=authority,
         )
@@ -338,7 +350,13 @@ class GamerHQSkillRuntime:
             except (HostPermissionDeniedError, ResourceNotFoundError, TransientHostError) as exc:
                 raise SkillManagementError(str(exc)) from exc
         from .management_actor_authority import ManagementInvocation
-        invocation = ManagementInvocation(guild_id, skill_id, actor_id)
+        if skill_id == "event-manager" and contract_id == "event-manager.voice-join.v1":
+            if type(actor_id) is not int or not 0 < actor_id < 2**64:
+                raise PermissionError("Current human guild membership required.")
+            member = await self._guild(guild_id).fetch_member(actor_id)
+            if member.id != actor_id or member.guild.id != guild_id or member.bot:
+                raise PermissionError("Current human guild membership required.")
+        invocation = ManagementInvocation(guild_id, skill_id, actor_id, contract_id=contract_id)
         authority_token = _MANAGEMENT_AUTHORITY.set(invocation)
         token = _MANAGEMENT_ACTOR.set(actor_id)
         try:
