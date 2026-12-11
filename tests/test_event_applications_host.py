@@ -394,3 +394,147 @@ class EventExperienceNavigationTests(unittest.IsolatedAsyncioTestCase):
             await group.callback(actor)
         actor.edit_original_response.assert_not_awaited()
         assert "don't have access" in actor.followup.send.await_args.args[0]
+
+
+DIRECT_INVITE_CONTRACTS = frozenset(("event-manager.invite-notification-claim.v1",
+                                    "event-manager.invite-notification-result.v1"))
+DIRECT_INVITE_PAYLOAD = {"eventId": EVENT_ID, "memberId": "20", "generation": 7}
+
+
+class DirectInvitationHostTests(unittest.IsolatedAsyncioTestCase):
+    def fixture(self):
+        actor = interaction(contracts=APPLICATION_CONTRACTS | DIRECT_INVITE_CONTRACTS)
+        member = MagicMock(spec=discord.Member)
+        member.id, member.guild, member.bot = 20, actor.guild, False
+        member.send = AsyncMock()
+        channel = MagicMock(spec=discord.TextChannel)
+        channel.id, channel.guild = 300, actor.guild
+        actor.guild.fetch_member.return_value = member
+        actor.guild.fetch_channel = AsyncMock(return_value=channel)
+        claim = {**DIRECT_INVITE_PAYLOAD, "sendAuthorized": True, "attemptId": "a" * 32,
+                 "resourceKey": "event:" + EVENT_ID, "channelId": "300", "expiresAt": 2000, "name": "Raid"}
+        state = {**STATE, "config": {**STATE["config"], "chatEnabled": True},
+                 "directInviteGenerations": {"20": 7}, "directInviteSynced": {"20": 7},
+                 "chat": {"channelId": "300"}}
+        return actor, member, channel, claim, state
+
+    async def test_direct_message_requires_matching_claim_current_invitation_and_effective_acl(self):
+        from cogs.event_manager import deliver_direct_invite
+        actor, member, channel, claim, state = self.fixture()
+        for fresh, verified, now in ((state, True, 1000), (state, False, 1000),
+                ({**state, "invited": []}, True, 1000), ({**state, "directInviteSynced": {}}, True, 1000),
+                (state, True, 2000), ({**state, "chat": {"channelId": "999"}}, True, 1000)):
+            member.send.reset_mock()
+            delivered = fresh == state and verified and now < 2000
+            status = "delivered" if delivered else "unconfirmed"
+            with patch("cogs.event_manager.call", AsyncMock(side_effect=[claim, {"state": fresh},
+                    {"notificationState": status}])) as api, \
+                 patch("cogs.event_manager.event_invitation_identity", return_value=verified), \
+                 patch("cogs.event_manager.time.time", return_value=now):
+                assert await deliver_direct_invite(actor, EVENT_ID, "20", 7) == status
+                api.assert_awaited_with(actor, "invite-notification-result", {**DIRECT_INVITE_PAYLOAD,
+                    "attemptId": "a" * 32, "delivered": delivered}, notification_transport=True)
+                if delivered:
+                    member.send.assert_awaited_once()
+                    message = member.send.await_args
+                    assert "https://discord.com/channels/1/300" in message.args[0]
+                    assert "Review Invitation" in message.args[0]
+                    assert message.kwargs["view"].children[0].label == "Open Event Chat"
+                    assert message.kwargs["view"].children[0].url == "https://discord.com/channels/1/300"
+                else:
+                    member.send.assert_not_awaited()
+
+    async def test_claim_mismatch_and_uncertain_send_never_trigger_second_dm(self):
+        from cogs.event_manager import deliver_direct_invite
+        actor, member, channel, claim, state = self.fixture()
+        with patch("cogs.event_manager.call", AsyncMock(return_value={**claim, "memberId": "21"})):
+            with pytest.raises(ValueError):
+                await deliver_direct_invite(actor, EVENT_ID, "20", 7)
+        actor.guild.fetch_member.assert_not_awaited()
+        member.send.assert_not_awaited()
+        member.send.side_effect = TimeoutError("synthetic response loss")
+        with patch("cogs.event_manager.call", AsyncMock(side_effect=[claim, {"state": state},
+                {"notificationState": "unconfirmed"}, {"sendAuthorized": False, "notificationState": "unconfirmed"}])) as api, \
+             patch("cogs.event_manager.event_invitation_identity", return_value=True), \
+             patch("cogs.event_manager.time.time", return_value=1000):
+            assert await deliver_direct_invite(actor, EVENT_ID, "20", 7) == "unconfirmed"
+            api.assert_awaited_with(actor, "invite-notification-result", {**DIRECT_INVITE_PAYLOAD,
+                "attemptId": "a" * 32, "delivered": False}, notification_transport=True)
+            assert await deliver_direct_invite(actor, EVENT_ID, "20", 7) == "unconfirmed"
+        member.send.assert_awaited_once()
+
+    async def test_new_invite_sync_failure_does_not_send_unverified_link_or_fallback_duplicate(self):
+        from cogs.event_manager import notify_saved_invites
+        actor, member, channel, claim, state = self.fixture()
+        with patch("cogs.event_manager.deliver_direct_invite", AsyncMock(return_value="unconfirmed")) as direct, \
+             patch("cogs.event_manager.notify_invited", AsyncMock(return_value={"delivered": 1, "unconfirmed": 0})) as legacy:
+            assert await notify_saved_invites(actor, state, {"20"}, synchronized=False) == {
+                "delivered": 0, "unconfirmed": 1}
+            direct.assert_not_awaited()
+            legacy.assert_not_awaited()
+            assert await notify_saved_invites(actor, state, {"20"}, synchronized=True) == {
+                "delivered": 0, "unconfirmed": 1}
+            direct.assert_awaited_once_with(actor, EVENT_ID, "20", 7)
+            legacy.assert_not_awaited()
+            old = interaction()
+            assert await notify_saved_invites(old, state, {"20"}, synchronized=False) == {
+                "delivered": 1, "unconfirmed": 0}
+            legacy.assert_awaited_once_with(old.guild, {"20"})
+
+    async def test_review_invitation_only_opens_current_actors_row_and_preserves_apply(self):
+        from cogs.event_manager import review_event_invitation
+        actor = interaction(20, contracts=APPLICATION_CONTRACTS | DIRECT_INVITE_CONTRACTS)
+        actor.guild.fetch_member.return_value = actor.user
+        actor.channel = SimpleNamespace(id=300)
+        actor.guild.fetch_channel = AsyncMock(return_value=actor.channel)
+        row = {"eventId": EVENT_ID, "name": "Raid", "revision": 7, "participationMode": "application_required"}
+        cog = SimpleNamespace(finish=AsyncMock())
+        with patch("cogs.event_manager.event_invitation_identity", return_value=False), \
+             patch("cogs.event_manager.call", AsyncMock()) as api:
+            with pytest.raises(PermissionError):
+                await review_event_invitation(cog, actor, EVENT_ID)
+            api.assert_not_awaited()
+        with patch("cogs.event_manager.event_invitation_identity", return_value=True), \
+             patch("cogs.event_manager.call", AsyncMock(return_value={"invitations": []})):
+            with pytest.raises(ValueError):
+                await review_event_invitation(cog, actor, EVENT_ID)
+        with patch("cogs.event_manager.event_invitation_identity", return_value=True), \
+             patch("cogs.event_manager.call", AsyncMock(return_value={"invitations": [
+                {"eventId": "other", "name": "Other", "revision": 1}, row]})):
+            await review_event_invitation(cog, actor, EVENT_ID)
+        view = actor.followup.send.await_args.kwargs["view"]
+        assert view.rows == [row] and view.selected == row and view.accept.label == "Apply"
+        assert not view.decline.disabled
+
+    async def test_declined_direct_invite_reconciles_but_legacy_decline_does_not(self):
+        actor = interaction(20)
+        row = {"eventId": EVENT_ID, "name": "Raid", "revision": 7}
+        for pending in (False, True):
+            cog = SimpleNamespace(finish=AsyncMock())
+            view = InvitationView(cog, actor, [row])
+            view.selected = row
+            with patch("cogs.event_manager.call", AsyncMock(return_value={
+                    "state": "declined", "synchronizationPending": pending})) as api:
+                await view.respond(actor, False)
+                api.assert_awaited_once_with(actor, "invite-response", {
+                    "eventId": EVENT_ID, "revision": 7, "accept": False})
+            if pending:
+                cog.finish.assert_awaited_once_with(actor, EVENT_ID,
+                    "Invitation declined. Event chat access is being synchronized.", after_member_change=True)
+            else:
+                cog.finish.assert_not_awaited()
+
+    async def test_untrusted_notification_and_web_experience_calls_are_denied(self):
+        actor = interaction(contracts=APPLICATION_CONTRACTS | DIRECT_INVITE_CONTRACTS)
+        with pytest.raises(PermissionError):
+            await call(actor, "invite-notification-claim", DIRECT_INVITE_PAYLOAD)
+        actor.client.skill_runtime.call_management.assert_not_awaited()
+        guild = SimpleNamespace(id=1)
+        runtime = SimpleNamespace(call_management=AsyncMock())
+        web = GamerHQWebPlatformService(bot=SimpleNamespace(get_guild=lambda _: guild), skill_runtime=runtime)
+        for contract in DIRECT_INVITE_CONTRACTS | {"event-manager.voice-join.v1", "event-manager.lobby-list.v1",
+                "event-manager.lobby-close-preview.v1", "event-manager.lobby-close-confirm.v1"}:
+            with pytest.raises(WebPlatformAuthorizationError, match="managed in Discord"):
+                await web.call_management(guild_id=1, skill_id="event-manager", contract_id=contract,
+                    payload={}, authorized_guild_ids=[1], actor_id=10)
+        runtime.call_management.assert_not_awaited()

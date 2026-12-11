@@ -566,3 +566,28 @@ def test_voice_link_identity_requires_unique_owned_binding_and_effective_partici
         state["channelId"] = 300
         save()
     assert not event_voice_identity(channel, member, guild_id=1, key=key)
+
+
+def test_direct_invitation_card_and_recipient_acl_are_bound_to_owned_text(fixture):
+    async def scenario():
+        from hosts.gamerhq.skill_resources import event_invitation_identity
+        guild, member = fixture.guild, fixture.member
+        member.bot = False
+        db.set_setting("skill_resources:1:event-manager", '{"categoryId": 10}')
+        adapter = fixture.adapter(voice_on_demand=True, direct_invites_enabled=True)
+        await adapter.ensure_area(**spec())
+        channel, card = fixture.channels[0], fixture.messages[0]
+        controls = card.components[0].children
+        assert [control.label for control in controls] == ["Manage", "Join Event Voice", "Review Invitation"]
+        assert event_channel_identity(channel, guild_id=1, message_id=card.id, control_id=controls[2].custom_id) == "raid"
+        channel.permissions_for.return_value = discord.Permissions(view_channel=True, send_messages=True,
+                                                                  read_message_history=True)
+        assert event_invitation_identity(channel, member, guild_id=1, event_id="raid")
+        assert not event_invitation_identity(channel, member, guild_id=2, event_id="raid")
+        assert not event_invitation_identity(channel, member, guild_id=1, event_id="other")
+        channel.permissions_for.return_value.read_message_history = False
+        assert not event_invitation_identity(channel, member, guild_id=1, event_id="raid")
+        channel.permissions_for.return_value.read_message_history = True
+        await adapter.ensure_area(**spec(member_ids=()))
+        assert not event_invitation_identity(channel, member, guild_id=1, event_id="raid")
+    asyncio.run(scenario())

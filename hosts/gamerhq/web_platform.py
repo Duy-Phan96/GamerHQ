@@ -300,6 +300,12 @@ class GamerHQWebPlatformService:
         actor_id: int | None = None,
     ) -> dict[str, Any]:
         guild = self._require_guild(guild_id, authorized_guild_ids)
+        # Event Experience uses the trusted Discord transport and reviewed
+        # interaction/ACL flow. Never allow generic Web claims or receipts.
+        if skill_id == "event-manager" and (
+                contract_id.startswith(("event-manager.invite-notification-", "event-manager.lobby-"))
+                or contract_id == "event-manager.voice-join.v1"):
+            raise WebPlatformAuthorizationError("Event experience actions are managed in Discord.")
         # Phase 3 is Discord-only until a separately reviewed Web adapter.
         # Never route a browser-supplied delivery receipt, application answer,
         # or unsupported opt-in draft via generic management endpoints.
