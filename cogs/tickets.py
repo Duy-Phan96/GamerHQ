@@ -133,7 +133,8 @@ class RecruitmentConfirm(SafeView):
             if self.role_draft is not None:
                 from services import team_recruitment_roles as roles
                 await roles.confirm_mapping(interaction.guild, interaction.user, self.role_draft,
-                                            enabled=self.enabled, expected=self.expected)
+                                            enabled=self.enabled, expected=self.expected,
+                                            runtime=getattr(getattr(interaction, 'client', None), 'skill_runtime', None))
             else:
                 tickets.set_recruitment(interaction.guild, interaction.user, self.kind,
                                         self.enabled, expected=self.expected, confirmed=True)
@@ -810,7 +811,9 @@ class Tickets(commands.Cog):
             tickets.recruitment_owner(interaction.guild, interaction.user)
             expected = tickets.recruitment_enabled(interaction.guild, position)
             label = tickets.TEAM_APPLICATIONS[position][0]
-            role_draft = await roles.preview_mapping(interaction.guild, interaction.user, position, role.id) if role else None
+            role_draft = await roles.preview_mapping(
+                interaction.guild, interaction.user, position, role.id,
+                runtime=getattr(getattr(interaction, 'client', None), 'skill_runtime', None)) if role else None
             if enabled and not role_draft and not roles.mapping(interaction.guild, position):
                 raise ValueError('Select the dedicated team role before opening recruitment.')
             role_label = discord.utils.escape_markdown(role_draft['label']) if role_draft else 'Keep current mapping'

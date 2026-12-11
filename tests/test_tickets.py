@@ -18,6 +18,12 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.members={}
         self.guild.get_member=lambda uid:self.members.get(uid)
         self.a=self.member(10);self.b=self.member(11);self.mod=self.member(20,True);self.other_mod=self.member(21,True)
+        async def fetch_members(*, limit):
+            self.assertIsNone(limit)
+            yield SimpleNamespace(id=self.guild.me.id, guild=self.guild, roles=[])
+            for member in self.members.values():
+                yield member
+        self.guild.fetch_members = fetch_members
         await repair_server(self.guild,self.bot)
 
     def member(self,uid,staff=False):
@@ -82,6 +88,58 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(repeated[1])
         self.assertTrue((await tickets.open_ticket(self.guild,self.a,'Different','Body'))[1])
         self.assertFalse((await tickets.open_ticket(self.guild,self.a,'Third','Body'))[1])
+
+    async def test_reciprocal_team_role_mapping_rejects_existing_holders_and_late_reward_intent(self):
+        from services import team_recruitment_roles as roles, progression_team_role_guard as guard
+        self.guild.owner_id = self.mod.id
+        role = self.guild.role(80034)
+        self.guild.roles.append(role)
+        self.a.roles.append(role)
+        for kind in (roles.EVENT, roles.COMMENTATOR):
+            with self.assertRaisesRegex(tickets.ServerMessageError, 'existing members'):
+                await roles.preview_mapping(self.guild, self.mod, kind, role.id)
+        self.a.roles.remove(role)
+        draft = await roles.preview_mapping(self.guild, self.mod, roles.EVENT, role.id)
+        guard.reserve_reward_role(self.guild, role.id)
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'Progression'):
+            await roles.confirm_mapping(self.guild, self.mod, draft)
+        self.assertIsNone(roles.mapping(self.guild, roles.EVENT))
+        fresh = self.guild.role(80035)
+        self.guild.roles.append(fresh)
+        draft = await roles.preview_mapping(self.guild, self.mod, roles.EVENT, fresh.id)
+        self.a.roles.append(fresh)
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'existing members'):
+            await roles.confirm_mapping(self.guild, self.mod, draft)
+        self.a.roles.remove(fresh)
+        await roles.confirm_mapping(self.guild, self.mod, draft)
+        with self.assertRaisesRegex(ValueError, 'team roles'):
+            guard.reserve_reward_role(self.guild, fresh.id)
+        self.assertIsNone(db.get_setting(guard.history_key(self.guild.id, fresh.id)))
+
+    async def test_reciprocal_config_checks_disabled_roles_and_unavailable_progression(self):
+        from services import team_recruitment_roles as roles, progression_team_role_guard as guard
+        self.guild.owner_id = self.mod.id
+        role = self.guild.role(80036)
+        self.guild.roles.append(role)
+        with db.connect() as conn:
+            conn.execute("INSERT INTO skill_guild_state(guild_id,skill_id,installed,configured,enabled,version,updated_at) VALUES(?,?,1,1,0,?,0)",
+                         (self.guild.id, "progression", "0.3.0"))
+        config = {"rewards":[{"enabled":False,"grants":[{"type":"channel_access","roleId":str(role.id)}]}]}
+        runtime = SimpleNamespace(call_management=AsyncMock(return_value={"config":config}))
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'configured Progression'):
+            await roles.preview_mapping(self.guild, self.mod, roles.EVENT, role.id, runtime=runtime)
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'unavailable'):
+            await roles.preview_mapping(self.guild, self.mod, roles.EVENT, role.id)
+        runtime.call_management.return_value = {"config":{"rewards":[]}}
+        draft = await roles.preview_mapping(self.guild, self.mod, roles.EVENT, role.id, runtime=runtime)
+        runtime.call_management.return_value = {"config":config}
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'configured Progression'):
+            await roles.confirm_mapping(self.guild, self.mod, draft, runtime=runtime)
+        runtime.call_management.return_value = {"config":{"rewards":[]}}
+        await roles.confirm_mapping(self.guild, self.mod, draft, runtime=runtime)
+        with self.assertRaisesRegex(ValueError, 'team roles'):
+            guard.require_no_team_rewards(self.guild, config)
+        self.assertEqual(roles.mapping(self.guild, roles.EVENT)["role_id"], role.id)
 
     async def test_team_recruitment_opt_in_is_owner_only_and_role_specific(self):
         moderator = 'MODERATOR_APPLICATION'

@@ -7,6 +7,7 @@ from database import db, tenants
 from services import ticket_service as tickets
 from services.discord_permissions import role_below_host
 from services.server_service import ServerMessageError
+from services import progression_team_role_guard as progression_guard
 
 MOD = 'MODERATOR_APPLICATION'
 EVENT = 'EVENT_MANAGER_APPLICATION'
@@ -56,6 +57,7 @@ async def inspect_role(guild, kind, role_id):
     if (role is None or not role_below_host(role, host)
             or role.permissions.value & ~allowed_mask(kind)):
         raise ServerMessageError('Select a dedicated role below the Host with only approved team permissions.')
+    progression_guard.require_no_history(guild, role.id)
     if kind == MOD and not role.permissions.manage_messages:
         raise ServerMessageError('Moderator role needs Manage Messages; no Administrator or broad management rights.')
     if (any(str(row['role_id']) == str(role.id) for row in db.get_managed_roles())
@@ -87,17 +89,27 @@ async def inspect_role(guild, kind, role_id):
     return role, dict(role_id=role.id, permissions=role.permissions.value)
 
 
-async def preview_mapping(guild, actor, kind, role_id):
+async def preview_mapping(guild, actor, kind, role_id, *, runtime=None):
     tickets.recruitment_owner(guild, actor)
     role, signature = await inspect_role(guild, kind, role_id)
+    expected = mapping(guild, kind)
+    await progression_guard.require_not_configured_reward(guild, role.id, runtime)
+    if not expected or expected["role_id"] != role.id:
+        await progression_guard.require_unheld(guild, role.id)
     tickets.recruitment_owner(guild, actor)
     return dict(guild_id=guild.id, actor_id=actor.id, kind=kind,
-                expected=mapping(guild, kind), role=signature, label=role.name)
+                expected=expected, role=signature, label=role.name)
 
 
-async def confirm_mapping(guild, actor, draft, *, enabled=None, expected=None):
+async def confirm_mapping(guild, actor, draft, *, enabled=None, expected=None, runtime=None):
+    tickets.recruitment_owner(guild, actor)
+    async with progression_guard.guild_lock(guild.id):
+        return await _confirm_mapping(guild, actor, draft, enabled=enabled, expected=expected, runtime=runtime)
+
+
+async def _confirm_mapping(guild, actor, draft, *, enabled, expected, runtime):
     if (draft['guild_id'] != guild.id or draft['actor_id'] != actor.id
-            or await preview_mapping(guild, actor, draft['kind'], draft['role']['role_id']) != draft):
+            or await preview_mapping(guild, actor, draft['kind'], draft['role']['role_id'], runtime=runtime) != draft):
         raise ValueError('Role configuration changed. Open a fresh preview.')
     tickets.recruitment_owner(guild, actor)
     kind = draft['kind']
@@ -106,6 +118,7 @@ async def confirm_mapping(guild, actor, draft, *, enabled=None, expected=None):
         def read(k):
             row = conn.execute('SELECT value FROM settings WHERE key=?', (k,)).fetchone()
             return row['value'] if row else None
+        progression_guard.require_no_history(guild, draft["role"]["role_id"], conn=conn)
         raw = read(key(guild, kind))
         if (json.loads(raw) if raw else None) != draft['expected']:
             raise ValueError('Role configuration changed. Open a fresh preview.')

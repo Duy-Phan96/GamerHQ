@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Qualification only (#458): reject new team-role mappings that collide with current Progression reward configuration, prior reward grant intent or existing role holders; preserve existing role assignments. Reciprocal validation at Host configuration and role effects. Exact successor CI and legacy role review required.
+
 ## [1.0.0-beta.2-rc21] - 2026-12-10
 
 ### Added
