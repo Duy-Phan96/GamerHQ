@@ -140,6 +140,69 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, 'team roles'):
             guard.require_no_team_rewards(self.guild, config)
         self.assertEqual(roles.mapping(self.guild, roles.EVENT)["role_id"], role.id)
+        from hosts.gamerhq.skill_runtime import GamerHQSkillRuntime
+        from database import tenants
+        host = SimpleNamespace(_require_scope=tenants.require_guild, _guild=lambda _: self.guild,
+                               management=SimpleNamespace(call=AsyncMock()),
+                               _configuration_mutation_contracts=lambda _: frozenset())
+        with self.assertRaisesRegex(ValueError, 'team roles'):
+            await GamerHQSkillRuntime.call_management(host, guild_id=self.guild.id,
+                skill_id="progression", contract_id="progression.update-config.v1", payload={"config":config})
+        host.management.call.assert_not_awaited()
+
+    async def test_reciprocal_mapping_serializes_against_public_config_update(self):
+        from services import team_recruitment_roles as roles
+        from hosts.gamerhq.skill_runtime import GamerHQSkillRuntime
+        from database import tenants
+        self.guild.owner_id = self.mod.id
+        role = self.guild.role(80037)
+        self.guild.roles.append(role)
+        with db.connect() as conn:
+            conn.execute("INSERT INTO skill_guild_state(guild_id,skill_id,installed,configured,enabled,version,updated_at) VALUES(?,?,1,1,1,?,0)",
+                         (self.guild.id, "progression", "0.3.0"))
+        config = {"rewards":[]}
+        entered, release = asyncio.Event(), asyncio.Event()
+
+        async def route(*, guild_id, skill_id, contract_id, payload):
+            if contract_id == "progression.update-config.v1":
+                entered.set()
+                await release.wait()
+                config.update(payload["config"])
+            return {"config":config}
+
+        runtime = SimpleNamespace(_require_scope=tenants.require_guild, _guild=lambda _: self.guild,
+                                  management=SimpleNamespace(call=route),
+                                  _configuration_mutation_contracts=lambda _: frozenset())
+        runtime.call_management = lambda **kwargs: GamerHQSkillRuntime.call_management(runtime, **kwargs)
+        draft = await roles.preview_mapping(self.guild, self.mod, roles.EVENT, role.id, runtime=runtime)
+        reward = {"rewards":[{"enabled":True,"grants":[{"type":"role","roleId":role.id}]}]}
+        write = asyncio.create_task(runtime.call_management(guild_id=self.guild.id,
+            skill_id="progression", contract_id="progression.update-config.v1", payload={"config":reward}))
+        await entered.wait()
+        confirmation = asyncio.create_task(roles.confirm_mapping(self.guild, self.mod, draft, runtime=runtime))
+        try:
+            await asyncio.sleep(0)
+            self.assertFalse(confirmation.done())
+        finally:
+            release.set()
+        await write
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'configured Progression'):
+            await confirmation
+        self.assertIsNone(roles.mapping(self.guild, roles.EVENT))
+
+    async def test_reciprocal_mapping_fails_closed_on_incomplete_member_inventory(self):
+        from services import team_recruitment_roles as roles
+        self.guild.owner_id = self.mod.id
+        role = self.guild.role(80038)
+        self.guild.roles.append(role)
+
+        async def incomplete(*, limit):
+            yield self.a
+
+        self.guild.fetch_members = incomplete
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'could not be verified'):
+            await roles.preview_mapping(self.guild, self.mod, roles.EVENT, role.id)
+        self.assertIsNone(roles.mapping(self.guild, roles.EVENT))
 
     async def test_team_recruitment_opt_in_is_owner_only_and_role_specific(self):
         moderator = 'MODERATOR_APPLICATION'
