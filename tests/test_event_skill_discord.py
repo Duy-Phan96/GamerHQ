@@ -706,3 +706,61 @@ class OrganizerDiscoverabilityTests(unittest.IsolatedAsyncioTestCase):
         ordinary = EventActions(None, interaction, official, [], False)
         self.assertNotIn("Only a server administrator", ordinary.content())
         self.assertNotIn("Organizer & Team", [item.label for item in ordinary.children])
+
+
+class EventVoiceButtonTests(unittest.IsolatedAsyncioTestCase):
+    async def test_persistent_voice_card_requires_identity_then_dispatches(self):
+        guild = SimpleNamespace(id=1, me=SimpleNamespace(id=99))
+        interaction = SimpleNamespace(guild=guild, channel=SimpleNamespace(id=100),
+            message=SimpleNamespace(id=200, author=guild.me),
+            data={"custom_id": "gamerhq:event:voice:" + "a" * 32},
+            response=SimpleNamespace(is_done=lambda: False, defer=AsyncMock()),
+            followup=SimpleNamespace(send=AsyncMock()))
+        cog = MagicMock(spec=EventManager)
+        with patch("cogs.event_manager.event_channel_identity", return_value=None), \
+             patch("cogs.event_manager.join_event_voice", AsyncMock()) as join:
+            await EventManager.on_interaction(cog, interaction)
+            join.assert_not_awaited()
+        with patch("cogs.event_manager.event_channel_identity", return_value="raid") as identity, \
+             patch("cogs.event_manager.join_event_voice", AsyncMock()) as join:
+            await EventManager.on_interaction(cog, interaction)
+            identity.assert_called_once_with(interaction.channel, guild_id=1, message_id=200,
+                                             control_id=interaction.data["custom_id"])
+            join.assert_awaited_once_with(interaction, "raid")
+            cog.action.assert_not_awaited()
+
+    async def test_voice_join_contract_and_link_only_after_verified_resource(self):
+        from cogs.event_manager import join_event_voice
+        guild = SimpleNamespace(id=1, me=SimpleNamespace(id=99))
+        member = MagicMock(spec=discord.Member)
+        member.id, member.guild, member.bot, member.voice = 10, guild, False, None
+        guild.fetch_member = AsyncMock(return_value=member)
+        channel = MagicMock(spec=discord.VoiceChannel)
+        channel.id, channel.guild = 300, guild
+        guild.fetch_channel = AsyncMock(return_value=channel)
+        interaction = SimpleNamespace(guild=guild, user=member, followup=SimpleNamespace(send=AsyncMock()))
+        start = 2000000000
+        detail = {"state": {"id": "raid", "status": "active", "revision": 2,
+                    "config": {"voiceEnabled": True, "visibility": "private", "durationMinutes": 120},
+                    "nextSession": {"startAt": start}},
+                  "history": {"occurrences": [{"startAt": start, "status": "scheduled", "revision": 4}]}}
+        joined = {"eventId": "raid", "startAt": start, "resourceKey": f"voice:raid:{start}",
+                  "channelId": "300", "joinGraceUntil": start + 120}
+        for verified in (False, True):
+            with patch("cogs.event_manager.supports_event_voice", return_value=True), \
+                 patch("cogs.event_manager.time.time", return_value=start - 60), \
+                 patch("cogs.event_manager.require_event_ready", AsyncMock()), \
+                 patch("cogs.event_manager.call", AsyncMock(side_effect=[detail, joined])) as api, \
+                 patch("cogs.event_manager.event_voice_identity", return_value=verified):
+                if not verified:
+                    with self.assertRaises(PermissionError):
+                        await join_event_voice(interaction, "raid")
+                    interaction.followup.send.assert_not_awaited()
+                else:
+                    await join_event_voice(interaction, "raid")
+                    sent = interaction.followup.send.await_args
+                    self.assertTrue(sent.kwargs["ephemeral"])
+                    self.assertEqual(sent.kwargs["view"].children[0].url, "https://discord.com/channels/1/300")
+                api.assert_awaited_with(interaction, "voice-join", {"eventId": "raid", "startAt": start,
+                    "eventRevision": 2, "occurrenceRevision": 4})
+        member.move_to.assert_not_awaited()

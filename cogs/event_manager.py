@@ -11,7 +11,7 @@ import time
 
 from database import db
 from services.tenant_routing import add_shared_entry_view
-from hosts.gamerhq.skill_resources import event_channel_identity
+from hosts.gamerhq.skill_resources import event_channel_identity, event_voice_identity
 from skill_runtime import ManagementConflictError
 from skill_runtime.runtime.management_router import SkillManagementError
 from cogs.event_navigation import EventPicker, EventActions, ConfirmEventChange, session_open, EVENT_MENU_NAMES
@@ -60,6 +60,66 @@ def supports_official(interaction):
     exposed = {api.id for api in registry.get(SKILL).manifest.management_apis.exposes}
     return all(f"event-manager.{name}.v1" in exposed for name in
                ("official-mine", "official-reassign-preview", "official-reassign"))
+
+
+def supports_event_voice(interaction):
+    runtime = getattr(getattr(interaction, "client", None), "skill_runtime", None)
+    registry = getattr(runtime, "registry", None)
+    return bool(registry is not None and registry.contains(SKILL) and any(
+        api.id == "event-manager.voice-join.v1" for api in registry.get(SKILL).manifest.management_apis.exposes))
+
+
+async def join_event_voice(interaction, event_id):
+    """A persistent card is only an entry point, not participation authority."""
+    guild = interaction.guild
+    if not supports_event_voice(interaction):
+        raise ValueError("Event voice requires a compatible Event Manager update.")
+    if not isinstance(interaction.user, discord.Member):
+        raise PermissionError("Use this event as a current server member.")
+    member = await guild.fetch_member(interaction.user.id)
+    if member.id != interaction.user.id or member.guild.id != guild.id or member.bot:
+        raise PermissionError("Use this event as a current server member.")
+    result = await call(interaction, "get", {"eventId": event_id})
+    state = result["state"]
+    session = state.get("nextSession") or {}
+    row = next((row for row in result.get("history", {}).get("occurrences", ())
+                if row["startAt"] == session.get("startAt")), None)
+    if (state.get("id") != event_id or state["status"] != "active"
+            or state["config"].get("voiceEnabled") is not True or not row or not session_open(row, state)):
+        raise ValueError("There is no available voice session for this event.")
+    await require_event_ready(interaction, public=state["config"]["visibility"] == "public")
+    joined = await call(interaction, "voice-join", {"eventId": event_id, "startAt": row["startAt"],
+                         "eventRevision": state["revision"], "occurrenceRevision": row["revision"]})
+    key = f"voice:{event_id}:{row['startAt']}"
+    channel_id = joined.get("channelId")
+    if (joined.get("eventId") != event_id or joined.get("startAt") != row["startAt"]
+            or joined.get("resourceKey") != key or not isinstance(channel_id, str)
+            or not re.fullmatch(r"[1-9][0-9]{0,19}", channel_id) or int(channel_id) >= 2**64
+            or type(joined.get("joinGraceUntil")) is not int):
+        raise ValueError("The event voice resource could not be verified.")
+    channel = await guild.fetch_channel(int(channel_id))
+    member = await guild.fetch_member(member.id)
+    if (member.id != interaction.user.id or getattr(channel, "id", None) != int(channel_id)
+            or time.time() >= joined["joinGraceUntil"]
+            or not event_voice_identity(channel, member, guild_id=guild.id, key=key)):
+        raise PermissionError("Your event voice access could not be verified.")
+    url = f"https://discord.com/channels/{guild.id}/{channel.id}"
+    view = discord.ui.View()
+    view.add_item(discord.ui.Button(label="Open Event Voice", url=url))
+    message = "Your event voice channel is ready. Open it to join."
+    source = getattr(getattr(member, "voice", None), "channel", None)
+    if source is not None and source.guild.id == guild.id and guild.me is not None:
+        if source.id == channel.id:
+            message = "You are already in your event voice channel."
+        elif (source.permissions_for(guild.me).move_members
+                and channel.permissions_for(guild.me).move_members
+                and channel.permissions_for(guild.me).connect):
+            try:
+                await member.move_to(channel, reason="Participant requested Join Event Voice")
+                message = "You were moved to your event voice channel."
+            except (discord.HTTPException, TimeoutError, OSError):
+                pass  # The verified private link remains a recovery path.
+    await interaction.followup.send(message, view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
 
 async def official_policy(interaction, described=None):
@@ -825,7 +885,7 @@ class EventManager(commands.Cog):
                 await interaction.followup.send("This public event is no longer available or the action could not be completed.",
                     ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
             return
-        card = re.fullmatch(r"gamerhq:event:manage:[0-9a-f]{32}", custom_id)
+        card = re.fullmatch(r"gamerhq:event:(manage|voice):[0-9a-f]{32}", custom_id)
         if card and not interaction.response.is_done() and interaction.guild and interaction.message:
             event_id = event_channel_identity(interaction.channel, guild_id=interaction.guild.id,
                                               message_id=interaction.message.id, control_id=custom_id)
@@ -833,9 +893,15 @@ class EventManager(commands.Cog):
                 return
             await interaction.response.defer(ephemeral=True)
             try:
-                await self.action(interaction, event_id, "manage")
+                if card[1] == "voice":
+                    await join_event_voice(interaction, event_id)
+                else:
+                    await self.action(interaction, event_id, "manage")
             except (ValueError, PermissionError, ManagementConflictError) as error:
                 await interaction.followup.send(str(error)[:300], ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+            except (discord.HTTPException, SkillManagementError, TimeoutError, OSError):
+                await interaction.followup.send("The event action could not be completed. Try again or contact staff.",
+                    ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
             return
         match = re.fullmatch(r"gamerhq:lfg:(join|leave):([0-9]+)", str(data.get("custom_id", "")))
         if not match or interaction.response.is_done():

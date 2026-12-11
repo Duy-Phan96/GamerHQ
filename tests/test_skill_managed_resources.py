@@ -503,3 +503,20 @@ def test_on_demand_missing_or_uncertain_voice_is_not_recreated_by_scheduler(fixt
             assert not await adapter.retire_voice(key=key)
         guild.create_voice_channel.assert_not_awaited()
     asyncio.run(scenario())
+
+
+def test_compatible_event_card_adds_voice_without_replacing_manage(fixture):
+    async def scenario():
+        adapter = fixture.adapter(voice_on_demand=True)
+        await adapter.ensure_area(**spec())
+        channel, card = fixture.channels[0], fixture.messages[0]
+        controls = card.components[0].children
+        assert [control.label for control in controls] == ["Manage", "Join Event Voice"]
+        for control in controls:
+            assert event_channel_identity(channel, guild_id=1, message_id=card.id,
+                                          control_id=control.custom_id) == "raid"
+            assert event_channel_identity(channel, guild_id=1, message_id=card.id + 1,
+                                          control_id=control.custom_id) is None
+        assert event_channel_identity(channel, guild_id=2, message_id=card.id,
+                                      control_id=controls[1].custom_id) is None
+    asyncio.run(scenario())
