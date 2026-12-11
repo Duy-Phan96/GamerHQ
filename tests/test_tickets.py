@@ -271,6 +271,76 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
                                 expected=True, confirmed=True)
         self.assertTrue(board.requested(self.guild))  # Pausing does not retire the board.
 
+    async def test_mapped_moderator_remains_assignable_after_board_setup_and_repair(self):
+        from services import team_recruitment_roles as roles, team_recruitment_decisions as decisions
+        from services import team_recruitment_board as board, server_operations as ops
+        kind = roles.MOD
+        self.guild.owner_id = self.mod.id
+        role = self.guild.role(80001, manage_messages=True)
+        self.guild.roles.append(role)
+        draft = await roles.preview_mapping(self.guild, self.mod, kind, role.id)
+        await roles.confirm_mapping(self.guild, self.mod, draft, enabled=True, expected=False)
+        row = next(r for r in ops.definitions(self.guild) if r['key'] == board.mapping(self.guild))
+        channel = self.guild.add_channel('applications', self.start)
+        db.set_setting(board.mapping(self.guild), channel.id)
+        db.set_setting(f'managed_category:{self.guild.id}:start-here', self.start.id)
+        channel.overwrites = ops.setup_policy(self.guild, row, self.start)
+        initial = channel.overwrites_for(role)
+        self.assertIsNone(initial.create_public_threads)
+        self.assertIsNone(initial.create_private_threads)
+        self.assertTrue(initial.send_messages)
+        self.assertTrue(channel.overwrites_for(self.guild.mod).create_public_threads)
+        self.assertTrue(channel.overwrites_for(self.guild.mod).create_private_threads)
+        self.assertFalse(channel.overwrites_for(self.guild.default_role).create_public_threads)
+        self.assertFalse(channel.overwrites_for(self.guild.default_role).create_private_threads)
+        await roles.inspect_role(self.guild, kind, role.id)
+
+        # Reproduce the legacy setup grants from the live RC21 failure.
+        initial.create_public_threads = True
+        initial.create_private_threads = True
+        initial.attach_files = False
+        channel.overwrites[role] = initial
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'unexpected channel'):
+            await roles.inspect_role(self.guild, kind, role.id)
+        channel.overwrites = ops.rights(self.guild, row, channel)
+        repaired = channel.overwrites_for(role)
+        self.assertIsNone(repaired.create_public_threads)
+        self.assertIsNone(repaired.create_private_threads)
+        self.assertFalse(repaired.attach_files)
+        self.assertTrue(repaired.manage_messages)
+        self.assertTrue(channel.overwrites_for(self.guild.mod).create_private_threads)
+        self.assertEqual(ops.rights(self.guild, row, channel), channel.overwrites)
+        await roles.inspect_role(self.guild, kind, role.id)
+
+        # Preserve a deliberate deny and reject unrelated grants, rather than
+        # broadening the validator or accepting similarly named manual channels.
+        repaired.create_private_threads = False
+        channel.overwrites[role] = repaired
+        channel.overwrites = ops.rights(self.guild, row, channel)
+        self.assertFalse(channel.overwrites_for(role).create_private_threads)
+        unrelated = self.guild.add_channel('manual-discussion', self.community)
+        unrelated.overwrites[role] = discord.PermissionOverwrite(create_public_threads=True)
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'unexpected channel'):
+            await roles.inspect_role(self.guild, kind, role.id)
+        unrelated.overwrites.clear()
+        unexpected = channel.overwrites_for(role)
+        unexpected.manage_channels = True
+        channel.overwrites[role] = unexpected
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'unexpected channel'):
+            await roles.inspect_role(self.guild, kind, role.id)
+        unexpected.manage_channels = None
+        channel.overwrites[role] = unexpected
+
+        item, _ = await tickets.open_team_application(self.guild, self.a, kind, 'Help', 'Welcome')
+        async def grant(granted, **kwargs):
+            self.a.roles.append(granted)
+        self.a.add_roles.side_effect = grant
+        decision = await decisions.review(self.guild, self.mod, item['id'], 'ACCEPTED')
+        result = await decisions.confirm(self.guild, self.mod, decision, confirmed=True)
+        self.assertEqual(result, {'outcome': 'ACCEPTED', 'synced': True})
+        self.assertIn(role, self.a.roles)
+        self.a.add_roles.assert_awaited_once()
+
     async def test_team_application_decision_owner_confirmation_and_audit(self):
         from services import team_recruitment_decisions as decisions
         kind = 'MODERATOR_APPLICATION'

@@ -11,9 +11,9 @@ RC17 Production is active and member acceptance was reported successful. See [re
 | M01 | Compact profile/role entry boards | Planned | Reuse private selector; one entry button per section, no role write on open |
 | M02 | Browse Games and Quick Select | In development | Shared selector initial-group contract, persistent controls, safe managed-pin migration |
 | M03 | Phase 1 release | Planned | Verify two members, restart, exact existing IDs, current text and roles; Staging then reviewed Production |
-| E01 | Applications in START HERE | Planned | Two-question private application routed into support tickets |
-| E02 | Event Manager role and decision workflow | Planned | Staff-only approval/rejection; explicit safe role mapping and audit |
-| E03 | Official community events and team dashboard | Planned | Separate authorization; public announcements with controlled scope; portable Skill contract review |
+| E01 | Applications in START HERE | RC21 Staging verified | Preserve managed board; qualify shared board/Moderator permission fix |
+| E02 | Event Manager role and decision workflow | Partial Staging acceptance | Moderator Accept and Event Manager Decline verified; 24-hour closure, positive Event Manager grant and explicit edit/self-approval tests pending; post-decline cooldown proposal not implemented |
+| E03 | Official community events and team dashboard | Partial Staging acceptance | Owner creation, ordinary participation and negative organizer selection observed; verify eligible organizer transfer, role revocation and isolation |
 | P01 | Progression baseline and award integrity | Planned | Audit existing v0.2.0 data, config, adapter delivery and deduplication |
 | P02 | Member progression UI | Planned | Private profile, XP/levels, achievements, ranks, leaderboard and public information board |
 | P03 | Progression administration | Planned | Achievement/reward editors, announcement policy, correction audit, staged upgrade |
@@ -30,6 +30,11 @@ RC17 Production is active and member acceptance was reported successful. See [re
 - Extend existing private support-ticket flow with EVENT_MANAGER_APPLICATION; one open application per member/position; authorized staff and applicant only. Staff review, optional questions, Accept/Decline, explicit confirmation and recorded decision. Acceptance grants only verified Event Manager role; handle role failure/retry and duplicate decisions safely. Preserve ticket history; no self-approval.
 - Role has no Administrator, Manage Server, Manage Roles or generalized staff privileges. Members retain their own existing public/private/recurring event rights. Event Manager may create official events, manage own/assigned official events, coordinate and publish scoped announcements; authorized staff manage official events. Never grant access to unrelated private events or applications. Revalidate permission on every action.
 - Proposed private `event-team` under EVENTS, dashboard and /event-team create/manage/upcoming/stats/announce. Reuse portable Event Manager Skill with versioned authorization and official-event metadata; no parallel event database. Review exact cross-repo contracts and ownership before implementation.
+
+### RC21 Phase 4 acceptance — 2026-12-11
+- [RC21 acceptance and incident record #471](https://github.com/Duy-Phan96/GamerHQ/pull/471): newly configured Moderator role received unexpected channel thread-creation grants from Applications template setup; acceptance was blocked by the role validator. A bounded Staging-only correction removed those grants; the owner then confirmed acceptance. The durable successor must prevent both incompatible allows during normal shared board setup/repair, without weakening role eligibility or unrelated private-channel safeguards. Existing managed boards with old grants require a reviewed repair; never rewrite manual channel permissions on startup.
+- [UX follow-up #468](https://github.com/Duy-Phan96/GamerHQ/issues/468): copyable event-specific share URLs and actionable organizer eligibility errors are queued, not part of this fix. The 30-day per-member/per-position decline cooldown remains an unapproved proposal; currently one open request per position prevents duplicate submissions.
+- RC21 remains frozen and active only on Staging; Production release awaits exact successor CI, reviewed board repair and acceptance. Retain all application and event history, including declined applications.
 
 ### Phase 3 — Progression & Achievements
 - Existing external Skill 0.2.0; preserve namespace, existing XP, member IDs, configuration and reward ownership. Audit live config and trusted source delivery first, particularly external Event Manager completion integration (legacy LFG adapter alone is insufficient).
