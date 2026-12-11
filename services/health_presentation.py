@@ -139,6 +139,141 @@ RULES = {
                                    recommendations=("MANUAL_REVIEW",)),
 }
 
+
+# The scanner emits these exact stable names for optional external identities.
+# Membership/availability warnings are not privacy findings; permissions and
+# broad-grant warnings remain actionable even for an optional integration.
+for name, label in (
+    ("jockie", "Jockie Music"), ("pancake", "Pancake"),
+    ("instant-gaming", "Instant Gaming"), ("dealgecko", "DealGecko"),
+):
+    group = "🎵 Music Bots" if name in {"jockie", "pancake"} else "🤖 Gaming Bots"
+    for scanner_name, suffix in ((name, "availability"), (f"{label} → {group}", "membership")):
+        RULES[scanner_name] = rule(
+            f"external_{name}_{suffix}", f"{label} {suffix}", "Integrations",
+            "An optional external bot or its membership was not confirmed.",
+            "Review the integration if you use it.", "integrations", optional=("WARN",))
+    RULES[f"{name} permissions"] = rule(
+        f"external_{name}_permissions", f"{label} permissions", "Security & Privacy",
+        "An external bot may have broader permissions than needed.",
+        "Review existing grants; do not expand access.", "integrations", core=True)
+    RULES[f"{name} grouping"] = rule(
+        f"external_{name}_group", f"{label} role grouping", "Integrations",
+        "The external bot's role grouping needs review.",
+        "Review integration roles.", "integrations", recommendations=("WARN",))
+
+RULES.update({
+    "Instant Gaming bot ID": rule("ig_identity", "Instant Gaming identity", "Integrations",
+                                  "An optional external bot identity was not configured.",
+                                  "Review the integration if used.", "integrations", optional=("WARN",)),
+    "Instant Gaming bot": rule("ig_bot", "Instant Gaming availability", "Integrations",
+                               "The optional external bot was not confirmed.",
+                               "Review the integration if used.", "integrations", optional=("WARN",)),
+    "Amazon Affiliate → Marketplace": rule("amazon_membership", "Amazon Affiliate availability", "Integrations",
+                                          "The optional Amazon bot was not confirmed.",
+                                          "Review the integration if used.", "integrations", optional=("WARN",)),
+    "Gaming Bots privacy": rule("gaming_bots_privacy", "Gaming bot private access", "Security & Privacy",
+                                "A private resource may grant access to external bots.",
+                                "Review the protected channel permissions.", "structure", core=True),
+    "Music Bots permissions": rule("music_permissions", "Music bot permissions", "Integrations",
+                                   "Some scoped music bot grants need verification.",
+                                   "Review the existing integration permissions.", "integrations"),
+    "Partner category permissions": rule("marketplace_permissions", "Marketplace permissions", "Security & Privacy",
+                                         "The managed category permission policy needs review.",
+                                         "Review the existing structure and permissions.", "structure"),
+    "Ticket Staff access": rule("ticket_staff_access", "Staff ticket access", "Support",
+                                "Staff access to support tickets needs verification.",
+                                "Review the existing support configuration.", "support", core=True),
+    "Ticket capacity": rule("ticket_capacity", "Support category capacity", "Support",
+                            "The ticket category is nearing capacity.",
+                            "Review retained history before any manual archival.", "support",
+                            recommendations=("WARN",)),
+    "Managed changes: repair_failed": rule("managed_change_failure", "Managed change failure", "Core",
+                                          "An earlier managed repair did not complete successfully.",
+                                          "Review the private Server Log and existing repair tools.", "server_log", core=True),
+    "Managed change delivery": rule("managed_change_delivery", "Managed change notifications", "Core",
+                                   "Some operational notifications were not delivered.",
+                                   "Review the private Server Log.", "server_log"),
+    "Reconciliation": rule("reconciliation", "Resource mapping review", "Core",
+                           "Managed resource ownership or mapping needs verification.",
+                           "Review existing mappings before any repair.", "structure", core=True),
+    "Managed Messages": rule("managed_messages", "Managed message duplicates", "Core",
+                             "Managed messages may have duplicate candidates.",
+                             "Review existing messages without removing unknown content.", "management"),
+    "Temporary Voice creation": rule("voice_creation", "Temporary voice recovery", "LFG & Voice",
+                                    "A pending room creation needs review.",
+                                    "Review existing voice management.", "management", core=True),
+    "Temporary Voice record": rule("voice_record", "Temporary voice mapping", "LFG & Voice",
+                                  "A stored room mapping could not be verified.",
+                                  "Review the existing room before any cleanup.", "management"),
+    "Temporary Voice owner": rule("voice_owner", "Temporary voice owner", "LFG & Voice",
+                                 "Room ownership was not confirmed by the cache.",
+                                 "Review the occupied room; preserve it.", "management",
+                                 recommendations=("WARN",)),
+    "LFG expiry": rule("lfg_expiry", "Lobby recovery", "LFG & Voice",
+                       "An overdue lobby requires scheduler recovery review.",
+                       "Review existing lobby management.", "management"),
+    "LFG dashboard": rule("lfg_dashboard", "Lobby card mapping", "LFG & Voice",
+                           "A lobby card mapping could not be verified.",
+                           "Review the existing lobby and scheduler.", "management"),
+    "LFG dashboard message": rule("lfg_message", "Lobby card availability", "LFG & Voice",
+                                  "The existing lobby card could not be verified.",
+                                  "Review the technical report or retry the check.", "technical"),
+    "LFG dashboard author": rule("lfg_author", "Lobby card ownership", "LFG & Voice",
+                                 "A mapped card may belong to another author.",
+                                 "Preserve it and review the existing lobby.", "management"),
+    "LFG diagnostic limit": rule("lfg_limit", "Lobby inspection coverage", "LFG & Voice",
+                                 "The detailed scan inspected a bounded number of messages.",
+                                 "Review the technical report for coverage.", "technical",
+                                 recommendations=("WARN",)),
+})
+
+# Use finite, reviewed scanner keys; never infer importance from arbitrary
+# channel names, technical details, or the presence of the word "optional".
+for key, title, area in (
+    ("START-HERE", "Start Here category", "Core"),
+    ("GAMES", "Games category", "Games"),
+    ("COMMUNITY", "Community category", "Community"),
+    ("EVENTS", "Events category", "LFG & Voice"),
+    ("VOICE-CHANNELS", "Voice category", "LFG & Voice"),
+    ("MARKETPLACE", "Marketplace category", "Integrations"),
+    ("Gaming category", "Shared gaming category", "Games"),
+):
+    RULES[key] = rule(f"category_{key.lower().replace(' ', '_')}", title, area,
+                      "The managed category could not be verified.",
+                      "Review existing category mappings and permissions.", "structure",
+                      core=area in {"Core", "Games"})
+
+for key, title, area in (
+    ("welcome", "Welcome", "Core"), ("rules", "Rules", "Core"),
+    ("announcements", "Announcements", "Core"), ("guide", "Guide", "Core"),
+    ("choose-your-games", "Game selection", "Games"),
+    ("choose-your-roles", "Role selection", "Core"),
+    ("looking-for-group", "Looking for Group", "LFG & Voice"),
+    ("need-support", "Need Support", "Support"),
+    ("gaming-chat", "Gaming chat", "Games"),
+    ("newbies", "New members", "Community"), ("general", "General", "Community"),
+    ("introductions", "Introductions", "Community"),
+    ("suggestions", "Suggestions", "Community"),
+    ("bot-commands", "Bot commands", "Core"),
+    ("create-event", "Create Event", "LFG & Voice"),
+    ("public-events", "Public Events", "LFG & Voice"),
+    ("community-events", "Community Events", "LFG & Voice"),
+    ("tournaments", "Tournaments", "LFG & Voice"),
+    ("giveaways", "Giveaways", "LFG & Voice"),
+):
+    for suffix, topic, impact in (
+        ("", "channel", "The managed channel could not be verified."),
+        (" mapping", "mapping", "An existing channel may need linking."),
+        (" duplicates", "duplicates", "Multiple resource candidates require review."),
+        (" permissions", "permissions", "The expected channel permissions differ."),
+        (" pin", "message", "The existing managed message could not be verified."),
+    ):
+        RULES[key + suffix] = rule(
+            f"board_{key}_{topic}", f"{title} {topic}", area, impact,
+            "Review the existing structure and managed resources.", "structure",
+            core=area in {"Core", "Games", "Support"})
+
 FALLBACK = rule("unclassified", "Additional diagnostic finding", "Review findings",
                 "The existing scanner reported a condition that needs interpretation.",
                 "Open the technical report for the exact finding.", "technical")
