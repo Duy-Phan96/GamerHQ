@@ -3114,7 +3114,8 @@ def test_rc24_enrollment_preserves_rc23_and_resumes(active_upgrade_installed,mon
     from test_staging_rc24_enrollment import prepared_pair
     import pwd
     f=active_upgrade_installed
-    source=f.source
+    # A successor branch is intentionally outside the historical RC24 installer's scope.
+    source='a8a1f8294ee6f2a42e232a27379726b451250171'
     test_rc23_enrollment_preserves_rc22_and_resumes(f,monkeypatch,None)
     git(f.mirror,'update-ref','refs/heads/main',source)
     assert git(f.mirror,'show',source+':tools/enroll_staging_rc24.py')==Path(installer.__file__).read_bytes()
@@ -3168,6 +3169,12 @@ def test_rc24_enrollment_preserves_rc23_and_resumes(active_upgrade_installed,mon
         return original_run(command,*args,**kwargs)
     monkeypatch.setattr(subprocess,'run',run)
     marker=control/installer.MARKER
+    if boundary is None and f.source != source:
+        git(f.mirror,'update-ref','refs/heads/main',f.source)
+        with pytest.raises(ValueError,match='SOURCE_SCOPE_REJECTED'):
+            installer.enroll(f.source,installer.APPROVAL)
+        assert not marker.exists() and all(p.read_bytes()==body for p,body in before.items())
+        git(f.mirror,'update-ref','refs/heads/main',source)
     if boundary=='ancestor-tampered':
         ancestors[0].write_bytes(installer.encode({**json.loads(retained[ancestors[0]]),'source':'0'*40}))
         with pytest.raises(ValueError,match='ANCESTOR_CHANGED'):
