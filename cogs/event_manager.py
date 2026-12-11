@@ -14,7 +14,7 @@ from services.tenant_routing import add_shared_entry_view
 from hosts.gamerhq.skill_resources import event_channel_identity
 from skill_runtime import ManagementConflictError
 from skill_runtime.runtime.management_router import SkillManagementError
-from cogs.event_navigation import EventPicker, EventActions, ConfirmEventChange, session_open
+from cogs.event_navigation import EventPicker, EventActions, ConfirmEventChange, session_open, EVENT_MENU_NAMES
 from cogs.event_attendance import AttendanceView, InvitationView, LeaveMembershipView
 
 import discord
@@ -29,6 +29,16 @@ from cogs.event_applications import (APPLICATION_OPERATIONS, NOTIFICATION_OPERAT
     supports_applications, editor_policy, open_application, show_review, MyApplicationsEntry)
 
 SKILL = "event-manager"
+
+
+def public_share_link(guild, channel, message):
+    """Call only after public-card identity and current projection validation."""
+    identifiers = (guild.id, channel.id, message.id)
+    if any(type(value) is not int or not 0 < value < 2**64 for value in identifiers):
+        raise ValueError("This public event link is unavailable.")
+    if message.guild is None or message.guild.id != guild.id or message.channel.id != channel.id:
+        raise ValueError("This public event link is unavailable.")
+    return "https://discord.com/channels/" + "/".join(str(value) for value in identifiers)
 
 
 def can_manage(member, event):
@@ -480,6 +490,12 @@ class EventManager(commands.Cog):
         await interaction.followup.send(content=picker.content(), view=picker, ephemeral=True)
 
     async def action(self, interaction, event_id, action):
+        menu = None
+        if action.startswith("menu:"):
+            menu = action.removeprefix("menu:")
+            if menu != "main" and menu not in EVENT_MENU_NAMES:
+                raise ValueError("Choose an event menu.")
+            action = "manage"
         if action == "cleanup-list":
             return await self.cleanup_picker(interaction)
         if action == "cleanup":
@@ -523,7 +539,13 @@ class EventManager(commands.Cog):
             manages = can_manage(interaction.user, state)
             available = hasattr(interaction, "client") and supports_attendance(interaction)
             view = EventActions(self, interaction, state, result.get("history", {}).get("occurrences", ()), manages,
-                                attendance=available, applications=supports_applications(interaction))
+                                attendance=available, applications=supports_applications(interaction),
+                                menu=menu or "main")
+            if menu is not None:
+                # The deferred component update replaces the actor-bound view
+                # using freshly fetched state and authority.
+                return await interaction.edit_original_response(content=view.content(), view=view,
+                    allowed_mentions=discord.AllowedMentions.none())
             return await interaction.followup.send(content=view.content(), view=view, ephemeral=True)
         if not can_manage(interaction.user, state):
             raise PermissionError("You don't have permission to manage this event.")
@@ -756,8 +778,13 @@ class EventManager(commands.Cog):
                     elif public[1] == "details":
                         await self.action(interaction, event_id, "browse-public")
                     else:
-                        await interaction.followup.send(interaction.message.jump_url, ephemeral=True,
-                            allowed_mentions=discord.AllowedMentions.none())
+                        url = public_share_link(interaction.guild, interaction.channel, interaction.message)
+                        view = discord.ui.View()
+                        view.add_item(discord.ui.Button(label="Open Event", url=url))
+                        await interaction.followup.send(
+                            "# Share Event\nCopy this link and send it to other server members:\n"
+                            + url + "\nThe link opens the public event card; it does not join the event.",
+                            view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
                 if member_message is not None:
                     await self.finish(interaction, event_id, member_message, after_member_change=True)
             except (ValueError, PermissionError, RuntimeError, ManagementConflictError):
