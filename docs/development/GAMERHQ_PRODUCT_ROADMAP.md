@@ -6,6 +6,20 @@ _Owner direction clarified 2026-12-03; actionable plan, not a claim that all che
 
 Use flexible AI workers on separate issue-scoped branches and GitHub Issues/PRs as their shared communication channel; the Release & Stability Manager (recognized from established release responsibility and fresh GitHub evidence, or assigned by the owner; independent of chat title) primarily integrates, coordinates live acceptance, manages protected releases and may diagnose/fix operational bugs or delegate them. Independent feature workers do not interfere with live operations or frozen releases. See [shared AI development team](MULTI_AGENT_WORKFLOW.md) and [#478](https://github.com/Duy-Phan96/GamerHQ/issues/478). Roll out after review; no new runtime, branch-protection changes, release or change to the existing product priorities is implied. The current release remains independent.
 
+## 2026-12-11 — High-priority Event Experience Patch
+
+Owner feedback during RC24 Production acceptance: Moderator Lobby Admin access, Assign Organizer not discoverable, too many event buttons, direct invite notification should link to the event text channel and provide immediate invited access, event-chat Create/Join Voice missing. [P1 coordination #503](https://github.com/Duy-Phan96/GamerHQ/issues/503) is the authoritative scoped delivery roadmap. IRM schedules this focused patch before Phase 5 live integration; preserve previously qualified XP work (#458), do not mix unrelated UX/profile/role-hierarchy work or reopen frozen RC24. Existing #418 voice task reprioritized; event-only subset of #468 advanced, other UX and post-XP member list remain deferred.
+
+| Order | Outcome | Next gate |
+| --- | --- | --- |
+| 1 | Delegated Community Moderator Lobby Admin | Existing implementation is owner/admin-only and reads legacy lobby records. Review canonical active Skill authority, exact scoped delegation, private-event visibility and confirmed closure; no broad role grant or channel-only bypass. |
+| 2 | Clear event navigation and organizer transfer | Role-aware grouped actions, discoverable Assign Organizer, preserve actor/tenant/official-policy checks; diagnose actual missing control before claiming root cause. |
+| 3 | Direct invite and Event Chat link | Replace normal /lfg invitations DM journey with verified event-chat access/link; separate invitation from attendance, capacity, application policy and XP; preserve recovery. |
+| 4 | Persistent Join Event Voice | Reuse #418 on-demand managed room, concurrent join/restart/empty cleanup; preserve chat and existing lifecycle, no second scheduler. |
+| 5 | Focused paired acceptance and protected release | Exact compatible Host/Skill/SDK tests, privacy, role revocation, two tenants, Staging/Servertest as applicable, explicit owner Production gate. Recheck Phase5 completion semantics afterward. |
+
+RC24 Production active and healthy per owner receipt. All three recruitment positions and 7/7 Moderator effective access tests accepted by owner; Applications board 5/5 member smoke and Official Event UI authorization passed. Full organizer transfer/revocation/isolation and other deferred A04/A09/A10/A13 evidence remain open (#496/#459). No independent exhaustive ACL acceptance claimed. No code change, implementation claim, cross-repository write authorization or live permission expansion implied by this roadmap.
+
 ## Post-launch development roadmap V2 — owner approval 2026-12-09
 
 RC17 Production is active and member acceptance was reported successful. See [release PR #437](https://github.com/Duy-Phan96/GamerHQ/pull/437): protected deployment, healthy container, 15/15 content updates, 17 editable boards, all four Skills enabled. Individual detailed Skill health remains a separate operational check. This post-launch decision supersedes the earlier development freeze and immediate pre-launch work order below; historical evidence remains intact. Community growth is handled in a separate conversation; this register covers engineering and server optimization.
