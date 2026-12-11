@@ -31,8 +31,8 @@ class EventReminderTests(unittest.IsolatedAsyncioTestCase):
         member.send = AsyncMock()
         guild.fetch_member = AsyncMock(return_value=member)
         runtime = SimpleNamespace(call_management=AsyncMock(), registry=SimpleNamespace(contains=lambda _: True,
-            get=lambda _: SimpleNamespace(manifest=SimpleNamespace(management_apis=[
-                SimpleNamespace(id=contract) for contract in reminders.CONTRACTS]))),
+            get=lambda _: SimpleNamespace(manifest=SimpleNamespace(management_apis=SimpleNamespace(exposes=[
+                SimpleNamespace(id=contract) for contract in reminders.CONTRACTS])))),
             state=SimpleNamespace(is_enabled=AsyncMock(return_value=True)),
             manager=SimpleNamespace(is_running=lambda **kw: True))
         return runtime, guild, channel, message, member
@@ -100,7 +100,8 @@ class EventReminderTests(unittest.IsolatedAsyncioTestCase):
             runtime.call_management.assert_awaited_once_with(guild_id=1, skill_id="event-manager",
                 contract_id="event-manager.reminders-due.v1", payload={})
             runtime.call_management.reset_mock()
-            runtime.registry.get = lambda _: SimpleNamespace(manifest=SimpleNamespace(management_apis=[]))
+            runtime.registry.get = lambda _: SimpleNamespace(
+                manifest=SimpleNamespace(management_apis=SimpleNamespace(exposes=[])))
             await reminders.sync(runtime, guild)
             runtime.call_management.assert_not_awaited()
 
