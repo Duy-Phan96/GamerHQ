@@ -3115,7 +3115,7 @@ def test_rc24_enrollment_preserves_rc23_and_resumes(active_upgrade_installed,mon
     import pwd
     f=active_upgrade_installed
     source=f.source
-    test_rc23_enrollment_preserves_rc22_repairs_and_resumes(f,monkeypatch,None)
+    test_rc23_enrollment_preserves_rc22_and_resumes(f,monkeypatch,None)
     git(f.mirror,'update-ref','refs/heads/main',source)
     assert git(f.mirror,'show',source+':tools/enroll_staging_rc24.py')==Path(installer.__file__).read_bytes()
     account=pwd.getpwnam('gamerhq-staging-bridge')
