@@ -337,7 +337,7 @@ def project(findings):
     for row in rows:
         if row.priority < Priority.RECOMMENDATION:
             continue
-        key = (row.rule.check_id, row.technical_name)
+        key = row.rule.check_id
         if key in seen:
             continue
         seen.add(key)
