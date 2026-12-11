@@ -51,7 +51,7 @@ Production RC14 reference launch accepted by owner; [#419](https://github.com/Du
 | P0 | Clear copy, current guides and links | Prepare channel-specific text updates, preserve existing components, affiliate disclosures, custom edits and identity; inspect skipped/restricted boards separately. No new announcement or duplicate cleanup without reviewed scope. |
 | P1 | Consistent member UX | Reduce public controls; selective confirmations, game navigation #417; existing My Events button retained. |
 | P1 | Event invitation and voice-ready link | #418, private invitation surface and explicit acceptance before chat access; T-16 when voice ready, scheduler/identity/retry checks. |
-| P1 | Temporary voice guide, Manage Voice, spoken language | #415, optional language flag, no International choice; absence of language means no flag. Existing authorization and native invites preserved. |
+| P1 | Temporary voice guide, Manage Voice, spoken language | #415: existing public guide and button present; #492 scoped private-panel usage guidance prepared, offline CI and later review required. Optional language flag remains separate; no International choice; absence of language means no flag. Existing authorization and native invites preserved. |
 | P2 | Further polish and new Skills | Member feedback, targeted health warnings, progression and other optional features separately. |
 
 ## Preserved product and platform backlog
