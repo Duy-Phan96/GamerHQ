@@ -59,8 +59,9 @@ def fixture():
             return channel
         guild.create_text_channel = AsyncMock(side_effect=make_channel)
         policy = {"categoryId": 10, "allowPublic": False, "maxResources": 10}
-        adapter = lambda **kw: GamerHQManagedResources(guild=guild, skill_id=kw.get("skill_id", "event-manager"),
-            permissions=CapabilityPermissions(("discord.resources.manage",)), policy=kw.get("policy", policy))
+        def adapter(**kw):
+            return GamerHQManagedResources(guild=guild, skill_id=kw.pop("skill_id", "event-manager"),
+                permissions=CapabilityPermissions(("discord.resources.manage",)), policy=kw.pop("policy", policy), **kw)
         yield SimpleNamespace(guild=guild, member=member, channels=channels, messages=messages, adapter=adapter)
 
 
@@ -418,3 +419,87 @@ def test_template_binding_requires_owner_verified_core_mapping_and_preserves_pol
             apply_template_event_binding(guild, 50, plan, guild.me)
         assert json.loads(db.get_setting(key)) == policy
     guild.create_text_channel.assert_not_awaited()
+
+
+def test_on_demand_voice_only_explicit_join_creates_and_scheduler_cannot_recreate(fixture):
+    async def scenario():
+        explicit = False
+        now = 1000
+        guild = fixture.guild
+        guild.unavailable = False
+        from hosts.gamerhq.event_voice_observations import EventVoiceObservations
+        observer = EventVoiceObservations(ready=lambda: True, clock=lambda: now)
+        adapter = fixture.adapter(voice_on_demand=True, voice_join_authorized=lambda: explicit,
+                                  voice_observations=observer, clock=lambda: now)
+        sequence = 300
+        def create(name, **kwargs):
+            nonlocal sequence
+            channel = MagicMock(spec=discord.VoiceChannel)
+            channel.id, channel.guild, channel.category_id = sequence, guild, 10
+            sequence += 1
+            channel.name, channel.members, channel.voice_states = name, [], {}
+            channel.overwrites_for.return_value = discord.PermissionOverwrite()
+            channel.set_permissions = AsyncMock()
+            channel.edit = AsyncMock()
+            async def remove(**kwargs):
+                fixture.channels.remove(channel)
+            channel.delete = AsyncMock(side_effect=remove)
+            fixture.channels.append(channel)
+            return channel
+        guild.create_voice_channel = AsyncMock(side_effect=create)
+        spec = {"key": "voice:raid:123", "name": "Raid", "member_ids": (50,)}
+        with pytest.raises(TransientHostError, match="absent"):
+            await adapter.ensure_voice(**spec)
+        guild.create_voice_channel.assert_not_awaited()
+        explicit = True
+        first = await adapter.ensure_voice(**spec)
+        explicit = False
+        assert first["channelId"] == "300"
+        assert await adapter.ensure_voice(**spec) == first
+        guild.create_voice_channel.assert_awaited_once()
+        voice = fixture.channels[0]
+        assert not await adapter.retire_voice(key=spec["key"])
+        now += 121
+        assert not await adapter.retire_voice(key=spec["key"])
+        now += 121
+        voice.voice_states = {50: object()}
+        assert not await adapter.retire_voice(key=spec["key"])
+        voice.delete.assert_not_awaited()
+        voice.voice_states = {}
+        assert not await adapter.retire_voice(key=spec["key"])
+        now += 121
+        observer.invalidate(guild.id, voice.id)  # intervening join/leave
+        assert not await adapter.retire_voice(key=spec["key"])
+        now += 121
+        assert await adapter.retire_voice(key=spec["key"])
+        voice.delete.assert_awaited_once()
+        with pytest.raises(TransientHostError, match="absent"):
+            await adapter.ensure_voice(**spec)
+        guild.create_voice_channel.assert_awaited_once()
+        explicit = True
+        second = await adapter.ensure_voice(**spec)
+        assert second["channelId"] == "301" and second["resourceKey"] == first["resourceKey"]
+    asyncio.run(scenario())
+
+
+def test_on_demand_missing_or_uncertain_voice_is_not_recreated_by_scheduler(fixture):
+    async def scenario():
+        guild = fixture.guild
+        guild.create_voice_channel = AsyncMock()
+        adapter = fixture.adapter(voice_on_demand=True, voice_join_authorized=lambda: False)
+        key = "voice:missing"
+        with adapter._claim(key, "voice") as (state, save):
+            state["channelId"] = 300
+            save()
+        with pytest.raises(TransientHostError, match="absent"):
+            await adapter.ensure_voice(key=key, name="Raid", member_ids=(50,))
+        assert await adapter.retire_voice(key=key)
+        guild.create_voice_channel.assert_not_awaited()
+        for flag in ("creating", "retainLegacy"):
+            key = "voice:" + flag
+            with adapter._claim(key, "voice") as (state, save):
+                state[flag] = True
+                save()
+            assert not await adapter.retire_voice(key=key)
+        guild.create_voice_channel.assert_not_awaited()
+    asyncio.run(scenario())
