@@ -119,6 +119,12 @@ class GamerHQDiscordAdapter:
             raise InvalidHostOperationError("Permission-bearing roles cannot be Skill rewards.")
         if me is None or not me.guild_permissions.manage_roles or not (role < me.top_role):
             raise HostPermissionDeniedError("GamerHQ cannot safely manage this reward role.")
+        if self.skill_id == "progression":
+            from services.progression_role_policy import require_unreserved_role
+            try:
+                require_unreserved_role(self.guild, role)
+            except ValueError as exc:
+                raise InvalidHostOperationError(str(exc)) from exc
         return role
 
     async def grant_role(self, *, member_id: int, role_id: int) -> bool:
@@ -129,6 +135,20 @@ class GamerHQDiscordAdapter:
                 member = await self.guild.fetch_member(int(member_id))
             except (discord.Forbidden, discord.NotFound, discord.HTTPException) as exc:
                 raise _translate_discord_error(exc) from exc
+        if self.skill_id == "progression" and (
+                getattr(member, "bot", False) or getattr(getattr(member, "guild", None), "id", None) != self.guild_id):
+            raise InvalidHostOperationError("Progression rewards require a current human member.")
+        if self.skill_id == "progression" and self.permissions.allows(SkillCapability.STORAGE_ATOMIC.value):
+            # Candidate level-role effects must remain cosmetic at the point
+            # of grant. The public grant_role contract carries no grant purpose;
+            # fail closed for access-bearing roles until a purpose-bound public
+            # contract exists. Old 0.2.0 behavior remains compatible.
+            from services.progression_role_policy import require_no_channel_grants
+            role = self._reward_role(role_id)
+            try:
+                require_no_channel_grants(self.guild, role)
+            except ValueError as exc:
+                raise InvalidHostOperationError(str(exc)) from exc
         if role in member.roles:
             return False
         try:
