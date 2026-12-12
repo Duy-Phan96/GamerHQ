@@ -306,3 +306,8 @@ Separate RC26-based worker slice prepares bounded native presence intervals usin
 ### 2026-12-12 — #511 automatic Event XP planning foundation
 
 Uncalled duration planner on isolated branch preserves canonical manual-completion award identities and existing Progression caps; selects by occurrence start epoch, fails closed on legacy receipt conflict or unresolved eligibility. No execution, registered receipt contract or activated policy. See [R3 gateway and award details](APPRECIATION_GATEWAY_PRESENCE_511.md), [#511](https://github.com/Duy-Phan96/GamerHQ/issues/511). Exact qualification pending; no RC26 release changes.
+
+
+### 2026-12-12 — #511 read-only legacy completion cutover review
+
+Event Manager [draft #33](https://github.com/Duy-Phan96/gamerhq-skill-event-manager/pull/33) checks both retained completion receipts and pending pointers for pre-epoch outstanding work, post-epoch conflict (including acknowledged), malformed/orphan state and incomplete scans. Counts only; no migration or activation, clean scan still requires review. See [R3 review details](APPRECIATION_GATEWAY_PRESENCE_511.md). Trusted snapshot, actual mutual exclusion/transport and IRM review remain pending; no RC26 release changes.
