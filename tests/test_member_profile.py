@@ -124,5 +124,56 @@ class MemberProfileTests(unittest.TestCase):
         self.assertEqual(profile.platforms, ("PC", "Xbox"))
 
 
+    def test_short_gaming_field_is_unchanged(self):
+        member = self.member(FakeGuild([]), [])
+        profile = profiles.MemberProfile(42, "Player One", None, (), (), ("PC",), ("Elden Ring", "Overwatch 2"), False)
+        embed = profiles.profile_embed(member, profile)
+        self.assertEqual(embed.fields[0].value, "**Games:** Elden Ring, Overwatch 2\n**Platforms:** PC")
+        self.assertIsNone(profiles.profile_game_list_file(profile))
+
+    def test_large_game_list_is_bounded_and_full_export_preserved(self):
+        member = self.member(FakeGuild([]), [])
+        games = tuple(f"Game {i:03d} " + "🎮" * 25 for i in range(80))
+        profile = profiles.MemberProfile(42, "Player One", member.joined_at, (), (), ("PC", "Xbox"), games, True)
+        embed = profiles.profile_embed(member, profile)
+        gaming = embed.fields[0].value
+        self.assertLessEqual(len(gaming.encode("utf-16-le")) // 2, 1024)
+        self.assertTrue(gaming.startswith(f"**Games:** {games[0]}"))
+        self.assertIn("**Platforms:** PC, Xbox", gaming)
+        shown = gaming.split("\n", 1)[0].removeprefix("**Games:** ").split(", ")
+        self.assertEqual(tuple(shown), games[:len(shown)])
+        self.assertIn(f"… {len(games) - len(shown)} more games.", gaming)
+        self.assertIn("Server Booster", embed.fields[1].value)
+        exported = profiles.profile_game_list_file(profile)
+        self.assertEqual(exported.filename, "gamerhq-games.txt")
+        try:
+            self.assertEqual(exported.fp.read().decode("utf-8"), "\n".join(games) + "\n")
+        finally:
+            exported.close()
+            exported.fp.close()
+
+    def test_exact_field_boundary_and_oversized_first_name(self):
+        member = self.member(FakeGuild([]), [])
+        prefix = "**Games:** "
+        exact = "a" * (1024 - len(prefix))
+        for game, expected_overflow in ((exact, False), (exact + "a", True)):
+            with self.subTest(overflow=expected_overflow):
+                profile = profiles.MemberProfile(42, "Player One", None, (), (), (), (game,), False)
+                embed = profiles.profile_embed(member, profile)
+                self.assertLessEqual(len(embed.fields[0].value.encode("utf-16-le")) // 2, 1024)
+                if expected_overflow:
+                    self.assertEqual(embed.fields[0].value, "**Games:** 1 game selected.")
+                else:
+                    self.assertEqual(embed.fields[0].value, prefix + exact)
+                exported = profiles.profile_game_list_file(profile)
+                self.assertEqual(exported is not None, expected_overflow)
+                if exported is not None:
+                    try:
+                        self.assertEqual(exported.fp.read().decode("utf-8"), game + "\n")
+                    finally:
+                        exported.close()
+                        exported.fp.close()
+
+
 if __name__ == "__main__":
     unittest.main()
