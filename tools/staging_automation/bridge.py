@@ -17,7 +17,8 @@ def assert_active_epoch_image(backend, state):
     from tools.staging_dispatch import protected_file
     generation = backend.policy['tenantPilotGeneration']
     image, commit = generation['baselineImage'], generation['baselineCommit']
-    from .pilot_generation import is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, is_rc14_upgrade, is_rc15_upgrade, is_rc16_upgrade, is_rc17_upgrade, is_rc18_upgrade, is_rc19_upgrade, is_rc20_upgrade, is_rc21_upgrade, is_rc22_upgrade, is_rc23_upgrade, is_rc24_upgrade, is_rc25_upgrade
+    from .pilot_generation import is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, is_rc14_upgrade, is_rc15_upgrade, is_rc16_upgrade, is_rc17_upgrade, is_rc18_upgrade, is_rc19_upgrade, is_rc20_upgrade, is_rc21_upgrade, is_rc22_upgrade, is_rc23_upgrade, is_rc24_upgrade, is_rc25_upgrade, is_rc26_upgrade
+    rc26 = is_rc26_upgrade(backend.policy)
     rc25 = is_rc25_upgrade(backend.policy)
     rc24 = is_rc24_upgrade(backend.policy)
     rc23 = is_rc23_upgrade(backend.policy)
@@ -54,7 +55,23 @@ def assert_active_epoch_image(backend, state):
     current = backend.inspect()
     if current['Image'] != image or current['Config']['Labels'].get('org.opencontainers.image.revision') != commit:
         raise Denied('RECOVERY_REQUIRES_OWNER')
-    if rc25:
+    if rc26:
+        from .rc26_packages import (verify_prepared_packages, require_retained_release,
+                                    SKILL_VERSION, FALLBACK_VERSION)
+        from .rc26_restore import verify_restore_rehearsal
+        if state.get('approvedImage') != image:
+            raise Denied('RECOVERY_REQUIRES_OWNER')
+        runtime = backend.skill()
+        if candidate_active:
+            verify_prepared_packages(prepared)
+            verify_restore_rehearsal(prepared)
+            if runtime.get('version') != SKILL_VERSION:
+                raise Denied('VERSION_REQUIRES_OWNER')
+        elif runtime.get('version') != FALLBACK_VERSION:
+            raise Denied('VERSION_REQUIRES_OWNER')
+        release = json.loads(Path(backend.profile['releaseFile']).read_bytes())
+        require_retained_release(release, FALLBACK_VERSION)
+    elif rc25:
         from .rc25_packages import (verify_prepared_packages, require_retained_release,
                                     SKILL_VERSION, FALLBACK_VERSION)
         from .rc25_restore import verify_restore_rehearsal
@@ -522,7 +539,7 @@ def main():
             result = execute(operation, envelope['configuration'], policy, state, backend, lambda value: write_record(state_file, value))
         except Exception as error:
             audit('automation-' + operation, 'FAILED', audit_id=audit_id)
-            if operation == 'tenant-pilot-activation-prepare' and profile.get('pilotGeneration') in {'active-pilot-rc21-v20', 'active-pilot-rc22-v21', 'active-pilot-rc23-v22', 'active-pilot-rc24-v23', 'active-pilot-rc25-v24'}:
+            if operation == 'tenant-pilot-activation-prepare' and profile.get('pilotGeneration') in {'active-pilot-rc21-v20', 'active-pilot-rc22-v21', 'active-pilot-rc23-v22', 'active-pilot-rc24-v23', 'active-pilot-rc25-v24', 'active-pilot-rc26-v25'}:
                 try:
                     audit_prepare_failure(audit_id, error)
                 except Exception:
