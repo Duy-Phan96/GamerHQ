@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc28] - 2026-12-12
+
+### Fixed
+
+- Restore the persistent Moderator Lobby Admin entry when the native Event Manager starts; existing boards work without republication (#503).
+
+### Safety
+
+- Host-only correction; keep Event Manager 0.1.10, SDK 0.3.3, Progression 0.3.0 and unrelated Skill pins unchanged. No ACL, schema or XP-policy changes. Exact CI, sealed-image qualification, protected activation and functional acceptance remain required.
+
 ## [1.0.0-beta.2-rc27] - 2026-12-12
 
 ### Fixed
