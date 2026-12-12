@@ -214,9 +214,83 @@ class AdminSession(SafeView):
         return bool(valid)
 
 
+async def native_admin_cog(interaction):
+    """Review current administrator and tenant before entering native controls."""
+    from database import tenants
+    from hosts.gamerhq.event_cutover import owns_events
+    guild = interaction.guild
+    if not admin(guild, interaction.user):
+        raise PermissionError("Only the server owner or an administrator can manage all lobbies.")
+    tenants.require_guild(guild.id)
+    if not owns_events(guild.id):
+        raise ValueError("Native Event Manager is not active for this server.")
+    member = await current_admin(guild, interaction.user.id)
+    if member.id != interaction.user.id:
+        raise PermissionError("Current administrator identity could not be verified.")
+    cog = interaction.client.get_cog("EventManager")
+    if cog is None:
+        raise ValueError("Native Event Manager is unavailable.")
+    return cog
+
+
+async def open_native_overview(interaction):
+    """Private entry, even when there are no personal or open events."""
+    if not admin(interaction.guild, interaction.user):
+        return await interaction.response.send_message(
+            "Only the server owner or an administrator can open this overview.", ephemeral=True)
+    await interaction.response.defer(ephemeral=True)
+    try:
+        await native_admin_cog(interaction)
+    except (ValueError, PermissionError, RuntimeError, discord.HTTPException, TimeoutError, OSError):
+        return await interaction.edit_original_response(
+            content="Native lobby administration is unavailable. Review current access and Event Manager health.", view=None)
+    await interaction.edit_original_response(
+        content="# Lobby Administration · Event Manager\n"
+                "Manage all current server events, including sessions closed by moderators, "
+                "or review retained chats of deleted events for cleanup. "
+                "Deletion requires a separate event-specific confirmation.",
+        view=NativeAdminHub(interaction.guild.id, interaction.user.id),
+        allowed_mentions=discord.AllowedMentions.none())
+
+
+class NativeAdminHub(AdminSession):
+    """Reuse the native lifecycle and cleanup controls; never write legacy SQL."""
+    def __init__(self, guild_id, actor_id):
+        super().__init__(guild_id, actor_id, timeout=240)
+
+    async def dispatch(self, interaction, *, cleanup):
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.defer(ephemeral=True)
+        from skill_runtime.runtime.management_router import SkillManagementError
+        from skill_runtime import ManagementConflictError
+        try:
+            cog = await native_admin_cog(interaction)
+            if cleanup:
+                await cog.cleanup_picker(interaction)
+            else:
+                await cog.navigate(interaction, "manage", ignore_channel=True, server=True)
+        except (ValueError, PermissionError, RuntimeError, ManagementConflictError,
+                SkillManagementError, discord.HTTPException, TimeoutError, OSError):
+            await interaction.followup.send(
+                "Native lobby review is unavailable. No deletion was requested.", ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none())
+
+    @discord.ui.button(label="All Server Events", style=discord.ButtonStyle.primary)
+    async def all_events(self, interaction, button):
+        await self.dispatch(interaction, cleanup=False)
+
+    @discord.ui.button(label="Deleted Events – Cleanup", style=discord.ButtonStyle.secondary)
+    async def deleted_events(self, interaction, button):
+        await self.dispatch(interaction, cleanup=True)
+
+
 async def open_overview(interaction):
     if not admin(interaction.guild, interaction.user):
         return await interaction.response.send_message('Only the server owner or an administrator can open this overview.', ephemeral=True)
+    from hosts.gamerhq.event_cutover import owns_events
+    if owns_events(interaction.guild.id):
+        return await open_native_overview(interaction)
     await interaction.response.defer(ephemeral=True)
     content, rows, total, page = overview(interaction.guild)
     await interaction.edit_original_response(content=content,
