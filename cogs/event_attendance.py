@@ -199,7 +199,9 @@ class InvitationView(EventView):
             return await interaction.followup.send(str(error)[:300], ephemeral=True)
         self.stop()
         await interaction.edit_original_response(content=f"Invitation {result['state']}.", view=None)
-        if result.get("synchronizationPending") is True and result["state"] in ("accepted", "declined"):
+        committed = ((accept is True and result["state"] == "accepted")
+                     or (accept is False and result["state"] == "declined"))
+        if result.get("synchronizationPending") is True and committed:
             # A declined direct invitation also revokes its temporary chat ACL.
             # The committed self-response authorizes only this reconciliation.
             message = ("You are now an event member." if result["state"] == "accepted"
