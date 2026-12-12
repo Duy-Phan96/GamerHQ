@@ -725,8 +725,10 @@ class SkillEventEditor(discord.ui.View):
                 result = await api(interaction, "update" if self.event_id else "create", self.payload())
                 self.submitted = True
                 event = result["event"]
+                synchronized = False
                 try:
                     synced = await api(interaction, "reconcile", {"eventId": event["id"]})
+                    synchronized = True
                     message = "Event saved and its persistent area synchronized." if event.get("config", {}).get("chatEnabled", True) else "Event saved. Event chat is off."
                     if synced and synced.get("publicCard") == "PUBLISHED":
                         message += " Public event card published in Looking for Group."
@@ -742,14 +744,14 @@ class SkillEventEditor(discord.ui.View):
                 await interaction.edit_original_response(content=message, view=None)
                 self.stop()
                 if "invited" in event:
-                    from cogs.event_manager import notify_invited
+                    from cogs.event_manager import notify_saved_invites
                     recipients = set(event["invited"]) - self.original_invites
                     if recipients:
-                        delivery = await notify_invited(interaction.guild, recipients)
+                        delivery = await notify_saved_invites(interaction, event, recipients, synchronized=synchronized)
                         await interaction.followup.send(
                             f"Invitations saved. DM delivery: {delivery['delivered']} confirmed, "
                             f"{delivery['unconfirmed']} unconfirmed. "
-                            "All invited players can use /lfg invitations even without a DM.",
+                            "Invited players can use their event chat when access is ready, or /lfg invitations even without a DM.",
                             ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
             except (ValueError, RuntimeError) as error:
                 await interaction.followup.send(str(error)[:1500], ephemeral=True)

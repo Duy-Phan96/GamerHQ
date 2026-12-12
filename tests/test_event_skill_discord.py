@@ -614,3 +614,153 @@ class PublicCardLockRegressionTests(unittest.IsolatedAsyncioTestCase):
                 cog.member_action.assert_awaited_once()
                 cog.finish.assert_awaited_once()
                 self.assertFalse(lock.locked())
+
+
+class PublicEventShareRegressionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_share_returns_copyable_public_card_url_without_mutating_event(self):
+        from services import public_event_cards as cards
+        guild = SimpleNamespace(id=900)
+        channel = SimpleNamespace(id=901)
+        message = SimpleNamespace(id=902, guild=guild, channel=channel,
+                                  jump_url="https://invalid.example/not-the-card")
+        interaction = SimpleNamespace(
+            data={"custom_id": "gamerhq:lfg-card:share:" + "a" * 32 + ":123"},
+            guild=guild, channel=channel, message=message,
+            response=SimpleNamespace(is_done=lambda: False, defer=AsyncMock()),
+            followup=SimpleNamespace(send=AsyncMock()))
+        cog = MagicMock(spec=EventManager)
+        with patch.object(cards, "guild_lock", return_value=asyncio.Lock()), \
+             patch.object(cards, "resolve_control", return_value=("one", 123)), \
+             patch.object(cards, "project", return_value={"one": SimpleNamespace(start_at=123)}), \
+             patch("cogs.event_manager.require_event_ready", AsyncMock()), \
+             patch("cogs.event_manager.call", AsyncMock(return_value={})) as api:
+            await EventManager.on_interaction(cog, interaction)
+        url = "https://discord.com/channels/900/901/902"
+        sent = interaction.followup.send.await_args
+        self.assertIn(url, sent.args[0])
+        self.assertNotIn(message.jump_url, sent.args[0])
+        self.assertTrue(sent.kwargs["ephemeral"])
+        self.assertEqual(sent.kwargs["view"].children[0].label, "Open Event")
+        self.assertEqual(sent.kwargs["view"].children[0].url, url)
+        self.assertEqual([item.args[1] for item in api.await_args_list], ["list"])
+        cog.member_action.assert_not_called()
+        cog.finish.assert_not_called()
+
+    async def test_share_denies_stale_private_or_foreign_card(self):
+        from services import public_event_cards as cards
+        guild = SimpleNamespace(id=900)
+        channel = SimpleNamespace(id=901)
+        for identity, projected, message_guild in (
+            (None, {}, guild),
+            (("one", 123), {}, guild),
+            (("one", 123), {"one": SimpleNamespace(start_at=124)}, guild),
+            (("one", 123), {"one": SimpleNamespace(start_at=123)}, SimpleNamespace(id=999)),
+        ):
+            with self.subTest(identity=identity, projected=projected, guild=message_guild.id):
+                interaction = SimpleNamespace(
+                    data={"custom_id": "gamerhq:lfg-card:share:" + "a" * 32 + ":123"},
+                    guild=guild, channel=channel,
+                    message=SimpleNamespace(id=902, guild=message_guild, channel=channel),
+                    response=SimpleNamespace(is_done=lambda: False, defer=AsyncMock()),
+                    followup=SimpleNamespace(send=AsyncMock()))
+                cog = MagicMock(spec=EventManager)
+                with patch.object(cards, "guild_lock", return_value=asyncio.Lock()), \
+                     patch.object(cards, "resolve_control", return_value=identity), \
+                     patch.object(cards, "project", return_value=projected), \
+                     patch("cogs.event_manager.require_event_ready", AsyncMock()), \
+                     patch("cogs.event_manager.call", AsyncMock(return_value={})):
+                    await EventManager.on_interaction(cog, interaction)
+                sent = interaction.followup.send.await_args
+                self.assertIn("no longer available", sent.args[0])
+                self.assertNotIn("https://", sent.args[0])
+                self.assertNotIn("view", sent.kwargs)
+                cog.member_action.assert_not_called()
+                cog.finish.assert_not_called()
+
+    def test_share_link_rejects_mismatched_message_channel(self):
+        from cogs.event_manager import public_share_link
+        guild = SimpleNamespace(id=1)
+        channel = SimpleNamespace(id=2)
+        with self.assertRaises(ValueError):
+            public_share_link(guild, channel,
+                SimpleNamespace(id=3, guild=guild, channel=SimpleNamespace(id=4)))
+
+
+class OrganizerDiscoverabilityTests(unittest.IsolatedAsyncioTestCase):
+    async def test_event_classification_explains_organizer_authority_without_granting_it(self):
+        actor = SimpleNamespace(id=10, guild_permissions=discord.Permissions.none())
+        interaction = SimpleNamespace(user=actor, guild=SimpleNamespace(id=1))
+        event = {"id": "one", "ownerId": "10", "members": ["10"], "status": "active",
+                 "config": {"name": "Raid", "visibility": "public", "kind": "once"}}
+        member_view = EventActions(None, interaction, event, [], True)
+        self.assertIn("Member Event", member_view.content())
+        self.assertIn("only available for official events", member_view.content())
+        self.assertNotIn("Organizer & Team", [item.label for item in member_view.children])
+        official = {**event, "official": True, "canManageOfficial": True, "canReassignOfficial": False}
+        organizer_view = EventActions(None, interaction, official, [], True)
+        self.assertIn("Only a server administrator", organizer_view.content())
+        self.assertNotIn("Organizer & Team", [item.label for item in organizer_view.children])
+        administrator = EventActions(None, interaction, {**official, "canReassignOfficial": True}, [], True)
+        self.assertIn("Organizer & Team", [item.label for item in administrator.children])
+        self.assertNotIn("Only a server administrator", administrator.content())
+        ordinary = EventActions(None, interaction, official, [], False)
+        self.assertNotIn("Only a server administrator", ordinary.content())
+        self.assertNotIn("Organizer & Team", [item.label for item in ordinary.children])
+
+
+class EventVoiceButtonTests(unittest.IsolatedAsyncioTestCase):
+    async def test_persistent_voice_card_requires_identity_then_dispatches(self):
+        guild = SimpleNamespace(id=1, me=SimpleNamespace(id=99))
+        interaction = SimpleNamespace(guild=guild, channel=SimpleNamespace(id=100),
+            message=SimpleNamespace(id=200, author=guild.me),
+            data={"custom_id": "gamerhq:event:voice:" + "a" * 32},
+            response=SimpleNamespace(is_done=lambda: False, defer=AsyncMock()),
+            followup=SimpleNamespace(send=AsyncMock()))
+        cog = MagicMock(spec=EventManager)
+        with patch("cogs.event_manager.event_channel_identity", return_value=None), \
+             patch("cogs.event_manager.join_event_voice", AsyncMock()) as join:
+            await EventManager.on_interaction(cog, interaction)
+            join.assert_not_awaited()
+        with patch("cogs.event_manager.event_channel_identity", return_value="raid") as identity, \
+             patch("cogs.event_manager.join_event_voice", AsyncMock()) as join:
+            await EventManager.on_interaction(cog, interaction)
+            identity.assert_called_once_with(interaction.channel, guild_id=1, message_id=200,
+                                             control_id=interaction.data["custom_id"])
+            join.assert_awaited_once_with(interaction, "raid")
+            cog.action.assert_not_awaited()
+
+    async def test_voice_join_contract_and_link_only_after_verified_resource(self):
+        from cogs.event_manager import join_event_voice
+        guild = SimpleNamespace(id=1, me=SimpleNamespace(id=99))
+        member = MagicMock(spec=discord.Member)
+        member.id, member.guild, member.bot, member.voice = 10, guild, False, None
+        guild.fetch_member = AsyncMock(return_value=member)
+        channel = MagicMock(spec=discord.VoiceChannel)
+        channel.id, channel.guild = 300, guild
+        guild.fetch_channel = AsyncMock(return_value=channel)
+        interaction = SimpleNamespace(guild=guild, user=member, followup=SimpleNamespace(send=AsyncMock()))
+        start = 2000000000
+        detail = {"state": {"id": "raid", "status": "active", "revision": 2,
+                    "config": {"voiceEnabled": True, "visibility": "private", "durationMinutes": 120},
+                    "nextSession": {"startAt": start}},
+                  "history": {"occurrences": [{"startAt": start, "status": "scheduled", "revision": 4}]}}
+        joined = {"eventId": "raid", "startAt": start, "resourceKey": f"voice:raid:{start}",
+                  "channelId": "300", "joinGraceUntil": start + 120}
+        for verified in (False, True):
+            with patch("cogs.event_manager.supports_event_voice", return_value=True), \
+                 patch("cogs.event_manager.time.time", return_value=start - 60), \
+                 patch("cogs.event_manager.require_event_ready", AsyncMock()), \
+                 patch("cogs.event_manager.call", AsyncMock(side_effect=[detail, joined])) as api, \
+                 patch("cogs.event_manager.event_voice_identity", return_value=verified):
+                if not verified:
+                    with self.assertRaises(PermissionError):
+                        await join_event_voice(interaction, "raid")
+                    interaction.followup.send.assert_not_awaited()
+                else:
+                    await join_event_voice(interaction, "raid")
+                    sent = interaction.followup.send.await_args
+                    self.assertTrue(sent.kwargs["ephemeral"])
+                    self.assertEqual(sent.kwargs["view"].children[0].url, "https://discord.com/channels/1/300")
+                api.assert_awaited_with(interaction, "voice-join", {"eventId": "raid", "startAt": start,
+                    "eventRevision": 2, "occurrenceRevision": 4})
+        member.move_to.assert_not_awaited()
