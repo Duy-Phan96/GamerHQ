@@ -2660,7 +2660,7 @@ RC29_PREDECESSOR_ACTIVATION_RUN = '49010220935'
 RC29_SOURCE_PATHS = ('CHANGELOG.md', 'VERSION', 'cogs/event_manager.py',
                      'cogs/lobby_admin.py', 'cogs/lobby_moderation.py',
                      'tests/test_lobby_moderation_host.py')
-RC29_PROTECTED_SOURCE_PATHS = RC27_PROTECTED_SOURCE_PATHS + ('hosts', 'services')
+RC29_PROTECTED_SOURCE_PATHS = RC28_PROTECTED_SOURCE_PATHS
 
 
 def verify_rc29_source_delta(git):
