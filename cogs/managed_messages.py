@@ -220,8 +220,7 @@ class Main(EditorView):
         from services import managed_rules as rules
         if draft['key'] != rules.key(session.guild):
             self.button('Manage Buttons', self.buttons)
-        self.button('Preview', self.preview)
-        self.button('Save', self.preview, style=discord.ButtonStyle.primary)
+        self.button('Review Changes', self.preview, style=discord.ButtonStyle.primary)
         self.button('Reset to Default', self.reset)
         self.button('Back', self.back)
         self.button('Cancel', self.cancel)
