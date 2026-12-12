@@ -62,6 +62,11 @@ hex characters; commit identities are full 40-character lowercase Git SHAs.
 | overlay.event | version, source_sha256, tag_commit, pr_commit, fallback_version, three named pr_runs (portable, host_pair, official_pair), main_run, tag_run, exact existing capability set |
 | overlay.progression | tag_commit, exact existing capability set; version/hash come from public_packages |
 
+The three PR selectors refer respectively to the Event Manager repository's
+fixed workflows ci.yml, phase5-completion-pair.yml, and official-pair.yml.
+These roles were checked against historical exact-run metadata; the manifest
+validator itself does not query or verify CI.
+
 IDs are bounded positive integers, not booleans. Candidate version must be
 newer than fallback, production no newer than fallback; conflicting
 baseline identities, duplicate run IDs or export artifact IDs/hashes and
@@ -115,7 +120,13 @@ Tests cover valid shape and deterministic pins, conflicting identities,
 invalid/missing/duplicate fields, wrong digests, changed pinned inputs,
 unsupported capabilities/platform/layers, malformed or oversized JSON,
 sanitized failure, CLI read-only behavior and non-authorizing output.
-Synthetic tests do not establish actual release evidence or gate parity.
-Before any adoption: separate IRM review, representative historical pin
-mapping, independent byte/OCI and disposable fixture parity tests, exact
-candidate CI, and all unchanged existing release gates.
+Historical expected-input projections of RC26 and RC27 in the same test file
+also exercise both exact profiles, the shared invariant fields and cross-release
+pin substitution. The expected values are mapped from the two immutable seal
+helper source files and exact VERSION files, not from downloaded artifact bytes
+or a live receipt. Tests use independently selected fixture values, with pins
+computed within the test; no actual owner review or authorization is simulated.
+Synthetic and historical projection tests do not establish actual release
+evidence or gate parity. Before any adoption: separate IRM review of the mapping,
+independent byte/OCI and disposable fixture parity tests, exact candidate CI,
+and all unchanged existing release gates.
