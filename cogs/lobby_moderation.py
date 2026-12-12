@@ -248,6 +248,16 @@ class ModeratorSession(SafeView):
 class ModeratorList(ModeratorSession):
     def __init__(self, interaction, rows, page, total):
         super().__init__(interaction)
+        from cogs.lobby_admin import admin, open_native_overview
+        if admin(interaction.guild, interaction.user):
+            admin_button = discord.ui.Button(label="Admin Event Management", style=discord.ButtonStyle.secondary, row=2)
+
+            async def open_admin(interaction):
+                if await self.interaction_check(interaction):
+                    await open_native_overview(interaction)
+
+            admin_button.callback = open_admin
+            self.add_item(admin_button)
         if rows:
             picker = discord.ui.Select(placeholder="Choose a lobby to close", options=[
                 discord.SelectOption(label=row["name"][:100], value=str(i),
