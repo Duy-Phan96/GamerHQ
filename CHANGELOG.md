@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc27] - 2026-12-12
+
+### Fixed
+
+- Qualify the Event Manager 0.1.10 correction for immutable management requests in moderator lobby closure, direct invitation notification, voice join and reminder reservation (#503).
+
+### Safety
+
+- Retain the RC26 Host application and all existing role, revision and tenant guards; no SDK, Progression or other Skill changes. Published private wheel provenance, exact image qualification, successor controller and protected acceptance are separate gates. No event XP epoch/backfill, Production role retirement or automatic activation.
+
 ## [1.0.0-beta.2-rc26] - 2026-12-12
 
 ### Added
