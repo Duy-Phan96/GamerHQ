@@ -90,6 +90,10 @@ def progress_embed(status):
 
 
 ACHIEVEMENTS_PER_PAGE = 6
+CATALOG_FILTERS = {"all": "All achievements", "unlocked": "Unlocked", "locked": "Locked",
+                   "standard": "Standard", "hidden": "Discovered hidden", "special": "Special"}
+CATALOG_CATEGORIES = {"all": "All categories", "general": "General", "voice": "Voice",
+                      "events": "Events", "community": "Community", "appreciation": "Appreciation"}
 
 
 def retained_achievement_count(status):
@@ -147,6 +151,12 @@ def catalog_embed(result):
         embed.description += f"\n{hidden:,} hidden achievements remain undiscovered."
     if unavailable:
         embed.description += f"\n{unavailable:,} historical unlocks have no available details."
+    if result.get("filtersSupported") is True:
+        selected = CATALOG_FILTERS.get(result.get("filter"), CATALOG_FILTERS["all"])
+        category = CATALOG_CATEGORIES.get(result.get("category"), CATALOG_CATEGORIES["all"])
+        embed.description += f"\n{selected} · {category} · {int(result['matchingCount']):,} matching"
+        if not result["entries"]:
+            embed.description += "\nNo visible achievements match these filters."
     for item in result["entries"][:ACHIEVEMENTS_PER_PAGE]:
         kind = item.get("kind")
         unlocked = item.get("unlocked") is True
@@ -155,6 +165,9 @@ def catalog_embed(result):
         name = f"{safe(item.get('emoji', ''), 20)} {safe(item['name'])}".strip()
         count = int(item.get("occurrences", 0))
         lines = [kind.title() + (" · Unlocked" if unlocked else " · Locked")]
+        category_label = CATALOG_CATEGORIES.get(item.get("category"))
+        if category_label and item.get("category") != "all":
+            lines[0] += f" · {category_label}"
         if unlocked and count > 1:
             lines[0] += f" · {count:,} times"
         description = safe(item.get("description", ""), 300)
@@ -172,9 +185,20 @@ def catalog_embed(result):
     return embed
 
 
-async def show_achievement_collection(interaction, page=0):
+async def show_achievement_collection(interaction, page=0, *, selected_filter="all", category="all",
+                                      filters_supported=False):
     if supports_achievement_collection(interaction.client):
-        result = await member_call(interaction, COLLECTION, {"page": page, "pageSize": ACHIEVEMENTS_PER_PAGE})
+        payload = {"page": page, "pageSize": ACHIEVEMENTS_PER_PAGE}
+        # Probe using the original payload first. A newly downgraded Skill can
+        # reject filter fields: retry only an unfiltered read, never a mutation.
+        if filters_supported:
+            payload.update(filter=selected_filter, category=category)
+        try:
+            result = await member_call(interaction, COLLECTION, payload)
+        except Exception:
+            if not filters_supported:
+                raise
+            result = await member_call(interaction, COLLECTION, {"page": 0, "pageSize": ACHIEVEMENTS_PER_PAGE})
         await interaction.edit_original_response(embed=catalog_embed(result),
             view=CatalogCollectionView(interaction, result), allowed_mentions=discord.AllowedMentions.none())
     else:
@@ -327,13 +351,37 @@ class CatalogCollectionView(OwnedView):
     def __init__(self, interaction, result):
         super().__init__(interaction)
         self.page = int(result["page"])
+        self.filters_supported = result.get("filtersSupported") is True
+        self.selected_filter = result.get("filter", "all")
+        self.category = result.get("category", "all")
         self.previous.disabled = self.page == 0
         self.next_page.disabled = self.page + 1 >= int(result["pageCount"])
+        if self.filters_supported:
+            self.add_filter("Filter achievements", CATALOG_FILTERS, self.selected_filter, row=2, is_category=False)
+            self.add_filter("Filter categories", CATALOG_CATEGORIES, self.category, row=3, is_category=True)
 
-    async def replace(self, interaction, page):
+    def add_filter(self, placeholder, options, selected, *, row, is_category):
+        select = discord.ui.Select(placeholder=placeholder, row=row, min_values=1, max_values=1,
+            options=[discord.SelectOption(label=label, value=key, default=key == selected)
+                     for key, label in options.items()])
+
+        async def change(interaction):
+            if len(select.values) != 1 or select.values[0] not in options:
+                raise ValueError("Invalid collection filter.")
+            await self.replace(interaction, 0,
+                selected_filter=self.selected_filter if is_category else select.values[0],
+                category=select.values[0] if is_category else self.category)
+
+        select.callback = change
+        self.add_item(select)
+
+    async def replace(self, interaction, page, *, selected_filter=None, category=None):
         if await self.interaction_check(interaction):
             await interaction.response.defer()
-            await show_achievement_collection(interaction, max(0, page))
+            await show_achievement_collection(interaction, max(0, page),
+                selected_filter=self.selected_filter if selected_filter is None else selected_filter,
+                category=self.category if category is None else category,
+                filters_supported=self.filters_supported)
             self.stop()
 
     @discord.ui.button(label="Previous", row=0)
