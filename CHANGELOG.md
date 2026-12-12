@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Restore native owner/administrator Lobby Admin access and independent deleted-event cleanup review without changing moderator authority or Skill versions (#539).
+
 ## [1.0.0-beta.2-rc28] - 2026-12-12
 
 ### Fixed
