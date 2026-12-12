@@ -12,7 +12,7 @@ class Profile(commands.Cog):
         self.bot = bot
 
     @app_commands.command(name="profile", description="Show a GamerHQ member profile")
-    @app_commands.describe(member="Optional member whose public GamerHQ profile you want to view")
+    @app_commands.describe(member="Optional member whose GamerHQ profile you want to view privately")
     async def profile(self, interaction: discord.Interaction, member: discord.Member | None = None):
         if not interaction.guild or not isinstance(interaction.user, discord.Member):
             return await interaction.response.send_message(
@@ -33,7 +33,7 @@ class Profile(commands.Cog):
             kwargs["view"] = ProgressionProfileEntry(interaction)
         await interaction.response.send_message(
             embed=profile_embed(target, profile),
-            ephemeral=False,
+            ephemeral=True,
             **kwargs,
         )
 
