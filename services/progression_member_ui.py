@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import discord
+from skill_runtime.runtime.management_router import SkillManagementError, SkillManagementConflictError
 
 STATUS = "progression.member-status.v1"
 COLLECTION = "progression.achievement-collection.v1"
@@ -195,8 +196,8 @@ async def show_achievement_collection(interaction, page=0, *, selected_filter="a
             payload.update(filter=selected_filter, category=category)
         try:
             result = await member_call(interaction, COLLECTION, payload)
-        except Exception:
-            if not filters_supported:
+        except SkillManagementError as exc:
+            if not filters_supported or isinstance(exc, SkillManagementConflictError):
                 raise
             result = await member_call(interaction, COLLECTION, {"page": 0, "pageSize": ACHIEVEMENTS_PER_PAGE})
         await interaction.edit_original_response(embed=catalog_embed(result),
