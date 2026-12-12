@@ -304,3 +304,8 @@ Work in priority order; close real bugs before new capabilities. For each featur
 ### 2026-12-12 — #511 trusted Appreciation delivery gate
 
 IRM transport approval [#511 comment 7648885312](https://github.com/Duy-Phan96/GamerHQ/issues/511#issuecomment-7648885312) requires unconditional Web exclusion and old-Host fail-closed admission before any actorless award API registration. Dedicated Host bridge/guard prepared; no route, cadence or activation enabled. Existing runtime API 1 manifest/entry point admission lacks a minimum Host security contract; new actorless Skill APIs remain unregistered pending reviewed compatible admission/transport. See [R3 checkpoint](MEMBER_EXPERIENCE_511.md) and [blocker](https://github.com/Duy-Phan96/GamerHQ/issues/511#issuecomment-7648922865). RC26 Update 2 unaffected.
+
+
+### 2026-12-12 — #511 private achievement filters
+
+R2 extends the existing optional actor-bound catalog with additive status/type and fixed display-category filters. Hidden redaction precedes filtering, and global counts remain invariant. Old catalog/UI compatibility retained, no new actorless routes or activated awards. See [R2 details](MEMBER_EXPERIENCE_511.md) and [Progression #35](https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/issues/35). Exact paired offline tests pending; R3 trusted registration remains blocked and Update 2 unaffected.
