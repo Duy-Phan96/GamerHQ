@@ -301,3 +301,8 @@ Work in priority order; close real bugs before new capabilities. For each featur
 ### 2026-12-12 — #511 reuse Event Manager gateway observations
 
 Separate RC26-based worker slice prepares bounded native presence intervals using the existing Runtime EventVoiceObservations object and existing gateway lifecycle listeners. Ordinary XP and cleanup semantics remain unchanged; no new cadence, route, persistent Host storage or activated policy. See [gateway presence details](APPRECIATION_GATEWAY_PRESENCE_511.md) and [#511](https://github.com/Duy-Phan96/GamerHQ/issues/511). Actual trusted transport and exact integration review still required. Offline qualification pending; no RC26 release changes.
+
+
+### 2026-12-12 — #511 automatic Event XP planning foundation
+
+Uncalled duration planner on isolated branch preserves canonical manual-completion award identities and existing Progression caps; selects by occurrence start epoch, fails closed on legacy receipt conflict or unresolved eligibility. No execution, registered receipt contract or activated policy. See [R3 gateway and award details](APPRECIATION_GATEWAY_PRESENCE_511.md), [#511](https://github.com/Duy-Phan96/GamerHQ/issues/511). Exact qualification pending; no RC26 release changes.
