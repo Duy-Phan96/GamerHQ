@@ -199,3 +199,94 @@ class AchievementCollectionTests(unittest.IsolatedAsyncioTestCase):
             await view.next_page.callback(actor)
         runtime.call_management.assert_not_awaited()
         actor.edit_original_response.assert_not_awaited()
+
+
+
+def catalog_snapshot(page=0, pages=2):
+    return {"catalogCount": 13, "earnedCount": 3, "unavailableCount": 1,
+        "hiddenLockedCount": 2, "visibleCount": 11, "page": page, "pageCount": pages, "pageSize": 6,
+        "entries": [
+            {"name": "Voice Starter", "description": "Play together", "emoji": "🎮", "kind": "standard",
+             "unlocked": False, "occurrences": 0, "progress": {"current": 25, "target": 60}},
+            {"name": "Found It", "kind": "hidden", "unlocked": True, "occurrences": 1,
+             "firstUnlockedAt": 1700000000},
+            {"name": "Legacy", "kind": "special", "unlocked": True, "occurrences": 2, "firstUnlockedAt": None},
+        ]}
+
+
+def enable_catalog(runtime):
+    manifest = SimpleNamespace(management_apis=SimpleNamespace(
+        exposes=[SimpleNamespace(id=x) for x in ui.CONTRACTS | {ui.COLLECTION}]))
+    runtime.registry.get = lambda _: SimpleNamespace(manifest=manifest)
+
+
+class PrivateCatalogTests(unittest.IsolatedAsyncioTestCase):
+    def test_summary_field_limit_preserves_exact_remaining_count_and_full_collection(self):
+        snapshot = collection_status(12)
+        for item in snapshot["achievementDetails"]:
+            item.update(name="x" * 100, emoji="y" * 20, occurrences=1000000000)
+        embed = ui.progress_embed(snapshot)
+        summary = embed.fields[0].value
+        self.assertLessEqual(len(summary), 1024)
+        shown = len(summary.splitlines())
+        self.assertGreater(shown, 0)
+        self.assertLess(shown, 8)
+        more = next(field for field in embed.fields if field.name == "More")
+        self.assertIn(f"{12 - shown} more achievements unlocked.", more.value)
+        self.assertEqual(sum(len(ui.achievement_collection_embed(snapshot, page).fields)
+                             for page in range(2)), 12)
+
+    def test_catalog_renders_progress_dates_and_never_renders_locked_hidden_identity(self):
+        snapshot = catalog_snapshot()
+        snapshot["entries"].append({"name": "PRIVATE-ID", "description": "SECRET", "kind": "hidden",
+                                     "unlocked": False})
+        embed = ui.catalog_embed(snapshot)
+        self.assertEqual(len(embed.fields), 3)
+        self.assertIn("2 hidden achievements", embed.description)
+        self.assertIn("25 / 60", embed.fields[0].value)
+        self.assertIn("<t:1700000000:D>", embed.fields[1].value)
+        self.assertIn("First unlock date unavailable", embed.fields[2].value)
+        self.assertNotIn("PRIVATE-ID", str(embed.to_dict()))
+        self.assertNotIn("SECRET", str(embed.to_dict()))
+
+    async def test_optional_contract_uses_own_actor_and_fresh_pages_then_old_fallback(self):
+        actor, runtime = fixture()
+        self.assertFalse(ui.supports_achievement_collection(actor.client))
+        enable_catalog(runtime)
+        self.assertTrue(ui.supports_achievement_collection(actor.client))
+        runtime.call_management.side_effect = [catalog_snapshot(), catalog_snapshot(1), collection_status(1)]
+        entry = ui.ProgressionView(actor, status())
+        await entry.achievements.callback(actor)
+        first = actor.edit_original_response.await_args.kwargs["view"]
+        self.assertIsInstance(first, ui.CatalogCollectionView)
+        self.assertTrue(first.previous.disabled)
+        await first.next_page.callback(actor)
+        second = actor.edit_original_response.await_args.kwargs["view"]
+        self.assertEqual(second.page, 1)
+        self.assertTrue(second.next_page.disabled)
+        runtime.registry.get = lambda _: SimpleNamespace(manifest=SimpleNamespace(management_apis=SimpleNamespace(
+            exposes=[SimpleNamespace(id=x) for x in ui.CONTRACTS])))
+        await second.refresh.callback(actor)
+        legacy = actor.edit_original_response.await_args.kwargs["view"]
+        self.assertIsInstance(legacy, ui.AchievementCollectionView)
+        self.assertEqual(legacy.page, 0)
+        self.assertEqual([x.kwargs["contract_id"] for x in runtime.call_management.await_args_list],
+                         [ui.COLLECTION, ui.COLLECTION, ui.STATUS])
+        self.assertEqual([x.kwargs["payload"] for x in runtime.call_management.await_args_list],
+                         [{"page": 0, "pageSize": 6}, {"page": 1, "pageSize": 6}, {}])
+        for call in runtime.call_management.await_args_list:
+            self.assertEqual(call.kwargs["guild_id"], 1)
+            self.assertEqual(call.kwargs["actor_id"], 7)
+
+    async def test_catalog_foreign_actor_and_disabled_skill_do_not_call_contract(self):
+        actor, runtime = fixture()
+        enable_catalog(runtime)
+        view = ui.CatalogCollectionView(actor, catalog_snapshot())
+        other, _ = fixture(8)
+        await view.next_page.callback(other)
+        other.response.send_message.assert_awaited_once()
+        runtime.call_management.assert_not_awaited()
+        runtime.status.return_value = SimpleNamespace(installed=True, enabled=False, running=False)
+        with self.assertRaises(ValueError):
+            await view.refresh.callback(actor)
+        runtime.call_management.assert_not_awaited()
