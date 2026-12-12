@@ -341,7 +341,9 @@ class AppreciationWebBoundaryTests(unittest.IsolatedAsyncioTestCase):
         guild = SimpleNamespace(id=1)
         admin = SimpleNamespace(id=7, guild=guild,
             guild_permissions=SimpleNamespace(administrator=True, manage_guild=True))
-        guild.get_member = lambda _: admin
+        member = SimpleNamespace(id=8, guild=guild,
+            guild_permissions=SimpleNamespace(administrator=False, manage_guild=False))
+        guild.get_member = {7: admin, 8: member}.get
         runtime = SimpleNamespace(call_management=AsyncMock(return_value={}))
         service = GamerHQWebPlatformService(bot=SimpleNamespace(get_guild=lambda _: guild),
                                               skill_runtime=runtime)
@@ -351,10 +353,13 @@ class AppreciationWebBoundaryTests(unittest.IsolatedAsyncioTestCase):
                 ("event-manager", "event-manager.appreciation-submit.v1"),
                 ("event-manager", "event-manager.presence-record.v1"),
                 ("progression", "progression.appreciation-award.v1")):
-            for actor in (None, 7):
+            for actor in (None, 7, 8):
                 with self.subTest(contract=contract, actor=actor):
                     with self.assertRaises(WebPlatformAuthorizationError):
                         await service.call_management(guild_id=1, skill_id=skill, contract_id=contract,
+                            payload={}, authorized_guild_ids=[1], actor_id=actor)
+                    with self.assertRaises(WebPlatformAuthorizationError):
+                        await service.call_management(guild_id=2, skill_id=skill, contract_id=contract,
                             payload={}, authorized_guild_ids=[1], actor_id=actor)
         runtime.call_management.assert_not_awaited()
         # This is a narrow denial, not removal of the existing trusted config path.
