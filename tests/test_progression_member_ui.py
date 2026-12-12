@@ -348,7 +348,7 @@ class CatalogFilterTests(unittest.IsolatedAsyncioTestCase):
         old = ui.CatalogCollectionView(actor, catalog_snapshot())
         self.assertFalse(any(isinstance(x, discord.ui.Select) for x in old.children))
         current = ui.CatalogCollectionView(actor, filtered_snapshot("unlocked", "voice"))
-        runtime.call_management.side_effect = [ValueError("Unknown fields"), catalog_snapshot()]
+        runtime.call_management.side_effect = [ui.SkillManagementError("Unknown fields"), catalog_snapshot()]
         await current.refresh.callback(actor)
         replacement = actor.edit_original_response.await_args.kwargs["view"]
         self.assertFalse(replacement.filters_supported)
@@ -365,3 +365,19 @@ class CatalogFilterTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("2 hidden achievements", embed.description)
         self.assertIn("1 historical unlocks", embed.description)
         self.assertEqual(len(embed.fields), 0)
+
+
+    async def test_conflict_or_disabled_catalog_does_not_retry(self):
+        actor, runtime = fixture()
+        enable_catalog(runtime)
+        current = ui.CatalogCollectionView(actor, filtered_snapshot())
+        runtime.call_management.side_effect = ui.SkillManagementConflictError("Changed")
+        with self.assertRaises(ui.SkillManagementConflictError):
+            await current.refresh.callback(actor)
+        self.assertEqual(runtime.call_management.await_count, 1)
+        actor.edit_original_response.assert_not_awaited()
+        runtime.call_management.reset_mock()
+        runtime.status.return_value = SimpleNamespace(installed=True, enabled=False, running=False)
+        with self.assertRaises(ValueError):
+            await current.refresh.callback(actor)
+        runtime.call_management.assert_not_awaited()
