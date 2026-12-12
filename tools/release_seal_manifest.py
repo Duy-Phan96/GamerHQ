@@ -1,4 +1,4 @@
-"""Offline expected-input manifest for the Event Manager-only seal profile.
+"""Offline expected-input manifests for two narrow seal profiles.
 
 No execution plan, network, Docker, artifact verification or deployment.
 Every operational gate stays NOT_RUN, even for an internally valid manifest.
@@ -14,6 +14,12 @@ from pathlib import Path
 
 SCHEMA = 1
 PROFILE = "event-manager-only-overlay-v1"
+HOST_ONLY_PROFILE = "host-only-unchanged-skills-v1"
+HOST_ONLY_CHECKS = (
+    "fallback_sdk_installed_bytes",
+    "fallback_candidate_event_probe_equality",
+    "exact_unchanged_skill_inventory",
+)
 HOST = "Duy-Phan96/GamerHQ"
 SHA = r"[0-9a-f]{40}"
 HASH = r"sha256:[0-9a-f]{64}"
@@ -142,12 +148,28 @@ def run(value):
     return value
 
 
+def unchanged_inventory(m, event):
+    """Compare two expected inventories, not observations of installed bytes."""
+    expected = dict(m["public_packages"])
+    expected["gamerhq-skill-sdk"] = m["overlay"]["sdk"]
+    expected["gamerhq-skill-event-manager"] = {
+        "version": event["version"], "source_sha256": event["source_sha256"],
+    }
+    fallback = exact(m["fallback_packages"], *expected)
+    for value in fallback.values():
+        package(value)
+    need(fallback == expected, "HOST_ONLY_INVENTORY_MISMATCH")
+
+
 def shape(manifest):
     """Validate expected parameters only. No observation is consulted."""
-    m = exact(manifest, "schema", "profile", "implementation_sha256", "candidate",
-              "fallback", "production", "host_runs", "export", "overlay", "public_packages")
-    need(type(m["schema"]) is int and m["schema"] == SCHEMA and m["profile"] == PROFILE,
-         "UNSUPPORTED_PROFILE")
+    need(type(manifest) is dict, "UNEXPECTED_FIELDS")
+    host_only = manifest.get("profile") == HOST_ONLY_PROFILE
+    keys = ("schema", "profile", "implementation_sha256", "candidate",
+            "fallback", "production", "host_runs", "export", "overlay", "public_packages")
+    m = exact(manifest, *(keys + ("fallback_packages",) if host_only else keys))
+    need(type(m["schema"]) is int and m["schema"] == SCHEMA
+         and m["profile"] in (PROFILE, HOST_ONLY_PROFILE), "UNSUPPORTED_PROFILE")
     need(digest(m["implementation_sha256"]), "INVALID_IMPLEMENTATION_DIGEST")
     c = exact(m["candidate"], "repo", "commit", "version", "ref", "base")
     need(c["repo"] == HOST and match(c["commit"], SHA) and match(c["version"], RC)
@@ -197,10 +219,14 @@ def shape(manifest):
     event = exact(o["event"], "version", "source_sha256", "tag_commit", "pr_commit",
                   "fallback_version", "pr_runs", "main_run", "tag_run", "capabilities")
     need(version(event["version"]) and version(event["fallback_version"])
-         and tuple(map(int, event["version"].split("."))) >
-         tuple(map(int, event["fallback_version"].split(".")))
          and digest(event["source_sha256"]) and match(event["tag_commit"], SHA)
          and match(event["pr_commit"], SHA), "INVALID_EVENT_UPGRADE")
+    if host_only:
+        need(event["version"] == event["fallback_version"], "HOST_ONLY_EVENT_VERSION_CHANGED")
+        unchanged_inventory(m, event)
+    else:
+        need(tuple(map(int, event["version"].split("."))) >
+             tuple(map(int, event["fallback_version"].split("."))), "INVALID_EVENT_UPGRADE")
     # Three exact PR qualifications, then main and tag, as in RC26/27.
     prs = exact(event["pr_runs"], "portable", "host_pair", "official_pair")
     ids += [run(x) for x in prs.values()] + [run(event["main_run"]), run(event["tag_run"])]
@@ -239,8 +265,12 @@ def validate(raw, *, expected_manifest_sha256, expected_implementation_sha256):
         actual_manifest = sha256(canonical(m))
         need(hmac.compare_digest(actual_manifest, expected_manifest_sha256),
              "MANIFEST_DIGEST_MISMATCH")
-        return report("MANIFEST_CONSISTENT / NOT AUTHORIZATION",
-                      manifest_digest=actual_manifest)
+        result = report("MANIFEST_CONSISTENT / NOT AUTHORIZATION",
+                        manifest_digest=actual_manifest)
+        if m["profile"] == HOST_ONLY_PROFILE:
+            result["profile"] = HOST_ONLY_PROFILE
+            result["host_only_checks"] = {name: "NOT_RUN" for name in HOST_ONLY_CHECKS}
+        return result
     except ManifestError as exc:
         return report("MANIFEST_BLOCKED", reason=str(exc))
     except (ValueError, TypeError, KeyError, OSError, OverflowError, RecursionError):
