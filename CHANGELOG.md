@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc25] - 2026-12-11
+
+### Added
+
+- Phase 5: private My Progression view, configurable XP and achievements, cosmetic rewards, optional opt-in leaderboard, and revision-reviewed admin configuration (#458).
+- Confirmed native event attendance and successful hosting integrate with durable, tenant-scoped XP receipts; voice interval and replay guards protect awards.
+
+### Safety
+
+- Pin the published Progression 0.3.0 wheel by SHA256; qualify exact published Event Manager 0.1.8 and SDK 0.3.3 independently. Preserve Recurring Posts and AWIN pins. No automatic activation, historical event backfill or permission-bearing reward role grants. Separate capability admission, tenant cutover, sealed image/restore and protected Staging/Production gates remain required.
+
 ## [1.0.0-beta.2-rc24] - 2026-12-11
 
 ### Fixed

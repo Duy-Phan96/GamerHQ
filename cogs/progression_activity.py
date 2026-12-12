@@ -9,6 +9,7 @@ from discord.ext import commands, tasks
 
 from database import db
 from services.tenant_routing import tenant_cycle
+from services.progression_voice import VoiceWindowTracker
 
 log = logging.getLogger(__name__)
 
@@ -17,17 +18,37 @@ RECORD_ACTIVITY_API = "progression.record-activity.v1"
 RECORD_SIGNAL_API = "progression.record-signal.v1"
 
 
-def eligible_voice_members(guild: discord.Guild, channel: discord.VoiceChannel) -> tuple[discord.Member, ...]:
+def eligible_voice_members(guild: discord.Guild, channel: discord.VoiceChannel, *,
+                           exclude_deafened=False) -> tuple[discord.Member, ...]:
     """Return humans eligible for one active voice minute.
 
     Voice XP requires at least two non-bot members and excludes the guild AFK
-    channel. A member may be muted/deafened while gaming; presence with another
-    human is the V1 activity signal.
+    channel. Muted members remain eligible; deafened members can be excluded
+    by the reviewed policy. No speech or audio recording is performed.
     """
-    if getattr(guild, "afk_channel", None) is channel:
+    afk = getattr(guild, "afk_channel", None)
+    if afk is channel or (afk is not None and getattr(afk, "id", None) == getattr(channel, "id", None)
+                          and getattr(channel, "id", None) is not None):
         return ()
-    humans = tuple(member for member in channel.members if not member.bot)
+    humans = tuple(member for member in channel.members if not member.bot and (
+        not exclude_deafened or not (getattr(getattr(member, "voice", None), "self_deaf", False)
+                                    or getattr(getattr(member, "voice", None), "deaf", False))))
     return humans if len(humans) >= 2 else ()
+
+
+def interrupted_voice_members(guild, member, before, after, *, exclude_deafened):
+    """Use gateway transitions to notice gaps between minute samples."""
+    previous, current = getattr(before, "channel", None), getattr(after, "channel", None)
+    moved = getattr(previous, "id", None) != getattr(current, "id", None)
+    deaf_before = bool(getattr(before, "self_deaf", False) or getattr(before, "deaf", False))
+    deaf_after = bool(getattr(after, "self_deaf", False) or getattr(after, "deaf", False))
+    if getattr(member, "bot", False) or not (moved or (exclude_deafened and deaf_before != deaf_after)):
+        return set()
+    affected = {member.id}
+    for channel in (previous, current):
+        if channel is not None and not eligible_voice_members(guild, channel, exclude_deafened=exclude_deafened):
+            affected.update(item.id for item in channel.members if not item.bot)
+    return affected
 
 
 def _member_role_ids(member) -> set[int]:
@@ -54,7 +75,7 @@ def progression_member_signals(before, after, *, now: int | None = None) -> tupl
     """Translate trusted Discord/member transitions into public Progression signals."""
     if getattr(before, "guild", None) is None or getattr(after, "guild", None) is None:
         return ()
-    if before.guild.id != after.guild.id or before.id != after.id:
+    if before.guild.id != after.guild.id or before.id != after.id or getattr(after, "bot", False):
         return ()
 
     guild = after.guild
@@ -86,8 +107,7 @@ def progression_member_signals(before, after, *, now: int | None = None) -> tupl
     if game_role_ids:
         before_games = before_roles & game_role_ids
         after_games = after_roles & game_role_ids
-        newly_added_games = after_games - before_games
-        if newly_added_games:
+        if not before_games and after_games:
             occurred_at = int(now if now is not None else time.time())
             signals.append({
                 "memberId": int(after.id),
@@ -98,6 +118,79 @@ def progression_member_signals(before, after, *, now: int | None = None) -> tupl
             })
 
     return tuple(signals)
+
+
+async def emit_progression_award_notice(guild, payload: dict, response: dict) -> bool:
+    """Post human-readable achievement/reward evidence to the private Server Log."""
+    achievements = tuple(response.get("unlockedAchievements") or ())
+    rewards = tuple(response.get("rewardEvents") or ())
+    if not achievements and not rewards:
+        return False
+
+    member_id = int(payload.get("memberId") or response.get("memberId") or 0)
+    member = guild.get_member(member_id) if guild is not None and member_id else None
+    member_label = (
+        f"{member.display_name} ({member_id})"
+        if member is not None
+        else str(member_id or "unknown")
+    )
+
+    lines = [f"**Member:** {member_label}"]
+    if achievements:
+        lines.append("")
+        lines.append("**Achievements**")
+        for achievement in achievements[:10]:
+            name = str(achievement.get("name") or achievement.get("id") or "Achievement")[:100]
+            xp = int(achievement.get("xp") or 0)
+            occurrences = int(achievement.get("occurrences") or 1)
+            suffix = f" · +{xp} XP" if xp else ""
+            if occurrences > 1:
+                suffix += f" · {occurrences} occurrences"
+            lines.append(f"• {name}{suffix}")
+
+    if rewards:
+        lines.append("")
+        lines.append("**Rewards**")
+        for reward in rewards[:10]:
+            lines.append(f"• {str(reward.get('name') or reward.get('id') or 'Reward')[:100]}")
+
+    if response.get("level") is not None or response.get("totalXp") is not None:
+        lines.append("")
+        summary = []
+        if response.get("level") is not None:
+            summary.append(f"Level {int(response['level'])}")
+        if response.get("totalXp") is not None:
+            summary.append(f"{int(response['totalXp'])} total XP")
+        lines.append("**Progress:** " + " · ".join(summary))
+
+    provider = str(payload.get("provider") or "").strip()
+    signal = str(payload.get("signal") or payload.get("source") or "").strip()
+    if provider or signal:
+        lines.append(f"**Source:** {provider + '/' if provider else ''}{signal or 'activity'}")
+
+    dedupe = str(payload.get("dedupeKey") or "").strip()
+    event = (
+        "progression-award:" + dedupe
+        if dedupe
+        else "progression-award:"
+        + str(guild.id)
+        + ":"
+        + str(member_id)
+        + ":"
+        + str(payload.get("occurredAt") or int(time.time()))
+        + ":"
+        + ",".join(str(item.get("id") or "") for item in achievements + rewards)
+    )
+
+    from services.server_log_service import emit
+
+    return await emit(
+        guild,
+        event,
+        "🏆 Progression Award",
+        "\n".join(lines),
+        management=True,
+    )
 
 
 async def emit_progression_signal(bot, guild_id: int, payload: dict, *, attempts: int = 2) -> bool:
@@ -122,12 +215,18 @@ async def emit_progression_signal(bot, guild_id: int, payload: dict, *, attempts
     attempts = max(1, min(int(attempts), 3))
     for attempt in range(attempts):
         try:
-            await runtime.call_management(
+            response = await runtime.call_management(
                 guild_id=guild_id,
                 skill_id="progression",
                 contract_id=RECORD_SIGNAL_API,
                 payload=dict(payload),
             )
+            guild = bot.get_guild(int(guild_id)) if hasattr(bot, "get_guild") else None
+            if guild is not None:
+                try:
+                    await emit_progression_award_notice(guild, payload, dict(response or {}))
+                except Exception:
+                    log.warning("Progression award notice unavailable guild=%s", guild_id)
             return True
         except Exception:
             if attempt + 1 >= attempts:
@@ -151,7 +250,8 @@ async def dispatch_member_progression_signals(bot, before, after, *, now: int | 
 class ProgressionActivity(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
-        self._voice_minutes: dict[tuple[int, int], int] = {}
+        self._voice_windows = VoiceWindowTracker()
+        self._completion_cursors = {}
         self.voice_sampler.start()
 
     def cog_unload(self):
@@ -186,50 +286,57 @@ class ProgressionActivity(commands.Cog):
     async def on_member_update(self, before: discord.Member, after: discord.Member):
         await dispatch_member_progression_signals(self.bot, before, after)
 
+    @commands.Cog.listener()
+    async def on_voice_state_update(self, member, before, after):
+        # The tracker is transient and keyed by guild; no DB or Discord writes.
+        guild = member.guild
+        policy = self._voice_windows.policies.get(guild.id)
+        if policy is not None:
+            self._voice_windows.invalidate(guild.id,
+                interrupted_voice_members(guild, member, before, after, exclude_deafened=policy[1]))
+
     @tasks.loop(minutes=1)
     @tenant_cycle
     async def voice_sampler(self):
         for guild in tuple(self.bot.guilds):
-            config = await self._enabled_config(guild)
-            if not config:
+            # In admitted multi-tenant operation the existing cycle calls once
+            # per scope; never traverse another tenant's outbox.
+            from database import tenants
+            try:
+                tenants.require_guild(guild.id)
+            except Exception:
                 continue
-            source = dict((config.get("xpSources") or {}).get("voice") or {})
+            from services.progression_completion import deliver_page
+            try:
+                self._completion_cursors[guild.id] = await deliver_page(self.bot,guild,
+                    after=self._completion_cursors.get(guild.id,""))
+            except Exception as exc:
+                log.warning("Completion page unavailable guild=%s error=%s",guild.id,type(exc).__name__)
+            config = await self._enabled_config(guild)
+            source = dict(((config or {}).get("xpSources") or {}).get("voice") or {})
             if not source.get("enabled"):
+                self._voice_windows.clear_guild(guild.id)
                 continue
             window = max(1, int(source.get("windowMinutes", 10)))
-
-            eligible_now: set[tuple[int, int]] = set()
-            for channel in guild.voice_channels:
-                for member in eligible_voice_members(guild, channel):
-                    key = (guild.id, member.id)
-                    eligible_now.add(key)
-                    self._voice_minutes[key] = self._voice_minutes.get(key, 0) + 1
-                    if self._voice_minutes[key] < window:
-                        continue
-                    self._voice_minutes[key] -= window
-                    try:
-                        await self._management(
-                            guild.id,
-                            RECORD_ACTIVITY_API,
-                            {
-                                "memberId": member.id,
-                                "source": "voice",
-                                "units": 1,
-                                "occurredAt": int(time.time()),
-                            },
-                        )
-                    except Exception:
-                        # Preserve the completed window for retry on the next sample.
-                        self._voice_minutes[key] += window
-                        log.exception(
-                            "Progression voice award failed guild=%s member=%s",
-                            guild.id,
-                            member.id,
-                        )
-
-            for key in tuple(self._voice_minutes):
-                if key[0] == guild.id and key not in eligible_now:
-                    self._voice_minutes.pop(key, None)
+            exclude_deafened = source.get("excludeDeafened") is True
+            minute = int(time.time()) // 60
+            eligible = {member.id for channel in guild.voice_channels
+                for member in eligible_voice_members(guild, channel, exclude_deafened=exclude_deafened)}
+            payloads = self._voice_windows.sample(guild.id, eligible, minute, window,
+                policy=(window, exclude_deafened, config.get("revision")))
+            for payload in payloads:
+                try:
+                    response = await self._management(guild.id, RECORD_ACTIVITY_API, payload)
+                except Exception:
+                    # Keep the exact completed window, not additional unobserved
+                    # minutes. The Skill atomically deduplicates a lost response.
+                    log.warning("Progression voice observation pending guild=%s", guild.id)
+                    continue
+                self._voice_windows.ack(guild.id, payload["memberId"], payload["dedupeKey"])
+                try:
+                    await emit_progression_award_notice(guild, payload, dict(response or {}))
+                except Exception:
+                    log.warning("Progression award notice unavailable guild=%s", guild.id)
 
     @voice_sampler.before_loop
     async def before_voice_sampler(self):
@@ -248,6 +355,16 @@ async def award_completed_lfg(bot, guild: discord.Guild, event: dict) -> None:
     except Exception:
         return
 
+    # The Phase 5 package requires confirmed completion evidence. The legacy
+    # LFG roster cannot prove attendance or successful hosting. Preserve the
+    # old package's compatibility path only; never silently award on upgrade.
+    registry = getattr(runtime, "registry", None)
+    if registry is not None and registry.contains("progression"):
+        manifest = registry.get("progression").manifest
+        if "progression.validate-config.v1" in {api.id for api in manifest.management_apis.exposes}:
+            log.debug("Legacy LFG completion excluded from confirmed progression guild=%s", guild.id)
+            return
+
     occurred_at = int(event.get("ended_at") or time.time())
     event_id = int(event["id"])
     host_id = int(event["host_id"])
@@ -260,17 +377,23 @@ async def award_completed_lfg(bot, guild: discord.Guild, event: dict) -> None:
 
     async def record(member_id: int, source: str):
         try:
-            await runtime.call_management(
+            payload = {
+                "memberId": member_id,
+                "source": source,
+                "units": 1,
+                "occurredAt": occurred_at,
+                "dedupeKey": f"lfg:{event_id}:{source}:{member_id}",
+            }
+            response = await runtime.call_management(
                 guild_id=guild.id,
                 skill_id="progression",
                 contract_id=RECORD_ACTIVITY_API,
-                payload={
-                    "memberId": member_id,
-                    "source": source,
-                    "units": 1,
-                    "occurredAt": occurred_at,
-                    "dedupeKey": f"lfg:{event_id}:{source}:{member_id}",
-                },
+                payload=payload,
+            )
+            await emit_progression_award_notice(
+                guild,
+                payload,
+                dict(response or {}),
             )
         except Exception:
             log.exception(

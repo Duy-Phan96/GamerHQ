@@ -24,7 +24,11 @@ def test_current_lock_and_reviewed_dockerfile():
     versions, urls = locked_packages(ROOT)
     assert versions["discord.py"]
     assert versions["gamerhq-skill-recurring-posts"] == "1.2.3"
-    assert len(urls) == 3 and all("/archive/" in url for url in urls.values())
+    assert versions["gamerhq-skill-xp-progression"] == "0.3.0"
+    assert urls["gamerhq-skill-xp-progression"] == (
+        "https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.3.0/gamerhq_skill_xp_progression-0.3.0-py3-none-any.whl"
+    )
+    assert len(urls) == 3 and sum("/archive/" in url for url in urls.values()) == 2
     base = "docker.io/library/python@" + DIGEST
     assert BASE.fullmatch(base)
     assert reviewed_dockerfile(ROOT, base) == (ROOT / "Dockerfile").read_text().replace(
@@ -89,3 +93,17 @@ def test_base_ancestry_must_match():
     base["RootFS"]["Layers"] = ["sha256:" + "c" * 64]
     with pytest.raises(ValueError, match="pinned Python base"):
         verify_base_prefix(base, result)
+
+
+@pytest.mark.parametrize("replacement", [
+    "gamerhq-skill-xp-progression @ https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.3.0/gamerhq_skill_xp_progression-0.3.0-py3-none-any.whl",
+    "gamerhq-skill-xp-progression @ https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.3.0/gamerhq_skill_xp_progression-0.3.0-py3-none-any.whl#sha256=" + "0" * 64,
+    "gamerhq-skill-xp-progression @ https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/archive/1d1ae38c83cccb5ed85b0e3ed40e18fbec9d7c1f.zip",
+])
+def test_progression_requires_exact_reviewed_wheel(tmp_path, replacement):
+    (tmp_path / "requirements.lock").write_text((ROOT / "requirements.lock").read_text())
+    lock = (ROOT / "requirements-skills.lock").read_text()
+    (tmp_path / "requirements-skills.lock").write_text(lock.replace(
+        "gamerhq-skill-xp-progression @ https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.3.0/gamerhq_skill_xp_progression-0.3.0-py3-none-any.whl#sha256=e07c16b28aa975d3032166c8e51088d1bbf876607e7fab2bfda9af64659aca9d", replacement))
+    with pytest.raises(ValueError, match="Unexpected external Skill lock entry"):
+        locked_packages(tmp_path)
