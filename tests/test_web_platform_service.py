@@ -333,3 +333,45 @@ class WebPlatformServiceTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class AppreciationWebBoundaryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_host_only_contracts_never_reach_runtime_even_with_no_actor_or_admin(self):
+        guild = SimpleNamespace(id=1)
+        admin = SimpleNamespace(id=7, guild=guild,
+            guild_permissions=SimpleNamespace(administrator=True, manage_guild=True))
+        member = SimpleNamespace(id=8, guild=guild,
+            guild_permissions=SimpleNamespace(administrator=False, manage_guild=False))
+        guild.get_member = {7: admin, 8: member}.get
+        runtime = SimpleNamespace(call_management=AsyncMock(return_value={}))
+        service = GamerHQWebPlatformService(bot=SimpleNamespace(get_guild=lambda _: guild),
+                                              skill_runtime=runtime)
+        for skill, contract in (
+                ("event-manager", "event-manager.appreciation-pending.v1"),
+                ("event-manager", "event-manager.appreciation-ack.v1"),
+                ("event-manager", "event-manager.appreciation-submit.v1"),
+                ("event-manager", "event-manager.presence-record.v1"),
+                ("progression", "progression.appreciation-award.v1"),
+                ("event-manager", "event-manager.event-award-pending.v1"),
+                ("event-manager", "event-manager.event-award-ack.v1"),
+                ("progression", "progression.event-award-record.v1"),
+                ("event-manager", "event-manager.invite-notification-claim.v1"),
+                ("event-manager", "event-manager.lobby-join.v1"),
+                ("event-manager", "event-manager.voice-join.v1"),
+                ("event-manager", "event-manager.reminders-due.v1"),
+                ("event-manager", "event-manager.reminder-claim.v1"),
+                ("event-manager", "event-manager.completion-pending.v1")):
+            for actor in (None, 7, 8):
+                with self.subTest(contract=contract, actor=actor):
+                    with self.assertRaises(WebPlatformAuthorizationError):
+                        await service.call_management(guild_id=1, skill_id=skill, contract_id=contract,
+                            payload={}, authorized_guild_ids=[1], actor_id=actor)
+                    with self.assertRaises(WebPlatformAuthorizationError):
+                        await service.call_management(guild_id=2, skill_id=skill, contract_id=contract,
+                            payload={}, authorized_guild_ids=[1], actor_id=actor)
+        runtime.call_management.assert_not_awaited()
+        # This is a narrow denial, not removal of the existing trusted config path.
+        await service.call_management(guild_id=1, skill_id="progression",
+            contract_id="progression.get-config.v1", payload={}, authorized_guild_ids=[1])
+        runtime.call_management.assert_awaited_once()
