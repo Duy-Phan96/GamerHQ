@@ -2,6 +2,10 @@
 
 _Owner direction clarified 2026-12-03; actionable plan, not a claim that all checks passed._
 
+## Update 2 — Event Experience candidate, 2026-12-12
+
+RC25 is active in Staging/Servertest; Production remains RC24. Owner defers detailed XP functional acceptance until the second update and directs IRM to complete the #503 port. Host #516 combines the event patch and private profile fix #515; Event Manager #27 exact offline pair CI passes all seven applicable jobs, Host full CI still pending at this checkpoint. RC26 metadata candidate is not an approved release. Preserve Phase 5 and all existing data. The new duration-qualified Event XP policy (25/50 participant, 40 host after 60 minutes), Say Thanks (5 XP, 100 XP/day) and R2–R4 development remain coordinated in #458/#511 independently of the Event Experience Patch. No old policy activation, no automatic publication or live change. Final exact CI, package provenance, sealed image, successor controller and reviewed rollback are required before protected Staging approval.
+
 ## Development coordination — owner decision 2026-12-11
 
 Use flexible AI workers on separate issue-scoped branches and GitHub Issues/PRs as their shared communication channel; the Release & Stability Manager (recognized from established release responsibility and fresh GitHub evidence, or assigned by the owner; independent of chat title) primarily integrates, coordinates live acceptance, manages protected releases and may diagnose/fix operational bugs or delegate them. Independent feature workers do not interfere with live operations or frozen releases. See [shared AI development team](MULTI_AGENT_WORKFLOW.md) and [#478](https://github.com/Duy-Phan96/GamerHQ/issues/478). Roll out after review; no new runtime, branch-protection changes, release or change to the existing product priorities is implied. The current release remains independent.
