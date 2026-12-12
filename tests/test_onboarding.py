@@ -386,6 +386,10 @@ class OnboardingTests(unittest.IsolatedAsyncioTestCase):
         text = guide_text(self.guild)
         for command in ('/lfg create', '/lfg manage', '/lfg join-code'):
             self.assertIn(command, text)
+        self.assertIn('**Update Profile**', text)
+        self.assertIn('`/profile` — view your profile privately', text)
+        self.assertIn('**My Progression** if shown', text)
+        self.assertNotIn('Say Thanks', text)
         self.assertNotIn('/help', text)
         self.assertNotIn('/lobby', text)
         self.assertNotIn('/game suggest', text)
