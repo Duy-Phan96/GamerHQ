@@ -386,6 +386,11 @@ class OnboardingTests(unittest.IsolatedAsyncioTestCase):
         text = guide_text(self.guild)
         for command in ('/lfg create', '/lfg manage', '/lfg join-code'):
             self.assertIn(command, text)
+        self.assertIn('**Update Profile**', text)
+        self.assertIn('for personal details; use the other panels for gaming preferences and notifications.', text)
+        self.assertIn('`/profile` — view your profile privately', text)
+        self.assertIn('**My Progression** if shown', text)
+        self.assertNotIn('Say Thanks', text)
         self.assertNotIn('/help', text)
         self.assertNotIn('/lobby', text)
         self.assertNotIn('/game suggest', text)
@@ -400,6 +405,26 @@ class OnboardingTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('New here?', welcome)
         self.assertIn('<#', welcome)
         self.assertEqual(server.default_copy_for(self.intro), '')
+
+
+    def test_member_guide_fits_discord_limit_with_full_length_mentions(self):
+        from services.community_structure_service import guide_text
+        mention = '<#18446744073709551615>'
+        channel = SimpleNamespace(mention=mention)
+        with (
+            patch('services.community_structure_service.mention', return_value=mention),
+            patch('services.ticket_service.mapped', return_value=channel),
+            patch('services.support_service.resolve', return_value=channel),
+        ):
+            for voice_board in (None, channel):
+                with (
+                    self.subTest(has_voice_board=voice_board is not None),
+                    patch('services.managed_message_service.temporary_voice_board', return_value=voice_board),
+                ):
+                    text = guide_text(self.guild)
+                    self.assertLessEqual(len(text.encode('utf-16-le')) // 2, 2000)
+                    self.assertEqual('/voice manage' in text, voice_board is None)
+                    self.assertIn('**My Progression** if shown', text)
 
 
 if __name__ == '__main__': unittest.main()
