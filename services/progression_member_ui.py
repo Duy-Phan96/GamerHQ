@@ -4,6 +4,7 @@ from __future__ import annotations
 import discord
 
 STATUS = "progression.member-status.v1"
+COLLECTION = "progression.achievement-collection.v1"
 LEADERBOARD = "progression.leaderboard.v1"
 VISIBILITY = "progression.leaderboard-visibility.v1"
 CONTRACTS = frozenset({STATUS, LEADERBOARD, VISIBILITY})
@@ -17,6 +18,13 @@ def supports_member_progression(bot):
         and CONTRACTS <= {contract.id for contract in registry.get("progression").manifest.management_apis.exposes})
 
 
+def supports_achievement_collection(bot):
+    if not supports_member_progression(bot):
+        return False
+    manifest = bot.skill_runtime.registry.get("progression").manifest
+    return COLLECTION in {contract.id for contract in manifest.management_apis.exposes}
+
+
 def safe(value, limit=100):
     return discord.utils.escape_markdown(discord.utils.escape_mentions(str(value)))[:limit]
 
@@ -24,11 +32,13 @@ def safe(value, limit=100):
 async def member_call(interaction, contract, payload=None):
     member = interaction.user
     guild = interaction.guild
-    if (contract not in CONTRACTS or not guild or not isinstance(member, discord.Member)
+    if (contract not in CONTRACTS | {COLLECTION} or not guild or not isinstance(member, discord.Member)
             or member.bot or member.guild.id != guild.id):
         raise PermissionError("Open your own progression profile inside this server.")
     if not supports_member_progression(interaction.client):
         raise ValueError("Progression is unavailable.")
+    if contract == COLLECTION and not supports_achievement_collection(interaction.client):
+        raise ValueError("The achievement catalog is unavailable.")
     runtime = interaction.client.skill_runtime
     status = await runtime.status(guild_id=guild.id, skill_id="progression")
     if not (status.installed and status.enabled and status.running):
@@ -37,22 +47,38 @@ async def member_call(interaction, contract, payload=None):
         actor_id=member.id, payload=dict(payload or {}))
 
 
+def achievement_summary_lines(details):
+    """Keep the existing summary within Discord's per-field character limit."""
+    lines = []
+    used = 0
+    for item in details[:8]:
+        line = f"{safe(item.get('emoji', ''), 20)} {safe(item['name'])}"
+        count = int(item["occurrences"])
+        if count > 1:
+            line += f" ×{count}"
+        size = len(line) + bool(lines)
+        if used + size > 1024:
+            break
+        lines.append(line)
+        used += size
+    return lines
+
+
 def progress_embed(status):
     level, xp = int(status["level"]), int(status["totalXp"])
     current, needed = int(status["currentLevelXp"]), int(status["xpToNextLevel"])
     progress = "Maximum level" if needed == 0 else f"{current:,} / {needed:,} XP"
     embed = discord.Embed(title="My Progression", description=f"**Level {level}** · {xp:,} total XP\n{progress}")
     details = status.get("achievementDetails", ())
-    lines = [f"{safe(item.get('emoji', ''), 20)} {safe(item['name'])}"
-             + (f" ×{int(item['occurrences'])}" if int(item["occurrences"]) > 1 else "") for item in details[:8]]
+    lines = achievement_summary_lines(details)
     retained = retained_achievement_count(status)
     empty_summary = "No achievement details available." if retained else "No achievements yet."
     embed.add_field(name="Achievements", value="\n".join(lines) or empty_summary, inline=False)
     if retained:
         embed.add_field(name="Retained achievement history",
             value=f"{retained:,} additional unlocks without available details.", inline=False)
-    if len(details) > 8:
-        embed.add_field(name="More", value=f"{len(details) - 8} more achievements unlocked.")
+    if len(details) > len(lines):
+        embed.add_field(name="More", value=f"{len(details) - len(lines)} more achievements unlocked. Open My Achievements to see all.")
     for key, label in (("badges", "Badges"), ("titles", "Titles")):
         values = status.get(key, ())
         if values:
@@ -108,6 +134,54 @@ def achievement_collection_embed(status, page=0):
             value=f"Unlocked · {count:,} times" if count > 1 else "Unlocked", inline=False)
     embed.set_footer(text=f"Page {page + 1} of {pages} · Only your unlocked achievements")
     return embed
+
+
+def catalog_embed(result):
+    """Render a bounded private catalog; never render a locked hidden identity."""
+    total, earned = int(result["catalogCount"]), int(result["earnedCount"])
+    unavailable = int(result["unavailableCount"])
+    hidden = int(result["hiddenLockedCount"])
+    embed = discord.Embed(title="My Achievements",
+        description=f"**{earned:,} earned** · {total:,} in the current collection")
+    if hidden:
+        embed.description += f"\n{hidden:,} hidden achievements remain undiscovered."
+    if unavailable:
+        embed.description += f"\n{unavailable:,} historical unlocks have no available details."
+    for item in result["entries"][:ACHIEVEMENTS_PER_PAGE]:
+        kind = item.get("kind")
+        unlocked = item.get("unlocked") is True
+        if kind not in ("standard", "hidden", "special") or (kind == "hidden" and not unlocked):
+            continue
+        name = f"{safe(item.get('emoji', ''), 20)} {safe(item['name'])}".strip()
+        count = int(item.get("occurrences", 0))
+        lines = [kind.title() + (" · Unlocked" if unlocked else " · Locked")]
+        if unlocked and count > 1:
+            lines[0] += f" · {count:,} times"
+        description = safe(item.get("description", ""), 300)
+        if description:
+            lines.append(description)
+        progress = item.get("progress")
+        if isinstance(progress, dict):
+            lines.append(f"Progress: {int(progress['current']):,} / {int(progress['target']):,}")
+        if unlocked:
+            date = item.get("firstUnlockedAt")
+            lines.append(f"First unlocked: <t:{date}:D>" if type(date) is int and 0 < date <= 4_102_444_800
+                         else "First unlock date unavailable.")
+        embed.add_field(name=name or "Achievement", value="\n".join(lines)[:1024], inline=False)
+    embed.set_footer(text=f"Page {int(result['page']) + 1} of {int(result['pageCount'])} · Private collection")
+    return embed
+
+
+async def show_achievement_collection(interaction, page=0):
+    if supports_achievement_collection(interaction.client):
+        result = await member_call(interaction, COLLECTION, {"page": page, "pageSize": ACHIEVEMENTS_PER_PAGE})
+        await interaction.edit_original_response(embed=catalog_embed(result),
+            view=CatalogCollectionView(interaction, result), allowed_mentions=discord.AllowedMentions.none())
+    else:
+        status = await member_call(interaction, STATUS)
+        view = AchievementCollectionView(interaction, status, page)
+        await interaction.edit_original_response(embed=achievement_collection_embed(status, view.page),
+            view=view, allowed_mentions=discord.AllowedMentions.none())
 
 
 def leaderboard_embed(result):
@@ -176,9 +250,7 @@ class ProgressionView(OwnedView):
     async def achievements(self, interaction, button):
         if await self.interaction_check(interaction):
             await interaction.response.defer()
-            status = await member_call(interaction, STATUS)
-            await interaction.edit_original_response(embed=achievement_collection_embed(status),
-                view=AchievementCollectionView(interaction, status), allowed_mentions=discord.AllowedMentions.none())
+            await show_achievement_collection(interaction)
             self.stop()
 
     @discord.ui.button(label="Leaderboard", row=0)
@@ -228,6 +300,41 @@ class AchievementCollectionView(OwnedView):
         await interaction.edit_original_response(embed=achievement_collection_embed(status, view.page),
             view=view, allowed_mentions=discord.AllowedMentions.none())
         self.stop()
+
+    @discord.ui.button(label="Previous", row=0)
+    async def previous(self, interaction, button):
+        await self.replace(interaction, self.page - 1)
+
+    @discord.ui.button(label="Next", row=0)
+    async def next_page(self, interaction, button):
+        await self.replace(interaction, self.page + 1)
+
+    @discord.ui.button(label="Refresh", row=0)
+    async def refresh(self, interaction, button):
+        await self.replace(interaction, self.page)
+
+    @discord.ui.button(label="Back to My Progression", row=1)
+    async def back(self, interaction, button):
+        if await self.interaction_check(interaction):
+            await interaction.response.defer()
+            status = await member_call(interaction, STATUS)
+            await interaction.edit_original_response(embed=progress_embed(status), view=ProgressionView(interaction, status),
+                allowed_mentions=discord.AllowedMentions.none())
+            self.stop()
+
+
+class CatalogCollectionView(OwnedView):
+    def __init__(self, interaction, result):
+        super().__init__(interaction)
+        self.page = int(result["page"])
+        self.previous.disabled = self.page == 0
+        self.next_page.disabled = self.page + 1 >= int(result["pageCount"])
+
+    async def replace(self, interaction, page):
+        if await self.interaction_check(interaction):
+            await interaction.response.defer()
+            await show_achievement_collection(interaction, max(0, page))
+            self.stop()
 
     @discord.ui.button(label="Previous", row=0)
     async def previous(self, interaction, button):
