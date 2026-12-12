@@ -381,3 +381,25 @@ class CatalogFilterTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await current.refresh.callback(actor)
         runtime.call_management.assert_not_awaited()
+
+
+class AppreciationStatsEmbedTests(unittest.TestCase):
+    def test_only_aggregate_private_counters_are_rendered(self):
+        result = {"given": 1200, "received": 4, "distinctRecipients": 12, "distinctGivers": 3}
+        embed = ui.appreciation_stats_embed(result)
+        self.assertEqual(embed.title, "My Appreciation")
+        self.assertEqual([(x.name, x.value) for x in embed.fields], [
+            ("Thanks Given", "1,200"), ("Thanks Received", "4"),
+            ("Unique Recipients", "12"), ("Unique Supporters", "3")])
+        self.assertIn("private", embed.footer.text)
+        self.assertNotIn("memberId", str(embed.to_dict()))
+
+    def test_zero_counts_distinct_from_unavailable_or_malformed_data(self):
+        zero = dict.fromkeys(("given", "received", "distinctRecipients", "distinctGivers"), 0)
+        self.assertEqual([x.value for x in ui.appreciation_stats_embed(zero).fields], ["0"] * 4)
+        for invalid in (None, {}, {**zero, "memberId": "123"},
+                        {**zero, "given": True}, {**zero, "received": -1},
+                        {**zero, "distinctRecipients": 1}, {**zero, "distinctGivers": 1},
+                        {**zero, "given": 2**63}, {**zero, "given": "0"}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                ui.appreciation_stats_embed(invalid)
