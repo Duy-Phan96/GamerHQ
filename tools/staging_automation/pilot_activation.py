@@ -691,7 +691,7 @@ def prepare(backend, preview, approved_image, *, now, read=github):
     package_evidence = {}
     if rc27:
         from .rc27_packages import verify_pair
-        from .pilot_generation import RC27_PIN, RC27_PIN
+        from .pilot_generation import RC27_PIN
         if any(pin.get(key) != value for key, value in RC27_PIN.items()):
             raise Denied('IMMUTABLE_RELEASE_CHANGED')
         proof = verify_pair(backend)
@@ -699,7 +699,7 @@ def prepare(backend, preview, approved_image, *, now, read=github):
         package_evidence = {'packageQualification': proof}
     elif rc26:
         from .rc26_packages import verify_pair
-        from .pilot_generation import RC26_PIN, RC27_PIN
+        from .pilot_generation import RC26_PIN
         if any(pin.get(key) != value for key, value in RC26_PIN.items()):
             raise Denied('IMMUTABLE_RELEASE_CHANGED')
         proof = verify_pair(backend)
