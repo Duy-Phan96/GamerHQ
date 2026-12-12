@@ -19,7 +19,7 @@ from tools import release_evidence_planner as planner
 
 API = "https://api.github.com"
 MAX_RESPONSE = 1024 * 1024
-MAX_REQUESTS = 100
+MAX_REQUESTS = 128
 REPO_PATTERN = r"Duy-Phan96/(?:GamerHQ|gamerhq-skill-[a-z0-9-]{1,60})"
 PATH_PATTERN = (
     r"/repos/" + REPO_PATTERN
@@ -249,7 +249,7 @@ def skill_release(read, s):
             and release["prerelease"] is s["prerelease"] and positive(release["id"]),
             "release tag or policy mismatch")
     assets = release["assets"]
-    require(type(assets) is list and len(assets) < 100, "release asset inventory incomplete")
+    require(type(assets) is list and len(assets) < 30, "release asset inventory incomplete")
     wheels = [a for a in assets if a["name"] == s["wheel_name"]]
     require(len(wheels) == 1, "wheel missing or ambiguous")
     wheel = wheels[0]
@@ -291,6 +291,8 @@ def collect(spec, *, read, now):
             plans.append({k: s[k] for k in ("repo", "version", "sha", "wheel_digest", "workflow", "jobs")})
             evidence[s["repo"]], skill_attempts[s["repo"]] = skill_release(read, s)
         ref_check(read, c["repo"], "heads", c["ref"], c["sha"])
+        for s in spec["skills"]:
+            ref_check(read, s["repo"], "tags", "v" + s["version"], s["sha"])
         # End-of-collection readback catches attempt changes after earlier reads.
         for run, attempt in [(runs[k], attempts[k]) for k in runs] + [
                 (evidence[k]["release_run"], skill_attempts[k]) for k in evidence]:
