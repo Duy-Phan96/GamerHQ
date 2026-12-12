@@ -300,6 +300,14 @@ class GamerHQWebPlatformService:
         actor_id: int | None = None,
     ) -> dict[str, Any]:
         guild = self._require_guild(guild_id, authorized_guild_ids)
+        # New Discord/Host-only transport namespaces must be denied before
+        # any future compatible Skill exposes them. Even actorless Web
+        # service requests must not reach receipt, observation or award APIs.
+        if (skill_id == "event-manager" and contract_id.startswith((
+                "event-manager.appreciation-", "event-manager.presence-", "event-manager.event-award-"))) or (
+                skill_id == "progression" and contract_id.startswith((
+                    "progression.appreciation-", "progression.event-award-"))):
+            raise WebPlatformAuthorizationError("Appreciation and event awards are managed in Discord; delivery is Host-only.")
         if skill_id == "event-manager" and contract_id.startswith("event-manager.completion-"):
             raise WebPlatformAuthorizationError("Event completion is managed in Discord; delivery is Host-only.")
         # Event Experience uses the trusted Discord transport and reviewed
