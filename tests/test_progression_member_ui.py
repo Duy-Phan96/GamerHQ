@@ -290,3 +290,78 @@ class PrivateCatalogTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await view.refresh.callback(actor)
         runtime.call_management.assert_not_awaited()
+
+
+def filtered_snapshot(selected="all", category="all", page=0, pages=2):
+    result = catalog_snapshot(page, pages)
+    result.update(filtersSupported=True, filter=selected, category=category, matchingCount=3)
+    result["entries"][0]["category"] = "voice"
+    return result
+
+
+class CatalogFilterTests(unittest.IsolatedAsyncioTestCase):
+    async def test_filter_controls_reset_page_preserve_other_filter_and_actor(self):
+        actor, runtime = fixture()
+        enable_catalog(runtime)
+        runtime.call_management.side_effect = [
+            filtered_snapshot(page=1), filtered_snapshot("unlocked"),
+            filtered_snapshot("unlocked", "appreciation"), filtered_snapshot("unlocked", "appreciation", 1)]
+        await ui.show_achievement_collection(actor, 1)
+        first = actor.edit_original_response.await_args.kwargs["view"]
+        select = next(x for x in first.children if isinstance(x, discord.ui.Select) and x.row == 2)
+        select._values = ["unlocked"]
+        await select.callback(actor)
+        second = actor.edit_original_response.await_args.kwargs["view"]
+        self.assertEqual(second.page, 0)
+        self.assertEqual(second.selected_filter, "unlocked")
+        category = next(x for x in second.children if isinstance(x, discord.ui.Select) and x.row == 3)
+        category._values = ["appreciation"]
+        await category.callback(actor)
+        third = actor.edit_original_response.await_args.kwargs["view"]
+        self.assertEqual(third.category, "appreciation")
+        await third.next_page.callback(actor)
+        self.assertEqual([x.kwargs["payload"] for x in runtime.call_management.await_args_list],
+            [{"page": 1, "pageSize": 6},
+             {"page": 0, "pageSize": 6, "filter": "unlocked", "category": "all"},
+             {"page": 0, "pageSize": 6, "filter": "unlocked", "category": "appreciation"},
+             {"page": 1, "pageSize": 6, "filter": "unlocked", "category": "appreciation"}])
+        for call in runtime.call_management.await_args_list:
+            self.assertEqual((call.kwargs["guild_id"], call.kwargs["actor_id"]), (1, 7))
+
+    async def test_foreign_actor_and_stopped_view_cannot_filter(self):
+        actor, runtime = fixture()
+        enable_catalog(runtime)
+        view = ui.CatalogCollectionView(actor, filtered_snapshot())
+        select = next(x for x in view.children if isinstance(x, discord.ui.Select))
+        select._values = ["locked"]
+        for other in (fixture(8)[0], fixture(guild_id=2)[0]):
+            await select.callback(other)
+            other.response.send_message.assert_awaited_once()
+        view.stop()
+        await select.callback(actor)
+        actor.response.send_message.assert_awaited_once()
+        runtime.call_management.assert_not_awaited()
+
+    async def test_old_catalog_no_controls_and_downgrade_retries_unfiltered(self):
+        actor, runtime = fixture()
+        enable_catalog(runtime)
+        old = ui.CatalogCollectionView(actor, catalog_snapshot())
+        self.assertFalse(any(isinstance(x, discord.ui.Select) for x in old.children))
+        current = ui.CatalogCollectionView(actor, filtered_snapshot("unlocked", "voice"))
+        runtime.call_management.side_effect = [ValueError("Unknown fields"), catalog_snapshot()]
+        await current.refresh.callback(actor)
+        replacement = actor.edit_original_response.await_args.kwargs["view"]
+        self.assertFalse(replacement.filters_supported)
+        self.assertEqual([x.kwargs["payload"] for x in runtime.call_management.await_args_list],
+            [{"page": 0, "pageSize": 6, "filter": "unlocked", "category": "voice"},
+             {"page": 0, "pageSize": 6}])
+
+    def test_empty_filter_keeps_global_history_and_hidden_summary(self):
+        snapshot = filtered_snapshot("hidden", "appreciation")
+        snapshot.update(entries=[], matchingCount=0, pageCount=1)
+        embed = ui.catalog_embed(snapshot)
+        self.assertIn("0 matching", embed.description)
+        self.assertIn("No visible achievements match", embed.description)
+        self.assertIn("2 hidden achievements", embed.description)
+        self.assertIn("1 historical unlocks", embed.description)
+        self.assertEqual(len(embed.fields), 0)
