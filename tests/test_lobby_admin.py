@@ -199,3 +199,72 @@ class LobbyAdminTests(unittest.IsolatedAsyncioTestCase):
         await view.cancel.callback(request)
         self.assertEqual(db.get_lfg_event(self.event['id'])['status'], 'scheduled')
         self.assertIsNone(db.get_setting(f"lobby_admin_close:1:{self.event['id']}"))
+
+
+    async def test_native_existing_board_repairs_legacy_text_and_stale_controls(self):
+        channel = MagicMock(spec=discord.TextChannel)
+        channel.id = 456
+        db.set_setting(admin.board_key(self.guild), 789)
+        stale = [SimpleNamespace(children=[SimpleNamespace(custom_id='old', disabled=False)])]
+        message = SimpleNamespace(id=789, author=self.guild.me, content=admin.overview(self.guild)[0],
+                                  components=stale, edit=AsyncMock())
+        channel.fetch_message = AsyncMock(return_value=message)
+        with patch.object(admin, 'destination', return_value=channel), \
+             patch('hosts.gamerhq.event_cutover.owns_events', return_value=True), \
+             patch.object(admin, 'overview', side_effect=AssertionError('legacy inventory')) as legacy:
+            self.assertTrue(await admin.refresh_board(self.guild))
+            legacy.assert_not_called()
+            args = message.edit.await_args.kwargs
+            self.assertEqual(args['content'], admin.NATIVE_BOARD_CONTENT)
+            self.assertNotIn('0 open', args['content'])
+            self.assertTrue(args['view'].is_persistent())
+            self.assertEqual(args['view'].children[0].custom_id, admin.ENTRY_ID)
+            # Same new text but obsolete buttons after a restart still needs repair.
+            admin._signatures.clear()
+            message.content = admin.NATIVE_BOARD_CONTENT
+            message.edit.reset_mock()
+            self.assertTrue(await admin.refresh_board(self.guild))
+            message.edit.assert_awaited_once()
+            # A correctly repaired persisted board is not rewritten on restart.
+            admin._signatures.clear()
+            message.components = [SimpleNamespace(children=[
+                SimpleNamespace(custom_id=admin.ENTRY_ID, disabled=False)])]
+            message.edit.reset_mock()
+            self.assertTrue(await admin.refresh_board(self.guild))
+            message.edit.assert_not_awaited()
+        self.guild.create_text_channel.assert_not_called()
+
+    async def test_native_refresh_rejects_foreign_or_unmapped_board(self):
+        channel = MagicMock(spec=discord.TextChannel)
+        channel.id = 456
+        message = SimpleNamespace(id=789, author=self.member, content=admin.HEADER, edit=AsyncMock())
+        channel.fetch_message = AsyncMock(return_value=message)
+        with patch.object(admin, 'destination', return_value=channel), \
+             patch('hosts.gamerhq.event_cutover.owns_events', return_value=True), \
+             patch.object(admin, 'overview', side_effect=AssertionError('legacy inventory')):
+            self.assertFalse(await admin.refresh_board(self.guild))
+            channel.fetch_message.assert_not_awaited()
+            db.set_setting(admin.board_key(self.guild), 789)
+            self.assertFalse(await admin.refresh_board(self.guild))
+            message.author = self.guild.me
+            message.id = 790
+            self.assertFalse(await admin.refresh_board(self.guild))
+            message.id = 789
+            message.content = 'unrelated message'
+            self.assertFalse(await admin.refresh_board(self.guild))
+            message.edit.assert_not_awaited()
+        self.guild.create_text_channel.assert_not_called()
+
+    async def test_native_explicit_publish_uses_native_entry_not_legacy_inventory(self):
+        channel = MagicMock(spec=discord.TextChannel)
+        channel.id = 456
+        with patch.object(admin, 'destination', return_value=channel), \
+             patch('hosts.gamerhq.event_cutover.owns_events', return_value=True), \
+             patch.object(admin, 'overview', side_effect=AssertionError('legacy inventory')), \
+             patch('services.server_service.upsert_fixed_message', AsyncMock(return_value=SimpleNamespace(id=789))) as publish:
+            self.assertTrue(await admin.refresh_board(self.guild, publish=True))
+            args = publish.await_args.kwargs
+            self.assertEqual(args['content'], admin.NATIVE_BOARD_CONTENT)
+            self.assertEqual(args['setting_key'], admin.board_key(self.guild))
+            self.assertEqual(args['view'].children[0].custom_id, admin.ENTRY_ID)
+            self.assertTrue(args['pin'])

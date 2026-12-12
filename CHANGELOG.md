@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Refresh existing native Lobby Administration boards with the persistent private Event Manager entry instead of an obsolete legacy event count; repair stale controls without provisioning or event mutations (#539).
+
 ## [1.0.0-beta.2-rc29] - 2026-12-12
 
 ### Fixed

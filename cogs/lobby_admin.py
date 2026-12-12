@@ -23,6 +23,10 @@ NAME = 'lobby-admin'
 LABEL = '📋・lobby-admin'
 HEADER = '# 📋 Lobby Administration'
 PAGE_SIZE = 6
+ENTRY_ID = 'gamerhq:lobby_admin:open'
+NATIVE_BOARD_CONTENT = (HEADER + '\n\nNative events are managed by Event Manager. '
+    'Open the private overview to view all server events or review retained chats of deleted events. '
+    'Deletion requires a separate event-specific confirmation. Occupied voice rooms are never forcibly deleted.')
 _OPEN = "(status='scheduled' OR (status IN ('cancelled','completed') AND (voice_channel_id IS NOT NULL OR private_channel_id IS NOT NULL)))"
 _locks = {}
 _signatures = {}
@@ -169,12 +173,22 @@ def close_record(guild, actor, event_id, expected):
     return db.get_lfg_event(event_id)
 
 
+def native_entry_matches(message):
+    """Repair the persisted legacy controls, even when board text is current."""
+    children = [child for row in getattr(message, 'components', ())
+                for child in getattr(row, 'children', ())]
+    return (len(children) == 1 and getattr(children[0], 'custom_id', None) == ENTRY_ID
+            and getattr(children[0], 'disabled', True) is False)
+
+
 async def refresh_board(guild, *, publish=False):
     async with _locks.setdefault(guild.id, asyncio.Lock()):
         channel = destination(guild)
         if channel is None:
             return False
-        content, _, _, _ = overview(guild)
+        from hosts.gamerhq.event_cutover import owns_events
+        native = owns_events(guild.id)
+        content = NATIVE_BOARD_CONTENT if native else overview(guild)[0]
         signature = (channel.id, db.get_setting(board_key(guild)), content)
         if not publish and _signatures.get(guild.id) == signature:
             return True
@@ -191,10 +205,12 @@ async def refresh_board(guild, *, publish=False):
                 message = await channel.fetch_message(int(raw))
             except discord.NotFound:
                 return False
-            if message.author.id != guild.me.id or not (message.content or '').startswith(HEADER):
+            if (message.id != int(raw) or message.author.id != guild.me.id
+                    or not (message.content or '').startswith(HEADER)):
                 return False
-            if message.content != content:
-                if destination(guild) is None:
+            if message.content != content or (native and not native_entry_matches(message)):
+                current = destination(guild)
+                if current is None or current.id != channel.id:
                     return False
                 await message.edit(content=content, view=AdminEntry(), allowed_mentions=discord.AllowedMentions.none())
         _signatures[guild.id] = (channel.id, str(message.id), content)
@@ -301,7 +317,7 @@ class AdminEntry(SafeView):
     def __init__(self):
         super().__init__(timeout=None)
 
-    @discord.ui.button(label='View / Manage Lobbies', emoji='📋', custom_id='gamerhq:lobby_admin:open', style=discord.ButtonStyle.primary)
+    @discord.ui.button(label='View / Manage Lobbies', emoji='📋', custom_id=ENTRY_ID, style=discord.ButtonStyle.primary)
     async def open(self, interaction, button):
         await open_overview(interaction)
 
@@ -494,12 +510,9 @@ class LobbyAdmin(commands.Cog):
     @tenant_cycle
     async def refresh(self):
         for guild in self.bot.guilds:
-            from hosts.gamerhq.event_cutover import owns_events
             if guild.unavailable:
                 continue
             try:
-                if owns_events(guild.id):
-                    continue
                 await refresh_board(guild)
             except Exception:
                 log.warning('Lobby admin overview unavailable guild=%s; use Server Management to review.', guild.id)
