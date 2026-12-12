@@ -300,6 +300,13 @@ class GamerHQWebPlatformService:
         actor_id: int | None = None,
     ) -> dict[str, Any]:
         guild = self._require_guild(guild_id, authorized_guild_ids)
+        # Appreciation delivery/observation is Discord/Host-only. Even a
+        # trusted service request with no Discord actor must not reach it.
+        if (skill_id == "event-manager" and
+                (contract_id.startswith("event-manager.appreciation-")
+                 or contract_id.startswith("event-manager.presence-"))) or (
+                skill_id == "progression" and contract_id.startswith("progression.appreciation-")):
+            raise WebPlatformAuthorizationError("Appreciation is managed in Discord; delivery is Host-only.")
         if skill_id == "event-manager" and contract_id.startswith("event-manager.completion-"):
             raise WebPlatformAuthorizationError("Event completion is managed in Discord; delivery is Host-only.")
         # Phase 3 is Discord-only until a separately reviewed Web adapter.
