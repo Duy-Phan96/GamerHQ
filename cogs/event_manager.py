@@ -583,6 +583,9 @@ class EventManager(commands.Cog):
             for channel in (before.channel, after.channel):
                 if channel is not None:
                     observer.invalidate(member.guild.id, channel.id)
+            # Reuse the same gateway hook. The presence sampler remains
+            # uncalled until trusted occurrence transport is admitted.
+            observer.voice_transition(member, before, after)
 
     @commands.Cog.listener()
     async def on_disconnect(self):
