@@ -120,7 +120,9 @@ def guide_text(guild):
                   'Join **➕ Create Voice** for your own temporary room. Use `/voice manage` to manage it. Empty rooms are automatically removed.\n\n')
     return (
         '# 📘 GamerHQ Guide\n\nHere are GamerHQ’s main features and how to use them.\n\n'
-        f'## 🎮 Games & Roles\nChoose games in **{mention(guild, "choose-your-games")}** and optional notifications, languages and profile settings in **{mention(guild, "choose-your-roles")}**. \n\n'
+        f'## 🎮 Games & Profile\nChoose games in **{mention(guild, "choose-your-games")}**. '
+        f'Use **Update Profile** in **{mention(guild, "choose-your-roles")}** to change your roles and preferences.\n'
+        '`/profile` — view your profile privately; open **My Progression** if shown.\n\n'
         f'## 🎯 Looking for Group\nFind teammates in **{mention(guild, "looking-for-group")}**. Create events in **{mention(guild, "create-event")}** and browse public events in **{mention(guild, "public-events")}**.\n'
         '`/lfg create` — create a scheduled event\n`/lfg manage` — manage events you created\n`/lfg join-code` — join a private event\nEvents do not require a game selection; event posts include a Google Calendar link.\n\n'
         f'## 🤖 Bot Commands\nUse **{mention(guild, "bot-commands")}** for bot commands.\n\n'
