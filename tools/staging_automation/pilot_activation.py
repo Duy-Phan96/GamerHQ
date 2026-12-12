@@ -399,8 +399,12 @@ def verify_candidate_ci(policy, pin, *, read=github):
     Earlier generations retain their original offline-only run binding.
     Keep the already enrolled RC21 policy and source/archive pins immutable.
     """
-    from .pilot_generation import is_rc21_upgrade, is_rc22_upgrade, is_rc23_upgrade, is_rc24_upgrade, is_rc25_upgrade, RC21_PIN, RC22_PIN, RC23_PIN, RC24_PIN, RC25_PIN, is_rc26_upgrade, RC26_PIN, is_rc27_upgrade, RC27_PIN
-    if is_rc27_upgrade(policy):
+    from .pilot_generation import is_rc21_upgrade, is_rc22_upgrade, is_rc23_upgrade, is_rc24_upgrade, is_rc25_upgrade, RC21_PIN, RC22_PIN, RC23_PIN, RC24_PIN, RC25_PIN, is_rc26_upgrade, RC26_PIN, is_rc27_upgrade, RC27_PIN, is_rc28_upgrade, RC28_PIN
+    if is_rc28_upgrade(policy):
+        if any(pin.get(key) != value for key, value in RC28_PIN.items()):
+            raise Denied('IMMUTABLE_RELEASE_CHANGED')
+        runs = ((pin['ciRun'], 442191026), ('48992231374', 361334574), ('48992231277', 442191026))
+    elif is_rc27_upgrade(policy):
         if any(pin.get(key) != value for key, value in RC27_PIN.items()):
             raise Denied('IMMUTABLE_RELEASE_CHANGED')
         runs = ((pin['ciRun'], 442191026), ('48972107385', 361334574), ('48972107272', 442191026))
@@ -439,8 +443,11 @@ def verify_candidate_ci(policy, pin, *, read=github):
 
 def verify_fallback_ci(policy, pin, *, read=github):
     """RC22's retained RC21 fallback is pinned by both export and offline CI."""
-    from .pilot_generation import is_rc22_upgrade, is_rc23_upgrade, is_rc24_upgrade, is_rc25_upgrade, RC21_GENERATION, RC22_GENERATION, RC23_GENERATION, RC24_GENERATION, is_rc26_upgrade, RC25_GENERATION, is_rc27_upgrade, RC26_GENERATION
-    if is_rc27_upgrade(policy):
+    from .pilot_generation import is_rc22_upgrade, is_rc23_upgrade, is_rc24_upgrade, is_rc25_upgrade, RC21_GENERATION, RC22_GENERATION, RC23_GENERATION, RC24_GENERATION, is_rc26_upgrade, RC25_GENERATION, is_rc27_upgrade, RC26_GENERATION, is_rc28_upgrade, RC27_GENERATION
+    if is_rc28_upgrade(policy):
+        verify_candidate_ci({**policy, 'tenantPilotGeneration': RC27_GENERATION}, pin,
+                            read=lambda _, path: read(policy, path))
+    elif is_rc27_upgrade(policy):
         verify_candidate_ci({**policy, 'tenantPilotGeneration': RC26_GENERATION}, pin,
                             read=lambda _, path: read(policy, path))
     elif is_rc26_upgrade(policy):
