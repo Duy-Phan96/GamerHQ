@@ -31,7 +31,13 @@ class Profile(commands.Cog):
         kwargs = {}
         game_list = profile_game_list_file(profile)
         if game_list is not None:
-            kwargs["file"] = game_list
+            if (interaction.app_permissions.attach_files
+                    and game_list.fp.getbuffer().nbytes <= interaction.filesize_limit):
+                kwargs["file"] = game_list
+            else:
+                game_list.close()
+                game_list.fp.close()
+                kwargs["content"] = "The complete game list cannot be attached here. Your profile preview is shown below."
         if target.id == interaction.user.id and supports_member_progression(self.bot):
             kwargs["view"] = ProgressionProfileEntry(interaction)
         await interaction.response.send_message(
