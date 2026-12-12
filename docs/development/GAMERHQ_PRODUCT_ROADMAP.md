@@ -296,3 +296,8 @@ Work in priority order; close real bugs before new capabilities. For each featur
 
 - Phase 4 #469 6725c2e17a61ad2fc9be82a3e6198dde412dc4ae CI PASS; SDK 0.3.3 and Event Manager 0.1.7 published and paired CI PASS. See [RC21 snapshot](RC21_RELEASE_SNAPSHOT.md).
 - Exact freeze-head CI, public and protected overlay image, controller/restore, Staging and separately approved Production remain open. RC20 remains baseline. Phase 5 #458 remains next; no duplicate implementation.
+
+
+### 2026-12-12 — #511 reuse Event Manager gateway observations
+
+Separate RC26-based worker slice prepares bounded native presence intervals using the existing Runtime EventVoiceObservations object and existing gateway lifecycle listeners. Ordinary XP and cleanup semantics remain unchanged; no new cadence, route, persistent Host storage or activated policy. See [gateway presence details](APPRECIATION_GATEWAY_PRESENCE_511.md) and [#511](https://github.com/Duy-Phan96/GamerHQ/issues/511). Actual trusted transport and exact integration review still required. Offline qualification pending; no RC26 release changes.
