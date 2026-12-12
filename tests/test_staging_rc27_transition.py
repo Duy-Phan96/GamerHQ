@@ -1,0 +1,118 @@
+"""Proposed RC27 transition preserves verified RC26 evidence and replay state."""
+from copy import deepcopy
+
+import pytest
+
+from tools.staging_automation import pilot_generation as gen
+from tools.staging_automation import rc26_packages as rc26
+from tools.staging_automation.policy import Denied
+from tools.staging_automation.pilot_cutover import digest
+from test_staging_rc26_transition import terminal as rc26_terminal, upgrade as rc26_upgrade
+from tools.staging_automation import rc26_packages as old_rc
+
+
+def terminal():
+    from tools.staging_automation import rc26_restore
+    policy, profile, state = rc26_upgrade(rc26_terminal())
+    receipt = "f" * 64
+    prepared = {"candidateCommit": old_rc.CANDIDATE_COMMIT,
+                "candidateImage": old_rc.CANDIDATE_IMAGE, "fallbackImage": old_rc.BASELINE_IMAGE,
+                "state": "PILOT_ACTIVATION_PREPARED", "activationAuthorized": False,
+                "gatewayStarted": False, "containerRollbackRehearsal": "PASS",
+                "fallbackRollbackRehearsal": "PASS", "generation": gen.RC26_GENERATION["id"],
+                "preview": {"backupReceiptSha256": receipt},
+                "packageQualification": old_rc.pair_receipt(),
+                "restoreStartupRehearsal": rc26_restore.restore_receipt(receipt)}
+    state.update(approvedImage=old_rc.CANDIDATE_IMAGE, tenantPilotActivationPrepared=prepared,
+                 usedTokens={"previous": 123}, challenge={"old": True})
+    journal = {"phase": "PILOT_ACTIVE", "activationRun": "48967681421",
+               "candidateMayHaveStarted": True, "baselineContainer": "d" * 64, "checkpoint": {},
+               "binding": {"preparedSha256": digest(prepared), "generation": gen.RC26_GENERATION["id"],
+                           "baselineImage": old_rc.BASELINE_IMAGE, "fallbackImage": old_rc.BASELINE_IMAGE,
+                           "candidateImage": old_rc.CANDIDATE_IMAGE}}
+    return policy, profile, state, journal
+
+
+def upgrade(packet):
+    return gen.rc27_upgrade_documents(*packet, source="1" * 40,
+        preparation_digest="b" * 64, cutover_digest="c" * 64)
+
+
+def test_proposed_transition_preserves_previous_documents_and_replay():
+    packet = terminal()
+    before = deepcopy(packet)
+    policy, profile, state = upgrade(packet)
+    assert packet == before
+    assert policy["tenantPilotGeneration"] == gen.RC27_GENERATION
+    assert policy["tenantPilotCutover"]["fallback"] == gen.RC26_PIN
+    assert policy["tenantPilotActivation"]["commit"] == gen.RC27_PIN["commit"]
+    assert policy["tenantPilotActivation"]["workflowSha256"] == "b" * 64
+    assert profile["baseImage"] == state["approvedImage"] == rc26.CANDIDATE_IMAGE
+    assert profile["releaseFile"] == before[1]["releaseFile"]
+    assert state["usedTokens"] == before[2]["usedTokens"]
+    assert "challenge" not in state and "tenantPilotActivationPrepared" not in state
+    gen.validate_generation(policy)
+    assert gen.is_rc27_upgrade(policy)
+    assert not gen.is_rc26_upgrade(policy)
+
+
+@pytest.mark.parametrize("index,key,value", [
+    (2, "approvedImage", rc26.BASELINE_IMAGE),
+    (2, "recoveryRequired", True),
+    (2, "enabled", False),
+    (3, "phase", "PILOT_ROLLED_BACK"),
+    (3, "binding", {}),
+    (3, "activationRun", "48550679978"),
+    (3, "candidateMayHaveStarted", False),
+    (3, "checkpoint", None),
+])
+def test_incomplete_predecessor_denied(index, key, value):
+    packet = terminal()
+    packet[index][key] = value
+    with pytest.raises(Denied):
+        upgrade(packet)
+
+
+@pytest.mark.parametrize("key,field,value", [
+    ("packageQualification", "sdkVersion", "0.3.2"),
+    ("packageQualification", "skillSha256", "a" * 64),
+    ("packageQualification", "fallbackSkillSha256", "a" * 64),
+    ("packageQualification", "candidateVersion", "0.1.6"),
+    ("restoreStartupRehearsal", "candidateVersion", "0.1.6"),
+    ("restoreStartupRehearsal", "tenantCount", 1),
+])
+def test_tampered_old_receipt_denied_even_with_matching_digest(key, field, value):
+    packet = terminal()
+    prepared = packet[2]["tenantPilotActivationPrepared"]
+    prepared[key][field] = value
+    packet[3]["binding"]["preparedSha256"] = digest(prepared)
+    with pytest.raises(Denied):
+        upgrade(packet)
+
+
+@pytest.mark.parametrize("key", ["tenantPilotActivation", "tenantPilotCutover"])
+def test_reject_moving_rc27_pins(key):
+    policy, _, _ = upgrade(terminal())
+    target = policy[key] if key == "tenantPilotActivation" else policy[key]["fallback"]
+    target["commit"] = "e" * 40
+    with pytest.raises(Denied):
+        gen.validate_generation(policy)
+
+
+
+
+@pytest.mark.parametrize("key,field,value", [
+    ("packageQualification", "progressionPublicPayloadPreserved", 1),
+    ("packageQualification", "gatewayStarted", 0),
+    ("restoreStartupRehearsal", "schedulerStarted", 0),
+])
+def test_bool_like_retained_evidence_rejected(key, field, value):
+    packet = terminal()
+    prepared = packet[2]["tenantPilotActivationPrepared"]
+    prepared[key][field] = value
+    packet[3]["binding"]["preparedSha256"] = digest(prepared)
+    with pytest.raises(Denied):
+        upgrade(packet)
+
+
+
