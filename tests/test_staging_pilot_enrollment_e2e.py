@@ -3310,3 +3310,99 @@ def test_rc25_enrollment_preserves_rc24_and_resumes(active_upgrade_installed,mon
             assert (target/prefix/name).read_bytes()==git(f.mirror,'show',source+':tools/staging_automation/'+name)
     assert json.loads(marker.read_bytes())['qualification']['diagnosticContractVerified'] is True
     assert installer.enroll(source,installer.APPROVAL)['alreadyEnrolled'] is True
+
+
+@pytest.mark.parametrize('boundary',[None,'PREPARED','entry','profile','state','policy','COMMITTED',
+                                     'bad-proof','capacity','ancestor-tampered'])
+def test_rc26_enrollment_preserves_rc25_and_resumes(active_upgrade_installed,monkeypatch,boundary):
+    from tools import enroll_staging_rc26 as installer
+    from test_staging_rc26_transition import terminal
+    from test_staging_rc26_enrollment import prepared_pair
+    import pwd
+    f=active_upgrade_installed
+    source=f.source
+    test_rc25_enrollment_preserves_rc23_and_resumes(f,monkeypatch,None)
+    git(f.mirror,'update-ref','refs/heads/main',source)
+    assert git(f.mirror,'show',source+':tools/enroll_staging_rc26.py')==Path(installer.__file__).read_bytes()
+    account=pwd.getpwnam('gamerhq-staging-bridge')
+    uid,gid=account.pw_uid,account.pw_gid
+    control=f.marker.parent
+    worker=f.root/'worker'
+    old=f.root/'automation-controller/revisions'/installer.PREVIOUS
+    _,_,terminal_state,journal=terminal()
+    state=json.loads(f.state.read_bytes())
+    state.update(approvedImage=terminal_state['approvedImage'],
+                 tenantPilotActivationPrepared=terminal_state['tenantPilotActivationPrepared'])
+    f.state.write_bytes(installer.encode(state))
+    journalfile=worker/installer.RC25_JOURNAL
+    journalfile.write_bytes(installer.encode(journal))
+    os.chown(journalfile,uid,gid);journalfile.chmod(0o600)
+    ancestors=(control/installer.RC25_MARKER,)
+    history=json.loads(ancestors[-1].read_bytes())['ancestorSha256']
+    retained={p:p.read_bytes() for p in (journalfile,*ancestors,*(control/name for name in history))}
+    old_modules={p.relative_to(old):p.read_bytes() for p in old.rglob('*') if p.is_file()}
+    before={p:p.read_bytes() for p in (f.entry,f.profile,f.policy,f.state)}
+    monkeypatch.setattr(installer,'ROOT',f.root)
+    monkeypatch.setattr(installer,'CONTROL',control)
+    monkeypatch.setattr(installer,'REPOSITORY',f.mirror.as_uri())
+    original_run=subprocess.run
+    mode=[boundary]
+    pair=prepared_pair()
+    def run(command,*args,**kwargs):
+        if command[0]=='/usr/sbin/runuser' and any('rc26-enrollment-' in part for part in command):
+            packet=json.loads(kwargs['input'])
+            assert packet['profile']['pilotGeneration']==generation.RC26_GENERATION['id']
+            assert packet['oldPolicy']['controllerCommit']==installer.PREVIOUS
+            assert packet['oldProfile']['pilotGeneration']==generation.RC25_GENERATION['id']
+            assert packet['journal']==journal
+            assert '--property=ProtectSystem=strict' in command
+            code=command[-2]
+            compile(code,'<rc26-probe>','exec')
+            assert "verify_candidate_ci(q,q['tenantPilotActivation'])" in code
+            assert 'tx.verify_checkpoint(record,recovery=True)' in code
+            assert 'prepare_failure_evidence(error)' in code
+            proof={'state':'ACTIVE_PILOT_VERIFIED','admissionPreserved':True,
+                'hostCommit':generation.RC25_PIN['commit'],'checkpointVerified':True,
+                'backupCount':16 if mode[0]!='capacity' else 18,
+                'capacityReady':mode[0]!='capacity',
+                'ciRuns':pair['ciRuns'],'diagnosticContractVerified':True,
+                'packageQualification':pair['packageQualification'],
+                'restoreStartupRehearsal':pair['restoreStartupRehearsal']}
+            if mode[0]=='bad-proof':
+                proof['diagnosticContractVerified']=False
+            return subprocess.CompletedProcess(command,0,json.dumps(proof),'')
+        return original_run(command,*args,**kwargs)
+    monkeypatch.setattr(subprocess,'run',run)
+    marker=control/installer.MARKER
+    if boundary=='ancestor-tampered':
+        ancestors[0].write_bytes(installer.encode({**json.loads(retained[ancestors[0]]),'source':'0'*40}))
+        with pytest.raises(ValueError,match='ANCESTOR_CHANGED'):
+            installer.enroll(source,installer.APPROVAL)
+        assert not marker.exists() and all(p.read_bytes()==body for p,body in before.items())
+        ancestors[0].write_bytes(retained[ancestors[0]])
+    elif boundary in ('bad-proof','capacity'):
+        with pytest.raises(ValueError,match='OFFLINE_PROBE_FAILED|DISK_BUDGET_REQUIRES_OWNER'):
+            installer.enroll(source,installer.APPROVAL)
+        assert not marker.exists() and all(p.read_bytes()==body for p,body in before.items())
+        mode[0]=None
+    elif boundary:
+        def interrupt(phase):
+            if phase==boundary:raise PowerLoss()
+        with pytest.raises(PowerLoss):
+            installer.enroll(source,installer.APPROVAL,checkpoint=interrupt)
+        assert json.loads(marker.read_bytes())['phase']==('COMMITTED' if boundary=='COMMITTED' else 'PREPARED')
+    result=installer.enroll(source,installer.APPROVAL)
+    assert result['state']=='RC26_ACTIVE_GENERATION_ENROLLED'
+    assert result['activationAuthorized'] is False
+    assert all(p.read_bytes()==body for p,body in retained.items())
+    assert all((old/p).read_bytes()==body for p,body in old_modules.items())
+    assert not (worker/installer.RC26_JOURNAL).exists()
+    assert json.loads(f.state.read_bytes())['approvedImage']==generation.RC26_BASELINE_IMAGE
+    assert json.loads(f.state.read_bytes())['usedTokens']==state['usedTokens']
+    assert json.loads(f.profile.read_bytes())['releaseFile']==json.loads(before[f.profile])['releaseFile']
+    target=f.root/'automation-controller/revisions'/source
+    for prefix in ('staging_automation','pilot-source/tools/staging_automation'):
+        for name in installer.MODULES | installer.ADDED_MODULES:
+            assert (target/prefix/name).read_bytes()==git(f.mirror,'show',source+':tools/staging_automation/'+name)
+    assert json.loads(marker.read_bytes())['qualification']['diagnosticContractVerified'] is True
+    assert installer.enroll(source,installer.APPROVAL)['alreadyEnrolled'] is True
