@@ -465,3 +465,240 @@ def test_historical_cross_release_pin_substitution(section, key):
     result = validate(b, expected=pin)
     assert result["state"] == "MANIFEST_BLOCKED"
     assert_never_authorizes(result)
+
+
+# RC28 expected inputs mapped from immutable seal helper
+# e5b0f3835d795e00ec7a0d5e6f97fa154d43c8d1; no shell executed.
+# Independent fallback package expectations come from the RC27 projection.
+_RC28 = json.loads(r'''{
+  "candidate": {
+    "repo": "Duy-Phan96/GamerHQ",
+    "commit": "3ecc098ea77df43877cc94308e2ba596e3d5b2c7",
+    "version": "1.0.0-beta.2-rc28",
+    "ref": "release/qualification-rc28-moderator-startup",
+    "base": "docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
+  },
+  "fallback": {
+    "commit": "4d77c086342ebd1bd1d06f8652f0cd2572775b9f",
+    "version": "1.0.0-beta.2-rc27",
+    "image": "sha256:89db3dc59f31d1d4ba9136d785c4fa9ee862c2e2a138178fb8379739b4b80c19"
+  },
+  "production": {
+    "commit": "cb47da077e8cac7fec8b6a1ea973a9ba3565f2ce",
+    "version": "1.0.0-beta.2-rc24",
+    "image": "sha256:be08f3cb7796c2abefa7c823f0d3e7a1300d95f1cd3c1876628123afb07e5f81"
+  },
+  "host_runs": {
+    "full": 48992231374,
+    "shallow": 48992231277,
+    "export": 48992487382
+  },
+  "export": {
+    "public_image": "sha256:ec7b0ba84330f4de6356143d64a5418286aedf674b0af2a31168673ba4a961ff",
+    "config_digest": "sha256:32886341d1f917a245ccacdd01df101b57a245b36c7cba4a77c1fd7914ad7a26",
+    "source_archive_sha256": "sha256:a864e7dac04790d580ca0304e78a8074ac992130ebe95491fe12dfaa4b496ccf",
+    "image_archive_sha256": "sha256:591c9ea6e37ff8ff96a0fd666f7b064677ec116a33b2e51c9daa967aa11a68ad",
+    "image_archive_bytes": 57274368,
+    "artifacts": {
+      "shallow-host-proof": {
+        "id": 16624580533,
+        "digest": "sha256:7392952c6bd0497cf19dfea4b9a2446aa6c6a0f15000c145c21f38d10e2b18ad",
+        "size": 1104
+      },
+      "shallow-host-public-image": {
+        "id": 16623814063,
+        "digest": "sha256:f377f4be2e288413cfcce17b79d1c1be77c531ecfec7fef81e53f3499ec3e19e",
+        "size": 56908150
+      }
+    },
+    "locks": {
+      "requirements.lock": "sha256:2fa2ebbca458198d91faa8e50cd3a2c10700677691397f4efdfb0be385c3314d",
+      "requirements-skills.lock": "sha256:99d89d7e0294851692f5c7a10f7fbefb4a296a17bb03e76f27f7bc9cd0bbfa7a"
+    },
+    "base_layers": 4,
+    "public_layers": 18,
+    "sealed_layers": 21,
+    "max_final_layers": 32,
+    "platform": "linux/amd64"
+  },
+  "overlay": {
+    "sdk": {
+      "version": "0.3.3",
+      "source_sha256": "sha256:5db5a43d6f54fd674e3b5230a1d3a05abd61feda59722188b92f559bd5238b57"
+    },
+    "event": {
+      "version": "0.1.10",
+      "fallback_version": "0.1.10",
+      "source_sha256": "sha256:2245eaa07a96d929248a256aef43022c01041177d7922e2fc3dbf95ef4108293",
+      "tag_commit": "e82636645706390d79f3251ab9aee509093fdbed",
+      "pr_commit": "e68d528ca48d4b92ef5859cc9b017e1f3e160603",
+      "pr_runs": {
+        "portable": 48971177927,
+        "host_pair": 48971177994,
+        "official_pair": 48971177922
+      },
+      "main_run": 48971551062,
+      "tag_run": 48971829175,
+      "capabilities": [
+        "discord.resources.manage",
+        "scheduler.jobs",
+        "storage.atomic",
+        "storage.skill"
+      ]
+    },
+    "progression": {
+      "tag_commit": "fa5b21ecb904fe0da0b5361720d34547d99de8f8",
+      "capabilities": [
+        "audit.write",
+        "discord.channels.read",
+        "discord.members.read",
+        "discord.messages.send",
+        "discord.roles.manage",
+        "storage.atomic",
+        "storage.skill"
+      ]
+    }
+  },
+  "public_packages": {
+    "gamerhq-skill-xp-progression": {
+      "version": "0.3.0",
+      "source_sha256": "sha256:e07c16b28aa975d3032166c8e51088d1bbf876607e7fab2bfda9af64659aca9d"
+    },
+    "gamerhq-skill-recurring-posts": {
+      "version": "1.2.3",
+      "source_sha256": "sha256:a99d775e41ada2a130c7b3dc50759d944c56e953ab0cfc5a39ce84e799777548"
+    },
+    "gamerhq-skill-awin-affiliate": {
+      "version": "0.9.3",
+      "source_sha256": "sha256:4f42f6515e21b6a7d29c7a82cb0c5e8069131c9d57e3cc68f395316d81f3668d"
+    }
+  }
+}''')
+
+
+def expected_packages(m):
+    result = copy.deepcopy(m["public_packages"])
+    result["gamerhq-skill-sdk"] = copy.deepcopy(m["overlay"]["sdk"])
+    event = m["overlay"]["event"]
+    result["gamerhq-skill-event-manager"] = {
+        "version": event["version"], "source_sha256": event["source_sha256"],
+    }
+    return result
+
+
+def host_only():
+    m = copy.deepcopy(_RC28)
+    m.update(schema=1, profile=seal.HOST_ONLY_PROFILE,
+             implementation_sha256=seal.file_digest(),
+             fallback_packages=expected_packages(historical(1)))
+    return m
+
+
+def test_host_only_historical_projection():
+    m = host_only()
+    before = copy.deepcopy(m)
+    result = validate(m)
+    assert result["state"] == "MANIFEST_CONSISTENT / NOT AUTHORIZATION"
+    assert result["profile"] == seal.HOST_ONLY_PROFILE
+    assert result["host_only_checks"] == {
+        "fallback_sdk_installed_bytes": "NOT_RUN",
+        "fallback_candidate_event_probe_equality": "NOT_RUN",
+        "exact_unchanged_skill_inventory": "NOT_RUN",
+    }
+    assert_never_authorizes(result)
+    assert m == before
+    assert validate(m, raw=json.dumps(m, indent=2).encode()) == result
+
+
+def test_host_only_retains_skill_provenance_and_new_host_runs():
+    prior, current = historical(1), host_only()
+    assert prior["candidate"]["commit"] == current["fallback"]["commit"]
+    assert prior["candidate"]["version"] == current["fallback"]["version"]
+    assert prior["production"] == current["production"]
+    assert expected_packages(prior) == expected_packages(current) == current["fallback_packages"]
+    for key in ("tag_commit", "pr_commit", "pr_runs", "main_run", "tag_run", "capabilities"):
+        assert prior["overlay"]["event"][key] == current["overlay"]["event"][key]
+    assert prior["overlay"]["progression"] == current["overlay"]["progression"]
+    assert prior["export"]["locks"] == current["export"]["locks"]
+    assert set(prior["host_runs"].values()).isdisjoint(current["host_runs"].values())
+
+
+@pytest.mark.parametrize("name", [
+    "gamerhq-skill-sdk", "gamerhq-skill-event-manager",
+    "gamerhq-skill-xp-progression", "gamerhq-skill-recurring-posts",
+    "gamerhq-skill-awin-affiliate",
+])
+@pytest.mark.parametrize("field,value", [("version", "9.9.9"), ("source_sha256", d("0"))])
+def test_host_only_rejects_changed_fallback_package(name, field, value):
+    m = host_only()
+    m["fallback_packages"][name][field] = value
+    result = validate(m)
+    assert result["reason"] == "HOST_ONLY_INVENTORY_MISMATCH"
+    assert_never_authorizes(result)
+
+
+@pytest.mark.parametrize("key", ["gamerhq-skill-sdk", "gamerhq-skill-event-manager",
+                                "gamerhq-skill-xp-progression"])
+def test_host_only_rejects_missing_inventory(key):
+    m = host_only()
+    del m["fallback_packages"][key]
+    assert validate(m)["state"] == "MANIFEST_BLOCKED"
+
+
+def test_host_only_rejects_extra_inventory():
+    m = host_only()
+    m["fallback_packages"]["gamerhq-skill-extra"] = dict(version="1.0.0", source_sha256=d("a"))
+    assert validate(m)["state"] == "MANIFEST_BLOCKED"
+
+
+@pytest.mark.parametrize("version", ["0.1.9", "0.1.11"])
+def test_host_only_rejects_upgrade_or_downgrade(version):
+    m = host_only()
+    m["overlay"]["event"]["version"] = version
+    m["fallback_packages"]["gamerhq-skill-event-manager"]["version"] = version
+    assert validate(m)["reason"] == "HOST_ONLY_EVENT_VERSION_CHANGED"
+
+
+def test_host_only_requires_separate_reviewed_profile_pin():
+    old = historical(1)
+    pin = seal.sha256(seal.canonical(old))
+    m = host_only()
+    assert validate(m, expected=pin)["reason"] == "MANIFEST_DIGEST_MISMATCH"
+    m["profile"] = seal.PROFILE
+    assert validate(m)["state"] == "MANIFEST_BLOCKED"
+    del m["fallback_packages"]
+    assert validate(m)["reason"] == "INVALID_EVENT_UPGRADE"
+    old["profile"] = seal.HOST_ONLY_PROFILE
+    old["fallback_packages"] = expected_packages(old)
+    assert validate(old)["reason"] == "HOST_ONLY_EVENT_VERSION_CHANGED"
+
+
+@pytest.mark.parametrize("section,key,value", [
+    ("overlay", "sdk", dict(version="0.3.4", source_sha256=d("a"))),
+    ("public_packages", "gamerhq-skill-xp-progression", dict(version="0.3.1", source_sha256=d("a"))),
+    ("public_packages", "gamerhq-skill-awin-affiliate", dict(version="0.9.4", source_sha256=d("a"))),
+    ("public_packages", "gamerhq-skill-recurring-posts", dict(version="1.2.4", source_sha256=d("a"))),
+])
+def test_host_only_rejects_changed_candidate_package(section, key, value):
+    m = host_only()
+    m[section][key] = value
+    assert validate(m)["reason"] == "HOST_ONLY_INVENTORY_MISMATCH"
+
+
+@pytest.mark.parametrize("field", ["fallback_sdk_installed_bytes", "host_only_checks",
+                                   "expectedSkillInventoryUnchanged", "observations"])
+def test_host_only_rejects_self_attested_checks(field):
+    m = host_only()
+    m[field] = True
+    assert validate(m)["state"] == "MANIFEST_BLOCKED"
+
+
+def test_host_only_coordinated_package_mutation_requires_new_independent_pin():
+    m = host_only()
+    pin = seal.sha256(seal.canonical(m))
+    m["overlay"]["sdk"]["source_sha256"] = d("a")
+    m["fallback_packages"]["gamerhq-skill-sdk"]["source_sha256"] = d("a")
+    assert validate(m)["state"] == "MANIFEST_CONSISTENT / NOT AUTHORIZATION"
+    result = validate(m, expected=pin)
+    assert result["reason"] == "MANIFEST_DIGEST_MISMATCH"
+    assert_never_authorizes(result)
