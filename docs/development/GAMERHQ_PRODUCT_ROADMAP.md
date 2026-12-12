@@ -2,6 +2,10 @@
 
 _Owner direction clarified 2026-12-03; actionable plan, not a claim that all checks passed._
 
+## RC28 — bounded Host-only moderator restart correction, 2026-12-12
+
+RC27 remains active in Staging/Servertest, Production unchanged. #533 Python 3.14 passed 2445 tests (37 skipped), three staging static jobs passed; Python 3.12 stopped at branch/version metadata preflight, not a feature-test failure. See [CI 48990525894](https://github.com/Duy-Phan96/GamerHQ/actions/runs/48990525894). RC28 is allocated to this release-blocking Host correction; #520's earlier provisional number is superseded, its frozen offline-qualified patch remains queued unchanged for a later candidate. Reuse identical runtime/test bytes; exact release-channel full/shallow CI and protected qualification pending. No new Skill release or live approval.
+
 ## RC27 functional acceptance — moderator restart regression, 2026-12-12
 
 Protected activation 48984430372 returned PILOT_ACTIVE for RC27 Staging/Servertest; Production unchanged. Owner Test 2 screenshot shows the persisted Moderator Lobby Admin button timing out before the private overview opens. See [#503 evidence](https://github.com/Duy-Phan96/GamerHQ/issues/503#issuecomment-7653960248). Exact native startup source lacks the persistent ModeratorEntry registration (legacy cog only); [source review](https://github.com/Duy-Phan96/GamerHQ/issues/503#issuecomment-7654049327). This is a confirmed source defect, not independently established live causality. Bounded Host-only fix restores shared entry registration, with cold-dispatch regression; preserve board IDs, authorization, Event Manager 0.1.10, SDK 0.3.3 and Progression 0.3.0. No new feature or Skill release. Next exact CI, protected successor qualification/activation and failed functional test retest, then remaining scoped acceptance and separate Production approval. #520 stays deferred.
