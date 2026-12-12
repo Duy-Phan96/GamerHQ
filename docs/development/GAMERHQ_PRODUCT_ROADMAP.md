@@ -321,3 +321,8 @@ Event Manager [draft #33](https://github.com/Duy-Phan96/gamerhq-skill-event-mana
 ### 2026-12-12 — #511 isolated Host consolidation
 
 One RC26-derived worker branch now contains the earlier private collection/filter UI, Appreciation stats renderer, uncalled delivery bridge, shared gateway observation and duration award planner. Port exact own feature/test files, preserve existing Update 2 Web restrictions and extend Host-only namespace denial. See [member experience](MEMBER_EXPERIENCE_511.md) and [gateway/cutover review](APPRECIATION_GATEWAY_PRESENCE_511.md). Exact combined offline qualification pending; no contract registration or activation. No protected release changes.
+
+
+### 2026-12-12 — #511 three-component offline dataflow
+
+[Draft #36](https://github.com/Duy-Phan96/gamerhq-skill-event-manager/pull/36), [CI 48965954836](https://github.com/Duy-Phan96/gamerhq-skill-event-manager/actions/runs/48965954836) 2/2 PASS with both actual candidate wheels and exact consolidated Host. Test-only dispatch seam exercises real presence, Thanks ledger, Host bridge, Progression atomic receipt/cap, private stats and isolated SQLite restart/backup. 21 thanks retained, 100 giver XP, no recipient XP, lost responses recovered. No new routes registered; actual manifests fail closed. No activation or release. See [R2–R4 checkpoint](MEMBER_EXPERIENCE_511.md).
