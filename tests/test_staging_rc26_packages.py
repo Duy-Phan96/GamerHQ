@@ -115,6 +115,7 @@ def test_pair_receipt_and_fallback(monkeypatch):
     monkeypatch.setattr(rc, "inventory", MagicMock(side_effect=[
         rc.retained_rc25.expected_inventory(), rc.expected_inventory()]))
     monkeypatch.setattr(rc, "progression_payload", MagicMock(return_value=payload()))
+    monkeypatch.setattr(rc, "unrelated_payload", MagicMock(return_value=unrelated()))
     proof = rc.verify_pair(b)
     assert proof == rc.pair_receipt()
     assert proof["activationAuthorized"] is False
@@ -148,6 +149,41 @@ def test_fallback_progression_must_match_candidate(monkeypatch):
     monkeypatch.setattr(rc, "verify_candidate_image", MagicMock(return_value=["layer"] * 21))
     different = {**payload(), "gamerhq_skill_xp_progression/progression.py": "b" * 64}
     monkeypatch.setattr(rc, "progression_payload", MagicMock(side_effect=[payload(), different]))
+    inventory = MagicMock()
+    monkeypatch.setattr(rc, "inventory", inventory)
+    with pytest.raises(Denied):
+        rc.verify_pair(b)
+    inventory.assert_not_called()
+
+
+def unrelated():
+    return {name: {name.replace("-", "_") + "/__init__.py": "a" * 64}
+            for name in ("gamerhq-skill-recurring-posts", "gamerhq-skill-awin-affiliate")}
+
+
+def test_unrelated_payload_proof_is_bounded_and_exact():
+    b = backend()
+    b.run.return_value = json.dumps(unrelated())
+    for image in (rc.BASELINE_IMAGE, rc.PUBLIC_IMAGE, rc.CANDIDATE_IMAGE):
+        assert rc.unrelated_payload(b, image) == unrelated()
+    argv = b.run.call_args.args[0]
+    assert argv[argv.index("--network") + 1] == "none"
+    assert "--read-only" in argv and "--volume" not in argv
+    for invalid in ({}, {"unreviewed": {}}, {**unrelated(), "gamerhq-skill-awin-affiliate": {}},
+                    {**unrelated(), "gamerhq-skill-awin-affiliate": {"bad/file": "a" * 64}}):
+        b.run.return_value = json.dumps(invalid)
+        with pytest.raises(Denied):
+            rc.unrelated_payload(b, rc.CANDIDATE_IMAGE)
+
+
+def test_pair_rejects_unrelated_package_change(monkeypatch):
+    b = backend()
+    monkeypatch.setattr(rc.retained_rc25, "verify_candidate_image", MagicMock())
+    monkeypatch.setattr(rc, "verify_candidate_image", MagicMock(return_value=["layer"] * 21))
+    monkeypatch.setattr(rc, "progression_payload", MagicMock(return_value=payload()))
+    different = unrelated()
+    different["gamerhq-skill-awin-affiliate"]["gamerhq_skill_awin_affiliate/__init__.py"] = "b" * 64
+    monkeypatch.setattr(rc, "unrelated_payload", MagicMock(side_effect=[unrelated(), unrelated(), different]))
     inventory = MagicMock()
     monkeypatch.setattr(rc, "inventory", inventory)
     with pytest.raises(Denied):

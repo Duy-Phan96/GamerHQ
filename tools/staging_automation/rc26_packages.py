@@ -101,6 +101,58 @@ def progression_payload(backend, image):
     return proof
 
 
+UNRELATED_PROBE = """
+from importlib.metadata import distribution
+from pathlib import Path
+from hashlib import sha256
+import json
+result = {}
+for name, version in (('gamerhq-skill-recurring-posts', '1.2.3'), ('gamerhq-skill-awin-affiliate', '0.9.3')):
+    dist = distribution(name)
+    if dist.version != version:
+        raise ValueError('Unrelated Skill version mismatch')
+    prefix = name.replace('-', '_') + '/'
+    package = Path(dist.locate_file(prefix))
+    files = {prefix + p.relative_to(package).as_posix() for p in package.rglob('*')
+             if p.is_file() and '__pycache__' not in p.parts and p.suffix != '.pyc'}
+    recorded = {str(f) for f in dist.files if str(f).startswith(prefix)
+                and '__pycache__' not in f.parts and f.suffix != '.pyc'}
+    if not files or files != recorded:
+        raise ValueError('Unrelated Skill file set mismatch')
+    result[name] = {n: sha256(Path(dist.locate_file(n)).read_bytes()).hexdigest() for n in sorted(files)}
+print(json.dumps(result, sort_keys=True))
+"""
+
+
+def unrelated_payload(backend, image):
+    require_staging(backend)
+    if image not in (BASELINE_IMAGE, PUBLIC_IMAGE, CANDIDATE_IMAGE):
+        raise Denied("IMMUTABLE_RELEASE_CHANGED")
+    argv = ["docker", "run", "--rm", "--pull", "never", "--network", "none",
+            "--read-only", "--no-healthcheck", "--log-driver", "none",
+            "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true",
+            "--user", "10001:10001", "--memory", "128m", "--pids-limit", "32",
+            "--entrypoint", "python", image, "-I", "-B", "-c", UNRELATED_PROBE]
+    try:
+        raw = backend.run(argv, timeout=60)
+        if len(raw) > 65536:
+            raise ValueError("Oversized proof")
+        proof = json.loads(raw)
+        if not isinstance(proof, dict) or set(proof) != {"gamerhq-skill-recurring-posts", "gamerhq-skill-awin-affiliate"}:
+            raise ValueError("Unrelated Skill inventory mismatch")
+        for name, files in proof.items():
+            prefix = name.replace("-", "_") + "/"
+            if not isinstance(files, dict) or not 1 <= len(files) <= 512:
+                raise ValueError("Invalid file set")
+            if any(not key.startswith(prefix) or ".." in key.split("/") or
+                   not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value)
+                   for key, value in files.items()):
+                raise ValueError("Invalid payload digest")
+    except (ValueError, TypeError, AttributeError):
+        raise Denied("OFFLINE_PROBE_FAILED") from None
+    return proof
+
+
 def expected_inventory():
     expected = _expected(SDK_VERSION, SKILL_VERSION)
     expected["entries"]["progression"][1] = PROGRESSION_VERSION
@@ -193,6 +245,7 @@ def pair_receipt():
             "progressionVersion": PROGRESSION_VERSION, "fallbackProgressionVersion": FALLBACK_PROGRESSION_VERSION,
             "progressionSha256": PROGRESSION_SHA256, "progressionPublicPayloadPreserved": True,
             "progressionFallbackPayloadPreserved": True,
+            "unrelatedSkillPayloadsPreserved": True,
             "expectedSkillInventoryDelta": True,
             "gatewayStarted": False, "activationAuthorized": False}
 
@@ -204,6 +257,9 @@ def verify_pair(backend):
     if len(layers) != 21:
         raise Denied("OFFLINE_PROBE_FAILED")
     if progression_payload(backend, BASELINE_IMAGE) != progression_payload(backend, CANDIDATE_IMAGE):
+        raise Denied("OFFLINE_PROBE_FAILED")
+    baseline = unrelated_payload(backend, BASELINE_IMAGE)
+    if baseline != unrelated_payload(backend, PUBLIC_IMAGE) or baseline != unrelated_payload(backend, CANDIDATE_IMAGE):
         raise Denied("OFFLINE_PROBE_FAILED")
     require_inventory_delta(inventory(backend, BASELINE_IMAGE), inventory(backend, CANDIDATE_IMAGE))
     return pair_receipt()
