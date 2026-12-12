@@ -74,6 +74,8 @@ class ProfilePrivacyTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(target=target.id):
                 interaction = SimpleNamespace(
                     guild=guild, user=actor,
+                    app_permissions=discord.Permissions(attach_files=True),
+                    filesize_limit=8 * 1024 * 1024,
                     response=SimpleNamespace(send_message=AsyncMock()),
                 )
                 profile = MemberProfile(target.id, "Player", None, (), (), ("PC",), games, False)
@@ -100,3 +102,35 @@ class ProfilePrivacyTests(unittest.IsolatedAsyncioTestCase):
                     finally:
                         exported.close()
                         exported.fp.close()
+
+    async def test_unavailable_export_does_not_block_private_profile(self):
+        from services.member_profile_service import MemberProfile
+        guild = SimpleNamespace(id=1)
+        actor = member(7, guild)
+        games = tuple(f"Game {i:03d} " + "🎮" * 30 for i in range(70))
+        profile = MemberProfile(actor.id, "Player", None, (), (), ("PC",), games, False)
+        for allowed, limit in ((False, 8 * 1024 * 1024), (True, 1)):
+            with self.subTest(attach_files=allowed, filesize_limit=limit):
+                interaction = SimpleNamespace(
+                    guild=guild, user=actor,
+                    app_permissions=discord.Permissions(attach_files=allowed),
+                    filesize_limit=limit,
+                    response=SimpleNamespace(send_message=AsyncMock()),
+                )
+                export = cog.profile_game_list_file(profile)
+                with (
+                    patch.object(cog, "project_member_profile", return_value=profile),
+                    patch.object(cog, "profile_game_list_file", return_value=export),
+                    patch.object(cog, "supports_member_progression", return_value=True),
+                    patch.object(cog, "ProgressionProfileEntry") as entry,
+                ):
+                    await cog.Profile.profile.callback(cog.Profile(MagicMock()), interaction, None)
+                    reply = interaction.response.send_message
+                    reply.assert_awaited_once()
+                    kwargs = reply.await_args.kwargs
+                    self.assertIs(kwargs["ephemeral"], True)
+                    self.assertIs(kwargs["view"], entry.return_value)
+                    self.assertNotIn("file", kwargs)
+                    self.assertIn("cannot be attached here", kwargs["content"])
+                    self.assertIn("**Platforms:** PC", kwargs["embed"].fields[0].value)
+                    self.assertTrue(export.fp.closed)
