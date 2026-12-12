@@ -292,3 +292,10 @@ Work in priority order; close real bugs before new capabilities. For each featur
 
 - Phase 4 #469 6725c2e17a61ad2fc9be82a3e6198dde412dc4ae CI PASS; SDK 0.3.3 and Event Manager 0.1.7 published and paired CI PASS. See [RC21 snapshot](RC21_RELEASE_SNAPSHOT.md).
 - Exact freeze-head CI, public and protected overlay image, controller/restore, Staging and separately approved Production remain open. RC20 remains baseline. Phase 5 #458 remains next; no duplicate implementation.
+
+
+### 2026-12-12 — independent Member Experience & Engagement development (#511)
+
+- Owner authorizes isolated R2/R3/R4 Host, Progression and Event Manager development, independent of #503/#515. IRM bounded additive architecture approved in #511 comment 7648412748, no SDK/new permission or live authority. See [#511](https://github.com/Duy-Phan96/GamerHQ/issues/511), [Progression #35](https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/issues/35) and [technical design](MEMBER_EXPERIENCE_511.md).
+- Portable R2 read-only private catalog, first unlock metadata and zero-XP support prepared; exact Skill CI 48953863116 PASS, combined new Host/Skill and rollback gate pending. Zero-XP configs cannot be activated before old-package rollback guard. R1 role/grouping conflict #468 unresolved; #502 separate.
+- Binding Say Thanks policy: 5 XP per valid new recipient receipt to giver, 100 XP/day cap; thanks/statistics continue at cap; no duplicate, self, bot, invalid, failed or retrospective reward. Configurable per tenant later. Shared confirmed occurrence attendance: 60 minutes for LFG 25 XP / official event 50 XP / extra actual host 40 XP, no subjective success requirement. Reuse existing observer/scheduler; Event Manager durable presence/thanks outbox, Progression atomic XP receipt/cap. Product edge cases and exact successor pairing remain open; no backfill or old/new double award. No protected release changes.
