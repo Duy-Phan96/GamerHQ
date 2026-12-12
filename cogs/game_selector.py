@@ -6,7 +6,8 @@ from services.game_catalog_service import member_counts, sections
 from services.role_service import set_game_selection
 
 log = logging.getLogger(__name__)
-PAGE_SIZE = 20  # Four rows of games, one row reserved for navigation.
+PAGE_SIZE = 20  # Popular uses four rows of games and one navigation row.
+RANGE_PAGE_SIZE = 15  # Letter ranges reserve a second navigation row.
 POPULAR = '🔥 Popular'
 LETTER_RANGES = ('A–E', 'F–J', 'K–O', 'P–T', 'U–Z')
 
@@ -55,18 +56,39 @@ class GameSelectionSession(SafeView):
         return ('# 🎮 Your Games\n\nChoose a game to add or remove it immediately. Changes are saved automatically.\n'
                 '✅ Selected · ➕ Add\n\n## ' + heading)
 
+    def page_size(self):
+        return PAGE_SIZE if self.current_group == POPULAR else RANGE_PAGE_SIZE
+
     def page_count(self):
-        return max(1, (len(self.games_by_group.get(self.current_group, [])) + PAGE_SIZE - 1) // PAGE_SIZE)
+        size = self.page_size()
+        return max(1, (len(self.games_by_group.get(self.current_group, [])) + size - 1) // size)
+
+    def range_neighbor(self, delta):
+        groups = [group for group in self.games_by_group if group != POPULAR]
+        if self.browsing or self.current_group not in groups or delta not in (-1, 1):
+            return None
+        index = groups.index(self.current_group) + delta
+        return groups[index] if 0 <= index < len(groups) else None
+
+    @staticmethod
+    def range_label(group):
+        return '0–9 / Other' if group == '#' else group
 
     def navigation(self, label, callback, *, row, disabled=False):
         button = discord.ui.Button(label=label, row=row, disabled=disabled)
         button.callback = callback
         self.add_item(button)
 
-    async def navigate(self, interaction, *, group=None, delta=0, browse=False):
+    async def navigate(self, interaction, *, group=None, delta=0, browse=False,
+                       range_delta=0, expected_group=None):
         if not await self.interaction_check(interaction): return
         if self.busy:
             return await interaction.response.send_message('Please wait a moment, then try again.', ephemeral=True)
+        if range_delta:
+            neighbor = self.range_neighbor(range_delta)
+            if expected_group != self.current_group or neighbor is None:
+                return await interaction.response.send_message('This range navigation is no longer available.', ephemeral=True)
+            group = neighbor
         self.browsing = browse
         if group is not None:
             self.current_group, self.page = group, 0
@@ -101,7 +123,8 @@ class GameSelectionSession(SafeView):
             self.navigation('Done', self.done, row=2)
             return
         games = self.games_by_group[self.current_group]
-        for index, game in enumerate(games[self.page * PAGE_SIZE:(self.page + 1) * PAGE_SIZE]):
+        size = self.page_size()
+        for index, game in enumerate(games[self.page * size:(self.page + 1) * size]):
             selected = game['id'] in self.selected
             # Discord buttons permit 80 characters; bound UTF-16 too for emoji names.
             label = (('✅ ' if selected else '➕ ') + game['name']).encode('utf-16-le')[:160].decode('utf-16-le', errors='ignore')
@@ -115,8 +138,23 @@ class GameSelectionSession(SafeView):
         async def next_page(interaction): await self.navigate(interaction, delta=1)
         self.navigation('◀ Previous', previous, row=4, disabled=self.page == 0)
         self.navigation('Next ▶', next_page, row=4, disabled=self.page + 1 >= self.page_count())
-        self.navigation('Browse A–Z' if self.current_group == POPULAR else 'Other Letter Ranges', browse, row=4)
+        self.navigation('Browse A–Z', browse, row=4)
         if self.current_group != POPULAR:
+            source = self.current_group
+            before, after = self.range_neighbor(-1), self.range_neighbor(1)
+
+            async def previous_range(interaction, expected=source):
+                await self.navigate(interaction, range_delta=-1, expected_group=expected)
+
+            async def next_range(interaction, expected=source):
+                await self.navigate(interaction, range_delta=1, expected_group=expected)
+
+            self.navigation(
+                '◀ Previous Range' + (f' ({self.range_label(before)})' if before else ''),
+                previous_range, row=3, disabled=before is None)
+            self.navigation(
+                'Next Range' + (f' ({self.range_label(after)})' if after else '') + ' ▶',
+                next_range, row=3, disabled=after is None)
             self.navigation('Back to Popular', popular, row=4)
         self.navigation('Done', self.done, row=4)
 
