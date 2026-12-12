@@ -9,6 +9,7 @@ import discord
 EMPTY_GRACE_SECONDS = 120
 MAX_OBSERVATIONS = 4096
 MAX_PRESENCE_AUTHORITIES = 500
+MAX_PRESENCE_MEMBERS = 4096
 MAX_PRESENCE_SEGMENT_SECONDS = 60
 MAX_PRESENCE_SAMPLE_GAP_SECONDS = 65
 
@@ -139,18 +140,22 @@ class EventVoiceObservations:
     def _confirmed_humans(guild, authority):
         channel = guild.get_channel(authority.channel_id)
         if (not isinstance(channel, discord.VoiceChannel) or channel.id != authority.channel_id
-                or channel.guild.id != guild.id or not isinstance(channel.voice_states, dict)):
+                or channel.guild.id != guild.id):
+            return frozenset()
+        states = channel.voice_states
+        if not isinstance(states, dict):
             return frozenset()
         # voice_states includes users not present in the Member cache. Do not
         # infer human identity from a roster or unknown raw state.
         humans = set()
         for member_id in authority.allowed_members:
-            state = channel.voice_states.get(member_id)
+            state = states.get(member_id)
             if getattr(getattr(state, "channel", None), "id", None) != channel.id:
                 continue
             member = guild.get_member(member_id)
-            if (member is not None and member.id == member_id and member.guild.id == guild.id
-                    and member.bot is False
+            if (member is not None and getattr(member, "id", None) == member_id
+                    and getattr(getattr(member, "guild", None), "id", None) == guild.id
+                    and getattr(member, "bot", None) is False
                     and getattr(getattr(getattr(member, "voice", None), "channel", None), "id", None)
                     == channel.id):
                 humans.add(member_id)
@@ -167,7 +172,11 @@ class EventVoiceObservations:
         and only call while a continuous gateway session is verified.
         """
         guild_id = guild.id
-        if self.ready() is not True:
+        try:
+            gateway_ready = self.ready() is True
+        except Exception:
+            gateway_ready = False
+        if not gateway_ready:
             self.invalidate()
             return ()
         if not _discord_id(guild_id) or guild.unavailable is not False:
@@ -200,7 +209,9 @@ class EventVoiceObservations:
             humans = self._confirmed_humans(guild, authority)
             if humans:
                 current[(guild_id, authority.channel_id)] = (authority, observed_at, now_mono, humans)
-        if len(self._presence) + len(current) > MAX_OBSERVATIONS:
+        if (len(self._presence) + len(current) > MAX_OBSERVATIONS
+                or sum(len(value[3]) for value in self._presence.values())
+                + sum(len(value[3]) for value in current.values()) > MAX_PRESENCE_MEMBERS):
             self._presence.clear()
             return ()
         segments = []
