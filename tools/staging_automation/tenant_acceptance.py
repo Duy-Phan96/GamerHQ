@@ -78,7 +78,7 @@ def run(backend):
     pin = backend.policy.get('tenantAcceptance')
     validate_pin(pin)
     generation = backend.profile.get('pilotGeneration')
-    if (backend.operation_lock is None or generation not in {'recovered-primary-v2', 'active-pilot-rc4-v3', 'active-pilot-rc5-v4', 'active-pilot-rc6-v5', 'active-pilot-rc7-v6', 'active-pilot-rc8-v7', 'active-pilot-rc9-v8', 'active-pilot-rc10-v9', 'active-pilot-rc11-v10', 'active-pilot-rc12-v11', 'active-pilot-rc13-v12', 'active-pilot-rc14-v13', 'active-pilot-rc15-v14', 'active-pilot-rc16-v15', 'active-pilot-rc17-v16', 'active-pilot-rc18-v17', 'active-pilot-rc19-v18', 'active-pilot-rc20-v19', 'active-pilot-rc21-v20', 'active-pilot-rc22-v21', 'active-pilot-rc23-v22', 'active-pilot-rc24-v23', 'active-pilot-rc25-v24', 'active-pilot-rc26-v25'}
+    if (backend.operation_lock is None or generation not in {'recovered-primary-v2', 'active-pilot-rc4-v3', 'active-pilot-rc5-v4', 'active-pilot-rc6-v5', 'active-pilot-rc7-v6', 'active-pilot-rc8-v7', 'active-pilot-rc9-v8', 'active-pilot-rc10-v9', 'active-pilot-rc11-v10', 'active-pilot-rc12-v11', 'active-pilot-rc13-v12', 'active-pilot-rc14-v13', 'active-pilot-rc15-v14', 'active-pilot-rc16-v15', 'active-pilot-rc17-v16', 'active-pilot-rc18-v17', 'active-pilot-rc19-v18', 'active-pilot-rc20-v19', 'active-pilot-rc21-v20', 'active-pilot-rc22-v21', 'active-pilot-rc23-v22', 'active-pilot-rc24-v23', 'active-pilot-rc25-v24', 'active-pilot-rc26-v25', 'active-pilot-rc27-v26'}
             or journal_status(backend.profile).get('phase') != 'PILOT_ACTIVE'):
         raise Denied('ACCEPTANCE_BASELINE_REJECTED')
     container = backend.inspect()

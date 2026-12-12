@@ -66,7 +66,8 @@ def journal_path(profile):
                 'active-pilot-rc23-v22': 'tenant-pilot-cutover-rc23-v22.json',
                 'active-pilot-rc24-v23': 'tenant-pilot-cutover-rc24-v23.json',
                  'active-pilot-rc25-v24': 'tenant-pilot-cutover-rc25-v24.json',
-                 'active-pilot-rc26-v25': 'tenant-pilot-cutover-rc26-v25.json'}
+                 'active-pilot-rc26-v25': 'tenant-pilot-cutover-rc26-v25.json',
+                 'active-pilot-rc27-v26': 'tenant-pilot-cutover-rc27-v26.json'}
     if generation not in names:
         raise Denied('PILOT_CHECKPOINT_REJECTED')
     return Path(profile['workRoot']) / names[generation]
@@ -109,7 +110,13 @@ class PilotCutover:
 
         self.backend = backend
         self.policy = backend.policy
-        from .pilot_generation import is_active_upgrade, is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, is_rc14_upgrade, is_rc15_upgrade, is_rc16_upgrade, is_rc17_upgrade, is_rc18_upgrade, is_rc19_upgrade, is_rc20_upgrade, is_rc21_upgrade, is_rc22_upgrade, is_rc23_upgrade, is_rc24_upgrade, is_rc25_upgrade, is_rc26_upgrade
+        from .pilot_generation import is_active_upgrade, is_rc10_upgrade, is_rc11_upgrade, is_rc12_upgrade, is_rc13_upgrade, is_rc14_upgrade, is_rc15_upgrade, is_rc16_upgrade, is_rc17_upgrade, is_rc18_upgrade, is_rc19_upgrade, is_rc20_upgrade, is_rc21_upgrade, is_rc22_upgrade, is_rc23_upgrade, is_rc24_upgrade, is_rc25_upgrade, is_rc26_upgrade, is_rc27_upgrade
+        self.rc27_upgrade = is_rc27_upgrade(self.policy)
+        if self.rc27_upgrade:
+            from .rc27_packages import verify_prepared_packages
+            from .rc27_restore import verify_restore_rehearsal
+            verify_prepared_packages(prepared)
+            verify_restore_rehearsal(prepared)
         self.rc26_upgrade = is_rc26_upgrade(self.policy)
         if self.rc26_upgrade:
             from .rc26_packages import verify_prepared_packages
@@ -280,7 +287,11 @@ class PilotCutover:
                 or source_commit(self.backend, self.candidate) != pin['commit']
                 or source_commit(self.backend, self.fallback) != expected_fallback):
             raise Denied('PILOT_CHECKPOINT_REJECTED')
-        if getattr(self, 'rc26_upgrade', False):
+        if getattr(self, 'rc27_upgrade', False):
+            from .rc27_packages import verify_pair
+            if verify_pair(self.backend) != self.prepared['packageQualification']:
+                raise Denied('PILOT_CHECKPOINT_REJECTED')
+        elif getattr(self, 'rc26_upgrade', False):
             from .rc26_packages import verify_pair
             if verify_pair(self.backend) != self.prepared['packageQualification']:
                 raise Denied('PILOT_CHECKPOINT_REJECTED')
@@ -416,7 +427,10 @@ class PilotCutover:
             require_retained(before, after)
         with confirmation_step('EVENT_MANAGER_LIFECYCLE'):
             runtime = self.backend.skill()
-            if getattr(self, 'rc26_upgrade', False):
+            if getattr(self, 'rc27_upgrade', False):
+                from .rc27_packages import require_runtime_package
+                require_runtime_package(self.backend, image, after, runtime)
+            elif getattr(self, 'rc26_upgrade', False):
                 from .rc26_packages import require_runtime_package
                 require_runtime_package(self.backend, image, after, runtime)
             elif getattr(self, 'rc25_upgrade', False):
@@ -523,7 +537,7 @@ class PilotCutover:
 
     def rollback(self, record):
         current = self.inspect()
-        if getattr(self, 'rc26_upgrade', False) or getattr(self, 'rc25_upgrade', False) or getattr(self, 'rc24_upgrade', False) or getattr(self, 'rc23_upgrade', False) or getattr(self, 'rc22_upgrade', False) or getattr(self, 'rc21_upgrade', False) or getattr(self, 'rc20_upgrade', False):
+        if getattr(self, 'rc27_upgrade', False) or getattr(self, 'rc26_upgrade', False) or getattr(self, 'rc25_upgrade', False) or getattr(self, 'rc24_upgrade', False) or getattr(self, 'rc23_upgrade', False) or getattr(self, 'rc22_upgrade', False) or getattr(self, 'rc21_upgrade', False) or getattr(self, 'rc20_upgrade', False):
             # A possible start permanently closes the automatic downgrade path.
             # Keep the protected journal and checkpoint; do not restore live data.
             if (record.get('candidateMayHaveStarted') is not False
@@ -559,7 +573,10 @@ class PilotCutover:
             except Exception:
                 raise Denied('RECOVERY_REQUIRES_OWNER') from None
             record = self.save(record, 'ROLLING_BACK', rollbackCompatibility=proof)
-        if getattr(self, 'rc26_upgrade', False):
+        if getattr(self, 'rc27_upgrade', False):
+            from .rc27_packages import require_prestart_rollback
+            require_prestart_rollback(record, self.inspect())
+        elif getattr(self, 'rc26_upgrade', False):
             from .rc26_packages import require_prestart_rollback
             require_prestart_rollback(record, self.inspect())
         elif getattr(self, 'rc25_upgrade', False):
@@ -594,7 +611,12 @@ class PilotCutover:
         # The repaired controller permits only the existing protected transaction
         # with exact package and dual-tenant restore proofs. No bypass of fresh
         # checkpoint, permission, capacity, journal or rollback gates below.
-        if getattr(self, 'rc26_upgrade', False):
+        if getattr(self, 'rc27_upgrade', False):
+            from .rc27_packages import verify_prepared_packages
+            from .rc27_restore import verify_restore_rehearsal
+            verify_prepared_packages(self.prepared)
+            verify_restore_rehearsal(self.prepared)
+        elif getattr(self, 'rc26_upgrade', False):
             from .rc26_packages import verify_prepared_packages
             from .rc26_restore import verify_restore_rehearsal
             verify_prepared_packages(self.prepared)
@@ -728,7 +750,7 @@ class PilotCutover:
                 require_backup_capacity(self.backend, 3)
             record = self.save({'binding': self.binding, 'baselineContainer': current['Id'],
                                 'activationRun': self.run_id,
-                                **({'candidateMayHaveStarted': False} if (getattr(self, 'rc26_upgrade', False) or getattr(self, 'rc25_upgrade', False) or getattr(self, 'rc24_upgrade', False) or getattr(self, 'rc23_upgrade', False) or getattr(self, 'rc22_upgrade', False) or getattr(self, 'rc21_upgrade', False) or getattr(self, 'rc20_upgrade', False)) else {})}, 'STOPPING')
+                                **({'candidateMayHaveStarted': False} if (getattr(self, 'rc27_upgrade', False) or getattr(self, 'rc26_upgrade', False) or getattr(self, 'rc25_upgrade', False) or getattr(self, 'rc24_upgrade', False) or getattr(self, 'rc23_upgrade', False) or getattr(self, 'rc22_upgrade', False) or getattr(self, 'rc21_upgrade', False) or getattr(self, 'rc20_upgrade', False)) else {})}, 'STOPPING')
             try:
                 # Legacy workers require a singleton proof. Its in-window
                 # cache predating Servertest must not survive this transition.
