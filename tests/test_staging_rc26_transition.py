@@ -147,7 +147,7 @@ def test_rc26_cutover_denies_possible_start(phase, flag, image, running):
 
 def test_rc26_journal_is_distinct(tmp_path):
     from tools.staging_automation.pilot_cutover import journal_path
-    prior = tmp_path / "tenant-pilot-cutover-rc25-v23.json"
+    prior = tmp_path / "tenant-pilot-cutover-rc25-v24.json"
     prior.write_bytes(b"old journal")
-    assert journal_path({"workRoot": tmp_path, "pilotGeneration": gen.RC26_GENERATION["id"]}).name == "tenant-pilot-cutover-rc26-v24.json"
+    assert journal_path({"workRoot": tmp_path, "pilotGeneration": gen.RC26_GENERATION["id"]}).name == "tenant-pilot-cutover-rc26-v25.json"
     assert prior.read_bytes() == b"old journal"
