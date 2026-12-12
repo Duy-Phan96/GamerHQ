@@ -105,3 +105,5 @@ Use PatchBot's official setup to select the game and the already approved
 channel. Its published [developer API](https://patchbot.io/game-developers)
 accepts updates from verified game developers. The importer has no PatchBot
 dependency or subscription operation.
+
+A supported feed does not guarantee that its destination appears in the provider's channel selector. GamerHQ does not yet manage PatchBot access; manual grants can be rejected by Show/Hide review or revoked by repair. Before routing a feed, follow the [PatchBot integration limitations](INTEGRATIONS.md#patchbot-current-limitations) and the scoped owner runbook in [#427](https://github.com/Duy-Phan96/GamerHQ/issues/427). Do not grant Administrator or broad category access, or expose hidden games merely to enable a feed.
