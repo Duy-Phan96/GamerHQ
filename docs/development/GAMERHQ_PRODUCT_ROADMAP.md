@@ -309,3 +309,8 @@ IRM transport approval [#511 comment 7648885312](https://github.com/Duy-Phan96/G
 ### 2026-12-12 — #511 private achievement filters
 
 R2 extends the existing optional actor-bound catalog with additive status/type and fixed display-category filters. Hidden redaction precedes filtering, and global counts remain invariant. Old catalog/UI compatibility retained, no new actorless routes or activated awards. See [R2 details](MEMBER_EXPERIENCE_511.md) and [Progression #35](https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/issues/35). Exact paired offline tests pending; R3 trusted registration remains blocked and Update 2 unaffected.
+
+
+### 2026-12-12 — #511 private Appreciation statistics
+
+R4 read-only four-counter projection and private Discord embed prepared in separate Skill and Host branches; no counterpart identity, public ranking, new capability or exposed route. Validation distinguishes zero from unavailable/malformed state. Actual trusted membership, registered transport, achievement signals and exact integrated release remain gated. See [R4 technical checkpoint](MEMBER_EXPERIENCE_511.md) and [Event Manager #28](https://github.com/Duy-Phan96/gamerhq-skill-event-manager/issues/28). Update 2 unaffected.
