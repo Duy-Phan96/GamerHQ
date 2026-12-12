@@ -2,9 +2,15 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc29] - 2026-12-12
+
 ### Fixed
 
 - Restore native owner/administrator Lobby Admin access and independent deleted-event cleanup review without changing moderator authority or Skill versions (#539).
+
+### Safety
+
+- Host-only access correction. Preserve Event Manager 0.1.10, SDK 0.3.3, Progression 0.3.0 and unrelated Skill pins; reuse existing native lifecycle and retained-chat cleanup. No new deletion semantics, role grants, schema or XP-policy changes. Exact CI, sealed-image qualification, protected activation and functional acceptance remain required. Organizer assignment remains subject to existing trusted authorization.
 
 ## [1.0.0-beta.2-rc28] - 2026-12-12
 
