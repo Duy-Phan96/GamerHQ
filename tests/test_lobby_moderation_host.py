@@ -67,6 +67,10 @@ class LobbyModerationHostTests(unittest.IsolatedAsyncioTestCase):
         assert view.timeout is None and view._gamerhq_shared_entry
         bot.add_cog.assert_awaited_once()
         assert isinstance(bot.add_cog.await_args.args[0], event_manager.EventManager)
+        admins = [item for item in store.persistent_views
+                  if any(child.custom_id == "gamerhq:lobby_admin:open" for child in item.children)]
+        assert len(admins) == 1
+        assert admins[0].timeout is None and admins[0]._gamerhq_shared_entry
 
         self.settings.update({"managed_channel:2:mod-commands": "100",
                               "managed_category:2:staff": "200",
@@ -251,3 +255,77 @@ class LobbyModerationHostTests(unittest.IsolatedAsyncioTestCase):
             assert await mod.moderator_call(interaction, "lobby-close-preview", payload) == PROOF
             ready.assert_awaited_once_with(interaction, recovery=True)
             api.assert_awaited_once_with(interaction, "lobby-close-preview", payload)
+
+
+    async def test_native_admin_hub_routes_independently_to_events_and_cleanup(self):
+        from cogs import lobby_admin
+        interaction = self.interaction(actor_id=10)
+        cog = SimpleNamespace(navigate=AsyncMock(), cleanup_picker=AsyncMock())
+        interaction.client.get_cog = MagicMock(return_value=cog)
+        with patch("hosts.gamerhq.event_cutover.owns_events", return_value=True), \
+             patch("database.tenants.require_guild") as tenant, \
+             patch.object(lobby_admin, "overview") as legacy:
+            await lobby_admin.open_overview(interaction)
+            legacy.assert_not_called()
+            interaction.response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
+            hub = interaction.edit_original_response.await_args.kwargs["view"]
+            assert isinstance(hub, lobby_admin.NativeAdminHub)
+            await hub.all_events.callback(interaction)
+            cog.navigate.assert_awaited_once_with(interaction, "manage", ignore_channel=True, server=True)
+            await hub.deleted_events.callback(interaction)
+            cog.cleanup_picker.assert_awaited_once_with(interaction)
+            assert interaction.guild.fetch_member.await_count == 3
+            assert tenant.call_count == 3
+            interaction.client.skill_runtime.call_management.assert_not_awaited()
+
+    async def test_native_admin_hub_denies_ordinary_revoked_and_foreign_actor(self):
+        from cogs import lobby_admin
+        ordinary = self.interaction()
+        ordinary.client.get_cog = MagicMock()
+        await lobby_admin.open_native_overview(ordinary)
+        ordinary.response.defer.assert_not_awaited()
+        ordinary.client.get_cog.assert_not_called()
+
+        actor = self.interaction(actor_id=40)
+        actor.user.guild_permissions = discord.Permissions(administrator=True)
+        revoked = MagicMock(spec=discord.Member)
+        revoked.id, revoked.guild, revoked.bot = 40, actor.guild, False
+        revoked.guild_permissions = discord.Permissions.none()
+        actor.guild.fetch_member.return_value = revoked
+        actor.client.get_cog = MagicMock()
+        hub = lobby_admin.NativeAdminHub(1, 40)
+        with patch("hosts.gamerhq.event_cutover.owns_events", return_value=True), \
+             patch("database.tenants.require_guild"):
+            await hub.all_events.callback(actor)
+        actor.client.get_cog.assert_not_called()
+        actor.followup.send.assert_awaited_once()
+        foreign = self.interaction(actor_id=40, guild_id=2)
+        foreign.user.guild_permissions = discord.Permissions(administrator=True)
+        await hub.deleted_events.callback(foreign)
+        foreign.response.defer.assert_not_awaited()
+        foreign.guild.fetch_member.assert_not_awaited()
+
+    async def test_native_admin_hub_requires_native_authority_and_current_identity(self):
+        from cogs import lobby_admin
+        interaction = self.interaction(actor_id=10)
+        interaction.client.get_cog = MagicMock()
+        with patch("hosts.gamerhq.event_cutover.owns_events", return_value=False), \
+             patch("database.tenants.require_guild"):
+            await lobby_admin.open_native_overview(interaction)
+        interaction.client.get_cog.assert_not_called()
+        assert interaction.edit_original_response.await_args.kwargs["view"] is None
+
+    async def test_moderator_private_overview_only_offers_admin_hub_to_admin(self):
+        from cogs import lobby_admin
+        owner = self.interaction(actor_id=10)
+        member = self.interaction()
+        view = mod.ModeratorList(owner, [], 0, 1)
+        buttons = [item for item in view.children if getattr(item, "label", "") == "Admin Event Management"]
+        assert len(buttons) == 1
+        assert all(getattr(item, "label", "") != "Admin Event Management"
+                   for item in mod.ModeratorList(member, [], 0, 1).children)
+        with patch.object(lobby_admin, "current_admin", AsyncMock(side_effect=ValueError)), \
+             patch("hosts.gamerhq.event_cutover.owns_events", return_value=True), \
+             patch("database.tenants.require_guild"):
+            await buttons[0].callback(owner)
+        assert owner.edit_original_response.await_args.kwargs["view"] is None
