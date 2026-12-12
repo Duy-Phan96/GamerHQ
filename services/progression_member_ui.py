@@ -1,6 +1,8 @@
 """Private progression navigation inside the existing /profile command."""
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 import discord
 from skill_runtime.runtime.management_router import SkillManagementError, SkillManagementConflictError
 
@@ -207,6 +209,23 @@ async def show_achievement_collection(interaction, page=0, *, selected_filter="a
         view = AchievementCollectionView(interaction, status, page)
         await interaction.edit_original_response(embed=achievement_collection_embed(status, view.page),
             view=view, allowed_mentions=discord.AllowedMentions.none())
+
+
+def appreciation_stats_embed(result):
+    """Render a verified own-member projection only; not wired to a route."""
+    labels = {"given": "Thanks Given", "received": "Thanks Received",
+              "distinctRecipients": "Unique Recipients", "distinctGivers": "Unique Supporters"}
+    if (not isinstance(result, Mapping) or set(result) != set(labels)
+            or any(type(value) is not int or not 0 <= value < 2**63 for value in result.values())
+            or result["distinctRecipients"] > result["given"]
+            or result["distinctGivers"] > result["received"]):
+        raise ValueError("Your appreciation statistics are unavailable.")
+    embed = discord.Embed(title="My Appreciation",
+        description="A private overview of the thanks you have given and received.")
+    for key, label in labels.items():
+        embed.add_field(name=label, value=f"{result[key]:,}", inline=True)
+    embed.set_footer(text="Your statistics are private. No popularity leaderboard.")
+    return embed
 
 
 def leaderboard_embed(result):
