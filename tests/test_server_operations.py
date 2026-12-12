@@ -544,6 +544,113 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(staff_access.mapped_role(self.guild))
         self.assertEqual(staff_access.creation_roles(self.guild), [])
 
+    async def test_repair_report_uses_reviewed_decisions_and_private_snapshot(self):
+        import time
+        from cogs import server, report_views
+
+        actor = self.owner()
+        def row(index, **changes):
+            return dict(key=f'row:{index}', name=f'resource-{index}', kind='text',
+                        label=f'🎮 Resource {index}', status='EXACT_MATCH', resource=object(),
+                        reason='DO NOT EXPORT raw message or ticket data', **changes)
+        rows = [row(i) for i in range(90)]
+        rows[1]['optional'] = True
+        rows[2]['status'] = 'AMBIGUOUS'
+        rows[3]['skill_protected'] = True
+        rows[4]['shared_event_parent'] = True
+        draft = dict(guild_id=self.guild.id, actor_id=actor.id, mode='repair', scope=None,
+                     created=time.time(), rows=rows)
+        def needed(guild, item, *, placement=False):
+            if item is rows[5]:
+                raise ServerMessageError('DO NOT EXPORT internal exception')
+            return item is rows[0]
+
+        before = db.get_setting('managed_category:1:staff')
+        with (patch.object(ops, 'needs_repair', side_effect=needed),
+              patch.object(ops, 'scan', AsyncMock(side_effect=AssertionError('unexpected scan'))),
+              patch.object(ops, 'apply', AsyncMock(side_effect=AssertionError('unexpected apply'))),
+              patch.object(server, 'check_admin', AsyncMock(return_value=True))):
+            view = server.OperationsView(self.guild, draft, self.bot, friendly=True)
+            confirm = server.ConfirmOperationsView(view)
+            snapshot = view.repair_report_text
+            self.assertIn('Repair candidate: 1 · Skip: 88 · Needs review: 1', snapshot)
+            self.assertIn('[Repair candidate] 🎮 Resource 0', snapshot)
+            self.assertIn('[Skip] 🎮 Resource 1', snapshot)
+            self.assertIn('Identity: AMBIGUOUS', snapshot)
+            self.assertIn('[Needs review] 🎮 Resource 5', snapshot)
+            self.assertIn('🎮 Resource 89', snapshot)
+            self.assertNotIn('DO NOT EXPORT', snapshot)
+            self.assertGreater(len(snapshot), 2000)
+            rows[0]['label'] = 'Changed after preview'
+            for panel in (view, confirm):
+                self.assertIn('Download Report', [b.label for b in panel.children])
+                interaction = SimpleNamespace(guild=self.guild, guild_id=self.guild.id, user=actor,
+                    response=SimpleNamespace(send_message=AsyncMock()))
+                await panel.download_report.callback(interaction)
+                interaction.response.send_message.assert_awaited_once()
+                reply = interaction.response.send_message.await_args.kwargs
+                self.assertIs(reply['ephemeral'], True)
+                exported = reply['file']
+                self.assertEqual(exported.filename, 'repair-preview.txt')
+                try:
+                    self.assertEqual(exported.fp.read().decode('utf-8'), snapshot)
+                finally:
+                    exported.close()
+                    exported.fp.close()
+                interaction.response.send_message.reset_mock()
+                await panel.copy_report.callback(interaction)
+                reply = interaction.response.send_message.await_args.kwargs
+                self.assertIs(reply['ephemeral'], True)
+                self.assertIn('Repair candidate: 1', reply['content'])
+                self.assertIsInstance(reply['view'], report_views.ReportPages)
+                reply['view'].stop()
+            self.assertFalse(view.finished)
+            self.assertFalse(confirm.is_finished())
+            self.assertEqual(before, db.get_setting('managed_category:1:staff'))
+
+    async def test_repair_report_denies_foreign_owner_expired_and_closed_views(self):
+        import time
+        from cogs import server
+
+        actor = self.owner()
+        draft = dict(guild_id=self.guild.id, actor_id=actor.id, mode='repair', scope=None,
+                     created=time.time(), rows=[])
+        view = server.OperationsView(self.guild, draft, self.bot)
+        confirm = server.ConfirmOperationsView(view)
+        admin = SimpleNamespace(id=43, guild_permissions=discord.Permissions(administrator=True))
+        admin_view = server.OperationsView(self.guild, {**draft, 'actor_id': admin.id}, self.bot)
+        self.assertNotIn('Download Report', [b.label for b in admin_view.children])
+
+        async def denied(panel, user, guild):
+            interaction = SimpleNamespace(guild=guild, guild_id=getattr(guild, 'id', None), user=user,
+                response=SimpleNamespace(send_message=AsyncMock()))
+            await panel.download_report.callback(interaction)
+            interaction.response.send_message.assert_awaited_once()
+            reply = interaction.response.send_message.await_args.kwargs
+            self.assertIs(reply['ephemeral'], True)
+            self.assertNotIn('file', reply)
+            self.assertNotIn('GamerHQ Fix Common Issues', reply.get('content', ''))
+
+        with patch.object(server, 'check_admin', AsyncMock(return_value=True)):
+            await denied(view, admin, self.guild)
+            await denied(view, actor, SimpleNamespace(id=99, owner_id=actor.id))
+            await denied(view, actor, None)
+            await denied(admin_view, admin, self.guild)
+            self.guild.owner_id = admin.id
+            await denied(view, actor, self.guild)
+            self.guild.owner_id = actor.id
+            draft['created'] -= 241
+            await denied(view, actor, self.guild)
+            await denied(confirm, actor, self.guild)
+            draft['created'] += 241
+            confirm.stop()
+            await denied(confirm, actor, self.guild)
+            view.finished = True
+            await denied(view, actor, self.guild)
+            view.finished = False
+            view.stop()
+            await denied(view, actor, self.guild)
+
     async def test_bulk_setup_owner_sees_one_confirmation_and_manual_actions(self):
         from cogs.server import OperationsView
         from cogs.server_management import StructureView
@@ -1314,6 +1421,15 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
         db.set_setting('managed_category:1:start-here', self.start.id)
         before = {c.id for c in self.guild.channels}
         draft = await ops.preview(self.guild, actor, 'repair', self.bot)
+        from cogs.report_views import repair_preview_report
+        guide_row = next(row for row in draft['rows'] if row['key'] == 'managed_channel:1:guide')
+        self.assertEqual(guide_row['status'], 'EXACT_MATCH')
+        report = repair_preview_report(self.guild, draft)
+        self.assertIn(f"[Repair candidate] {guide_row['label']} (text) — Identity: EXACT_MATCH", report)
+        self.assertEqual(guide.category, self.community)
+        self.assertFalse(guide.edits)
+        self.assertFalse(unknown.edits)
+        self.assertEqual(before, {c.id for c in self.guild.channels})
         await ops.apply(self.guild, actor, draft, self.bot, confirmed=True)
         self.assertEqual(guide.category, self.start)
         self.assertFalse(guide.overwrites_for(self.guild.default_role).send_messages)
