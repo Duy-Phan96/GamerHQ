@@ -111,7 +111,9 @@ try:
         from tools.staging_automation.pilot_activation import rehearse_container_rollback
         from services.tenant_routing import PILOT_ENV
         stage = 'candidate_routing'
-        launch = startup_override(p,q,CANDIDATE_IMAGE)
+        # Match prepare(): bind the exact policy cohort before constructing overrides.
+        routing_profile = {**p,'tenantPilot':q['tenantPilot']}
+        launch = startup_override(routing_profile,q,CANDIDATE_IMAGE)
         binding = launch['services'][p['service']]['environment'][PILOT_ENV]
         main = ('import os,sys; sys.path.insert(0,"/app"); from services.tenant_routing import pilot_routes; '
                 'routes=pilot_routes(os.getenv(sys.argv[1]),primary=int(sys.argv[2]),database="/app/runtime/data/gamerhq.db",get_guild=lambda _:None); '
@@ -130,7 +132,7 @@ try:
         rehearse_container_rollback(b,BASELINE_IMAGE,CANDIDATE_IMAGE)
         complete()
         stage = 'fallback_routing'
-        fallback = startup_override(p,q,BASELINE_IMAGE,primary_only=False)
+        fallback = startup_override(routing_profile,q,BASELINE_IMAGE,primary_only=False)
         value = fallback['services'][p['service']]['environment'][PILOT_ENV]
         probe_fallback = main.replace('print("PASS")','assert len(routes.membership)==2; print("PASS")')
         if b.run([*probe,'--env',f'{PILOT_ENV}={value}',BASELINE_IMAGE,'-I','-B','-c',
