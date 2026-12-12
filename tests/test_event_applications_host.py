@@ -538,3 +538,46 @@ class DirectInvitationHostTests(unittest.IsolatedAsyncioTestCase):
                 await web.call_management(guild_id=1, skill_id="event-manager", contract_id=contract,
                     payload={}, authorized_guild_ids=[1], actor_id=10)
         runtime.call_management.assert_not_awaited()
+
+
+class Phase5EventExperiencePortTests(unittest.IsolatedAsyncioTestCase):
+    async def test_completion_remains_reachable_from_fresh_attendance_menu(self):
+        actor = interaction()
+        manager = EventManager(None)
+        row = {"status": "completed", "startAt": 1000, "revision": 2,
+               "participants": ["10"], "completionSnapshot": {
+                   "completedAt": 1800, "hostId": "10", "official": False}}
+        result = {"state": STATE, "history": {"occurrences": [row]}}
+        with patch("services.progression_completion.supports_completion", return_value=True), \
+                patch("services.progression_completion.cutover", return_value=1500), \
+                patch("cogs.event_navigation.time.time", return_value=2000), \
+                patch("cogs.event_manager.call", AsyncMock(return_value=result)), \
+                patch("cogs.event_completion.open_completion", AsyncMock()) as completion:
+            root = EventActions(manager, actor, STATE, [row], True, attendance=True)
+            await button(root, "Attendance").callback(actor)
+            sub = actor.edit_original_response.await_args.kwargs["view"]
+            assert button(sub, "Confirm Attendance")
+            outsider = interaction(actor=20)
+            await button(sub, "Confirm Attendance").callback(outsider)
+            completion.assert_not_awaited()
+            await button(sub, "Confirm Attendance").callback(actor)
+            completion.assert_awaited_once_with(manager, actor, STATE, [row])
+            ordinary = EventActions(manager, outsider, STATE, [row], False, attendance=True, menu="attendance")
+            assert not any(item.label == "Confirm Attendance" for item in ordinary.children)
+        with patch("services.progression_completion.supports_completion", return_value=True), \
+                patch("services.progression_completion.cutover", return_value=None):
+            disabled = EventActions(manager, actor, STATE, [row], True, attendance=True, menu="attendance")
+            assert not any(item.label == "Confirm Attendance" for item in disabled.children)
+
+    async def test_browser_denies_completion_and_experience_transports_together(self):
+        guild = SimpleNamespace(id=1)
+        runtime = SimpleNamespace(call_management=AsyncMock())
+        web = GamerHQWebPlatformService(bot=SimpleNamespace(get_guild=lambda _: guild), skill_runtime=runtime)
+        for contract in ("event-manager.completion-preview.v1", "event-manager.completion-confirm.v1",
+                         "event-manager.completion-pending.v1", "event-manager.completion-ack.v1",
+                         "event-manager.voice-join.v1", "event-manager.invite-notification-claim.v1",
+                         "event-manager.lobby-close-confirm.v1", "event-manager.reminder-claim.v1"):
+            with pytest.raises(WebPlatformAuthorizationError):
+                await web.call_management(guild_id=1, skill_id="event-manager", contract_id=contract,
+                    payload={}, authorized_guild_ids=[1], actor_id=10)
+        runtime.call_management.assert_not_awaited()
