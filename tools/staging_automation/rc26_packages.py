@@ -289,7 +289,11 @@ def require_prestart_rollback(record, current):
         raise Denied('RECOVERY_REQUIRES_OWNER')
 
 def require_retained_release(release, installed_version):
-    retained_rc25.require_retained_release(release, installed_version)
+    """Keep the historical descriptor, but require the actual RC25 runtime."""
+    from .shallow_packages import require_retained_release as historical_release
+    historical_release(release, '0.1.4')
+    if installed_version != FALLBACK_VERSION:
+        raise Denied('VERSION_REQUIRES_OWNER')
 
 
 def require_runtime_package(backend, image, retained, runtime):
