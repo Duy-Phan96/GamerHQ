@@ -5,10 +5,10 @@ release approval.** Owner authorized isolated offline development while RC27
 continues; operational adoption remains separately reviewed and is excluded
 from RC27/RC28. No existing release script or controller is changed.
 
-The initial schema deliberately covers only the RC26/RC27 Event Manager-only
-overlay pattern, not arbitrary future packages or deployments. A separate
-reviewed schema/profile is required for a different build shape, capability
-contract, Skill inventory or release family.
+Two narrowly scoped profiles are available: the RC26/RC27 Event Manager-only
+upgrade and the RC28 Host-only unchanged-Skill pattern. Neither covers arbitrary
+future packages or deployments. A separate reviewed schema/profile is required
+for a different build shape, capability contract, Skill inventory or release family.
 
 ## Interface
 
@@ -71,7 +71,8 @@ IDs are bounded positive integers, not booleans. Candidate version must be
 newer than fallback, production no newer than fallback; conflicting
 baseline identities, duplicate run IDs or export artifact IDs/hashes and
 conflicting index/config/baseline image identities are rejected. Versions
-are strict numeric triples for packages; Event Manager must advance.
+are strict numeric triples for packages; Event Manager must advance under the
+original upgrade profile, and must be unchanged under the Host-only profile.
 Profile constrains capability sets and layer/platform shape. Exact wheel
 names and GitHub endpoints are not generated here; future reviewed invariant
 implementation would derive them from fixed distribution contracts, never
@@ -130,3 +131,60 @@ Synthetic and historical projection tests do not establish actual release
 evidence or gate parity. Before any adoption: separate IRM review of the mapping,
 independent byte/OCI and disposable fixture parity tests, exact candidate CI,
 and all unchanged existing release gates.
+
+## R3.1 — Host-only unchanged-Skill profile
+
+Owner-authorized isolated offline extension; not an admission into RC28.
+The original event-manager-only-overlay-v1 profile retains its strict version
+increase requirement and rejects the extra Host-only field. The new
+host-only-unchanged-skills-v1 profile requires an explicit profile identifier,
+bound into the separately reviewed canonical manifest hash. No optional
+ignore-version-check or skip-gate flag exists.
+
+The common schema and the eleven NOT_RUN operational gates remain unchanged.
+For the Host-only profile exactly one additional root object is required:
+fallback_packages. It contains exactly the same five package identities as
+the expected candidate inventory: the three public packages, the SDK and the
+Event Manager. Each value has exactly version and source_sha256. Independently
+reviewed fallback expectations are compared with the candidate expectations
+derived from public_packages and overlay; all five exact versions and hashes
+must match. Event Manager version must equal fallback_version. This is a
+comparison of two expected inventories, not a read of installed packages.
+The actual fixed entry-point and distribution inventory still needs to be
+checked by the existing sealer. Matching self-supplied values do not prove
+that a package is installed or unchanged. A coordinated change to both
+inventories requires a new independently reviewed manifest digest.
+
+Successful Host-only validation additionally reports profile and these
+three host_only_checks, all NOT_RUN:
+
+| Check | Required operational evidence |
+| --- | --- |
+| fallback_sdk_installed_bytes | actual fallback SDK wheel and installed byte verification |
+| fallback_candidate_event_probe_equality | actual exact fallback/candidate Event Manager probe equality and expected artifact/API/capabilities |
+| exact_unchanged_skill_inventory | exact actual full fallback/candidate inventory and unchanged public/XP payloads |
+
+These supplement the original gate inventory; they do not replace, waive,
+or mark any of the eleven groups passed. A blocked manifest never authorizes
+anything. The tool still does not evaluate operational evidence.
+
+The RC28 reference is the immutable helper e5b0f3835d795e00ec7a0d5e6f97fa154d43c8d1,
+blob 8e306dfa53e2ea0b8f819820e45fd49865fdf58f. Its retained Skill source/run
+selectors are distinct from the new Host full/shallow/export runs. Its
+additional actual fallback SDK and Event Manager comparisons (272–277),
+and exact unchanged inventory (350–364), must be preserved. The historical
+RC28 expected-input projection uses the RC28 helper for candidate values
+and the preceding RC27 projection for fallback package expectations.
+The tests deliberately use historical source literals and locally computed
+pins, not downloaded artifact bytes or owner-approved operational manifests.
+Regression tests cover retained Skill provenance, changed/missing/extra
+packages, upgrade/downgrade in Host-only mode, cross-profile substitution,
+self-attested checks and coordinated package mutation against the original pin.
+
+This change is developed on a separate stacked branch from reviewed R3.
+Integrate R3 first, then retarget/transfer R3.1 to develop and run exact
+combined qualification under IRM coordination. Never merge into the frozen
+R3 branch. Operational adoption still requires separate high-impact review,
+actual byte/OCI and disposable fixture parity, unchanged existing privileged
+checks and all protected release approvals. No existing release helper,
+controller, workflow, runtime or live environment is modified.
