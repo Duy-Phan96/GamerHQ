@@ -1051,10 +1051,12 @@ class EventManager(commands.Cog):
 
 async def setup(bot):
     from cogs.lobby_moderation import ModeratorEntry
+    from cogs.lobby_admin import AdminEntry
 
     add_shared_entry_view(bot, EventCreateEntry())
     add_shared_entry_view(bot, EventBrowseEntry())
     # Native startup does not load the legacy LobbyAdmin cog. Restore the
     # existing managed moderator board without republishing it.
     add_shared_entry_view(bot, ModeratorEntry())
+    add_shared_entry_view(bot, AdminEntry())
     await bot.add_cog(EventManager(bot))
