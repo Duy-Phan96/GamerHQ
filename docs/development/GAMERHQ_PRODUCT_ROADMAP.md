@@ -314,3 +314,8 @@ R2 extends the existing optional actor-bound catalog with additive status/type a
 ### 2026-12-12 — #511 private Appreciation statistics
 
 R4 read-only four-counter projection and private Discord embed prepared in separate Skill and Host branches; no counterpart identity, public ranking, new capability or exposed route. Validation distinguishes zero from unavailable/malformed state. Actual trusted membership, registered transport, achievement signals and exact integrated release remain gated. See [R4 technical checkpoint](MEMBER_EXPERIENCE_511.md) and [Event Manager #28](https://github.com/Duy-Phan96/gamerhq-skill-event-manager/issues/28). Update 2 unaffected.
+
+
+### 2026-12-12 — #511 rollback qualification and 0.1.9 port
+
+Compatible old-source SQLite roundtrip and read-only downgrade blocker review passed (Progression [48959359427](https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/actions/runs/48959359427), 4/4). Zero-XP config remains activation/rollback-gated; old 0.3.0 cannot validate even disabled zero-XP definitions. Existing data preserved, no production guard or old-wheel admission evidence yet. Event Manager [draft #31](https://github.com/Duy-Phan96/gamerhq-skill-event-manager/pull/31) transfers only own internal foundations onto published 0.1.9; no Update 2 changes. Special window and R4 milestone signals submitted for contract review; trusted registration still blocked. See [R2/R4 details](MEMBER_EXPERIENCE_511.md) and [#511](https://github.com/Duy-Phan96/GamerHQ/issues/511).
