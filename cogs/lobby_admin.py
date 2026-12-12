@@ -12,7 +12,7 @@ import discord
 from discord.ext import commands, tasks
 
 from database import db
-from services.tenant_routing import tenant_cycle
+from services.tenant_routing import tenant_cycle, add_shared_entry_view
 from services import lobby_service as rules
 from services.lobby_dashboard import event_lock, cleanup_ended
 from services.onboarding_service import alias
@@ -326,6 +326,14 @@ async def open_management(interaction):
     text = (f'{HEADER}\nCreate or update **{LABEL}** in **{parent.name}**?\n'
             'Only the owner, administrators and GamerHQ can read it. The pinned overview refreshes every minute. '
             'This setup never closes events or deletes channels. Unknown same-name channels are not adopted.')
+    from cogs.lobby_moderation import supported, open_setup
+    if supported(interaction):
+        entry = discord.ui.Button(label="Moderator Lobby Admin", style=discord.ButtonStyle.secondary)
+        async def open_moderator_setup(interaction):
+            if await view.interaction_check(interaction):
+                await open_setup(interaction)
+        entry.callback = open_moderator_setup
+        view.add_item(entry)
     await interaction.response.send_message(text, view=view, ephemeral=True)
 
 
@@ -401,6 +409,8 @@ class LobbyAdmin(commands.Cog):
 
     async def cog_load(self):
         self.bot.add_view(AdminEntry())
+        from cogs.lobby_moderation import ModeratorEntry
+        add_shared_entry_view(self.bot, ModeratorEntry())
         self.refresh.start()
 
     def cog_unload(self):
