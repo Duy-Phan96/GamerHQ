@@ -238,7 +238,7 @@ async def open_native_overview(interaction):
     if not admin(interaction.guild, interaction.user):
         return await interaction.response.send_message(
             "Only the server owner or an administrator can open this overview.", ephemeral=True)
-    await interaction.response.defer(ephemeral=True)
+    await interaction.response.defer(ephemeral=True, thinking=True)
     try:
         await native_admin_cog(interaction)
     except (ValueError, PermissionError, RuntimeError, discord.HTTPException, TimeoutError, OSError):
@@ -261,7 +261,7 @@ class NativeAdminHub(AdminSession):
     async def dispatch(self, interaction, *, cleanup):
         if not await self.interaction_check(interaction):
             return
-        await interaction.response.defer(ephemeral=True)
+        await interaction.response.defer(ephemeral=True, thinking=True)
         from skill_runtime.runtime.management_router import SkillManagementError
         from skill_runtime import ManagementConflictError
         try:
