@@ -1,4 +1,5 @@
 """Offline native moderator adapter regressions; no Discord I/O."""
+from contextlib import nullcontext
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -46,6 +47,71 @@ class LobbyModerationHostTests(unittest.IsolatedAsyncioTestCase):
             response=SimpleNamespace(defer=AsyncMock(), send_message=AsyncMock(),
                 edit_message=AsyncMock(), send_modal=AsyncMock()),
             followup=SimpleNamespace(send=AsyncMock()), edit_original_response=AsyncMock())
+
+    async def test_native_startup_restores_shared_moderator_entry_for_existing_boards(self):
+        from cogs import event_manager
+        from services.tenant_routing import GuildViewStore
+
+        # A fresh dispatcher has no message-specific view from publication.
+        # Run the actual native extension setup, not the legacy LobbyAdmin cog.
+        store = GuildViewStore(SimpleNamespace())
+        routes = SimpleNamespace(store=SimpleNamespace(primary_guild=1),
+                                 interaction=MagicMock(side_effect=lambda _: nullcontext()))
+        bot = SimpleNamespace(guild_routes=routes, add_view=store.add_view,
+                              add_cog=AsyncMock())
+        await event_manager.setup(bot)
+        entries = [view for view in store.persistent_views
+                   if any(item.custom_id == mod.ENTRY_ID for item in view.children)]
+        assert len(entries) == 1
+        view = entries[0]
+        assert view.timeout is None and view._gamerhq_shared_entry
+        bot.add_cog.assert_awaited_once()
+        assert isinstance(bot.add_cog.await_args.args[0], event_manager.EventManager)
+
+        self.settings.update({"managed_channel:2:mod-commands": "100",
+                              "managed_category:2:staff": "200",
+                              "lobby_moderation_board:2": "300"})
+
+        async def click(interaction):
+            interaction.guild_id = interaction.guild.id
+            interaction.client.guild_routes = routes
+            interaction.message.interaction_metadata = None
+            interaction.data = {"custom_id": mod.ENTRY_ID,
+                                "component_type": discord.ComponentType.button.value}
+            # Capture the item selected by the real store, then await the
+            # actual scoped scheduled callback deterministically.
+            with patch.object(view, "_dispatch_item") as dispatch:
+                store.dispatch_view(discord.ComponentType.button.value,
+                                    mod.ENTRY_ID, interaction)
+                dispatch.assert_called_once()
+                item, routed = dispatch.call_args.args
+                assert routed is interaction
+            await view._scheduled_task(item, routed)
+
+        for guild_id in (1, 2):
+            interaction = self.interaction(guild_id=guild_id)
+            with patch.object(mod, "moderator_call",
+                              AsyncMock(return_value={"lobbies": [ROW]})) as api:
+                await click(interaction)
+                interaction.response.defer.assert_awaited_once_with(ephemeral=True)
+                api.assert_awaited_once_with(interaction, "lobby-list", {})
+                assert interaction.followup.send.await_args.kwargs["ephemeral"] is True
+                routes.interaction.assert_called_with(interaction)
+
+        wrong_board = self.interaction()
+        wrong_board.message.id = 301
+        with patch.object(mod, "moderator_call", AsyncMock()) as api:
+            await click(wrong_board)
+            api.assert_not_awaited()
+            assert wrong_board.followup.send.await_args.kwargs["ephemeral"] is True
+
+        revoked = self.interaction()
+        with patch.object(mod, "moderator_call",
+                          AsyncMock(side_effect=PermissionError("role removed"))) as api:
+            await click(revoked)
+            api.assert_awaited_once_with(revoked, "lobby-list", {})
+            assert revoked.followup.send.await_args.kwargs["ephemeral"] is True
+            assert "unavailable" in revoked.followup.send.await_args.args[0]
 
     def test_generic_board_requires_exact_mapping_message_and_author(self):
         interaction = self.interaction()
