@@ -3,7 +3,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from services.member_profile_service import profile_embed, project_member_profile
+from services.member_profile_service import profile_embed, profile_game_list_file, project_member_profile
 from services.progression_member_ui import ProgressionProfileEntry, supports_member_progression
 
 
@@ -29,6 +29,9 @@ class Profile(commands.Cog):
 
         profile = project_member_profile(target)
         kwargs = {}
+        game_list = profile_game_list_file(profile)
+        if game_list is not None:
+            kwargs["file"] = game_list
         if target.id == interaction.user.id and supports_member_progression(self.bot):
             kwargs["view"] = ProgressionProfileEntry(interaction)
         await interaction.response.send_message(
