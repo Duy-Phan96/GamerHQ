@@ -8,6 +8,7 @@ from services.server_service import ServerMessageError
 
 ORGANIZE = "event-manager.official.organize.v1"
 ADMINISTER = "event-manager.official.administer.v1"
+MODERATE = "event-manager.lobby.moderate.v1"
 
 
 @dataclass(slots=True)
@@ -16,6 +17,7 @@ class ManagementInvocation:
     skill_id: str
     actor_id: int | None
     active: bool = True
+    contract_id: str | None = None
 
     def matches(self, guild_id, skill_id, actor_id):
         return (self.active and type(actor_id) is int and 0 < actor_id < 2**64
@@ -50,11 +52,27 @@ class ManagementActorAuthority:
         current = await self._member(member.id)
         return roles.holds(current, role.id)
 
+    async def _moderator(self, member):
+        """Delegate only lobby moderation, never official or server administration."""
+        if self._admin(member):
+            return True
+        from services import team_recruitment_roles as roles
+        bound = roles.mapping(self._guild, roles.MOD)
+        if not bound:
+            return False
+        # The same verified, tenant-scoped mapping used for recruitment. Do not
+        # infer authority from a role name or broad Discord permission.
+        role, signature = await roles.inspect_role(self._guild, roles.MOD, bound["role_id"])
+        if role.id != bound["role_id"] or signature != bound:
+            return False
+        current = await self._member(member.id)
+        return roles.mapping(self._guild, roles.MOD) == bound and roles.holds(current, role.id)
+
     async def allows(self, policy, *, subject_id=None):
         call = self._invocation
         guild = self._guild
         if (not call.matches(guild.id, "event-manager", call.actor_id)
-                or policy not in (ORGANIZE, ADMINISTER)):
+                or policy not in (ORGANIZE, ADMINISTER, MODERATE)):
             return False
         try:
             tenants.require_guild(guild.id)
@@ -69,6 +87,8 @@ class ManagementActorAuthority:
                 result = result and self._admin(actor)
             elif policy == ADMINISTER:
                 result = self._admin(actor)
+            elif policy == MODERATE:
+                result = await self._moderator(actor)
             else:
                 result = await self._organizer(actor)
             return bool(result and call.matches(guild.id, "event-manager", call.actor_id))

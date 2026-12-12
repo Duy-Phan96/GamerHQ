@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc26] - 2026-12-12
+
+### Added
+
+- Event Experience Patch (#503): role-aware event navigation, Moderator Lobby Admin, direct event invitations, on-demand occurrence voice controls and improved reminder delivery; preserve existing official-event organizer assignment and Phase 5 completion controls.
+
+### Fixed
+
+- Make `/profile` replies private to the requester, including selected-member lookup; retain the self-only My Progression entry (#513).
+
+### Safety
+
+- Qualify Event Manager 0.1.9 with unchanged SDK 0.3.3 and published Progression 0.3.0; preserve existing Skill pins, XP receipts and tenant data. The 60-minute attendance policy and Say Thanks XP remain separate #511/#458 work; do not activate the old event-XP epoch. Exact final-head CI, independently approved Skill publication, sealed image/restore and protected Staging/Production gates remain required.
+
 ## [1.0.0-beta.2-rc25] - 2026-12-11
 
 ### Added

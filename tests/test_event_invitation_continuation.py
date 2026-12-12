@@ -15,8 +15,13 @@ from cogs.event_attendance import InvitationView
     (False, "declined", False, False),
     (True, "resolved", False, False),
     (False, "accepted", True, False),
+    (True, "declined", True, False),
+    (False, "declined", True, True),
+    (True, "accepted", False, False),
+    (False, "resolved", True, False),
+    (True, "resolved", True, False),
 ])
-def test_invitation_reconciles_only_committed_acceptance(monkeypatch, accept, state, pending, expected):
+def test_invitation_reconciles_only_matching_committed_response(monkeypatch, accept, state, pending, expected):
     async def scenario():
         call = AsyncMock(return_value={"state": state, "synchronizationPending": pending})
         monkeypatch.setattr(events, "call", call)
@@ -29,7 +34,9 @@ def test_invitation_reconciles_only_committed_acceptance(monkeypatch, accept, st
                                      {"eventId": "event1", "revision": 7, "accept": accept})
         if expected:
             view.cog.finish.assert_awaited_once_with(interaction, "event1",
-                "You are now an event member.", after_member_change=True)
+                ("You are now an event member." if accept else
+                 "Invitation declined. Event chat access is being synchronized."),
+                after_member_change=True)
         else:
             view.cog.finish.assert_not_awaited()
     asyncio.run(scenario())

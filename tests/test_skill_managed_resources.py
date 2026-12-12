@@ -59,8 +59,9 @@ def fixture():
             return channel
         guild.create_text_channel = AsyncMock(side_effect=make_channel)
         policy = {"categoryId": 10, "allowPublic": False, "maxResources": 10}
-        adapter = lambda **kw: GamerHQManagedResources(guild=guild, skill_id=kw.get("skill_id", "event-manager"),
-            permissions=CapabilityPermissions(("discord.resources.manage",)), policy=kw.get("policy", policy))
+        def adapter(**kw):
+            return GamerHQManagedResources(guild=guild, skill_id=kw.pop("skill_id", "event-manager"),
+                permissions=CapabilityPermissions(("discord.resources.manage",)), policy=kw.pop("policy", policy), **kw)
         yield SimpleNamespace(guild=guild, member=member, channels=channels, messages=messages, adapter=adapter)
 
 
@@ -418,3 +419,175 @@ def test_template_binding_requires_owner_verified_core_mapping_and_preserves_pol
             apply_template_event_binding(guild, 50, plan, guild.me)
         assert json.loads(db.get_setting(key)) == policy
     guild.create_text_channel.assert_not_awaited()
+
+
+def test_on_demand_voice_only_explicit_join_creates_and_scheduler_cannot_recreate(fixture):
+    async def scenario():
+        explicit = False
+        now = 1000
+        guild = fixture.guild
+        guild.unavailable = False
+        from hosts.gamerhq.event_voice_observations import EventVoiceObservations
+        observer = EventVoiceObservations(ready=lambda: True, clock=lambda: now)
+        adapter = fixture.adapter(voice_on_demand=True, voice_join_authorized=lambda: explicit,
+                                  voice_observations=observer, clock=lambda: now)
+        sequence = 300
+        def create(name, **kwargs):
+            nonlocal sequence
+            channel = MagicMock(spec=discord.VoiceChannel)
+            channel.id, channel.guild, channel.category_id = sequence, guild, 10
+            sequence += 1
+            channel.name, channel.members, channel.voice_states = name, [], {}
+            channel.overwrites_for.return_value = discord.PermissionOverwrite()
+            channel.set_permissions = AsyncMock()
+            channel.edit = AsyncMock()
+            async def remove(**kwargs):
+                fixture.channels.remove(channel)
+            channel.delete = AsyncMock(side_effect=remove)
+            fixture.channels.append(channel)
+            return channel
+        guild.create_voice_channel = AsyncMock(side_effect=create)
+        spec = {"key": "voice:raid:123", "name": "Raid", "member_ids": (50,)}
+        with pytest.raises(TransientHostError, match="absent"):
+            await adapter.ensure_voice(**spec)
+        guild.create_voice_channel.assert_not_awaited()
+        explicit = True
+        first = await adapter.ensure_voice(**spec)
+        explicit = False
+        assert first["channelId"] == "300"
+        assert await adapter.ensure_voice(**spec) == first
+        guild.create_voice_channel.assert_awaited_once()
+        voice = fixture.channels[0]
+        assert not await adapter.retire_voice(key=spec["key"])
+        now += 121
+        assert not await adapter.retire_voice(key=spec["key"])
+        now += 121
+        voice.voice_states = {50: object()}
+        assert not await adapter.retire_voice(key=spec["key"])
+        voice.delete.assert_not_awaited()
+        voice.voice_states = {}
+        assert not await adapter.retire_voice(key=spec["key"])
+        now += 121
+        observer.invalidate(guild.id, voice.id)  # intervening join/leave
+        assert not await adapter.retire_voice(key=spec["key"])
+        now += 121
+        assert await adapter.retire_voice(key=spec["key"])
+        voice.delete.assert_awaited_once()
+        with pytest.raises(TransientHostError, match="absent"):
+            await adapter.ensure_voice(**spec)
+        guild.create_voice_channel.assert_awaited_once()
+        explicit = True
+        second = await adapter.ensure_voice(**spec)
+        assert second["channelId"] == "301" and second["resourceKey"] == first["resourceKey"]
+    asyncio.run(scenario())
+
+
+def test_on_demand_missing_or_uncertain_voice_is_not_recreated_by_scheduler(fixture):
+    async def scenario():
+        guild = fixture.guild
+        guild.create_voice_channel = AsyncMock()
+        adapter = fixture.adapter(voice_on_demand=True, voice_join_authorized=lambda: False)
+        key = "voice:missing"
+        with adapter._claim(key, "voice") as (state, save):
+            state["channelId"] = 300
+            save()
+        with pytest.raises(TransientHostError, match="absent"):
+            await adapter.ensure_voice(key=key, name="Raid", member_ids=(50,))
+        assert await adapter.retire_voice(key=key)
+        guild.create_voice_channel.assert_not_awaited()
+        for flag in ("creating", "retainLegacy"):
+            key = "voice:" + flag
+            with adapter._claim(key, "voice") as (state, save):
+                state[flag] = True
+                save()
+            assert not await adapter.retire_voice(key=key)
+        guild.create_voice_channel.assert_not_awaited()
+    asyncio.run(scenario())
+
+
+def test_compatible_event_card_adds_voice_without_replacing_manage(fixture):
+    async def scenario():
+        adapter = fixture.adapter(voice_on_demand=True)
+        await adapter.ensure_area(**spec())
+        channel, card = fixture.channels[0], fixture.messages[0]
+        controls = card.components[0].children
+        assert [control.label for control in controls] == ["Manage", "Join Event Voice"]
+        for control in controls:
+            assert event_channel_identity(channel, guild_id=1, message_id=card.id,
+                                          control_id=control.custom_id) == "raid"
+            assert event_channel_identity(channel, guild_id=1, message_id=card.id + 1,
+                                          control_id=control.custom_id) is None
+        assert event_channel_identity(channel, guild_id=2, message_id=card.id,
+                                      control_id=controls[1].custom_id) is None
+    asyncio.run(scenario())
+
+
+def test_voice_link_identity_requires_unique_owned_binding_and_effective_participant_acl(fixture):
+    from hosts.gamerhq.skill_resources import event_voice_identity
+    guild, member = fixture.guild, fixture.member
+    member.bot = False
+    channel = MagicMock(spec=discord.VoiceChannel)
+    channel.id, channel.guild, channel.category_id = 300, guild, 10
+    role_access = discord.PermissionOverwrite(view_channel=False)
+    member_access = discord.PermissionOverwrite(view_channel=True, connect=True)
+    channel.overwrites_for.side_effect = lambda target: role_access if target == guild.default_role else member_access
+    channel.permissions_for.return_value = discord.Permissions(view_channel=True, connect=True)
+    db.set_setting("skill_resources:1:event-manager", '{"categoryId": 10}')
+    adapter = fixture.adapter()
+    key = "voice:raid:123"
+    with adapter._claim(key, "voice") as (state, save):
+        state.update(channelId=300, members={"50": [None, None]}, synchronizationPending=False)
+        save()
+    assert event_voice_identity(channel, member, guild_id=1, key=key)
+    assert not event_voice_identity(channel, member, guild_id=1, key="voice:other:123")
+    assert not event_voice_identity(channel, member, guild_id=2, key=key)
+    channel.permissions_for.return_value.connect = False
+    assert not event_voice_identity(channel, member, guild_id=1, key=key)
+    channel.permissions_for.return_value.connect = True
+    member_access.connect = False
+    assert not event_voice_identity(channel, member, guild_id=1, key=key)
+    member_access.connect = True
+    role_access.view_channel = True
+    assert not event_voice_identity(channel, member, guild_id=1, key=key)
+    role_access.view_channel = False
+    with adapter._claim(key, "voice") as (state, save):
+        state["synchronizationPending"] = True
+        save()
+    assert not event_voice_identity(channel, member, guild_id=1, key=key)
+    with adapter._claim(key, "voice") as (state, save):
+        state["synchronizationPending"] = False
+        state["members"] = {}
+        save()
+    assert not event_voice_identity(channel, member, guild_id=1, key=key)
+    with adapter._claim(key, "voice") as (state, save):
+        state["members"] = {"50": [None, None]}
+        save()
+    with fixture.adapter(skill_id="other-skill")._claim("foreign", "voice") as (state, save):
+        state["channelId"] = 300
+        save()
+    assert not event_voice_identity(channel, member, guild_id=1, key=key)
+
+
+def test_direct_invitation_card_and_recipient_acl_are_bound_to_owned_text(fixture):
+    async def scenario():
+        from hosts.gamerhq.skill_resources import event_invitation_identity
+        guild, member = fixture.guild, fixture.member
+        member.bot = False
+        db.set_setting("skill_resources:1:event-manager", '{"categoryId": 10}')
+        adapter = fixture.adapter(voice_on_demand=True, direct_invites_enabled=True)
+        await adapter.ensure_area(**spec())
+        channel, card = fixture.channels[0], fixture.messages[0]
+        controls = card.components[0].children
+        assert [control.label for control in controls] == ["Manage", "Join Event Voice", "Review Invitation"]
+        assert event_channel_identity(channel, guild_id=1, message_id=card.id, control_id=controls[2].custom_id) == "raid"
+        channel.permissions_for.return_value = discord.Permissions(view_channel=True, send_messages=True,
+                                                                  read_message_history=True)
+        assert event_invitation_identity(channel, member, guild_id=1, event_id="raid")
+        assert not event_invitation_identity(channel, member, guild_id=2, event_id="raid")
+        assert not event_invitation_identity(channel, member, guild_id=1, event_id="other")
+        channel.permissions_for.return_value.read_message_history = False
+        assert not event_invitation_identity(channel, member, guild_id=1, event_id="raid")
+        channel.permissions_for.return_value.read_message_history = True
+        await adapter.ensure_area(**spec(member_ids=()))
+        assert not event_invitation_identity(channel, member, guild_id=1, event_id="raid")
+    asyncio.run(scenario())

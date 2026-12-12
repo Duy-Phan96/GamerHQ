@@ -36,19 +36,111 @@ def event_channel_identity(channel, *, guild_id, message_id=None, control_id=Non
         return None
     if message_id is not None and state.get("messageId") != message_id:
         return None
-    if control_id is not None and control_id != event_card_id(state["marker"]):
+    if control_id is not None and control_id not in tuple(event_card_id(state["marker"], action)
+            for action in ("manage", "voice", "invitation")):
         return None
     return key.removeprefix("event:")
 
 
-def event_card_id(marker):
-    return "gamerhq:event:manage:" + hashlib.sha256(marker.encode()).hexdigest()[:32]
+def event_card_id(marker, action="manage"):
+    if action not in ("manage", "voice", "invitation"):
+        raise ValueError("Invalid event card action.")
+    return "gamerhq:event:" + action + ":" + hashlib.sha256(marker.encode()).hexdigest()[:32]
 
 
-def event_card_controls(marker):
+def event_card_controls(marker, *, voice_join=False, invitations=False):
     view = discord.ui.View(timeout=None)
     view.add_item(discord.ui.Button(label="Manage", custom_id=event_card_id(marker)))
+    if voice_join:
+        view.add_item(discord.ui.Button(label="Join Event Voice", style=discord.ButtonStyle.success,
+                                       custom_id=event_card_id(marker, "voice")))
+    if invitations:
+        view.add_item(discord.ui.Button(label="Review Invitation", custom_id=event_card_id(marker, "invitation")))
     return view
+
+
+def event_reminder_identity(channel, message, *, guild_id, event_id):
+    """Only the currently reconciled native private event card is a destination."""
+    tenants.require_guild(guild_id)
+    if (not isinstance(channel, discord.TextChannel) or channel.guild.id != guild_id
+            or getattr(getattr(message, "channel", None), "id", None) != channel.id
+            or getattr(getattr(message, "guild", None), "id", None) != guild_id
+            or channel.guild.me is None or message.author.id != channel.guild.me.id):
+        return False
+    with db.connect() as conn:
+        rows = conn.execute("SELECT skill_id,resource_key,state_json FROM skill_managed_resources WHERE guild_id=? "
+            "AND kind='text' AND json_extract(state_json,'$.channelId')=?", (guild_id, channel.id)).fetchall()
+    if len(rows) != 1 or rows[0][0] != "event-manager" or rows[0][1] != "event:" + event_id:
+        return False
+    try:
+        state = json.loads(rows[0][2])
+        policy = json.loads(db.get_setting(f"skill_resources:{guild_id}:event-manager") or "{}")
+        if (channel.category_id != int(policy["categoryId"]) or channel.topic != state.get("marker")
+                or state.get("messageId") != message.id or any(state.get(flag) for flag in
+                ("creating", "retiring", "retired", "messagePending", "synchronizationPending", "retainLegacy"))):
+            return False
+        return (channel.overwrites_for(channel.guild.default_role).view_channel is False
+                and any(getattr(component, "custom_id", None) == event_card_id(state["marker"])
+                        for row in message.components for component in row.children))
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return False
+
+
+def event_invitation_identity(channel, member, *, guild_id, event_id):
+    """Check current reconciled text ownership and effective recipient ACL."""
+    tenants.require_guild(guild_id)
+    if (not isinstance(channel, discord.TextChannel) or channel.guild.id != guild_id
+            or member.guild.id != guild_id or member.bot):
+        return False
+    with db.connect() as conn:
+        rows = conn.execute("SELECT skill_id,resource_key,state_json FROM skill_managed_resources WHERE guild_id=? "
+            "AND kind='text' AND json_extract(state_json,'$.channelId')=?", (guild_id, channel.id)).fetchall()
+    if len(rows) != 1 or rows[0][0] != "event-manager" or rows[0][1] != "event:" + event_id:
+        return False
+    try:
+        state = json.loads(rows[0][2])
+        policy = json.loads(db.get_setting(f"skill_resources:{guild_id}:event-manager") or "{}")
+        if (channel.category_id != int(policy["categoryId"]) or channel.topic != state.get("marker")
+                or not state.get("messageId") or any(state.get(flag) for flag in
+                ("creating", "retiring", "retired", "messagePending", "synchronizationPending", "retainLegacy"))
+                or str(member.id) not in state["members"]):
+            return False
+        overwrite = channel.overwrites_for(member)
+        rights = channel.permissions_for(member)
+        return (channel.overwrites_for(channel.guild.default_role).view_channel is False
+                and overwrite.view_channel is True and overwrite.send_messages is True
+                and rights.view_channel is True and rights.send_messages is True
+                and rights.read_message_history is True)
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def event_voice_identity(channel, member, *, guild_id, key):
+    """Verify an exact managed resource and the recipient's effective access."""
+    tenants.require_guild(guild_id)
+    if (not isinstance(channel, discord.VoiceChannel) or channel.guild.id != guild_id
+            or member.guild.id != guild_id or member.bot or not isinstance(key, str)
+            or not key.startswith("voice:")):
+        return False
+    with db.connect() as conn:
+        rows = conn.execute("SELECT skill_id,resource_key,state_json FROM skill_managed_resources WHERE guild_id=? "
+            "AND kind='voice' AND json_extract(state_json,'$.channelId')=?", (guild_id, channel.id)).fetchall()
+    if len(rows) != 1 or rows[0][0] != "event-manager" or rows[0][1] != key:
+        return False
+    try:
+        state = json.loads(rows[0][2])
+        policy = json.loads(db.get_setting(f"skill_resources:{guild_id}:event-manager") or "{}")
+        parent = int(policy.get("voiceCategoryId") or policy["categoryId"])
+        if (channel.category_id != parent or any(state.get(flag) for flag in
+                ("creating", "retiring", "synchronizationPending")) or str(member.id) not in state["members"]):
+            return False
+        overwrite = channel.overwrites_for(member)
+        rights = channel.permissions_for(member)
+        return (channel.overwrites_for(channel.guild.default_role).view_channel is False
+                and overwrite.view_channel is True and overwrite.connect is True
+                and rights.view_channel is True and rights.connect is True)
+    except (KeyError, TypeError, ValueError):
+        return False
 
 
 def has_publication_marker(message, marker):
@@ -190,12 +282,18 @@ def enable_event_public_areas(guild, actor_id, reviewed):
 
 
 class GamerHQManagedResources:
-    def __init__(self, *, guild, skill_id, permissions, policy=None, clock=time.time, user_lookup=None):
+    def __init__(self, *, guild, skill_id, permissions, policy=None, clock=time.time, user_lookup=None,
+                 voice_on_demand=False, voice_join_authorized=None, voice_observations=None,
+                 direct_invites_enabled=False):
         _valid_identity(guild.id, skill_id)
         self.guild, self.skill_id, self.permissions = guild, skill_id, permissions
         self.policy = policy or {}
         self.clock = clock
         self.user_lookup = user_lookup
+        self.voice_on_demand = skill_id == "event-manager" and voice_on_demand is True
+        self.voice_join_authorized = voice_join_authorized
+        self.voice_observations = voice_observations
+        self.direct_invites_enabled = skill_id == "event-manager" and direct_invites_enabled is True
 
     def _policy(self, *, voice=False):
         tenants.require_guild(self.guild.id)
@@ -288,7 +386,8 @@ class GamerHQManagedResources:
             raise TransientHostError("Member revocation requires verified user identity; mapping retained.")
         return target
 
-    async def _channel(self, state, kind, parent, name, members, visibility="private", chat=True, save=None):
+    async def _channel(self, state, kind, parent, name, members, visibility="private", chat=True, save=None,
+                       allow_create=True):
         # Fetch the authoritative channel inventory before creating/recovering.
         channels = await channel_inventory.fetch(self.guild, bound_ids=(parent.id, state.get('channelId')))
         owned = [c for c in channels if c.id == state.get("channelId")]
@@ -308,6 +407,13 @@ class GamerHQManagedResources:
             return channel
         if state.get("creating"):
             raise TransientHostError("Channel creation outcome is uncertain; Host reconciliation required.")
+        if not allow_create:
+            raise TransientHostError("Event voice is absent; use Join Event Voice after reconciliation.")
+        if kind == "voice" and self.voice_on_demand:
+            if state.get("retainLegacy") or state.get("retiring"):
+                raise InvalidHostOperationError("Legacy or retiring voice identity requires Host review.")
+            # Original ACL snapshots belong to the previous channel only.
+            state["members"] = {}
         if kind == "text" and self.skill_id == "event-manager" and state.get("channelId"):
             raise InvalidHostOperationError("The previously bound event channel is missing; Host review required.")
         if (channels.total_count >= 500 or
@@ -383,7 +489,8 @@ class GamerHQManagedResources:
                     raise TransientHostError("Overview publication outcome is uncertain; manual reconciliation required.")
                 message = matches[0]
             embed = discord.Embed(description=overview)
-            view = event_card_controls(state["marker"]) if self.skill_id == "event-manager" else None
+            view = (event_card_controls(state["marker"], voice_join=self.voice_on_demand and chat_enabled,
+                invitations=self.direct_invites_enabled and chat_enabled) if self.skill_id == "event-manager" else None)
             if view is None:
                 embed.set_footer(text=state["marker"])
             if message is None:
@@ -433,8 +540,19 @@ class GamerHQManagedResources:
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 100:
             raise InvalidHostOperationError("Invalid voice name.")
         members = await self._members(member_ids)
-        with self._claim(key, "voice") as (state, save):
-            channel = await self._channel(state, "voice", parent, name, members, save=save)
+        explicit_join = (self.voice_on_demand and callable(self.voice_join_authorized)
+                         and self.voice_join_authorized() is True)
+        with self._claim(key, "voice", reserve=not self.voice_on_demand or explicit_join) as (state, save):
+            if self.voice_on_demand and (state.get("retiring") or state.get("creating")):
+                raise TransientHostError("Event voice outcome requires Host reconciliation.")
+            channel = await self._channel(state, "voice", parent, name, members, save=save,
+                                          allow_create=not self.voice_on_demand or explicit_join)
+            if self.voice_on_demand and explicit_join:
+                # A refreshed connection grace also covers response loss before
+                # the Skill can persist its own grace and return a channel link.
+                state["joinGraceUntil"] = int(self.clock()) + 120
+                if self.voice_observations is not None:
+                    self.voice_observations.invalidate(self.guild.id, channel.id)
             state["channelId"] = channel.id
             state.pop("creating", None)
             state["synchronizationPending"] = True
@@ -453,6 +571,8 @@ class GamerHQManagedResources:
                 save()
                 overwrite.view_channel, overwrite.connect = True, True
                 await channel.set_permissions(member, overwrite=overwrite, reason="Voice participants reconciled")
+            if self.voice_on_demand and not state.get("retainLegacy") and channel.name != name:
+                await channel.edit(name=name, reason="Managed event voice name")
             state["synchronizationPending"] = False
             save()
             return {"channelId": str(channel.id), "resourceKey": key}
@@ -462,6 +582,13 @@ class GamerHQManagedResources:
         with self._claim(key, "voice", reserve=False) as (state, save):
             channel = next((channel for channel in await channel_inventory.fetch(self.guild, bound_ids=(parent.id, state.get('channelId'))) if channel.id == state.get("channelId")), None)
             if channel is None:
+                if self.voice_on_demand and (state.get("creating") or state.get("retainLegacy")):
+                    return False
+                if self.voice_on_demand:
+                    if self.voice_observations is not None:
+                        self.voice_observations.invalidate(self.guild.id, state.get("channelId"))
+                    state["members"] = {}
+                    state.pop("joinGraceUntil", None)
                 state.pop("channelId", None)
                 state.pop("retiring", None)
                 state["reserved"] = False
@@ -473,10 +600,29 @@ class GamerHQManagedResources:
                 # Existing customer channels need separately approved cleanup.
                 return False
             if channel.members:
+                if self.voice_on_demand and self.voice_observations is not None:
+                    self.voice_observations.invalidate(self.guild.id, channel.id)
                 return False
+            if self.voice_on_demand:
+                if (state.get("creating") or state.get("synchronizationPending")
+                        or self.clock() < state.get("joinGraceUntil", 0)
+                        or self.voice_observations is None
+                        or not self.voice_observations.eligible(self.guild, channel)):
+                    return False
             state["retiring"] = True
             save()
+            # No await between the final gateway-state check and the request.
+            # Discord offers no atomic conditional deletion; live race testing
+            # remains required. Failed/uncertain requests preserve ownership.
+            if self.voice_on_demand and not self.voice_observations.eligible(self.guild, channel):
+                state.pop("retiring", None)
+                save()
+                return False
             await channel.delete(reason="Owned empty temporary Skill voice session completed")
+            if self.voice_on_demand:
+                self.voice_observations.invalidate(self.guild.id, channel.id)
+                state["members"] = {}
+                state.pop("joinGraceUntil", None)
             state.pop("channelId", None)
             state.pop("retiring", None)
             state["reserved"] = False
