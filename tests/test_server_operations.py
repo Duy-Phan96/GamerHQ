@@ -1421,6 +1421,15 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
         db.set_setting('managed_category:1:start-here', self.start.id)
         before = {c.id for c in self.guild.channels}
         draft = await ops.preview(self.guild, actor, 'repair', self.bot)
+        from cogs.report_views import repair_preview_report
+        guide_row = next(row for row in draft['rows'] if row['key'] == 'managed_channel:1:guide')
+        self.assertEqual(guide_row['status'], 'EXACT_MATCH')
+        report = repair_preview_report(self.guild, draft)
+        self.assertIn(f"[Repair candidate] {guide_row['label']} (text) — Identity: EXACT_MATCH", report)
+        self.assertEqual(guide.category, self.community)
+        self.assertFalse(guide.edits)
+        self.assertFalse(unknown.edits)
+        self.assertEqual(before, {c.id for c in self.guild.channels})
         await ops.apply(self.guild, actor, draft, self.bot, confirmed=True)
         self.assertEqual(guide.category, self.start)
         self.assertFalse(guide.overwrites_for(self.guild.default_role).send_messages)
