@@ -189,3 +189,16 @@ def test_pair_rejects_unrelated_package_change(monkeypatch):
     with pytest.raises(Denied):
         rc.verify_pair(b)
     inventory.assert_not_called()
+
+
+def test_retained_descriptor_and_actual_rc25_runtime_are_both_required():
+    from tools.staging_automation import shallow_packages as historical
+    release = {"version": historical.SKILL_VERSION, "reviewedCommit": historical.SKILL_COMMIT,
+               "sha256": historical.SKILL_SHA256}
+    rc.require_retained_release(release, "0.1.8")
+    for version in ("0.1.4", "0.1.7", "0.1.9", None):
+        with pytest.raises(Denied):
+            rc.require_retained_release(release, version)
+    for field in release:
+        with pytest.raises(Denied):
+            rc.require_retained_release({**release, field: "wrong"}, "0.1.8")
