@@ -532,7 +532,8 @@ class DirectInvitationHostTests(unittest.IsolatedAsyncioTestCase):
         guild = SimpleNamespace(id=1)
         runtime = SimpleNamespace(call_management=AsyncMock())
         web = GamerHQWebPlatformService(bot=SimpleNamespace(get_guild=lambda _: guild), skill_runtime=runtime)
-        for contract in DIRECT_INVITE_CONTRACTS | {"event-manager.voice-join.v1", "event-manager.lobby-list.v1",
+        for contract in DIRECT_INVITE_CONTRACTS | {"event-manager.voice-join.v1", "event-manager.event-voice-join.v1",
+                "event-manager.lobby-list.v1",
                 "event-manager.lobby-close-preview.v1", "event-manager.lobby-close-confirm.v1"}:
             with pytest.raises(WebPlatformAuthorizationError, match="managed in Discord"):
                 await web.call_management(guild_id=1, skill_id="event-manager", contract_id=contract,
