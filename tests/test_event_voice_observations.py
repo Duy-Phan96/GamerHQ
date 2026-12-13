@@ -75,3 +75,44 @@ def test_restart_tenant_invalidation_and_parent_mismatch_never_reuse_observation
     wrong.id, wrong.guild, wrong.category_id = channel.id, guild, 11
     wrong.members = []
     assert not observer.eligible(guild, wrong)
+
+def test_last_departure_short_guard_and_pending_join_invalidation():
+    guild, channel = fixture()
+    now = 100
+    observer = EventVoiceObservations(ready=lambda: True, clock=lambda: now)
+    observer.join_requested(guild, channel, actor_id=42, previous_grace=0, grace_until=220, now=now)
+    channel.voice_states, channel.members = {42: object()}, [object()]
+    assert not observer.transition(guild, 42, None, channel)
+    observer.join_requested(guild, channel, actor_id=43, previous_grace=220, grace_until=221, now=now)
+    channel.voice_states, channel.members = {}, []
+    assert observer.transition(guild, 42, channel, None)
+    now += 3
+    assert not observer.departure_ready(guild, channel, grace_until=221, now=now)
+    channel.voice_states, channel.members = {43: object()}, [object()]
+    observer.transition(guild, 43, None, channel)
+    channel.voice_states, channel.members = {}, []
+    assert observer.transition(guild, 43, channel, None)
+    assert not observer.departure_ready(guild, channel, grace_until=221, now=now)
+    now += 3
+    assert observer.departure_ready(guild, channel, grace_until=221, now=now)
+    observer.join_requested(guild, channel, actor_id=44, previous_grace=221, grace_until=226, now=now)
+    assert not observer.departure_ready(guild, channel, grace_until=226, now=now)
+    observer.invalidate()
+    assert not observer.departure_ready(guild, channel, grace_until=226, now=now)
+
+
+def test_unknown_prior_join_grace_and_stale_departure_never_accelerate():
+    guild, channel = fixture()
+    now = 100
+    observer = EventVoiceObservations(ready=lambda: True, clock=lambda: now)
+    observer.join_requested(guild, channel, actor_id=42, previous_grace=200, grace_until=220, now=now)
+    assert observer.transition(guild, 42, channel, None)
+    now += 3
+    assert not observer.departure_ready(guild, channel, grace_until=220, now=now)
+    now += 120
+    assert not observer.departure_ready(guild, channel, grace_until=220, now=now)
+    assert observer.transition(guild, 42, channel, None)
+    now += 3
+    assert observer.departure_ready(guild, channel, grace_until=220, now=now)
+    channel.voice_states = {42: object()}
+    assert not observer.departure_ready(guild, channel, grace_until=220, now=now)
