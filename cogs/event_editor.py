@@ -588,7 +588,8 @@ class SkillEventEditor(discord.ui.View):
         for control in (DateSelect(self), TimeSelect(self), PlayersSelect(self), RecurrenceSelect(self)):
             self.add_item(control)
         self.ampm_button.label = self.period
-        self.voice_lead.label = f"{self.draft.get('voiceLeadMinutes', 15)}m" if self.reminders_enabled() else "Voice off"
+        self.voice_lead.label = f"{self.draft.get('voiceLeadMinutes', 15)}m" if self.reminders_enabled() else (
+            "Reminder off" if any(f.config_path == "remindersEnabled" for f in self.fields) else "Voice off")
         self.visibility_button.label = "Public" if self.draft.get("visibility") == "public" else "Private"
         self.visibility_button.emoji = "🌐" if self.draft.get("visibility") == "public" else "🔒"
         for button in (self.edit_title, self.ampm_button, self.voice_lead, self.visibility_button, self.preview):
@@ -606,7 +607,7 @@ class SkillEventEditor(discord.ui.View):
             + (f"{safe(self.draft['description'], 180)}\n" if self.draft.get("description") else "")
             + f"**📅 Date:** {safe(date)}\n**🕐 Time:** {self._display_time()} · {safe(self.timezone_name)}\n"
             f"**👥 Players:** {self.max_players}\n**🔁 Repeat:** {self.recurrence_label()}\n"
-            f"**🔔 Voice invite:** {lead}\n**👁️ Visibility:** {'🌐 Public' if self.draft.get('visibility') == 'public' else '🔒 Private · Invite only'}\n"
+            f"**🔔 Reminder:** {lead}\n**🔊 Event voice:** {'On' if self.draft.get('voiceEnabled') else 'Off'}\n**👁️ Visibility:** {'🌐 Public' if self.draft.get('visibility') == 'public' else '🔒 Private · Invite only'}\n"
             "Discord will display the final event in each member's local time.")
 
     async def interaction_check(self, interaction):
