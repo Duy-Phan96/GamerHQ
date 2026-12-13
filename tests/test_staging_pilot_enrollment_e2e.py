@@ -3809,7 +3809,8 @@ def test_rc32_enrollment_preserves_rc31_and_resumes(active_upgrade_installed,mon
     from test_staging_rc32_enrollment import prepared_pair
     import pwd
     f=active_upgrade_installed
-    source=f.source
+    # Reuse the immutable installed RC32 controller for successor tests.
+    source='903c92b3cba6c85b17be76a43fe0eb6fddb812d8'
     test_rc31_enrollment_preserves_rc29_and_resumes(f,monkeypatch,None)
     git(f.mirror,'update-ref','refs/heads/main',source)
     assert git(f.mirror,'show',source+':tools/enroll_staging_rc32.py')==Path(installer.__file__).read_bytes()
