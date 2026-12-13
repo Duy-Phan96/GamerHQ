@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc32] - 2026-12-13
+
+### Fixed
+
+- Qualify event-scoped temporary voice independent of the scheduled occurrence: accepted participants share one event-owned room, created on demand and safely retired when empty (#503/#418). Keep reminders independent of voice availability.
+
+### Safety
+
+- Intended paired Event Manager 0.1.11; publication and exact private wheel verification pending. SDK 0.3.3, Progression 0.3.0 and unrelated Skill pins unchanged. Preserve existing voice opt-outs, event membership, attendance, XP, chat history and legacy occupied rooms. RC31 is the last verified Staging/Servertest fallback. No automatic wheel downgrade after new Discord effects; isolated dual-tenant restore, protected activation and actual functional acceptance required.
+
 ## [1.0.0-beta.2-rc31] - 2026-12-13
 
 ### Fixed

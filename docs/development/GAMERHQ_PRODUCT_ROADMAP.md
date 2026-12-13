@@ -2,6 +2,10 @@
 
 _Owner direction clarified 2026-12-03; actionable plan, not a claim that all checks passed._
 
+## RC32 — event-scoped temporary voice correction, 2026-12-13
+
+Technical successor in the same #503 delivery, not a new feature batch. RC31 Staging/Servertest and RC24 Production last verified. Host #552 exact `23a2d48e5a9b17dde13bda0855caabcf5e03cf09` full CI 49107537986 PASS; Skill #38 merged `38f5dc00953dcdbb4a0c302118d4bba8e987cfb1`, tree equal to reviewed head, main CI 49110139376 PASS; tag `v0.1.11` verified, release CI [49110513707](https://github.com/Duy-Phan96/gamerhq-skill-event-manager/actions/runs/49110513707) active at preparation. [Central checkpoint](https://github.com/Duy-Phan96/GamerHQ/issues/503#issuecomment-7672340799). Scope: one event-owned on-demand temporary room independent of schedule, shared by authorized participants; preserve prior opt-outs, existing reminders, historical attendance/XP and unrelated Skill pins. Next exact release bytes verification, metadata-only Host successor qualification, isolated dual-tenant restore and coordinated recovery guard, targeted Staging/Servertest acceptance, then Production under existing conditional authorization. Do not merge the frozen RC31 base, force-delete occupied/unknown rooms, downgrade the wheel alone, or infer live success from CI. #551 and #528 remain separate.
+
 ## RC28 — bounded Host-only moderator restart correction, 2026-12-12
 
 RC27 remains active in Staging/Servertest, Production unchanged. #533 Python 3.14 passed 2445 tests (37 skipped), three staging static jobs passed; Python 3.12 stopped at branch/version metadata preflight, not a feature-test failure. See [CI 48990525894](https://github.com/Duy-Phan96/GamerHQ/actions/runs/48990525894). RC28 is allocated to this release-blocking Host correction; #520's earlier provisional number is superseded, its frozen offline-qualified patch remains queued unchanged for a later candidate. Reuse identical runtime/test bytes; exact release-channel full/shallow CI and protected qualification pending. No new Skill release or live approval.
