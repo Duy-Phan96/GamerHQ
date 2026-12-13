@@ -3615,7 +3615,8 @@ def test_rc29_enrollment_preserves_rc28_and_resumes(active_upgrade_installed,mon
     from test_staging_rc29_enrollment import prepared_pair
     import pwd
     f=active_upgrade_installed
-    source=f.source
+    # Historical installer must see its exact reviewed tree, not the next generation.
+    source='1b8cb41972498d3865c46477a5b31a9552a978d9'
     test_rc28_enrollment_preserves_rc27_and_resumes(f,monkeypatch,None)
     git(f.mirror,'update-ref','refs/heads/main',source)
     assert git(f.mirror,'show',source+':tools/enroll_staging_rc29.py')==Path(installer.__file__).read_bytes()
