@@ -233,3 +233,73 @@ def test_installed_skill_departure_transfers_owner_and_retires_native_area(resou
         finally:
             await runtime.close()
     asyncio.run(scenario())
+
+
+def test_installed_event_scoped_voice_runtime_uses_one_owned_room_without_occurrence(resources):
+    """Actual installed wheel, trusted Runtime and managed resource SQLite; no Gateway."""
+    from datetime import date, timedelta
+    from unittest.mock import MagicMock
+    import discord
+
+    async def scenario():
+        guild, member = resources.guild, resources.member
+        member.bot = False
+        outsider = MagicMock(spec=discord.Member)
+        outsider.id, outsider.guild, outsider.bot = 60, guild, False
+        guild.get_member.side_effect = {50: member, 60: outsider}.get
+        guild.fetch_member = AsyncMock(side_effect=lambda ident: {50: member, 60: outsider}[ident])
+
+        def create(name, **kwargs):
+            channel = MagicMock(spec=discord.VoiceChannel)
+            channel.id, channel.guild, channel.category_id = 300, guild, 10
+            channel.name, channel.members, channel.voice_states = name, [], {}
+            channel.overwrites_for.return_value = discord.PermissionOverwrite()
+            channel.set_permissions = AsyncMock()
+            channel.edit = AsyncMock()
+            resources.channels.append(channel)
+            return channel
+
+        guild.create_voice_channel = AsyncMock(side_effect=create)
+        bot = SimpleNamespace(guilds=[guild], get_guild=lambda ident: guild if ident == 1 else None)
+        db.set_setting("skill_resources:1:event-manager", json.dumps({"categoryId": 10, "allowPublic": False}))
+        runtime = GamerHQSkillRuntime(bot)
+        load_external_skill_packages(runtime, ("event-manager",))
+        await runtime.register_all()
+        if not any(api.id == "event-manager.event-voice-join.v1"
+                   for api in runtime.registry.get("event-manager").manifest.management_apis.exposes):
+            pytest.skip("Requires the event-scoped voice candidate wheel.")
+        await runtime.install_skill(guild_id=1, skill_id="event-manager")
+        await runtime.enable_skill(guild_id=1, skill_id="event-manager")
+
+        async def call(op, payload, actor=50):
+            return await runtime.call_management(guild_id=1, skill_id="event-manager",
+                contract_id=f"event-manager.{op}.v1", payload=payload, actor_id=actor)
+
+        try:
+            draft = (await call("describe", {}))["defaultDraft"]
+            assert draft["voiceEnabled"] is True
+            draft.update(name="Future Raid", kind="once", weekdays=[],
+                startDate=(date.today() + timedelta(days=60)).isoformat(),
+                visibility="private", members="50", requestId="future-raid")
+            created = (await call("create", draft))["event"]
+            payload = {"eventId": created["id"], "eventRevision": created["revision"]}
+            await call("reconcile", {"eventId": created["id"]})
+            history = (await call("get", {"eventId": created["id"]}))["history"]
+            assert history["occurrences"] == []
+            guild.create_voice_channel.assert_not_awaited()
+
+            from skill_runtime.runtime.management_router import SkillManagementError
+            with pytest.raises(SkillManagementError):
+                await call("event-voice-join", payload, actor=60)
+            guild.create_voice_channel.assert_not_awaited()
+            first = await call("event-voice-join", payload)
+            again = await call("event-voice-join", payload)
+            assert first["resourceKey"] == again["resourceKey"] == "voice:" + created["id"]
+            assert first["channelId"] == again["channelId"] == "300"
+            guild.create_voice_channel.assert_awaited_once()
+            assert guild.create_voice_channel.await_args.args[0] == "Future Raid"
+            assert (await call("get", {"eventId": created["id"]}))["history"] == history
+            assert len(resources.messages) == 1
+        finally:
+            await runtime.close()
+    asyncio.run(scenario())
