@@ -48,3 +48,47 @@ def test_rc30_exact_public_source_scope():
         pytest.skip("Exact pinned Git proof is exercised in the controller job")
     gen.verify_rc30_source_delta(lambda *args: subprocess.check_output(["git", *args], timeout=30))
 
+
+def test_exact_candidate_ci_binds_export_and_offline():
+    from tools.staging_automation.pilot_activation import verify_candidate_ci
+    policy = {"tenantPilotGeneration": gen.RC30_GENERATION}
+    expected = {"49045391620": 442191026, "49044450599": 361334574, "49044450618": 442191026}
+    seen = []
+    def read(_policy, path):
+        run = path.rsplit("/", 1)[-1]
+        seen.append(run)
+        return {"workflow_id": expected[run], "head_sha": gen.RC30_PIN["commit"], "conclusion": "success"}
+    verify_candidate_ci(policy, gen.RC30_PIN, read=read)
+    assert seen == list(expected)
+    for bad in ("workflow_id", "head_sha", "conclusion"):
+        def reject(_policy, path):
+            result = read(_policy, path)
+            result[bad] = "wrong"
+            return result
+        with pytest.raises(Denied):
+            verify_candidate_ci(policy, gen.RC30_PIN, read=reject)
+    with pytest.raises(Denied):
+        verify_candidate_ci(policy, gen.RC29_PIN, read=read)
+
+
+def test_rc30_retained_rc29_fallback_requires_all_exact_runs():
+    from tools.staging_automation.pilot_activation import verify_fallback_ci
+    policy = {"tenantPilotGeneration": gen.RC30_GENERATION}
+    expected = {"49033048537": 442191026, "49032288749": 361334574, "49032288711": 442191026}
+    seen = []
+    def read(received, path):
+        assert received == policy
+        run = path.rsplit("/", 1)[-1]
+        seen.append(run)
+        return {"workflow_id": expected[run], "head_sha": gen.RC29_PIN["commit"], "conclusion": "success"}
+    verify_fallback_ci(policy, gen.RC29_PIN, read=read)
+    assert seen == list(expected)
+    def wrong_offline(received, path):
+        result = read(received, path)
+        if path.endswith("49032288749"):
+            result["conclusion"] = "failure"
+        return result
+    with pytest.raises(Denied):
+        verify_fallback_ci(policy, gen.RC29_PIN, read=wrong_offline)
+    with pytest.raises(Denied):
+        verify_fallback_ci(policy, gen.RC30_PIN, read=read)
