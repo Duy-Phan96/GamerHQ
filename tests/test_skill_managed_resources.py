@@ -614,4 +614,3 @@ def test_event_scoped_voice_refuses_existing_or_uncertain_occurrence_resource(fi
             pytest.fail("Legacy join must not create another room")
     with adapter._claim("voice:other:123", "voice"):
         pass
-
