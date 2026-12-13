@@ -306,7 +306,8 @@ class GamerHQWebPlatformService:
         # interaction/ACL flow. Never allow generic Web claims or receipts.
         if skill_id == "event-manager" and (
                 contract_id.startswith(("event-manager.invite-notification-", "event-manager.lobby-"))
-                or contract_id in ("event-manager.voice-join.v1", "event-manager.event-voice-join.v1", "event-manager.reminders-due.v1",
+                or contract_id in ("event-manager.voice-join.v1", "event-manager.event-voice-join.v1", "event-manager.event-voice-retire.v1",
+                                   "event-manager.reminders-due.v1",
                                    "event-manager.reminder-claim.v1")):
             raise WebPlatformAuthorizationError("Event experience actions are managed in Discord.")
         # Phase 3 is Discord-only until a separately reviewed Web adapter.

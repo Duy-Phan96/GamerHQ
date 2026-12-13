@@ -12,7 +12,9 @@ import time
 
 from database import db
 from services.tenant_routing import add_shared_entry_view
-from hosts.gamerhq.skill_resources import event_channel_identity, event_voice_identity, event_invitation_identity
+from hosts.gamerhq.skill_resources import (event_channel_identity, event_voice_identity,
+    event_invitation_identity, event_voice_departure_identity)
+from hosts.gamerhq.event_voice_observations import DEPARTURE_GRACE_SECONDS
 from skill_runtime import ManagementConflictError
 from skill_runtime.runtime.management_router import SkillManagementError
 from cogs.event_navigation import EventPicker, EventActions, ConfirmEventChange, session_open, EVENT_MENU_NAMES
@@ -620,11 +622,21 @@ class EventManager(commands.Cog):
 
     @commands.Cog.listener()
     async def on_voice_state_update(self, member, before, after):
-        observer = getattr(getattr(self.bot, "skill_runtime", None), "event_voice_observations", None)
-        if observer is not None:
-            for channel in (before.channel, after.channel):
-                if channel is not None:
-                    observer.invalidate(member.guild.id, channel.id)
+        runtime = getattr(self.bot, "skill_runtime", None)
+        observer = getattr(runtime, "event_voice_observations", None)
+        if observer is None or not observer.transition(member.guild, member.id, before.channel, after.channel):
+            return
+        # Existing tenant-routed gateway task, not a detached task with
+        # inherited tenant authority. Reconnect invalidates the observation.
+        try:
+            if event_voice_departure_identity(before.channel, guild_id=member.guild.id) is None:
+                return
+            await asyncio.sleep(DEPARTURE_GRACE_SECONDS)
+            await runtime.retire_departed_event_voice(member.guild, before.channel)
+        except Exception as error:
+            # Busy/uncertain resource effects remain for scheduled recovery.
+            logging.getLogger(__name__).debug("Event voice departure deferred guild=%s error=%s",
+                member.guild.id, type(error).__name__)
 
     @commands.Cog.listener()
     async def on_disconnect(self):

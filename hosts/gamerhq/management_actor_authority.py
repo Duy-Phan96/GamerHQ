@@ -18,6 +18,7 @@ class ManagementInvocation:
     actor_id: int | None
     active: bool = True
     contract_id: str | None = None
+    voice_departure: tuple[str, int] | None = None
 
     def matches(self, guild_id, skill_id, actor_id):
         return (self.active and type(actor_id) is int and 0 < actor_id < 2**64

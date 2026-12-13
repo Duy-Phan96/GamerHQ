@@ -5,6 +5,7 @@ import asyncio
 from contextvars import ContextVar
 from dataclasses import dataclass
 import logging
+import time
 
 from skill_runtime.contracts.capabilities import SkillCapability
 from skill_runtime.contracts.context import SkillContext, SkillRegistrationContext
@@ -30,7 +31,7 @@ from .skill_host import (
 from .skill_scheduler import GamerHQSchedulerStore
 from .skill_http import GamerHQExternalHttp
 from .skill_secrets import GamerHQSkillSecrets
-from .skill_resources import GamerHQManagedResources
+from .skill_resources import GamerHQManagedResources, event_voice_departure_identity
 from .event_voice_observations import EventVoiceObservations
 from database import db, tenants
 from services.discord_permissions import DiscordPermissionPreflightError, installation_issues
@@ -265,7 +266,12 @@ class GamerHQSkillRuntime:
             resources=GamerHQManagedResources(guild=guild, skill_id=skill_id, permissions=permissions, policy=policy,
                 user_lookup=getattr(self.bot, "fetch_user", None), voice_on_demand=on_demand_voice,
                 voice_join_authorized=explicit_voice_join, voice_observations=self.event_voice_observations,
-                direct_invites_enabled=direct_invites),
+                direct_invites_enabled=direct_invites,
+                voice_join_actor=_MANAGEMENT_ACTOR.get() if explicit_voice_join() else None,
+                voice_departure=invocation.voice_departure if (
+                    invocation is not None and invocation.active and invocation.actor_id is None
+                    and invocation.guild_id == guild_id and invocation.skill_id == skill_id
+                    and invocation.contract_id == "event-manager.event-voice-retire.v1") else None),
             actor_id=_MANAGEMENT_ACTOR.get(),
             management_authority=authority,
         )
@@ -309,6 +315,21 @@ class GamerHQSkillRuntime:
             raise SkillManagementError("Target Skill is not enabled for this guild.")
         return await message_channels(guild, actor_id=actor_id)
 
+    async def retire_departed_event_voice(self, guild, channel):
+        """Trusted gateway continuation; old Skill packages retain scheduler cleanup."""
+        skill_id = "event-manager"
+        self._require_scope(guild.id)
+        if not self.registry.contains(skill_id):
+            return
+        exposed = self.registry.get(skill_id).manifest.management_apis.exposes
+        if not any(api.id == "event-manager.event-voice-retire.v1" for api in exposed):
+            return
+        identity = event_voice_departure_identity(channel, guild_id=guild.id)
+        if identity is not None:
+            await self.call_management(guild_id=guild.id, skill_id=skill_id,
+                contract_id="event-manager.event-voice-retire.v1",
+                payload={"eventId": identity[0], "channelId": str(channel.id)})
+
     async def call_management(
         self,
         *,
@@ -319,6 +340,26 @@ class GamerHQSkillRuntime:
         actor_id=None,
     ):
         self._require_scope(guild_id)
+        departure = None
+        if skill_id == "event-manager" and contract_id == "event-manager.event-voice-retire.v1":
+            from collections.abc import Mapping
+            if (actor_id is not None or not isinstance(payload, Mapping)
+                    or set(payload) != {"eventId", "channelId"}
+                    or not isinstance(payload["channelId"], str)
+                    or not payload["channelId"].isascii() or not payload["channelId"].isdecimal()
+                    or not 1 <= len(payload["channelId"]) <= 20):
+                raise PermissionError("Event voice retirement requires trusted Host departure evidence.")
+            guild = self._guild(guild_id)
+            channel_id = int(payload["channelId"])
+            if not 0 < channel_id < 2**64 or str(channel_id) != payload["channelId"]:
+                raise PermissionError("Invalid voice identity.")
+            channel = guild.get_channel(channel_id)
+            identity = event_voice_departure_identity(channel, guild_id=guild_id)
+            if (identity is None or identity[0] != payload["eventId"]
+                    or not self.event_voice_observations.departure_ready(
+                        guild, channel, grace_until=identity[1], now=time.time())):
+                return {"retired": False}
+            departure = (identity[0], channel_id)
         if skill_id == "event-manager" and contract_id in (
                 "event-manager.cleanup-list.v1", "event-manager.cleanup-preview.v1", "event-manager.cleanup.v1"):
             if type(actor_id) is not int or not 0 < actor_id < 2**64:
@@ -362,7 +403,8 @@ class GamerHQSkillRuntime:
             member = await self._guild(guild_id).fetch_member(actor_id)
             if member.id != actor_id or member.guild.id != guild_id or member.bot:
                 raise PermissionError("Current human guild membership required.")
-        invocation = ManagementInvocation(guild_id, skill_id, actor_id, contract_id=contract_id)
+        invocation = ManagementInvocation(guild_id, skill_id, actor_id, contract_id=contract_id,
+                                          voice_departure=departure)
         authority_token = _MANAGEMENT_AUTHORITY.set(invocation)
         token = _MANAGEMENT_ACTOR.set(actor_id)
         try:
