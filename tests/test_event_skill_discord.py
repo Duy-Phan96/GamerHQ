@@ -764,3 +764,58 @@ class EventVoiceButtonTests(unittest.IsolatedAsyncioTestCase):
                 api.assert_awaited_with(interaction, "voice-join", {"eventId": "raid", "startAt": start,
                     "eventRevision": 2, "occurrenceRevision": 4})
         member.move_to.assert_not_awaited()
+
+
+class EventScopedVoiceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_event_voice_no_occurrence_and_verified_link(self):
+        from cogs.event_manager import join_event_voice
+        guild = SimpleNamespace(id=1, me=SimpleNamespace(id=99))
+        member = MagicMock(spec=discord.Member)
+        member.id, member.guild, member.bot, member.voice = 10, guild, False, None
+        guild.fetch_member = AsyncMock(return_value=member)
+        channel = MagicMock(spec=discord.VoiceChannel)
+        channel.id, channel.guild = 300, guild
+        guild.fetch_channel = AsyncMock(return_value=channel)
+        interaction = SimpleNamespace(guild=guild, user=member, followup=SimpleNamespace(send=AsyncMock()))
+        detail = {"state": {"id": "raid", "status": "active", "revision": 2,
+                    "config": {"voiceEnabled": True, "visibility": "private"},
+                    "nextSession": None}, "history": {"occurrences": []}}
+        joined = {"eventId": "raid", "resourceKey": "voice:raid", "channelId": "300",
+                  "joinGraceUntil": 1120}
+        for verified in (False, True):
+            with patch("cogs.event_manager.supports_event_voice", return_value=True), \
+                 patch("cogs.event_manager.supports_event_scoped_voice", return_value=True), \
+                 patch("cogs.event_manager.time.time", return_value=1000), \
+                 patch("cogs.event_manager.require_event_ready", AsyncMock()), \
+                 patch("cogs.event_manager.call", AsyncMock(side_effect=[detail, joined])) as api, \
+                 patch("cogs.event_manager.event_voice_identity", return_value=verified) as identity:
+                if not verified:
+                    with self.assertRaises(PermissionError):
+                        await join_event_voice(interaction, "raid")
+                    interaction.followup.send.assert_not_awaited()
+                else:
+                    await join_event_voice(interaction, "raid")
+                    sent = interaction.followup.send.await_args
+                    self.assertTrue(sent.kwargs["ephemeral"])
+                    self.assertEqual(sent.kwargs["view"].children[0].url, "https://discord.com/channels/1/300")
+                api.assert_awaited_with(interaction, "event-voice-join", {"eventId": "raid", "eventRevision": 2})
+                identity.assert_called_once_with(channel, member, guild_id=1, key="voice:raid")
+
+    async def test_reminder_cycle_does_not_disable_voice(self):
+        member = MagicMock(spec=discord.Member)
+        member.id = 10
+        fields = FIELDS + (ManagementField(key="remindersEnabled", label="Session reminders",
+                                           type="boolean", config_path="remindersEnabled"),)
+        interaction = SimpleNamespace(user=member, response=SimpleNamespace(edit_message=AsyncMock()))
+        for initial in (False, True):
+            editor = SkillEventEditor(10, fields, {"name": "Raid", "voiceEnabled": initial,
+                "remindersEnabled": False, "voiceLeadMinutes": 15})
+            self.assertEqual(editor.voice_lead.label, "Reminder off")
+            for value in (5, 15, 30, 45, None):
+                await editor.voice_lead.callback(interaction)
+                self.assertIs(editor.draft["voiceEnabled"], initial)
+                self.assertIs(editor.draft["remindersEnabled"], value is not None)
+                if value is not None:
+                    self.assertEqual(editor.draft["voiceLeadMinutes"], value)
+            self.assertIn("Event voice:", editor.content())
+
