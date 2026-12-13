@@ -143,6 +143,33 @@ def event_voice_identity(channel, member, *, guild_id, key):
         return False
 
 
+def event_voice_departure_identity(channel, *, guild_id):
+    """Read only one exact native event-scoped room; never infer by name."""
+    tenants.require_guild(guild_id)
+    if not isinstance(channel, discord.VoiceChannel) or channel.guild.id != guild_id:
+        return None
+    with db.connect() as conn:
+        rows = conn.execute("SELECT skill_id,resource_key,state_json FROM skill_managed_resources WHERE guild_id=? "
+            "AND kind='voice' AND json_extract(state_json,'$.channelId')=?", (guild_id, channel.id)).fetchall()
+    if len(rows) != 1 or rows[0][0] != "event-manager":
+        return None
+    match = re.fullmatch(r"voice:([a-zA-Z0-9-]{1,64})", rows[0][1])
+    if not match:
+        return None
+    try:
+        state = json.loads(rows[0][2])
+        policy = json.loads(db.get_setting(f"skill_resources:{guild_id}:event-manager") or "{}")
+        grace = state.get("joinGraceUntil", 0)
+        if (state.get("channelId") != channel.id or not state.get("marker")
+                or state.get("reserved") is not True or type(grace) is not int
+                or channel.category_id != int(policy.get("voiceCategoryId") or policy["categoryId"])
+                or any(state.get(flag) for flag in ("creating", "retiring", "synchronizationPending", "retainLegacy"))):
+            return None
+        return match[1], grace
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
+
+
 def has_publication_marker(message, marker):
     return (any(getattr(embed.footer, "text", None) == marker for embed in message.embeds) or
             any(getattr(button, "custom_id", None) == event_card_id(marker)
@@ -284,7 +311,7 @@ def enable_event_public_areas(guild, actor_id, reviewed):
 class GamerHQManagedResources:
     def __init__(self, *, guild, skill_id, permissions, policy=None, clock=time.time, user_lookup=None,
                  voice_on_demand=False, voice_join_authorized=None, voice_observations=None,
-                 direct_invites_enabled=False):
+                 direct_invites_enabled=False, voice_join_actor=None, voice_departure=None):
         _valid_identity(guild.id, skill_id)
         self.guild, self.skill_id, self.permissions = guild, skill_id, permissions
         self.policy = policy or {}
@@ -293,6 +320,8 @@ class GamerHQManagedResources:
         self.voice_on_demand = skill_id == "event-manager" and voice_on_demand is True
         self.voice_join_authorized = voice_join_authorized
         self.voice_observations = voice_observations
+        self.voice_join_actor = voice_join_actor
+        self.voice_departure = voice_departure if self.voice_on_demand else None
         self.direct_invites_enabled = skill_id == "event-manager" and direct_invites_enabled is True
 
     def _policy(self, *, voice=False):
@@ -570,6 +599,7 @@ class GamerHQManagedResources:
                 raise TransientHostError("Event voice outcome requires Host reconciliation.")
             channel = await self._channel(state, "voice", parent, name, members, save=save,
                                           allow_create=not self.voice_on_demand or explicit_join)
+            previous_grace = state.get("joinGraceUntil", 0)
             if self.voice_on_demand and explicit_join:
                 # A refreshed connection grace also covers response loss before
                 # the Skill can persist its own grace and return a channel link.
@@ -598,18 +628,27 @@ class GamerHQManagedResources:
                 await channel.edit(name=name, reason="Managed event voice name")
             state["synchronizationPending"] = False
             save()
+            if explicit_join and self.voice_observations is not None:
+                self.voice_observations.join_requested(self.guild, channel,
+                    actor_id=self.voice_join_actor, previous_grace=previous_grace,
+                    grace_until=state["joinGraceUntil"], now=int(self.clock()))
             return {"channelId": str(channel.id), "resourceKey": key}
 
     async def retire_voice(self, *, key):
         parent = self._policy(voice=True)
         with self._claim(key, "voice", reserve=False) as (state, save):
+            departure = self.voice_departure
+            if departure is not None and (key != "voice:" + departure[0] or state.get("channelId") != departure[1]):
+                return False
             channel = next((channel for channel in await channel_inventory.fetch(self.guild, bound_ids=(parent.id, state.get('channelId'))) if channel.id == state.get("channelId")), None)
             if channel is None:
+                if departure is not None:
+                    return False  # Missing/uncertain identity is scheduler recovery, not fast deletion.
                 if self.voice_on_demand and (state.get("creating") or state.get("retainLegacy")):
                     return False
                 if self.voice_on_demand:
                     if self.voice_observations is not None:
-                        self.voice_observations.invalidate(self.guild.id, state.get("channelId"))
+                        self.voice_observations.forget(self.guild.id, state.get("channelId"))
                     state["members"] = {}
                     state.pop("joinGraceUntil", None)
                 state.pop("channelId", None)
@@ -626,24 +665,33 @@ class GamerHQManagedResources:
                 if self.voice_on_demand and self.voice_observations is not None:
                     self.voice_observations.invalidate(self.guild.id, channel.id)
                 return False
+            def safe_to_retire():
+                observer = self.voice_observations
+                if observer is None:
+                    return False
+                grace = state.get("joinGraceUntil", 0)
+                if departure is not None:
+                    return observer.departure_ready(self.guild, channel, grace_until=grace, now=self.clock())
+                return self.clock() >= grace and observer.eligible(self.guild, channel)
+
+            if departure is not None and event_voice_departure_identity(
+                    channel, guild_id=self.guild.id) != (departure[0], state.get("joinGraceUntil", 0)):
+                return False
             if self.voice_on_demand:
-                if (state.get("creating") or state.get("synchronizationPending")
-                        or self.clock() < state.get("joinGraceUntil", 0)
-                        or self.voice_observations is None
-                        or not self.voice_observations.eligible(self.guild, channel)):
+                if (state.get("creating") or state.get("synchronizationPending") or not safe_to_retire()):
                     return False
             state["retiring"] = True
             save()
             # No await between the final gateway-state check and the request.
             # Discord offers no atomic conditional deletion; live race testing
             # remains required. Failed/uncertain requests preserve ownership.
-            if self.voice_on_demand and not self.voice_observations.eligible(self.guild, channel):
+            if self.voice_on_demand and not safe_to_retire():
                 state.pop("retiring", None)
                 save()
                 return False
             await channel.delete(reason="Owned empty temporary Skill voice session completed")
             if self.voice_on_demand:
-                self.voice_observations.invalidate(self.guild.id, channel.id)
+                self.voice_observations.forget(self.guild.id, channel.id)
                 state["members"] = {}
                 state.pop("joinGraceUntil", None)
             state.pop("channelId", None)

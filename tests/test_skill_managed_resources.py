@@ -657,3 +657,50 @@ def test_occupied_legacy_voice_blocks_event_room_until_verified_retirement(fixtu
             "channelId": "301", "resourceKey": "voice:raid"}
         guild.create_voice_channel.assert_awaited_once()
     asyncio.run(scenario())
+
+def test_departure_retirement_checks_exact_binding_and_occupied_room(fixture):
+    async def scenario():
+        from hosts.gamerhq.event_voice_observations import EventVoiceObservations
+        from hosts.gamerhq.skill_resources import event_voice_departure_identity
+        guild = fixture.guild
+        guild.unavailable = False
+        now = 1000
+        observer = EventVoiceObservations(ready=lambda: True, clock=lambda: now)
+        channel = MagicMock(spec=discord.VoiceChannel)
+        channel.id, channel.guild, channel.category_id = 300, guild, 10
+        channel.members, channel.voice_states = [], {}
+        channel.delete = AsyncMock(side_effect=lambda **kw: fixture.channels.remove(channel))
+        fixture.channels.append(channel)
+        db.set_setting("skill_resources:1:event-manager", '{"categoryId": 10}')
+        adapter = fixture.adapter(voice_on_demand=True, voice_observations=observer,
+                                  voice_departure=("raid", 300), clock=lambda: now)
+        with adapter._claim("voice:raid", "voice") as (state, save):
+            state.update(channelId=300, joinGraceUntil=1120)
+            save()
+        assert event_voice_departure_identity(channel, guild_id=1) == ("raid", 1120)
+        observer.join_requested(guild, channel, actor_id=50, previous_grace=0, grace_until=1120, now=now)
+        assert not await adapter.retire_voice(key="voice:raid")
+        observer.transition(guild, 50, channel, None)
+        now += 3
+        channel.voice_states = {50: object()}
+        assert not await adapter.retire_voice(key="voice:raid")
+        channel.delete.assert_not_awaited()
+        channel.voice_states = {}
+        assert observer.transition(guild, 50, channel, None)
+        now += 3
+        wrong = fixture.adapter(voice_on_demand=True, voice_observations=observer,
+                                voice_departure=("raid", 301), clock=lambda: now)
+        assert not await wrong.retire_voice(key="voice:raid")
+        with adapter._claim("voice:raid", "voice", reserve=False) as (state, save):
+            state["retainLegacy"] = True
+            save()
+        assert event_voice_departure_identity(channel, guild_id=1) is None
+        assert not await adapter.retire_voice(key="voice:raid")
+        with adapter._claim("voice:raid", "voice", reserve=False) as (state, save):
+            state.pop("retainLegacy")
+            save()
+        assert await adapter.retire_voice(key="voice:raid")
+        channel.delete.assert_awaited_once()
+        with adapter._claim("voice:raid", "voice", reserve=False) as (state, save):
+            assert "channelId" not in state and not state["reserved"]
+    asyncio.run(scenario())
