@@ -78,3 +78,47 @@ Self-review: Host now honors the authoritative sendBefore, including zero-minute
 ## Second exact qualification correction
 
 Skill #26 head 2860f5ca0ebc18df988cf1ad0610fcbea0e932db: both portable tests and Official/Phase5 pairs PASS; installed-wheel Host job 150363851150 (run 48892863609) reports 225 passed, 41 subtests, 2 failed. Both new reminder tests supplied a plain list as manifest.management_apis instead of the SDK's nested exposes field. Correct enabled and missing-contract fixture shapes to match existing Host test fixtures; production code and assertions unchanged. Rebind exact companion identity in Skill qualification workflows. Full rerun pending; no release or live changes.
+
+
+## RC31 fix-forward: event-scoped temporary voice (owner direction 2026-12-13)
+
+Scope #503/#418, Host #552 and Skill #38; independent draft branches only.
+The voice action uses the additive event-manager.event-voice-join.v1 API
+when supported, with event ID and revision. The new logical room identity
+is voice:<eventId>; old occurrence identities remain distinct and owned.
+New drafts enable voice by default; existing saved voiceEnabled=false is
+preserved, since an intentional opt-out cannot be distinguished from an old
+default. Enable such an existing event through its reviewed Advanced Settings
+if desired. Reminders are independent. Occurrence attendance, XP, and all
+invitation/application data remain untouched; unified membership is #551.
+Until #551, accepted current-session participants and permanent members are
+eligible, excluding revoked access and pending-only invitees.
+
+### Migration, recovery and rollback gate
+
+- Before any cutover, inspect the exact tenant-owned voice inventory, Skill
+  occurrence receipts and any effect/resource claims. Reuse existing backup,
+  restore and ownership checks. Ambiguous identities, pending creation,
+  occupied/retained imported rooms and unmatched receipts block a new room for
+  that event; never rename/rebind by name or force-disconnect users.
+- Old occurrence rooms continue through the existing retirement path. The
+  Host reserves the event-scoped identity only when conflicting occurrence
+  bindings are absent or verified retired. Scheduler refresh cannot create
+  new rooms. The event-scoped Skill record has a durable pending intent;
+  unknown outcomes require reconciliation, not duplicate creation.
+- Validate a production-shaped sanitized snapshot in isolated testing:
+  old event + occupied room, leave/empty observations, exact retirement, new
+  room creation/recreation, current membership revoke, restart/replay, and
+  independent guilds. Preserve text channels, event data and attendance.
+- Do not downgrade only the wheel after the new event-scoped record or
+  resource is created. The previous Skill cannot reconcile the new key.
+  Quiesce, verify owned new rooms and claims, retain occupied/uncertain rooms,
+  and use the existing reviewed coordinated backup/restore and Discord
+  resource reconciliation procedure. Do not restore a pre-cutover database
+  over unreconciled new Discord resources. Escalate ambiguity; no forced
+  removal or manual latch clear. A real rollback rehearsal and targeted
+  Staging acceptance remain mandatory.
+- Draft Host uses the normal development version; the sealed RC31 image and
+  its branch remain unchanged. No release tag, candidate or controller change
+  follows merely from these offline PRs. Publish a distinct immutable Skill
+  version only after exact qualification and normal release authorization.
