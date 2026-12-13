@@ -18,9 +18,50 @@ def backend():
 def test_exact_pins():
     assert rc.BASELINE_IMAGE == rc.retained_rc29.CANDIDATE_IMAGE
     assert rc.CANDIDATE_COMMIT == "24cd87a970870076402d337a421e723ca6cf80b6"
+    assert rc.PUBLIC_IMAGE == "sha256:074e91866fb6ff1b66d8927d51f4af1619cc7053c20dec593f831a078a83a6bf"
     assert rc.CANDIDATE_IMAGE == "sha256:1d2d5710579f85e51c14db1765731e1d6e0bc383862506331ec5507558a02d05"
     assert (rc.FALLBACK_VERSION, rc.SKILL_VERSION) == ("0.1.10", "0.1.10")
     assert (rc.FALLBACK_PROGRESSION_VERSION, rc.PROGRESSION_VERSION) == ("0.3.0", "0.3.0")
+
+
+def test_public_image_metadata_matches_rc31_seal(monkeypatch):
+    from tools.staging_automation import shallow_packages as shallow
+    # Independent immutable identities from RC30/RC31 public export and RC31 seal.
+    public = "sha256:074e91866fb6ff1b66d8927d51f4af1619cc7053c20dec593f831a078a83a6bf"
+    stale = "sha256:32c9b9fde6dc64c438ac98c501f6856c19ef74c86e2f2eec973de5a3b074f18f"
+    final = "sha256:1d2d5710579f85e51c14db1765731e1d6e0bc383862506331ec5507558a02d05"
+    commit = "24cd87a970870076402d337a421e723ca6cf80b6"
+    old_commit = "b089a0f381f95a17f23f8536da5543f449a1e3fe"
+    layers = ["sha256:" + f"{i:064x}" for i in range(1, 22)]
+    def metadata(image, revision, sealed):
+        return {"Id": image, "Os": "linux", "Architecture": "amd64",
+                "RootFS": {"Layers": layers if sealed else layers[:18]},
+                "Config": {"User": "10001:10001" if sealed else "gamerhq",
+                           "WorkingDir": "/app", "Cmd": ["python", "bot.py"],
+                           "Labels": {"org.opencontainers.image.revision": revision},
+                           "Healthcheck": {"Test": ["CMD", "python", "-m", "tools.container_health"]}}}
+    records = {public: metadata(public, commit, False),
+               stale: metadata(stale, old_commit, False),
+               final: metadata(final, commit, True)}
+    b = backend()
+    def run(argv, **kwargs):
+        assert argv[:3] == ["docker", "image", "inspect"]
+        return json.dumps([records[argv[3]]])
+    b.run.side_effect = run
+    monkeypatch.setattr(shallow, "source_commit",
+                        lambda _, image: records[image]["Config"]["Labels"]["org.opencontainers.image.revision"])
+    sdk = MagicMock()
+    monkeypatch.setattr(rc, "verify_candidate_sdk", sdk)
+    monkeypatch.setattr(rc, "verify_skill_wheel", MagicMock())
+    monkeypatch.setattr(rc, "progression_payload", MagicMock(return_value=payload()))
+    assert rc.verify_candidate_image(b) == layers
+    assert b.run.call_args_list[0].args[0][-1] == public
+    sdk.assert_called_once_with(b, final)
+    sdk.reset_mock()
+    monkeypatch.setattr(rc, "PUBLIC_IMAGE", stale)
+    with pytest.raises(Denied, match="OFFLINE_PROBE_FAILED"):
+        rc.verify_candidate_image(b)
+    sdk.assert_not_called()
 
 
 @pytest.mark.parametrize("side", [0, 1])
