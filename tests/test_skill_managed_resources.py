@@ -421,7 +421,8 @@ def test_template_binding_requires_owner_verified_core_mapping_and_preserves_pol
     guild.create_text_channel.assert_not_awaited()
 
 
-def test_on_demand_voice_only_explicit_join_creates_and_scheduler_cannot_recreate(fixture):
+@pytest.mark.parametrize("key", ("voice:raid", "voice:raid:123"))
+def test_on_demand_voice_only_explicit_join_creates_and_scheduler_cannot_recreate(fixture, key):
     async def scenario():
         explicit = False
         now = 1000
@@ -447,7 +448,7 @@ def test_on_demand_voice_only_explicit_join_creates_and_scheduler_cannot_recreat
             fixture.channels.append(channel)
             return channel
         guild.create_voice_channel = AsyncMock(side_effect=create)
-        spec = {"key": "voice:raid:123", "name": "Raid", "member_ids": (50,)}
+        spec = {"key": key, "name": "Raid", "member_ids": (50,)}
         with pytest.raises(TransientHostError, match="absent"):
             await adapter.ensure_voice(**spec)
         guild.create_voice_channel.assert_not_awaited()
@@ -614,3 +615,45 @@ def test_event_scoped_voice_refuses_existing_or_uncertain_occurrence_resource(fi
             pytest.fail("Legacy join must not create another room")
     with adapter._claim("voice:other:123", "voice"):
         pass
+
+
+def test_occupied_legacy_voice_blocks_event_room_until_verified_retirement(fixture):
+    async def scenario():
+        now = 1000
+        guild = fixture.guild
+        guild.unavailable = False
+        from hosts.gamerhq.event_voice_observations import EventVoiceObservations
+        observer = EventVoiceObservations(ready=lambda: True, clock=lambda: now)
+        adapter = fixture.adapter(voice_on_demand=True, voice_join_authorized=lambda: True,
+                                  voice_observations=observer, clock=lambda: now)
+        legacy = MagicMock(spec=discord.VoiceChannel)
+        legacy.id, legacy.guild, legacy.category_id = 300, guild, 10
+        legacy.name, legacy.members, legacy.voice_states = "Raid", [fixture.member], {50: object()}
+        fixture.channels.append(legacy)
+        async def remove(**kwargs):
+            fixture.channels.remove(legacy)
+        legacy.delete = AsyncMock(side_effect=remove)
+        with adapter._claim("voice:raid:123", "voice") as (state, save):
+            state["channelId"] = legacy.id
+            save()
+        guild.create_voice_channel = AsyncMock()
+        assert not await adapter.retire_voice(key="voice:raid:123")
+        with pytest.raises(TransientHostError, match="Previous event voice"):
+            await adapter.ensure_voice(key="voice:raid", name="Raid", member_ids=(50,))
+        legacy.delete.assert_not_awaited()
+        guild.create_voice_channel.assert_not_awaited()
+        legacy.members, legacy.voice_states = [], {}
+        assert not await adapter.retire_voice(key="voice:raid:123")
+        now += 121
+        assert await adapter.retire_voice(key="voice:raid:123")
+        legacy.delete.assert_awaited_once()
+        replacement = MagicMock(spec=discord.VoiceChannel)
+        replacement.id, replacement.guild, replacement.category_id = 301, guild, 10
+        replacement.name, replacement.members, replacement.voice_states = "Raid", [], {}
+        replacement.overwrites_for.return_value = discord.PermissionOverwrite()
+        replacement.set_permissions = AsyncMock()
+        guild.create_voice_channel.return_value = replacement
+        assert await adapter.ensure_voice(key="voice:raid", name="Raid", member_ids=(50,)) == {
+            "channelId": "301", "resourceKey": "voice:raid"}
+        guild.create_voice_channel.assert_awaited_once()
+    asyncio.run(scenario())
