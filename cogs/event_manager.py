@@ -5,6 +5,7 @@ Host authorization and rendering wrap the Skill-owned management operations.
 """
 from __future__ import annotations
 
+import asyncio
 import re
 import logging
 import time
@@ -95,7 +96,7 @@ async def join_event_voice(interaction, event_id):
     if state["config"].get("voiceEnabled") is not True:
         raise ValueError("Event voice is off. Ask the host to enable Temporary voice channel in Event Settings.")
     scoped = supports_event_scoped_voice(interaction)
-    await require_event_ready(interaction, public=state["config"]["visibility"] == "public")
+    await require_event_ready(interaction, public=state["config"]["visibility"] == "public", voice_join=True)
     if scoped:
         joined = await call(interaction, "event-voice-join",
                             {"eventId": event_id, "eventRevision": state["revision"]})
@@ -123,23 +124,28 @@ async def join_event_voice(interaction, event_id):
             or time.time() >= joined["joinGraceUntil"]
             or not event_voice_identity(channel, member, guild_id=guild.id, key=key)):
         raise PermissionError("Your event voice access could not be verified.")
-    url = f"https://discord.com/channels/{guild.id}/{channel.id}"
-    view = discord.ui.View()
-    view.add_item(discord.ui.Button(label="Open Event Voice", url=url))
-    message = "Your event voice channel is ready. Open it to join."
     source = getattr(getattr(member, "voice", None), "channel", None)
+    message = None
     if source is not None and source.guild.id == guild.id and guild.me is not None:
         if source.id == channel.id:
-            message = "You are already in your event voice channel."
+            message = f"You are already in <#{channel.id}>."
         elif (source.permissions_for(guild.me).move_members
                 and channel.permissions_for(guild.me).move_members
                 and channel.permissions_for(guild.me).connect):
             try:
                 await member.move_to(channel, reason="Participant requested Join Event Voice")
-                message = "You were moved to your event voice channel."
+                message = f"You were moved to <#{channel.id}>."
             except (discord.HTTPException, TimeoutError, OSError):
                 pass  # The verified private link remains a recovery path.
-    await interaction.followup.send(message, view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+    if message is not None:
+        return await interaction.followup.send(message, ephemeral=True,
+                                               allowed_mentions=discord.AllowedMentions.none())
+    # Discord requires a native join for a user not already in voice.
+    # Offer the verified channel mention and a link-button fallback privately.
+    view = discord.ui.View()
+    view.add_item(discord.ui.Button(label="Join Voice", url=f"https://discord.com/channels/{guild.id}/{channel.id}"))
+    await interaction.followup.send(f"Join <#{channel.id}> using Discord's Join Voice control.",
+                                   view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
 
 async def official_policy(interaction, described=None):
@@ -304,16 +310,33 @@ async def deliver_application_notice(interaction, event_id, member_id, revision)
     return receipt["notificationState"]
 
 
-async def require_event_ready(interaction, *, public=False, recovery=False):
+async def require_event_ready(interaction, *, public=False, recovery=False, voice_join=False):
     """Guard member writes using the guild's actual lifecycle and Host policy."""
     runtime = interaction.client.skill_runtime
     status = await runtime.status(guild_id=interaction.guild.id, skill_id=SKILL)
+    # A legitimate concurrent resource operation can briefly make Skill health
+    # degraded. Recheck once, read-only, before a voice join; never admit a
+    # non-PASS result or retry permission/configuration/unknown failures.
+    if (voice_join and status.installed and status.enabled and status.running
+            and str(status.health).upper() == "DEGRADED" and not status.missing_capabilities
+            and status.health_detail in (
+                "Host managed-resource synchronization requires attention.",
+                "Interrupted resource synchronization requires Host recovery verification.")):
+        await asyncio.sleep(0.5)
+        status = await runtime.status(guild_id=interaction.guild.id, skill_id=SKILL)
     # A freshly installed Skill may become configured on its first event write.
     if not (status.installed and status.enabled and status.running):
         raise ValueError("Event Manager is not running for this server. Ask an admin to enable it under Server Management → Skills.")
     if status.health != "PASS" and not (
             recovery and str(status.health).upper() == "DEGRADED"
             and not status.missing_capabilities):
+        if voice_join:
+            if (str(status.health).upper() == "DEGRADED" and not status.missing_capabilities
+                    and status.health_detail in (
+                        "Host managed-resource synchronization requires attention.",
+                        "Interrupted resource synchronization requires Host recovery verification.")):
+                raise ValueError("Event voice synchronization is pending. Try again shortly. If it persists, ask an admin to review Event Manager Skill health.")
+            raise ValueError("Event voice is unavailable. Ask an admin to review Event Manager Skill health.")
         raise ValueError("Event Manager is not ready. Ask an admin to review Skill health.")
     if public:
         import json

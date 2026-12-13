@@ -801,6 +801,97 @@ class EventScopedVoiceTests(unittest.IsolatedAsyncioTestCase):
                 api.assert_awaited_with(interaction, "event-voice-join", {"eventId": "raid", "eventRevision": 2})
                 identity.assert_called_once_with(channel, member, guild_id=1, key="voice:raid")
 
+    async def test_event_voice_actual_health_gate_and_native_move(self):
+        from cogs.event_manager import join_event_voice
+        guild = SimpleNamespace(id=1, me=SimpleNamespace(id=99))
+        member = MagicMock(spec=discord.Member)
+        member.id, member.guild, member.bot = 10, guild, False
+        member.move_to = AsyncMock()
+        guild.fetch_member = AsyncMock(return_value=member)
+        channel = MagicMock(spec=discord.VoiceChannel)
+        channel.id, channel.guild = 300, guild
+        source = MagicMock(spec=discord.VoiceChannel)
+        source.id, source.guild = 301, guild
+        rights = SimpleNamespace(move_members=True, connect=True)
+        source.permissions_for.return_value = rights
+        channel.permissions_for.return_value = rights
+        guild.fetch_channel = AsyncMock(return_value=channel)
+        detail = {"state": {"id": "raid", "status": "active", "revision": 2,
+                    "config": {"voiceEnabled": True, "visibility": "private"}},
+                  "history": {"occurrences": []}}
+        joined = {"eventId": "raid", "resourceKey": "voice:raid", "channelId": "300",
+                  "joinGraceUntil": 1120}
+
+        def status(health, detail="", *, enabled=True, missing=()):
+            return SimpleNamespace(installed=True, enabled=enabled, running=enabled,
+                health=health, health_detail=detail, missing_capabilities=missing)
+
+        degraded = status("degraded", "Host managed-resource synchronization requires attention.")
+        ready = status("PASS")
+        for label, reports, voice, move_error, admitted, moved, link in (
+            ("transient recovered", [degraded, ready], source, None, True, True, False),
+            ("still degraded", [degraded, degraded], source, None, False, False, False),
+            ("disabled during retry", [degraded, status("DISABLED", enabled=False)], source, None, False, False, False),
+            ("configuration", [status("degraded", "Host resource policy requires configuration.")], source, None, False, False, False),
+            ("missing capability", [status("UNAVAILABLE", missing=("discord.resources.manage",))], source, None, False, False, False),
+            ("already connected", [ready], channel, None, True, False, False),
+            ("not connected", [ready], None, None, True, False, True),
+            ("move failed", [ready], source, TimeoutError(), True, True, True),
+        ):
+            with self.subTest(case=label):
+                member.voice = SimpleNamespace(channel=voice) if voice else None
+                member.move_to.reset_mock()
+                member.move_to.side_effect = move_error
+                health = AsyncMock(side_effect=reports)
+                interaction = SimpleNamespace(guild=guild, user=member,
+                    client=SimpleNamespace(skill_runtime=SimpleNamespace(status=health)),
+                    followup=SimpleNamespace(send=AsyncMock()))
+                with patch("cogs.event_manager.supports_event_voice", return_value=True), \
+                     patch("cogs.event_manager.supports_event_scoped_voice", return_value=True), \
+                     patch("cogs.event_manager.time.time", return_value=1000), \
+                     patch("cogs.event_manager.asyncio.sleep", AsyncMock()) as sleep, \
+                     patch("cogs.event_manager.call", AsyncMock(side_effect=[detail, joined])) as api, \
+                     patch("cogs.event_manager.event_voice_identity", return_value=True) as identity:
+                    if not admitted:
+                        message = {"still degraded": "synchronization is pending",
+                                   "disabled during retry": "not running",
+                                   "configuration": "Event voice is unavailable",
+                                   "missing capability": "Event voice is unavailable"}[label]
+                        with self.assertRaisesRegex(ValueError, message):
+                            await join_event_voice(interaction, "raid")
+                        self.assertEqual(api.await_count, 1)
+                        identity.assert_not_called()
+                        interaction.followup.send.assert_not_awaited()
+                    else:
+                        await join_event_voice(interaction, "raid")
+                        api.assert_awaited_with(interaction, "event-voice-join",
+                                               {"eventId": "raid", "eventRevision": 2})
+                        identity.assert_called_once_with(channel, member, guild_id=1, key="voice:raid")
+                        sent = interaction.followup.send.await_args
+                        self.assertTrue(sent.kwargs["ephemeral"])
+                        self.assertIn("<#300>", sent.args[0])
+                        if link:
+                            self.assertEqual(sent.kwargs["view"].children[0].label, "Join Voice")
+                            self.assertEqual(sent.kwargs["view"].children[0].url, "https://discord.com/channels/1/300")
+                        else:
+                            self.assertNotIn("view", sent.kwargs)
+                    self.assertEqual(member.move_to.await_count, int(moved))
+                    self.assertEqual(health.await_count, len(reports))
+                    self.assertEqual(sleep.await_count, len(reports) - 1)
+
+    async def test_voice_join_health_retry_does_not_bypass_public_policy(self):
+        from cogs.event_manager import require_event_ready
+        degraded = SimpleNamespace(installed=True, enabled=True, running=True,
+            health="DEGRADED", health_detail="Interrupted resource synchronization requires Host recovery verification.",
+            missing_capabilities=())
+        ready = SimpleNamespace(installed=True, enabled=True, running=True, health="PASS", missing_capabilities=())
+        interaction = SimpleNamespace(guild=SimpleNamespace(id=1),
+            client=SimpleNamespace(skill_runtime=SimpleNamespace(status=AsyncMock(side_effect=[degraded, ready]))))
+        with patch("cogs.event_manager.asyncio.sleep", AsyncMock()), \
+             patch("cogs.event_manager.db.get_setting", return_value='{"allowPublic": false}'):
+            with self.assertRaisesRegex(ValueError, "Public events are not authorized"):
+                await require_event_ready(interaction, public=True, voice_join=True)
+
     async def test_reminder_cycle_does_not_disable_voice(self):
         member = MagicMock(spec=discord.Member)
         member.id = 10
