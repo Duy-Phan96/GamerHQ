@@ -818,4 +818,3 @@ class EventScopedVoiceTests(unittest.IsolatedAsyncioTestCase):
                 if value is not None:
                     self.assertEqual(editor.draft["voiceLeadMinutes"], value)
             self.assertIn("Event voice:", editor.content())
-
