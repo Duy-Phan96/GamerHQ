@@ -841,6 +841,11 @@ class OperationsView(ReportErrors, RoleAdminSession):
         self.bulk = draft.get('scope') == 'bulk'
         self.page, self.choices, self.finished = (None if self.bulk else 0), {}, False
         self.friendly = friendly
+        from cogs.report_views import repair_preview_report
+        self.repair_report_text = (repair_preview_report(guild, draft)
+                                   if draft['mode'] == 'repair' and self.admin_id == guild.owner_id else None)
+        if self.repair_report_text is None:
+            self.remove_item(self.download_report)
         self.page_size = 6 if self.bulk else 8
         if self.bulk:
             self.confirm_preview.label = 'Confirm Setup'
@@ -874,6 +879,9 @@ class OperationsView(ReportErrors, RoleAdminSession):
 
     @discord.ui.button(label='Copy Report', row=3, custom_id='gamerhq:report:copy')
     async def copy_report(self, interaction, button):
+        if self.draft['mode'] == 'repair':
+            from cogs.report_views import send_repair_report
+            return await send_repair_report(self, interaction)
         from cogs.report_views import copy_report
         from services.server_operations import bulk_preview_report
         if interaction.user.id != self.guild.owner_id:
@@ -887,6 +895,11 @@ class OperationsView(ReportErrors, RoleAdminSession):
                          for row in self.draft['rows'])
             report = '\n'.join(lines)
         await copy_report(interaction, report)
+
+    @discord.ui.button(label='Download Report', row=3, custom_id='gamerhq:report:full')
+    async def download_report(self, interaction, button):
+        from cogs.report_views import send_repair_report
+        await send_repair_report(self, interaction, download=True)
 
     def refresh_choices(self):
         for child in list(self.children):
@@ -987,11 +1000,24 @@ class OperationsView(ReportErrors, RoleAdminSession):
         self.stop()
 
 
-class ConfirmOperationsView(RoleAdminSession):
+class ConfirmOperationsView(ReportErrors, RoleAdminSession):
     def __init__(self, parent):
         super().__init__(timeout=180)
         self.parent, self.guild, self.admin_id = parent, parent.guild, parent.admin_id
         self.choices = dict(parent.choices)
+        if parent.repair_report_text is None:
+            self.remove_item(self.copy_report)
+            self.remove_item(self.download_report)
+
+    @discord.ui.button(label='Copy Report', row=1, custom_id='gamerhq:report:copy')
+    async def copy_report(self, interaction, button):
+        from cogs.report_views import send_repair_report
+        await send_repair_report(self, interaction)
+
+    @discord.ui.button(label='Download Report', row=1, custom_id='gamerhq:report:full')
+    async def download_report(self, interaction, button):
+        from cogs.report_views import send_repair_report
+        await send_repair_report(self, interaction, download=True)
 
     @discord.ui.button(label='Confirm Changes', style=discord.ButtonStyle.success)
     async def confirm(self, interaction, button):

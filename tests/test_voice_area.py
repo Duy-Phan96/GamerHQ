@@ -9,7 +9,7 @@ from database import db
 from services import temp_voice_service as voice, area_management_service as areas, game_area_cleanup as cleanup
 from services import game_service
 from cogs.area import AreaMenu, AreaSelect, AreaConfirm
-from cogs.voice_controls import VoicePanel
+from cogs.voice_controls import VoicePanel, open_voice_panel
 from services.community_structure_service import core_channel, guide_text
 from services.server_setup_service import repair_server
 
@@ -96,6 +96,43 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
         self.other.roles.remove(mod)
         interaction=SimpleNamespace(guild=self.guild,user=self.other,response=SimpleNamespace(send_message=AsyncMock()))
         self.assertFalse(await VoicePanel(200).interaction_check(interaction))
+
+    async def test_private_panel_explains_existing_controls_without_room_writes(self):
+        interaction = SimpleNamespace(
+            guild=self.guild, user=self.actor,
+            response=SimpleNamespace(send_message=AsyncMock()))
+        original = db.get_temp_voice(200)
+        await open_voice_panel(interaction, self.room)
+        interaction.response.send_message.assert_awaited_once()
+        message = interaction.response.send_message.call_args.args[0]
+        kwargs = interaction.response.send_message.call_args.kwargs
+        self.assertIn('0 means unlimited', message)
+        self.assertIn('restore previous access', message)
+        self.assertIn('private message', message)
+        self.assertIn('no access is granted', message)
+        self.assertIn('remove the room block', message)
+        self.assertIn('after confirmation', message)
+        self.assertTrue(kwargs['ephemeral'])
+        self.assertIsInstance(kwargs['view'], VoicePanel)
+        self.assertEqual(kwargs['view'].channel_id, 200)
+        self.assertEqual(db.get_temp_voice(200), original)
+        self.room.edit.assert_not_awaited()
+        self.room.set_permissions.assert_not_awaited()
+        self.room.delete.assert_not_awaited()
+
+    async def test_private_panel_guidance_not_sent_to_unauthorized_member(self):
+        interaction = SimpleNamespace(
+            guild=self.guild, user=self.other,
+            response=SimpleNamespace(send_message=AsyncMock()))
+        await open_voice_panel(interaction, self.room)
+        interaction.response.send_message.assert_awaited_once()
+        kwargs = interaction.response.send_message.call_args.kwargs
+        self.assertTrue(kwargs['ephemeral'])
+        self.assertNotIn('view', kwargs)
+        self.assertNotIn('Temporary Voice Controls', interaction.response.send_message.call_args.args[0])
+        self.room.edit.assert_not_awaited()
+        self.room.set_permissions.assert_not_awaited()
+        self.room.delete.assert_not_awaited()
 
     async def test_owner_leaves_occupied_room_retained_then_empty_deletes(self):
         self.room.members=[self.other]
