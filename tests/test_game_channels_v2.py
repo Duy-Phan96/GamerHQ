@@ -209,7 +209,7 @@ class SelectorTests(unittest.IsolatedAsyncioTestCase):
             if group != '🔥 Popular':
                 self.assertEqual(session.games_by_group[group], sorted(session.games_by_group[group], key=lambda g: (g['name'].casefold(), g['id'])))
             session.current_group = group
-            for page in range((len(session.games_by_group[group])+19)//20):
+            for page in range(session.page_count()):
                 session.page = page
                 session.rebuild()
                 self.assertLessEqual(len(session.children), 25)

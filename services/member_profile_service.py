@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from io import BytesIO
 
 import discord
 
@@ -90,6 +91,48 @@ def _date_text(value: datetime | None) -> str | None:
     return discord.utils.format_dt(value, style="D")
 
 
+def _gaming_summary(profile: MemberProfile) -> tuple[str, int]:
+    """Keep complete names and the platform line within one Discord field."""
+    games = profile.games
+    platform_line = f"**Platforms:** {', '.join(profile.platforms)}" if profile.platforms else ""
+
+    def render(shown: tuple[str, ...]) -> str:
+        lines = []
+        if shown:
+            lines.append(f"**Games:** {', '.join(shown)}")
+        remaining = len(games) - len(shown)
+        if remaining:
+            noun = "game" if remaining == 1 else "games"
+            lines.append(f"… {remaining} more {noun}." if shown else f"**Games:** {remaining} {noun} selected.")
+        if platform_line:
+            lines.append(platform_line)
+        return "\n".join(lines)
+
+    def fits(text: str) -> bool:
+        # Count conservatively for non-BMP characters as well.
+        return len(text.encode("utf-16-le")) // 2 <= 1024
+
+    complete = render(games)
+    if fits(complete):
+        return complete, 0
+    shown: tuple[str, ...] = ()
+    for game in games:
+        candidate = (*shown, game)
+        if not fits(render(candidate)):
+            break
+        shown = candidate
+    return render(shown), len(games) - len(shown)
+
+
+def profile_game_list_file(profile: MemberProfile) -> discord.File | None:
+    """Only overflow needs an export, using the same projected games."""
+    _, remaining = _gaming_summary(profile)
+    if not remaining:
+        return None
+    content = "\n".join(profile.games) + "\n"
+    return discord.File(BytesIO(content.encode("utf-8")), filename="gamerhq-games.txt")
+
+
 def profile_embed(member: discord.Member, profile: MemberProfile | None = None) -> discord.Embed:
     """Render only profile-safe fields. Empty sections are omitted."""
     profile = profile or project_member_profile(member)
@@ -106,13 +149,9 @@ def profile_embed(member: discord.Member, profile: MemberProfile | None = None) 
     if about:
         embed.add_field(name="👤 About You", value="\n".join(about), inline=False)
 
-    gaming = []
-    if profile.games:
-        gaming.append(f"**Games:** {', '.join(profile.games)}")
-    if profile.platforms:
-        gaming.append(f"**Platforms:** {', '.join(profile.platforms)}")
+    gaming, _ = _gaming_summary(profile)
     if gaming:
-        embed.add_field(name="🎮 Gaming", value="\n".join(gaming), inline=False)
+        embed.add_field(name="🎮 Gaming", value=gaming, inline=False)
 
     community = []
     joined = _date_text(profile.joined_at)
