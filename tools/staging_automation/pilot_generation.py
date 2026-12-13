@@ -243,7 +243,7 @@ def is_rc7_upgrade(policy):
 
 
 def strict_upgrade_preflight(policy):
-    return is_rc6_upgrade(policy) or is_rc7_upgrade(policy) or is_rc8_upgrade(policy) or is_rc9_upgrade(policy) or is_rc10_upgrade(policy) or is_rc11_upgrade(policy) or is_rc12_upgrade(policy) or is_rc13_upgrade(policy) or is_rc14_upgrade(policy) or is_rc15_upgrade(policy) or is_rc16_upgrade(policy) or is_rc17_upgrade(policy) or is_rc18_upgrade(policy) or is_rc19_upgrade(policy) or is_rc20_upgrade(policy) or is_rc21_upgrade(policy) or is_rc22_upgrade(policy) or is_rc23_upgrade(policy) or is_rc24_upgrade(policy) or is_rc25_upgrade(policy) or is_rc26_upgrade(policy) or is_rc27_upgrade(policy) or is_rc28_upgrade(policy) or is_rc29_upgrade(policy) or is_rc31_upgrade(policy)
+    return is_rc6_upgrade(policy) or is_rc7_upgrade(policy) or is_rc8_upgrade(policy) or is_rc9_upgrade(policy) or is_rc10_upgrade(policy) or is_rc11_upgrade(policy) or is_rc12_upgrade(policy) or is_rc13_upgrade(policy) or is_rc14_upgrade(policy) or is_rc15_upgrade(policy) or is_rc16_upgrade(policy) or is_rc17_upgrade(policy) or is_rc18_upgrade(policy) or is_rc19_upgrade(policy) or is_rc20_upgrade(policy) or is_rc21_upgrade(policy) or is_rc22_upgrade(policy) or is_rc23_upgrade(policy) or is_rc24_upgrade(policy) or is_rc25_upgrade(policy) or is_rc26_upgrade(policy) or is_rc27_upgrade(policy) or is_rc28_upgrade(policy) or is_rc29_upgrade(policy) or is_rc31_upgrade(policy) or is_rc32_upgrade(policy)
 
 
 def is_rc6_upgrade(policy):
@@ -255,7 +255,7 @@ def is_rc5_upgrade(policy):
 
 
 def is_active_upgrade(policy):
-    return policy.get('tenantPilotGeneration') in (ACTIVE_GENERATION, RC5_GENERATION, RC6_GENERATION, RC7_GENERATION, RC8_GENERATION, RC9_GENERATION, RC10_GENERATION, RC11_GENERATION, RC12_GENERATION, RC13_GENERATION, RC14_GENERATION, RC15_GENERATION, RC16_GENERATION, RC17_GENERATION, RC18_GENERATION, RC19_GENERATION, RC20_GENERATION, RC21_GENERATION, RC22_GENERATION, RC23_GENERATION, RC24_GENERATION, RC25_GENERATION, RC26_GENERATION, RC27_GENERATION, RC28_GENERATION, RC29_GENERATION, RC31_GENERATION)
+    return policy.get('tenantPilotGeneration') in (ACTIVE_GENERATION, RC5_GENERATION, RC6_GENERATION, RC7_GENERATION, RC8_GENERATION, RC9_GENERATION, RC10_GENERATION, RC11_GENERATION, RC12_GENERATION, RC13_GENERATION, RC14_GENERATION, RC15_GENERATION, RC16_GENERATION, RC17_GENERATION, RC18_GENERATION, RC19_GENERATION, RC20_GENERATION, RC21_GENERATION, RC22_GENERATION, RC23_GENERATION, RC24_GENERATION, RC25_GENERATION, RC26_GENERATION, RC27_GENERATION, RC28_GENERATION, RC29_GENERATION, RC31_GENERATION, RC32_GENERATION)
 
 
 def validate_generation(policy):
@@ -271,6 +271,7 @@ def validate_generation(policy):
         rc10 = is_rc10_upgrade(policy)
         rc11 = is_rc11_upgrade(policy)
         rc12 = is_rc12_upgrade(policy)
+        rc32 = is_rc32_upgrade(policy)
         rc31 = is_rc31_upgrade(policy)
         rc29 = is_rc29_upgrade(policy)
         rc28 = is_rc28_upgrade(policy)
@@ -289,9 +290,9 @@ def validate_generation(policy):
         rc15 = is_rc15_upgrade(policy)
         rc14 = is_rc14_upgrade(policy)
         rc13 = is_rc13_upgrade(policy)
-        baseline = RC29_PIN if rc31 else RC28_PIN if rc29 else RC27_PIN if rc28 else RC26_PIN if rc27 else RC25_PIN if rc26 else RC24_PIN if rc25 else RC23_PIN if rc24 else RC22_PIN if rc23 else RC21_PIN if rc22 else RC20_PIN if rc21 else RC19_PIN if rc20 else RC18_PIN if rc19 else RC17_PIN if rc18 else RC16_PIN if rc17 else RC15_PIN if rc16 else RC14_PIN if rc15 else RC13_PIN if rc14 else RC12_PIN if rc13 else RC11_PIN if rc12 else RC10_PIN if rc11 else RC9_PIN if rc10 else RC8_PIN if rc9 else RC7_PIN if rc8 else RC6_PIN if rc7 else RC5_PIN if rc6 else RC4_PIN if rc5 else {'commit': ACTIVE_BASELINE_COMMIT,
+        baseline = RC31_PIN if rc32 else RC29_PIN if rc31 else RC28_PIN if rc29 else RC27_PIN if rc28 else RC26_PIN if rc27 else RC25_PIN if rc26 else RC24_PIN if rc25 else RC23_PIN if rc24 else RC22_PIN if rc23 else RC21_PIN if rc22 else RC20_PIN if rc21 else RC19_PIN if rc20 else RC18_PIN if rc19 else RC17_PIN if rc18 else RC16_PIN if rc17 else RC15_PIN if rc16 else RC14_PIN if rc15 else RC13_PIN if rc14 else RC12_PIN if rc13 else RC11_PIN if rc12 else RC10_PIN if rc11 else RC9_PIN if rc10 else RC8_PIN if rc9 else RC7_PIN if rc8 else RC6_PIN if rc7 else RC5_PIN if rc6 else RC4_PIN if rc5 else {'commit': ACTIVE_BASELINE_COMMIT,
                                        'archiveSha256': ACTIVE_BASELINE_ARCHIVE, 'ciRun': ACTIVE_BASELINE_CI}
-        candidate = RC31_PIN if rc31 else RC29_PIN if rc29 else RC28_PIN if rc28 else RC27_PIN if rc27 else RC26_PIN if rc26 else RC25_PIN if rc25 else RC24_PIN if rc24 else RC23_PIN if rc23 else RC22_PIN if rc22 else RC21_PIN if rc21 else RC20_PIN if rc20 else RC19_PIN if rc19 else RC18_PIN if rc18 else RC17_PIN if rc17 else RC16_PIN if rc16 else RC15_PIN if rc15 else RC14_PIN if rc14 else RC13_PIN if rc13 else RC12_PIN if rc12 else RC11_PIN if rc11 else RC10_PIN if rc10 else RC9_PIN if rc9 else RC8_PIN if rc8 else RC7_PIN if rc7 else RC6_PIN if rc6 else RC5_PIN if rc5 else RC4_PIN
+        candidate = RC32_PIN if rc32 else RC31_PIN if rc31 else RC29_PIN if rc29 else RC28_PIN if rc28 else RC27_PIN if rc27 else RC26_PIN if rc26 else RC25_PIN if rc25 else RC24_PIN if rc24 else RC23_PIN if rc23 else RC22_PIN if rc22 else RC21_PIN if rc21 else RC20_PIN if rc20 else RC19_PIN if rc19 else RC18_PIN if rc18 else RC17_PIN if rc17 else RC16_PIN if rc16 else RC15_PIN if rc15 else RC14_PIN if rc14 else RC13_PIN if rc13 else RC12_PIN if rc12 else RC11_PIN if rc11 else RC10_PIN if rc10 else RC9_PIN if rc9 else RC8_PIN if rc8 else RC7_PIN if rc7 else RC6_PIN if rc6 else RC5_PIN if rc5 else RC4_PIN
         if (policy.get('tenantPilot') != COHORT
                 or promotion.get('commit') != baseline['commit']
                 or promotion.get('archiveSha256') != baseline['archiveSha256']
@@ -2874,5 +2875,124 @@ def rc31_upgrade_documents(policy, profile, state, journal, *, source, preparati
     new_state = {key: value for key, value in state.items()
                  if key not in {'tenantPilotPreview', 'tenantPilotActivationPrepared', 'challenge'}}
     new_state.update(approvedImage=RC31_BASELINE_IMAGE, pilotGeneration=RC31_GENERATION['id'])
+    validate_generation(new_policy)
+    return new_policy, new_profile, new_state
+
+
+# RC32 exact correction candidate. Separate enrollment and activation gates.
+RC32_BASELINE_IMAGE = 'sha256:1d2d5710579f85e51c14db1765731e1d6e0bc383862506331ec5507558a02d05'
+RC32_PIN = {'commit': '160c112c66f92a86803da0819d8d2bc590bb8ea4',
+            'archiveSha256': 'fa09021420f65d0210ccfb5e99dd4689cd26ff1330ab9af7869a12a038da60f0',
+            'ciRun': '49110860052'}
+RC32_GENERATION = {'id': 'active-pilot-rc32-v30', 'baselineCommit': RC31_PIN['commit'],
+                   'baselineImage': RC32_BASELINE_IMAGE, 'baselineAdmission': 'PILOT_ACTIVE',
+                   'previousGeneration': RC31_GENERATION['id']}
+RC32_PREDECESSOR_ACTIVATION_RUN = '49101762921'
+RC32_SOURCE_PATHS = ('CHANGELOG.md', 'VERSION', 'cogs/event_editor.py', 'cogs/event_manager.py',
+                     'docs/development/EVENT_EXPERIENCE_PATCH_503.md',
+                     'docs/development/GAMERHQ_PRODUCT_ROADMAP.md',
+                     'hosts/gamerhq/skill_resources.py', 'hosts/gamerhq/skill_runtime.py',
+                     'hosts/gamerhq/web_platform.py', 'tests/fixtures/skill-event-compact-ui.json',
+                     'tests/test_event_applications_host.py', 'tests/test_event_skill_discord.py',
+                     'tests/test_event_skill_end_to_end.py', 'tests/test_skill_managed_resources.py')
+RC32_PROTECTED_SOURCE_PATHS = RC26_PROTECTED_SOURCE_PATHS + ('services',)
+
+
+def verify_rc32_source_delta(git):
+    """Allow only the reviewed bounded RC31-to-RC32 event-scoped temporary voice Host delta."""
+    baseline, candidate = RC31_PIN['commit'], RC32_PIN['commit']
+    if (git('diff', '--no-renames', '--name-only', baseline, candidate, '--').decode().splitlines() != list(RC32_SOURCE_PATHS)
+            or git('diff', '--no-renames', '--diff-filter=D', '--name-only', baseline, candidate, '--')):
+        raise Denied('MIGRATION_REQUIRES_OWNER')
+    for path in RC32_PROTECTED_SOURCE_PATHS:
+        if git('rev-parse', baseline + ':' + path) != git('rev-parse', candidate + ':' + path):
+            raise Denied('MIGRATION_REQUIRES_OWNER')
+
+
+def is_rc32_upgrade(policy):
+    return policy.get('tenantPilotGeneration') == RC32_GENERATION
+
+
+def rc32_upgrade_documents(policy, profile, state, journal, *, source, preparation_digest, cutover_digest):
+    """Construct documents from the terminal RC31 transaction; never authorize activation.
+
+    The protected installer must independently verify the old journal bytes,
+    actual container identity, effective admission, live health and storage
+    before committing these documents under the existing operation lock.
+    """
+    validate_generation(policy)
+    effective_profile(profile, policy)
+    prepared = state.get('tenantPilotActivationPrepared')
+    if (policy.get('tenantPilotGeneration') != RC31_GENERATION
+            or not isinstance(prepared, dict) or not isinstance(journal, dict)
+            or state.get('pilotGeneration') != RC31_GENERATION['id']
+            or state.get('enabled') is not True or state.get('bootstrapVerified') is not True
+            or state.get('recoveryRequired') is not False
+            or state.get('approvedImage') != RC32_BASELINE_IMAGE
+            or profile.get('baseImage') != RC31_BASELINE_IMAGE
+            or profile.get('applicationHostCommit') != RC29_PIN['commit']
+            or prepared.get('candidateCommit') != RC31_PIN['commit']
+            or prepared.get('candidateImage') != RC32_BASELINE_IMAGE
+            or prepared.get('fallbackImage') != RC31_BASELINE_IMAGE
+            or prepared.get('generation') != RC31_GENERATION['id']
+            or prepared.get('state') != 'PILOT_ACTIVATION_PREPARED'
+            or prepared.get('activationAuthorized') is not False
+            or prepared.get('gatewayStarted') is not False
+            or prepared.get('containerRollbackRehearsal') != 'PASS'
+            or prepared.get('fallbackRollbackRehearsal') != 'PASS'
+            or journal.get('phase') != 'PILOT_ACTIVE'
+            or journal.get('candidateMayHaveStarted') is not True
+            or not isinstance(journal.get('checkpoint'), dict)
+            or journal.get('binding') != {
+                'generation': RC31_GENERATION['id'], 'baselineImage': RC31_BASELINE_IMAGE,
+                'candidateImage': RC32_BASELINE_IMAGE, 'fallbackImage': RC31_BASELINE_IMAGE,
+                'preparedSha256': hashlib.sha256(json.dumps(prepared, sort_keys=True,
+                                                    separators=(',', ':')).encode()).hexdigest()}
+            or not re.fullmatch(r'[0-9a-f]{64}', str(journal.get('baselineContainer', '')))
+            or journal.get('activationRun') != RC32_PREDECESSOR_ACTIVATION_RUN
+            or not all(isinstance(value, str) and re.fullmatch(r'[0-9a-f]{' + str(size) + '}', value)
+                       for value, size in ((source, 40), (preparation_digest, 64), (cutover_digest, 64)))):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+    # Root-side checks use only immutable primitive values, not application imports.
+    package = prepared.get('packageQualification')
+    preview = prepared.get('preview')
+    receipt = preview.get('backupReceiptSha256') if isinstance(preview, dict) else None
+    expected_package = {
+        'state': 'RC31_PAIR_VERIFIED', 'candidateImage': RC32_BASELINE_IMAGE,
+        'fallbackImage': RC31_BASELINE_IMAGE, 'candidateCommit': RC31_PIN['commit'],
+        'candidateLayers': 21, 'sdkVersion': '0.3.3',
+        'sdkSha256': '5db5a43d6f54fd674e3b5230a1d3a05abd61feda59722188b92f559bd5238b57',
+        'fallbackSdkVersion': '0.3.3',
+        'fallbackSdkSha256': '5db5a43d6f54fd674e3b5230a1d3a05abd61feda59722188b92f559bd5238b57',
+        'candidateVersion': '0.1.10', 'fallbackVersion': '0.1.10',
+        'skillSha256': '2245eaa07a96d929248a256aef43022c01041177d7922e2fc3dbf95ef4108293',
+        'fallbackSkillSha256': '2245eaa07a96d929248a256aef43022c01041177d7922e2fc3dbf95ef4108293',
+        'progressionVersion': '0.3.0', 'fallbackProgressionVersion': '0.3.0',
+        'progressionSha256': 'e07c16b28aa975d3032166c8e51088d1bbf876607e7fab2bfda9af64659aca9d',
+        'progressionPublicPayloadPreserved': True, 'progressionFallbackPayloadPreserved': True,
+        'unrelatedSkillPayloadsPreserved': True, 'expectedSkillInventoryUnchanged': True,
+        'gatewayStarted': False, 'activationAuthorized': False}
+    expected_restore = {
+        'state': 'DUAL_TENANT_RC31_RESTORE_PASS', 'candidateImage': RC32_BASELINE_IMAGE,
+        'fallbackImage': RC31_BASELINE_IMAGE, 'backupReceiptSha256': receipt,
+        'tenantCount': 2, 'candidateVersion': '0.1.10', 'fallbackVersion': '0.1.10',
+        'candidateProgressionVersion': '0.3.0', 'fallbackProgressionVersion': '0.3.0',
+        'eventStatePreserved': True, 'progressionStatePreserved': True, 'gatewayStarted': False, 'schedulerStarted': False}
+    restore = prepared.get('restoreStartupRehearsal')
+    if (not isinstance(receipt, str) or not re.fullmatch('[0-9a-f]{64}', receipt)
+            or not isinstance(package, dict) or package != expected_package
+            or not isinstance(restore, dict) or restore != expected_restore
+            or any(type(package[key]) is not type(value) for key, value in expected_package.items())
+            or any(type(restore[key]) is not type(value) for key, value in expected_restore.items())):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+    new_policy = {**policy, 'controllerCommit': source, 'tenantPilotGeneration': RC32_GENERATION,
+                  'hostPromotion': {**policy['hostPromotion'], 'commit': RC31_PIN['commit'],
+                                    'archiveSha256': RC31_PIN['archiveSha256']},
+                  'tenantPilotActivation': {**RC32_PIN, 'workflowSha256': preparation_digest},
+                  'tenantPilotCutover': {'workflowSha256': cutover_digest, 'fallback': dict(RC31_PIN)}}
+    new_profile = {**profile, 'applicationHostCommit': RC31_PIN['commit'], 'baseImage': RC32_BASELINE_IMAGE}
+    new_state = {key: value for key, value in state.items()
+                 if key not in {'tenantPilotPreview', 'tenantPilotActivationPrepared', 'challenge'}}
+    new_state.update(approvedImage=RC32_BASELINE_IMAGE, pilotGeneration=RC32_GENERATION['id'])
     validate_generation(new_policy)
     return new_policy, new_profile, new_state
