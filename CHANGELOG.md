@@ -2,9 +2,15 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc30] - 2026-12-13
+
 ### Fixed
 
 - Refresh existing native Lobby Administration boards with the persistent private Event Manager entry instead of an obsolete legacy event count; repair stale controls without provisioning or event mutations (#539).
+
+### Safety
+
+- Host-only board correction. Keep Event Manager 0.1.10, SDK 0.3.3, Progression 0.3.0 and unrelated Skill pins unchanged. Existing managed channel identity and private ACLs remain required; no event deletion, schema changes or role expansion. Exact CI, sealed-image qualification, protected activation and actual Discord acceptance remain mandatory.
 
 ## [1.0.0-beta.2-rc29] - 2026-12-12
 
