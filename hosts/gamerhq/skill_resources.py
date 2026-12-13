@@ -333,6 +333,29 @@ class GamerHQManagedResources:
             if row and row["lease_until"] > int(self.clock()):
                 raise TransientHostError("Managed resource reconciliation is already in progress.")
             old_state = json.loads(row["state_json"]) if row else None
+            # A new event-scoped room must not coexist with an occupied or
+            # uncertain old occurrence room, including a lost Skill receipt.
+            if self.voice_on_demand and kind == "voice" and reserve and key.startswith("voice:"):
+                base = key.split(":", 2)
+                if len(base) == 2:
+                    prefix = key + ":"
+                    siblings = conn.execute(
+                        "SELECT state_json, lease_until FROM skill_managed_resources "
+                        "WHERE guild_id=? AND skill_id=? AND kind='voice' "
+                        "AND substr(resource_key,1,?)=?",
+                        (*identity[:2], len(prefix), prefix)).fetchall()
+                else:
+                    siblings = conn.execute(
+                        "SELECT state_json, lease_until FROM skill_managed_resources "
+                        "WHERE guild_id=? AND skill_id=? AND kind='voice' AND resource_key=?",
+                        (*identity[:2], ":".join(base[:2]))).fetchall()
+                for sibling in siblings:
+                    existing = json.loads(sibling["state_json"])
+                    if (sibling["lease_until"] > int(self.clock()) or existing.get("channelId")
+                            or existing.get("creating") or existing.get("retiring")
+                            or existing.get("synchronizationPending") or existing.get("retainLegacy")
+                            or existing.get("reserved", True)):
+                        raise TransientHostError("Previous event voice requires reconciliation before creating another room.")
             if reserve and kind == "text" and old_state and (old_state.get("retired") or old_state.get("retiring")):
                 raise InvalidHostOperationError("Retired or retiring event areas cannot be recreated.")
             if reserve and (row is None or (not old_state.get("channelId") and old_state.get("reserved") is False)):
