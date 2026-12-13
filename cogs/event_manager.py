@@ -612,6 +612,16 @@ class EventManager(commands.Cog):
             if binding is not None and binding.guild_id != guild.id:
                 continue
             try:
+                # The native startup does not load the legacy LobbyAdmin cog.
+                # Repair only its existing private managed board, in this tenant.
+                from hosts.gamerhq.event_cutover import owns_events
+                from cogs.lobby_admin import refresh_board
+                if not guild.unavailable and owns_events(guild.id):
+                    await refresh_board(guild)
+            except Exception as error:
+                logging.getLogger(__name__).warning("Native lobby administration board refresh pending guild=%s error=%s",
+                    guild.id, type(error).__name__)
+            try:
                 await public_event_cards.sync(self.bot.skill_runtime, guild)
             except Exception as error:
                 logging.getLogger(__name__).warning("Public LFG synchronization pending guild=%s error=%s",

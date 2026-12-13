@@ -1,4 +1,5 @@
 """Administrator-only lobby dashboard: temporary DB, no Discord requests."""
+import asyncio
 import json
 import tempfile
 import time
@@ -268,3 +269,74 @@ class LobbyAdminTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(args['setting_key'], admin.board_key(self.guild))
             self.assertEqual(args['view'].children[0].custom_id, admin.ENTRY_ID)
             self.assertTrue(args['pin'])
+
+    async def test_native_extension_lifecycle_repairs_only_admitted_native_board(self):
+        from cogs import event_manager
+        from database import tenants
+
+        # Drive the actual extension setup and its real started polling task.
+        # The previous tests called refresh_board directly, missing this wiring.
+        channel = MagicMock(spec=discord.TextChannel)
+        channel.id = 456
+        db.set_setting(admin.board_key(self.guild), 789)
+        message = SimpleNamespace(id=789, author=self.guild.me, content=admin.overview(self.guild)[0],
+                                  components=[], edit=AsyncMock())
+        channel.fetch_message = AsyncMock(return_value=message)
+        legacy_guild = SimpleNamespace(id=2, unavailable=False)
+        unavailable = SimpleNamespace(id=3, unavailable=True)
+        foreign = SimpleNamespace(id=4, unavailable=False)
+        admitted = {
+            1: tenants.GuildTenant(1, db.DB_PATH),
+            2: tenants.GuildTenant(2, Path(self.temp.name) / "legacy.db"),
+            3: tenants.GuildTenant(3, Path(self.temp.name) / "unavailable.db"),
+        }
+        routes = SimpleNamespace(accepting=True, allowed=set(admitted),
+                                 scope=lambda guild_id: tenants._bind(admitted[guild_id]))
+        bot = SimpleNamespace(guild_routes=routes, guilds=[self.guild, legacy_guild, unavailable, foreign],
+                              skill_runtime=SimpleNamespace(), add_view=MagicMock(),
+                              wait_until_ready=AsyncMock())
+        started = []
+
+        async def add_cog(cog):
+            started.append(cog)
+            await cog.cog_load()
+
+        bot.add_cog = AsyncMock(side_effect=add_cog)
+
+        def owns(guild_id):
+            self.assertEqual(tenants.current().guild_id, guild_id)
+            return guild_id == 1
+
+        async def public_sync(runtime, guild):
+            # Finish one real cycle without sleeping for the periodic interval.
+            started[0].public_cards.stop()
+
+        async def edit(**kwargs):
+            self.assertEqual(tenants.current().guild_id, self.guild.id)
+
+        message.edit.side_effect = edit
+        with patch.object(admin, "destination", return_value=channel) as destination, \
+             patch("hosts.gamerhq.event_cutover.owns_events", side_effect=owns) as authority, \
+             patch.object(admin, "overview", side_effect=AssertionError("legacy inventory")) as legacy, \
+             patch("services.public_event_cards.sync", AsyncMock(side_effect=public_sync)) as cards, \
+             patch("services.my_event_channels.sync", AsyncMock()) as my_events, \
+             patch("services.event_reminders.sync", AsyncMock()) as reminders:
+            try:
+                await event_manager.setup(bot)
+                self.assertEqual(len(started), 1)
+                self.assertIsInstance(started[0], event_manager.EventManager)
+                await asyncio.wait_for(started[0].public_cards.get_task(), timeout=10)
+                message.edit.assert_awaited_once()
+                self.assertEqual(message.edit.await_args.kwargs["content"], admin.NATIVE_BOARD_CONTENT)
+                self.assertEqual(message.edit.await_args.kwargs["view"].children[0].custom_id, admin.ENTRY_ID)
+                channel.fetch_message.assert_awaited_once_with(789)
+                self.assertEqual({call.args[0] for call in authority.call_args_list}, {1, 2})
+                self.assertTrue(all(call.args == (self.guild,) for call in destination.call_args_list))
+                legacy.assert_not_called()
+                for sync in (cards, my_events, reminders):
+                    self.assertEqual({call.args[1].id for call in sync.await_args_list}, {1, 2, 3})
+            finally:
+                for cog in started:
+                    cog.cog_unload()
+        self.guild.create_text_channel.assert_not_called()
+        self.assertIsNone(tenants.current())

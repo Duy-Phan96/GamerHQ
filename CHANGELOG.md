@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc31] - 2026-12-13
+
+### Fixed
+
+- Run the existing native Lobby Administration board repair from the native Event Manager's tenant-bound polling lifecycle; verify actual extension startup and admitted-tenant isolation (#539).
+
+### Safety
+
+- Supersedes unactivated RC30; the installed RC29 remains the Staging/Servertest fallback. No new Skill version, role grant, schema, event mutation or automatic provisioning. Exact CI, sealed-image qualification and protected acceptance are still required.
+
 ## [1.0.0-beta.2-rc30] - 2026-12-13
 
 ### Fixed
