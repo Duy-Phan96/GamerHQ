@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc33] - 2026-12-13
+
+### Fixed
+
+- Improve native Event Voice join and synchronization messages; retire only a verified empty event-owned voice room after the last departure and a short safety guard (#418/#503).
+- Bound private profile game-list rendering and retain requester-private download when permitted (#523).
+
+### Improved
+
+- Directional game range navigation, private Manage Voice guidance, and member guide discoverability (#520/#522).
+- Owner-only repair report download and streamlined managed-message review, with existing preview and save safeguards (#524/#526).
+
+### Safety
+
+- Paired published Event Manager 0.1.12 (wheel SHA256 `3171a854321c49133bd04565e795dffd38a26673d664ae720cd99b259c93b685`); reverify downloaded wheel and SHA256SUMS before sealing. SDK 0.3.3, Progression 0.3.0 and unrelated Skill pins unchanged. Retain pending joins, existing event data, attendance, XP, chat and reminders; retain conservative periodic cleanup for uncertain gateway evidence. RC32 is the verified Staging/Servertest fallback. Exact final Host CI, immutable image qualification, dual-tenant restore, protected activation and actual Discord acceptance remain mandatory. No Production change.
+
 ## [1.0.0-beta.2-rc32] - 2026-12-13
 
 ### Fixed
