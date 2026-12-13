@@ -591,3 +591,27 @@ def test_direct_invitation_card_and_recipient_acl_are_bound_to_owned_text(fixtur
         await adapter.ensure_area(**spec(member_ids=()))
         assert not event_invitation_identity(channel, member, guild_id=1, event_id="raid")
     asyncio.run(scenario())
+
+
+def test_event_scoped_voice_refuses_existing_or_uncertain_occurrence_resource(fixture):
+    adapter = fixture.adapter(voice_on_demand=True, voice_join_authorized=lambda: True)
+    with adapter._claim("voice:raid:123", "voice") as (state, save):
+        state["creating"] = True
+        save()
+    with pytest.raises(TransientHostError, match="Previous event voice"):
+        with adapter._claim("voice:raid", "voice"):
+            pytest.fail("A second voice room must not be reserved")
+    # Simulate reviewed retirement of the exact old owned resource.
+    with adapter._claim("voice:raid:123", "voice", reserve=False) as (state, save):
+        state.pop("creating")
+        state["reserved"] = False
+        save()
+    with adapter._claim("voice:raid", "voice") as (state, save):
+        state["channelId"] = 300
+        save()
+    with pytest.raises(TransientHostError, match="Previous event voice"):
+        with adapter._claim("voice:raid:456", "voice"):
+            pytest.fail("Legacy join must not create another room")
+    with adapter._claim("voice:other:123", "voice"):
+        pass
+
