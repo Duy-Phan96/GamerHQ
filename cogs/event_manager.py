@@ -67,7 +67,15 @@ def supports_event_voice(interaction):
     runtime = getattr(getattr(interaction, "client", None), "skill_runtime", None)
     registry = getattr(runtime, "registry", None)
     return bool(registry is not None and registry.contains(SKILL) and any(
-        api.id == "event-manager.voice-join.v1" for api in registry.get(SKILL).manifest.management_apis.exposes))
+        api.id in ("event-manager.voice-join.v1", "event-manager.event-voice-join.v1") for api in registry.get(SKILL).manifest.management_apis.exposes))
+
+
+def supports_event_scoped_voice(interaction):
+    runtime = getattr(getattr(interaction, "client", None), "skill_runtime", None)
+    registry = getattr(runtime, "registry", None)
+    return bool(registry is not None and registry.contains(SKILL) and any(
+        api.id == "event-manager.event-voice-join.v1"
+        for api in registry.get(SKILL).manifest.management_apis.exposes))
 
 
 async def join_event_voice(interaction, event_id):
@@ -82,18 +90,29 @@ async def join_event_voice(interaction, event_id):
         raise PermissionError("Use this event as a current server member.")
     result = await call(interaction, "get", {"eventId": event_id})
     state = result["state"]
-    session = state.get("nextSession") or {}
-    row = next((row for row in result.get("history", {}).get("occurrences", ())
-                if row["startAt"] == session.get("startAt")), None)
-    if (state.get("id") != event_id or state["status"] != "active"
-            or state["config"].get("voiceEnabled") is not True or not row or not session_open(row, state)):
-        raise ValueError("There is no available voice session for this event.")
+    if state.get("id") != event_id or state["status"] != "active":
+        raise ValueError("This event is not active.")
+    if state["config"].get("voiceEnabled") is not True:
+        raise ValueError("Event voice is off. Ask the host to enable Temporary voice channel in Event Settings.")
+    scoped = supports_event_scoped_voice(interaction)
     await require_event_ready(interaction, public=state["config"]["visibility"] == "public")
-    joined = await call(interaction, "voice-join", {"eventId": event_id, "startAt": row["startAt"],
-                         "eventRevision": state["revision"], "occurrenceRevision": row["revision"]})
-    key = f"voice:{event_id}:{row['startAt']}"
+    if scoped:
+        joined = await call(interaction, "event-voice-join",
+                            {"eventId": event_id, "eventRevision": state["revision"]})
+        key = f"voice:{event_id}"
+        valid_session = "startAt" not in joined
+    else:
+        session = state.get("nextSession") or {}
+        row = next((row for row in result.get("history", {}).get("occurrences", ())
+                    if row["startAt"] == session.get("startAt")), None)
+        if not row or not session_open(row, state):
+            raise ValueError("There is no available voice session for this event.")
+        joined = await call(interaction, "voice-join", {"eventId": event_id, "startAt": row["startAt"],
+                             "eventRevision": state["revision"], "occurrenceRevision": row["revision"]})
+        key = f"voice:{event_id}:{row['startAt']}"
+        valid_session = joined.get("startAt") == row["startAt"]
     channel_id = joined.get("channelId")
-    if (joined.get("eventId") != event_id or joined.get("startAt") != row["startAt"]
+    if (joined.get("eventId") != event_id or not valid_session
             or joined.get("resourceKey") != key or not isinstance(channel_id, str)
             or not re.fullmatch(r"[1-9][0-9]{0,19}", channel_id) or int(channel_id) >= 2**64
             or type(joined.get("joinGraceUntil")) is not int):
