@@ -366,6 +366,13 @@ class GamerHQSkillAudit:
         self.permissions.require(SkillCapability.AUDIT_WRITE.value)
         if not action or len(action) > 100:
             raise ValueError("Skill audit action must be 1-100 characters.")
+        if self.skill_id == "progression" and action in {
+                "progression.xp.awarded", "progression.signal.recorded", "progression.achievement.unlocked"}:
+            # The existing private Progression Award notice is the one
+            # human-readable milestone projection. Raw observations stay in
+            # the Skill ledger; never spam Discord or duplicate milestone notices.
+            self.log.debug("progression_audit action=%s", action)
+            return
         # Metadata values may contain private Skill data. The shared operational
         # log gets only bounded keys; richer structured Skill audit can be added
         # later by extending the existing audit infrastructure, not by leaking it.

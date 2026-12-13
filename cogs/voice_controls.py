@@ -157,7 +157,14 @@ async def open_voice_panel(interaction, channel=None):
         service.resolve(interaction.guild, interaction.user, channel.id)
     except ValueError as exc:
         return await interaction.response.send_message(str(exc), ephemeral=True)
-    await interaction.response.send_message(f'🔊 Temporary Voice Controls — {channel.mention}', view=VoicePanel(channel.id), ephemeral=True)
+    await interaction.response.send_message(
+        f'🔊 Temporary Voice Controls — {channel.mention}\n\n'
+        '**User Limit:** 0 means unlimited.\n'
+        '**Lock / Unlock:** restrict new joins or restore previous access.\n'
+        '**Invite:** send a private message to a player who can already join; no access is granted.\n'
+        '**Block / Unblock:** prevent a player from rejoining or remove the room block.\n'
+        '**Close Voice:** delete the room after confirmation.',
+        view=VoicePanel(channel.id), ephemeral=True)
 
 
 class VoiceManageEntry(SafeView):

@@ -796,11 +796,21 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         draft['content'] = '# Draft only'
         view = ui.Main(ui.Session(self.guild, self.admin.id), draft)
         interaction = self.interaction()
-        await view.preview(interaction)
+        labels = [button.label for button in view.children]
+        self.assertEqual(labels, ['Edit Content', 'Manage Buttons', 'Review Changes',
+                                  'Reset to Default', 'Back', 'Cancel'])
+        review = next(button for button in view.children if button.label == 'Review Changes')
+        self.assertEqual(review.style, discord.ButtonStyle.primary)
+        self.assertTrue(await view.interaction_check(interaction))
+        await review.callback(interaction)
         args = interaction.response.send_message.call_args
         self.assertEqual(args.args[0], draft['content'])
         self.assertTrue(all(b.disabled and b.url is None for b in args.kwargs['view'].children))
         confirm = interaction.followup.send.call_args.kwargs['view']
+        self.assertEqual([button.label for button in confirm.children], ['Save Changes', 'Back', 'Cancel'])
+        self.assertEqual(self.draft(), before)
+        self.assertEqual(self.message(before).content, before['content'])
+        self.assertTrue(await confirm.interaction_check(interaction))
         await confirm.cancel(interaction)
         self.assertTrue(view.session.finished)
         self.assertEqual(self.draft(), before)
@@ -809,11 +819,32 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
     async def test_saved_preview_snapshot_cannot_be_mutated(self):
         draft = self.draft()
         draft['content'] = 'Previewed'
-        confirm = ui.Confirm(ui.Session(self.guild, self.admin.id), draft)
+        message = self.message(draft)
+        before = self.draft()
+        sends = message.channel.sends
+        view = ui.Main(ui.Session(self.guild, self.admin.id), draft)
+        interaction = self.interaction()
+        review = next(button for button in view.children if button.label == 'Review Changes')
+        await review.callback(interaction)
+        confirm = interaction.followup.send.call_args.kwargs['view']
+        self.assertEqual(self.draft(), before)
         draft['content'] = 'Not previewed'
-        await confirm.save(self.interaction())
+        self.assertFalse(await view.interaction_check(interaction))
+        self.assertTrue(await confirm.interaction_check(interaction))
+        save = next(button for button in confirm.children if button.label == 'Save Changes')
+        await save.callback(self.interaction())
         self.assertEqual(self.draft()['content'], 'Previewed')
+        self.assertEqual(self.draft()['message_id'], before['message_id'])
+        self.assertEqual(message.channel.sends, sends)
+        self.assertTrue(message.pinned)
         self.assertTrue(confirm.session.finished)
+
+    async def test_rules_editor_has_single_review_without_button_editor(self):
+        from services import managed_rules
+        draft = {**self.draft(), 'key': managed_rules.key(self.guild)}
+        view = ui.Main(ui.Session(self.guild, self.admin.id), draft)
+        self.assertEqual([button.label for button in view.children],
+                         ['Edit Content', 'Review Changes', 'Reset to Default', 'Back', 'Cancel'])
 
     async def test_custom_content_buttons_survive_restart_repair_and_health(self):
         draft = self.draft()

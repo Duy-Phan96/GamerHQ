@@ -2,6 +2,107 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc33] - 2026-12-13
+
+### Fixed
+
+- Improve native Event Voice join and synchronization messages; retire only a verified empty event-owned voice room after the last departure and a short safety guard (#418/#503).
+- Bound private profile game-list rendering and retain requester-private download when permitted (#523).
+
+### Improved
+
+- Directional game range navigation, private Manage Voice guidance, and member guide discoverability (#520/#522).
+- Owner-only repair report download and streamlined managed-message review, with existing preview and save safeguards (#524/#526).
+
+### Safety
+
+- Paired published Event Manager 0.1.12 (wheel SHA256 `3171a854321c49133bd04565e795dffd38a26673d664ae720cd99b259c93b685`); reverify downloaded wheel and SHA256SUMS before sealing. SDK 0.3.3, Progression 0.3.0 and unrelated Skill pins unchanged. Retain pending joins, existing event data, attendance, XP, chat and reminders; retain conservative periodic cleanup for uncertain gateway evidence. RC32 is the verified Staging/Servertest fallback. Exact final Host CI, immutable image qualification, dual-tenant restore, protected activation and actual Discord acceptance remain mandatory. No Production change.
+
+## [1.0.0-beta.2-rc32] - 2026-12-13
+
+### Fixed
+
+- Qualify event-scoped temporary voice independent of the scheduled occurrence: accepted participants share one event-owned room, created on demand and safely retired when empty (#503/#418). Keep reminders independent of voice availability.
+
+### Safety
+
+- Intended paired Event Manager 0.1.11; publication and exact private wheel verification pending. SDK 0.3.3, Progression 0.3.0 and unrelated Skill pins unchanged. Preserve existing voice opt-outs, event membership, attendance, XP, chat history and legacy occupied rooms. RC31 is the last verified Staging/Servertest fallback. No automatic wheel downgrade after new Discord effects; isolated dual-tenant restore, protected activation and actual functional acceptance required.
+
+## [1.0.0-beta.2-rc31] - 2026-12-13
+
+### Fixed
+
+- Run the existing native Lobby Administration board repair from the native Event Manager's tenant-bound polling lifecycle; verify actual extension startup and admitted-tenant isolation (#539).
+
+### Safety
+
+- Supersedes unactivated RC30; the installed RC29 remains the Staging/Servertest fallback. No new Skill version, role grant, schema, event mutation or automatic provisioning. Exact CI, sealed-image qualification and protected acceptance are still required.
+
+## [1.0.0-beta.2-rc30] - 2026-12-13
+
+### Fixed
+
+- Refresh existing native Lobby Administration boards with the persistent private Event Manager entry instead of an obsolete legacy event count; repair stale controls without provisioning or event mutations (#539).
+
+### Safety
+
+- Host-only board correction. Keep Event Manager 0.1.10, SDK 0.3.3, Progression 0.3.0 and unrelated Skill pins unchanged. Existing managed channel identity and private ACLs remain required; no event deletion, schema changes or role expansion. Exact CI, sealed-image qualification, protected activation and actual Discord acceptance remain mandatory.
+
+## [1.0.0-beta.2-rc29] - 2026-12-12
+
+### Fixed
+
+- Restore native owner/administrator Lobby Admin access and independent deleted-event cleanup review without changing moderator authority or Skill versions (#539).
+
+### Safety
+
+- Host-only access correction. Preserve Event Manager 0.1.10, SDK 0.3.3, Progression 0.3.0 and unrelated Skill pins; reuse existing native lifecycle and retained-chat cleanup. No new deletion semantics, role grants, schema or XP-policy changes. Exact CI, sealed-image qualification, protected activation and functional acceptance remain required. Organizer assignment remains subject to existing trusted authorization.
+
+## [1.0.0-beta.2-rc28] - 2026-12-12
+
+### Fixed
+
+- Restore the persistent Moderator Lobby Admin entry when the native Event Manager starts; existing boards work without republication (#503).
+
+### Safety
+
+- Host-only correction; keep Event Manager 0.1.10, SDK 0.3.3, Progression 0.3.0 and unrelated Skill pins unchanged. No ACL, schema or XP-policy changes. Exact CI, sealed-image qualification, protected activation and functional acceptance remain required.
+
+## [1.0.0-beta.2-rc27] - 2026-12-12
+
+### Fixed
+
+- Qualify the Event Manager 0.1.10 correction for immutable management requests in moderator lobby closure, direct invitation notification, voice join and reminder reservation (#503).
+
+### Safety
+
+- Retain the RC26 Host application and all existing role, revision and tenant guards; no SDK, Progression or other Skill changes. Published private wheel provenance, exact image qualification, successor controller and protected acceptance are separate gates. No event XP epoch/backfill, Production role retirement or automatic activation.
+
+## [1.0.0-beta.2-rc26] - 2026-12-12
+
+### Added
+
+- Event Experience Patch (#503): role-aware event navigation, Moderator Lobby Admin, direct event invitations, on-demand occurrence voice controls and improved reminder delivery; preserve existing official-event organizer assignment and Phase 5 completion controls.
+
+### Fixed
+
+- Make `/profile` replies private to the requester, including selected-member lookup; retain the self-only My Progression entry (#513).
+
+### Safety
+
+- Qualify Event Manager 0.1.9 with unchanged SDK 0.3.3 and published Progression 0.3.0; preserve existing Skill pins, XP receipts and tenant data. The 60-minute attendance policy and Say Thanks XP remain separate #511/#458 work; do not activate the old event-XP epoch. Exact final-head CI, independently approved Skill publication, sealed image/restore and protected Staging/Production gates remain required.
+
+## [1.0.0-beta.2-rc25] - 2026-12-11
+
+### Added
+
+- Phase 5: private My Progression view, configurable XP and achievements, cosmetic rewards, optional opt-in leaderboard, and revision-reviewed admin configuration (#458).
+- Confirmed native event attendance and successful hosting integrate with durable, tenant-scoped XP receipts; voice interval and replay guards protect awards.
+
+### Safety
+
+- Pin the published Progression 0.3.0 wheel by SHA256; qualify exact published Event Manager 0.1.8 and SDK 0.3.3 independently. Preserve Recurring Posts and AWIN pins. No automatic activation, historical event backfill or permission-bearing reward role grants. Separate capability admission, tenant cutover, sealed image/restore and protected Staging/Production gates remain required.
+
 ## [1.0.0-beta.2-rc24] - 2026-12-11
 
 ### Fixed

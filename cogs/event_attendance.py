@@ -199,12 +199,14 @@ class InvitationView(EventView):
             return await interaction.followup.send(str(error)[:300], ephemeral=True)
         self.stop()
         await interaction.edit_original_response(content=f"Invitation {result['state']}.", view=None)
-        if accept is True and result["state"] == "accepted" and result["synchronizationPending"] is True:
-            # The Skill has committed the member's own invitation response.
-            # Reconcile this exact event as a trusted continuation, just like
-            # attendance/leave; do not grant the member general manage access.
-            await self.cog.finish(interaction, row["eventId"], "You are now an event member.",
-                                  after_member_change=True)
+        committed = ((accept is True and result["state"] == "accepted")
+                     or (accept is False and result["state"] == "declined"))
+        if result.get("synchronizationPending") is True and committed:
+            # A declined direct invitation also revokes its temporary chat ACL.
+            # The committed self-response authorizes only this reconciliation.
+            message = ("You are now an event member." if result["state"] == "accepted"
+                       else "Invitation declined. Event chat access is being synchronized.")
+            await self.cog.finish(interaction, row["eventId"], message, after_member_change=True)
 
     @discord.ui.button(label="Accept", style=discord.ButtonStyle.success, row=1)
     async def accept(self, interaction, button):

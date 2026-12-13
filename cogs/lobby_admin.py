@@ -12,7 +12,7 @@ import discord
 from discord.ext import commands, tasks
 
 from database import db
-from services.tenant_routing import tenant_cycle
+from services.tenant_routing import tenant_cycle, add_shared_entry_view
 from services import lobby_service as rules
 from services.lobby_dashboard import event_lock, cleanup_ended
 from services.onboarding_service import alias
@@ -23,6 +23,10 @@ NAME = 'lobby-admin'
 LABEL = '📋・lobby-admin'
 HEADER = '# 📋 Lobby Administration'
 PAGE_SIZE = 6
+ENTRY_ID = 'gamerhq:lobby_admin:open'
+NATIVE_BOARD_CONTENT = (HEADER + '\n\nNative events are managed by Event Manager. '
+    'Open the private overview to view all server events or review retained chats of deleted events. '
+    'Deletion requires a separate event-specific confirmation. Occupied voice rooms are never forcibly deleted.')
 _OPEN = "(status='scheduled' OR (status IN ('cancelled','completed') AND (voice_channel_id IS NOT NULL OR private_channel_id IS NOT NULL)))"
 _locks = {}
 _signatures = {}
@@ -169,12 +173,22 @@ def close_record(guild, actor, event_id, expected):
     return db.get_lfg_event(event_id)
 
 
+def native_entry_matches(message):
+    """Repair the persisted legacy controls, even when board text is current."""
+    children = [child for row in getattr(message, 'components', ())
+                for child in getattr(row, 'children', ())]
+    return (len(children) == 1 and getattr(children[0], 'custom_id', None) == ENTRY_ID
+            and getattr(children[0], 'disabled', True) is False)
+
+
 async def refresh_board(guild, *, publish=False):
     async with _locks.setdefault(guild.id, asyncio.Lock()):
         channel = destination(guild)
         if channel is None:
             return False
-        content, _, _, _ = overview(guild)
+        from hosts.gamerhq.event_cutover import owns_events
+        native = owns_events(guild.id)
+        content = NATIVE_BOARD_CONTENT if native else overview(guild)[0]
         signature = (channel.id, db.get_setting(board_key(guild)), content)
         if not publish and _signatures.get(guild.id) == signature:
             return True
@@ -191,10 +205,12 @@ async def refresh_board(guild, *, publish=False):
                 message = await channel.fetch_message(int(raw))
             except discord.NotFound:
                 return False
-            if message.author.id != guild.me.id or not (message.content or '').startswith(HEADER):
+            if (message.id != int(raw) or message.author.id != guild.me.id
+                    or not (message.content or '').startswith(HEADER)):
                 return False
-            if message.content != content:
-                if destination(guild) is None:
+            if message.content != content or (native and not native_entry_matches(message)):
+                current = destination(guild)
+                if current is None or current.id != channel.id:
                     return False
                 await message.edit(content=content, view=AdminEntry(), allowed_mentions=discord.AllowedMentions.none())
         _signatures[guild.id] = (channel.id, str(message.id), content)
@@ -214,9 +230,83 @@ class AdminSession(SafeView):
         return bool(valid)
 
 
+async def native_admin_cog(interaction):
+    """Review current administrator and tenant before entering native controls."""
+    from database import tenants
+    from hosts.gamerhq.event_cutover import owns_events
+    guild = interaction.guild
+    if not admin(guild, interaction.user):
+        raise PermissionError("Only the server owner or an administrator can manage all lobbies.")
+    tenants.require_guild(guild.id)
+    if not owns_events(guild.id):
+        raise ValueError("Native Event Manager is not active for this server.")
+    member = await current_admin(guild, interaction.user.id)
+    if member.id != interaction.user.id:
+        raise PermissionError("Current administrator identity could not be verified.")
+    cog = interaction.client.get_cog("EventManager")
+    if cog is None:
+        raise ValueError("Native Event Manager is unavailable.")
+    return cog
+
+
+async def open_native_overview(interaction):
+    """Private entry, even when there are no personal or open events."""
+    if not admin(interaction.guild, interaction.user):
+        return await interaction.response.send_message(
+            "Only the server owner or an administrator can open this overview.", ephemeral=True)
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    try:
+        await native_admin_cog(interaction)
+    except (ValueError, PermissionError, RuntimeError, discord.HTTPException, TimeoutError, OSError):
+        return await interaction.edit_original_response(
+            content="Native lobby administration is unavailable. Review current access and Event Manager health.", view=None)
+    await interaction.edit_original_response(
+        content="# Lobby Administration · Event Manager\n"
+                "Manage all current server events, including sessions closed by moderators, "
+                "or review retained chats of deleted events for cleanup. "
+                "Deletion requires a separate event-specific confirmation.",
+        view=NativeAdminHub(interaction.guild.id, interaction.user.id),
+        allowed_mentions=discord.AllowedMentions.none())
+
+
+class NativeAdminHub(AdminSession):
+    """Reuse the native lifecycle and cleanup controls; never write legacy SQL."""
+    def __init__(self, guild_id, actor_id):
+        super().__init__(guild_id, actor_id, timeout=240)
+
+    async def dispatch(self, interaction, *, cleanup):
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        from skill_runtime.runtime.management_router import SkillManagementError
+        from skill_runtime import ManagementConflictError
+        try:
+            cog = await native_admin_cog(interaction)
+            if cleanup:
+                await cog.cleanup_picker(interaction)
+            else:
+                await cog.navigate(interaction, "manage", ignore_channel=True, server=True)
+        except (ValueError, PermissionError, RuntimeError, ManagementConflictError,
+                SkillManagementError, discord.HTTPException, TimeoutError, OSError):
+            await interaction.followup.send(
+                "Native lobby review is unavailable. No deletion was requested.", ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none())
+
+    @discord.ui.button(label="All Server Events", style=discord.ButtonStyle.primary)
+    async def all_events(self, interaction, button):
+        await self.dispatch(interaction, cleanup=False)
+
+    @discord.ui.button(label="Deleted Events – Cleanup", style=discord.ButtonStyle.secondary)
+    async def deleted_events(self, interaction, button):
+        await self.dispatch(interaction, cleanup=True)
+
+
 async def open_overview(interaction):
     if not admin(interaction.guild, interaction.user):
         return await interaction.response.send_message('Only the server owner or an administrator can open this overview.', ephemeral=True)
+    from hosts.gamerhq.event_cutover import owns_events
+    if owns_events(interaction.guild.id):
+        return await open_native_overview(interaction)
     await interaction.response.defer(ephemeral=True)
     content, rows, total, page = overview(interaction.guild)
     await interaction.edit_original_response(content=content,
@@ -227,7 +317,7 @@ class AdminEntry(SafeView):
     def __init__(self):
         super().__init__(timeout=None)
 
-    @discord.ui.button(label='View / Manage Lobbies', emoji='📋', custom_id='gamerhq:lobby_admin:open', style=discord.ButtonStyle.primary)
+    @discord.ui.button(label='View / Manage Lobbies', emoji='📋', custom_id=ENTRY_ID, style=discord.ButtonStyle.primary)
     async def open(self, interaction, button):
         await open_overview(interaction)
 
@@ -326,6 +416,14 @@ async def open_management(interaction):
     text = (f'{HEADER}\nCreate or update **{LABEL}** in **{parent.name}**?\n'
             'Only the owner, administrators and GamerHQ can read it. The pinned overview refreshes every minute. '
             'This setup never closes events or deletes channels. Unknown same-name channels are not adopted.')
+    from cogs.lobby_moderation import supported, open_setup
+    if supported(interaction):
+        entry = discord.ui.Button(label="Moderator Lobby Admin", style=discord.ButtonStyle.secondary)
+        async def open_moderator_setup(interaction):
+            if await view.interaction_check(interaction):
+                await open_setup(interaction)
+        entry.callback = open_moderator_setup
+        view.add_item(entry)
     await interaction.response.send_message(text, view=view, ephemeral=True)
 
 
@@ -401,6 +499,8 @@ class LobbyAdmin(commands.Cog):
 
     async def cog_load(self):
         self.bot.add_view(AdminEntry())
+        from cogs.lobby_moderation import ModeratorEntry
+        add_shared_entry_view(self.bot, ModeratorEntry())
         self.refresh.start()
 
     def cog_unload(self):
@@ -410,12 +510,9 @@ class LobbyAdmin(commands.Cog):
     @tenant_cycle
     async def refresh(self):
         for guild in self.bot.guilds:
-            from hosts.gamerhq.event_cutover import owns_events
             if guild.unavailable:
                 continue
             try:
-                if owns_events(guild.id):
-                    continue
                 await refresh_board(guild)
             except Exception:
                 log.warning('Lobby admin overview unavailable guild=%s; use Server Management to review.', guild.id)

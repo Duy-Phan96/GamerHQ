@@ -33,15 +33,15 @@ class ReviewedSkillDeploymentPlanTests(unittest.TestCase):
             recurring.reviewed_commit,
             "7656616a3259d70bc09ac10446cb0965d9ec6a6c",
         )
-        self.assertEqual(progression.source_kind, "github-commit")
+        self.assertEqual(progression.source_kind, "release-wheel")
         self.assertEqual(
             progression.source_repository,
             "Duy-Phan96/gamerhq-skill-xp-progression",
         )
-        self.assertEqual(
-            progression.reviewed_commit,
-            "b8226977adad5ea966f77805f6a4c0f56b78be17",
-        )
+        self.assertIsNone(progression.reviewed_commit)
+        self.assertEqual(progression.exact_version, "0.3.0")
+        self.assertEqual(progression.sha256, "e07c16b28aa975d3032166c8e51088d1bbf876607e7fab2bfda9af64659aca9d")
+        self.assertEqual(progression.requirement, "gamerhq-skill-xp-progression @ https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.3.0/gamerhq_skill_xp_progression-0.3.0-py3-none-any.whl#sha256=e07c16b28aa975d3032166c8e51088d1bbf876607e7fab2bfda9af64659aca9d")
         self.assertEqual(awin.source_kind, "github-commit")
         self.assertEqual(
             awin.source_repository,
@@ -56,10 +56,11 @@ class ReviewedSkillDeploymentPlanTests(unittest.TestCase):
         self.assertEqual(plan["schemaVersion"], "1")
         self.assertTrue(plan["requiresImageRebuild"])
         self.assertFalse(plan["runtimeInstallAllowed"])
-        reviewed = {item["distribution"]: item["reviewedCommit"] for item in plan["packages"]}
-        self.assertEqual(reviewed["gamerhq-skill-recurring-posts"], recurring.reviewed_commit)
-        self.assertEqual(reviewed["gamerhq-skill-xp-progression"], progression.reviewed_commit)
-        self.assertEqual(reviewed["gamerhq-skill-awin-affiliate"], awin.reviewed_commit)
+        reviewed = {item["distribution"]: item for item in plan["packages"]}
+        self.assertEqual(reviewed["gamerhq-skill-recurring-posts"]["reviewedCommit"], recurring.reviewed_commit)
+        self.assertEqual(reviewed["gamerhq-skill-xp-progression"]["sha256"], progression.sha256)
+        self.assertEqual(reviewed["gamerhq-skill-xp-progression"]["exactVersion"], "0.3.0")
+        self.assertEqual(reviewed["gamerhq-skill-awin-affiliate"]["reviewedCommit"], awin.reviewed_commit)
         json.dumps(plan)
 
     def test_comments_and_blank_lines_are_ignored(self):

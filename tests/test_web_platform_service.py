@@ -268,6 +268,16 @@ class WebPlatformServiceTests(unittest.IsolatedAsyncioTestCase):
             payload={},
         )
 
+    async def test_browser_cannot_request_event_voice_retirement(self):
+        for actor in (None, 50):
+            with self.assertRaises(WebPlatformAuthorizationError):
+                await self.service.call_management(
+                    guild_id=123, skill_id="event-manager",
+                    contract_id="event-manager.event-voice-retire.v1",
+                    payload={"eventId": "raid", "channelId": "300"},
+                    authorized_guild_ids=(123,), actor_id=actor)
+        self.runtime.call_management.assert_not_awaited()
+
     async def test_install_skill_reuses_authoritative_runtime_state(self):
         result = await self.service.install_skill(
             guild_id=123,

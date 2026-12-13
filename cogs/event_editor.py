@@ -588,7 +588,8 @@ class SkillEventEditor(discord.ui.View):
         for control in (DateSelect(self), TimeSelect(self), PlayersSelect(self), RecurrenceSelect(self)):
             self.add_item(control)
         self.ampm_button.label = self.period
-        self.voice_lead.label = f"{self.draft.get('voiceLeadMinutes', 15)}m" if self.reminders_enabled() else "Voice off"
+        self.voice_lead.label = f"{self.draft.get('voiceLeadMinutes', 15)}m" if self.reminders_enabled() else (
+            "Reminder off" if any(f.config_path == "remindersEnabled" for f in self.fields) else "Voice off")
         self.visibility_button.label = "Public" if self.draft.get("visibility") == "public" else "Private"
         self.visibility_button.emoji = "🌐" if self.draft.get("visibility") == "public" else "🔒"
         for button in (self.edit_title, self.ampm_button, self.voice_lead, self.visibility_button, self.preview):
@@ -606,7 +607,7 @@ class SkillEventEditor(discord.ui.View):
             + (f"{safe(self.draft['description'], 180)}\n" if self.draft.get("description") else "")
             + f"**📅 Date:** {safe(date)}\n**🕐 Time:** {self._display_time()} · {safe(self.timezone_name)}\n"
             f"**👥 Players:** {self.max_players}\n**🔁 Repeat:** {self.recurrence_label()}\n"
-            f"**🔔 Voice invite:** {lead}\n**👁️ Visibility:** {'🌐 Public' if self.draft.get('visibility') == 'public' else '🔒 Private · Invite only'}\n"
+            f"**🔔 Reminder:** {lead}\n**🔊 Event voice:** {'On' if self.draft.get('voiceEnabled') else 'Off'}\n**👁️ Visibility:** {'🌐 Public' if self.draft.get('visibility') == 'public' else '🔒 Private · Invite only'}\n"
             "Discord will display the final event in each member's local time.")
 
     async def interaction_check(self, interaction):
@@ -725,8 +726,10 @@ class SkillEventEditor(discord.ui.View):
                 result = await api(interaction, "update" if self.event_id else "create", self.payload())
                 self.submitted = True
                 event = result["event"]
+                synchronized = False
                 try:
                     synced = await api(interaction, "reconcile", {"eventId": event["id"]})
+                    synchronized = True
                     message = "Event saved and its persistent area synchronized." if event.get("config", {}).get("chatEnabled", True) else "Event saved. Event chat is off."
                     if synced and synced.get("publicCard") == "PUBLISHED":
                         message += " Public event card published in Looking for Group."
@@ -742,14 +745,14 @@ class SkillEventEditor(discord.ui.View):
                 await interaction.edit_original_response(content=message, view=None)
                 self.stop()
                 if "invited" in event:
-                    from cogs.event_manager import notify_invited
+                    from cogs.event_manager import notify_saved_invites
                     recipients = set(event["invited"]) - self.original_invites
                     if recipients:
-                        delivery = await notify_invited(interaction.guild, recipients)
+                        delivery = await notify_saved_invites(interaction, event, recipients, synchronized=synchronized)
                         await interaction.followup.send(
                             f"Invitations saved. DM delivery: {delivery['delivered']} confirmed, "
                             f"{delivery['unconfirmed']} unconfirmed. "
-                            "All invited players can use /lfg invitations even without a DM.",
+                            "Invited players can use their event chat when access is ready, or /lfg invitations even without a DM.",
                             ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
             except (ValueError, RuntimeError) as error:
                 await interaction.followup.send(str(error)[:1500], ephemeral=True)
