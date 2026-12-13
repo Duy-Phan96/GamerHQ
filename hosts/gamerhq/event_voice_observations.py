@@ -61,7 +61,12 @@ class EventVoiceObservations:
         key = (guild.id, channel.id)
         self.invalidate(*key)
         cached = self._cached(guild, channel)
-        if cached is None or type(actor_id) is not int or actor_id <= 0:
+        # A freshly REST-created channel may not be cached yet. The explicit
+        # Host request is known, but its actor remains pending until a trusted
+        # gateway join/leave is observed. No absence is inferred from REST.
+        if (self.ready() is not True or guild.unavailable is not False
+                or not isinstance(channel, discord.VoiceChannel) or channel.guild.id != guild.id
+                or type(actor_id) is not int or actor_id <= 0):
             self._join_graces.pop(key, None)
             return
         previous = self._join_graces.get(key)
@@ -74,8 +79,9 @@ class EventVoiceObservations:
             pending = set(previous[1])
         else:
             pending = set()
-        pending.difference_update(cached.voice_states)
-        if actor_id not in cached.voice_states:
+        connected = cached.voice_states if cached is not None else {}
+        pending.difference_update(connected)
+        if actor_id not in connected:
             pending.add(actor_id)
         if len(pending) > 500 or (key not in self._join_graces and len(self._join_graces) >= MAX_OBSERVATIONS):
             self._join_graces.pop(key, None)

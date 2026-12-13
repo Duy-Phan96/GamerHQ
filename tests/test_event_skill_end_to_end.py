@@ -263,6 +263,10 @@ def test_installed_event_scoped_voice_runtime_uses_one_owned_room_without_occurr
         bot = SimpleNamespace(guilds=[guild], get_guild=lambda ident: guild if ident == 1 else None)
         db.set_setting("skill_resources:1:event-manager", json.dumps({"categoryId": 10, "allowPublic": False}))
         runtime = GamerHQSkillRuntime(bot)
+        guild.unavailable = False
+        now = 1000
+        runtime.event_voice_observations.ready = lambda: True
+        runtime.event_voice_observations.clock = lambda: now
         load_external_skill_packages(runtime, ("event-manager",))
         await runtime.register_all()
         if not any(api.id == "event-manager.event-voice-join.v1"
@@ -300,6 +304,23 @@ def test_installed_event_scoped_voice_runtime_uses_one_owned_room_without_occurr
             assert guild.create_voice_channel.await_args.args[0] == "Future Raid"
             assert (await call("get", {"eventId": created["id"]}))["history"] == history
             assert len(resources.messages) == 1
+            if any(api.id == "event-manager.event-voice-retire.v1"
+                   for api in runtime.registry.get("event-manager").manifest.management_apis.exposes):
+                room = guild.get_channel(300)
+                room.delete = AsyncMock(side_effect=lambda **kw: resources.channels.remove(room))
+                retire = {"eventId": created["id"], "channelId": "300"}
+                with pytest.raises(PermissionError):
+                    await call("event-voice-retire", retire)
+                assert await call("event-voice-retire", retire, actor=None) == {"retired": False}
+                room.voice_states, room.members = {50: object()}, [member]
+                runtime.event_voice_observations.transition(guild, 50, None, room)
+                room.voice_states, room.members = {}, []
+                runtime.event_voice_observations.transition(guild, 50, room, None)
+                now += 3
+                assert await call("event-voice-retire", retire, actor=None) == {"retired": True}
+                room.delete.assert_awaited_once()
+                assert (await call("get", {"eventId": created["id"]}))["history"] == history
+                assert len(resources.messages) == 1
         finally:
             await runtime.close()
     asyncio.run(scenario())
