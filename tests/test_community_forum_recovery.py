@@ -7,12 +7,12 @@ import discord
 
 from database import db
 from services import server_operations as ops
-from tests.test_community_forums import ForumOperationTests
+from tests import test_community_forums as fixtures
 
 
 class ForumRecoveryTests(unittest.IsolatedAsyncioTestCase):
-    setUp = ForumOperationTests.setUp
-    owner = ForumOperationTests.owner
+    setUp = fixtures.ForumOperationTests.setUp
+    owner = fixtures.ForumOperationTests.owner
 
     async def forum_plan(self, actor, mode):
         plan = await ops.preview(
