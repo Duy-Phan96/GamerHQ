@@ -89,6 +89,58 @@ class ProductionTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_storage_primitives_compose_without_mutating_fixture(self):
+        # Reuse setUp's synthetic configuration and disposable database.
+        source = self.path
+        snapshot = self.root / 'snapshot.db'
+        restored = self.root / 'restored.db'
+
+        def logical_state(path):
+            with contextlib.closing(sqlite3.connect(
+                path.resolve().as_uri() + '?mode=ro', uri=True
+            )) as conn:
+                return (
+                    conn.execute(
+                        "SELECT value FROM settings WHERE key='r5_fixture'"
+                    ).fetchone(),
+                    conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table' "
+                        "AND name='managed_message_content'"
+                    ).fetchone(),
+                )
+
+        with contextlib.closing(sqlite3.connect(source)) as writer:
+            self.assertEqual(writer.execute('PRAGMA journal_mode=WAL').fetchone()[0], 'wal')
+            writer.execute('DROP TABLE managed_message_content')
+            writer.execute("INSERT INTO settings VALUES ('r5_fixture', 'original')")
+            writer.commit()
+            backup.backup_database(snapshot, source=source)
+            backup.verify(snapshot)
+
+            # A later committed change must not alter the captured snapshot.
+            writer.execute("UPDATE settings SET value='later' WHERE key='r5_fixture'")
+            writer.commit()
+            expected = (('original',), None)
+            self.assertEqual(logical_state(snapshot), expected)
+            self.assertEqual(logical_state(source), (('later',), None))
+
+            # Rehearse on preflight's temporary copy, not either fixture DB.
+            values = dict(self.values, GAMERHQ_DB_PATH=str(snapshot))
+            original_bytes = snapshot.read_bytes()
+            errors, notices = preflight.check(values, backup_dir=self.root)
+            self.assertEqual(errors, [])
+            self.assertTrue(notices)
+            self.assertEqual(snapshot.read_bytes(), original_bytes)
+            self.assertEqual(logical_state(snapshot), expected)
+            self.assertEqual(logical_state(source), (('later',), None))
+
+            # Restore to a new disposable path, never overwrite either DB.
+            backup.backup_database(restored, source=snapshot)
+            backup.verify(restored)
+            self.assertEqual(logical_state(restored), expected)
+            self.assertEqual(logical_state(snapshot), expected)
+            self.assertEqual(logical_state(source), (('later',), None))
+
     def test_retention_is_opt_in_and_only_daily_namespace(self):
         folder = self.root / 'backups'
         today = date(2026, 9, 22)
