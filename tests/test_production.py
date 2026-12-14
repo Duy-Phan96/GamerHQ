@@ -2,16 +2,20 @@
 import contextlib
 from datetime import date, timedelta
 import io
+import hashlib
 import json
 import os
 from pathlib import Path
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from database import db
 from tools import backup_database as backup, production_preflight as preflight, container_health
+from tools.release_engine.artifact import ArtifactIdentity, ByteOutcome, verify_stream
 
 
 class ProductionTests(unittest.TestCase):
@@ -140,6 +144,68 @@ class ProductionTests(unittest.TestCase):
             self.assertEqual(logical_state(restored), expected)
             self.assertEqual(logical_state(snapshot), expected)
             self.assertEqual(logical_state(source), (('later',), None))
+
+    def test_r5_preflight_in_separate_offline_process(self):
+        # Both the child and its inputs are disposable offline test fixtures.
+        snapshot = backup.backup_database(self.root / 'snapshot.db', source=self.path)
+        corrupt = self.root / 'corrupt.db'
+        corrupt.write_bytes(b'not a SQLite database')
+        before = snapshot.read_bytes()
+        source_before = self.path.read_bytes()
+        expected = ArtifactIdentity(len(before), 'sha256:' + hashlib.sha256(before).hexdigest())
+        parent_db_path = db.DB_PATH
+        repository = Path(__file__).resolve().parents[1]
+        child_source = """
+import json
+import os
+import sys
+from pathlib import Path
+from tools.test import offline_environment
+
+payload = json.load(sys.stdin)
+with offline_environment():
+    from tools import production_preflight
+    errors, notices = production_preflight.check(
+        payload['values'], backup_dir=Path(payload['backup_dir'])
+    )
+    print(json.dumps({
+        'passed': not errors,
+        'rehearsed': bool(notices),
+        'parent_marker_present': 'GAMERHQ_R5_PARENT_MARKER' in os.environ,
+    }))
+"""
+        child_env = {'PATH': os.defpath, 'PYTHONUTF8': '1'}
+        if os.name == 'nt' and 'SystemRoot' in os.environ:
+            child_env['SystemRoot'] = os.environ['SystemRoot']
+        cases = (
+            ('valid', dict(self.values, GAMERHQ_DB_PATH=str(snapshot)), True),
+            ('invalid configuration', dict(
+                self.values, GAMERHQ_DB_PATH=str(snapshot), GUILD_ID='invalid'
+            ), False),
+            ('corrupt fixture', dict(self.values, GAMERHQ_DB_PATH=str(corrupt)), False),
+        )
+        with patch.dict(os.environ, {'GAMERHQ_R5_PARENT_MARKER': 'parent-only'}):
+            for name, values, passed in cases:
+                with self.subTest(case=name):
+                    with snapshot.open('rb') as stream:
+                        self.assertEqual(verify_stream(stream, expected).outcome, ByteOutcome.MATCH)
+                    result = subprocess.run(
+                        [sys.executable, '-c', child_source],
+                        input=json.dumps({'values': values, 'backup_dir': str(self.root)}),
+                        text=True, capture_output=True, check=True, timeout=60,
+                        cwd=repository, env=child_env,
+                    )
+                    self.assertEqual(json.loads(result.stdout), {
+                        'passed': passed,
+                        'rehearsed': passed,
+                        'parent_marker_present': False,
+                    })
+                    self.assertEqual(os.environ['GAMERHQ_R5_PARENT_MARKER'], 'parent-only')
+                    self.assertEqual(db.DB_PATH, parent_db_path)
+                    self.assertEqual(self.path.read_bytes(), source_before)
+                    self.assertEqual(corrupt.read_bytes(), b'not a SQLite database')
+                    with snapshot.open('rb') as stream:
+                        self.assertEqual(verify_stream(stream, expected).outcome, ByteOutcome.MATCH)
 
     def test_retention_is_opt_in_and_only_daily_namespace(self):
         folder = self.root / 'backups'
