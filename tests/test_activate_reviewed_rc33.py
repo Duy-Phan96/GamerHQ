@@ -168,6 +168,14 @@ class World:
                 and self.local == rc33.OLD and "up" not in self.mutations)
 
 
+@pytest.fixture(autouse=True)
+def keep_umask():
+    """main() tightens the umask; other test modules must not inherit it."""
+    previous = os.umask(0o022)
+    yield
+    os.umask(previous)
+
+
 @pytest.fixture
 def world(tmp_path, monkeypatch):
     return build(tmp_path, monkeypatch)
@@ -200,7 +208,7 @@ def build(root, monkeypatch):
 
             def __getattr__(self, key):
                 return 0 if key == "st_uid" and self.info.st_uid == uid else getattr(self.info, key)
-        monkeypatch.setattr(Path, "lstat", lambda self: Stat(real(self)))
+        monkeypatch.setattr(Path, "lstat", lambda self: Stat(real(self)) if "rc33-activation" in self.parts else real(self))
     made = World(root)
     monkeypatch.setattr(rc33, "run", made.run)
     return made
