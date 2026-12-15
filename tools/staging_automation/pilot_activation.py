@@ -72,6 +72,7 @@ def require_backup_capacity(backend, slots):
 
 def prepare_session(backend, approved_image):
     """Called under the protected operation lock after owner-approved OIDC."""
+    require_backup_capacity(backend, 4)
     preview = backend._verify_tenant_pilot(expected_image=approved_image)
     if preview.get('state') != 'PILOT_PREVIEW_VERIFIED':
         return preview
@@ -139,7 +140,8 @@ def prepare(backend, preview, approved_image, *, now, read=github):
     def recheck(checked_at):
         try:
             verify_activation_checkpoint(profile['backupRoot'], preview, policy['tenantPilot'], actual,
-                                         verified_at=verified_at, now=checked_at)
+                                         verified_at=verified_at, now=checked_at,
+                                         primary_guild=profile['stagingGuildId'])
         except (ValueError, OSError) as error:
             code = str(error)
             raise Denied(code if code in {'PILOT_PREVIEW_EXPIRED', 'PILOT_BASELINE_CHANGED'} else 'PILOT_CHECKPOINT_REJECTED') from None
