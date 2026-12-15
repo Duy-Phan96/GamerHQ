@@ -82,7 +82,7 @@ def test_pilot_schema_check_is_read_only_and_rejects_unmigrated_database(tmp_pat
 def test_protected_preparation_builds_and_probes_without_live_apply(checkpoint, monkeypatch):
     from hosts.gamerhq import skill_staging
     from tools import staging_tenant_rehearsal
-    from tools.staging_automation import host_promotion, pilot_activation
+    from tools.staging_automation import host_promotion, pilot_activation, package_verification
 
     path, proof, binding, original = checkpoint
     proof.update(state='PILOT_PREVIEW_VERIFIED', gatewayStarted=False, verifiedAt=900)
@@ -109,6 +109,16 @@ def test_protected_preparation_builds_and_probes_without_live_apply(checkpoint, 
     monkeypatch.setattr(host_promotion, 'retained_state', lambda *a: {'installed': (1, 1, 0, '0.1.1')})
     build = Mock(return_value=image)
     monkeypatch.setattr(host_promotion, 'build_reviewed_overlay', build)
+    wheels = Mock(return_value=[{'distribution': 'gamerhq-skill-event-manager'}])
+    from services.discord_permissions import CORE_FEATURE_PERMISSIONS
+    evidence = Mock(return_value={
+        'contracts': {name: {'discord_guild_permissions': []} for name in package_verification.BUNDLED_ENTRIES},
+        'core': {name: list(dict.fromkeys(flags)) for name, flags in CORE_FEATURE_PERMISSIONS.items()},
+    })
+    permissions = Mock()
+    monkeypatch.setattr(package_verification, 'protected_wheels', wheels)
+    monkeypatch.setattr(package_verification, 'image_evidence', evidence)
+    monkeypatch.setattr(package_verification, 'verify_candidate_permissions', permissions)
     ci = lambda *args: {'workflow_id': 361334574, 'head_sha': source, 'conclusion': 'success'}
     with pytest.raises(Denied, match='PILOT_PREVIEW_EXPIRED'):
         pilot_activation.prepare(backend, proof, original['baselineImage'], now=901 + PREVIEW_MAX_AGE, read=ci)
@@ -119,6 +129,9 @@ def test_protected_preparation_builds_and_probes_without_live_apply(checkpoint, 
     assert result['containerRollbackRehearsal'] == 'PASS'
     rollback.assert_called_once_with(backend, original['baselineImage'], image)
     assert verify_remote.call_args.kwargs == {'approved_pilot': (1, 2), 'read_only_artifacts': True, 'probe_storage': False}
+    evidence.assert_called_once_with(backend, image, {}, wheels=wheels.return_value, permissions=True)
+    assert permissions.call_args.args[1] == (1, 2)
+    assert permissions.call_args.args[2] == package_verification.candidate_requirements(evidence.return_value)
     calls = [call.args[0] for call in backend.run.call_args_list]
     assert len(calls) == 3
     assert calls[0][:4] == ['docker', 'exec', '--user', '10001:10001']

@@ -117,6 +117,8 @@ def prepare(backend, preview, approved_image, *, now, read=github):
     from hosts.gamerhq.skill_staging import verify_remote
     from tools.staging_tenant_rehearsal import approved_binding, rehearsal_binding, startup_override, verify_activation_checkpoint
     from .host_promotion import build_reviewed_overlay, require_baseline_skill, require_runtime_lifecycle, retained_state
+    from .package_verification import (candidate_requirements, image_evidence, protected_wheels,
+                                       verify_candidate_permissions)
 
     started = time.monotonic()
     policy = backend.policy
@@ -161,6 +163,11 @@ def prepare(backend, preview, approved_image, *, now, read=github):
                 raise Denied('MIGRATION_REQUIRES_OWNER')
 
     candidate = build_reviewed_overlay(backend, approved_image, pin['commit'], pin['archiveSha256'], baseline, compatibility)
+    # The overlay has already matched independent Git tree and image-layer
+    # evidence. Re-open the protected release wheels and check actual installed
+    # payloads before composing candidate requirements with fresh REST proof.
+    package_evidence = image_evidence(backend, candidate, {}, wheels=protected_wheels(profile), permissions=True)
+    verify_candidate_permissions(profile, cohort, candidate_requirements(package_evidence))
     launch = startup_override(profile, policy, candidate)
     canonical = json.dumps(launch, sort_keys=True, separators=(',', ':')).encode()
     # Both variants are checked with no mounts, no credentials and no network.

@@ -227,6 +227,11 @@ def main():
     with tempfile.TemporaryDirectory(prefix='host-promotion-ci-') as root:
         backend = HostBackend({'workRoot': root}, {'hostPromotion': {'commit': COMMIT, 'archiveSha256': ARCHIVE_SHA256}})
         image = build_overlay(backend, args.base_image)
+        from tools.staging_automation.package_verification import require_single_layer
+        require_single_layer(backend, args.base_image, image)
+        # build_overlay independently checked both effective trees and all
+        # installed Skill bytes/contracts against the pinned baseline.
+        print('REVIEWED_SINGLE_LAYER_AND_INSTALLED_BYTES_PASS')
         probe = '''import asyncio,json
 from bot import bot
 from cogs.event_editor import SkillEventEditor,WeekdayView,EventPreviewView

@@ -294,3 +294,13 @@ def test_overlay_context_rejects_unreviewed_base_reference(tmp_path):
     with pytest.raises(Denied, match="IMMUTABLE_RELEASE_CHANGED"):
         write_overlay_context(tmp_path / "absent.tar", tmp_path / "context", "unreviewed:latest", COMMIT)
     assert not (tmp_path / "context").exists()
+
+
+@pytest.mark.parametrize("removed", ["old.py", "old/"])
+def test_overlay_copy_cannot_represent_removal_or_rename(removed):
+    from tools.staging_automation.package_verification import require_copy_compatible
+
+    before = {removed: "old", "kept.py": "old"}
+    with pytest.raises(Denied, match="MIGRATION_REQUIRES_OWNER"):
+        require_copy_compatible(before, {"new.py": "old", "kept.py": "new"})
+    require_copy_compatible(before, {**before, "new.py": "new"})
