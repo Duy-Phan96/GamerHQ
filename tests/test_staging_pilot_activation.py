@@ -237,7 +237,7 @@ def test_quiesced_backup_requires_same_stopped_host_and_readonly_secondary(check
     assert (primary.read_bytes(), secondary.read_bytes()) == before
 
 
-@pytest.mark.parametrize('boundary', ['before-stop', 'after-stop', 'checkpointed', 'created',
+@pytest.mark.parametrize('boundary', ['before-stop', 'after-stop', 'checkpointed', 'before-start', 'created',
                                       'readiness', 'postflight', 'complete', 'capacity', 'receipt'])
 @pytest.mark.parametrize('next_generation', [False, True])
 def test_cutover_restart_recovers_without_overwriting_tenants(tmp_path, monkeypatch, boundary, next_generation):
@@ -309,6 +309,8 @@ def test_cutover_restart_recovers_without_overwriting_tenants(tmp_path, monkeypa
                 raise Interrupted
         else:
             assert current['State']['Running'] is False
+            if inject and boundary == 'before-start':
+                raise Interrupted
             current['Image'] = override['services'][profile['service']]['image']
             current['State']['Running'] = True
             launches.append(current['Image'])
@@ -333,7 +335,8 @@ def test_cutover_restart_recovers_without_overwriting_tenants(tmp_path, monkeypa
     monkeypatch.setattr(PilotCutover, 'compose', compose)
     monkeypatch.setattr(PilotCutover, 'confirm', confirm)
     monkeypatch.setattr(PilotCutover, 'verify_checkpoint', verify_checkpoint)
-    mock_checkpoint = Mock(return_value={'backupBatch': 'verified', 'backupReceiptSha256': 'f' * 64})
+    mock_checkpoint = Mock(return_value={'backupBatch': 'tenant-pilot-verified', 'backupReceiptSha256': 'f' * 64,
+                                         'capturedAt': int(time.time())})
     monkeypatch.setattr(PilotCutover, 'checkpoint', mock_checkpoint)
 
     # Real read-only capacity calculation, simulated disk space and effects.
@@ -354,12 +357,13 @@ def test_cutover_restart_recovers_without_overwriting_tenants(tmp_path, monkeypa
     if boundary == 'complete':
         assert first.run()['state'] == 'PILOT_ACTIVE'
     elif boundary == 'readiness':
-        # Fail the candidate health check, but let the immediate fallback prove healthy.
+        # Candidate health failure cannot authorize a downgrade.
         def ready(self, image, *args, **kwargs):
             if image == candidate:
                 raise Denied('HOST_NOT_HEALTHY')
         monkeypatch.setattr(PilotCutover, 'confirm', ready)
-        assert first.run()['state'] == 'PILOT_ROLLED_BACK'
+        with pytest.raises(Denied, match='RECOVERY_REQUIRES_OWNER'):
+            first.run()
     else:
         with pytest.raises(Interrupted):
             first.run()
@@ -367,11 +371,22 @@ def test_cutover_restart_recovers_without_overwriting_tenants(tmp_path, monkeypa
     # Recovery and terminal replay must not be denied by the new-release budget.
     monkeypatch.setattr(shutil, 'disk_usage', lambda _: SimpleNamespace(free=0))
     retry = PilotCutover(backend, prepared, baseline, '124')
-    expected = {'complete': 'PILOT_ACTIVE', 'before-stop': 'PILOT_STOP_CANCELLED'}.get(boundary, 'PILOT_ROLLED_BACK')
-    assert retry.run()['state'] == expected
-    assert retry.run()['activationRun'] == '123'
+    if boundary in {'before-start', 'created', 'readiness', 'postflight'}:
+        recorded = retry.load()
+        assert recorded['candidateMayHaveStarted'] is True and recorded['activationRun'] == '123'
+        count = mock_checkpoint.call_count
+        for recovery_only in (False, True):
+            with pytest.raises(Denied, match='RECOVERY_REQUIRES_OWNER'):
+                retry.run(recovery_only=recovery_only)
+        assert retry.load() == recorded
+        assert mock_checkpoint.call_count == count
+        assert not launches.count(fallback)
+    else:
+        expected = {'complete': 'PILOT_ACTIVE', 'before-stop': 'PILOT_STOP_CANCELLED'}.get(boundary, 'PILOT_ROLLED_BACK')
+        assert retry.run()['state'] == expected
+        assert retry.run()['activationRun'] == '123'
+        assert launches.count(fallback) == int(expected == 'PILOT_ROLLED_BACK')
     assert launches.count(candidate) <= 1
-    assert launches.count(fallback) == int(expected == 'PILOT_ROLLED_BACK')
     assert (primary.read_bytes(), secondary.read_bytes()) == (b'primary', b'secondary')
 
 
@@ -516,7 +531,7 @@ def test_healthy_fallback_is_stopped_if_post_boot_verification_fails(tmp_path, m
                                           'stagingGuildId': '1'}, request)
         return {'state': 'HOST_READY'}
 
-    fallback.backend = SimpleNamespace(inspect=lambda: container, run=Mock(),
+    fallback.backend = SimpleNamespace(inspect=lambda: container, run=Mock(), run_child=Mock(),
                                        health=health, skill=Mock(return_value={'version': '0.1.2'}))
     fallback.inspect = lambda: container
     def compose(action, *args, **kwargs):
@@ -543,7 +558,7 @@ def test_healthy_fallback_is_stopped_if_post_boot_verification_fails(tmp_path, m
     if scenario == 'legacy-probe':
         fallback.attest = lambda **kwargs: verify_remote()
     monkeypatch.setattr(skill_staging, 'verify_remote', verify_remote)
-    record = {'phase': 'ROLLING_BACK', 'checkpoint': {}}
+    record = {'phase': 'ROLLING_BACK', 'checkpoint': {}, 'candidateMayHaveStarted': False}
     if scenario == 'legacy-probe':
         with pytest.raises(ConfirmationFailure, match='AUTOMATION_OPERATION_FAILED') as error:
             fallback.rollback(record)

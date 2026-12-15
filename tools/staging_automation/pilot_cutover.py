@@ -116,22 +116,105 @@ class PilotCutover:
         if generation is not None:
             self.binding['generation'] = generation['id']
 
+    def incident_repair(self, record):
+        # The existing incident-specific policy is not general rollback authority.
+        if 'primaryRecoveryApiRepair' not in self.policy:
+            return False
+        from .recovery_api_repair import PIN
+        return (self.policy['primaryRecoveryApiRepair'] == PIN
+                and self.policy.get('tenantPilotCutover', {}).get('fallback', {}).get('commit') == PIN['parentCommit']
+                and record.get('activationRun') == '44283427505'
+                and record.get('binding', {}).get('fallbackImage') == PIN['parentImage']
+                and record.get('phase') in {'ROLLING_BACK', 'PILOT_ROLLED_BACK'})
+
+    def validate_record(self, record):
+        if not isinstance(record, dict):
+            raise Denied('RECOVERY_REQUIRES_OWNER')
+        phase, container, run = (record.get(key) for key in ('phase', 'baselineContainer', 'activationRun'))
+        if (record.get('binding') != self.binding or not isinstance(phase, str) or phase not in PENDING | TERMINAL
+                or not isinstance(container, str) or not re.fullmatch(r'[0-9a-f]{64}', container)
+                or not isinstance(run, str) or not re.fullmatch(r'[1-9][0-9]{0,19}', run)):
+            raise Denied('RECOVERY_REQUIRES_OWNER')
+        incident = self.incident_repair(record)
+        marker = record.get('candidateMayHaveStarted')
+        if type(marker) is not bool and not (incident and 'candidateMayHaveStarted' not in record):
+            raise Denied('RECOVERY_REQUIRES_OWNER')
+        if phase in {'STARTING', 'VERIFYING', 'PILOT_ACTIVE'} and marker is not True:
+            raise Denied('RECOVERY_REQUIRES_OWNER')
+        if phase in {'STOPPING', 'CHECKPOINTED', 'PILOT_STOP_CANCELLED'} and marker is not False:
+            raise Denied('RECOVERY_REQUIRES_OWNER')
+        if phase in {'ROLLING_BACK', 'PILOT_ROLLED_BACK'} and marker is not False and not incident:
+            raise Denied('RECOVERY_REQUIRES_OWNER')
+        checkpoint = record.get('checkpoint')
+        if phase in {'STOPPING', 'PILOT_STOP_CANCELLED'}:
+            if 'checkpoint' in record or 'checkpointSha256' in record:
+                raise Denied('RECOVERY_REQUIRES_OWNER')
+        else:
+            if (not isinstance(checkpoint, dict)
+                    or not isinstance(checkpoint.get('backupBatch'), str)
+                    or not re.fullmatch(r'tenant-pilot-[a-z0-9_]{8}', checkpoint['backupBatch'])
+                    or not isinstance(checkpoint.get('backupReceiptSha256'), str)
+                    or not re.fullmatch(r'[0-9a-f]{64}', checkpoint['backupReceiptSha256'])
+                    or type(checkpoint.get('capturedAt')) is not int or checkpoint['capturedAt'] <= 0
+                    or (record.get('checkpointSha256') != digest(checkpoint)
+                        and not (incident and 'checkpointSha256' not in record))):
+                raise Denied('RECOVERY_REQUIRES_OWNER')
+        if 'recoveryApiRepair' in record and not incident:
+            raise Denied('RECOVERY_REQUIRES_OWNER')
+        return record
+
     def load(self):
+        import stat
         from tools.staging_dispatch import protected_file
 
         if not os.path.lexists(self.path):
             return None
-        protected_file(self.path, private=True, uid=os.geteuid())
-        record = json.loads(self.path.read_bytes())
-        if (record.get('binding') != self.binding or record.get('phase') not in PENDING | TERMINAL
-                or not re.fullmatch(r'[0-9a-f]{64}', record.get('baselineContainer', ''))):
-            raise Denied('RECOVERY_REQUIRES_OWNER')
-        return record
+        try:
+            protected_file(self.path, private=True, uid=os.geteuid())
+            info = self.path.lstat()
+            if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                    or stat.S_IMODE(info.st_mode) != 0o600 or info.st_size > 32768):
+                raise ValueError
+            def unique(pairs):
+                result = {}
+                for key, value in pairs:
+                    if key in result:
+                        raise ValueError
+                    result[key] = value
+                return result
+            record = json.loads(self.path.read_bytes(), object_pairs_hook=unique)
+            return self.validate_record(record)
+        except (OSError, ValueError, TypeError, KeyError):
+            raise Denied('RECOVERY_REQUIRES_OWNER') from None
 
     def save(self, record, phase, **evidence):
         from tools.skill_staging import write_record
 
         value = {**record, 'phase': phase, **evidence}
+        if 'checkpoint' in evidence:
+            value['checkpointSha256'] = digest(evidence['checkpoint'])
+        existing = self.load()
+        if existing is not None:
+            if any(value.get(key) != existing.get(key) for key in ('binding', 'activationRun', 'baselineContainer')):
+                raise Denied('RECOVERY_REQUIRES_OWNER')
+            if existing.get('candidateMayHaveStarted') is True and value.get('candidateMayHaveStarted') is not True:
+                raise Denied('RECOVERY_REQUIRES_OWNER')
+            if 'checkpoint' in existing and (value.get('checkpoint') != existing['checkpoint']
+                    or value.get('checkpointSha256') != existing.get('checkpointSha256')):
+                raise Denied('RECOVERY_REQUIRES_OWNER')
+            transitions = {
+                'STOPPING': {'STOPPING', 'CHECKPOINTED', 'ROLLING_BACK', 'PILOT_STOP_CANCELLED'},
+                'CHECKPOINTED': {'CHECKPOINTED', 'STARTING', 'ROLLING_BACK'},
+                'STARTING': {'STARTING', 'VERIFYING'},
+                'VERIFYING': {'VERIFYING', 'PILOT_ACTIVE'},
+                'ROLLING_BACK': {'ROLLING_BACK', 'PILOT_ROLLED_BACK'},
+                'PILOT_ACTIVE': {'PILOT_ACTIVE'},
+                'PILOT_ROLLED_BACK': {'PILOT_ROLLED_BACK'},
+                'PILOT_STOP_CANCELLED': {'PILOT_STOP_CANCELLED'},
+            }
+            if phase not in transitions[existing['phase']]:
+                raise Denied('RECOVERY_REQUIRES_OWNER')
+        self.validate_record(value)
         write_record(self.path, value)
         if os.name == 'posix':
             directory = os.open(self.path.parent, os.O_RDONLY | os.O_DIRECTORY)
@@ -185,7 +268,8 @@ class PilotCutover:
     def checkpoint(self, record):
         from tools.staging_tenant_rehearsal import retain_quiesced, baseline_override
 
-        captured = retain_quiesced(self.backend, record['baselineContainer'], self.baseline)
+        captured = retain_quiesced(self.backend, record['baselineContainer'], self.baseline,
+                                   run=self.backend.run_child)
         binding = {'baselineHostCommit': self.policy['hostPromotion']['commit'], 'baselineImage': self.baseline,
                    'startupOverrideSha256': digest(baseline_override(self.profile, self.policy, self.baseline)),
                    'quiesced': True}
@@ -248,7 +332,7 @@ class PilotCutover:
         with confirmation_step('SECONDARY_DATA_INTEGRITY'):
             with tempfile.TemporaryDirectory(dir=self.profile['workRoot'], prefix='pilot-health-') as root:
                 snapshot = Path(root) / 'secondary.sqlite'
-                capture_container_tenant(container['Id'], secondary, snapshot)
+                capture_container_tenant(container['Id'], secondary, snapshot, run=self.backend.run_child)
                 if recovery and application_fingerprint(snapshot) != application_fingerprint(batch / f'{secondary}.sqlite'):
                     raise Denied('RECOVERY_REQUIRES_OWNER')
 
@@ -265,19 +349,38 @@ class PilotCutover:
             raise
 
     def rollback(self, record):
+        # Failed or interrupted start is not proof of non-start. Database
+        # equality cannot authorize a downgrade.
+        incident = self.incident_repair(record)
+        if record.get('candidateMayHaveStarted') is not False and not incident:
+            raise Denied('RECOVERY_REQUIRES_OWNER')
         current = self.inspect()
+        if incident and (not current or current['Image'] not in
+                         {self.fallback, getattr(self, 'original_fallback', self.fallback)}):
+            raise Denied('RECOVERY_REQUIRES_OWNER')
+        if current and current['Image'] == self.candidate:
+            raise Denied('RECOVERY_REQUIRES_OWNER')
         if (record['phase'] == 'STOPPING' and current and current['Id'] == record['baselineContainer']
                 and current['Image'] == self.baseline and current['State'].get('Running')
                 and self.backend.health()['state'] == 'HOST_READY'):
             return self.save(record, 'PILOT_STOP_CANCELLED')
-        permitted = (self.baseline, self.candidate, self.fallback, getattr(self, 'original_fallback', self.fallback))
+        permitted = (self.baseline, self.fallback, getattr(self, 'original_fallback', self.fallback))
         if current and current['Image'] not in permitted:
             raise Denied('RECOVERY_REQUIRES_OWNER')
+        if record['phase'] == 'PILOT_ROLLED_BACK':
+            if not current or current['Image'] != self.fallback or current['State'].get('Running') is not True:
+                raise Denied('RECOVERY_REQUIRES_OWNER')
+            # Terminal recovery re-attests without a stop or another backup.
+            self.confirm(self.fallback, self.fallback_override, record, recovery=True)
+            return record
         if (record['phase'] == 'ROLLING_BACK' and 'checkpoint' in record and current
                 and current['Image'] == self.fallback and current['State'].get('Running')):
             self.confirm_fallback(record)
             return self.save(record, 'PILOT_ROLLED_BACK')
-        if current and current['State'].get('Running'):
+        if not current or ('checkpoint' not in record and
+                (current['Id'] != record['baselineContainer'] or current['Image'] != self.baseline)):
+            raise Denied('RECOVERY_REQUIRES_OWNER')
+        if current['State'].get('Running'):
             self.compose('stop', '--timeout', '30')
         self.attest()
         if 'checkpoint' not in record:
@@ -353,7 +456,7 @@ class PilotCutover:
             if preparation_state(self.prepared, pin, int(time.time())) != 'FRESH':
                 raise Denied('PILOT_PREVIEW_EXPIRED')
             record = self.save({'binding': self.binding, 'baselineContainer': current['Id'],
-                                'activationRun': self.run_id}, 'STOPPING')
+                                'activationRun': self.run_id, 'candidateMayHaveStarted': False}, 'STOPPING')
             try:
                 # Legacy workers require a singleton proof. Its in-window
                 # cache predating Servertest must not survive this transition.
@@ -364,7 +467,9 @@ class PilotCutover:
                 self.attest()
                 if preparation_state(self.prepared, pin, int(time.time())) != 'FRESH':
                     raise Denied('PILOT_PREVIEW_EXPIRED')
-                record = self.save(record, 'STARTING')
+                # Persist the irreversible uncertainty boundary before the
+                # first possibly starting command, including an interrupted up.
+                record = self.save(record, 'STARTING', candidateMayHaveStarted=True)
                 self.compose('up', '--detach', '--no-build', '--pull', 'never', override=self.candidate_override)
                 record = self.save(record, 'VERIFYING')
                 self.confirm(self.candidate, self.candidate_override, record)
