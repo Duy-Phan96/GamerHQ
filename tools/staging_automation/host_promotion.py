@@ -195,7 +195,15 @@ def build_overlay(backend, current):
 
 
 def build_reviewed_overlay(backend, current, commit, archive_sha256, baseline, check_compatibility):
+    from hosts.gamerhq.skill_deployment_docker import IMAGE
+    from .package_verification import (file_tree, image_evidence, locked_sources, require_copy_compatible,
+                                       require_package_preservation, require_single_layer, require_tree)
+
     p = backend.profile
+    if (not isinstance(current, str) or not IMAGE.fullmatch(current)
+            or any(not isinstance(revision, str) or not re.fullmatch(r'[0-9a-f]{40}', revision) for revision in (commit, baseline))
+            or not isinstance(archive_sha256, str) or not re.fullmatch(r'[0-9a-f]{64}', archive_sha256)):
+        raise Denied('IMMUTABLE_RELEASE_CHANGED')
     if source_commit(backend, current) != baseline:
         raise Denied('IMMUTABLE_RELEASE_CHANGED')
     with tempfile.TemporaryDirectory(dir=p['workRoot'], prefix='host-source-') as directory:
@@ -211,34 +219,49 @@ def build_reviewed_overlay(backend, current, commit, archive_sha256, baseline, c
         git('init', '--quiet'); git('remote', 'add', 'origin', REPOSITORY)
         for revision in (commit, baseline):
             git('fetch', '--quiet', '--depth=1', 'origin', revision)
-        if git('rev-parse', commit).decode().strip() != commit:
+        if any(git('rev-parse', revision).decode().strip() != revision for revision in (commit, baseline)):
             raise Denied('IMMUTABLE_RELEASE_CHANGED')
         check_compatibility(git)
         archive = root / 'source.tar'
         git('archive', '--format=tar', '--output=' + str(archive), commit)
         if archive.stat().st_size > 32 * 1024 * 1024 or hashlib.sha256(archive.read_bytes()).hexdigest() != archive_sha256:
             raise Denied('IMMUTABLE_RELEASE_CHANGED')
-        context = root / 'context'; context.mkdir()
-        extract_application(archive, context)
+        context = root / 'context'
         alias = 'gamerhq-host-promotion-base:' + current.split(':')[-1]
+        write_overlay_context(archive, context, alias, commit)
+        # Independently derive both expected effective trees from exact Git
+        # objects, not a candidate-generated manifest or image self-report.
+        previous_archive = root / 'baseline.tar'
+        git('archive', '--format=tar', '--output=' + str(previous_archive), baseline)
+        previous = root / 'baseline'; previous.mkdir()
+        extract_application(previous_archive, previous)
+        (previous / 'BUILD_COMMIT').write_text(baseline + '\n', encoding='utf-8')
+        application = context / 'application'
+        unchanged = {}
+        for filename in ('requirements.txt', 'requirements.lock', 'requirements-skills.lock'):
+            content = git('show', baseline + ':' + filename)
+            if content != git('show', commit + ':' + filename):
+                raise Denied('MIGRATION_REQUIRES_OWNER')
+            (previous / filename).write_bytes(content)
+            unchanged[filename] = hashlib.sha256(content).hexdigest()
+        expected_old = file_tree(previous)
+        expected_new = {**file_tree(application), **unchanged}
+        require_copy_compatible(expected_old, expected_new)
+        sources = locked_sources(git('show', baseline + ':requirements-skills.lock').decode('utf-8'))
+        before = image_evidence(backend, current, sources)
+        require_tree(expected_old, before['application'])
         backend.run(['docker', 'tag', current, alias])
         if backend.run(['docker', 'image', 'inspect', '--format', '{{.Id}}', alias]) != current:
             raise Denied('IMMUTABLE_RELEASE_CHANGED')
-        # Full application tree from the exact commit; installed wheels and all
-        # dependencies stay in the approved current image, outside this overlay.
-        dockerfile = f'FROM {alias}\nUSER root\n'
-        for path in FILES:
-            dockerfile += f'COPY --chown=10001:10001 {path} /app/{path}\n'
-        for path in DIRECTORIES:
-            dockerfile += f'COPY --chown=10001:10001 {path}/ /app/{path}/\n'
-        dockerfile += f'RUN printf \'%s\\n\' {commit} > /app/BUILD_COMMIT\nLABEL org.opencontainers.image.revision={commit}\nUSER 10001:10001\n'
-        (context / 'Dockerfile').write_text(dockerfile, encoding='utf-8')
         identity = root / 'image-id'
         backend.run(['docker', 'build', '--network', 'none', '--iidfile', str(identity), str(context)], timeout=600)
-        from hosts.gamerhq.skill_deployment_docker import IMAGE
         image = identity.read_text().strip()
         if not IMAGE.fullmatch(image) or backend.run(['docker', 'image', 'inspect', '--format', '{{.Id}}', alias]) != current or source_commit(backend, image) != commit:
             raise Denied('IMMUTABLE_RELEASE_CHANGED')
+        require_single_layer(backend, current, image)
+        after = image_evidence(backend, image, sources)
+        require_tree(expected_new, after['application'])
+        require_package_preservation(before, after)
         return image
 
 
