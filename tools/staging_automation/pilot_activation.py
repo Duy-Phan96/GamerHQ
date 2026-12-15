@@ -39,6 +39,37 @@ def validate_pin(value):
         raise Denied('PILOT_ACTIVATION_PIN_REJECTED')
 
 
+def require_backup_capacity(backend, slots):
+    """Read-only capacity check using the current retention and size limits.
+
+    The caller must already hold the existing operation lock. This does not
+    reserve storage, prune backups, authorize an operation or change policy.
+    """
+    from shutil import disk_usage
+    from tools.staging_tenant_rehearsal import (
+        _RETAINED_BATCH_LIMIT, _MINIMUM_FREE_BYTES,
+        _TENANT_DATABASE_LIMIT, _CONTAINER_SNAPSHOT_LIMIT,
+    )
+
+    root = Path(backend.profile['backupRoot'])
+    scratch = Path(backend.profile['workRoot'])
+    if (type(slots) is not int or not 1 <= slots <= _RETAINED_BATCH_LIMIT
+            or any(path.is_symlink() or not path.is_dir() for path in (root, scratch))):
+        raise Denied('PILOT_CHECKPOINT_REJECTED')
+    # Every matching entry consumes capacity, including interrupted batches.
+    if len(list(root.glob('tenant-pilot-*'))) + slots > _RETAINED_BATCH_LIMIT:
+        raise Denied('DISK_BUDGET_REQUIRES_OWNER')
+    # Budget every maximum dual snapshot and a simultaneous restore, even
+    # when both roots share one filesystem. Never delete anything implicitly.
+    required = _MINIMUM_FREE_BYTES + (slots + 1) * (_TENANT_DATABASE_LIMIT + _CONTAINER_SNAPSHOT_LIMIT)
+    try:
+        available = min(disk_usage(path).free for path in (root, scratch))
+    except OSError:
+        raise Denied('DISK_BUDGET_REQUIRES_OWNER') from None
+    if available < required:
+        raise Denied('DISK_BUDGET_REQUIRES_OWNER')
+
+
 def prepare_session(backend, approved_image):
     """Called under the protected operation lock after owner-approved OIDC."""
     preview = backend._verify_tenant_pilot(expected_image=approved_image)

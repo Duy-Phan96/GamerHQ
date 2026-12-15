@@ -149,3 +149,59 @@ def test_interrupted_unsealed_batch_counts_toward_retention(cohort, monkeypatch)
     assert list(root.iterdir()) == batches
     assert {path: path.read_bytes() for path in batches[0].iterdir()} == saved
     assert [_marker(sources[guild]) for guild in (1, 2)] == [("1",), ("2",)]
+
+
+def test_active_restore_receipt_is_bound_to_admission(cohort):
+    store, _, root, scratch = cohort
+    baseline = {**BASELINE, "baselineAdmission": "PILOT_ACTIVE"}
+    result = rehearsal.retain(store, root, scratch, binding=baseline)
+    assert result["rollbackRehearsal"] == "ACTIVE_PILOT_PASS"
+    receipt = rehearsal.verify_activation_checkpoint(
+        root, {**result, **baseline}, BINDING, baseline,
+        verified_at=900, now=1000,
+    )
+    assert receipt["rollbackRehearsal"] == "ACTIVE_PILOT_PASS"
+    assert [row["guildId"] for row in receipt["tenants"]] == [1, 2]
+    with pytest.raises(ValueError, match="PILOT_CHECKPOINT_REJECTED"):
+        rehearsal.verify_activation_checkpoint(
+            root, {**result, **BASELINE}, BINDING, BASELINE,
+            verified_at=900, now=1000,
+        )
+
+
+@pytest.mark.parametrize("change", ["settings", "schema", "user_version", "application_id", "identity"])
+def test_dual_checkpoint_comparison_rejects_logical_or_identity_change(cohort, change):
+    from tools.staging_automation.policy import Denied
+
+    _, sources, _, scratch = cohort
+    original, _ = _seal(cohort)
+    observed = scratch / "observed"
+    observed.mkdir()
+    for guild in (1, 2):
+        rehearsal.backup_database(observed / f"{guild}.sqlite", source=sources[guild])
+    rehearsal.require_unchanged_dual_checkpoint(original, observed, (1, 2))
+    saved = {path: path.read_bytes() for path in original.iterdir()}
+    statements = {
+        "settings": "UPDATE settings SET value='changed' WHERE key='r5_tenant_fixture'",
+        "schema": "CREATE TABLE synthetic_extra (value TEXT)",
+        "user_version": "PRAGMA user_version=999",
+        "application_id": "PRAGMA application_id=12345",
+        "identity": "UPDATE gamerhq_tenant_identity SET guild_id=3",
+    }
+    with closing(sqlite3.connect(observed / "2.sqlite")) as conn:
+        conn.execute(statements[change])
+        conn.commit()
+    with pytest.raises(Denied, match="RECOVERY_REQUIRES_OWNER"):
+        rehearsal.require_unchanged_dual_checkpoint(original, observed, (1, 2))
+    assert {path: path.read_bytes() for path in original.iterdir()} == saved
+    assert [_marker(sources[guild]) for guild in (1, 2)] == [("1",), ("2",)]
+
+
+def test_dual_checkpoint_requires_distinct_cohort_and_roots(cohort):
+    from tools.staging_automation.policy import Denied
+
+    original, _ = _seal(cohort)
+    with pytest.raises(Denied, match="RECOVERY_REQUIRES_OWNER"):
+        rehearsal.require_unchanged_dual_checkpoint(original, original, (1, 2))
+    with pytest.raises(Denied, match="RECOVERY_REQUIRES_OWNER"):
+        rehearsal.require_unchanged_dual_checkpoint(original, original, (1, 1))

@@ -248,3 +248,49 @@ def test_unextended_controller_cannot_select_any_host_source():
     backend = SimpleNamespace(policy={})
     with pytest.raises(Denied, match='NOT_ALLOWED'):
         promote(backend, expected_image='sha256:' + 'a' * 64)
+
+
+@pytest.mark.parametrize("missing", [None, "bot.py", "cogs"])
+def test_reviewed_single_layer_context_preserves_complete_archive(tmp_path, missing):
+    from tools.staging_automation.host_promotion import DIRECTORIES, FILES, write_overlay_context
+
+    archive = tmp_path / "source.tar"
+    entries = {name: name.encode() for name in FILES}
+    entries.update({f"{name}/synthetic.py": name.encode() for name in DIRECTORIES})
+    entries["runtime/data/private.sqlite"] = b"excluded"
+    entries[".env"] = b"excluded"
+    with tarfile.open(archive, "w") as output:
+        for name, body in entries.items():
+            if missing is not None and (name == missing or name.startswith(missing + "/")):
+                continue
+            info = tarfile.TarInfo(name)
+            info.size = len(body)
+            output.addfile(info, io.BytesIO(body))
+    context = tmp_path / "context"
+    alias = "gamerhq-host-promotion-base:" + "a" * 64
+    if missing is not None:
+        with pytest.raises(Denied, match="PAYLOAD_REJECTED"):
+            write_overlay_context(archive, context, alias, COMMIT)
+        assert not (context / "Dockerfile").exists()
+        return
+    write_overlay_context(archive, context, alias, COMMIT)
+    application = context / "application"
+    actual = {p.relative_to(application).as_posix(): p.read_bytes()
+              for p in application.rglob("*") if p.is_file()}
+    expected = {name: body for name, body in entries.items() if not name.startswith("runtime/") and name != ".env"}
+    assert actual == {**expected, "BUILD_COMMIT": (COMMIT + "\n").encode()}
+    lines = (context / "Dockerfile").read_text().splitlines()
+    assert lines == [
+        "FROM " + alias,
+        "COPY --chown=10001:10001 application/ /app/",
+        "LABEL org.opencontainers.image.revision=" + COMMIT,
+        "USER 10001:10001",
+    ]
+
+
+def test_overlay_context_rejects_unreviewed_base_reference(tmp_path):
+    from tools.staging_automation.host_promotion import write_overlay_context
+
+    with pytest.raises(Denied, match="IMMUTABLE_RELEASE_CHANGED"):
+        write_overlay_context(tmp_path / "absent.tar", tmp_path / "context", "unreviewed:latest", COMMIT)
+    assert not (tmp_path / "context").exists()

@@ -7,6 +7,7 @@ Skill. Only exact, checksum-bound Git application source is overlaid.
 import hashlib
 import json
 import os
+import re
 from pathlib import Path, PurePosixPath
 import sqlite3
 import subprocess
@@ -68,6 +69,27 @@ def extract_application(archive, destination):
             target.parent.mkdir(parents=True, exist_ok=True)
             with source.extractfile(member) as incoming, target.open('xb') as output:
                 output.write(incoming.read())
+
+
+def write_overlay_context(archive, context, alias, commit):
+    """Build the complete reviewed application context without invoking Docker."""
+    if (not re.fullmatch(r'[0-9a-f]{40}', commit)
+            or not re.fullmatch(r'gamerhq-host-promotion-base:[0-9a-f]{64}', alias)):
+        raise Denied('IMMUTABLE_RELEASE_CHANGED')
+    context.mkdir()
+    application = context / 'application'
+    application.mkdir()
+    extract_application(archive, application)
+    if (any(not (application / path).is_file() for path in FILES)
+            or any(not (application / path).is_dir() for path in DIRECTORIES)):
+        raise Denied('PAYLOAD_REJECTED')
+    with (application / 'BUILD_COMMIT').open('x', encoding='utf-8') as marker:
+        marker.write(commit + '\n')
+    dockerfile = (f'FROM {alias}\n'
+                  'COPY --chown=10001:10001 application/ /app/\n'
+                  f'LABEL org.opencontainers.image.revision={commit}\n'
+                  'USER 10001:10001\n')
+    (context / 'Dockerfile').write_text(dockerfile, encoding='utf-8')
 
 
 def retained_state(path, guild):
