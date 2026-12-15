@@ -110,7 +110,11 @@ def test_protected_preparation_builds_and_probes_without_live_apply(checkpoint, 
     build = Mock(return_value=image)
     monkeypatch.setattr(host_promotion, 'build_reviewed_overlay', build)
     wheels = Mock(return_value=[{'distribution': 'gamerhq-skill-event-manager'}])
-    evidence = Mock(return_value={'contracts': {}, 'core': {}})
+    from services.discord_permissions import CORE_FEATURE_PERMISSIONS
+    evidence = Mock(return_value={
+        'contracts': {name: {'discord_guild_permissions': []} for name in package_verification.BUNDLED_ENTRIES},
+        'core': {name: list(dict.fromkeys(flags)) for name, flags in CORE_FEATURE_PERMISSIONS.items()},
+    })
     permissions = Mock()
     monkeypatch.setattr(package_verification, 'protected_wheels', wheels)
     monkeypatch.setattr(package_verification, 'image_evidence', evidence)

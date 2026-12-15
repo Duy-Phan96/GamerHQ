@@ -133,11 +133,16 @@ def test_runtime_contract_change_is_not_hidden_by_equal_packages():
 
 
 def test_candidate_requirements_never_expand_trusted_core():
-    from services.discord_permissions import CORE_INSTALL
-    report = {"core": {}, "contracts": {"fixture": {"discord_guild_permissions": ["create_events"]}}}
+    from services.discord_permissions import CORE_FEATURE_PERMISSIONS, CORE_INSTALL
+    report = {
+        "core": {name: list(dict.fromkeys(flags)) for name, flags in CORE_FEATURE_PERMISSIONS.items()},
+        "contracts": {name: {"discord_guild_permissions": ["create_events"]} for name in evidence.BUNDLED_ENTRIES},
+    }
     assert evidence.candidate_requirements(report) == frozenset((*CORE_INSTALL, "create_events"))
     with pytest.raises(Denied, match="PRIVILEGE_EXPANSION_REQUIRES_OWNER"):
         evidence.candidate_requirements({**report, "core": {"unreviewed": ["administrator"]}})
+    with pytest.raises(Denied, match="OFFLINE_PROBE_FAILED"):
+        evidence.candidate_requirements({**report, "contracts": {}})
 
 
 @pytest.mark.parametrize("missing_guild", [None, 1, 2])
@@ -157,3 +162,47 @@ def test_candidate_requirement_is_checked_for_both_authenticated_tenants(missing
     else:
         with pytest.raises(Denied, match="PRIVILEGE_EXPANSION_REQUIRES_OWNER"):
             evidence.require_guild_requirements({"stagingBotId": "90"}, (1, 2), observed, frozenset(("create_events",)))
+
+
+def test_mixed_versions_preserve_independently_pinned_synthetic_sources(tmp_path, inventory):
+    packages, entries, sources = inventory
+    for index, dist in enumerate(packages):
+        dist.version = f"1.{index}.0"
+    before, _ = evidence.installed_inventory(sources, distributions=packages, entry_points=entries, prefix=tmp_path)
+    assert len({row["version"] for row in before["packages"].values()}) == 3
+    after, _ = evidence.installed_inventory(sources, distributions=packages, entry_points=entries, prefix=tmp_path)
+    evidence.require_package_preservation({**before, "contracts": {}}, {**after, "contracts": {}})
+    # A same-version republished source is still not the independent pin.
+    packages[0].source = packages[0].source.replace("a" * 40, "b" * 40)
+    with pytest.raises(ValueError):
+        evidence.installed_inventory(sources, distributions=packages, entry_points=entries, prefix=tmp_path)
+
+
+@pytest.mark.parametrize("change", ["expired", "future", "fingerprint", "missing", "ok"])
+def test_authenticated_permission_evidence_is_fresh_and_complete(monkeypatch, change):
+    from hosts.gamerhq import skill_staging
+    monkeypatch.setattr(evidence.time, "time", lambda: 10000)
+    profile = {"stagingBotId": "90"}
+    cohort = (1, 2)
+    seen = []
+    def verify(profile, *, read, **kwargs):
+        assert kwargs == {"approved_pilot": cohort, "read_only_artifacts": True, "probe_storage": False}
+        for guild in cohort:
+            for suffix in ("", "/members/90", "/roles"):
+                if change == "missing" and guild == 2 and suffix == "/roles":
+                    continue
+                read("/guilds/" + str(guild) + suffix, "synthetic-token")
+        return {"schemaVersion": 1, "kind": "live", "verified": True, "gatewayStarted": False,
+                "fingerprint": "bad" if change == "fingerprint" else "profile",
+                "verifiedAt": {"expired": 6399, "future": 10001}.get(change, 10000)}
+    monkeypatch.setattr(skill_staging, "verify_remote", verify)
+    monkeypatch.setattr(skill_staging, "fingerprint", lambda _: "profile")
+    monkeypatch.setattr(evidence, "require_guild_requirements", lambda *args: seen.append(args))
+    read = lambda path, token: {"fixture": path}
+    if change == "ok":
+        evidence.verify_candidate_permissions(profile, cohort, frozenset(), read=read)
+        assert len(seen) == 1 and len(seen[0][2]) == 6
+    else:
+        with pytest.raises(Denied, match="OFFLINE_PROBE_FAILED"):
+            evidence.verify_candidate_permissions(profile, cohort, frozenset(), read=read)
+        assert not seen

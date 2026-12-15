@@ -8,6 +8,9 @@ from dataclasses import asdict
 import hashlib
 from importlib import metadata
 import json
+import os
+import shutil
+import tempfile
 from pathlib import Path, PurePosixPath
 import re
 import sys
@@ -200,7 +203,7 @@ def probe(spec):
     result = {"application": application, **inventory, "contracts": contracts}
     if spec["permissions"]:
         from services.discord_permissions import CORE_FEATURE_PERMISSIONS
-        result["core"] = CORE_FEATURE_PERMISSIONS
+        result["core"] = {name: list(dict.fromkeys(flags)) for name, flags in CORE_FEATURE_PERMISSIONS.items()}
     return result
 
 
@@ -220,6 +223,18 @@ def image_evidence(backend, image, sources, *, wheels=(), permissions=False):
         fields = {"application", "packages", "entries", "contracts"} | ({"core"} if permissions else set())
         if not isinstance(result, dict) or set(result) != fields or any(not isinstance(result[key], dict) for key in fields):
             raise ValueError("Invalid image evidence.")
+        entries, packages = result["entries"], result["packages"]
+        if (not BUNDLED_ENTRIES <= set(entries) or set(entries) != set(result["contracts"])
+                or not set(sources) <= set(packages)
+                or any(not isinstance(row, list) or len(row) != 3 or row[0] not in packages
+                       or not isinstance(packages[row[0]], dict)
+                       or packages[row[0]].get("version") != row[1] for row in entries.values())
+                or {row[0] for row in entries.values()} != set(packages) - {SDK}
+                or any(not isinstance(row, dict) or not isinstance(row.get("filesSha256"), str)
+                       or not re.fullmatch(r"[0-9a-f]{64}", row["filesSha256"]) for row in packages.values())
+                or any(pin["distribution"] not in packages
+                       or packages[pin["distribution"]].get("version") != pin["version"] for pin in wheels)):
+            raise ValueError("Incomplete image package evidence.")
         return result
     except (OSError, ValueError, TypeError):
         raise Denied("OFFLINE_PROBE_FAILED") from None
@@ -252,12 +267,32 @@ def require_single_layer(backend, baseline, candidate):
 
 
 def protected_wheels(profile):
+    """Reuse the protected publisher/immutable-tag/checksum verifier.
+
+    Only disposable copies of previously verified artifacts are supplied to
+    fetch_release; no artifact-cache mutation or new publisher trust.
+    """
     from hosts.gamerhq.skill_staging import verify_local_artifacts
+    from hosts.gamerhq.skill_release_artifacts import fetch_release
     verify_local_artifacts(profile)
     result = []
-    for key in ("releaseFile", "sdkReleaseFile"):
-        descriptor = json.loads(Path(profile[key]).read_text(encoding="utf-8"))
-        result.append({field: descriptor[field] for field in ("distribution", "version", "sha256")})
+    with tempfile.TemporaryDirectory(prefix="package-evidence-", dir=profile["workRoot"]) as scratch:
+        for key in ("releaseFile", "sdkReleaseFile"):
+            descriptor = json.loads(Path(profile[key]).read_text(encoding="utf-8"))
+            filename = descriptor["distribution"].replace("-", "_") + "-" + descriptor["version"] + "-py3-none-any.whl"
+            source = Path(profile["artifactRoot"]) / filename
+            if source.is_symlink() or not source.is_file():
+                raise ValueError("Missing protected wheel.")
+            target = Path(scratch) / filename
+            with source.open("rb") as incoming, target.open("xb") as output:
+                shutil.copyfileobj(incoming, output)
+            # A pre-existing temporary target makes the existing verifier
+            # validate publication, tag, checksums and bytes without a download.
+            if fetch_release(descriptor, artifact_root=scratch,
+                    trusted_repositories=profile["trustedRepositories"],
+                    token=os.environ.get(profile["releaseTokenEnv"])) != target:
+                raise ValueError("Reviewed wheel path differs.")
+            result.append({field: descriptor[field] for field in ("distribution", "version", "sha256")})
     return result
 
 
@@ -267,14 +302,22 @@ def candidate_requirements(evidence):
     from skill_runtime.contracts.capabilities import KNOWN_DISCORD_GUILD_PERMISSIONS
     from tools.staging_automation.policy import Denied
     core = evidence.get("core")
-    if (not isinstance(core, dict) or not set(core) <= set(CORE_FEATURE_PERMISSIONS)
-            or any(not isinstance(flags, list) or not set(flags) <= set(CORE_FEATURE_PERMISSIONS[name])
+    if (not isinstance(core, dict) or set(core) != set(CORE_FEATURE_PERMISSIONS)
+            or any(not isinstance(flags, list) or not flags
+                   or any(not isinstance(flag, str) for flag in flags)
+                   or len(set(flags)) != len(flags) or not set(flags) <= set(CORE_FEATURE_PERMISSIONS[name])
                    for name, flags in core.items())):
         raise Denied("PRIVILEGE_EXPANSION_REQUIRES_OWNER")
     required = set(CORE_INSTALL)
-    for manifest in evidence["contracts"].values():
-        flags = manifest.get("discord_guild_permissions", [])
-        if not isinstance(flags, list) or not set(flags) <= KNOWN_DISCORD_GUILD_PERMISSIONS:
+    contracts = evidence.get("contracts")
+    if not isinstance(contracts, dict) or not BUNDLED_ENTRIES <= set(contracts):
+        raise Denied("OFFLINE_PROBE_FAILED")
+    for manifest in contracts.values():
+        if not isinstance(manifest, dict):
+            raise Denied("OFFLINE_PROBE_FAILED")
+        flags = manifest.get("discord_guild_permissions")
+        if (not isinstance(flags, list) or any(not isinstance(flag, str) for flag in flags)
+                or len(set(flags)) != len(flags) or not set(flags) <= KNOWN_DISCORD_GUILD_PERMISSIONS):
             raise Denied("PRIVILEGE_EXPANSION_REQUIRES_OWNER")
         required.update(flags)
     return frozenset(required)
@@ -322,7 +365,8 @@ def verify_candidate_permissions(profile, cohort, required, *, read=None):
         return result
     proof = verify_remote(profile, read=collect, approved_pilot=cohort, read_only_artifacts=True, probe_storage=False)
     stamp = proof.get("verifiedAt")
-    if (set(observed) != paths or proof.get("verified") is not True or proof.get("gatewayStarted") is not False
+    if (set(observed) != paths or proof.get("schemaVersion") != 1 or proof.get("kind") != "live"
+            or proof.get("verified") is not True or proof.get("gatewayStarted") is not False
             or proof.get("fingerprint") != fingerprint(profile) or type(stamp) is not int
             or not 0 <= time.time() - stamp <= 3600):
         raise Denied("OFFLINE_PROBE_FAILED")
