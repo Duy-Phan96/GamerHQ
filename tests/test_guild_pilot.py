@@ -537,6 +537,7 @@ def test_pilot_blocks_unbound_database_fallback_and_routes_shared_entry(pilot, m
 
 
 def test_protected_controller_seals_both_live_snapshot_probes_only_on_success(pilot, tmp_path, monkeypatch):
+    import fcntl
     import hashlib
     import json
     from tools.staging_automation.backend import HostBackend
@@ -562,26 +563,42 @@ def test_protected_controller_seals_both_live_snapshot_probes_only_on_success(pi
     verify = MagicMock(return_value={"verified": True, "gatewayStarted": False})
     monkeypatch.setattr(skill_staging, "verify_remote", verify)
 
+    lock_path = tmp_path / "operation.lock"
+    lock_path.touch(mode=0o600, exist_ok=False)
+
     def preview(now):
         nonce = f"nonce-{now}"
         state["challenge"] = {"nonce": nonce, "operation": "tenant-pilot-preview", "expires": now + 60}
-        return execute("tenant-pilot-preview", {"token": "fixture", "challenge": nonce}, policy, state, backend,
-                       lambda _: None, verifier=lambda *args, **kwargs: {"jti": nonce, "exp": now + 60, "run_id": str(now)}, now=now)
+        # Match the protected bridge caller: hold the actual existing lock
+        # throughout the operation, including both snapshot probes.
+        with lock_path.open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            backend.operation_lock = lock.fileno()
+            try:
+                return execute("tenant-pilot-preview", {"token": "fixture", "challenge": nonce}, policy, state, backend,
+                               lambda _: None, verifier=lambda *args, **kwargs: {"jti": nonce, "exp": now + 60, "run_id": str(now)}, now=now)
+            finally:
+                backend.operation_lock = None
 
     primary_bytes = store.primary_database.read_bytes()
     secondary_path = store.tenant_directory / "2.sqlite"
     secondary_bytes = secondary_path.read_bytes()
     from tools import staging_tenant_rehearsal as rehearsal
 
-    def local_capture(container, guild_id, destination):
+    def local_capture(container, guild_id, destination, *, run):
         assert container == "b" * 64
+        assert run == backend.run_child
+        assert backend.operation_lock is not None
+        with lock_path.open("a") as competing:
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(competing, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
-        def run(args, *, stdout, **kwargs):
+        def local_reader(args, *, stdout, **kwargs):
             assert args[0:5] == ["docker", "exec", "--user", "10001:10001", container]
             assert args[-1] == str(guild_id)
             rehearsal.snapshot_bytes(store.tenant_directory, guild_id, 16 * 1024**2, stdout)
 
-        capture(container, guild_id, destination, run=run)
+        capture(container, guild_id, destination, run=local_reader)
 
     capture = rehearsal.capture_container_tenant
     monkeypatch.setattr(rehearsal, "capture_container_tenant", local_capture)

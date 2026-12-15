@@ -56,8 +56,10 @@ def test_status_is_not_authoritative_journal_validation(recovery_case, defect):
     transaction, backend, policy, state = recovery_case
     journal = {
         "binding": transaction.binding.copy(), "phase": "PILOT_ROLLED_BACK",
-        "baselineContainer": "1" * 64,
+        "baselineContainer": "1" * 64, "activationRun": "42", "candidateMayHaveStarted": False,
+        "checkpoint": {"backupBatch": "tenant-pilot-verified", "backupReceiptSha256": "f" * 64, "capturedAt": 1},
     }
+    journal["checkpointSha256"] = digest(journal["checkpoint"])
     if defect == "binding":
         journal["binding"]["preparedSha256"] = "0" * 64
     elif defect == "phase":
@@ -113,3 +115,53 @@ def test_missing_journal_does_not_clear_existing_hold_for_new_operation(recovery
     backend.policy_integrity.assert_not_called()
     backend.cutover_tenant_pilot.assert_not_called()
     backend.update.assert_not_called()
+
+
+@pytest.mark.parametrize("defect", ["missing-marker", "true-marker", "bad-run", "missing-checkpoint",
+                                    "changed-checkpoint", "wrong-phase", "duplicate-key"])
+def test_phase_evidence_cannot_be_used_as_nonstart_proof(recovery_case, defect):
+    transaction, backend, policy, state = recovery_case
+    checkpoint = {"backupBatch": "tenant-pilot-verified", "backupReceiptSha256": "f" * 64, "capturedAt": 1}
+    record = {"binding": transaction.binding, "baselineContainer": "1" * 64, "activationRun": "42",
+              "candidateMayHaveStarted": False, "phase": "ROLLING_BACK",
+              "checkpoint": checkpoint, "checkpointSha256": digest(checkpoint)}
+    if defect == "missing-marker":
+        record.pop("candidateMayHaveStarted")
+    elif defect == "true-marker":
+        record["candidateMayHaveStarted"] = True
+    elif defect == "bad-run":
+        record["activationRun"] = ""
+    elif defect == "missing-checkpoint":
+        record.pop("checkpoint")
+    elif defect == "changed-checkpoint":
+        record["checkpoint"] = {**checkpoint, "capturedAt": 2}
+    elif defect == "wrong-phase":
+        record["phase"] = "STARTING"
+    raw = json.dumps(record)
+    if defect == "duplicate-key":
+        raw = raw[:-1] + ', "candidateMayHaveStarted": false}'
+    transaction.path.write_text(raw)
+    transaction.path.chmod(0o600)
+    with pytest.raises(Denied, match="RECOVERY_REQUIRES_OWNER"):
+        transaction.load()
+    assert transaction.path.read_text() == raw
+
+
+def test_candidate_start_marker_and_checkpoint_are_immutable(recovery_case):
+    transaction, backend, policy, state = recovery_case
+    initial = {"binding": transaction.binding, "baselineContainer": "1" * 64, "activationRun": "42",
+               "candidateMayHaveStarted": False}
+    record = transaction.save(initial, "STOPPING")
+    checkpoint = {"backupBatch": "tenant-pilot-verified", "backupReceiptSha256": "f" * 64, "capturedAt": 1}
+    record = transaction.save(record, "CHECKPOINTED", checkpoint=checkpoint)
+    record = transaction.save(record, "STARTING", candidateMayHaveStarted=True)
+    for phase, evidence in (
+        ("ROLLING_BACK", {"candidateMayHaveStarted": False}),
+        ("STARTING", {"candidateMayHaveStarted": False}),
+        ("STARTING", {"activationRun": "43"}),
+        ("STARTING", {"baselineContainer": "2" * 64}),
+        ("STARTING", {"checkpoint": {**checkpoint, "capturedAt": 2}}),
+    ):
+        with pytest.raises(Denied, match="RECOVERY_REQUIRES_OWNER"):
+            transaction.save(record, phase, **evidence)
+        assert transaction.load() == record

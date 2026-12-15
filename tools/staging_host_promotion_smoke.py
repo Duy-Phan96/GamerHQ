@@ -175,9 +175,10 @@ asyncio.run(run())
             start(200)
 
     backend = SimpleNamespace(profile=profile, policy=policy, inspect=inspect, health=health,
+                              run_child=__import__('subprocess').run,
                               policy_integrity=lambda: None,
                               skill=lambda: host_request(profile, '/api/v1/servers/1/skills/event-manager'))
-    transaction = PilotCutover(backend, prepared, baseline, 'original')
+    transaction = PilotCutover(backend, prepared, baseline, '123')
     transaction.inspect, transaction.compose = inspect, compose
     transaction.attest = lambda **_: None  # No Discord or external artifact calls in this fixture.
     backend.cutover_tenant_pilot = lambda *_, recovery_only: transaction.run(recovery_only=recovery_only)
@@ -185,7 +186,7 @@ asyncio.run(run())
     checkpoint = {**receipt, 'capturedAt': captured, 'baselineHostCommit': policy['hostPromotion']['commit'],
                   'baselineImage': baseline, 'startupOverrideSha256': digest(baseline_override(binding, policy, baseline))}
     transaction.save({'binding': transaction.binding, 'baselineContainer': baseline_container,
-                      'activationRun': 'original', 'checkpoint': checkpoint}, 'ROLLING_BACK')
+                      'activationRun': '123', 'candidateMayHaveStarted': False}, 'ROLLING_BACK', checkpoint=checkpoint)
     state = {'enabled': True, 'bootstrapVerified': True, 'approvedImage': baseline, 'recoveryRequired': True,
              'tenantPilotActivationPrepared': prepared}
     os.environ[profile['healthSecretEnv']] = 'test'
