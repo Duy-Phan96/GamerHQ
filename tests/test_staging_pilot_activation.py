@@ -787,3 +787,38 @@ def test_recovery_api_overlay_preserves_original_journal_binding_and_blocks_acti
     with pytest.raises(Denied, match='RECOVERY_REQUIRES_OWNER'):
         transaction.run(recovery_only=False)
     assert prepare.call_count == 1
+
+
+@pytest.mark.parametrize("reason", ["capacity", "disk", "invalid_slots", "ok"])
+def test_backup_capacity_preflight_is_read_only_and_counts_incomplete_batches(tmp_path, monkeypatch, reason):
+    import shutil
+    from tools import staging_tenant_rehearsal as rehearsal
+    from tools.staging_automation.pilot_activation import require_backup_capacity
+
+    root = tmp_path / "retained"
+    root.mkdir()
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    incomplete = root / "tenant-pilot-abcdefgh"
+    incomplete.mkdir()
+    marker = incomplete / "1.sqlite"
+    marker.write_bytes(b"partial fixture")
+    monkeypatch.setattr(rehearsal, "_RETAINED_BATCH_LIMIT", 3)
+    required = rehearsal._MINIMUM_FREE_BYTES + 3 * (
+        rehearsal._TENANT_DATABASE_LIMIT + rehearsal._CONTAINER_SNAPSHOT_LIMIT
+    )
+    monkeypatch.setattr(shutil, "disk_usage", lambda path: SimpleNamespace(
+        free=required - 1 if reason == "disk" and path == scratch else required
+    ))
+    backend = SimpleNamespace(profile={"backupRoot": str(root), "workRoot": str(scratch)})
+    if reason == "ok":
+        require_backup_capacity(backend, 2)
+    else:
+        slots = {"capacity": 3, "disk": 2, "invalid_slots": True}[reason]
+        error = "PILOT_CHECKPOINT_REJECTED" if reason == "invalid_slots" else "DISK_BUDGET_REQUIRES_OWNER"
+        with pytest.raises(Denied, match=error):
+            require_backup_capacity(backend, slots)
+    assert list(root.iterdir()) == [incomplete]
+    assert list(incomplete.iterdir()) == [marker]
+    assert marker.read_bytes() == b"partial fixture"
+    assert not list(scratch.iterdir())

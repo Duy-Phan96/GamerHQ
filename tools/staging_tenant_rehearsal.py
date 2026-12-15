@@ -60,7 +60,7 @@ def verify_activation_checkpoint(backup_root, preview, binding, expected_baselin
         raise ValueError("PILOT_CHECKPOINT_REJECTED")
     receipt = json.loads(raw)
     if (receipt.get('schemaVersion') != 1 or receipt.get('binding') != expected_baseline
-            or receipt.get('rollbackRehearsal') != 'PRIMARY_ONLY_PASS'):
+            or receipt.get('rollbackRehearsal') != _rollback_rehearsal(expected_baseline)):
         raise ValueError("PILOT_CHECKPOINT_REJECTED")
     rows = receipt.get('tenants', ())
     if not isinstance(rows, list) or len(rows) != 2 or {str(row.get('guildId')) for row in rows} != set(binding['guildIds']):
@@ -76,12 +76,67 @@ def verify_activation_checkpoint(backup_root, preview, binding, expected_baselin
     return receipt
 
 
+def _rollback_rehearsal(binding):
+    admission = (binding or {}).get("baselineAdmission", "PRIMARY_ONLY")
+    if admission not in ("PRIMARY_ONLY", "PILOT_ACTIVE"):
+        raise ValueError("PILOT_CHECKPOINT_REJECTED")
+    return "ACTIVE_PILOT_PASS" if admission == "PILOT_ACTIVE" else "PRIMARY_ONLY_PASS"
+
+
 def _content_digest(path):
+    """Conservative logical evidence, including schema and database metadata."""
+    path = Path(path)
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError("Unsafe tenant snapshot.")
     digest = hashlib.sha256()
-    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as conn:
+    with closing(sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)) as conn:
+        conn.execute("BEGIN")
+        if conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+            raise ValueError("Tenant snapshot integrity check failed.")
+        for pragma in ("user_version", "application_id", "encoding"):
+            digest.update(json.dumps(conn.execute("PRAGMA " + pragma).fetchone()).encode() + b"\n")
+        schema = conn.execute(
+            "SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type, name"
+        ).fetchall()
+        digest.update(json.dumps(schema).encode() + b"\n")
         for line in conn.iterdump():
             digest.update((line + "\n").encode())
     return digest.hexdigest()
+
+
+def require_unchanged_dual_checkpoint(original, observed, guilds):
+    """Compare two independent, disposable dual-tenant snapshot sets.
+
+    The caller must separately authenticate their provenance and quiescence.
+    Equality is evidence only; it never authorizes recovery or a downgrade.
+    """
+    from tools.staging_automation.policy import Denied
+
+    guilds = tuple(guilds)
+    if (len(guilds) != 2 or any(type(guild) is not int or not 0 < guild < 2**63 for guild in guilds)
+            or len(set(guilds)) != 2):
+        raise Denied("RECOVERY_REQUIRES_OWNER")
+    roots = (Path(original), Path(observed))
+    try:
+        if any(root.is_symlink() or not root.is_dir() for root in roots) or roots[0].resolve() == roots[1].resolve():
+            raise ValueError("Invalid snapshot roots.")
+        evidence = []
+        for root in roots:
+            primary = root / f"{guilds[0]}.sqlite"
+            if primary.is_symlink():
+                raise ValueError("Unsafe primary snapshot.")
+            store = GuildTenantStore(primary_guild=guilds[0], primary_database=primary,
+                                     tenant_directory=root, additional_guilds=(guilds[1],))
+            rows = []
+            for guild in guilds:
+                with store.scope(guild) as tenant:
+                    rows.append(_content_digest(tenant.database))
+            evidence.append(tuple(rows))
+        if evidence[0] != evidence[1]:
+            raise ValueError("Tenant snapshot content differs.")
+    except (OSError, ValueError, sqlite3.Error):
+        raise Denied("RECOVERY_REQUIRES_OWNER") from None
 
 
 def rehearse(store, scratch_directory):
@@ -94,6 +149,7 @@ def retain(store, backup_root, scratch_directory, *, binding=None, secondary_cap
     """Keep private backup files and a receipt only after every restore passes."""
     from tools.staging_configuration import atomic_json
 
+    rollback = _rollback_rehearsal(binding)
     backup_root = Path(backup_root)
     if sum(1 for _ in backup_root.glob("tenant-pilot-*")) >= _RETAINED_BATCH_LIMIT:
         raise PermissionError("Pilot backup retention limit reached. Review the retained batches.")
@@ -113,17 +169,18 @@ def retain(store, backup_root, scratch_directory, *, binding=None, secondary_cap
         raise PermissionError("Pilot backup and restore exceed the available Staging storage budget.")
     batch = Path(tempfile.mkdtemp(prefix="tenant-pilot-", dir=backup_root))
     with tempfile.TemporaryDirectory(prefix="tenant-restore-", dir=scratch_directory) as scratch:
-        entries = _capture_and_probe(store, batch, Path(scratch), secondary_capture=secondary_capture)
+        entries = _capture_and_probe(store, batch, Path(scratch), secondary_capture=secondary_capture,
+                                     primary_only_rollback=rollback == "PRIMARY_ONLY_PASS")
     if before_seal is not None:
         before_seal()
     receipt = batch / "verified.json"
     atomic_json(receipt, {"schemaVersion": 1, "tenants": entries, "binding": binding,
-                          "rollbackRehearsal": "PRIMARY_ONLY_PASS"})
+                          "rollbackRehearsal": rollback})
     return {"backupBatch": batch.name, "backupReceiptSha256": _digest(receipt),
-            "tenantRestores": entries, "rollbackRehearsal": "PRIMARY_ONLY_PASS"}
+            "tenantRestores": entries, "rollbackRehearsal": rollback}
 
 
-def _capture_and_probe(store, source, restored, *, secondary_capture=None):
+def _capture_and_probe(store, source, restored, *, secondary_capture=None, primary_only_rollback=True):
     guilds = (store.primary_guild, *sorted(store.additional_guilds))
     clone_store = GuildTenantStore(primary_guild=store.primary_guild,
                                    primary_database=restored / f"{store.primary_guild}.sqlite",
@@ -142,6 +199,9 @@ def _capture_and_probe(store, source, restored, *, secondary_capture=None):
             if _digest(snapshot) != expected or _content_digest(snapshot) != _content_digest(clone):
                 raise ValueError("Tenant restore differs from its verified snapshot.")
         evidence.append({"guildId": guild_id, "backupSha256": expected, "restore": "PASS"})
+    if not primary_only_rollback:
+        # Both tenants remain admitted and their isolated restored copies match.
+        return tuple(evidence)
     primary_only = GuildTenantStore(primary_guild=store.primary_guild,
                                     primary_database=clone_store.primary_database,
                                     tenant_directory=restored)
