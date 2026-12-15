@@ -6,6 +6,7 @@ No deployment, candidate execution, real environment binding or live data.
 from contextlib import closing
 import hashlib
 import io
+import json
 import sqlite3
 
 import pytest
@@ -205,3 +206,52 @@ def test_dual_checkpoint_requires_distinct_cohort_and_roots(cohort):
         rehearsal.require_unchanged_dual_checkpoint(original, original, (1, 2))
     with pytest.raises(Denied, match="RECOVERY_REQUIRES_OWNER"):
         rehearsal.require_unchanged_dual_checkpoint(original, original, (1, 1))
+
+
+@pytest.mark.parametrize("change", ["baseline", "image", "override", "admission", "restore",
+                                    "identity", "swapped", "duplicate_evidence", "freshness"])
+def test_receipt_reverification_rejects_mismatched_restore_evidence(cohort, change):
+    store, sources, root, scratch = cohort
+    result = rehearsal.retain(store, root, scratch, binding=BASELINE)
+    preview = {**result, **BASELINE}
+    folder = root / result["backupBatch"]
+    manifest = folder / "verified.json"
+    receipt = json.loads(manifest.read_bytes())
+    original = {path: path.read_bytes() for path in folder.iterdir()}
+    source_markers = [_marker(sources[guild]) for guild in (1, 2)]
+    expected = dict(BASELINE)
+    now = 1000
+    if change in {"baseline", "image", "override", "admission"}:
+        key, value = {
+            "baseline": ("baselineHostCommit", "d" * 40),
+            "image": ("baselineImage", "sha256:" + "d" * 64),
+            "override": ("startupOverrideSha256", "d" * 64),
+            "admission": ("baselineAdmission", "PILOT_ACTIVE"),
+        }[change]
+        expected[key] = value
+        preview[key] = value
+    elif change == "freshness":
+        now = 900 + rehearsal.PREVIEW_MAX_AGE + 1
+    elif change == "duplicate_evidence":
+        preview["tenantRestores"] = [{**row, "restore": "FAIL"} for row in receipt["tenants"]]
+    else:
+        if change == "restore":
+            receipt["tenants"][1]["restore"] = "FAIL"
+        elif change == "identity":
+            with closing(sqlite3.connect(folder / "2.sqlite")) as conn:
+                conn.execute("UPDATE gamerhq_tenant_identity SET guild_id=3")
+                conn.commit()
+        elif change == "swapped":
+            (folder / "1.sqlite").write_bytes(original[folder / "2.sqlite"])
+            (folder / "2.sqlite").write_bytes(original[folder / "1.sqlite"])
+        for row in receipt["tenants"]:
+            row["backupSha256"] = rehearsal._digest(folder / f'{row["guildId"]}.sqlite')
+        manifest.write_text(json.dumps(receipt))
+        preview["backupReceiptSha256"] = rehearsal._digest(manifest)
+        preview["tenantRestores"] = receipt["tenants"]
+    before = {path: path.read_bytes() for path in folder.iterdir()}
+    with pytest.raises(ValueError, match="PILOT_(CHECKPOINT_REJECTED|BASELINE_CHANGED|PREVIEW_EXPIRED)"):
+        rehearsal.verify_activation_checkpoint(root, preview, BINDING, expected,
+                                              verified_at=900, now=now, primary_guild="1")
+    assert {path: path.read_bytes() for path in folder.iterdir()} == before
+    assert [_marker(sources[guild]) for guild in (1, 2)] == source_markers

@@ -27,7 +27,8 @@ def _digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def verify_activation_checkpoint(backup_root, preview, binding, expected_baseline, *, verified_at, now):
+def verify_activation_checkpoint(backup_root, preview, binding, expected_baseline, *, verified_at, now,
+                                 primary_guild=None):
     """Re-open the exact retained preview and rehash both private snapshots."""
     from tools.backup_database import verify
 
@@ -59,20 +60,45 @@ def verify_activation_checkpoint(backup_root, preview, binding, expected_baselin
     if hashlib.sha256(raw).hexdigest() != preview.get('backupReceiptSha256'):
         raise ValueError("PILOT_CHECKPOINT_REJECTED")
     receipt = json.loads(raw)
-    if (receipt.get('schemaVersion') != 1 or receipt.get('binding') != expected_baseline
+    if (not isinstance(receipt, dict) or type(receipt.get('schemaVersion')) is not int
+            or receipt['schemaVersion'] != 1 or receipt.get('binding') != expected_baseline
             or receipt.get('rollbackRehearsal') != _rollback_rehearsal(expected_baseline)):
         raise ValueError("PILOT_CHECKPOINT_REJECTED")
+    guilds = binding['guildIds']
+    primary = str(primary_guild) if primary_guild is not None else guilds[0]
     rows = receipt.get('tenants', ())
-    if not isinstance(rows, list) or len(rows) != 2 or {str(row.get('guildId')) for row in rows} != set(binding['guildIds']):
+    if (not isinstance(rows, list) or len(rows) != 2
+            or any(not isinstance(row, dict) or type(row.get('guildId')) is not int for row in rows)
+            or {str(row['guildId']) for row in rows} != set(guilds)
+            or primary not in guilds):
+        raise ValueError("PILOT_CHECKPOINT_REJECTED")
+    # Keep schema-1 receipts; if the caller carries duplicate evidence it
+    # must agree with the sealed bytes, not become a second source of truth.
+    if ('tenantRestores' in preview and (not isinstance(preview['tenantRestores'], (list, tuple))
+            or list(preview['tenantRestores']) != rows)):
+        raise ValueError("PILOT_CHECKPOINT_REJECTED")
+    if 'rollbackRehearsal' in preview and preview['rollbackRehearsal'] != receipt['rollbackRehearsal']:
         raise ValueError("PILOT_CHECKPOINT_REJECTED")
     for row in rows:
         guild = str(row['guildId'])
         snapshot = folder / f'{guild}.sqlite'
         size = private(snapshot).st_size
-        limit = _TENANT_DATABASE_LIMIT if guild == binding['guildIds'][0] else _CONTAINER_SNAPSHOT_LIMIT
+        limit = _TENANT_DATABASE_LIMIT if guild == primary else _CONTAINER_SNAPSHOT_LIMIT
         if not 0 < size <= limit or row.get('restore') != 'PASS' or _digest(snapshot) != row.get('backupSha256'):
             raise ValueError("PILOT_CHECKPOINT_REJECTED")
-        verify(snapshot)
+        try:
+            verify(snapshot)
+            with closing(sqlite3.connect(snapshot.absolute().as_uri() + "?mode=ro", uri=True)) as conn:
+                # The historical primary database predates tenant identity
+                # records. Secondary snapshots must always prove identity.
+                identity_table = conn.execute(
+                    "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='gamerhq_tenant_identity'"
+                ).fetchone()
+                if guild != primary or identity_table:
+                    if conn.execute("SELECT guild_id, ready FROM gamerhq_tenant_identity").fetchall() != [(int(guild), 1)]:
+                        raise ValueError("PILOT_CHECKPOINT_REJECTED")
+        except sqlite3.Error:
+            raise ValueError("PILOT_CHECKPOINT_REJECTED") from None
     return receipt
 
 

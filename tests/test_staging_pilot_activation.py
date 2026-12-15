@@ -126,11 +126,36 @@ def test_protected_preparation_builds_and_probes_without_live_apply(checkpoint, 
     assert '--env' in calls[1] and '--env' not in calls[2]
 
 
-def test_preparation_session_returns_current_permission_failure_without_build():
+def test_preparation_session_returns_current_permission_failure_without_build(tmp_path, monkeypatch):
+    import shutil
     failure = {'state': 'PILOT_CORE_PERMISSIONS_REJECTED', 'missingPermissions': ['pin_messages']}
-    backend = SimpleNamespace(_verify_tenant_pilot=Mock(return_value=failure))
+    backend = SimpleNamespace(profile={'backupRoot': tmp_path, 'workRoot': tmp_path},
+                              _verify_tenant_pilot=Mock(return_value=failure))
+    monkeypatch.setattr(shutil, 'disk_usage', lambda _: SimpleNamespace(free=10**12))
     assert prepare_session(backend, 'image') is failure
     backend._verify_tenant_pilot.assert_called_once_with(expected_image='image')
+
+
+@pytest.mark.parametrize('remaining', [3, 4, 5])
+def test_prepare_capacity_precedes_preview_capture(tmp_path, monkeypatch, remaining):
+    import shutil
+    from tools import staging_tenant_rehearsal as rehearsal
+
+    monkeypatch.setattr(shutil, 'disk_usage', lambda _: SimpleNamespace(free=10**12))
+    for index in range(rehearsal._RETAINED_BATCH_LIMIT - remaining):
+        (tmp_path / f'tenant-pilot-{index:08d}').mkdir()
+    before = sorted(tmp_path.iterdir())
+    failure = {'state': 'PILOT_CORE_PERMISSIONS_REJECTED'}
+    backend = SimpleNamespace(profile={'backupRoot': tmp_path, 'workRoot': tmp_path},
+                              _verify_tenant_pilot=Mock(return_value=failure))
+    if remaining < 4:
+        with pytest.raises(Denied, match='DISK_BUDGET_REQUIRES_OWNER'):
+            prepare_session(backend, 'image')
+        backend._verify_tenant_pilot.assert_not_called()
+    else:
+        assert prepare_session(backend, 'image') is failure
+        backend._verify_tenant_pilot.assert_called_once_with(expected_image='image')
+    assert sorted(tmp_path.iterdir()) == before
 
 
 def test_prepared_status_expires_from_live_observation_not_workflow_completion():
@@ -200,11 +225,12 @@ def test_quiesced_backup_requires_same_stopped_host_and_readonly_secondary(check
 
 
 @pytest.mark.parametrize('boundary', ['before-stop', 'after-stop', 'checkpointed', 'created',
-                                      'readiness', 'postflight', 'complete'])
+                                      'readiness', 'postflight', 'complete', 'capacity', 'receipt'])
 @pytest.mark.parametrize('next_generation', [False, True])
 def test_cutover_restart_recovers_without_overwriting_tenants(tmp_path, monkeypatch, boundary, next_generation):
     import time
 
+    import shutil
     from tools import staging_dispatch, staging_tenant_rehearsal
     from tools.staging_automation.pilot_cutover import PilotCutover, digest
 
@@ -241,7 +267,9 @@ def test_cutover_restart_recovers_without_overwriting_tenants(tmp_path, monkeypa
     override = staging_tenant_rehearsal.startup_override
     prepared = {'state': 'PILOT_ACTIVATION_PREPARED', 'gatewayStarted': False, 'activationAuthorized': False,
                 'containerRollbackRehearsal': 'PASS', 'candidateCommit': 'd' * 40,
-                'preview': {'state': 'PILOT_PREVIEW_VERIFIED', 'verifiedAt': int(time.time())},
+                'backupReceiptSha256': 'f' * 64,
+                'preview': {'state': 'PILOT_PREVIEW_VERIFIED', 'verifiedAt': int(time.time()),
+                            'backupReceiptSha256': 'e' * 64 if boundary == 'receipt' else 'f' * 64},
                 'candidateImage': candidate, 'fallbackImage': fallback,
                 'startupOverrideSha256': digest(override(*override_args, candidate)),
                 'fallbackStartupOverrideSha256': digest(override(*override_args, fallback, primary_only=True))}
@@ -295,7 +323,21 @@ def test_cutover_restart_recovers_without_overwriting_tenants(tmp_path, monkeypa
     mock_checkpoint = Mock(return_value={'backupBatch': 'verified', 'backupReceiptSha256': 'f' * 64})
     monkeypatch.setattr(PilotCutover, 'checkpoint', mock_checkpoint)
 
+    # Real read-only capacity calculation, simulated disk space and effects.
+    monkeypatch.setattr(shutil, 'disk_usage', lambda _: SimpleNamespace(free=10**12))
+    count = staging_tenant_rehearsal._RETAINED_BATCH_LIMIT - (2 if boundary == 'capacity' else 3)
+    for index in range(count):
+        (tmp_path / f'tenant-pilot-{index:08d}').mkdir()
     first = PilotCutover(backend, prepared, baseline, '123')
+    if boundary in {'capacity', 'receipt'}:
+        reason = 'DISK_BUDGET_REQUIRES_OWNER' if boundary == 'capacity' else 'PILOT_CHECKPOINT_REJECTED'
+        with pytest.raises(Denied, match=reason):
+            first.run()
+        assert not first.path.exists() and proof.exists()
+        assert current['State']['Running'] and not launches
+        mock_checkpoint.assert_not_called()
+        assert (primary.read_bytes(), secondary.read_bytes()) == (b'primary', b'secondary')
+        return
     if boundary == 'complete':
         assert first.run()['state'] == 'PILOT_ACTIVE'
     elif boundary == 'readiness':
@@ -309,6 +351,8 @@ def test_cutover_restart_recovers_without_overwriting_tenants(tmp_path, monkeypa
         with pytest.raises(Interrupted):
             first.run()
     inject = False
+    # Recovery and terminal replay must not be denied by the new-release budget.
+    monkeypatch.setattr(shutil, 'disk_usage', lambda _: SimpleNamespace(free=0))
     retry = PilotCutover(backend, prepared, baseline, '124')
     expected = {'complete': 'PILOT_ACTIVE', 'before-stop': 'PILOT_STOP_CANCELLED'}.get(boundary, 'PILOT_ROLLED_BACK')
     assert retry.run()['state'] == expected

@@ -200,7 +200,8 @@ class PilotCutover:
                    'startupOverrideSha256': digest(baseline_override(self.profile, self.policy, self.baseline)),
                    'quiesced': True}
         verify_activation_checkpoint(self.profile['backupRoot'], checkpoint, self.policy['tenantPilot'], binding,
-                                     verified_at=stamp, now=stamp if recovery else int(time.time()))
+                                     verified_at=stamp, now=stamp if recovery else int(time.time()),
+                                     primary_guild=self.profile['stagingGuildId'])
         return Path(self.profile['backupRoot']) / checkpoint['backupBatch']
 
     def confirm(self, image, override, record, *, recovery=False):
@@ -290,7 +291,7 @@ class PilotCutover:
 
     def run(self, *, recovery_only=False):
         from tools.staging_tenant_rehearsal import rehearsal_binding, verify_activation_checkpoint
-        from .pilot_activation import preparation_state
+        from .pilot_activation import preparation_state, require_backup_capacity
 
         record = self.load()
         if recovery_only and (not record or 'checkpoint' not in record
@@ -337,9 +338,18 @@ class PilotCutover:
             if current['Image'] != self.baseline or self.backend.health()['state'] != 'HOST_READY':
                 raise Denied('PILOT_BASELINE_CHANGED')
             preview = self.prepared['preview']
+            receipt_hash = self.prepared.get('backupReceiptSha256')
+            if (not isinstance(receipt_hash, str) or not re.fullmatch(r'[0-9a-f]{64}', receipt_hash)
+                    or preview.get('backupReceiptSha256') != receipt_hash):
+                raise Denied('PILOT_CHECKPOINT_REJECTED')
             verify_activation_checkpoint(self.profile['backupRoot'], preview, self.policy['tenantPilot'],
                                          rehearsal_binding(self.profile, self.policy, current),
-                                         verified_at=preview['verifiedAt'], now=int(time.time()))
+                                         verified_at=preview['verifiedAt'], now=int(time.time()),
+                                         primary_guild=self.profile['stagingGuildId'])
+            if preparation_state(self.prepared, pin, int(time.time())) != 'FRESH':
+                raise Denied('PILOT_PREVIEW_EXPIRED')
+            # New transactions only: replay/recovery above retains its existing budget.
+            require_backup_capacity(self.backend, 3)
             if preparation_state(self.prepared, pin, int(time.time())) != 'FRESH':
                 raise Denied('PILOT_PREVIEW_EXPIRED')
             record = self.save({'binding': self.binding, 'baselineContainer': current['Id'],
