@@ -29,6 +29,26 @@ def verify_live_storage(backend, container):
                  '/app/runtime/data', '/app/runtime/data/gamerhq.db', '/app/backups'])
 
 
+def validate_operation_lock(profile, fd):
+    """Check and reuse the operation lock inherited from the protected caller."""
+    import fcntl
+    import stat
+
+    try:
+        if type(fd) is not int or fd < 3:
+            raise ValueError
+        info = os.fstat(fd)
+        expected = (Path(profile['workRoot']) / 'operation.lock').lstat()
+        if (not os.path.samestat(info, expected) or not stat.S_ISREG(info.st_mode)
+                or info.st_nlink != 1 or info.st_uid != os.geteuid()
+                or stat.S_IMODE(info.st_mode) != 0o600):
+            raise ValueError
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except (OSError, ValueError, TypeError):
+        raise Denied('CONCURRENT_OPERATION_REJECTED') from None
+    return fd
+
+
 class HostBackend:
     def __init__(self, profile, policy):
         self.profile, self.policy = profile, policy
@@ -36,14 +56,21 @@ class HostBackend:
 
     def run(self, args, timeout=30, *, stdin=None, pass_fds=()):
         try:
-            result = subprocess.run(args, input=stdin, capture_output=True, text=True, check=True, timeout=timeout,
-                                    **({'pass_fds': pass_fds} if pass_fds else {}))
+            result = self.run_child(args, input=stdin, capture_output=True, text=True, check=True,
+                                    timeout=timeout, pass_fds=pass_fds)
             if len(result.stdout.encode()) > 262144: raise ValueError()
             return result.stdout.strip()
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as error:
             from tools.staging_errors import docker_failure
             raise Denied('HOST_' + docker_failure(error).evidence['stagingFailure']) from None
         except Exception: raise Denied('HOST_OPERATION_FAILED') from None
+
+    def run_child(self, args, *, pass_fds=(), **kwargs):
+        # The child retains the same open-file description if this caller dies.
+        if self.operation_lock is not None:
+            fd = validate_operation_lock(self.profile, self.operation_lock)
+            pass_fds = tuple(dict.fromkeys((*pass_fds, fd)))
+        return subprocess.run(args, **kwargs, **({'pass_fds': pass_fds} if pass_fds else {}))
 
     def inspect(self):
         p = self.profile
@@ -109,14 +136,15 @@ class HostBackend:
                                   recoveryOnly=recovery_only)
 
     def _pilot_source(self, operation, expected_image, **evidence):
+        validate_operation_lock(self.profile, self.operation_lock)
         bundle = Path(__file__).resolve().parents[1] / 'pilot-source'
         if bundle.is_dir():
             python = '/opt/gamerhq-staging/deployment-worker/.venv/bin/python'
             launch = 'import sys; sys.path.insert(0, sys.argv[1]); from tools.staging_tenant_preview_entry import main; main()'
-            inherited = {'pass_fds': (self.operation_lock,)} if operation == 'cutover' else {}
+            inherited = {'pass_fds': (self.operation_lock,)}
             raw = self.run([python, '-I', '-B', '-c', launch, str(bundle)], timeout=420 if operation == 'preview' else 1000,
                            stdin=json.dumps({'profile': self.profile, 'policy': self.policy, 'image': expected_image,
-                                             'operation': operation, **evidence}), **inherited)
+                                             'operation': operation, **evidence, 'lockFd': self.operation_lock}), **inherited)
             result = json.loads(raw)
             if 'denied' in result:
                 raise Denied(result['denied'])
@@ -160,7 +188,7 @@ class HostBackend:
                                  additional_guilds=tuple(guild for guild in approved if guild != primary))
         def capture(guild_id, destination):
             try:
-                capture_container_tenant(container['Id'], guild_id, destination)
+                capture_container_tenant(container['Id'], guild_id, destination, run=self.run_child)
             except (OSError, ValueError, subprocess.SubprocessError, sqlite3.Error):
                 raise Denied('PILOT_SECONDARY_BACKUP_REJECTED') from None
 

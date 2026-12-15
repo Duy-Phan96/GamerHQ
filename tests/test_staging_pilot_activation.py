@@ -879,3 +879,87 @@ def test_backup_capacity_preflight_is_read_only_and_counts_incomplete_batches(tm
     assert list(incomplete.iterdir()) == [marker]
     assert marker.read_bytes() == b"partial fixture"
     assert not list(scratch.iterdir())
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX operation-lock semantics")
+def test_inherited_operation_lock_rejects_missing_or_unrelated_descriptor(tmp_path):
+    import fcntl
+    from tools.staging_automation.backend import validate_operation_lock
+
+    path = tmp_path / "operation.lock"
+    path.touch(mode=0o600)
+    unrelated = tmp_path / "unrelated"
+    unrelated.touch(mode=0o600)
+    profile = {"workRoot": tmp_path}
+    with path.open("a") as owner, unrelated.open("a") as wrong:
+        fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert validate_operation_lock(profile, owner.fileno()) == owner.fileno()
+        for fd in (None, True, 0, wrong.fileno()):
+            with pytest.raises(Denied, match="CONCURRENT_OPERATION_REJECTED"):
+                validate_operation_lock(profile, fd)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX operation-lock semantics")
+@pytest.mark.parametrize("operation", ["preview", "prepare-activation", "cutover"])
+def test_operation_lock_survives_parent_process_death(tmp_path, operation):
+    import fcntl
+    import signal
+    import subprocess
+    import sys
+    import time
+
+    lock_path = tmp_path / "operation.lock"
+    lock_path.touch(mode=0o600)
+    ready = tmp_path / "ready"
+    release = tmp_path / "release"
+    child = """
+import sys,time
+from pathlib import Path
+from tools.staging_automation.backend import validate_operation_lock
+root, fd, operation = sys.argv[1:]
+validate_operation_lock({'workRoot': root}, int(fd))
+Path(root,'ready').write_text(operation)
+deadline=time.monotonic()+15
+while not Path(root,'release').exists() and time.monotonic()<deadline:
+    time.sleep(.025)
+"""
+    parent = """
+import fcntl,sys
+from pathlib import Path
+from tools.staging_automation.backend import HostBackend
+root, operation, child = sys.argv[1:]
+with Path(root,'operation.lock').open('a') as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX|fcntl.LOCK_NB)
+    backend=HostBackend({'workRoot': root}, {})
+    backend.operation_lock=lock.fileno()
+    backend.run([sys.executable,'-c',child,root,str(lock.fileno()),operation],timeout=20)
+"""
+    process = subprocess.Popen([sys.executable, "-c", parent, str(tmp_path), operation, child],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    def wait_for(predicate):
+        deadline = time.monotonic() + 8
+        while not predicate() and time.monotonic() < deadline:
+            time.sleep(.025)
+        assert predicate()
+    try:
+        wait_for(ready.exists)
+        assert ready.read_text() == operation
+        os.kill(process.pid, signal.SIGKILL)
+        process.wait(timeout=5)
+        with lock_path.open("a") as competing:
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(competing, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        release.touch()
+        def unlocked():
+            with lock_path.open("a") as competing:
+                try:
+                    fcntl.flock(competing, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    return False
+                return True
+        wait_for(unlocked)
+    finally:
+        release.touch(exist_ok=True)
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=5)
