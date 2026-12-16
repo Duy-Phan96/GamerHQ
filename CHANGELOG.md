@@ -18,6 +18,7 @@
 ### Improved
 
 - Actionable read-only Server Health dashboard: four verdicts, at most three prioritized actions, paged findings and separate technical detail; existing scanner unchanged (ported from #482, refs #164).
+- Server Health flags missing, shared or unassignable game roles and reports when members cannot choose any game yet (ported from #227).
 
 ### Tests
 
