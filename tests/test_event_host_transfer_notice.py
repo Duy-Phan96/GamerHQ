@@ -105,3 +105,22 @@ def test_failed_reconcile_does_not_send_notice(scenario):
     scenario.channel.send.assert_not_awaited()
     scenario.owner.send.assert_not_awaited()
     assert "synchronization are pending" in scenario.interaction.followup.send.await_args.args[0]
+
+
+def not_found(code):
+    response = SimpleNamespace(status=404, reason="Not Found")
+    return discord.NotFound(response, {"code": code, "message": "Unknown"})
+
+
+def test_retired_invoking_channel_does_not_fail_completed_change(scenario):
+    # Deleting an event from its own chat retires that channel before the notice.
+    scenario.interaction.followup.send.side_effect = not_found(events.UNKNOWN_CHANNEL)
+    finish(scenario, "Event ended. Database attendance history retained.")
+    scenario.reconcile.assert_awaited_once()
+    scenario.interaction.followup.send.assert_awaited_once()
+
+
+def test_other_missing_resources_still_raise(scenario):
+    scenario.interaction.followup.send.side_effect = not_found(10015)
+    with pytest.raises(discord.NotFound):
+        finish(scenario, "Event ended. Database attendance history retained.")
