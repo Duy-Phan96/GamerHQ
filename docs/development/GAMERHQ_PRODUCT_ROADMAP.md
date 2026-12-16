@@ -2,6 +2,10 @@
 
 _Owner direction clarified 2026-12-03; actionable plan, not a claim that all checks passed._
 
+## RC35 — XP activation and Community Ranks (in development), 2026-12-16
+
+Base `develop` = RC33. Draft #594: R0 inventory, R1 ranks (owner decision: Bronze 1, Silver 5, Gold 10, Platinum 20, Diamond 35, Master 50, Grandmaster 75, Legend 100; not hoisted) and the public Progression board. No Skill change; XP activation is an owner action in `/server manage`. Next: owner read-only live check, exact CI, Staging acceptance, then release via `release/…-rc35`.
+
 ## RC33 — Stability & Member Experience, 2026-12-13
 
 Same active #503 delivery. Exact combined Host #559 `357ebe59e3704c930bb000ee5516247040d09b28`: 49136952262 5/5 PASS; paired Event Manager #39 CI 49137006775, 49137006789 and 49137006800 all PASS. Skill merge/tag `80e2e2381461d6dfed202cd514dcc432a835af23`, main CI 49140075065 and tag publication CI 49140580823 PASS. Published preview 0.1.12 release 480641941; release asset metadata and installed-wheel Docker proof agree on wheel SHA256 `3171a854321c49133bd04565e795dffd38a26673d664ae720cd99b259c93b685`. Download and verify actual private bytes, including SHA256SUMS, before sealing. [Release checkpoint #503](https://github.com/Duy-Phan96/GamerHQ/issues/503#issuecomment-7677117852). Metadata-only RC33 successor; preserve all 30 reviewed combined paths except additive roadmap metadata. Scope: Event Voice join, health and last-leave lifecycle plus #520/#522/#523/#524/#526. RC32 Staging/Servertest remains active and rollback baseline; RC24 last verified Production. Next exact Host CI, public/private sealed image, reviewed controller compatibility, paired restore, targeted live acceptance and protected promotion. No automatic activation, permission expansion or separate organizer correction. #551 and #528 remain separate.
@@ -42,8 +46,8 @@ RC17 Production is active and member acceptance was reported successful. See [re
 | E01 | Applications in START HERE | RC21 Staging verified | Preserve managed board; qualify shared board/Moderator permission fix |
 | E02 | Event Manager role and decision workflow | Partial Staging acceptance | Moderator Accept and Event Manager Decline verified; 24-hour closure, positive Event Manager grant and explicit edit/self-approval tests pending; post-decline cooldown proposal not implemented |
 | E03 | Official community events and team dashboard | Partial Staging acceptance | Owner creation, ordinary participation and negative organizer selection observed; verify eligible organizer transfer, role revocation and isolation |
-| P01 | Progression baseline and award integrity | Planned | Audit existing v0.2.0 data, config, adapter delivery and deduplication |
-| P02 | Member progression UI | Planned | Private profile, XP/levels, achievements, ranks, leaderboard and public information board |
+| P01 | Progression baseline and award integrity | RC35 R0 source inventory done (#594) | Owner read-only live check, then owner enables Progression 0.3.0 (Staging first); see RC35_PROGRESSION_R0_INVENTORY.md |
+| P02 | Member progression UI | RC35 in development (#594) | Owner decision 2026-12-16: ranks Bronze 1 … Legend 100 (#511). One rank role, rank in My Progression, public board (opt-in leaderboard); exact CI, Staging acceptance |
 | P03 | Progression administration | Planned | Achievement/reward editors, announcement policy, correction audit, staged upgrade |
 | O01 | Ongoing server improvements | Planned | Native onboarding, external integrations, managed pins, monitoring, reusable template; web later |
 

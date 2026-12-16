@@ -4,7 +4,14 @@
 
 ### Added
 
+- Community Ranks (#511 R1): enabled Progression level-role rewards form a rank ladder; members keep only their highest rank role, and My Progression shows current rank, next rank and all ranks. No XP, Skill or permission change.
+- My Progression shows a private XP breakdown by source (owner idea 2026-12-16).
+- Public Progression board (#511 R1, roadmap P02): admin publishes and refreshes one pinned message with XP sources, ranks and the opt-in leaderboard.
 - Native Community forums `discussions` and `hobbies` (tags, guidelines, list layout, 7-day archive, required tag) in the reviewed template setup, adoption, restore and read-only health; moderator `/community post`, `/community poll` and `/community forum-post` with preview, one-time confirmation and private audit. Ported from archived #454 onto the RC33 base with recovery regression #569 (#466/#568). Planned for RC36; Staging acceptance pending. No new Core permission, no scheduled posts.
+
+### Documentation
+
+- RC35 R0 inventory for XP activation and Community Ranks: existing Progression 0.3.0 surfaces, default XP/curve, rank gaps and read-only live check (#511, #458, #468).
 
 ## [1.0.0-beta.2-rc34] - 2026-12-16
 
