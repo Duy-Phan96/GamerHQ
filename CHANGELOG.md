@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- Native Community forums `discussions` and `hobbies` (tags, guidelines, list layout, 7-day archive, required tag) in the reviewed template setup, adoption, restore and read-only health; moderator `/community post`, `/community poll` and `/community forum-post` with preview, one-time confirmation and private audit. Ported from archived #454 onto the RC33 base with recovery regression #569 (#466/#568). Planned for RC36; Staging acceptance pending. No new Core permission, no scheduled posts.
+
+### Fixed
+
+- Deleting an event from its own chat no longer fails with Discord 10003 Unknown Channel when the final private notice has no channel left; the completed deletion is unchanged (#503).
+- Keep game titles whose first letter uppercases to several characters in the Other (#) section (#564).
+- Connect Awin dialog opens again: access-token field limited to Discord's 4000-character maximum (ported from #171).
+
 ### Changed
 
 - Re-establish `develop` from accepted `main` (RC33); previous history archived as `archive/develop-2026-12-16`.
@@ -14,6 +24,7 @@
 ### Improved
 
 - Actionable read-only Server Health dashboard: four verdicts, at most three prioritized actions, paged findings and separate technical detail; existing scanner unchanged (ported from #482, refs #164).
+- Server Health flags missing, shared or unassignable game roles and reports when members cannot choose any game yet (ported from #227).
 
 ### Tests
 

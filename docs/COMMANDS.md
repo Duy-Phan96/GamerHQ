@@ -108,3 +108,8 @@ or Ignore. Ignored/created candidates are not posted repeatedly.
 
 Owner Server Dev → Legacy Game Migration previews reusing the recorded chat ID.
 Old LFG/create-voice channels and categories remain for separate reviewed cleanup.
+
+- `/community post` — Owner or moderator: compose, preview and confirm a message in the current public text/news channel or open public thread. No destination argument.
+- `/community poll [multiple]` — same current chat; create a native Discord poll with 2–10 distinct answers, duration 1–168 hours (default 24), single choice by default. Requires Create Polls permission for the bot; no custom voting or scheduler.
+- `/community forum-post forum:<forum>` — create a new topic with title and selected tags in a linked discussions/hobbies forum. Discord's top-level forum is not a normal chat, so this is the only explicit destination selection.
+- All three use private preview, one-time confirmation and audit; private destinations excluded, no new managed pins or recurring jobs.
