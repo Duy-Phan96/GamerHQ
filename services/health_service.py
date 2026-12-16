@@ -77,12 +77,12 @@ async def _scan(guild, bot=None, *, messages=True):
         add('Runtime / commands','WARN' if missing else 'PASS','Missing registrations: '+', '.join(sorted(missing)) if missing else f'{len(inventory)} supported commands registered.')
         views = list(getattr(bot,'persistent_views',[]))
         ids = {getattr(child,'custom_id',None) for view in views for child in view.children}
-        required = {'gamerhq:roles:select','gamerhq:roles:suggest','gamerhq:suggestions:submit','gamerhq:suggestions:ACCEPTED','gamerhq:tickets:create','gamerhq:tickets:take','gamerhq:tickets:wait','gamerhq:tickets:close','gamerhq:offers:electricity'}
+        required = {'gamerhq:roles:select','gamerhq:roles:membercard','gamerhq:roles:suggest','gamerhq:suggestions:submit','gamerhq:suggestions:ACCEPTED','gamerhq:tickets:create','gamerhq:tickets:take','gamerhq:tickets:wait','gamerhq:tickets:close','gamerhq:offers:electricity'}
         add('Persistent controls','WARN' if not required <= ids else 'PASS','Restart/cog registration needs review.' if not required <= ids else f'{len(views)} persistent views registered; suggestion entry/review available.')
     groups = {
         'start-here': ['welcome','rules','announcements','choose-your-games','choose-your-roles','guide','looking-for-group','need-support'],
         'games': ['gaming-chat'],
-        'community': ['newbies','general','introductions','suggestions','bot-commands'],
+        'community': ['newbies','general','introductions','membercards','suggestions','bot-commands'],
         'events': ['create-event','public-events','community-events','tournaments','giveaways'],
     }
     channels = {}
@@ -116,7 +116,7 @@ async def _scan(guild, bot=None, *, messages=True):
                 if name == 'gaming-chat':
                     add(name, 'INFO', 'Optional community channel is absent.')
                     continue
-                add(name,'REPAIRABLE' if name in {'guide','suggestions','bot-commands','welcome','newbies','community-events','create-event','public-events'} else 'MANUAL_REVIEW','Expected channel is missing.'); continue
+                add(name,'REPAIRABLE' if name in {'guide','suggestions','bot-commands','welcome','newbies','community-events','create-event','public-events','membercards'} else 'MANUAL_REVIEW','Expected channel is missing.'); continue
             if not db.get_setting(f'managed_channel:{guild.id}:{name}') and name not in {'welcome', 'newbies', 'rules', 'announcements', 'general', 'introductions'}:
                 add(f'{name} mapping', 'RECONCILE', 'Existing channel needs linking. Run /server reconcile; no duplicate will be created.')
             default_parent = categories[0] if len(categories) == 1 else channel.category

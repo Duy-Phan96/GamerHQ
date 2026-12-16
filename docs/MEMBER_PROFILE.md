@@ -51,37 +51,39 @@ added when a real external Skill requires it.
 Until then, Skills must not import private profile implementation details or
 create competing profile state.
 
-## Profile V2 — opt-in directory (#502)
+## Profile V2 — member cards (#502)
 
-The existing **Update Profile** button opens a member-bound private hub.
-**Roles & Preferences** and **Gaming Setup** still open the canonical role and
-game selectors. The private V1 command and its existing self-only My Progression
-navigation are unchanged; the directory does not depend on Progression.
+Simplified on owner feedback (2026-12-16). The **Profile Settings** board in
+`#choose-your-roles` has three buttons:
 
-| Action | Effect |
+| Button | Effect |
 | --- | --- |
-| About Me | Optional private About me (400), interests (200), looking for (200); clear any field. |
-| Public fields | Opt into current games, platforms and/or member since. All off by default. |
-| Preview Profile | Private, bounded English card with Discord display name/avatar and the selected fields. |
-| Publish Profile | Confirm the exact preview; create one bot card or edit its verified message ID. |
-| Withdraw Profile | Confirm deletion of the verified card, retaining the private draft. |
-| Delete Private Draft | Erase private authored text and choices; withdraw separately to remove live published content. |
+| Update Profile | Opens the private **About Me** form directly: about me (400), hobbies and interests (200), looking for (200). Saving never posts anything. |
+| Show on member card | Private preview of the exact card. **Post member card** / **Update member card** confirms it; **Remove member card** deletes the verified card and keeps the private text. |
+| Personal Details | The existing optional age/gender flow (unchanged). |
 
-The member controls authored text; do not enter sensitive personal details,
-contact information or precise location. Age, gender, staff/notification roles,
-unselected games, private attachments, XP/rank/badges and booster status are
-never automatically projected. No additional image upload, ping, auto-DM or
-XP award exists in this increment. Native changes invalidate a pending
-preview; already published cards stay unchanged until an explicit new publish.
+Platforms, playstyle and notifications stay in the boards below; games stay in
+`#choose-your-games`. The former hub (Gaming Setup, Roles & Preferences, field
+selector, Delete Private Draft) was removed because it was too complicated.
+
+A card shows the display name, avatar, About Me, interests, looking for, the
+member's current games and platforms (from their roles) and member since. Age,
+gender, staff/notification roles, XP/rank and booster status are never shown.
+The private preview is still the exact consent: if games/roles change after the
+preview, publishing is refused until the member previews again. Already posted
+cards only change on an explicit update.
 
 ### Identity, permissions and lifecycle
 
-- The directory uses the existing uniquely mapped COMMUNITY Introductions text
-  channel. Setup/repair uses shared static-board rights, retains its ID,
-  unrelated pins/history and custom visibility restrictions, denies ordinary
-  posting/reactions/thread creation and posting, and retains existing staff
-  moderation. No new Core permission. Publication independently verifies the
-  fresh exact mapping, ordinary posting overrides and the bot's effective rights.
+- Cards live in their own bot-owned channel **`#membercards`** in COMMUNITY.
+  Setup/repair (`community_structure_service.migrate_boards`) creates it once,
+  maps it as `managed_channel:<guild>:membercards`, keeps its ID and history,
+  and applies `profile_directory_policy.directory_overwrites`: everyone can read, ordinary
+  members cannot post, react or create threads; staff moderation and the bot's
+  post/embed rights stay. `#introductions` is a normal writable member chat again.
+- If the channel is missing or not read-only, members get "Member cards are not
+  set up correctly yet. Ask staff to run server setup or repair." instead of a
+  generic error, and the reason is logged.
 - The additive Host table `member_profile_cards` stores a tenant/member key,
   authored draft, opt-in choices, membership epoch, revision and opaque marker.
   Consent digests and exact bot channel/message IDs are operational evidence,
@@ -130,8 +132,8 @@ attempt automatic live migration or permission expansion from the editor.
 
 ### Staging acceptance
 
-1. On two member accounts, open Update Profile; skip/clear/modify all optional
-   fields, choose games/platforms and verify both existing selector flows.
+1. On two member accounts, open Update Profile (opens About Me directly);
+   skip/clear/modify all optional fields.
    Check the private V1 command and My Progression with Progression unavailable
    and available; no V2 XP/rank or private roles appear.
 2. Preview without publication; cancel; publish one card with mentions,
