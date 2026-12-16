@@ -487,6 +487,21 @@ async def apply(guild, owner, draft, bot=None):
         # Only for resources this template actually set up; never outside its scope.
         changed, failed = [], []
         names = {row['name'] for row in structure['rows']}
+        kinds = {row['kind'] for row in structure['rows']}
+        if kinds & {'bot-role', 'staff-role'}:
+            # Member list: Staff/Moderator shown separately; bots into their hoisted
+            # groups only when the owner kept those group roles (never create skipped ones).
+            from services import bot_group_service
+            try:
+                notes = await bot_group_service.hoist_team_roles(guild)
+                if all(bot_group_service.resolve(guild, group) for group in bot_group_service.GROUPS):
+                    notes += await bot_group_service.sync(guild)
+                changed.extend('[MEMBER LIST] ' + n for n in notes if n.startswith('✅'))
+                # A bot that is not on the server yet is information, not a failure.
+                failed.extend('[MEMBER LIST] ' + n for n in notes
+                              if not n.startswith('✅') and 'not found in guild or unconfigured' not in n)
+            except Exception:
+                failed.append('[MEMBER LIST] Member-list grouping could not be checked; open Roles & Permissions.')
         if 'xp-progression' in names:
             from services.progression_structure import sync as sync_progression
             await sync_progression(guild, bot, changed, failed, actor_id=owner.id, create_channel=False)

@@ -198,3 +198,32 @@ def diagnostics(guild):
     if any(getattr(m, 'bot', False) and alias(m.name) in {'carl-bot', 'carlbot'} for m in getattr(guild, 'members', [])):
         rows.append(('Carl-bot', 'WARN', 'Carl-bot still installed; no code dependency found. Review live use, then remove manually.'))
     return rows
+
+
+async def hoist_team_roles(guild):
+    """Show the mapped Staff and Moderator roles as their own member-list groups.
+
+    Only the hoist flag changes; names, permissions and positions stay as they are.
+    """
+    from services import staff_access
+    notes, roles = [], []
+    staff = staff_access.mapped_role(guild)
+    if staff:
+        roles.append(staff)
+    try:
+        from services import team_recruitment_roles as team
+        mapping = team.mapping(guild, team.MOD)
+        moderator = guild.get_role(mapping['role_id']) if mapping else None
+        if moderator:
+            roles.append(moderator)
+    except Exception:
+        pass
+    for role in roles:
+        if role.hoist or guild.me is None or not role < guild.me.top_role:
+            continue
+        try:
+            await role.edit(hoist=True, reason='GamerHQ member-list grouping')
+            notes.append(f'✅ {role.name} shown as its own member-list group')
+        except discord.HTTPException:
+            notes.append(f'⚠️ {role.name} could not be shown separately; check Manage Roles and hierarchy.')
+    return notes
