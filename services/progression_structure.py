@@ -212,6 +212,24 @@ async def order_roles(guild, roles, changed, failed):
         failed.append('[XP] Rank roles could not be ordered. Move GamerHQ above them and run repair again.')
 
 
+def rank_role_status(guild):
+    """Read-only health: (state, detail). Never creates or edits roles."""
+    from services.progression_role_policy import require_cosmetic_role
+    stored = {rank.key: db.get_setting(role_key(guild, rank)) for rank in RANKS}
+    if not any(stored.values()):
+        return 'INFO', 'Not set up yet. Update/Repair creates the rank roles Bronze to Legend.'
+    problems = []
+    for rank in RANKS:
+        raw = stored[rank.key]
+        try:
+            require_cosmetic_role(guild, int(raw))
+        except (ValueError, TypeError, AttributeError):
+            problems.append(rank.name)
+    if problems:
+        return 'REPAIRABLE', 'Missing or unsafe: ' + ', '.join(problems) + '. GamerHQ must stay above these roles.'
+    return 'PASS', f'{len(RANKS)} permissionless rank roles below GamerHQ.'
+
+
 # --------------------------------------------------------------------------- config
 
 def planned_rewards(config, roles):
