@@ -30,6 +30,13 @@ Treat these as **distinct workstreams with separate backlogs, release gates and 
 
 **Next concrete product priority:** use the canonical roadmap's dated launch register and current gate; Games → role selector → game visibility → game-specific channels remain required before Production. Reuse `docs/GAME_SYSTEM.md`, the existing Games management/Show Game preview, and persisted game/channel ownership. Plan any missing channels by verified role/game inventory; only create/move with explicit scoped confirmation, preserve IDs/history, and run member-permission and duplicate-prevention checks. Follow with the existing LFG/events, voice, onboarding, permissions and bug backlog. Use [GamerHQ product roadmap](docs/development/GAMERHQ_PRODUCT_ROADMAP.md) as the canonical ordered backlog for this initiative.
 
+## Documentation and release communication (owner decision, 2026-12-16)
+
+- **Required reading first:** [docs/ROADMAP.md](docs/ROADMAP.md) (live / in progress / next) before selecting or starting work.
+- **Required upkeep:** documentation is part of done. In the same PR, update `docs/ROADMAP.md` when a feature starts, merges, ships or is dropped; update the affected feature docs and `CHANGELOG.md`.
+- **Every Production release** also updates the README status table (version, date, in development), moves released rows to *Live* in `docs/ROADMAP.md`, and adds `data/release_announcements/<VERSION>.md` with a Community and a Technical part. See [release announcements](docs/development/RELEASE_ANNOUNCEMENTS.md).
+- The bot only previews announcements in the Staff `server-log`; the owner decides with Send or Skip. Never post to `#announcements` or any public channel without that owner action.
+
 ## Invariants
 
 - GamerHQ acceptance uses repository tools, Discord/Host APIs and protected VPS workflows. Do not use Computer Use or control the owner's desktop unless the owner explicitly requests it.
@@ -104,6 +111,8 @@ Apply this policy to Host, Skills, Web and future platform components. See
 Start with the relevant row; do not load every document or historical report.
 | Task | Reference |
 | --- | --- |
+| Current status, what is live / next | [Roadmap and live status](docs/ROADMAP.md) |
+| Release announcement for #announcements | [Release announcements](docs/development/RELEASE_ANNOUNCEMENTS.md) |
 | SDLC / Definition of Done | [Software Development Lifecycle](docs/development/SDLC.md) |
 | Launch continuation / repeated failures | [Incident learning and current checkpoint](docs/development/LAUNCH_INCIDENT_LEARNING.md) |
 | Repository ownership / handoffs | [Repository Ownership and Handoffs](docs/development/REPOSITORY_OWNERSHIP_AND_HANDOFFS.md) |

@@ -4,6 +4,7 @@
 
 ### Added
 
+- Release announcements: after a release starts, the owner gets a private preview in `server-log` and decides with Send or Skip whether it is posted to `#announcements` (community part plus technical part, no pings, sent at most once). Texts live in `data/release_announcements/<VERSION>.md`; RC34 text included.
 - Community Ranks (#511 R1): enabled Progression level-role rewards form a rank ladder; members keep only their highest rank role, and My Progression shows current rank, next rank and all ranks. No XP, Skill or permission change.
 - My Progression shows a private XP breakdown by source (owner idea 2026-12-16).
 - Public Progression board (#511 R1, roadmap P02): admin publishes and refreshes one pinned message with XP sources, ranks and the opt-in leaderboard.
@@ -11,6 +12,7 @@
 
 ### Documentation
 
+- `docs/ROADMAP.md`: short live / in progress / next view for people and AI agents; README status brought to RC34; AGENTS.md makes roadmap, README and docs upkeep part of every PR and release (owner request 2026-12-16).
 - RC35 R0 inventory for XP activation and Community Ranks: existing Progression 0.3.0 surfaces, default XP/curve, rank gaps and read-only live check (#511, #458, #468).
 
 ## [1.0.0-beta.2-rc34] - 2026-12-16

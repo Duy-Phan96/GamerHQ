@@ -1,0 +1,62 @@
+# GamerHQ roadmap and live status
+
+_Last updated: 2026-12-16 · Production `1.0.0-beta.2-rc34` · develop `1.0.0-beta.2-dev`_
+
+**Read this first.** This is the short, current view of the project: what is live,
+what is being built and what comes next. Detailed history, evidence and the launch
+register live in the [product roadmap](development/GAMERHQ_PRODUCT_ROADMAP.md);
+individual work lives in GitHub issues and PRs. When this file and GitHub disagree,
+GitHub (code, PRs, tags) wins: fix this file.
+
+**Keep it current** (rule in [AGENTS.md](../AGENTS.md#documentation-and-release-communication)):
+update this file in the same PR that starts, finishes, merges, releases or drops a
+feature, and on every Production release. Change only the affected rows; move
+released items to *Live*.
+
+## Live in Production
+
+| Release | Date | What members got | Notes |
+| --- | --- | --- | --- |
+| RC34 `1.0.0-beta.2-rc34` | 2026-12-16 | Event deletion without 10003 error, Unicode game initials, clear invitation DM feedback, Server Health dashboard, Awin connect fix | Host-only release on RC33; [snapshot](development/RC34_RELEASE_SNAPSHOT.md); [announcement](../data/release_announcements/1.0.0-beta.2-rc34.md) |
+| RC33 `1.0.0-beta.2-rc33` | 2026-12-13 | Event Voice join and lifecycle, private profile, game range navigation, Manage Voice guidance | Event Manager 0.1.12 |
+
+Also live: games and role selector, per-game channels, LFG/events with Event Manager
+Skill, temporary voice, onboarding, support tickets, marketplace, Applications,
+Official Events, Rules board, XP & Progression Skill 0.3.0 (enabled; XP for voice
+with others, events/LFG, first game, boosting).
+
+## In progress
+
+| Package | Feature | Issue / PR | State | Next step |
+| --- | --- | --- | --- | --- |
+| RC35 | Community Ranks Bronze 1 … Legend 100, rank in My Progression, public Progression board, XP by source | #511, #594 | Merged to `develop` | Staging acceptance, then `release/…-rc35` |
+| RC36 | Community forums `discussions` and `hobbies`, `/community post`, `/community poll` | #454, #596 | Merged to `develop` | Staging/Servertest acceptance; Discord Community must be enabled |
+| RC37 | Say Thanks and My Achievements (Progression 0.4.0, Event Manager 0.1.13) | #511, #602 | PR open | Merge after #607 |
+| RC38 | Profile V2: voluntary member directory | #502, #607 | PR open | Merge first in develop order |
+| — | XP history ("what did I last get XP for", Progression 0.5.0) | xp-progression #38 | Skill released; Host PR follows #602 | Host integration PR |
+| Tooling | Automatic Staging updates from green `develop` | #609 | PR open | Merge after #602; one-time owner command on VPS |
+| Tooling | Release announcements with owner preview, README/roadmap rule | this file | PR open | Merge after #609 |
+
+Merge order for `develop`: #607 → #602 → #609 → XP history → documentation PRs.
+
+## Next
+
+| Package | Feature | Issue | Depends on |
+| --- | --- | --- | --- |
+| RC39 | Event Membership V2: one roster, direct join/add/leave | #551, concept #608 | RC37 (both change Event Manager) |
+| Later | Recurring events, compact event builder | #152/#153, #172, #208 | #551 |
+| Open | Version-independent Production activation for Skill changes | #528 | — |
+
+## Later / separate tracks
+
+AI server builder (#387), VPS migration (#446, #449), web API for gamerhq-web (#166),
+Awin (#151, #157), license decision (#136), TikTok growth, website and app. Not
+scheduled in the packages above.
+
+## How to use this file (for people and AI agents)
+
+1. Find the package/row for your task. If none exists, add one under *In progress*.
+2. Work on a branch from `develop`, PR to `develop`, update the row in the same PR.
+3. On a Production release: move the rows to *Live*, update the header line, the
+   README status table and add `data/release_announcements/<VERSION>.md`
+   ([guide](development/RELEASE_ANNOUNCEMENTS.md)).

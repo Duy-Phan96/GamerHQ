@@ -26,6 +26,8 @@
 !data/
 !data/games_seed.json
 !data/game_catalog_expansion.json
+!data/release_announcements/
+!data/release_announcements/*.md
 **/.env*
 !.env.example
 **/*.db*

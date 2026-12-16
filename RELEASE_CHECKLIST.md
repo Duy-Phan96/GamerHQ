@@ -103,6 +103,8 @@ Run this after every release candidate before declaring it stable.
 - [ ] Use existing preview/confirmation flows only when the owner explicitly approves a required reconcile/repair.
 - [ ] Execute acceptance with separate member and Staff accounts, including revoked permissions and restart persistence.
 - [ ] Record unresolved findings as blockers or focused Issues; never use unknown-resource deletion as a repair shortcut.
+- [ ] README status table and [docs/ROADMAP.md](docs/ROADMAP.md) show this release; `data/release_announcements/<VERSION>.md` exists ([guide](docs/development/RELEASE_ANNOUNCEMENTS.md)).
+- [ ] After activation: the announcement preview appears in `server-log`; the owner presses Send (or Skip) and checks the post in `#announcements`.
 
 
 ## Affiliate support board
