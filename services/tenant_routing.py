@@ -32,7 +32,7 @@ _GUILD_EVENTS = frozenset({
     "on_raw_bulk_message_delete", "on_guild_channel_create", "on_guild_channel_update",
     "on_guild_channel_delete", "on_guild_role_create", "on_guild_role_update",
     "on_guild_role_delete", "on_guild_update", "on_member_join", "on_member_remove",
-    "on_member_update", "on_voice_state_update",
+    "on_member_update", "on_raw_member_remove", "on_voice_state_update",
 })
 MEMBERSHIP_EVENTS = frozenset({"guild_join", "guild_remove", "disconnect", "resumed"})
 PILOT_ENV = "GAMERHQ_STAGING_TENANT_PILOT"

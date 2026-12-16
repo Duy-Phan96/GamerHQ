@@ -1,8 +1,13 @@
 """Member-facing read-only GamerHQ profile command."""
+import logging
+
 import discord
 from discord import app_commands
-from discord.ext import commands
+from discord.ext import commands, tasks
 
+from database import member_profiles as profile_store
+from services import profile_directory_service as directory
+from services.tenant_routing import tenant_cycle
 from services.member_profile_service import profile_embed, profile_game_list_file, project_member_profile
 from services.progression_member_ui import ProgressionProfileEntry, supports_member_progression
 
@@ -10,6 +15,73 @@ from services.progression_member_ui import ProgressionProfileEntry, supports_mem
 class Profile(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
+        self._profile_cursor = {}
+
+    async def cog_load(self):
+        self.reconcile_departures.start()
+
+    def cog_unload(self):
+        self.reconcile_departures.cancel()
+
+    @commands.Cog.listener()
+    async def on_raw_member_remove(self, payload):
+        # The raw event also covers uncached Members. The Bot binds its guild
+        # through GuildRoutes (or the configured legacy guild) before dispatch.
+        guild = self.bot.get_guild(payload.guild_id)
+        if guild is None or payload.user.bot:
+            return
+        try:
+            # When a cached Member is provided, don't scrub a later membership
+            # because an older event was queued behind it.
+            if isinstance(payload.user, discord.Member) and payload.user.joined_at:
+                epoch = directory.membership_epoch(payload.user)
+            else:
+                record = profile_store.get(guild.id, payload.user.id)
+                if record is None or record["membership_epoch"] is None:
+                    return
+                epoch = record["membership_epoch"]
+                # A raw-only event may have been queued across a rapid rejoin.
+                # Never erase a new membership's draft based on an old event.
+                try:
+                    current = await directory.fresh_member(guild, payload.user.id)
+                except discord.NotFound as exc:
+                    if exc.code != 10007:
+                        raise
+                else:
+                    if directory.membership_epoch(current) == epoch:
+                        return
+            await directory.departure(guild, payload.user.id, expected_epoch=epoch)
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Profile departure requires review (%s)", type(exc).__name__)
+
+    @tasks.loop(minutes=5)
+    @tenant_cycle
+    async def reconcile_departures(self):
+        # Bounded exact-member reads cover departures missed while offline.
+        # Never scan Discord history/members or publish/refresh any card.
+        for guild in self.bot.guilds:
+            cursor = self._profile_cursor.get(guild.id, 0)
+            rows = profile_store.active_members(guild.id, cursor)
+            self._profile_cursor[guild.id] = rows[-1]["member_id"] if len(rows) == 20 else 0
+            for row in rows:
+                try:
+                    member = await directory.fresh_member(guild, row["member_id"])
+                    departed = directory.membership_epoch(member) != row["membership_epoch"]
+                except discord.NotFound as exc:
+                    departed = exc.code == 10007  # exact Unknown Member
+                except (ValueError, discord.HTTPException):
+                    continue
+                if departed:
+                    try:
+                        await directory.departure(guild, row["member_id"],
+                                                  expected_epoch=row["membership_epoch"])
+                    except Exception as exc:
+                        logging.getLogger(__name__).warning("Profile reconciliation needs review (%s)",
+                                                           type(exc).__name__)
+
+    @reconcile_departures.before_loop
+    async def before_reconcile_departures(self):
+        await self.bot.wait_until_ready()
 
     @app_commands.command(name="profile", description="Show a GamerHQ member profile")
     @app_commands.describe(member="Optional member whose GamerHQ profile you want to view privately")

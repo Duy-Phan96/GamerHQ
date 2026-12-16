@@ -422,7 +422,36 @@ CREATE TABLE IF NOT EXISTS streamer_channels (
     channel_id INTEGER PRIMARY KEY,
     channel_kind TEXT NOT NULL DEFAULT 'text'
 );
+
 """
+
+# Profile V2 (#502). Also created on first use, because a tenant-pilot
+# startup never runs init_db() and must not fail on a store provisioned earlier.
+MEMBER_PROFILE_SCHEMA = """CREATE TABLE IF NOT EXISTS member_profile_cards (
+    guild_id INTEGER NOT NULL,
+    member_id INTEGER NOT NULL,
+    marker TEXT NOT NULL UNIQUE,
+    membership_epoch TEXT,
+    revision INTEGER NOT NULL DEFAULT 0 CHECK(revision >= 0),
+    about TEXT NOT NULL DEFAULT '' CHECK(length(about) <= 400),
+    interests TEXT NOT NULL DEFAULT '' CHECK(length(interests) <= 200),
+    looking_for TEXT NOT NULL DEFAULT '' CHECK(length(looking_for) <= 200),
+    public_fields TEXT NOT NULL DEFAULT '',
+    state TEXT NOT NULL DEFAULT 'draft'
+        CHECK(state IN ('draft', 'publishing', 'published', 'withdrawing', 'review')),
+    channel_id INTEGER,
+    message_id INTEGER,
+    published_revision INTEGER,
+    consent_digest TEXT,
+    pending_digest TEXT,
+    PRIMARY KEY(guild_id, member_id),
+    UNIQUE(guild_id, channel_id, message_id),
+    CHECK(message_id IS NULL OR channel_id IS NOT NULL),
+    CHECK(state <> 'published' OR
+        (message_id IS NOT NULL AND published_revision IS NOT NULL AND consent_digest IS NOT NULL))
+);
+"""
+SCHEMA += MEMBER_PROFILE_SCHEMA
 
 
 @contextmanager

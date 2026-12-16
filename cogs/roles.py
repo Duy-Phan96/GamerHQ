@@ -138,6 +138,12 @@ class RoleSelectionSession(discord.ui.View):
 
 
 async def open_profile(interaction):
+    # The persistent launcher and server tour intentionally keep their identity.
+    from cogs.profile_editor import open_editor
+    await open_editor(interaction)
+
+
+async def open_roles_preferences(interaction):
     if not interaction.guild or not isinstance(interaction.user, discord.Member):
         return await interaction.response.send_message('Use this inside GamerHQ.', ephemeral=True)
     await interaction.response.defer(ephemeral=True)
