@@ -114,6 +114,19 @@ class RoleTests(Base):
         self.assertTrue(any('Silver' in note for note in failed))
 
 
+class HealthTests(Base):
+    async def test_rank_role_status_is_read_only(self):
+        self.assertEqual(structure.rank_role_status(self.guild)[0], 'INFO')
+        roles = await structure.ensure_roles(self.guild, [], [])
+        count = len(self.guild.roles)
+        self.assertEqual(structure.rank_role_status(self.guild)[0], 'PASS')
+        roles['gold'].permissions = discord.Permissions(8)
+        state, detail = structure.rank_role_status(self.guild)
+        self.assertEqual(state, 'REPAIRABLE')
+        self.assertIn('Gold', detail)
+        self.assertEqual(len(self.guild.roles), count)
+
+
 class RewardTests(unittest.TestCase):
     roles = {rank.key: SimpleNamespace(id=200 + i) for i, rank in enumerate(structure.RANKS)}
 

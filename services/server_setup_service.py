@@ -294,6 +294,11 @@ async def _repair_server(guild: discord.Guild, bot=None) -> tuple[list[str], lis
     changed[0:0] = ['[BOT ROLES] ' + note for note in group_notes]
     from services.progression_structure import sync as sync_progression
     await sync_progression(guild, bot, changed, failed)
+    from services.community_forums import ensure_starters
+    try:
+        await ensure_starters(guild, changed, failed)
+    except Exception:
+        failed.append('[FORUM] Forum welcome posts could not be checked; run repair again.')
     from services.instant_gaming_service import sync
     from services.server_service import ServerMessageError
     try:
