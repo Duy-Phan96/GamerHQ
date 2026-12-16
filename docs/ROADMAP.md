@@ -35,6 +35,7 @@ with others, events/LFG, first game, boosting).
 | RC38 | Profile V2: member cards in own `#membercards` channel; Update Profile opens About Me, Show on member card posts/updates/removes | #502, #607, this PR | Simplified after first Staging test | Short Staging check |
 | — | XP history: recent XP in My Progression (Progression 0.5.0) | xp-progression #38, #611 | Merged to `develop` | Staging acceptance |
 | Tooling | Automatic Staging updates from green `develop` | #609 | Merged to `develop` | One-time owner command on the VPS |
+| Tooling | Feature self-test after every Staging deploy and in `/server dev` → Self-Test, incl. test accounts ([doc](development/STAGING_SELFTEST.md)) | this PR | In review | Stage 2: active journeys for test accounts |
 | Tooling | Release announcements, bot posts with owner Send/Skip, feature guides synced to #guide, README/roadmap rule | #610 | Merged to `develop` | Staging check: XP guide in #guide, post preview |
 
 Release packaging of the merged work (one or several RCs) is decided at the next release cut.
