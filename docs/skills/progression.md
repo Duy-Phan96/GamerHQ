@@ -318,3 +318,12 @@ the confirming admin as actor; only opted-in current members appear, without
 IDs or mentions. **Refresh Board** re-renders in place. The board stays in its
 channel; **Clear Board Link** forgets the mapping without deleting the message.
 Needs View, Send, Read History and Manage Messages (pin) in that channel.
+
+## Recent XP (Progression 0.5.0)
+
+My Progression → **Recent XP** lists the member's own latest 10 XP awards with
+source, XP and relative time, read through the actor-bound
+`progression.xp-history.v1` (empty payload, no member selector). The Skill
+journals awards from 0.5.0 on; earlier XP stays in the total but is not
+back-filled. The button is hidden when the installed package does not expose
+the contract.
