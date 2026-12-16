@@ -18,7 +18,9 @@ only reviews one report.
 `services/feature_selftest.py`, owner-only under `/server dev` → **Self-Test**,
 and automatically once per version + commit at startup (so after every
 Staging auto-deploy). The report goes to the private Staff `server-log`; the last
-result is also written to `<data>/selftest/last.json` next to the runtime DB.
+result is also written to
+ `selftest/last-<guild_id>.json` beside the runtime SQLite file,
+including every non-PASS Server Check finding (name, state, text) for follow-up work.
 
 | Area | Check |
 | --- | --- |

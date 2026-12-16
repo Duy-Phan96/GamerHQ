@@ -3117,7 +3117,7 @@ class SelfTestView(Menu):
     async def render(self, bot):
         from services import feature_selftest
         checks = await feature_selftest.run(self.guild, bot, messages=True)
-        feature_selftest.save(checks)
+        feature_selftest.save(checks, guild_id=self.guild.id)
         return ('# 🧪 GamerHQ Self-Test\nRead-only. Nothing was changed.\n'
                 + feature_selftest.report(checks, limit=1700))[:1990]
 

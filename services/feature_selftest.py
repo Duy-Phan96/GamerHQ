@@ -36,6 +36,9 @@ LOCK = Path(__file__).resolve().parents[1] / "requirements-skills.lock"
 WHEEL = re.compile(r"/([A-Za-z0-9_.]+)-(\d+(?:\.\d+)*(?:[a-z]+\d*)?)-py3-none-any\.whl")
 
 
+_LAST_FINDINGS: list = []  # full Server Check of the latest run, for last.json only
+
+
 @dataclass(frozen=True)
 class Check:
     area: str
@@ -256,6 +259,7 @@ async def run(guild, bot, *, messages=True) -> list[Check]:
     try:
         from services.health_service import scan
         findings = await scan(guild, bot, messages=False)
+        _LAST_FINDINGS[:] = [{"name": f.name, "state": f.state, "detail": f.detail} for f in findings]
         critical = [f.name for f in findings if f.state == "CRITICAL"]
         review = [f.name for f in findings if f.state in {"REPAIRABLE", "RECONCILE", "MANUAL_REVIEW", "WARN"}]
         add("Server", "Server Check", FAIL if critical else WARN if review else PASS,
@@ -302,14 +306,15 @@ def report(checks, *, limit=3400):
     return "\n".join(lines)
 
 
-def save(checks, path=None):
-    """Last result next to the runtime database, for the Staging updater status."""
-    target = Path(path) if path else db.current_path().parent / "selftest" / "last.json"
+def save(checks, path=None, *, guild_id=0):
+    """Last result next to the runtime database (one file per guild), for VPS review."""
+    target = Path(path) if path else db.current_path().parent / "selftest" / f"last-{int(guild_id)}.json"
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         from release_info import get_commit, get_version
         payload = {"version": get_version(), "commit": get_commit(), "finishedAt": int(time.time()),
-                   "counts": counts(checks), "checks": [asdict(check) for check in checks]}
+                   "counts": counts(checks), "checks": [asdict(check) for check in checks],
+                   "serverCheck": [f for f in _LAST_FINDINGS if f["state"] != "PASS"]}
         temporary = target.with_suffix(".tmp")
         temporary.write_text(json.dumps(payload, indent=1), encoding="utf-8")
         temporary.replace(target)
@@ -322,7 +327,7 @@ async def after_deploy(guild, bot):
     from release_info import get_commit, get_version
     from services.server_log_service import emit
     checks = await run(guild, bot, messages=True)
-    save(checks)
+    save(checks, guild_id=guild.id)
     total = counts(checks)
     title = ("🧪 Self-Test passed" if not total[FAIL] else f"🧪 Self-Test: {total[FAIL]} failed")
     event = f"selftest:{get_version()}:{get_commit()}:" + hashlib.sha256(
