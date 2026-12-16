@@ -8,7 +8,9 @@ from services import progression_ranks
 STATUS = "progression.member-status.v1"
 LEADERBOARD = "progression.leaderboard.v1"
 VISIBILITY = "progression.leaderboard-visibility.v1"
+HISTORY = "progression.xp-history.v1"
 CONTRACTS = frozenset({STATUS, LEADERBOARD, VISIBILITY})
+OPTIONAL_CONTRACTS = frozenset({HISTORY})
 
 
 def supports_member_progression(bot):
@@ -19,6 +21,15 @@ def supports_member_progression(bot):
         and CONTRACTS <= {contract.id for contract in registry.get("progression").manifest.management_apis.exposes})
 
 
+def supports_history(bot):
+    """XP history needs Progression 0.5.0+; older packages keep the previous view."""
+    try:
+        exposes = {contract.id for contract in bot.skill_runtime.registry.get("progression").manifest.management_apis.exposes}
+    except Exception:
+        return False
+    return supports_member_progression(bot) and HISTORY in exposes
+
+
 def safe(value, limit=100):
     return discord.utils.escape_markdown(discord.utils.escape_mentions(str(value)))[:limit]
 
@@ -26,7 +37,7 @@ def safe(value, limit=100):
 async def member_call(interaction, contract, payload=None):
     member = interaction.user
     guild = interaction.guild
-    if (contract not in CONTRACTS or not guild or not isinstance(member, discord.Member)
+    if (contract not in CONTRACTS | OPTIONAL_CONTRACTS or not guild or not isinstance(member, discord.Member)
             or member.bot or member.guild.id != guild.id):
         raise PermissionError("Open your own progression profile inside this server.")
     if not supports_member_progression(interaction.client):
@@ -58,7 +69,7 @@ SOURCE_LABELS = {
     "voice": "🎙️ Voice", "lfgParticipation": "🎮 LFG sessions", "eventHost": "📣 Hosting events",
     "communityEvent": "🏆 Official events", "achievement": "🏅 Achievements", "reward": "🎁 Rewards",
     "chat": "💬 Chat", "tournamentParticipation": "⚔️ Tournaments", "tournamentWin": "🥇 Tournament wins",
-    "sayThanks": "🙏 Say Thanks",
+    "sayThanks": "🙏 Say Thanks", "other": "✨ Other",
 }
 
 
@@ -104,6 +115,24 @@ def progress_embed(status, ladder=()):
     if status.get("pendingRewardIds"):
         embed.add_field(name="Rewards", value="Some role rewards are pending synchronization.", inline=False)
     embed.set_footer(text="Your activity details are private. Leaderboard participation is optional.")
+    return embed
+
+
+def history_embed(result):
+    """Private list of the latest XP awards; only fields the Skill projects."""
+    lines = []
+    for row in (result or {}).get("entries") or ():
+        try:
+            xp, at = int(row["xp"]), int(row["awardedAt"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if xp <= 0 or at <= 0:
+            continue
+        label = SOURCE_LABELS.get(str(row.get("source")), SOURCE_LABELS["other"])
+        lines.append(f"<t:{at}:R> · {label} · **+{xp:,} XP**")
+    embed = discord.Embed(title="Recent XP", description="\n".join(lines[:10]) or
+        "No XP recorded yet. Awards appear here from now on; earlier XP stays in your total.")
+    embed.set_footer(text="Your latest 10 XP awards. Only you can see this.")
     return embed
 
 
@@ -159,6 +188,8 @@ class ProgressionView(OwnedView):
         from services.progression_achievements_ui import supports_collection
         if not supports_collection(interaction.client):
             self.remove_item(self.achievements)
+        if not supports_history(interaction.client):
+            self.remove_item(self.history)
 
     async def replace(self, interaction):
         status = await member_call(interaction, STATUS)
@@ -178,6 +209,15 @@ class ProgressionView(OwnedView):
             await interaction.response.defer()
             from services.progression_achievements_ui import show
             await show(interaction)
+            self.stop()
+
+    @discord.ui.button(label="Recent XP", row=0)
+    async def history(self, interaction, button):
+        if await self.interaction_check(interaction):
+            await interaction.response.defer()
+            result = await member_call(interaction, HISTORY)
+            await interaction.edit_original_response(embed=history_embed(result), view=HistoryView(interaction),
+                allowed_mentions=discord.AllowedMentions.none())
             self.stop()
 
     @discord.ui.button(label="Leaderboard", row=0)
@@ -208,6 +248,25 @@ class ProgressionView(OwnedView):
     async def close(self, interaction, button):
         if await self.interaction_check(interaction):
             await interaction.response.edit_message(content="Progression closed.", embed=None, view=None)
+            self.stop()
+
+
+class HistoryView(OwnedView):
+    @discord.ui.button(label="Refresh")
+    async def refresh(self, interaction, button):
+        if await self.interaction_check(interaction):
+            await interaction.response.defer()
+            result = await member_call(interaction, HISTORY)
+            await interaction.edit_original_response(embed=history_embed(result), view=self,
+                allowed_mentions=discord.AllowedMentions.none())
+
+    @discord.ui.button(label="My Progression")
+    async def back(self, interaction, button):
+        if await self.interaction_check(interaction):
+            await interaction.response.defer()
+            status = await member_call(interaction, STATUS)
+            await interaction.edit_original_response(embed=progress_embed(status, await member_ladder(interaction)),
+                view=ProgressionView(interaction, status), allowed_mentions=discord.AllowedMentions.none())
             self.stop()
 
 

@@ -4,6 +4,7 @@
 
 ### Added
 
+- My Progression → **Recent XP**: the member's own latest 10 XP awards (source, XP, time) from Progression 0.5.0 `progression.xp-history.v1`; hidden on older packages. Progression pinned to 0.5.0 (wheel SHA256 `a8ad8f6a5a0804b6a11c40b2397c9bd61f25cb1550d988ade6885b555ece070e`). Awards before the upgrade are not back-filled.
 - Automatic Staging updates: a root-installed systemd timer follows every `develop` head with green required CI, builds a Host overlay on the active Staging image (changed public Skill pins and SHA-256-pinned private wheels included), snapshots the data, swaps the image and rolls back automatically (`tools/staging_auto_deploy.py`, `deploy/staging/AUTO_DEPLOY.md`). Production unchanged.
 - Community Ranks (#511 R1): enabled Progression level-role rewards form a rank ladder; members keep only their highest rank role, and My Progression shows current rank, next rank and all ranks. No XP, Skill or permission change.
 - My Progression shows a private XP breakdown by source (owner idea 2026-12-16).
