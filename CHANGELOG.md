@@ -19,6 +19,10 @@
 
 - Actionable read-only Server Health dashboard: four verdicts, at most three prioritized actions, paged findings and separate technical detail; existing scanner unchanged (ported from #482, refs #164).
 
+### Fixed
+
+- Connect Awin dialog opens again: access-token field limited to Discord's 4000-character maximum (ported from #171).
+
 ### Tests
 
 - Integrated two-member profile and games journey regression (ported from #567, refs #566).
