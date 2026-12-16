@@ -6,60 +6,33 @@ import discord
 from services.response_service import SafeView
 from services.game_area_cleanup import authorized
 from services import health_service
+from services.health_presentation import Priority, classify, project
 from cogs.report_views import ReportErrors
 
 
 GROUPS = (
-    "Core",
-    "Games",
-    "Community",
-    "LFG & Voice",
-    "Support",
-    "Integrations",
-    "Security & Privacy",
-    "Other",
+    "Core", "Games", "Community", "LFG & Voice", "Support",
+    "Integrations", "Security & Privacy", "Review findings",
 )
-
-SEVERITY = {
-    "CRITICAL": 6,
-    "MANUAL_REVIEW": 5,
-    "REPAIRABLE": 4,
-    "RECONCILE": 4,
-    "WARN": 3,
-    "INFO": 1,
-    "PASS": 0,
+PAGE_SIZE = 3
+PRIORITY_LABELS = {
+    Priority.PASS: ("✅", "Ready"),
+    Priority.INFORMATION: ("ℹ️", "Information"),
+    Priority.OPTIONAL: ("ℹ️", "Optional"),
+    Priority.RECOMMENDATION: ("💡", "Recommendation"),
+    Priority.ACTION: ("⚠️", "Action required"),
+    Priority.CRITICAL: ("❌", "Critical"),
+}
+ROUTE_LABELS = {
+    "games": "Review Games", "integrations": "Review Integrations",
+    "structure": "Review Structure", "support": "Review Support",
+    "permissions": "Review Host Permissions", "management": "Review Features",
+    "server_log": "Review Server Log", "technical": "Technical Report",
 }
 
 
 def group_for(finding):
-    name = finding.name.lower()
-    if any(word in name for word in ("game channel", "game role", "game area", "games log", "gaming category")):
-        return "Games"
-    if any(word in name for word in ("lfg", "voice", "lobby", "temporary voice", "create voice")):
-        return "LFG & Voice"
-    if any(word in name for word in ("ticket", "support", "electricity")):
-        return "Support"
-    if any(word in name for word in (
-        "amazon", "instant gaming", "dealgecko", "affiliate", "gocdkeys",
-        "music bot", "partner", "marketplace", "gaming-deals",
-    )):
-        return "Integrations"
-    # Security/privacy wins over functional keywords such as "suggestions".
-    # Example: "Staff suggestions privacy" is a privacy finding, not a Community feature finding.
-    if any(word in name for word in ("privacy", "permission", "unknown categor", "staff")):
-        return "Security & Privacy"
-    if any(word in name for word in (
-        "suggestion", "community", "role settings", "newbies", "general",
-        "introductions", "tournament", "giveaway",
-    )):
-        return "Community"
-    if any(word in name for word in (
-        "database", "runtime", "server log", "persistent controls", "managed message",
-        "start-here", "events order", "welcome", "rules", "announcement",
-        "choose-your-", "guide", "bot-commands",
-    )):
-        return "Core"
-    return "Other"
+    return classify(finding).rule.area
 
 
 def grouped(findings):
@@ -70,77 +43,78 @@ def grouped(findings):
 
 
 def group_state(rows):
-    if not rows:
-        return "PASS"
-    return max(rows, key=lambda item: SEVERITY.get(item.state, 2)).state
+    return max((classify(row).priority for row in rows), default=Priority.PASS)
 
 
 def state_label(state):
-    return {
-        "PASS": ("✅", "Ready"),
-        "INFO": ("ℹ️", "Info"),
-        "WARN": ("⚠️", "Check"),
-        "REPAIRABLE": ("🔧", "Repair available"),
-        "RECONCILE": ("🔗", "Needs linking"),
-        "MANUAL_REVIEW": ("⚠️", "Needs review"),
-        "CRITICAL": ("❌", "Critical"),
-    }.get(state, ("⚠️", "Check"))
+    return PRIORITY_LABELS[state]
 
 
 def dashboard(findings):
-    groups = grouped(findings)
-    actionable = sum(
-        group_state(rows) not in {"PASS", "INFO"}
-        for rows in groups.values() if rows
-    )
+    status = project(findings)
+    explanations = {
+        "BLOCKED": "Critical conditions or missing storage evidence prevent a ready verdict.",
+        "ACTION REQUIRED": "Some conditions need verification before readiness can be confirmed.",
+        "READY WITH RECOMMENDATIONS": "No urgent conditions were reported by these checks.",
+        "READY": "No urgent conditions or recommendations were reported by these checks.",
+    }
     lines = [
         "# 🩺 GamerHQ Server Check",
-        "**Read-only. Nothing is changed by this check.**",
-        "",
-        f"{len([g for g in GROUPS if groups[g]])} areas checked · "
-        + ("✅ everything looks ready" if not actionable else f"⚠️ {actionable} areas need attention"),
-        "",
-    ]
-    for name in GROUPS:
-        rows = groups[name]
-        if not rows:
-            continue
-        state = group_state(rows)
-        emoji, label = state_label(state)
-        problems = sum(row.state not in {"PASS", "INFO"} for row in rows)
-        suffix = f" · {problems} item{'s' if problems != 1 else ''}" if problems else ""
-        lines.append(f"{emoji} **{name}** — {label}{suffix}")
-    lines += [
-        "",
-        "Choose an area below for the important findings. **Deep Check** additionally verifies managed messages and recovery mappings.",
-    ]
-    return "\n".join(lines)[:1900]
-
-
-def group_detail(findings, name):
-    rows = grouped(findings).get(name, [])
-    state = group_state(rows)
-    emoji, label = state_label(state)
-    lines = [
-        f"# {emoji} {name} · {label}",
-        "**Read-only. No repair is performed here.**",
+        f"**{status.verdict}** — {explanations[status.verdict]}",
+        f'{status.count(Priority.CRITICAL)} critical · {status.count(Priority.ACTION)} action required · '
+        f'{status.count(Priority.RECOMMENDATION)} recommendations · '
+        f'{status.count(Priority.OPTIONAL) + status.count(Priority.INFORMATION)} optional / info',
         "",
     ]
-    issues = [row for row in rows if row.state not in {"PASS", "INFO"}]
-    if not issues:
-        lines.append(f"✅ All {len(rows)} checks in this area passed.")
+    if status.top_actions:
+        lines.append("**Recommended next actions**")
+        for index, row in enumerate(status.top_actions, 1):
+            lines.extend((
+                f"{index}. **{row.rule.title}** — {state_label(row.priority)[1]}",
+                f"   {row.rule.impact}",
+                f"   Next: {row.rule.next_action}",
+            ))
     else:
-        for row in issues[:8]:
-            icon, state_name = state_label(row.state)
-            lines.append(f"{icon} **{discord.utils.escape_markdown(row.name)[:80]}** — {state_name}")
-            lines.append(discord.utils.escape_markdown(row.detail)[:220])
-        if len(issues) > 8:
-            lines.append(f"… {len(issues)-8} more findings are available in the attached Deep Check report.")
-        passed = sum(row.state == "PASS" for row in rows)
-        if passed:
-            lines.append(f"\n✅ {passed} additional checks passed.")
-    lines.append("\nUse **Open Area** to go to the existing management tools; changes there still require their normal preview/confirmation.")
-    return "\n".join(lines)[:1900]
+        lines.append("No actionable findings from this scan.")
+    lines.extend(("", "Choose an area for more findings. Technical Report runs the deeper read-only scan.",
+                  "These checks do not replace live functional acceptance. Nothing was changed."))
+    return "\n".join(lines)
+
+
+def detail_rows(findings, name):
+    return tuple(row for row in project(findings).findings
+                 if row.rule.area == name and row.priority != Priority.PASS)
+
+
+def page_count(findings, name):
+    return max(1, (len(detail_rows(findings, name)) + PAGE_SIZE - 1) // PAGE_SIZE)
+
+
+def visible_rows(findings, name, page=0):
+    if name is None:
+        return project(findings).top_actions
+    page = max(0, min(page, page_count(findings, name) - 1))
+    return detail_rows(findings, name)[page * PAGE_SIZE:(page + 1) * PAGE_SIZE]
+
+
+def group_detail(findings, name, page=0):
+    rows = grouped(findings).get(name, [])
+    emoji, label = state_label(group_state(rows))
+    total = page_count(findings, name)
+    page = max(0, min(page, total - 1))
+    lines = [f"# {emoji} {name} · {label}",
+             "**Read-only. No repair is performed here.**",
+             f"Page {page + 1} of {total} · {sum(row.state == 'PASS' for row in rows)} checks passed.",
+             ""]
+    current = visible_rows(findings, name, page)
+    if not current:
+        lines.append("No additional findings in this area.")
+    for row in current:
+        icon, priority = state_label(row.priority)
+        lines.extend((f"{icon} **{row.rule.title}** — {priority}",
+                      row.rule.impact, f"Next: {row.rule.next_action}", ""))
+    lines.append("Review actions open existing management tools only. Technical Report preserves the exact scanner results.")
+    return "\n".join(lines)
 
 
 class AreaSelect(discord.ui.Select):
@@ -152,7 +126,7 @@ class AreaSelect(discord.ui.Select):
             if not rows:
                 continue
             emoji, label = state_label(group_state(rows))
-            problems = sum(row.state not in {"PASS", "INFO"} for row in rows)
+            problems = sum(classify(row).priority >= Priority.RECOMMENDATION for row in rows)
             options.append(discord.SelectOption(
                 label=name,
                 value=name,
@@ -166,10 +140,13 @@ class AreaSelect(discord.ui.Select):
         view = self.view
         if view is None or not await view.interaction_check(interaction):
             return
+        if not self.values or not grouped(view.findings).get(self.values[0]):
+            return await interaction.response.send_message("Finding area changed. Refresh the check.", ephemeral=True)
         view.selected = self.values[0]
+        view.page = 0
         view.rebuild()
         await interaction.response.edit_message(
-            content=group_detail(view.findings, view.selected),
+            content=view.text(),
             view=view,
             allowed_mentions=discord.AllowedMentions.none(),
         )
@@ -184,22 +161,25 @@ class HealthView(ReportErrors, SafeView):
         self.actor_id = actor_id
         self.findings = findings
         self.selected = selected
+        self.page = 0
         self.rebuild()
 
     async def interaction_check(self, interaction):
-        if interaction.user.id != self.actor_id or not authorized(self.guild, interaction.user):
+        if (getattr(getattr(interaction, "guild", None), "id", None) != self.guild.id
+                or interaction.user.id != self.actor_id or not authorized(self.guild, interaction.user)):
             await interaction.response.send_message("❌ Owner or administrator access required.", ephemeral=True)
             return False
         return True
 
     def text(self):
-        return group_detail(self.findings, self.selected) if self.selected else dashboard(self.findings)
+        return group_detail(self.findings, self.selected, self.page) if self.selected else dashboard(self.findings)
 
     def rebuild(self):
         self.clear_items()
         available = grouped(self.findings)
         if self.selected and not available.get(self.selected):
             self.selected = None
+        self.page = max(0, min(self.page, page_count(self.findings, self.selected) - 1))
         if any(available.values()):
             self.add_item(AreaSelect(self))
 
@@ -212,21 +192,54 @@ class HealthView(ReportErrors, SafeView):
         refresh.callback = self.refresh
         self.add_item(refresh)
 
-        details = discord.ui.Button(label="Deep Check", emoji="🔎", style=discord.ButtonStyle.primary, row=1)
+        details = discord.ui.Button(label="Technical Report", emoji="🔎", style=discord.ButtonStyle.primary, row=1)
         details.callback = self.details
         self.add_item(details)
 
-        area = discord.ui.Button(label="Open Area", emoji="➡️", row=1, disabled=self.selected is None)
-        area.callback = self.open_area
-        self.add_item(area)
+        if self.selected:
+            previous = discord.ui.Button(label="Previous", row=2, disabled=self.page == 0)
+            previous.callback = self.previous_page
+            self.add_item(previous)
+            following = discord.ui.Button(label="Next", row=2,
+                                          disabled=self.page + 1 >= page_count(self.findings, self.selected))
+            following.callback = self.next_page
+            self.add_item(following)
 
-        close = discord.ui.Button(label="Close", row=2)
+        routes = dict.fromkeys(row.rule.destination for row in
+                               visible_rows(self.findings, self.selected, self.page)
+                               if row.priority >= Priority.RECOMMENDATION)
+        for route in routes:
+            if route == "technical":
+                continue  # The report button is always available.
+            button = discord.ui.Button(label=ROUTE_LABELS[route], row=3)
+
+            async def callback(interaction, destination=route):
+                await self.open_destination(interaction, destination)
+
+            button.callback = callback
+            self.add_item(button)
+
+        close = discord.ui.Button(label="Close", row=4)
         close.callback = self.close
         self.add_item(close)
         if self.actor_id == self.guild.owner_id:
-            copy = discord.ui.Button(label='Copy Report', row=2, custom_id='gamerhq:report:copy')
+            copy = discord.ui.Button(label='Copy Report', row=4, custom_id='gamerhq:report:copy')
             copy.callback = self.copy_report
             self.add_item(copy)
+
+    async def change_page(self, interaction, delta):
+        if not await self.interaction_check(interaction) or not self.selected:
+            return
+        self.page += delta
+        self.rebuild()
+        await interaction.response.edit_message(content=self.text(), view=self,
+                                                allowed_mentions=discord.AllowedMentions.none())
+
+    async def previous_page(self, interaction):
+        await self.change_page(interaction, -1)
+
+    async def next_page(self, interaction):
+        await self.change_page(interaction, 1)
 
     async def copy_report(self, interaction):
         if interaction.user.id != self.guild.owner_id or not await self.interaction_check(interaction):
@@ -242,6 +255,7 @@ class HealthView(ReportErrors, SafeView):
         if not await self.interaction_check(interaction):
             return
         self.selected = None
+        self.page = 0
         self.rebuild()
         await interaction.response.edit_message(content=self.text(), view=self)
 
@@ -293,41 +307,50 @@ class HealthView(ReportErrors, SafeView):
         self.rebuild()
         await interaction.edit_original_response(content=self.text(), view=self, attachments=[])
 
-    async def open_area(self, interaction):
-        if not await self.interaction_check(interaction) or not self.selected:
+    async def open_destination(self, interaction, destination):
+        if not await self.interaction_check(interaction):
             return
+        allowed = {row.rule.destination for row in
+                   visible_rows(self.findings, self.selected, self.page)
+                   if row.priority >= Priority.RECOMMENDATION}
+        if destination not in allowed:
+            return await interaction.response.send_message(
+                "Finding changed. Refresh the check.", ephemeral=True)
         from cogs.server_management import (
-            ManagementView, StructureView, IntegrationsView, integration_text, TITLE
+            ManagementView, StructureView, IntegrationsView, integration_text,
+            TITLE, open_host_permission_check,
         )
-
-        if self.selected == "Games":
+        if destination == "games":
             from cogs.game_channels import GamesMenu
             view = GamesMenu(self.guild, self.actor_id)
             return await interaction.response.edit_message(content=view.text(), view=view)
-        if self.selected == "Support":
+        if destination == "support":
             if self.actor_id == self.guild.owner_id:
                 from cogs.ticket_entry_repair import open_management
                 return await open_management(interaction)
             return await interaction.response.send_message(
-                "Support-entry repair is owner-only. Use the normal support channels for testing.",
+                "Support-entry repair is owner-only. Ask the server owner to review it.",
                 ephemeral=True,
             )
-        if self.selected == "Integrations":
+        if destination == "permissions":
+            return await open_host_permission_check(interaction)
+        if destination == "server_log":
+            return await ManagementView(self.guild, self.actor_id).server_log(interaction)
+        if destination == "integrations":
             return await interaction.response.edit_message(
                 content=integration_text(self.guild),
                 view=IntegrationsView(self.guild, self.actor_id),
             )
-        if self.selected in {"Core", "Security & Privacy"}:
+        if destination == "structure":
             return await interaction.response.edit_message(
                 content="# 🧱 Server Structure\nReview existing resources before applying any changes.",
                 view=StructureView(self.guild, self.actor_id),
             )
-        if self.selected in {"Community", "LFG & Voice"}:
-            return await interaction.response.edit_message(
-                content="# Features\nUse the existing GamerHQ feature controls. No Server Check result changes anything automatically.",
-                view=ManagementView(self.guild, self.actor_id),
-            )
-        await interaction.response.edit_message(content=TITLE, view=ManagementView(self.guild, self.actor_id))
+        if destination == "technical":
+            return await self.details(interaction)
+        if destination == "management":
+            return await interaction.response.edit_message(content=TITLE, view=ManagementView(self.guild, self.actor_id))
+        return await interaction.response.send_message("No supported management destination.", ephemeral=True)
 
     async def close(self, interaction):
         if not await self.interaction_check(interaction):

@@ -6,6 +6,18 @@
 
 - Native Community forums `discussions` and `hobbies` (tags, guidelines, list layout, 7-day archive, required tag) in the reviewed template setup, adoption, restore and read-only health; moderator `/community post`, `/community poll` and `/community forum-post` with preview, one-time confirmation and private audit. Ported from archived #454 onto the RC33 base with recovery regression #569 (#466/#568). Planned for RC36; Staging acceptance pending. No new Core permission, no scheduled posts.
 
+### Changed
+
+- Re-establish `develop` from accepted `main` (RC33); previous history archived as `archive/develop-2026-12-16`.
+
+### Improved
+
+- Actionable read-only Server Health dashboard: four verdicts, at most three prioritized actions, paged findings and separate technical detail; existing scanner unchanged (ported from #482, refs #164).
+
+### Tests
+
+- Integrated two-member profile and games journey regression (ported from #567, refs #566).
+
 ## [1.0.0-beta.2-rc33] - 2026-12-13
 
 ### Fixed
