@@ -287,7 +287,15 @@ def container_facts(container):
     return facts
 
 
-def compose_command(facts):
+IMAGE_OVERRIDE = 'compose-image.json'
+
+
+def compose_command(facts, override=None):
+    """Reuse the container's own Compose files; our image override always comes last.
+
+    The legacy pilot override pins ``image`` itself, so the
+    ``GAMERHQ_STAGING_IMAGE`` variable alone does not switch the image.
+    """
     command = ['compose', '--project-name', facts['project']]
     if facts['workingDir']:
         command += ['--project-directory', facts['workingDir']]
@@ -295,7 +303,10 @@ def compose_command(facts):
         if item:
             command += ['--env-file', item]
     for item in facts['composeFiles']:
-        command += ['--file', item]
+        if Path(item).name != IMAGE_OVERRIDE:
+            command += ['--file', item]
+    if override:
+        command += ['--file', str(override)]
     return command + ['--profile', 'live-acceptance']
 
 
@@ -403,14 +414,26 @@ class Updater:
 
     def start(self, facts, image):
         env = {**os.environ, 'GAMERHQ_STAGING_IMAGE': image}
+        override = Path(self.config['stateDir']) / IMAGE_OVERRIDE
+        temporary = override.with_suffix('.tmp')
+        temporary.write_text(json.dumps({'services': {facts['service']: {'image': image}}}) + '\n')
+        temporary.chmod(0o600)
+        temporary.replace(override)
         try:
-            result = self.docker(*compose_command(facts), 'up', '-d', '--no-build', '--pull', 'never',
+            result = self.docker(*compose_command(facts, override), 'up', '-d', '--no-build', '--pull', 'never',
                                  '--force-recreate', facts['service'], env=env, timeout=240, check=False)
         except Stop:
             self.log('compose up timed out for %s' % image)
             return False
         if result.returncode != 0:
             self.log('compose up failed for %s: %s' % (image, (result.stderr or '').strip()[-800:]))
+            return False
+        try:
+            actual = self.docker.inspect(self.config['container'])['Image']
+        except Stop:
+            actual = None
+        if actual != image:
+            self.log('compose up kept image %s instead of %s' % (actual, image))
             return False
         return self.wait_healthy(self.config['container'], image)
 
@@ -617,23 +640,30 @@ def main(argv=None):
         result = run_once(config, force=args.command == 'retry')
         print(json.dumps(result, sort_keys=True))
         return 0 if result['state'] not in ('RECOVERY_REQUIRED', 'ROLLBACK_FAILED') else 1
-    state = State(config['stateDir'])
     if args.command == 'status':
+        state = State(config['stateDir'])
         value = state.value
         print(json.dumps({key: value.get(key) for key in (
             'deployedCommit', 'deployedImage', 'previousCommit', 'previousImage', 'paused', 'recoveryRequired',
             'recoveryCommit', 'recoveryReason', 'failedCommit', 'lastRun')}, indent=2, sort_keys=True))
         return 0
-    if args.command == 'pause':
+    # Changes wait for a running pass so it cannot write back stale state.
+    with open(Path(config['stateDir']) / 'lock', 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        change(State(config['stateDir']), args.command)
+    print(json.dumps({'state': args.command.upper().replace('-', '_') + '_OK'}))
+    return 0
+
+
+def change(state, command):
+    if command == 'pause':
         state.value['paused'] = True
-    elif args.command == 'resume':
+    elif command == 'resume':
         state.value['paused'] = False
-    elif args.command == 'clear-recovery':
+    elif command == 'clear-recovery':
         for key in ('recoveryRequired', 'recoveryCommit', 'recoveryReason'):
             state.value.pop(key, None)
     state.save()
-    print(json.dumps({'state': args.command.upper().replace('-', '_') + '_OK'}))
-    return 0
 
 
 if __name__ == '__main__':

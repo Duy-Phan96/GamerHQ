@@ -74,6 +74,7 @@ class FakeDocker:
                                   '/app/requirements-skills.lock': 'skill-a @ https://x/a.whl#sha256=00'}}
         self.skills = {OLD_IMAGE: skills or {'gamerhq-skill-event-manager': '0.1.12'}}
         self.restored = 0
+        self.compose_files = []
 
     def result(self, stdout='', code=0):
         return subprocess.CompletedProcess([], code, stdout, '')
@@ -120,7 +121,13 @@ class FakeDocker:
         if args[0] == 'cp':
             return subprocess.CompletedProcess([], 0, b'tar-bytes', b'')
         if args[0] == 'compose':
-            self.image = env['GAMERHQ_STAGING_IMAGE']
+            # Like the legacy pilot override, an earlier file pins the old image;
+            # only a later file's ``image`` wins, the environment variable does not.
+            files = [args[i + 1] for i, a in enumerate(args) if a == '--file']
+            self.compose_files.append(files)
+            override = json.loads(Path(files[-1]).read_text()) if files[-1].endswith('.json') \
+                and Path(files[-1]).exists() else {}
+            self.image = override.get('services', {}).get('gamerhq-staging', {}).get('image', self.image)
             self.running = True
             return self.result()
         if args[0] == 'exec':
@@ -338,3 +345,38 @@ def test_docker_timeout_is_a_stop():
     with pytest.raises(auto.Stop) as caught:
         auto.Docker(slow)('compose', 'up')
     assert caught.value.state == 'DOCKER_TIMEOUT'
+
+
+def test_image_override_is_last_compose_file(tmp_path):
+    result, docker, _ = execute(tmp_path)
+    assert result['state'] == 'DEPLOYED'
+    files = docker.compose_files[0]
+    assert files[:2] == ['/etc/gamerhq-staging/settings/compose.json', '/opt/gamerhq-staging/worker/override.json']
+    assert files[-1] == str(tmp_path / auto.IMAGE_OVERRIDE)
+
+
+def test_kept_image_fails_fast(tmp_path):
+    docker = FakeDocker()
+    original = docker.__call__
+
+    def ignoring(cmd, **kwargs):
+        if cmd[1] == 'compose':
+            docker.running = True
+            return docker.result()
+        return original(cmd, **kwargs)
+    lines = []
+    config, _, github = make(tmp_path)
+    result = auto.run_once(config, docker=auto.Docker(ignoring), github=github, sleep=lambda _: None,
+                           log=lines.append)
+    assert result['state'] == 'ROLLED_BACK'
+    assert any('kept image' in line for line in lines)
+
+
+def test_clear_recovery_waits_for_lock(tmp_path, monkeypatch):
+    (tmp_path / 'state.json').write_text(json.dumps({'recoveryRequired': True, 'recoveryCommit': NEW}))
+    config = tmp_path / 'config.json'
+    config.write_text(json.dumps({'stateDir': str(tmp_path)}))
+    monkeypatch.setattr(auto, 'CONFIG', config)
+    monkeypatch.setattr(auto, 'load_config', lambda path=config: auto.json.loads(config.read_text()))
+    assert auto.main(['clear-recovery']) == 0
+    assert 'recoveryRequired' not in json.loads((tmp_path / 'state.json').read_text())
