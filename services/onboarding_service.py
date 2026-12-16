@@ -101,7 +101,7 @@ INTERACTIVE_BOARDS = frozenset({
     'looking-for-group', 'create-event', 'public-events', 'support-gamerhq', 'need-support', 'gaming-deals',
     'amazon', 'ai-tools', 'electricity', 'community-events', 'manage-voice', 'applications',
 })
-STATIC_BOARDS = frozenset({'rules', 'announcements', 'guide', 'gaming-news', 'free-games', 'membercards'})
+STATIC_BOARDS = frozenset({'rules', 'announcements', 'guide', 'gaming-news', 'free-games', 'membercards', 'xp-progression'})
 
 
 def read_only_mode(channel):
