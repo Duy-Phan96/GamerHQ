@@ -52,6 +52,7 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
             ChannelSpec("🌍・hobbies", "forum"),
             ChannelSpec("👋・newbies"),
             ChannelSpec("👋・introductions"),
+            ChannelSpec("🪪・membercards"),
             ChannelSpec("🏆・xp-progression"),
 
             ChannelSpec("🤖・bot-commands"),
