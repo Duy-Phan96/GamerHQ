@@ -100,7 +100,7 @@ def find_channel(guild):
     return None
 
 
-async def ensure_channel(guild, changed):
+async def ensure_channel(guild, changed, *, create=True):
     """Create or adopt the read-only channel and persist its ID."""
     from services.channel_change_service import removed
     from services.community_structure_service import core_category
@@ -108,6 +108,8 @@ async def ensure_channel(guild, changed):
     if removed(guild, CHANNEL):
         return None
     channel = find_channel(guild)
+    if channel is None and not create:
+        return None
     if channel is None:
         community = core_category(guild, 'community')
         if community is None:
@@ -142,6 +144,7 @@ def _anchor(guild):
                 anchors.append(role)
     except Exception:
         log.debug('Team role anchors unavailable guild=%s', guild.id, exc_info=True)
+    anchors = [role for role in anchors if isinstance(getattr(role, 'position', None), int)]
     return min(anchors, key=lambda role: role.position) if anchors else None
 
 
@@ -169,7 +172,7 @@ async def ensure_roles(guild, changed, failed):
             continue
         if role is None:
             role = await guild.create_role(name=rank.label, permissions=discord.Permissions.none(),
-                                           colour=discord.Colour(rank.colour), hoist=False,
+                                           colour=discord.Colour(rank.colour), hoist=True,
                                            mentionable=False, reason=REASON)
             changed.append(f'[XP] Created rank role {rank.label}')
         try:
@@ -178,6 +181,13 @@ async def ensure_roles(guild, changed, failed):
             failed.append(f'[XP] Rank role {rank.name} is not a cosmetic role ({error}). Not used as a rank.')
             continue
         db.set_setting(role_key(guild, rank), role.id)
+        # Owner wish 2026-12-16: ranks are separate groups in the member list.
+        if getattr(role, 'hoist', True) is False:
+            try:
+                await role.edit(hoist=True, reason=REASON)
+                changed.append(f'[XP] {rank.name} shown as its own member-list group')
+            except discord.HTTPException:
+                failed.append(f'[XP] {rank.name} could not be shown separately; GamerHQ must stay above it.')
         result[rank.key] = role
     await order_roles(guild, [result[r.key] for r in RANKS if r.key in result], changed, failed)
     return result
@@ -190,8 +200,10 @@ def desired_positions(guild, roles):
             isinstance(getattr(r, 'position', None), int) for r in (anchor, *roles)):
         return None
     ids = {role.id for role in roles}
-    below = sorted((r for r in guild.roles if r.position < anchor.position and r.id not in ids
-                    and not r.is_default()), key=lambda r: r.position)
+    others = [r for r in guild.roles if r.id not in ids and not r.is_default()]
+    if not all(isinstance(getattr(r, 'position', None), int) for r in others):
+        return None  # Unverifiable hierarchy: never guess positions.
+    below = sorted((r for r in others if r.position < anchor.position), key=lambda r: r.position)
     # Ranks go above every other role under the anchor: Bronze first, Legend last.
     # Send the full slice below the anchor so other roles keep their relative order.
     target = len(below) + 1
@@ -381,11 +393,13 @@ async def retire_board(guild, channel_id, changed):
 
 # --------------------------------------------------------------------------- entry point
 
-async def sync(guild, bot, changed, failed, *, actor_id=None):
+async def sync(guild, bot, changed, failed, *, actor_id=None, create_channel=True):
     """Owner setup/repair step. Never raises; reports into changed/failed."""
     runtime = getattr(bot, 'skill_runtime', None)
     try:
-        channel = await ensure_channel(guild, changed)
+        channel = await ensure_channel(guild, changed, create=create_channel)
+        if channel is None and not create_channel:
+            return
         roles = await ensure_roles(guild, changed, failed)
         config = await ensure_rewards(runtime, guild, roles, changed, failed)
         if channel is not None and config is not None:

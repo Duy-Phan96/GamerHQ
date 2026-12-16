@@ -1724,7 +1724,7 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                     if kind in ('role', 'bot-role', 'staff-role'):
                         resource = await create_checked(key, guild.create_role, name=row['label'], permissions=discord.Permissions.none(),
                                                            reason='Confirmed GamerHQ setup',
-                                                           **({'hoist': True} if bulk and kind == 'bot-role' else {}))
+                                                           **({'hoist': True} if bulk and kind in ('bot-role', 'staff-role') else {}))
                     elif kind == 'category':
                         blank = SimpleNamespace(guild=guild, overwrites={}, overwrites_for=lambda _: discord.PermissionOverwrite())
                         policy = confirmed_setup_policy(row, added_roles) if bulk else (
