@@ -160,6 +160,15 @@ class MemberViewTests(unittest.TestCase):
         below = ui.progress_embed(self.status(3), ranks.rank_ladder({"rewards": [reward("Silver", 5, 1)]}))
         self.assertIn("**Rank:** none yet · next Silver at Level 5", below.description)
 
+    def test_xp_sources_are_shown_largest_first(self):
+        status = dict(self.status(3), sourceXp={"voice": 5, "eventHost": 40, "chat": 0, "odd_key*": 2, "bad": "x"})
+        embed = ui.progress_embed(status)
+        value = next(f.value for f in embed.fields if f.name == "Where your XP comes from")
+        self.assertEqual(value.splitlines()[:2], ["📣 Hosting events: 40 XP", "🎙️ Voice: 5 XP"])
+        self.assertNotIn("Chat", value)
+        self.assertIn("odd\\_key\\*: 2 XP", value)
+        self.assertFalse(any(f.name == "Where your XP comes from" for f in ui.progress_embed(self.status(3)).fields))
+
     def test_rank_names_are_escaped(self):
         ladder = ranks.rank_ladder({"rewards": [reward("@everyone *x*", 1, 1)]})
         embed = ui.progress_embed(self.status(3), ladder)

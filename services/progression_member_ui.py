@@ -54,6 +54,27 @@ def rank_lines(level, ladder):
     return headline, table
 
 
+SOURCE_LABELS = {
+    "voice": "🎙️ Voice", "lfgParticipation": "🎮 LFG sessions", "eventHost": "📣 Hosting events",
+    "communityEvent": "🏆 Official events", "achievement": "🏅 Achievements", "reward": "🎁 Rewards",
+    "chat": "💬 Chat", "tournamentParticipation": "⚔️ Tournaments", "tournamentWin": "🥇 Tournament wins",
+}
+
+
+def source_lines(status, limit=8):
+    """Private XP breakdown by source, largest first; unknown keys get a neutral label."""
+    values = []
+    for key, value in dict(status.get("sourceXp") or {}).items():
+        try:
+            amount = int(value)
+        except (TypeError, ValueError):
+            continue
+        if amount > 0:
+            values.append((amount, SOURCE_LABELS.get(str(key), safe(key, 40))))
+    values.sort(key=lambda item: (-item[0], item[1]))
+    return [f"{label}: {amount:,} XP" for amount, label in values[:limit]]
+
+
 def progress_embed(status, ladder=()):
     level, xp = int(status["level"]), int(status["totalXp"])
     current, needed = int(status["currentLevelXp"]), int(status["xpToNextLevel"])
@@ -64,6 +85,9 @@ def progress_embed(status, ladder=()):
         headline, table = rank_lines(level, ladder)
         description += "\n" + headline
     embed = discord.Embed(title="My Progression", description=description)
+    sources = source_lines(status)
+    if sources:
+        embed.add_field(name="Where your XP comes from", value="\n".join(sources), inline=False)
     if table:
         embed.add_field(name="All Ranks", value=table, inline=False)
     details = status.get("achievementDetails", ())

@@ -171,8 +171,12 @@ Source facts relevant to that:
   LFG, event host and official event.
 - Voice needs two non-bot humans in a non-AFK channel for a full 10-minute
   window.
-- Next: masked log check for Progression errors, then a two-person voice test
-  on Staging and Production.
+- Masked log check: no Progression errors. Owner two-person voice test in
+  Production 2026-12-16: 5 XP awarded, Level 1. **Voice XP works**; zero
+  members before means no qualifying activity, not a defect.
+- Owner idea: show what XP was last earned for. Host part done (XP by source
+  from `sourceXp`). A real "last awards" list needs the Skill to expose
+  `lastActivity` or an award history (Skill repository, separate handoff).
 
 ## 6. Planned slices
 
