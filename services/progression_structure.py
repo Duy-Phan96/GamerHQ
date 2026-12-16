@@ -100,7 +100,7 @@ def find_channel(guild):
     return None
 
 
-async def ensure_channel(guild, changed):
+async def ensure_channel(guild, changed, *, create=True):
     """Create or adopt the read-only channel and persist its ID."""
     from services.channel_change_service import removed
     from services.community_structure_service import core_category
@@ -108,6 +108,8 @@ async def ensure_channel(guild, changed):
     if removed(guild, CHANNEL):
         return None
     channel = find_channel(guild)
+    if channel is None and not create:
+        return None
     if channel is None:
         community = core_category(guild, 'community')
         if community is None:
@@ -381,11 +383,13 @@ async def retire_board(guild, channel_id, changed):
 
 # --------------------------------------------------------------------------- entry point
 
-async def sync(guild, bot, changed, failed, *, actor_id=None):
+async def sync(guild, bot, changed, failed, *, actor_id=None, create_channel=True):
     """Owner setup/repair step. Never raises; reports into changed/failed."""
     runtime = getattr(bot, 'skill_runtime', None)
     try:
-        channel = await ensure_channel(guild, changed)
+        channel = await ensure_channel(guild, changed, create=create_channel)
+        if channel is None and not create_channel:
+            return
         roles = await ensure_roles(guild, changed, failed)
         config = await ensure_rewards(runtime, guild, roles, changed, failed)
         if channel is not None and config is not None:

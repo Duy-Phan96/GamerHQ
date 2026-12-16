@@ -127,6 +127,15 @@ class HealthTests(Base):
         self.assertEqual(len(self.guild.roles), count)
 
 
+class TemplatePathTests(Base):
+    async def test_template_path_never_creates_channel_or_roles_without_the_channel(self):
+        self.guild.text_channels = []
+        changed, failed = [], []
+        await structure.sync(self.guild, None, changed, failed, create_channel=False)
+        self.assertEqual((changed, failed), ([], []))
+        self.assertEqual(len(self.guild.roles), 3)
+
+
 class RewardTests(unittest.TestCase):
     roles = {rank.key: SimpleNamespace(id=200 + i) for i, rank in enumerate(structure.RANKS)}
 
