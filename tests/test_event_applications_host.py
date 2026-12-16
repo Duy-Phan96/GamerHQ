@@ -431,7 +431,7 @@ class DirectInvitationHostTests(unittest.IsolatedAsyncioTestCase):
                     {"notificationState": status}])) as api, \
                  patch("cogs.event_manager.event_invitation_identity", return_value=verified), \
                  patch("cogs.event_manager.time.time", return_value=now):
-                assert await deliver_direct_invite(actor, EVENT_ID, "20", 7) == status
+                assert await deliver_direct_invite(actor, EVENT_ID, "20", 7) == ("delivered" if delivered else "skipped")
                 api.assert_awaited_with(actor, "invite-notification-result", {**DIRECT_INVITE_PAYLOAD,
                     "attemptId": "a" * 32, "delivered": delivered}, notification_transport=True)
                 if delivered:
@@ -467,19 +467,65 @@ class DirectInvitationHostTests(unittest.IsolatedAsyncioTestCase):
         from cogs.event_manager import notify_saved_invites
         actor, member, channel, claim, state = self.fixture()
         with patch("cogs.event_manager.deliver_direct_invite", AsyncMock(return_value="unconfirmed")) as direct, \
-             patch("cogs.event_manager.notify_invited", AsyncMock(return_value={"delivered": 1, "unconfirmed": 0})) as legacy:
+             patch("cogs.event_manager.notify_invited", AsyncMock(return_value={
+                 "delivered": 1, "blocked": 0, "rejected": 0, "skipped": 0, "unconfirmed": 0})) as legacy:
             assert await notify_saved_invites(actor, state, {"20"}, synchronized=False) == {
-                "delivered": 0, "unconfirmed": 1}
+                "delivered": 0, "blocked": 0, "rejected": 0, "skipped": 1, "unconfirmed": 0}
             direct.assert_not_awaited()
             legacy.assert_not_awaited()
             assert await notify_saved_invites(actor, state, {"20"}, synchronized=True) == {
-                "delivered": 0, "unconfirmed": 1}
+                "delivered": 0, "blocked": 0, "rejected": 0, "skipped": 0, "unconfirmed": 1}
             direct.assert_awaited_once_with(actor, EVENT_ID, "20", 7)
             legacy.assert_not_awaited()
             old = interaction()
             assert await notify_saved_invites(old, state, {"20"}, synchronized=False) == {
-                "delivered": 1, "unconfirmed": 0}
+                "delivered": 1, "blocked": 0, "rejected": 0, "skipped": 0, "unconfirmed": 0}
             legacy.assert_awaited_once_with(old.guild, {"20"})
+
+    async def test_direct_dm_rejection_reports_50007_and_keeps_durable_single_attempt(self):
+        from cogs.event_manager import notify_saved_invites
+        actor, member, channel, claim, state = self.fixture()
+        member.send.side_effect = discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"),
+            {"code": 50007, "message": "Cannot send messages to this user"})
+        with patch("cogs.event_manager.call", AsyncMock(side_effect=[claim, {"state": state},
+                {"notificationState": "unconfirmed"}, {"sendAuthorized": False, "notificationState": "unconfirmed"}])) as api, \
+             patch("cogs.event_manager.event_invitation_identity", return_value=True), \
+             patch("cogs.event_manager.time.time", return_value=1000), \
+             patch("cogs.event_manager.notify_invited", AsyncMock()) as legacy:
+            counts = await notify_saved_invites(actor, state, {"20"}, synchronized=True)
+            assert counts == {"delivered": 0, "blocked": 1, "rejected": 0, "skipped": 0, "unconfirmed": 0}
+            api.assert_awaited_with(actor, "invite-notification-result", {**DIRECT_INVITE_PAYLOAD,
+                "attemptId": "a" * 32, "delivered": False}, notification_transport=True)
+            again = await notify_saved_invites(actor, state, {"20"}, synchronized=True)
+            assert again["unconfirmed"] == 1
+            legacy.assert_not_awaited()
+        member.send.assert_awaited_once()
+
+    async def test_direct_dm_lookup_failure_skips_without_confusing_discord_rejection(self):
+        from cogs.event_manager import notify_saved_invites
+        actor, member, channel, claim, state = self.fixture()
+        actor.guild.fetch_member.side_effect = discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"),
+            {"code": 50007, "message": "Fixture"})
+        with patch("cogs.event_manager.call", AsyncMock(side_effect=[claim, {"notificationState": "unconfirmed"}])) as api:
+            counts = await notify_saved_invites(actor, state, {"20"}, synchronized=True)
+            assert counts["skipped"] == 1 and sum(counts.values()) == 1
+            api.assert_awaited_with(actor, "invite-notification-result", {**DIRECT_INVITE_PAYLOAD,
+                "attemptId": "a" * 32, "delivered": False}, notification_transport=True)
+        member.send.assert_not_awaited()
+
+    async def test_direct_dm_receipt_loss_remains_unconfirmed_without_fallback(self):
+        from cogs.event_manager import notify_saved_invites
+        actor, member, channel, claim, state = self.fixture()
+        with patch("cogs.event_manager.call", AsyncMock(side_effect=[claim, {"state": state},
+                TimeoutError("receipt lost"), {"sendAuthorized": False, "notificationState": "claimed"}])), \
+             patch("cogs.event_manager.event_invitation_identity", return_value=True), \
+             patch("cogs.event_manager.time.time", return_value=1000), \
+             patch("cogs.event_manager.notify_invited", AsyncMock()) as legacy:
+            for _ in range(2):
+                counts = await notify_saved_invites(actor, state, {"20"}, synchronized=True)
+                assert counts["unconfirmed"] == 1 and sum(counts.values()) == 1
+            legacy.assert_not_awaited()
+        member.send.assert_awaited_once()
 
     async def test_review_invitation_only_opens_current_actors_row_and_preserves_apply(self):
         from cogs.event_manager import review_event_invitation

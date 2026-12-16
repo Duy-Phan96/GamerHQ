@@ -46,6 +46,26 @@ joined events. Administrators can open **All Server Events**.
 
 **Add Player** creates a pending invitation. A best-effort DM points the
 recipient to `/lfg invitations`, which also works when DMs are disabled.
+With the direct-invitation contract, the notice links to the verified event
+chat only after access and the current invitation generation are checked.
+The organizer gets private aggregate results: Discord accepted (confirmed),
+DM blocked by Discord (50007), other definitive rejection, not attempted
+(e.g. unsynchronized access, stale identity or the existing 25-recipient
+limit), or unconfirmed (e.g. response/receipt loss). Confirmed does not mean
+the recipient read the message. Code 50007 does not prove a specific user
+setting. The invitation remains saved regardless of DM outcome; never
+resend an invitation solely because a DM is unconfirmed. The Host does not
+retry an uncertain durable attempt or fall back to a public message.
+
+**Staging acceptance (#597):** use fresh test invitations to a same-guild
+non-admin member who permits DMs and a member who blocks them. Confirm the
+organizer sees the private aggregate, the allowed recipient receives the
+DM (direct link only if verified), a rejected DM is reported, and both can
+use their authorized inbox/chat. Reopen or retry the already-saved event
+without creating duplicate invites or DMs. Check skipped vs rejected if
+access synchronization is pending; verify no public notification. Record
+actual Discord outcomes, not member IDs or content. Offline tests alone
+cannot confirm the live reason for the earlier missing DM.
 **Remove Player** removes membership or revokes a pending invitation.
 `/lfg default-reminder` sets a guild default for new drafts, initially 15 minutes.
 Existing event settings and temporary voice-channel controls are separate.
