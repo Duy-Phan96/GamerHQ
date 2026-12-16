@@ -64,6 +64,18 @@ def _member_games(guild: discord.Guild, member_role_ids: set[int]) -> tuple[str,
     return tuple(sorted(games, key=str.casefold))
 
 
+def project_public_gaming(member, fields):
+    """Only opt-in directory fields, never the V1 age/gender/booster projection."""
+    from database import tenants
+    guild = member.guild
+    tenants.require_guild(guild.id)
+    held = _member_role_ids(member)
+    return {
+        "games": _member_games(guild, held) if "games" in fields else (),
+        "platforms": _managed_profile_values(guild, held, "🖥️ Platform") if "platforms" in fields else (),
+    }
+
+
 def project_member_profile(member: discord.Member) -> MemberProfile:
     """Build a profile without persisting any duplicated member state."""
     guild = member.guild
