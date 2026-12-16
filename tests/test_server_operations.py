@@ -132,7 +132,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             install.pin_messages = True
             first = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertEqual(templates.counts(first), {
-                'Already configured': 0, 'Will reuse': 0, 'Will create': 48, 'Needs review': 2,
+                'Already configured': 0, 'Will reuse': 0, 'Will create': 58, 'Needs review': 2,
                 'Blocked': 8, 'Optional/Skipped': 1, 'Optional modules': 15, 'Skill-owned': 0,
             })
             self.assertIn('create-event', first['new_boards'])
@@ -142,11 +142,11 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             optional = [row for row in first['structure']['rows']
                         if templates.template_decision(row, first['choices']) == 'optional']
             result, counts, remaining = await templates.apply(self.guild, owner, first, self.bot)
-            self.assertEqual((counts['Already configured'], remaining), (62, 10))
+            self.assertEqual((counts['Already configured'], remaining), (72, 10))
             self.assertFalse(result['failed'])
             resumed = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             result, counts, remaining = await templates.apply(self.guild, owner, resumed, self.bot)
-            self.assertEqual(counts['Already configured'], 72)
+            self.assertEqual(counts['Already configured'], 82)
             self.assertEqual(len(result['created']), 10)
             game_draft = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertTrue(templates.can_apply(game_draft))
