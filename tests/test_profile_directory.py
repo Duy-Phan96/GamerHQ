@@ -391,6 +391,7 @@ class DirectoryTests(unittest.IsolatedAsyncioTestCase):
         card = self.intro.messages[record["message_id"]]
         self.assertEqual((self.intro.sends, card.edits), (1, 0))
         self.assertIn("Member Since", str(card.embeds[0].to_dict()))
+        self.assertTrue(card.embeds[0].description.startswith(f"<@{self.member.id}>"))
         # A deleted card is recreated once on the next sync.
         del self.intro.messages[card.id]
         self.assertEqual(await directory.sync_card(self.guild, self.member.id), "created")

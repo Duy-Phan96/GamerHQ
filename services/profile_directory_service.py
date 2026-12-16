@@ -96,7 +96,9 @@ def render(member, record):
     # is still the exact consent artifact; nothing is posted without it.
     fields = set(store.FIELDS)
     embed = discord.Embed(title=_bounded(member.display_name, 256) or "GamerHQ member",
-                          description="GamerHQ Member Profile")
+                          # A mention in an embed is clickable (opens the Discord
+                          # profile) and never pings.
+                          description=f"<@{member.id}>\nGamerHQ Member Profile")
     avatar = member.display_avatar.url
     if avatar:
         embed.set_thumbnail(url=str(avatar))
