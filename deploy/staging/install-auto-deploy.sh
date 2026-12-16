@@ -12,7 +12,7 @@
 set -euo pipefail
 umask 022
 
-UPDATER_SHA256=9b57dbdb90bc1520356064ac9bfd0acdc4683edf1cdbdfa7827ee39cc9ca971a
+UPDATER_SHA256=c79e41743ec7d7eed8e9fb40d74ba0467185bbf6bdce45c8e430bfd7c45fde2f
 REPOSITORY=Duy-Phan96/GamerHQ
 ACCOUNT=gamerhq-staging-bridge
 CONTAINER=gamerhq-staging-bot
