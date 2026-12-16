@@ -57,6 +57,10 @@ never grants roles or permissions. Details: [Permissions](../PERMISSIONS.md#nati
   plus an alignment note on the dedicated Moderator role.
 - Not ported: the archived R5 release engine (#528) and unrelated archive work.
 
+### Starter content (2026-12-16)
+
+Owner Update/Repair (`server_setup_service._repair_server` → `community_forums.ensure_starters`) sets the default reaction 👍 only when the forum has none, and creates one tagged welcome post per forum, stores its ID (`forum_welcome:<guild>:<forum>`) and pins it. Repeats only re-pin; a deleted welcome post is recreated once. Pinning needs Manage Threads in the forum; a missing grant is reported, nothing is widened.
+
 ### Known limits
 
 - Mocked Discord tests only; native forum creation, tags and polls still need
