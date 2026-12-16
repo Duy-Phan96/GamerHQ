@@ -101,7 +101,7 @@ INTERACTIVE_BOARDS = frozenset({
     'looking-for-group', 'create-event', 'public-events', 'support-gamerhq', 'need-support', 'gaming-deals',
     'amazon', 'ai-tools', 'electricity', 'community-events', 'manage-voice', 'applications',
 })
-STATIC_BOARDS = frozenset({'rules', 'announcements', 'guide', 'gaming-news', 'free-games', 'introductions'})
+STATIC_BOARDS = frozenset({'rules', 'announcements', 'guide', 'gaming-news', 'free-games', 'membercards'})
 
 
 def read_only_mode(channel):
@@ -133,9 +133,9 @@ def guide_overwrites(channel, *, mode=None):
     """Apply a board's posting/interaction contract, retaining unrelated custom bits."""
     guild = channel.guild
     # Setup uses a synthetic blank channel; repair uses the persisted identity.
-    mapped = db.get_setting(f'managed_channel:{guild.id}:introductions')
+    mapped = db.get_setting(f'managed_channel:{guild.id}:membercards')
     if ((mapped and mapped == str(getattr(channel, 'id', None)))
-            or alias(getattr(channel, 'name', '')) == 'introductions'):
+            or alias(getattr(channel, 'name', '')) == 'membercards'):
         from services.profile_directory_policy import directory_overwrites
         return directory_overwrites(channel)
     # The reviewed recruitment role must remain assignable after template setup
