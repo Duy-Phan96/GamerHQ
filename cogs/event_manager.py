@@ -33,6 +33,7 @@ from cogs.event_applications import (APPLICATION_OPERATIONS, NOTIFICATION_OPERAT
 
 SKILL = "event-manager"
 INVITE_NOTIFICATION_OPERATIONS = frozenset(("invite-notification-claim", "invite-notification-result"))
+UNKNOWN_CHANNEL = 10003
 
 
 def public_share_link(guild, channel, message):
@@ -892,7 +893,15 @@ class EventManager(commands.Cog):
                     # Never retry an uncertain send or roll back a valid transfer.
                     logging.getLogger(__name__).warning("Event host transfer notice unavailable guild=%s error=%s",
                         interaction.guild.id, type(error).__name__)
-        await interaction.followup.send(message, ephemeral=True)
+        try:
+            await interaction.followup.send(message, ephemeral=True)
+        except discord.NotFound as error:
+            if error.code != UNKNOWN_CHANNEL:
+                raise
+            # Deleting an event retires its chat; an action invoked there has no
+            # channel left for the final notice. The change itself is complete.
+            logging.getLogger(__name__).info("Event result notice skipped; invoking channel was retired guild=%s",
+                interaction.guild.id)
 
     @lfg.command(name="edit", description="Edit the current event or pick one from My Events.")
     async def edit(self, interaction: discord.Interaction):
