@@ -10,6 +10,7 @@
 
 - Deleting an event from its own chat no longer fails with Discord 10003 Unknown Channel when the final private notice has no channel left; the completed deletion is unchanged (#503).
 - Keep game titles whose first letter uppercases to several characters in the Other (#) section (#564).
+- Connect Awin dialog opens again: access-token field limited to Discord's 4000-character maximum (ported from #171).
 
 ### Changed
 
@@ -18,10 +19,7 @@
 ### Improved
 
 - Actionable read-only Server Health dashboard: four verdicts, at most three prioritized actions, paged findings and separate technical detail; existing scanner unchanged (ported from #482, refs #164).
-
-### Fixed
-
-- Connect Awin dialog opens again: access-token field limited to Discord's 4000-character maximum (ported from #171).
+- Server Health flags missing, shared or unassignable game roles and reports when members cannot choose any game yet (ported from #227).
 
 ### Tests
 
