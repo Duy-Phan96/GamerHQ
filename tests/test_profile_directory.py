@@ -451,3 +451,27 @@ class StorageTests(unittest.TestCase):
                     store.save_text(row, about="😀" * 201, interests="", looking_for="")
             with routes.scope(1):
                 self.assertEqual(store.get(1, 42)["about"], "Guild one")
+
+
+class IntroductionsRightsTests(unittest.TestCase):
+    def test_template_reopens_introductions_but_keeps_custom_and_staff_rights(self):
+        from services.server_operations import introductions_rights
+        class Target:
+            def __init__(self, ident):
+                self.id = ident
+        everyone, custom, staff = Target(1), Target(2), Target(3)
+        guild = SimpleNamespace(default_role=everyone)
+        resource = SimpleNamespace(overwrites={
+            everyone: discord.PermissionOverwrite(view_channel=True, send_messages=False, add_reactions=False,
+                                                  create_public_threads=False, attach_files=False),
+            custom: discord.PermissionOverwrite(view_channel=False),
+            staff: discord.PermissionOverwrite(manage_messages=True),
+        })
+        result = introductions_rights(guild, resource)
+        self.assertTrue(result[everyone].send_messages)
+        self.assertIsNone(result[everyone].add_reactions)
+        self.assertIsNone(result[everyone].create_public_threads)
+        self.assertFalse(result[everyone].attach_files)
+        self.assertTrue(result[everyone].view_channel)
+        self.assertFalse(result[custom].view_channel)
+        self.assertTrue(result[staff].manage_messages)
