@@ -1,0 +1,34 @@
+"""The Host-only overlay must install exactly the sources of the main Dockerfile."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def source_lines(path):
+    lines = path.read_text().splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("COPY --chown=gamerhq:gamerhq bot.py"))
+    end = next(i for i, line in enumerate(lines) if line.startswith("USER gamerhq"))
+    return lines[start:end]
+
+
+def test_overlay_copies_the_same_host_sources():
+    main = source_lines(ROOT / "Dockerfile")
+    overlay = source_lines(ROOT / "deploy/production/Dockerfile.host-overlay")
+    assert overlay == main
+
+
+def test_overlay_removes_every_copied_source_before_copying():
+    text = (ROOT / "deploy/production/Dockerfile.host-overlay").read_text()
+    removal = text.split("RUN rm -rf", 1)[1].split("\n\n", 1)[0]
+    for line in source_lines(ROOT / "Dockerfile"):
+        if not line.startswith("COPY"):
+            continue
+        for source in line.split()[2:-1]:
+            assert "/app/" + source.rstrip("/") in removal, source
+    assert "/app/BUILD_COMMIT" in removal
+
+
+def test_overlay_never_reinstalls_packages():
+    text = (ROOT / "deploy/production/Dockerfile.host-overlay").read_text()
+    assert "pip install" not in text
+    assert "requirements" not in text.split("FROM", 1)[1].replace("requirements*.lock", "")
