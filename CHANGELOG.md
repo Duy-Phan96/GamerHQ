@@ -5,6 +5,7 @@
 ### Added
 
 - Community Ranks (#511 R1): enabled Progression level-role rewards form a rank ladder; members keep only their highest rank role, and My Progression shows current rank, next rank and all ranks. No XP, Skill or permission change.
+- Public Progression board (#511 R1, roadmap P02): admin publishes and refreshes one pinned message with XP sources, ranks and the opt-in leaderboard.
 
 ### Documentation
 
