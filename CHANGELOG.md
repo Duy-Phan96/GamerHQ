@@ -13,6 +13,8 @@
 
 - RC35 R0 inventory for XP activation and Community Ranks: existing Progression 0.3.0 surfaces, default XP/curve, rank gaps and read-only live check (#511, #458, #468).
 
+## [1.0.0-beta.2-rc34] - 2026-12-16
+
 ### Fixed
 
 - Deleting an event from its own chat no longer fails with Discord 10003 Unknown Channel when the final private notice has no channel left; the completed deletion is unchanged (#503).
@@ -32,6 +34,10 @@
 ### Tests
 
 - Integrated two-member profile and games journey regression (ported from #567, refs #566).
+
+### Safety
+
+- Host-only release on RC33: Skill packages, requirements locks and `compose.yaml` unchanged. Build with `deploy/production/Dockerfile.host-overlay` on the active RC33 image (no package install, no pull) and activate only with owner-run `scripts/update-reviewed-image.sh`. Rollback image and stop backup are kept by that script.
 
 ## [1.0.0-beta.2-rc33] - 2026-12-13
 
