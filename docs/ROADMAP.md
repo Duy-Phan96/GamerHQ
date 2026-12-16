@@ -34,7 +34,7 @@ with others, events/LFG, first game, boosting).
 | RC36 | Opt-in hobby roles in #choose-your-roles next to the `hobbies` forum (owner choice 2026-12-16) | — | In progress | Staging: run repair once, pick a hobby |
 | RC36 | Community forums `discussions` and `hobbies`, `/community post`, `/community poll` | #454, #596 | Merged to `develop` | Staging/Servertest acceptance; Discord Community must be enabled |
 | RC37 | Say Thanks and My Achievements (Progression 0.4.0, Event Manager 0.1.13) | #511, #602 | Merged to `develop` | Staging acceptance |
-| RC38 | Profile V2: member cards in own `#membercards` channel; Update Profile opens About Me, Show on member card posts/updates/removes | #502, #607, this PR | Simplified after first Staging test | Short Staging check |
+| RC38 | Profile V2: automatic member card for every member in `#membercards`; Update Profile = About Me form, Preview member card | #502, #607, #616, #620, #623, this PR | Merged to `develop` after second Staging round | Short Staging check |
 | — | XP history: recent XP in My Progression (Progression 0.5.0) | xp-progression #38, #611 | Merged to `develop` | Staging acceptance |
 | Tooling | Automatic Staging updates from green `develop` | #609 | Merged to `develop` | One-time owner command on the VPS |
 | Tooling | Feature self-test after every Staging deploy and in `/server dev` → Self-Test, incl. test accounts ([doc](development/STAGING_SELFTEST.md)) | this PR | In review | Stage 2: active journeys for test accounts |

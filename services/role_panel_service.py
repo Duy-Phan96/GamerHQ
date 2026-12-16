@@ -7,8 +7,8 @@ from services.server_service import upsert_fixed_message, ServerMessageError
 from services.onboarding_service import unique, set_read_only
 
 INTRO = ('# 👤 Profile Settings\n\nNeed to update something about your profile?\n\n'
-         '**Update Profile** · write your About Me (private until you share it).\n'
-         '**Show on member card** · preview and post or refresh your card in #membercards.\n'
+         '**Update Profile** · answer a few questions about you. Your member card in #membercards updates automatically.\n'
+         '**Preview member card** · see your card.\n'
          '**Personal Details** · change the optional details you selected when joining GamerHQ.')
 # Retain the surviving slots/IDs. Explicit Repair retires the former About You slot.
 SECTIONS = (
