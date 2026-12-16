@@ -3052,6 +3052,7 @@ class DeveloperView(Menu):
         self.action('Production Doctor', self.doctor)
         self.action('Legacy Game Migration', self.legacy_games)
         self.action('Configuration Preview', self.configuration_preview)
+        self.action('Self-Test', self.selftest)
 
     async def interaction_check(self, interaction):
         return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id
@@ -3062,6 +3063,12 @@ class DeveloperView(Menu):
         await interaction.response.defer(ephemeral=True)
         findings = await scan(self.guild, interaction.client, messages=False)
         await interaction.edit_original_response(content=summary(findings), view=HealthView(self.guild, self.admin_id, findings))
+
+    async def selftest(self, interaction):
+        await interaction.response.defer(ephemeral=True)
+        view = SelfTestView(self.guild, self.admin_id)
+        await interaction.edit_original_response(content=await view.render(interaction.client), view=view,
+                                                 allowed_mentions=discord.AllowedMentions.none())
 
     async def configuration_preview(self, interaction):
         from services import server_configuration_preview
@@ -3094,6 +3101,57 @@ class DeveloperView(Menu):
         await interaction.response.send_message('Production Doctor runs on the VPS without Discord changes:\n'
             '```sh\npython -m tools.production_doctor --help\n```\n'
             'Follow docs/PRODUCTION_OPERATIONS.md. Never paste `.env` contents into Discord.', ephemeral=True)
+
+
+class SelfTestView(Menu):
+    """Owner-only, read-only feature self-test with test-account configuration."""
+
+    def __init__(self, guild, actor_id):
+        super().__init__(guild, actor_id)
+        self.action('Run Again', self.again, style=discord.ButtonStyle.primary)
+        self.action('Test Accounts', self.accounts)
+
+    async def interaction_check(self, interaction):
+        return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id
+
+    async def render(self, bot):
+        from services import feature_selftest
+        checks = await feature_selftest.run(self.guild, bot, messages=True)
+        feature_selftest.save(checks, guild_id=self.guild.id)
+        return ('# 🧪 GamerHQ Self-Test\nRead-only. Nothing was changed.\n'
+                + feature_selftest.report(checks, limit=1700))[:1990]
+
+    async def again(self, interaction):
+        await interaction.response.defer(ephemeral=True)
+        await interaction.edit_original_response(content=await self.render(interaction.client), view=self,
+                                                 allowed_mentions=discord.AllowedMentions.none())
+
+    async def accounts(self, interaction):
+        await interaction.response.send_modal(SelfTestAccountsModal(self))
+
+
+class SelfTestAccountsModal(discord.ui.Modal, title='Self-Test Accounts'):
+    def __init__(self, view):
+        super().__init__()
+        from services import feature_selftest
+        self.view = view
+        current = ', '.join(map(str, feature_selftest.test_member_ids(view.guild.id)))
+        self.ids = discord.ui.TextInput(label='Discord user IDs (comma separated)', default=current,
+            required=False, max_length=120, placeholder='Up to 5 test account IDs')
+        self.add_item(self.ids)
+
+    async def on_submit(self, interaction):
+        from services import feature_selftest
+        if not interaction.guild or interaction.user.id != interaction.guild.owner_id:
+            return await interaction.response.send_message('Only the server owner can set test accounts.', ephemeral=True)
+        try:
+            ids = feature_selftest.parse_member_ids(self.ids.value)
+        except ValueError as error:
+            return await interaction.response.send_message(f'❌ {error}', ephemeral=True)
+        feature_selftest.set_test_member_ids(interaction.guild.id, ids)
+        await interaction.response.defer(ephemeral=True)
+        await interaction.edit_original_response(content=await self.view.render(interaction.client), view=self.view,
+                                                 allowed_mentions=discord.AllowedMentions.none())
 
 
 class ConfigurationPreviewView(Menu):

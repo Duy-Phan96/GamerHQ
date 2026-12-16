@@ -81,6 +81,11 @@ async def startup(guild, bot):
     await sync_guides(guild)
     from services.bot_posts import offer
     await offer(guild, version)
+    from services.feature_selftest import after_deploy
+    try:
+        await after_deploy(guild, bot)
+    except Exception:
+        log.warning('Self-test unavailable; run /server dev → Self-Test.')
     from services.health_service import scan
     findings = await scan(guild, bot, messages=False)
     issues = [f for f in findings if f.state in {'CRITICAL', 'REPAIRABLE', 'RECONCILE', 'MANUAL_REVIEW'}]
