@@ -9,7 +9,7 @@ import discord
 
 import test_onboarding as fixtures
 from cogs import profile_editor as editor
-from cogs.profile_editor import AboutModal, SavedView
+from cogs.profile_editor import AboutModal
 from database import db, member_profiles as store, tenants
 from services import member_profile_service as projection
 from services import onboarding_service as onboarding
@@ -320,9 +320,6 @@ class DirectoryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_private_ui_owner_bound_and_marker_excludes_legacy_cleanup(self):
         record = await self.draft("introduce yourself gamerhq")
-        hub = SavedView(record)
-        self.assertFalse(await hub.interaction_check(self.make_interaction(self.other)))
-        self.assertTrue(await hub.interaction_check(self.interaction))
         modal = AboutModal(record)
         self.assertFalse(await modal.interaction_check(self.make_interaction(self.other)))
         record, _ = await self.publish(record)
@@ -367,41 +364,46 @@ class DirectoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(modal, AboutModal)
         interaction.followup.send.assert_not_called()
 
-    async def test_saved_then_show_on_member_card_posts_after_one_confirm(self):
-        record = await self.draft("Hello cards")
+    async def test_update_profile_saves_and_refreshes_card_without_confirm(self):
+        record = await directory.open_draft(self.interaction)
         modal = AboutModal(record)
         for key, value in (("about", "Hello cards"), ("interests", "RPGs"), ("looking_for", "")):
             modal.inputs[key]._value = value
         interaction = self.ui_interaction()
         await modal.on_submit(interaction)
-        saved = interaction.followup.send.call_args.kwargs["view"]
-        self.assertIsInstance(saved, SavedView)
-        self.assertEqual(self.intro.sends, 0)
-        click = self.ui_interaction()
-        await saved.share_button.callback(click)
-        kwargs = click.followup.send.call_args.kwargs
-        self.assertIn("About Me", str(kwargs["embed"].to_dict()))
-        self.assertEqual(self.intro.sends, 0)
-        confirm = kwargs["view"]
-        labels = [item.label for item in confirm.children]
-        self.assertEqual(labels, ["Cancel", "Post member card"])
-        post = self.ui_interaction()
-        await confirm.confirm(post)
+        self.assertIn("Saved", interaction.followup.send.call_args.args[0])
         self.assertEqual(self.intro.sends, 1)
-        self.assertIn("now visible", post.followup.send.call_args.args[0])
         record = store.get(self.guild.id, self.member.id)
-        self.assertEqual(record["state"], "published")
-        # The panel button offers refresh and remove for a published card.
-        panel = self.ui_interaction()
-        await editor.open_membercard(panel)
-        labels = [item.label for item in panel.followup.send.call_args.kwargs["view"].children]
-        self.assertEqual(sorted(labels), ["Cancel", "Remove member card", "Update member card"])
+        card = self.intro.messages[record["message_id"]]
+        self.assertIn("Hello cards", str(card.embeds[0].to_dict()))
+        # Saving again edits the same card; nothing new is posted.
+        modal = AboutModal(record)
+        for key, value in (("about", "Changed"), ("interests", ""), ("looking_for", "")):
+            modal.inputs[key]._value = value
+        await modal.on_submit(self.ui_interaction())
+        self.assertEqual((self.intro.sends, card.edits), (1, 1))
 
-    async def test_empty_about_me_points_to_update_profile(self):
+    async def test_automatic_card_for_member_without_text_and_unchanged_is_noop(self):
+        self.assertEqual(await directory.sync_card(self.guild, self.member.id), "created")
+        self.assertEqual(self.intro.sends, 1)
+        self.assertEqual(await directory.sync_card(self.guild, self.member.id), "unchanged")
+        record = store.get(self.guild.id, self.member.id)
+        card = self.intro.messages[record["message_id"]]
+        self.assertEqual((self.intro.sends, card.edits), (1, 0))
+        self.assertIn("Member Since", str(card.embeds[0].to_dict()))
+        # A deleted card is recreated once on the next sync.
+        del self.intro.messages[card.id]
+        self.assertEqual(await directory.sync_card(self.guild, self.member.id), "created")
+        self.assertEqual(self.intro.sends, 2)
+
+    async def test_preview_member_card_is_private_and_links_live_card(self):
         interaction = self.ui_interaction()
         await editor.open_membercard(interaction)
-        self.assertIn("Update Profile", interaction.followup.send.call_args.args[0])
-        self.assertEqual(self.intro.sends, 0)
+        args, kwargs = interaction.followup.send.call_args
+        self.assertTrue(kwargs["ephemeral"])
+        self.assertIn("open in #membercards", args[0])
+        self.assertIn("Update Profile", args[0])
+        self.assertIn("GamerHQ Member Profile", str(kwargs["embed"].to_dict()))
 
     async def test_setup_problem_is_reported_as_staff_action_not_generic_failure(self):
         await self.draft()
@@ -475,3 +477,19 @@ class IntroductionsRightsTests(unittest.TestCase):
         self.assertTrue(result[everyone].view_channel)
         self.assertFalse(result[custom].view_channel)
         self.assertTrue(result[staff].manage_messages)
+
+
+class AutomaticCardListenerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_join_and_role_change_sync_humans_only(self):
+        from cogs.profile import Profile
+        cog = Profile(SimpleNamespace())
+        guild = SimpleNamespace(id=1)
+        human = SimpleNamespace(id=5, bot=False, guild=guild, roles=[1], display_name="A", display_avatar="x")
+        bot = SimpleNamespace(id=6, bot=True, guild=guild, roles=[1], display_name="B", display_avatar="x")
+        with patch.object(directory, "sync_card", AsyncMock(return_value="created")) as sync:
+            await cog.on_member_join(human)
+            await cog.on_member_join(bot)
+            changed = SimpleNamespace(**{**vars(human), "roles": [1, 2]})
+            await cog.on_member_update(human, changed)
+            await cog.on_member_update(human, human)
+        self.assertEqual([c.args for c in sync.await_args_list], [(guild, 5), (guild, 5)])
