@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tarfile
 
 import pytest
@@ -290,3 +291,50 @@ def test_overlay_copies_same_sources_as_main_dockerfile():
 def test_private_skill_pins_are_valid():
     entries = auto.load_private_skills(ROOT)
     assert entries and all(entry['distribution'].startswith('gamerhq-skill-') for entry in entries)
+
+
+def test_restore_script_keeps_private_modes(tmp_path):
+    source = tmp_path / 'data'
+    (source / 'tenants').mkdir(parents=True)
+    (source / 'gamerhq.db').write_text('primary')
+    (source / 'tenants').chmod(0o700)
+    (source / 'tenants' / '2.sqlite').write_text('tenant')
+    (source / 'tenants' / '2.sqlite').chmod(0o600)
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode='w') as tar:
+        tar.add(source, arcname='data')
+    target = tmp_path / 'restore'
+    target.mkdir()
+    (target / 'stale-wal').write_text('x')
+    script = auto.RESTORE.replace("'/app/runtime/data'", repr(str(target)))
+    subprocess.run([sys.executable, '-I', '-c', script], input=buffer.getvalue(), check=True)
+    assert not (target / 'stale-wal').exists()
+    assert (target / 'tenants' / '2.sqlite').read_text() == 'tenant'
+    assert (target / 'tenants' / '2.sqlite').stat().st_mode & 0o777 == 0o600
+    assert (target / 'tenants').stat().st_mode & 0o777 == 0o700
+
+
+def test_failed_candidate_log_is_kept(tmp_path):
+    docker = FakeDocker(candidate_healthy=False)
+    original = docker.__call__
+
+    def with_logs(cmd, **kwargs):
+        if cmd[1] == 'logs':
+            return subprocess.CompletedProcess([], 0, 'PermissionError: boom\n', '')
+        return original(cmd, **kwargs)
+    lines = []
+    config, _, github = make(tmp_path)
+    result = auto.run_once(config, docker=auto.Docker(with_logs), github=github, sleep=lambda _: None,
+                           log=lines.append)
+    assert result['state'] == 'ROLLED_BACK'
+    logs = list((tmp_path / 'failures').glob('*.log'))
+    assert len(logs) == 1 and 'PermissionError: boom' in logs[0].read_text()
+    assert any('PermissionError: boom' in line for line in lines)
+
+
+def test_docker_timeout_is_a_stop():
+    def slow(cmd, **kwargs):
+        raise subprocess.TimeoutExpired(cmd, 1)
+    with pytest.raises(auto.Stop) as caught:
+        auto.Docker(slow)('compose', 'up')
+    assert caught.value.state == 'DOCKER_TIMEOUT'

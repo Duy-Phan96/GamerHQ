@@ -245,8 +245,11 @@ class Docker:
         self.runner = runner or subprocess.run
 
     def __call__(self, *args, timeout=120, stdin=None, env=None, binary=False, check=True):
-        result = self.runner(['docker', *args], input=stdin, capture_output=True, timeout=timeout,
-                             env=env, check=False, text=not binary)
+        try:
+            result = self.runner(['docker', *args], input=stdin, capture_output=True, timeout=timeout,
+                                 env=env, check=False, text=not binary)
+        except subprocess.TimeoutExpired:
+            raise Stop('DOCKER_TIMEOUT', command=args[0] if args else '') from None
         if check and result.returncode != 0:
             raise Stop('DOCKER_FAILED', command=args[0] if args else '',
                        detail=(result.stderr or b'')[-400:] if not binary else '')
@@ -334,7 +337,8 @@ RESTORE = (
     "        if parts[0]!='data' or '..' in parts or m.issym() or m.islnk(): raise SystemExit(2)\n"
     "        if len(parts)==1: continue\n"
     "        m.name='/'.join(parts[1:])\n"
-    "        t.extract(m,root,set_attrs=False)\n")
+    "        t.extract(m,root,set_attrs=False)\n"
+    "        os.chmod(os.path.join(root,m.name),m.mode&0o777)\n")
 
 
 # --------------------------------------------------------------------------- state
@@ -399,8 +403,15 @@ class Updater:
 
     def start(self, facts, image):
         env = {**os.environ, 'GAMERHQ_STAGING_IMAGE': image}
-        self.docker(*compose_command(facts), 'up', '-d', '--no-build', '--pull', 'never', '--force-recreate',
-                    facts['service'], env=env, timeout=240, check=False)
+        try:
+            result = self.docker(*compose_command(facts), 'up', '-d', '--no-build', '--pull', 'never',
+                                 '--force-recreate', facts['service'], env=env, timeout=240, check=False)
+        except Stop:
+            self.log('compose up timed out for %s' % image)
+            return False
+        if result.returncode != 0:
+            self.log('compose up failed for %s: %s' % (image, (result.stderr or '').strip()[-800:]))
+            return False
         return self.wait_healthy(self.config['container'], image)
 
     def snapshot(self, revision):
@@ -417,6 +428,30 @@ class Updater:
         for old in sorted(folder.glob('*.tar'))[:-KEEP_SNAPSHOTS]:
             old.unlink()
         return path
+
+    def keep_failure_log(self, head):
+        """Retain the failed candidate's state and log before the container is recreated."""
+        name = self.config['container']
+        try:
+            state = self.docker.out('inspect', name, '--format',
+                                    '{{.Image}} {{.State.Status}} exit={{.State.ExitCode}} '
+                                    'health={{if .State.Health}}{{.State.Health.Status}}{{end}}', check=False)
+            logs = self.docker('logs', '--tail', '200', name, check=False)
+        except Stop:
+            return
+        text = 'container: %s\n%s%s' % (state, logs.stdout or '', logs.stderr or '')
+        folder = Path(self.config['stateDir']) / 'failures'
+        folder.mkdir(mode=0o700, exist_ok=True)
+        path = folder / ('%s-%s.log' % (datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ'),
+                                        head[:12]))
+        descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        with os.fdopen(descriptor, 'w') as stream:
+            stream.write(text)
+        for old in sorted(folder.glob('*.log'))[:-10]:
+            old.unlink()
+        self.log('candidate %s; last log lines (full log %s):' % (state, path))
+        for line in text.splitlines()[-30:]:
+            self.log('  | ' + line[:300])
 
     def restore(self, facts, image, snapshot):
         source = facts['mounts']['/app/runtime/data']
@@ -538,6 +573,7 @@ class Updater:
             return {'state': 'DEPLOYED', 'commit': head, 'previousCommit': current or None,
                     'image': candidate['image'], 'skills': candidate['skills']}
         self.log('candidate unhealthy; rolling back')
+        self.keep_failure_log(head)
         self.docker('stop', '--time', '30', name, timeout=90, check=False)
         try:
             self.restore(facts, previous, snapshot)
