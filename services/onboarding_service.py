@@ -45,6 +45,9 @@ def welcome_text(guild):
 
 
 def old_onboarding(message):
+    from services.profile_directory_policy import protected_profile_message
+    if protected_profile_message(message):
+        return False
     text = (message.content or '') + '\n' + '\n'.join((e.title or '') + '\n' + (e.description or '') for e in message.embeds)
     text = text.lower()
     return (
@@ -98,7 +101,7 @@ INTERACTIVE_BOARDS = frozenset({
     'looking-for-group', 'create-event', 'public-events', 'support-gamerhq', 'need-support', 'gaming-deals',
     'amazon', 'ai-tools', 'electricity', 'community-events', 'manage-voice', 'applications',
 })
-STATIC_BOARDS = frozenset({'rules', 'announcements', 'guide', 'gaming-news', 'free-games'})
+STATIC_BOARDS = frozenset({'rules', 'announcements', 'guide', 'gaming-news', 'free-games', 'introductions'})
 
 
 def read_only_mode(channel):
@@ -129,6 +132,12 @@ def interaction_overwrites(guild, overwrites, mode):
 def guide_overwrites(channel, *, mode=None):
     """Apply a board's posting/interaction contract, retaining unrelated custom bits."""
     guild = channel.guild
+    # Setup uses a synthetic blank channel; repair uses the persisted identity.
+    mapped = db.get_setting(f'managed_channel:{guild.id}:introductions')
+    if ((mapped and mapped == str(getattr(channel, 'id', None)))
+            or alias(getattr(channel, 'name', '')) == 'introductions'):
+        from services.profile_directory_policy import directory_overwrites
+        return directory_overwrites(channel)
     # The reviewed recruitment role must remain assignable after template setup
     # or repair. Unlike general Staff, it is not approved to create threads on
     # read-only boards. Resolve its persisted identity, never its display name.

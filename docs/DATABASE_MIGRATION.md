@@ -71,6 +71,7 @@ The schema audit below describes tables only; no live database content was read.
 | --- | --- |
 | `settings` | Channel/category/message/pin IDs, layout/adoption, desired-state approvals, migration journals, cooldowns and feature configuration |
 | `managed_roles` | Base/profile/LFG role IDs and stable keys |
+| `member_profile_cards` | Profile V2 private authored drafts, opt-in field choices, tenant/member revision, consent/operation evidence and exact directory-message bindings (#502) |
 | `managed_message_content`, `managed_message_audit` | Customized text/buttons, identity, hashes, delivery state, versions and audit |
 | `games`, `deleted_games` | Catalog choices, roles, nullable canonical channel ID, legacy hints and deletion tombstones |
 | `lfg_events`, `lfg_event_members`, `lfg_event_messages`, `lfg_voice_notifications`, `lfg_time_proposals` | Public/private sessions, invitations/share tokens, participants, cards, voice and proposals |
@@ -228,6 +229,18 @@ The default mode only migrates a temporary copy. Historical databases have
 missing core columns/tables, corrupt files and incomplete migrations are rejected.
 Normal additive application migrations run on the copy; all runtime tables and
 unknown extra tables survive. Catalog seeding is not run by the import.
+
+Profile V2 adds `member_profile_cards` to the version-1 additive schema. Before
+admitting a candidate, rehearse legacy and tenant-store migration on isolated
+copies and verify that older tables, mapped Discord identities and consent
+records survive backup/restore. Pilot startup stays read-only and does not require
+the table; the profile store creates it additively on first use, because a
+tenant-pilot runtime never runs `init_db()` on stores provisioned earlier. Treat authored text as
+private backup data; do not reconstruct it from Discord or reissue uncertain
+publication intents after restore. A rollback must retain this table and review
+any binding newer than the restored snapshot. See [Member Profiles](MEMBER_PROFILE.md)
+for the publication/withdrawal protocol and Staging acceptance. No automatic
+destructive downgrade is defined.
 
 Stop here unless whole-store replacement has been explicitly approved. If the
 comparison finds production-only/changed state or a schema difference, retain

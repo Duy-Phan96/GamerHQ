@@ -144,7 +144,11 @@ class StructureTests(unittest.IsolatedAsyncioTestCase):
         for ch in (guide, public):
             self.assertFalse(ch.overwrites[self.guild.default_role].send_messages)
             self.assertTrue(ch.overwrites[self.guild.default_role].view_channel)
-        self.assertTrue(self.intro.overwrites[self.guild.default_role].send_messages)
+        self.assertEqual(db.get_setting(structure.resource_key(self.guild, 'introductions')), str(self.intro.id))
+        self.assertTrue(self.intro.overwrites[self.guild.default_role].view_channel)
+        for field in ('send_messages', 'send_messages_in_threads', 'create_public_threads',
+                      'create_private_threads', 'add_reactions'):
+            self.assertFalse(getattr(self.intro.overwrites[self.guild.default_role], field))
 
     async def test_community_events_reuses_lfg_builder_and_refresh_is_idempotent(self):
         await setup.repair_server(self.guild, self.bot)
