@@ -2,6 +2,10 @@
 
 _Owner direction clarified 2026-12-03; actionable plan, not a claim that all checks passed._
 
+## RC39 — Event Membership V2, Host stage 1 (in development), 2026-12-16
+
+[#551](https://github.com/Duy-Phan96/GamerHQ/issues/551), [concept #608](https://github.com/Duy-Phan96/GamerHQ/pull/608): expose the existing self-only membership leave separately from occurrence Skip Session; add an actor-/revision-bound private picker and confirmation, with legacy behavior preserved ([feature doc](../EVENT_MEMBERSHIP.md)). Host-only draft; no new membership authority, storage, Skill pin, invitation freeze in legacy mode or live rollout. Unified roster, direct Join/Add/Remove and reviewed mode/migration/ACL contracts remain a separate Skill handoff after RC37, including the Say Thanks revocation concurrency gate. Review and exact CI before separately approved Staging acceptance.
+
 ## RC35 — XP activation and Community Ranks (in development), 2026-12-16
 
 Base `develop` = RC33. Draft #594: R0 inventory, R1 ranks (owner decision: Bronze 1, Silver 5, Gold 10, Platinum 20, Diamond 35, Master 50, Grandmaster 75, Legend 100; not hoisted) and the public Progression board. No Skill change; XP activation is an owner action in `/server manage`. Next: owner read-only live check, exact CI, Staging acceptance, then release via `release/…-rc35`.

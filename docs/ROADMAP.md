@@ -34,6 +34,7 @@ with others, events/LFG, first game, boosting).
 | RC37 | Say Thanks and My Achievements (Progression 0.4.0, Event Manager 0.1.13) | #511, #602 | Merged to `develop` | Staging acceptance |
 | RC38 | Profile V2: voluntary member directory | #502, #607 | Merged to `develop` | Staging acceptance |
 | — | XP history: recent XP in My Progression (Progression 0.5.0) | xp-progression #38, #611 | Merged to `develop` | Staging acceptance |
+| RC39 | Event Membership V2 — Host stage 1: separate Leave Event and Skip Session | #551, concept #608, [feature doc](EVENT_MEMBERSHIP.md) | In development (Host-only, not unified mode) | Review/CI; RC37 and separately reviewed Skill contracts for direct Join/Add/Remove and unified-mode activation |
 | Tooling | Automatic Staging updates from green `develop` | #609 | Merged to `develop` | One-time owner command on the VPS |
 | Tooling | Feature self-test after every Staging deploy and in `/server dev` → Self-Test, incl. test accounts ([doc](development/STAGING_SELFTEST.md)) | this PR | In review | Stage 2: active journeys for test accounts |
 | Tooling | Release announcements, bot posts with owner Send/Skip, feature guides synced to #guide, README/roadmap rule | #610 | Merged to `develop` | Staging check: XP guide in #guide, post preview |
@@ -44,7 +45,6 @@ Release packaging of the merged work (one or several RCs) is decided at the next
 
 | Package | Feature | Issue | Depends on |
 | --- | --- | --- | --- |
-| RC39 | Event Membership V2: one roster, direct join/add/leave | #551, concept #608 | RC37 (both change Event Manager) |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | #551 |
 | Open | Version-independent Production activation for Skill changes | #528 | — |
 

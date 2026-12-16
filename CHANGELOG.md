@@ -4,6 +4,8 @@
 
 ### Added
 
+- Event Membership V2 Host stage 1 (#551): distinct recurring Skip Session and Leave Event controls, private self-only `/lfg leave-event` using the existing revision-bound Skill contract, capability and stale-confirmation checks. Legacy join/invitations unchanged; unified roster and direct Add/Join/Remove await the Skill handoff. [Documentation](docs/EVENT_MEMBERSHIP.md).
+
 - Feature self-test (stage 1, read-only): after every new version/commit the bot checks Skills and lock versions, rank roles, Progression board, Say Thanks, profile storage, guides and the real XP/rank state of configured test accounts, and posts one report to the Staff `server-log` (also `/server dev` → Self-Test). See `docs/development/STAGING_SELFTEST.md`.
 - Bot posts and feature guides: release announcements (`data/release_announcements/<VERSION>.md`) and one-off posts (`data/bot_posts/`) are previewed privately in `server-log`; only the server owner can Send or Skip, each post at most once, no pings. Feature guides (`data/guides/`) are kept in sync in `#guide` on every start, edited in place without duplicates. First guide: XP & Ranks; RC34 and RC35 (draft) announcement texts.
 - My Progression → **Recent XP**: the member's own latest 10 XP awards (source, XP, time) from Progression 0.5.0 `progression.xp-history.v1`; hidden on older packages. Progression pinned to 0.5.0 (wheel SHA256 `a8ad8f6a5a0804b6a11c40b2397c9bd61f25cb1550d988ade6885b555ece070e`). Awards before the upgrade are not back-filled.
