@@ -39,9 +39,9 @@ class ReviewedSkillDeploymentPlanTests(unittest.TestCase):
             "Duy-Phan96/gamerhq-skill-xp-progression",
         )
         self.assertIsNone(progression.reviewed_commit)
-        self.assertEqual(progression.exact_version, "0.3.0")
-        self.assertEqual(progression.sha256, "e07c16b28aa975d3032166c8e51088d1bbf876607e7fab2bfda9af64659aca9d")
-        self.assertEqual(progression.requirement, "gamerhq-skill-xp-progression @ https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.3.0/gamerhq_skill_xp_progression-0.3.0-py3-none-any.whl#sha256=e07c16b28aa975d3032166c8e51088d1bbf876607e7fab2bfda9af64659aca9d")
+        self.assertEqual(progression.exact_version, "0.4.0")
+        self.assertEqual(progression.sha256, "8119e06c31005185993bab145704bade0b8fc139fafd92371b38335690915471")
+        self.assertEqual(progression.requirement, "gamerhq-skill-xp-progression @ https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.4.0/gamerhq_skill_xp_progression-0.4.0-py3-none-any.whl#sha256=8119e06c31005185993bab145704bade0b8fc139fafd92371b38335690915471")
         self.assertEqual(awin.source_kind, "github-commit")
         self.assertEqual(
             awin.source_repository,
@@ -59,7 +59,7 @@ class ReviewedSkillDeploymentPlanTests(unittest.TestCase):
         reviewed = {item["distribution"]: item for item in plan["packages"]}
         self.assertEqual(reviewed["gamerhq-skill-recurring-posts"]["reviewedCommit"], recurring.reviewed_commit)
         self.assertEqual(reviewed["gamerhq-skill-xp-progression"]["sha256"], progression.sha256)
-        self.assertEqual(reviewed["gamerhq-skill-xp-progression"]["exactVersion"], "0.3.0")
+        self.assertEqual(reviewed["gamerhq-skill-xp-progression"]["exactVersion"], "0.4.0")
         self.assertEqual(reviewed["gamerhq-skill-awin-affiliate"]["reviewedCommit"], awin.reviewed_commit)
         json.dumps(plan)
 

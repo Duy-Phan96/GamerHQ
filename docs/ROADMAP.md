@@ -31,13 +31,13 @@ with others, events/LFG, first game, boosting).
 | --- | --- | --- | --- | --- |
 | RC35 | Community Ranks Bronze 1 … Legend 100, rank in My Progression, public Progression board, XP by source | #511, #594 | Merged to `develop` | Staging acceptance, then `release/…-rc35` |
 | RC36 | Community forums `discussions` and `hobbies`, `/community post`, `/community poll` | #454, #596 | Merged to `develop` | Staging/Servertest acceptance; Discord Community must be enabled |
-| RC37 | Say Thanks and My Achievements (Progression 0.4.0, Event Manager 0.1.13) | #511, #602 | PR open | Merge after #607 |
-| RC38 | Profile V2: voluntary member directory | #502, #607 | PR open | Merge first in develop order |
-| — | XP history ("what did I last get XP for", Progression 0.5.0) | xp-progression #38 | Skill released; Host PR follows #602 | Host integration PR |
-| Tooling | Automatic Staging updates from green `develop` | #609 | PR open | Merge after #602; one-time owner command on VPS |
-| Tooling | Release announcements, bot posts with owner Send/Skip, feature guides synced to #guide, README/roadmap rule | #610 | PR open | Merge after #609 |
+| RC37 | Say Thanks and My Achievements (Progression 0.4.0, Event Manager 0.1.13) | #511, #602 | Merged to `develop` | Staging acceptance |
+| RC38 | Profile V2: voluntary member directory | #502, #607 | Merged to `develop` | Staging acceptance |
+| — | XP history ("what did I last get XP for", Progression 0.5.0) | xp-progression #38 | Skill released | Host integration PR |
+| Tooling | Automatic Staging updates from green `develop` | #609 | Merged to `develop` | One-time owner command on the VPS |
+| Tooling | Release announcements, bot posts with owner Send/Skip, feature guides synced to #guide, README/roadmap rule | #610 | Merged to `develop` | Staging check: XP guide in #guide, post preview |
 
-Merge order for `develop`: #607 → #602 → #609 → XP history → documentation PRs.
+Release packaging of the merged work (one or several RCs) is decided at the next release cut.
 
 ## Next
 

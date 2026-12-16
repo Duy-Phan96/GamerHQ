@@ -36,6 +36,7 @@ bypass, no force-push.
 5. Test locally/test-server against a backed-up database.
 6. Merge into `develop` only after the feature works.
 7. When a coherent GamerHQ server milestone is ready, create a `release/<version>` branch and change `VERSION` from the `-dev` value to the exact `-rcN` candidate. Fill the [Server Release Snapshot](docs/development/SERVER_RELEASE_SNAPSHOT.md) and run `RELEASE_CHECKLIST.md`.
+   Staging follows `develop` automatically once the [auto-deploy timer](deploy/staging/AUTO_DEPLOY.md) is installed: every head with green required CI is deployed there without a click.
 8. Freeze and validate that exact candidate; do not silently advance it to a newer `develop` head.
 9. Complete the required GamerHQ Discord/VPS acceptance for that exact candidate.
 10. Merge/tag on `main` only after the release candidate passes. `main` must never retain a `-dev` version.

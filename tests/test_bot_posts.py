@@ -222,5 +222,6 @@ class ShippedContentTests(unittest.TestCase):
         ignore = (ROOT / '.dockerignore').read_text()
         for folder in ('release_announcements', 'bot_posts', 'guides'):
             self.assertIn(f'!data/{folder}/*.md', ignore)
-            for name in ('Dockerfile', 'deploy/production/Dockerfile.host-overlay'):
+            for name in ('Dockerfile', 'deploy/production/Dockerfile.host-overlay',
+                         'deploy/staging/Dockerfile.auto-overlay'):
                 self.assertIn(f'data/{folder}/ ./data/{folder}/', (ROOT / name).read_text())

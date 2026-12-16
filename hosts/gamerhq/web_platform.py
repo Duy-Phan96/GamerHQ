@@ -302,6 +302,11 @@ class GamerHQWebPlatformService:
         guild = self._require_guild(guild_id, authorized_guild_ids)
         if skill_id == "event-manager" and contract_id.startswith("event-manager.completion-"):
             raise WebPlatformAuthorizationError("Event completion is managed in Discord; delivery is Host-only.")
+        # Say Thanks presence, receipts, awards and setup are Host-only (#511).
+        if (skill_id == "event-manager" and contract_id.startswith((
+                "event-manager.appreciation-", "event-manager.presence-"))) or (
+                skill_id == "progression" and contract_id.startswith("progression.appreciation-")):
+            raise WebPlatformAuthorizationError("Say Thanks is managed in Discord; delivery is Host-only.")
         # Event Experience uses the trusted Discord transport and reviewed
         # interaction/ACL flow. Never allow generic Web claims or receipts.
         if skill_id == "event-manager" and (

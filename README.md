@@ -11,7 +11,7 @@ _Last updated: 2026-12-16. Kept current with every Production release (see [AGEN
 | | |
 | --- | --- |
 | **Production** | `1.0.0-beta.2-rc34`, live since 2026-12-16, tag `v1.0.0-beta.2-rc34` |
-| **In development** (`develop`) | RC35 Community Ranks and public Progression board, RC36 Community forums, then Say Thanks, Profile V2 and XP history |
+| **In development** (`develop`) | Merged, awaiting Staging acceptance: Community Ranks and public Progression board, Community forums, Say Thanks and My Achievements, Profile V2, automatic Staging updates. Next: XP history |
 | **Roadmap and live status** | [docs/ROADMAP.md](docs/ROADMAP.md): what is live, what is being built, what comes next |
 | **Release path** | `feat/fix` → `develop` → `release/<version>-rcN` → `main` → owner-approved Production activation. See [release workflow](RELEASE_WORKFLOW.md) |
 | **Announcements and guides** | Every Production release gets an owner-approved post in `#announcements`; every feature has a guide in `#guide`. See [announcements, posts and guides](docs/development/RELEASE_ANNOUNCEMENTS.md) |

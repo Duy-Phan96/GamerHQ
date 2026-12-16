@@ -5,6 +5,7 @@
 ### Added
 
 - Bot posts and feature guides: release announcements (`data/release_announcements/<VERSION>.md`) and one-off posts (`data/bot_posts/`) are previewed privately in `server-log`; only the server owner can Send or Skip, each post at most once, no pings. Feature guides (`data/guides/`) are kept in sync in `#guide` on every start, edited in place without duplicates. First guide: XP & Ranks; RC34 and RC35 (draft) announcement texts.
+- Automatic Staging updates: a root-installed systemd timer follows every `develop` head with green required CI, builds a Host overlay on the active Staging image (changed public Skill pins and SHA-256-pinned private wheels included), snapshots the data, swaps the image and rolls back automatically (`tools/staging_auto_deploy.py`, `deploy/staging/AUTO_DEPLOY.md`). Production unchanged.
 - Community Ranks (#511 R1): enabled Progression level-role rewards form a rank ladder; members keep only their highest rank role, and My Progression shows current rank, next rank and all ranks. No XP, Skill or permission change.
 - My Progression shows a private XP breakdown by source (owner idea 2026-12-16).
 - Public Progression board (#511 R1, roadmap P02): admin publishes and refreshes one pinned message with XP sources, ranks and the opt-in leaderboard.
@@ -28,6 +29,11 @@
 ### Changed
 
 - Re-establish `develop` from accepted `main` (RC33); previous history archived as `archive/develop-2026-12-16`.
+
+### Added
+
+- Say Thanks (#511 R3/R4): one persistent Say Thanks button in each event voice chat; after 60 confirmed minutes in a session's voice a member privately thanks others from that session (until 2 hours after the scheduled end). The giver gets the configured XP (default 5, max 100 per day); the thanked member gets no XP but counts toward private Appreciation achievements. Admin switch under Progression → Say Thanks. Needs Event Manager 0.1.13 and Progression 0.4.0.
+- My Achievements (#511 R2): private achievement collection in My Progression with filters, categories, progress, unlock dates and Say Thanks counters; hidden achievements stay hidden until earned; unlocks from thanks arrive as a private DM.
 
 ### Improved
 
