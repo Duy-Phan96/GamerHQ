@@ -110,7 +110,8 @@ class FakeDocker:
         if args[0] == 'build':
             if not self.build_ok:
                 return subprocess.CompletedProcess([], 1, '', 'pip failed')
-            self.files[NEW_IMAGE] = {'/app/BUILD_COMMIT': NEW}
+            label = next(a for a in args if a.startswith('org.opencontainers.image.revision='))
+            self.files[NEW_IMAGE] = {'/app/BUILD_COMMIT': label.split('=', 1)[1]}
             self.skills[NEW_IMAGE] = dict(self.skills[OLD_IMAGE])
             return self.result()
         if args[:2] == ('image', 'inspect') or (args[0] == 'image' and args[1] == 'inspect'):
@@ -183,6 +184,49 @@ def test_waits_for_green_ci(tmp_path):
     result, docker, _ = execute(tmp_path, github=FakeGitHub(checks=runs(status='queued', conclusion=None)))
     assert result['state'] == 'WAITING_FOR_CI'
     assert not any(call[0] == 'build' for call in docker.calls)
+
+
+MID = 'c' * 40
+SIDE = 'd' * 40
+
+
+class BusyGitHub(FakeGitHub):
+    """Head still in CI; an earlier commit after the deployed one is green."""
+
+    def __init__(self, green=(MID,), ahead=(MID,), listed=(NEW, MID, OLD)):
+        super().__init__()
+        self.green, self.ahead, self.listed = set(green), set(ahead), list(listed)
+        self.built = []
+
+    def recent(self, branch, limit):
+        return self.listed
+
+    def is_ahead(self, base, sha):
+        return base == OLD and sha in self.ahead
+
+    def check_runs(self, sha):
+        return runs() if sha in self.green else runs(status='in_progress', conclusion=None)
+
+    def archive(self, sha):
+        self.built.append(sha)
+        return super().archive(sha)
+
+
+def test_busy_branch_deploys_newest_green_commit(tmp_path):
+    github = BusyGitHub()
+    result, _, state = execute(tmp_path, github=github)
+    assert result['state'] == 'DEPLOYED' and result['commit'] == MID
+    assert github.built == [MID] and state['deployedCommit'] == MID
+
+
+def test_busy_branch_never_picks_old_or_side_commits(tmp_path):
+    for github in (BusyGitHub(ahead=()),                                    # not a descendant
+                   BusyGitHub(green=(OLD,), listed=(NEW, MID, OLD)),        # only deployed one green
+                   BusyGitHub(listed=(NEW, MID, SIDE)),                     # deployed commit not listed
+                   BusyGitHub(green=(MID, SIDE), listed=(NEW, OLD, MID))):  # green commit older than deployed
+        result, docker, _ = execute(tmp_path, github=github)
+        assert result['state'] == 'WAITING_FOR_CI'
+        assert not any(call[0] == 'build' for call in docker.calls)
 
 
 def test_unhealthy_host_is_left_alone(tmp_path):

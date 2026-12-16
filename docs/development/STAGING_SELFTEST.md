@@ -28,6 +28,7 @@ including every non-PASS Server Check finding (name, state, text) for follow-up 
 | Server | Existing Server Check (`health_service.scan`), critical vs. review items |
 | Skills | `progression` and `event-manager` installed, enabled, running, health PASS; released wheel versions match `requirements-skills.lock` |
 | Progression | Rank ladder present; every rank role exists and is a permissionless, manageable cosmetic role; public board linked, bot can manage it, board message exists; Say Thanks supported/enabled |
+| Structure | `#xp-progression` stored, read-only for members, holds the board and the pinned XP explainer; 8 rank roles Bronze…Legend stored, permissionless, below the bot and linked to an enabled reward; `#membercards` read-only |
 | Profile | Membercard storage readable |
 | Guides | Every `data/guides/` guide is posted in the linked `#guide` |
 | Test accounts | Each configured ID is a human member; Progression status readable (`progression.member-status.v1`, scoped to that member); the member holds exactly the rank role for their level |

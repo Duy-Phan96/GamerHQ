@@ -175,6 +175,62 @@ async def _progression(bot, guild, add, *, messages):
     return ladder
 
 
+def _read_only(guild, channel):
+    everyone = channel.overwrites_for(guild.default_role)
+    return everyone.view_channel is not False and everyone.send_messages is False
+
+
+async def _structure(guild, add, ladder, *, messages):
+    """Bot-created structure: #xp-progression, rank roles, #membercards."""
+    from services import progression_board, progression_structure as xp
+    raw = db.get_setting(xp.channel_key(guild))
+    channel = guild.get_channel(int(raw)) if raw and str(raw).isdigit() else None
+    if not isinstance(channel, discord.TextChannel):
+        add("Structure", "#xp-progression", FAIL, "Not created yet. /server manage → Update/Repair creates it.")
+    else:
+        problems = []
+        if not _read_only(guild, channel):
+            problems.append("members can post")
+        if progression_board.stored_channel_id() != channel.id:
+            problems.append("board is not in this channel")
+        if messages and not problems:
+            info = db.get_setting(xp.INFO_KEY.format(guild_id=guild.id))
+            try:
+                message = await channel.fetch_message(int(info)) if info and info.isdigit() else None
+            except (discord.NotFound, discord.HTTPException):
+                message = None
+            if message is None or not (message.content or "").startswith(xp.INFO_HEADER):
+                problems.append("pinned XP explainer missing")
+        add("Structure", "#xp-progression", FAIL if problems else PASS,
+            "; ".join(problems) if problems else f"#{channel.name}: read-only, explainer and board present.")
+    top = getattr(getattr(guild, "me", None), "top_role", None)
+    ladder_roles = {rank.role_id for rank in ladder}
+    missing, bad = [], []
+    for rank in xp.RANKS:
+        raw = db.get_setting(xp.role_key(guild, rank))
+        role = guild.get_role(int(raw)) if raw and str(raw).isdigit() else None
+        if role is None:
+            missing.append(rank.name)
+        elif role.permissions.value != 0 or (top is not None and role >= top) or role.id not in ladder_roles:
+            bad.append(rank.name)
+    if missing or bad:
+        add("Structure", "Rank roles", FAIL,
+            (f"Missing: {', '.join(missing)}. " if missing else "")
+            + (f"Has permissions, is above the bot or no enabled reward: {', '.join(bad)}." if bad else ""))
+    else:
+        add("Structure", "Rank roles", PASS, f"All {len(xp.RANKS)} ranks exist, permissionless, below the bot, linked.")
+    from services.community_structure_service import core_channel
+    try:
+        cards = core_channel(guild, "membercards")
+    except Exception:
+        cards = None
+    if cards is None:
+        add("Structure", "#membercards", FAIL, "Not created yet. /server manage → Update/Repair creates it.")
+    else:
+        add("Structure", "#membercards", PASS if _read_only(guild, cards) else FAIL,
+            f"#{cards.name} is read-only for members." if _read_only(guild, cards) else "Members can post.")
+
+
 def _storage(guild, add):
     try:
         with db.connect() as connection:
@@ -283,6 +339,7 @@ async def run(guild, bot, *, messages=True) -> list[Check]:
     except Exception:
         log.exception("Self-test guides failed")
         add("Guides", "Self-test", FAIL, "Check crashed; see bot log.")
+    await guarded("Structure", lambda: _structure(guild, add, ladder, messages=messages))
     await guarded("Test accounts", lambda: _members(bot, guild, add, ladder))
     return checks
 

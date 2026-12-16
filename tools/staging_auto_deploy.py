@@ -46,6 +46,7 @@ SHA = re.compile(r'[0-9a-f]{40}')
 IMAGE_ID = re.compile(r'sha256:[0-9a-f]{64}')
 MAX_ARCHIVE = 64 * 1024 * 1024
 MAX_WHEEL = 32 * 1024 * 1024
+RECENT_COMMITS = 8
 MAX_BUILD_ATTEMPTS = 3
 KEEP_SNAPSHOTS = 5
 KEEP_IMAGES = 3
@@ -121,6 +122,15 @@ class GitHub:
         if not SHA.fullmatch(sha):
             raise Stop('GITHUB_UNAVAILABLE')
         return sha
+
+    def recent(self, branch, limit):
+        """Newest commits of the branch, newest first."""
+        body = self.api('/commits?sha=%s&per_page=%d' % (branch, limit))
+        return [item['sha'] for item in body if SHA.fullmatch(item.get('sha', ''))]
+
+    def is_ahead(self, base, sha):
+        """True when sha strictly contains base (never deploy an older or side commit)."""
+        return self.api('/compare/%s...%s' % (base, sha)).get('status') == 'ahead'
 
     def check_runs(self, sha):
         runs, page = [], 1
@@ -510,13 +520,7 @@ class Updater:
             value['deployedCommit'] = current
             raise Stop('UP_TO_DATE', commit=head)
         attempts = value.setdefault('attempts', {})
-        if value.get('failedCommit') == head and not force:
-            raise Stop('SKIPPED_FAILED_COMMIT', commit=head)
-        if attempts.get(head, 0) >= MAX_BUILD_ATTEMPTS and not force:
-            raise Stop('SKIPPED_BUILD_ATTEMPTS', commit=head)
-        verdict, names = ci_verdict(self.github.check_runs(head), self.config['requiredChecks'])
-        if verdict != 'PASS':
-            raise Stop(verdict, commit=head, checks=names)
+        head = self.select(head, current, value, attempts, force=force)
 
         attempts = {head: attempts.get(head, 0) + 1}
         value['attempts'] = attempts
@@ -524,6 +528,36 @@ class Updater:
         self.log('candidate %s (deployed %s)' % (head, current or 'unknown'))
         candidate = self.build(head, facts)
         return self.activate(head, current, facts, candidate)
+
+    def select(self, head, current, value, attempts, *, force=False):
+        """The head if it is deployable, else the newest green commit after the
+        deployed one. A busy branch whose head is always still in CI would
+        otherwise never reach Staging. Older or side commits are never chosen."""
+        def verdict(sha):
+            if value.get('failedCommit') == sha and not force:
+                return Stop('SKIPPED_FAILED_COMMIT', commit=sha)
+            if attempts.get(sha, 0) >= MAX_BUILD_ATTEMPTS and not force:
+                return Stop('SKIPPED_BUILD_ATTEMPTS', commit=sha)
+            result, names = ci_verdict(self.github.check_runs(sha), self.config['requiredChecks'])
+            return None if result == 'PASS' else Stop(result, commit=sha, checks=names)
+
+        first = verdict(head)
+        if first is None:
+            return head
+        recent = getattr(self.github, 'recent', None)
+        if not current or recent is None:
+            raise first
+        try:
+            listed = recent(self.config['branch'], RECENT_COMMITS)
+        except Stop:
+            raise first from None
+        if not listed or listed[0] != head or current not in listed:
+            raise first
+        for sha in listed[1:listed.index(current)]:
+            if verdict(sha) is None and self.github.is_ahead(current, sha):
+                self.log('head %s not ready (%s); newest green commit %s' % (head[:12], first.state, sha[:12]))
+                return sha
+        raise first
 
     def build(self, head, facts):
         with tempfile.TemporaryDirectory(prefix='build-', dir=self.config['stateDir']) as scratch:
