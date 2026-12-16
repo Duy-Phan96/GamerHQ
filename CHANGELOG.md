@@ -6,6 +6,11 @@
 
 - Re-establish `develop` from accepted `main` (RC33); previous history archived as `archive/develop-2026-12-16`.
 
+### Added
+
+- Say Thanks (#511 R3/R4): one persistent Say Thanks button in each event voice chat; after 60 confirmed minutes in a session's voice a member privately thanks others from that session (until 2 hours after the scheduled end). The giver gets the configured XP (default 5, max 100 per day); the thanked member gets no XP but counts toward private Appreciation achievements. Admin switch under Progression → Say Thanks. Needs Event Manager 0.1.13 and Progression 0.4.0.
+- My Achievements (#511 R2): private achievement collection in My Progression with filters, categories, progress, unlock dates and Say Thanks counters; hidden achievements stay hidden until earned; unlocks from thanks arrive as a private DM.
+
 ### Improved
 
 - Actionable read-only Server Health dashboard: four verdicts, at most three prioritized actions, paged findings and separate technical detail; existing scanner unchanged (ported from #482, refs #164).
