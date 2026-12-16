@@ -421,6 +421,8 @@ class OnboardingTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('for personal details; use the other panels for gaming preferences and notifications.', text)
         self.assertIn('`/profile` — view your profile privately', text)
         self.assertIn('**My Progression** if shown', text)
+        self.assertIn('## 🏆 XP & Ranks', text)
+        self.assertNotIn('Streamer Hub', text)
         self.assertNotIn('Say Thanks', text)
         self.assertNotIn('/help', text)
         self.assertNotIn('/lobby', text)
