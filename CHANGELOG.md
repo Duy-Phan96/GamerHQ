@@ -19,6 +19,10 @@
 - Profile V2 simplified after the first Staging test (#502): **Update Profile** opens About Me directly; new **Show on member card** button previews, posts, updates or removes the card; **Personal Details** keeps the age/gender flow. Cards move to a new bot-created read-only `#membercards` channel (setup/repair); `#introductions` is a normal chat again. Setup problems now show a clear staff hint instead of "Profile settings are unavailable". New member guide `20-member-cards`.
 - Opt-in Member Profiles V2 (#502): private editor, selected gaming fields and native avatar, exact preview/consent, one verified Introductions card with update/withdraw, separate draft deletion and departure cleanup. Additive tenant schema and read-only directory permissions; no public Progression data or photo upload. Staging acceptance pending.
 
+### Fixed
+
+- Staging/pilot mode: the per-guild startup work (deployment notice, feature-guide sync to `#guide`, bot-post previews, after-deploy self-test) never ran, because the process-wide ready listener is held in pilot mode. It now runs once per admitted guild inside its tenant scope after admission. Single-guild Production is unchanged.
+
 ### Documentation
 
 - `docs/ROADMAP.md`: short live / in progress / next view for people and AI agents; README status brought to RC34; AGENTS.md makes roadmap, README and docs upkeep part of every PR and release (owner request 2026-12-16).
