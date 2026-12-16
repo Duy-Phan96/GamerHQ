@@ -105,7 +105,7 @@ class RunTests(Storage):
         with patch("services.health_service.scan", AsyncMock(side_effect=RuntimeError)), \
              patch.object(selftest, "_skills", AsyncMock(side_effect=RuntimeError)), \
              patch.object(selftest, "_progression", AsyncMock(side_effect=RuntimeError)), \
-             patch.object(selftest, "_guides"):
+             patch.object(selftest, "_guides"), patch.object(selftest, "_structure", AsyncMock()):
             checks = await selftest.run(g, SimpleNamespace(skill_runtime=None))
         states = {(c.area, c.name): c.state for c in checks}
         self.assertEqual(states[("Server", "Server Check")], "FAIL")
@@ -132,6 +132,45 @@ class RunTests(Storage):
         self.assertEqual(sent.call_count, 1)
         self.assertEqual(sent.call_args.kwargs["embed"].title, "🧪 Self-Test passed")
 
+
+
+class Role:
+    def __init__(self, role_id, position, permissions=0):
+        self.id, self.position = role_id, position
+        self.permissions = SimpleNamespace(value=permissions)
+
+    def __ge__(self, other):
+        return self.position >= other.position
+
+
+class StructureTests(Storage):
+    async def run_structure(self, roles, ladder):
+        from services import progression_structure as xp
+        g = SimpleNamespace(id=1, me=SimpleNamespace(top_role=Role(1, 50)), default_role=object(),
+                            get_channel=lambda _: None, get_role={r.id: r for r in roles}.get)
+        for rank, role in zip(xp.RANKS, roles):
+            db.set_setting(xp.role_key(g, rank), str(role.id))
+        checks = []
+        with patch("services.community_structure_service.core_channel", return_value=None):
+            await selftest._structure(g, lambda *r: checks.append(selftest.Check(*r)), ladder, messages=False)
+        return {c.name: c for c in checks}
+
+    async def test_all_rank_roles_linked_and_safe(self):
+        roles = [Role(100 + i, 10 + i) for i in range(8)]
+        ladder = tuple(Rank(i + 1, r.id, str(i)) for i, r in enumerate(roles))
+        checks = await self.run_structure(roles, ladder)
+        self.assertEqual(checks["Rank roles"].state, "PASS")
+        self.assertEqual(checks["#xp-progression"].state, "FAIL")
+        self.assertEqual(checks["#membercards"].state, "FAIL")
+
+    async def test_missing_dangerous_or_unlinked_rank_roles_fail(self):
+        roles = [Role(100 + i, 10 + i) for i in range(6)]
+        roles[0].permissions.value = 8          # administrator
+        roles[1].position = 60                   # above the bot
+        ladder = tuple(Rank(i + 1, r.id, str(i)) for i, r in enumerate(roles[:5]))  # Master not linked
+        detail = (await self.run_structure(roles, ladder))["Rank roles"].detail
+        self.assertIn("Missing: Grandmaster, Legend", detail)
+        self.assertIn("Bronze, Silver, Master", detail)
 
 
 class AccountsModalTests(Storage):
