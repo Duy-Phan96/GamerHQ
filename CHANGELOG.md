@@ -7,6 +7,10 @@
 - Deleting an event from its own chat no longer fails with Discord 10003 Unknown Channel when the final private notice has no channel left; the completed deletion is unchanged (#503).
 - Keep game titles whose first letter uppercases to several characters in the Other (#) section (#564).
 
+### Changed
+
+- Re-establish `develop` from accepted `main` (RC33); previous history archived as `archive/develop-2026-12-16`.
+
 ## [1.0.0-beta.2-rc33] - 2026-12-13
 
 ### Fixed
