@@ -25,7 +25,7 @@
 ### Changed
 
 - Member-facing texts reworked for clarity and one community tone (owner request 2026-12-16): default Rules (8 short rules incl. English, no advertising, privacy), Welcome (first steps incl. rules, introductions, `#xp-progression`, `#guide`), the main `#guide` (new XP & Ranks section, shorter music part, hidden Streamer Hub line removed) and a link to `#xp-progression` in the Get Started tour. Customized boards stay as saved; to adopt the new Rules use **Managed Messages** → Rules → **Reset to Default**.
-- RC35 announcement draft now covers the whole update: XP and ranks, achievements and Say Thanks, member cards, hobbies and forums, grouped member list. New `docs/development/GROWTH_STRATEGY.md` (proposal).
+- RC35 announcement draft now covers the whole update: XP and ranks, achievements and Say Thanks, member cards, hobbies and forums, grouped member list.
 
 ### Fixed
 

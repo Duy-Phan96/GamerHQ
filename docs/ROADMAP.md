@@ -39,7 +39,7 @@ with others, events/LFG, first game, boosting).
 | Tooling | Automatic Staging updates from green `develop` | #609 | Merged to `develop` | One-time owner command on the VPS |
 | Tooling | Feature self-test after every Staging deploy and in `/server dev` → Self-Test, incl. test accounts ([doc](development/STAGING_SELFTEST.md)) | this PR | In review | Stage 2: active journeys for test accounts |
 | UX | **Admin UX simplification** step 1: `/server manage` in 5 areas, Help screen, `/server dev` without duplicates ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | this PR | In review | Owner look on Staging; then steps 2–4 |
-| Content | Clearer Rules, Welcome, #guide and tour texts; big-update announcement draft for RC35; [growth strategy](development/GROWTH_STRATEGY.md) | this PR | In review | Owner reads announcement; Rules via Reset to Default |
+| Content | Clearer Rules, Welcome, #guide and tour texts; big-update announcement draft for RC35 | this PR | In review | Owner reads announcement; Rules via Reset to Default |
 | Tooling | Release announcements, bot posts with owner Send/Skip, feature guides synced to #guide, README/roadmap rule | #610 | Merged to `develop` | Staging check: XP guide in #guide, post preview |
 
 Release packaging of the merged work (one or several RCs) is decided at the next release cut.
