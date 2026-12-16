@@ -11,7 +11,11 @@ timer on the VPS does the work. It replaces the per-RC controller generations
    daemon. An unhealthy bot is left alone (`HOST_NOT_HEALTHY`).
 2. Ask the public GitHub API for the `develop` head. It is a candidate only when
    all required checks (`staging-web`, `staging-access`, `staging-rhel`,
-   `test (3.12)`, `test (3.14)`) succeeded on that exact commit.
+   `test (3.12)`, `test (3.14)`) succeeded on that exact commit. If the head
+   is still in CI (or failed) on a busy branch, the newest green commit among the
+   last 8 that comes after the deployed one and contains it (GitHub compare
+   `ahead`) is taken instead, so Staging does not starve. Older or side commits
+   are never deployed.
 3. Download that commit and build `deploy/staging/Dockerfile.auto-overlay` on
    top of the active image. All Python packages stay byte-identical unless:
    - `requirements-skills.lock` changed: the public Skill pins are installed
