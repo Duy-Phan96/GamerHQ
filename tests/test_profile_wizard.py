@@ -162,7 +162,7 @@ class ProfileWizardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(wizard, RoleSelectionSession)
         self.assertEqual(wizard.step, 0)
         labels = [b.label for b in ChooseRolesHubView().children]
-        self.assertEqual(labels[:3], ['Update Profile', 'Show on member card', 'Personal Details'])
+        self.assertEqual(labels[:3], ['Update Profile', 'Preview member card', 'Personal Details'])
         interaction.response.send_modal = AsyncMock()
         await RoleToggleView('💡 Missing something?').children[0].callback(interaction)
         interaction.response.send_modal.assert_awaited_once()

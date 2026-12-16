@@ -16,12 +16,59 @@ class Profile(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
         self._profile_cursor = {}
+        self._card_cursor = {}
 
     async def cog_load(self):
         self.reconcile_departures.start()
+        self.sync_member_cards.start()
 
     def cog_unload(self):
         self.reconcile_departures.cancel()
+        self.sync_member_cards.cancel()
+
+    async def _sync_card(self, guild, member_id):
+        try:
+            return await directory.sync_card(guild, member_id)
+        except directory.DirectoryError as exc:
+            logging.getLogger(__name__).debug("Member card skipped: %s", exc)
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Member card sync needs review (%s: %s)", type(exc).__name__, exc)
+        return None
+
+    @commands.Cog.listener()
+    async def on_member_join(self, member):
+        # Owner decision 2026-12-16: every non-bot member gets a member card.
+        if not member.bot:
+            await self._sync_card(member.guild, member.id)
+
+    @commands.Cog.listener()
+    async def on_member_update(self, before, after):
+        if after.bot:
+            return
+        if (before.roles != after.roles or before.display_name != after.display_name
+                or before.display_avatar != after.display_avatar):
+            await self._sync_card(after.guild, after.id)
+
+    @tasks.loop(minutes=10)
+    @tenant_cycle
+    async def sync_member_cards(self):
+        # Bounded backfill/refresh: at most 25 members per guild per pass.
+        # Unchanged cards cost no Discord write.
+        from database import tenants
+        tenant = tenants.current()
+        for guild in self.bot.guilds:
+            if tenant is not None and tenant.guild_id != guild.id:
+                continue
+            members = sorted((m for m in guild.members if not m.bot), key=lambda m: m.id)
+            cursor = self._card_cursor.get(guild.id, 0)
+            batch = [m for m in members if m.id > cursor][:25]
+            self._card_cursor[guild.id] = batch[-1].id if len(batch) == 25 else 0
+            for member in batch:
+                await self._sync_card(guild, member.id)
+
+    @sync_member_cards.before_loop
+    async def before_sync_member_cards(self):
+        await self.bot.wait_until_ready()
 
     @commands.Cog.listener()
     async def on_raw_member_remove(self, payload):

@@ -214,9 +214,9 @@ class ChooseRolesHubView(discord.ui.View):
         await open_profile(interaction)
 
     @discord.ui.button(
-        label="Show on member card",
+        label="Preview member card",
         emoji="🪪",
-        style=discord.ButtonStyle.success,
+        style=discord.ButtonStyle.secondary,
         custom_id="gamerhq:roles:membercard",
     )
     async def show_membercard(self, interaction: discord.Interaction, button: discord.ui.Button):
