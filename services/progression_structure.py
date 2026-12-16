@@ -274,6 +274,30 @@ def planned_rewards(config, roles):
     return rewards, notes
 
 
+OLD_CHAT = {'xp': 3, 'cooldownMinutes': 5, 'dailyCap': 120}
+NEW_CHAT = {'xp': 2, 'cooldownMinutes': 10, 'dailyCap': 40}
+
+
+def planned_policy(config):
+    """Owner decisions (Duy, 2026-12-16), applied only over untouched Skill defaults.
+
+    Chat: a little XP at most every 10 minutes. Boosting: XP for every boost.
+    Returns (xpSources, achievements, notes); unchanged parts are returned as-is.
+    """
+    sources = {key: dict(value) for key, value in ((config or {}).get('xpSources') or {}).items()}
+    achievements = [dict(item) for item in (config or {}).get('achievements') or ()]
+    notes = []
+    chat = sources.get('chat')
+    if chat and all(chat.get(key) == value for key, value in OLD_CHAT.items()):
+        chat.update(NEW_CHAT)
+        notes.append('[XP] Chat XP set to 2 XP at most every 10 minutes (max 40/day)')
+    for item in achievements:
+        if item.get('id') == 'server-booster' and item.get('repeatable') is False:
+            item['repeatable'] = True
+            notes.append('[XP] Server Booster now gives XP for every boost')
+    return sources, achievements, notes
+
+
 async def ensure_rewards(runtime, guild, roles, changed, failed):
     if runtime is None or not roles:
         return None
@@ -286,12 +310,18 @@ async def ensure_rewards(runtime, guild, roles, changed, failed):
     config = dict((response or {}).get('config') or {})
     rewards, notes = planned_rewards(config, roles)
     failed.extend('[XP] ' + note for note in notes)
-    if rewards == list(config.get('rewards') or ()):
+    sources, achievements, policy = planned_policy(config)
+    linked = rewards != list(config.get('rewards') or ())
+    if not linked and not policy:
         return config
     draft = dict(config, rewards=rewards)
+    if policy:
+        draft.update(xpSources=sources, achievements=achievements)
     response = await runtime.call_management(guild_id=guild.id, skill_id='progression',
         contract_id=UPDATE_CONFIG_API, payload={'config': draft, 'expectedRevision': int(config.get('revision', 1))})
-    changed.append('[XP] Linked rank roles Bronze … Legend to Progression levels')
+    if linked:
+        changed.append('[XP] Linked rank roles Bronze … Legend to Progression levels')
+    changed.extend(policy)
     return dict((response or {}).get('config') or draft)
 
 
@@ -299,6 +329,10 @@ async def ensure_rewards(runtime, guild, roles, changed, failed):
 
 def _safe(value, limit=100):
     return discord.utils.escape_markdown(discord.utils.escape_mentions(str(value)))[:limit]
+
+
+HIDDEN_NOTE = ('-# There are also hidden achievements to discover. '
+               'We are working on more and better achievements.')
 
 
 def achievement_lines(config):
@@ -314,14 +348,17 @@ def achievement_lines(config):
 
 
 def signal_lines(config):
-    """First game and boosting are one-time achievements that really award XP."""
-    labels = {'first_game_added': '🎮 **First game:** choose your first game in {choose-your-games}',
-              'server_boosted': '💜 **Boosting:** boost the server once'}
+    """Boosting (every boost) and achievements in general really award XP."""
     lines = []
     for item in (config or {}).get('achievements') or ():
-        signal = (item.get('condition') or {}).get('signal')
-        if item.get('enabled') is True and signal in labels and int(item.get('xp') or 0) > 0:
-            lines.append(f"{labels[signal]}: +{int(item['xp'])} XP once")
+        condition = item.get('condition') or {}
+        if (item.get('enabled') is True and condition.get('signal') == 'server_boosted'
+                and int(item.get('xp') or 0) > 0):
+            often = 'for every boost' if item.get('repeatable') else 'once'
+            lines.append(f"• 💜 **Boosting the server**: +{int(item['xp'])} XP {often}")
+    if any(item.get('enabled') is True and int(item.get('xp') or 0) > 0
+           for item in (config or {}).get('achievements') or ()):
+        lines.append('• 🎖️ **Unlocking achievements**: extra XP, see below')
     return lines
 
 
@@ -335,7 +372,7 @@ def info_text(config, *, say_thanks=True):
              '## How you earn XP']
     parts += sources + signal_lines(config) or ['XP is currently paused.']
     parts += ['-# Voice counts only with at least one other member, not AFK or deafened. '
-              'Daily limits keep it fair. Chat messages do not give XP.']
+              'Daily limits keep it fair.']
     if say_thanks:
         parts += ['', '## 💌 Say Thanks',
                   'After an event, thank the people who made it fun: use **Say Thanks** on the event. '
@@ -347,7 +384,7 @@ def info_text(config, *, say_thanks=True):
         parts += ['-# You always keep only your highest rank role.']
     achievements = achievement_lines(config)
     if achievements:
-        parts += ['', '## 🎖️ Achievements'] + achievements
+        parts += ['', '## 🎖️ Achievements'] + achievements + [HIDDEN_NOTE]
     parts += ['', '## 📈 Your progress',
               'Use `/profile` → **My Progression**: level, XP, rank, next rank, recent XP and achievements. '
               'Only you can see it. There you can also join the leaderboard below (opt-in).']
@@ -355,7 +392,7 @@ def info_text(config, *, say_thanks=True):
     while len(text) > LIMIT and achievements:
         achievements.pop()
         index = parts.index('## 🎖️ Achievements')
-        parts = parts[:index + 1] + achievements + parts[parts.index('## 📈 Your progress') - 1:]
+        parts = parts[:index + 1] + achievements + [HIDDEN_NOTE] + parts[parts.index('## 📈 Your progress') - 1:]
         text = '\n'.join(parts)
     return text[:LIMIT]
 

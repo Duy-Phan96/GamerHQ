@@ -4,6 +4,8 @@
 
 ### Added
 
+- XP feedback (Duy, Staging 2026-12-16): chat now gives a little XP (Host adapter for `chat`: 2 XP at most every 10 minutes, max 40/day; bots, webhooks and system messages never count; the Skill enforces the cooldown again). Every server boost gives XP, also repeated boosts (one signal per Discord boost system message; the booster-role transition is only used when boost messages are off). Server Structure applies both over untouched Skill defaults only. `#xp-progression`: "How you earn XP" lists boosting and unlocking achievements instead of First game, and the achievements section mentions hidden achievements and that more are coming.
+
 - Admin UX step 1: `/server manage` now opens 5 areas (Server & Structure, Members, Community Features, Logs, Help) instead of 15 buttons; all existing actions keep their screens and checks. The *Features* text became a Help screen ("what do I click for …"). `/server dev` drops the duplicate *Raw Diagnostics* and *Resource Mappings* buttons and starts with Self-Test. Button list: `docs/ADMIN_MENUS.md`.
 - Member list grouping: Server Structure (and Repair) now shows Staff, Moderators, the rank roles Bronze … Legend and the bot groups (🎵 Music Bots, 🤖 Gaming Bots) as separate groups in Discord's member list (hoist). Only the hoist flag changes on existing roles; bot groups are only filled when their roles exist, and missing bots are reported as information.
 - Template setup (`/server setup`, Server Structure) now runs the same follow-up as Update/Repair for resources it set up: XP explainer and board in `#xp-progression`, rank roles and rank rewards, forum default reaction and welcome posts. Nothing is created outside the template's reviewed rows.

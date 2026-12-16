@@ -271,3 +271,37 @@ class ProgressionMemberSignalTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ChatAndBoostMessageTests(unittest.TestCase):
+    def message(self, kind, *, bot=False, ident=10, at=1_000_000, webhook=None):
+        guild = SimpleNamespace(id=1)
+        return SimpleNamespace(guild=guild, author=SimpleNamespace(id=7, bot=bot), type=kind, id=ident,
+                               webhook_id=webhook, created_at=datetime.fromtimestamp(at, tz=timezone.utc))
+
+    def test_chat_awards_at_most_once_per_cooldown_window(self):
+        import discord
+        last = {}
+        first = progression.chat_payload(self.message(discord.MessageType.default), 10, last)
+        self.assertEqual((first['source'], first['units'], first['dedupeKey']), ('chat', 1, 'chat:1:10'))
+        self.assertIsNone(progression.chat_payload(self.message(discord.MessageType.reply, ident=11, at=1_000_300), 10, last))
+        self.assertIsNotNone(progression.chat_payload(self.message(discord.MessageType.default, ident=12, at=1_000_600), 10, last))
+
+    def test_bots_webhooks_and_system_messages_give_no_chat_xp(self):
+        import discord
+        self.assertIsNone(progression.chat_payload(self.message(discord.MessageType.default, bot=True), 10, {}))
+        self.assertIsNone(progression.chat_payload(self.message(discord.MessageType.default, webhook=5), 10, {}))
+        self.assertIsNone(progression.chat_payload(self.message(discord.MessageType.pins_add), 10, {}))
+
+    def test_every_boost_message_is_its_own_signal(self):
+        import discord
+        one = progression.boost_message_signal(self.message(discord.MessageType.premium_guild_subscription, ident=20))
+        two = progression.boost_message_signal(self.message(discord.MessageType.premium_guild_tier_1, ident=21))
+        self.assertEqual(one['signal'], 'server_boosted')
+        self.assertNotEqual(one['dedupeKey'], two['dedupeKey'])
+        self.assertIsNone(progression.boost_message_signal(self.message(discord.MessageType.default)))
+
+    def test_role_based_boost_signal_only_without_boost_messages(self):
+        flags = SimpleNamespace(premium_subscriptions=True)
+        self.assertTrue(progression.boost_messages_enabled(SimpleNamespace(system_channel=object(), system_channel_flags=flags)))
+        self.assertFalse(progression.boost_messages_enabled(SimpleNamespace(system_channel=None, system_channel_flags=flags)))

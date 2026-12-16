@@ -210,12 +210,40 @@ class TextTests(unittest.TestCase):
         text = structure.info_text(cfg)
         self.assertTrue(text.startswith(structure.INFO_HEADER))
         self.assertIn('5 XP per 10 active minutes', text)
-        self.assertIn('First game', text)
+        self.assertIn('3 XP at most every 10 minutes', text)
+        self.assertIn('Unlocking achievements', text)
+        self.assertNotIn('First game:', text)
+        self.assertIn('hidden achievements', text)
         self.assertIn('**Bronze** · Level 1', text)
         self.assertIn('Say Thanks', text)
         self.assertNotIn('Unsung Hero', text)
-        self.assertNotIn('Chat messages give', text)
         self.assertLessEqual(len(text), 2000)
+
+    def test_repeatable_boost_is_promised_for_every_boost(self):
+        cfg = config()
+        cfg['achievements'].append({'id': 'server-booster', 'name': 'Server Booster', 'xp': 250, 'enabled': True,
+                                    'repeatable': True, 'condition': {'type': 'external_signal',
+                                    'provider': 'discord', 'signal': 'server_boosted'}})
+        self.assertIn('+250 XP for every boost', structure.info_text(cfg))
+
+
+class PolicyTests(unittest.TestCase):
+    def test_untouched_defaults_get_owner_policy_once(self):
+        cfg = config()
+        cfg['xpSources']['chat'] = {'enabled': True, 'xp': 3, 'cooldownMinutes': 5, 'dailyCap': 120}
+        cfg['achievements'].append({'id': 'server-booster', 'repeatable': False})
+        sources, achievements, notes = structure.planned_policy(cfg)
+        self.assertEqual(sources['chat'], {'enabled': True, 'xp': 2, 'cooldownMinutes': 10, 'dailyCap': 40})
+        self.assertTrue(achievements[-1]['repeatable'])
+        self.assertEqual(len(notes), 2)
+        self.assertEqual(cfg['xpSources']['chat']['xp'], 3)
+        again = dict(cfg, xpSources=sources, achievements=achievements)
+        self.assertEqual(structure.planned_policy(again)[2], [])
+
+    def test_owner_tuned_chat_is_kept(self):
+        cfg = config()
+        cfg['xpSources']['chat'] = {'enabled': True, 'xp': 5, 'cooldownMinutes': 5, 'dailyCap': 120}
+        self.assertEqual(structure.planned_policy(cfg)[0]['chat']['xp'], 5)
 
     def test_long_achievement_lists_are_trimmed_to_fit(self):
         cfg = config()
