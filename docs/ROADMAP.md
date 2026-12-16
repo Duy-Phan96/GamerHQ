@@ -69,8 +69,8 @@ services stay unchanged):
    Doctor (*Raw Diagnostics* and *Resource Mappings* were duplicates).
 2. **Next:** one status line per area (✅ / ⚠️ from the Server Check); one clear
    *Update Server* entry for the owner (template preview → apply) with partial
-   previews (*Preview Missing Channels* …) only under *Advanced*. Wait until #622
-   is merged, it changes the same setup path.
+   previews (*Preview Missing Channels* …) only under *Advanced*. Builds on #622
+   (template follow-up, merged).
 3. **Consistent wording**: *Review* = read-only, *Preview* = planned changes,
    *Apply/Confirm* = changes Discord; *Back* on every sub-screen; owner-only
    buttons marked.

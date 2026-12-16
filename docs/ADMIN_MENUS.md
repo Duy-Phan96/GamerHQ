@@ -26,7 +26,8 @@ Source of truth in code:
 - **There is no "Update/Repair" button.** The old *Repair / Setup* panel
   (`ServerSetupView` in `cogs/server.py`) is not opened by any command. Code that runs
   in `services/server_setup_service.repair_server` is therefore **not** reachable from
-  Discord. Owner path to create or repair structure: `/server manage` → **Server &
+  Discord directly; since #622, **Apply Template** runs the same follow-up (XP channel,
+  rank roles, forum starter posts). Owner path to create or repair structure: `/server manage` → **Server &
   Structure** → **Server Structure** → **Use Template** / **Resume Setup** / **Preview Setup** → **Apply
   Template**.
 - *Server Structure* looks different for owner and admins: the owner gets the
@@ -82,7 +83,7 @@ What each button does:
 
 | Button | What it does |
 | --- | --- |
-| **Use Template** / **Resume Setup** / **Preview Setup** | One button, label depends on progress (not started / partly applied / complete). Builds a preview of the *GamerHQ Gaming Community* template: categories, channels, roles, boards and pins (`#xp-progression`, rank roles and forum starter posts follow with PR #622). Then **Apply Template** (confirm), **Full Report**, **Copy Report**, **Review Pin Permissions**, **Cancel**. After apply: **Back to Templates**. |
+| **Use Template** / **Resume Setup** / **Preview Setup** | One button, label depends on progress (not started / partly applied / complete). Builds a preview of the *GamerHQ Gaming Community* template: categories, channels, roles, boards and pins; after apply it also runs the follow-up for `#xp-progression`, rank roles and forum starter posts (#622). Then **Apply Template** (confirm), **Full Report**, **Copy Report**, **Review Pin Permissions**, **Cancel**. After apply: **Back to Templates**. |
 | **Advanced Settings** | Opens *Advanced Server Structure* (table below). |
 | **Optional Modules** | **Preview Marketplace**, **Preview Affiliate Stats**. |
 | **Manage Skills** | Same as **Skills** in `/server manage`. |
