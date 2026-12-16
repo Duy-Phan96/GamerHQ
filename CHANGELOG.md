@@ -12,6 +12,7 @@
 
 - Deleting an event from its own chat no longer fails with Discord 10003 Unknown Channel when the final private notice has no channel left; the completed deletion is unchanged (#503).
 - Keep game titles whose first letter uppercases to several characters in the Other (#) section (#564).
+- Distinguish event invitation DM delivery, Discord 50007/other rejection, skipped sends and uncertain delivery in private organizer feedback; retain saved invitations and existing single-attempt rules (#597).
 - Connect Awin dialog opens again: access-token field limited to Discord's 4000-character maximum (ported from #171).
 
 ### Changed

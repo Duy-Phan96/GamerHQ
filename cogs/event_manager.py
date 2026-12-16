@@ -165,31 +165,65 @@ def supports_attendance(interaction):
         for api in registry.get(SKILL).manifest.management_apis.exposes)
 
 
-async def send_private_event_notice(guild, user, message, *, expires_at=None):
-    """Existing best-effort private delivery pattern, shared by invite and decision notices."""
+# Host-only transport outcomes. The Skill's persisted notification state and
+# boolean receipt remain unchanged; these counts describe the current attempt.
+INVITE_DELIVERY_OUTCOMES = ("delivered", "blocked", "rejected", "skipped", "unconfirmed")
+
+
+async def _send_member_notice(member, message, **kwargs):
+    try:
+        await member.send(message, allowed_mentions=discord.AllowedMentions.none(), **kwargs)
+        return "delivered"
+    except discord.HTTPException as error:
+        # Only classify 50007 from the DM send itself, never a member/channel
+        # lookup. Do not expose Discord's raw error, IDs or message content.
+        if error.code == 50007:
+            return "blocked"
+        if error.status in (400, 401, 403, 404):
+            return "rejected"
+        return "unconfirmed"
+    except (TimeoutError, OSError):
+        # The platform may have accepted the send before the response was lost.
+        return "unconfirmed"
+
+
+async def _private_event_notice_outcome(guild, user, message, *, expires_at=None):
     tenants.require_guild(guild.id)
     try:
         # Application delivery requires a live same-guild member lookup;
         # existing invitation behavior remains unchanged.
         member = (guild.get_member(int(user)) if expires_at is None else None) or await guild.fetch_member(int(user))
         if member.id != int(user) or member.guild.id != guild.id or member.bot:
-            return False
+            return "skipped"
         if expires_at is not None and time.time() >= expires_at:
-            return False
-        await member.send(message, allowed_mentions=discord.AllowedMentions.none())
-        return True
+            return "skipped"
     except (discord.HTTPException, TimeoutError, OSError):
-        return False
+        return "skipped"  # No DM send was attempted.
+    return await _send_member_notice(member, message)
+
+
+async def send_private_event_notice(guild, user, message, *, expires_at=None):
+    """Preserve the boolean best-effort API for application decision notices."""
+    return await _private_event_notice_outcome(guild, user, message, expires_at=expires_at) == "delivered"
+
+
+def _invitation_delivery_counts(users):
+    counts = dict.fromkeys(INVITE_DELIVERY_OUTCOMES, 0)
+    # Retain the existing per-action bound; surplus recipients are not attempted.
+    counts["skipped"] = max(0, len(users) - 25)
+    return counts
 
 
 async def notify_invited(guild, users):
     """Best-effort private delivery; the Skill's inbox remains authoritative."""
     tenants.require_guild(guild.id)
-    delivered = 0
+    counts = _invitation_delivery_counts(users)
     for user in sorted(users)[:25]:
-        delivered += await send_private_event_notice(guild, user,
+        outcome = (await _private_event_notice_outcome(guild, user,
             f"You have an event invitation in **{safe(guild.name, 100)}**. Open /lfg invitations there.")
-    return {"delivered": delivered, "unconfirmed": len(users) - delivered}
+            if discord_id(user) else "skipped")
+        counts[outcome] += 1
+    return counts
 
 
 def supports_direct_invites(interaction):
@@ -209,17 +243,22 @@ async def deliver_direct_invite(interaction, event_id, member_id, generation):
     """One durable attempt, no fallback send after an uncertain delivery."""
     payload = {"eventId": event_id, "memberId": member_id, "generation": generation}
     if not discord_id(member_id) or type(generation) is not int or generation < 1:
-        return "unconfirmed"
+        return "skipped"
     claim = await call(interaction, "invite-notification-claim", payload, notification_transport=True)
     if claim.get("sendAuthorized") is not True:
-        return claim.get("notificationState", "unconfirmed")
+        state = claim.get("notificationState")
+        if state == "delivered":
+            return "delivered"  # A previous durable receipt already confirmed delivery.
+        # A non-authorizing claim never permits another send. Without a known
+        # receipt, avoid claiming that a prior attempt did not occur.
+        return "unconfirmed"
     channel_id, attempt, deadline = claim.get("channelId"), claim.get("attemptId"), claim.get("expiresAt")
     if (any(claim.get(key) != value for key, value in payload.items())
             or claim.get("resourceKey") != "event:" + event_id or not discord_id(channel_id)
             or not isinstance(attempt, str) or not re.fullmatch(r"[0-9a-f]{32}", attempt)
             or type(deadline) is not int or not isinstance(claim.get("name"), str)):
         raise ValueError("Invitation notification authorization did not match the saved invitation.")
-    delivered = False
+    outcome = "skipped"
     guild = interaction.guild
     try:
         member = await guild.fetch_member(int(member_id))
@@ -243,34 +282,58 @@ async def deliver_direct_invite(interaction, event_id, member_id, generation):
                        "Chat access alone does not register you for the event.")
             view = discord.ui.View()
             view.add_item(discord.ui.Button(label="Open Event Chat", url=f"https://discord.com/channels/{guild.id}/{channel.id}"))
-            await member.send(message, view=view, allowed_mentions=discord.AllowedMentions.none())
-            delivered = True
+            outcome = "unconfirmed"
+            outcome = await _send_member_notice(member, message, view=view)
     except (discord.HTTPException, SkillManagementError, ManagementConflictError, ValueError, PermissionError, TimeoutError, OSError):
-        # The DM may have reached Discord even if its response was lost.
-        # Record uncertainty and never issue a second notice for this generation.
+        # Before the send this is a skip; after entering the send it may be
+        # uncertain. Neither outcome permits a fallback.
         pass
     receipt = await call(interaction, "invite-notification-result", {**payload, "attemptId": attempt,
-        "delivered": delivered}, notification_transport=True)
-    return receipt.get("notificationState", "unconfirmed")
+        "delivered": outcome == "delivered"}, notification_transport=True)
+    # A successful send with an unconfirmed receipt must not invite a second
+    # attempt. Known rejections/skips are only Host-side diagnostics.
+    if outcome == "delivered" and receipt.get("notificationState") != "delivered":
+        return "unconfirmed"
+    return outcome
 
 
 async def notify_saved_invites(interaction, event, users, *, synchronized):
     """Only newly saved recipients; preserve generic notices for old contracts."""
     if not supports_direct_invites(interaction):
-        return await notify_invited(interaction.guild, users)
-    delivered = 0
-    generations = event.get("directInviteGenerations", {})
-    for user in sorted(users)[:25]:
-        generation = generations.get(user)
-        try:
-            if generation is None:
-                # Legacy/imported or consent-only invitations remain unchanged.
-                delivered += (await notify_invited(interaction.guild, {user}))["delivered"]
-            elif synchronized and await deliver_direct_invite(interaction, event["id"], user, generation) == "delivered":
-                delivered += 1
-        except (discord.HTTPException, SkillManagementError, ManagementConflictError, ValueError, PermissionError, TimeoutError, OSError):
-            logging.getLogger(__name__).warning("Event invitation delivery unconfirmed guild=%s", interaction.guild.id)
-    return {"delivered": delivered, "unconfirmed": len(users) - delivered}
+        counts = await notify_invited(interaction.guild, users)
+    else:
+        counts = _invitation_delivery_counts(users)
+        generations = event.get("directInviteGenerations", {})
+        for user in sorted(users)[:25]:
+            generation = generations.get(user)
+            try:
+                if generation is None:
+                    # Legacy/imported or consent-only invitations remain unchanged.
+                    legacy = await notify_invited(interaction.guild, {user})
+                    for outcome in INVITE_DELIVERY_OUTCOMES:
+                        counts[outcome] += legacy[outcome]
+                else:
+                    outcome = (await deliver_direct_invite(interaction, event["id"], user, generation)
+                               if synchronized else "skipped")
+                    counts[outcome] += 1
+            except (discord.HTTPException, SkillManagementError, ManagementConflictError, ValueError, PermissionError, TimeoutError, OSError):
+                # Claim/result failure may hide a prior send. Do not retry.
+                counts["unconfirmed"] += 1
+    # Aggregate transport outcomes only, without recipient or event details.
+    logging.getLogger(__name__).info(
+        "Event invitation DM outcomes delivered=%d blocked=%d rejected=%d skipped=%d unconfirmed=%d",
+        *(counts[outcome] for outcome in INVITE_DELIVERY_OUTCOMES))
+    return counts
+
+
+def invitation_delivery_message(counts):
+    return (
+        f"Invitations saved. DM delivery: {counts['delivered']} confirmed, "
+        f"{counts['blocked']} blocked by Discord (50007), {counts['rejected']} other rejected, "
+        f"{counts['skipped']} not attempted, {counts['unconfirmed']} unconfirmed. "
+        "Invited players can use their event chat when access is ready, or /lfg invitations even without a DM. "
+        "Do not resend an invitation just because DM delivery is unconfirmed."
+    )
 
 
 async def review_event_invitation(cog, interaction, event_id):
