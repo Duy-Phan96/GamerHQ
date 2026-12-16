@@ -30,6 +30,7 @@ with others, events/LFG, first game, boosting).
 | Package | Feature | Issue / PR | State | Next step |
 | --- | --- | --- | --- | --- |
 | RC35 | Community Ranks Bronze 1 … Legend 100, rank in My Progression, public Progression board, XP by source | #511, #594 | Merged to `develop` | Staging acceptance, then `release/…-rc35` |
+| RC35 | `#xp-progression` channel, rank roles Bronze … Legend created and linked by setup/repair, `#guide` pointer | #511 | In progress | Staging: run repair once, check channel and roles |
 | RC36 | Community forums `discussions` and `hobbies`, `/community post`, `/community poll` | #454, #596 | Merged to `develop` | Staging/Servertest acceptance; Discord Community must be enabled |
 | RC37 | Say Thanks and My Achievements (Progression 0.4.0, Event Manager 0.1.13) | #511, #602 | Merged to `develop` | Staging acceptance |
 | RC38 | Profile V2: voluntary member directory | #502, #607 | Merged to `develop` | Staging acceptance |
