@@ -80,6 +80,17 @@ class GamerHQBot(commands.Bot):
                 await routes.restore(self.skill_runtime, guild_id)
             await self.skill_runtime.start_scheduler()
             routes.accepting = True
+            # on_ready is a process-wide listener and is held in pilot mode, so the
+            # per-guild startup (deploy notice, #guide sync, bot-post previews,
+            # self-test) runs here, once per admitted guild and process.
+            for guild_id in sorted(routes.allowed):
+                if guild_id in self.operational_log_started:
+                    continue
+                self.operational_log_started.add(guild_id)
+                try:
+                    await routes.startup(self, guild_id)
+                except Exception:
+                    logging.getLogger(__name__).warning('Startup diagnostics unavailable guild=%s; review /server manage.', guild_id)
         except GuildAdmissionError:
             routes.invalidate()
             logging.getLogger(__name__).warning("Guild pilot paused pending exact membership and storage verification.")

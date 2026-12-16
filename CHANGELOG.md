@@ -4,6 +4,7 @@
 
 ### Added
 
+- Guild-pilot (Staging) startup now runs the per-guild startup work that `on_ready` does in single-guild mode: deploy notice, `#guide` sync, bot-post previews and the self-test report. Before, `on_ready` was held in pilot mode, so guides were never posted on Staging.
 - Staging auto-deploy no longer starves on a busy `develop`: when the head is still in CI, the newest green commit after the deployed one is deployed (never an older or side commit). Needs the one-time installer re-run on the VPS.
 - XP & Progression structure: owner setup/repair (`/server manage` → Update/Repair) now creates the read-only `#xp-progression` channel in COMMUNITY with a pinned explainer (real XP sources, Say Thanks, ranks, visible achievements) and moves the public Progression board there; creates the permissionless rank roles Bronze … Legend once, orders them below Staff/team roles and above member roles, and links them as `rank-*` level rewards in the Progression configuration (`progression.update-config.v1`). Owner-disabled ranks and unrelated rewards are kept. The `#guide` XP entry is now a short pointer to `#xp-progression`.
 - Opt-in hobby roles (Movies & TV, Anime & Manga, Music, Tech & Coding, Sports & Fitness, Food & Cooking, Travel, Books, Art & Creativity, Photography) in `#choose-your-roles` → Interests & Notifications, matching the `#hobbies` forum tags. Created by the existing role sync during setup/repair; permissionless, no channel access, no pings. Guide `20-hobbies`.

@@ -162,6 +162,25 @@ def test_restore_and_scheduler_scope_each_guild_and_keep_legacy_dispatch_unbound
     asyncio.run(scenario())
 
 
+def test_startup_runs_per_guild_inside_its_own_tenant_scope(pilot):
+    """on_ready is held in pilot mode; per-guild startup (guides, self-test) runs scoped."""
+    _, guilds, routes = pilot
+    seen = []
+
+    async def fake_startup(guild, bot):
+        seen.append((guild.id, tenants.current().guild_id, db.get_setting("customer")))
+
+    async def scenario():
+        proof(routes)
+        with patch("services.server_log_service.startup", fake_startup):
+            for guild_id in (1, 2):
+                await routes.startup(SimpleNamespace(), guild_id)
+        assert tenants.current() is None
+
+    asyncio.run(scenario())
+    assert seen == [(1, 1, "1"), (2, 2, "2")]
+
+
 def test_backup_restores_both_guilds_and_uses_the_legacy_primary_unchanged(pilot, tmp_path):
     store, _, _ = pilot
     files = [store.primary_database, store.tenant_directory / "2.sqlite"]

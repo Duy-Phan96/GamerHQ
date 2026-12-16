@@ -321,6 +321,12 @@ class GuildRoutes:
         with self.scope(guild_id):
             return await runtime.restore_guild(guild_id=guild_id)
 
+    async def startup(self, bot, guild_id):
+        """Once-per-process startup notices, guides and self-test for one admitted guild."""
+        from services.server_log_service import startup
+        with self.scope(guild_id):
+            await startup(self._guild(guild_id), bot)
+
     async def run_due(self, runtime, guild_id, **kwargs):
         with self.scope(guild_id):
             return await runtime.scheduler.run_due(**kwargs)
