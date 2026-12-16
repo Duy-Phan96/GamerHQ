@@ -364,6 +364,13 @@ class StorageTests(unittest.TestCase):
                 db.init_db()
                 db.verify_pilot_schema()
                 self.assertEqual(db.get_setting("existing"), "retained")
+                # A pilot store provisioned before Profile V2: startup must not
+                # refuse it, and first use adds the table without losing data.
+                with db.connect() as conn:
+                    conn.execute("DROP TABLE member_profile_cards")
+                db.verify_pilot_schema()
+                self.assertEqual(store.ensure(1, 7, "epoch")["member_id"], 7)
+                self.assertEqual(db.get_setting("existing"), "retained")
             routes = tenants.GuildTenantStore(primary_guild=1, primary_database=primary,
                                               tenant_directory=root / "tenants", additional_guilds=(2,))
             routes.provision(2)

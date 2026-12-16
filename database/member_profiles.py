@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import uuid
 
+from contextlib import contextmanager
+
 from database import db, tenants
 
 FIELDS = frozenset({"games", "platforms", "member_since"})
@@ -21,6 +23,16 @@ def _identity(guild_id, member_id):
     return guild_id, member_id
 
 
+@contextmanager
+def _connect():
+    # Additive and idempotent: a tenant-pilot startup only verifies the schema
+    # and never runs init_db(), so a store provisioned before Profile V2 gets
+    # this table on first use instead of refusing startup.
+    with db.connect() as conn:
+        conn.execute(db.MEMBER_PROFILE_SCHEMA)
+        yield conn
+
+
 def _row(conn, identity):
     row = conn.execute(
         "SELECT * FROM member_profile_cards WHERE guild_id=? AND member_id=?", identity
@@ -30,13 +42,13 @@ def _row(conn, identity):
 
 def get(guild_id, member_id):
     identity = _identity(guild_id, member_id)
-    with db.connect() as conn:
+    with _connect() as conn:
         return _row(conn, identity)
 
 
 def ensure(guild_id, member_id, membership_epoch):
     identity = _identity(guild_id, member_id)
-    with db.connect() as conn:
+    with _connect() as conn:
         conn.execute(
             "INSERT INTO member_profile_cards(guild_id, member_id, marker, membership_epoch) VALUES(?,?,?,?) "
             "ON CONFLICT(guild_id, member_id) DO NOTHING",
@@ -49,7 +61,7 @@ def _change(record, assignments, params, states):
     """CAS every effect against the current member, revision, marker and state."""
     identity = _identity(record["guild_id"], record["member_id"])
     placeholders = ",".join("?" for _ in states)
-    with db.connect() as conn:
+    with _connect() as conn:
         cursor = conn.execute(
             f"UPDATE member_profile_cards SET revision=revision+1, {assignments} "
             f"WHERE guild_id=? AND member_id=? AND marker=? AND revision=? "
@@ -163,7 +175,7 @@ def renew_membership(record, epoch):
 
 def active_members(guild_id, after, *, limit=20):
     tenants.require_guild(guild_id)
-    with db.connect() as conn:
+    with _connect() as conn:
         return [dict(row) for row in conn.execute(
             "SELECT member_id, membership_epoch FROM member_profile_cards WHERE guild_id=? AND member_id>? "
             "AND membership_epoch IS NOT NULL AND "

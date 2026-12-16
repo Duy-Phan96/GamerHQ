@@ -233,8 +233,9 @@ unknown extra tables survive. Catalog seeding is not run by the import.
 Profile V2 adds `member_profile_cards` to the version-1 additive schema. Before
 admitting a candidate, rehearse legacy and tenant-store migration on isolated
 copies and verify that older tables, mapped Discord identities and consent
-records survive backup/restore. Pilot startup checks for the new table rather
-than creating it in a live read-only verification step. Treat authored text as
+records survive backup/restore. Pilot startup stays read-only and does not require
+the table; the profile store creates it additively on first use, because a
+tenant-pilot runtime never runs `init_db()` on stores provisioned earlier. Treat authored text as
 private backup data; do not reconstruct it from Discord or reissue uncertain
 publication intents after restore. A rollback must retain this table and review
 any binding newer than the restored snapshot. See [Member Profiles](MEMBER_PROFILE.md)

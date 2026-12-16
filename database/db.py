@@ -423,7 +423,11 @@ CREATE TABLE IF NOT EXISTS streamer_channels (
     channel_kind TEXT NOT NULL DEFAULT 'text'
 );
 
-CREATE TABLE IF NOT EXISTS member_profile_cards (
+"""
+
+# Profile V2 (#502). Also created on first use, because a tenant-pilot
+# startup never runs init_db() and must not fail on a store provisioned earlier.
+MEMBER_PROFILE_SCHEMA = """CREATE TABLE IF NOT EXISTS member_profile_cards (
     guild_id INTEGER NOT NULL,
     member_id INTEGER NOT NULL,
     marker TEXT NOT NULL UNIQUE,
@@ -446,8 +450,8 @@ CREATE TABLE IF NOT EXISTS member_profile_cards (
     CHECK(state <> 'published' OR
         (message_id IS NOT NULL AND published_revision IS NOT NULL AND consent_digest IS NOT NULL))
 );
-
 """
+SCHEMA += MEMBER_PROFILE_SCHEMA
 
 
 @contextmanager
@@ -488,7 +492,6 @@ def verify_pilot_schema():
             raise ValueError('Pilot startup requires an intact database.')
         conn.execute('SELECT installed, configured, enabled FROM skill_guild_state LIMIT 0')
         conn.execute('SELECT revision, lease_token FROM skill_jobs LIMIT 0')
-        conn.execute('SELECT revision, state, pending_digest FROM member_profile_cards LIMIT 0')
 
 
 def init_db():
