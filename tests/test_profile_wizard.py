@@ -253,6 +253,8 @@ class ProfileWizardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('quick tour of the server', WELCOME_COPY)
         self.assertIn('Optional profile', WELCOME_COPY)
         self.assertIn('English-language server', WELCOME_COPY)
+        for name in ('{rules}', '{introductions}', '{xp-progression}', '{guide}'):
+            self.assertIn(name, WELCOME_COPY)
         self.assertNotIn('languages', WELCOME_COPY)
         copy = '\n'.join(m.content for m in self.board.messages.values())
         for absent in ('About You', 'Language', 'Gender', 'Age group', 'No active', 'configured', 'Playstyle'):

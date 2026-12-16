@@ -9,11 +9,17 @@ from services.server_service import ServerMessageError, upsert_fixed_message
 
 WELCOME_COPY = (
     "# 👋 Welcome to GamerHQ!\n\n"
-    "Press **Get Started** below for a quick tour of the server. GamerHQ is an English-language server.\n"
-    "🎮 Choose the games you play in {choose-your-games} anytime.\n"
-    "👤 Optional profile, platform and interest settings: {choose-your-roles}\n"
-    "📅 Find or create gaming sessions in {looking-for-group}\n"
-    "🤖 Use bot commands in {bot-commands}\n\n"
+    "Glad you are here! GamerHQ is where gamers find people to play with. "
+    "Press **Get Started** below for a quick tour of the server. GamerHQ is an English-language server.\n\n"
+    "**Your first steps**\n"
+    "📜 Read the {rules}\n"
+    "🎮 Choose the games you play in {choose-your-games}, they unlock your game channels\n"
+    "👤 Optional profile, platforms and hobbies: {choose-your-roles}\n"
+    "👋 Say hi in {introductions}\n"
+    "📅 Find or plan a session in {looking-for-group}\n\n"
+    "🏆 Being active earns XP, ranks and achievements: {xp-progression}\n"
+    "📘 Everything explained step by step: {guide}\n"
+    "🤖 Bot commands go in {bot-commands}\n\n"
     "Have fun & see you in game! 🚀"
 )
 COMMAND_TOPIC = 'Use bot commands here to keep the other channels clean.'

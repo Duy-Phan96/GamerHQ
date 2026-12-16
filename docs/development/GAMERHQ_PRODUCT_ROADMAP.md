@@ -290,6 +290,8 @@ A mirror means **functional/configuration parity**, not identical Discord snowfl
 
 ### P1 — TikTok content and acquisition (separate growth project)
 
+Current concrete proposal: [growth and marketing strategy](GROWTH_STRATEGY.md) (2026-12-16).
+
 **Outcome:** reproducible original short videos lead interested gamers to a functioning GamerHQ community.
 
 - Content pillars: quick LFG/game-finding demonstrations, member-friendly Games selector walkthrough, real community events (with participants' permission), gaming tips/news with proper rights and brief behind-the-scenes development clips.
