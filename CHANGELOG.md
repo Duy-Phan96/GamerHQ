@@ -4,6 +4,7 @@
 
 ### Added
 
+- Automatic Staging updates: a root-installed systemd timer follows every `develop` head with green required CI, builds a Host overlay on the active Staging image (changed public Skill pins and SHA-256-pinned private wheels included), snapshots the data, swaps the image and rolls back automatically (`tools/staging_auto_deploy.py`, `deploy/staging/AUTO_DEPLOY.md`). Production unchanged.
 - Community Ranks (#511 R1): enabled Progression level-role rewards form a rank ladder; members keep only their highest rank role, and My Progression shows current rank, next rank and all ranks. No XP, Skill or permission change.
 - My Progression shows a private XP breakdown by source (owner idea 2026-12-16).
 - Public Progression board (#511 R1, roadmap P02): admin publishes and refreshes one pinned message with XP sources, ranks and the opt-in leaderboard.
