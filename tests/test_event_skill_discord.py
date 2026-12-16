@@ -162,7 +162,7 @@ class EventSkillDiscordTests(unittest.IsolatedAsyncioTestCase):
         denied.id, denied.guild, denied.bot = 10, guild, False
         permitted.id, permitted.guild, permitted.bot = 20, guild, False
         delivery = await notify_invited(guild, {"10", "20"})
-        self.assertEqual(delivery, {"delivered": 1, "unconfirmed": 1})
+        self.assertEqual(delivery, {"delivered": 1, "blocked": 0, "rejected": 1, "skipped": 0, "unconfirmed": 0})
         denied.send.assert_awaited_once()
         permitted.send.assert_awaited_once()
         self.assertIn("/lfg invitations", permitted.send.await_args.args[0])
@@ -544,6 +544,29 @@ class EventSkillDiscordTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(editor.submitted)
         self.assertIn("synchronization is pending", interaction.edit_original_response.await_args.kwargs["content"])
         self.assertEqual(api.await_count, 2)
+
+    async def test_saved_invitation_delivery_feedback_is_private_and_does_not_repeat_save(self):
+        editor = self.builder()
+        editor.reviewed = json.dumps(editor.draft, sort_keys=True)
+        interaction = self.interaction()
+        event = {"id": "one", "invited": ["20", "30"]}
+        counts = {"delivered": 1, "blocked": 1, "rejected": 0, "skipped": 0, "unconfirmed": 0}
+        with patch("cogs.event_manager.call", AsyncMock(side_effect=[{"event": event}, {}])) as api, \
+             patch("cogs.event_manager.notify_saved_invites", AsyncMock(return_value=counts)) as notify:
+            await editor.save(interaction)
+            await editor.save(self.interaction())
+            self.assertEqual([args.args[1] for args in api.await_args_list], ["create", "reconcile"])
+            notify.assert_awaited_once_with(interaction, event, {"20", "30"}, synchronized=True)
+        self.assertTrue(editor.submitted)
+        self.assertIn("Event saved", interaction.edit_original_response.await_args.kwargs["content"])
+        notice = interaction.followup.send.await_args
+        self.assertTrue(notice.kwargs["ephemeral"])
+        self.assertIn("1 confirmed", notice.args[0])
+        self.assertIn("1 blocked by Discord (50007)", notice.args[0])
+        self.assertIn("0 not attempted", notice.args[0])
+        self.assertIn("/lfg invitations", notice.args[0])
+        self.assertNotIn("<@20>", notice.args[0])
+        self.assertNotIn("<@30>", notice.args[0])
 
     async def test_edit_rechecks_authorization_and_uses_original_revision(self):
         editor = self.builder()
