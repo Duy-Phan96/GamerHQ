@@ -20,6 +20,7 @@
 
 ### Documentation
 
+- `docs/ADMIN_MENUS.md`: binding list of every button in `/server manage` and `/server dev` with what it does; AGENTS.md requires checking it before click-by-click guides (there is no "Update/Repair" button) and a test keeps it in sync with the code. Roadmap: new item *Admin UX simplification* with a proposed structure (owner request 2026-12-16).
 - `docs/ROADMAP.md`: short live / in progress / next view for people and AI agents; README status brought to RC34; AGENTS.md makes roadmap, README and docs upkeep part of every PR and release (owner request 2026-12-16).
 - RC35 R0 inventory for XP activation and Community Ranks: existing Progression 0.3.0 surfaces, default XP/curve, rank gaps and read-only live check (#511, #458, #468).
 

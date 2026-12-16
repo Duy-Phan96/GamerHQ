@@ -1,0 +1,123 @@
+# Admin menus: `/server manage` and `/server dev`
+
+_Verified against code on 2026-12-16 (`develop` 71a0865)._
+
+**Binding reference for every person and AI agent.** Before you send the owner a
+click-by-click guide, check the button names here **and** in the code listed below.
+Never invent a button. If a label is not in this file or in the code, it does not
+exist. Discord shows the labels in English exactly as written here.
+
+When a PR adds, renames, moves or removes a button in these menus, update this file
+in the same PR. `tests/test_admin_menus_doc.py` fails when a top-level label of
+`/server manage`, `/server dev` or *Server Structure* is missing here.
+
+Source of truth in code:
+
+| Menu | Class | File |
+| --- | --- | --- |
+| `/server manage` | `ManagementView` | `cogs/server_management.py` |
+| Server Structure (owner) | `ServerTemplatesView` | `cogs/server_management.py` |
+| Advanced Server Structure | `StructureView` | `cogs/server_management.py` |
+| `/server dev` | `DeveloperView` | `cogs/server_management.py` |
+| Operation previews (Setup, Repair, Reconcile) | `open_operation`, `OperationsView` | `cogs/server.py`, `services/server_operations.py` |
+
+## Known pitfalls
+
+- **There is no "Update/Repair" button.** The old *Repair / Setup* panel
+  (`ServerSetupView` in `cogs/server.py`) is not opened by any command. Code that runs
+  in `services/server_setup_service.repair_server` is therefore **not** reachable from
+  Discord. Owner path to create or repair structure: `/server manage` → **Server
+  Structure** → **Use Template** / **Resume Setup** / **Preview Setup** → **Apply
+  Template**.
+- *Server Structure* looks different for owner and admins: the owner gets the
+  template screen, admins get the *Server Structure* review screen.
+- `/server repair` and `/server reconcile` are separate slash commands that open the
+  same previews as **Repair** and **Reconcile** in `/server dev`.
+- Every change is a preview first. Nothing changes until a confirm button
+  (for example **Apply Template**, **Confirm …**) is pressed.
+
+## `/server manage`
+
+Owner or admin. Opens the ephemeral *GamerHQ Server Management* menu.
+
+| Button | Who | What it does |
+| --- | --- | --- |
+| **Server Check** | owner/admin | Read-only health check (stored mappings, structure, access). Buttons: **Overview**, **Refresh**, **Technical Report**. |
+| **Server Structure** | owner/admin | Owner: *Server Templates* screen (see below). Admin: *Server Structure* review (= *Advanced Server Structure* without owner-only buttons). |
+| **Roles & Permissions** | owner/admin | **Sync Roles**, **Cleanup Roles**, **View Roles**, **Cancel**. Same as `/server roles`. |
+| **Integrations** | owner/admin | One button per external bot type (for example Music Bots); select the bot, then **Confirm Bot**. |
+| **Managed Messages** | owner/admin | Editor for GamerHQ pinned messages and buttons (same as `/server pinned-messages`). |
+| **Games** | owner/admin | *Game Management*: **Manage Visible Games**, **Set up Games Channels**, **Game System Migration**, **Game Library**, **Game Channels**, **Channel Candidates**, **Create Game Channel**, **Migrate Legacy Game Chats**, **Remove Game Channel**, **Suggested Games**, **Back**. Owner also: **Initialize Default Games**, **Initialize Missing Chats**, **Review Compact Catalog**, **Compact Games Layout**, **Group Game Franchises**. |
+| **Member Onboarding** | owner/admin | **Manage Questions**, **Preview Questions**, **Review Profile Repair**, **Discord Setup Guide**, **Preview Native Setup**, **Back to Management**. |
+| **Server Boosters** | owner/admin | **Review Setup / Repair** (booster role and perks), **Back to Management**. |
+| **Skills** | owner/admin | Dropdown *Choose a Skill*, then Skill details: **Review Enable** / **Review Disable**, **Configure**, **Review Public Events** (Event Manager), **Back to Skills**. |
+| **Features** | owner/admin | Text overview of where each feature is managed (`/game-admin`, `/lfg manage`, `/voice manage`, Streamer Hub status). No actions. |
+| **Server Log** | owner/admin | Shows the private STAFF log channel; opens the *Server Structure* review if it needs attention. |
+| **Lobby Admin** | owner/admin | Lobby / temporary voice administration. |
+| **Owner Change Log** | owner only | Owner change log management. |
+| **Support & Requests** | owner only | Checks and repairs the Support entry (tickets). |
+| **Host Permission Check** | owner only | Read-only check of the bot's server-level permissions. **Review Discord Authorization** (only if missing), **Refresh Permissions**, **Back**. |
+
+### Skills → XP & Progression → Configure
+
+**XP Sources**, **Level Curve**, **Achievements**, **Rewards**, **Announcements**,
+**Leaderboard** (only when available), **Public Board**, **Say Thanks**,
+**Back to Skill**. Every change shows a confirm screen before saving.
+
+### Server Structure (owner) = *Server Templates*
+
+| Button | What it does |
+| --- | --- |
+| **Use Template** / **Resume Setup** / **Preview Setup** | One button, label depends on progress (not started / partly applied / complete). Builds a preview of the *GamerHQ Gaming Community* template: categories, channels, roles, boards and pins (`#xp-progression`, rank roles and forum starter posts follow with PR #622). Then **Apply Template** (confirm), **Full Report**, **Copy Report**, **Review Pin Permissions**, **Cancel**. After apply: **Back to Templates**. |
+| **Advanced Settings** | Opens *Advanced Server Structure* (table below). |
+| **Optional Modules** | **Preview Marketplace**, **Preview Affiliate Stats**. |
+| **Manage Skills** | Same as **Skills** in `/server manage`. |
+| **Host Permission Check** | Same as in `/server manage`. |
+| **Review System Messages** | Recommended Discord system message channel; **Confirm System Messages**, **Back**. |
+
+### Advanced Server Structure / admin *Server Structure*
+
+| Button | Who | What it does |
+| --- | --- | --- |
+| **Setup All Missing** | owner | Preview creating every missing managed resource. |
+| **Review Structure** | owner/admin | Reconcile preview: link existing channels/roles, no create or delete. |
+| **Fix Common Issues** | owner/admin | Repair preview for already linked resources. |
+| **Preview Missing Categories & Roles** | owner | Setup preview, foundations only. |
+| **Preview Missing Channels** | owner | Setup preview, channels only. |
+| **Preview Reused Channel Placement** | owner | Repair preview, channel placement only. |
+| **Preview Missing Managed Messages** | owner | Setup preview, managed messages only. |
+| **Review Existing Managed Messages** | owner | Reconcile preview for managed messages. |
+| **Removed Resources** | owner | Restore preview for intentionally removed channels. |
+| **Setup Wizard** | owner | Step-by-step guide (**Open Section**, **Next**, **Back**, **Finish Setup**). |
+| **Review Duplicate Messages** | owner/admin | Scan for duplicate managed messages, cleanup after confirm. |
+| **Back to Management** | owner/admin | Back to `/server manage`. |
+
+## `/server dev`
+
+Server owner only. Opens *GamerHQ Developer Tools*.
+
+| Button | What it does |
+| --- | --- |
+| **Reconcile** | Reconcile preview (same as `/server reconcile`). |
+| **Repair** | Repair preview (same as `/server repair`). |
+| **Resource Mappings** | Reconcile preview, shows stored resource mappings. |
+| **Health** | Full health scan (same view as Server Check). |
+| **Raw Diagnostics** | Same scan as **Health**; use **Technical Report** there. |
+| **Duplicate Scan** | Duplicate managed message scan with technical details. |
+| **Production Doctor** | Shows the VPS command `python -m tools.production_doctor --help`. No Discord change. |
+| **Legacy Game Migration** | List of legacy game chats to migrate. |
+| **Configuration Preview** | Read-only preview of the server configuration (**Previous**, **Next**). |
+| **Self-Test** | Read-only feature self-test; **Run Again**, **Test Accounts**. See [Staging self-test](development/STAGING_SELFTEST.md). |
+
+## Other `/server` commands
+
+`/server setup` (owner, first-time wizard = *Server Templates*), `/server health`,
+`/server repair`, `/server reconcile`, `/server roles`, `/server adopt`,
+`/server sync-support`, `/server pinned-messages`, `/server message-duplicates`,
+`/server instant-gaming`, `/server music-bots-role`, `/server cleanup-game-areas`.
+Full list: [COMMANDS.md](COMMANDS.md).
+
+## Planned simplification
+
+These menus have grown too large. See *Admin UX simplification* in
+[ROADMAP.md](ROADMAP.md). Until it ships, this file describes the real UI.

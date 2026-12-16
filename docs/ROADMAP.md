@@ -49,6 +49,41 @@ Release packaging of the merged work (one or several RCs) is decided at the next
 | RC39 | Event Membership V2: one roster, direct join/add/leave | #551, concept #608 | RC37 (both change Event Manager) |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | #551 |
 | Open | Version-independent Production activation for Skill changes | #528 | — |
+| Later | **Admin UX simplification** for `/server manage` and `/server dev` (owner request 2026-12-16), [proposal below](#admin-ux-simplification) | — | Current menus documented in [ADMIN_MENUS.md](ADMIN_MENUS.md) |
+
+## Admin UX simplification
+
+Owner feedback 2026-12-16: `/server manage` (15 buttons, several with the same or
+overlapping meaning) and `/server dev` (10 buttons, some opening the same screen)
+are hard to follow. Goal: every admin and owner finds the right action in at most
+two clicks, with one clear name per action. Current state: [ADMIN_MENUS.md](ADMIN_MENUS.md).
+
+Proposed structure (to be confirmed by the owner before building, step by step,
+keeping the existing preview/confirm services):
+
+1. **`/server manage` start screen with 5 areas** and a one-line status each
+   (✅ / ⚠️ from the Server Check):
+   - **Server & Structure**: one button *Update Server* (template preview → apply,
+     includes missing channels, roles, XP channel, forums, pins), *Server Check*,
+     *Roles & Permissions*. All partial previews (*Preview Missing Channels* …) move
+     behind *Advanced*.
+   - **Members**: Member Onboarding, Server Boosters, Support & Requests.
+   - **Community features**: Games, Skills (XP & Progression, Events), Managed
+     Messages, Lobby Admin, Integrations.
+   - **Logs**: Server Log, Owner Change Log.
+   - **Help**: short "what do I click for …" list linking to guides.
+2. **`/server dev` reduced to technical tools only**: Self-Test, Health (Technical
+   Report), Configuration Preview, Resource Mappings, Duplicate Scan, Production
+   Doctor. Merge *Health* and *Raw Diagnostics*; *Reconcile*/*Repair* only stay as
+   advanced entries of *Server & Structure*.
+3. **Consistent wording**: one verb per kind of action (*Review* = read-only,
+   *Preview* = shows planned changes, *Apply/Confirm* = changes Discord), *Back*
+   on every sub-screen, owner-only buttons marked.
+4. **Remove dead paths**: the unreachable *Repair / Setup* panel
+   (`ServerSetupView`) and duplicate buttons; same owner vs admin screen for
+   *Server Structure* where possible.
+5. **Guard**: `tests/test_admin_menus_doc.py` keeps ADMIN_MENUS.md in sync; extend it
+   to the new structure.
 
 ## Later / separate tracks
 
