@@ -223,8 +223,10 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         from urllib.parse import parse_qs, urlparse
 
         owner = self.actor()
-        self.assertIn('Host Permission Check', [b.label for b in ManagementView(self.guild, owner.id).children])
-        self.assertNotIn('Host Permission Check', [b.label for b in ManagementView(self.guild, owner.id + 1).children])
+        from cogs.server_management import MANAGE_AREAS, ManageAreaView
+        area = next(a for a in MANAGE_AREAS if a[0] == 'Server & Structure')
+        self.assertIn('Host Permission Check', [b.label for b in ManageAreaView(self.guild, owner.id, area).children])
+        self.assertNotIn('Host Permission Check', [b.label for b in ManageAreaView(self.guild, owner.id + 1, area).children])
         self.assertIn('Host Permission Check', [b.label for b in ServerTemplatesView(self.guild, owner.id).children])
         report = dict(state='MISSING', reason='Manage Messages missing', missing=('manage_messages',),
                       features=(('Support tickets', ('manage_messages',)),))
@@ -245,7 +247,8 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         )
 
         owner = self.actor()
-        manage = ManagementView(self.guild, owner.id)
+        from cogs.server_management import MANAGE_AREAS, ManageAreaView
+        manage = ManageAreaView(self.guild, owner.id, next(a for a in MANAGE_AREAS if a[0] == 'Members'))
         labels = [child.label for child in manage.children if isinstance(child, discord.ui.Button)]
         self.assertIn('Member Onboarding', labels)
 
@@ -325,7 +328,8 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         self.guild.premium_subscriber_role = booster
         db.set_setting(f'managed_category:{self.guild.id}:community', self.community.id)
 
-        manage = ManagementView(self.guild, owner.id)
+        from cogs.server_management import MANAGE_AREAS, ManageAreaView
+        manage = ManageAreaView(self.guild, owner.id, next(a for a in MANAGE_AREAS if a[0] == 'Members'))
         labels = [child.label for child in manage.children if isinstance(child, discord.ui.Button)]
         self.assertIn('Server Boosters', labels)
 
@@ -362,7 +366,8 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         runtime = SimpleNamespace(statuses=AsyncMock(return_value=(status,)))
         interaction.client.skill_runtime = runtime
 
-        manage = ManagementView(self.guild, owner.id)
+        from cogs.server_management import MANAGE_AREAS, ManageAreaView
+        manage = ManageAreaView(self.guild, owner.id, next(a for a in MANAGE_AREAS if a[0] == 'Community Features'))
         self.assertIn('Skills', [child.label for child in manage.children if isinstance(child, discord.ui.Button)])
 
         await open_skills(interaction, self.guild, owner.id)

@@ -38,6 +38,7 @@ with others, events/LFG, first game, boosting).
 | — | XP history: recent XP in My Progression (Progression 0.5.0) | xp-progression #38, #611 | Merged to `develop` | Staging acceptance |
 | Tooling | Automatic Staging updates from green `develop` | #609 | Merged to `develop` | One-time owner command on the VPS |
 | Tooling | Feature self-test after every Staging deploy and in `/server dev` → Self-Test, incl. test accounts ([doc](development/STAGING_SELFTEST.md)) | this PR | In review | Stage 2: active journeys for test accounts |
+| UX | **Admin UX simplification** step 1: `/server manage` in 5 areas, Help screen, `/server dev` without duplicates ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | this PR | In review | Owner look on Staging; then steps 2–4 |
 | Tooling | Release announcements, bot posts with owner Send/Skip, feature guides synced to #guide, README/roadmap rule | #610 | Merged to `develop` | Staging check: XP guide in #guide, post preview |
 
 Release packaging of the merged work (one or several RCs) is decided at the next release cut.
@@ -49,6 +50,35 @@ Release packaging of the merged work (one or several RCs) is decided at the next
 | RC39 | Event Membership V2: one roster, direct join/add/leave | #551, concept #608 | RC37 (both change Event Manager) |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | #551 |
 | Open | Version-independent Production activation for Skill changes | #528 | — |
+
+## Admin UX simplification
+
+Owner feedback 2026-12-16: `/server manage` (15 buttons, several with the same or
+overlapping meaning) and `/server dev` (10 buttons, some opening the same screen)
+are hard to follow. Goal: every admin and owner finds the right action in at most
+two clicks, with one clear name per action. Current state: [ADMIN_MENUS.md](ADMIN_MENUS.md).
+
+Plan (owner OK 2026-12-16 "ja mach"; built step by step, existing preview/confirm
+services stay unchanged):
+
+1. **Done in step 1:** `/server manage` start screen with 5 areas, **Server &
+   Structure**, **Members**, **Community Features**, **Logs**, **Help** (the old
+   *Features* text became a "what do I click for …" Help screen).
+   `/server dev` keeps only technical tools: Self-Test, Health, Configuration
+   Preview, Reconcile, Repair, Duplicate Scan, Legacy Game Migration, Production
+   Doctor (*Raw Diagnostics* and *Resource Mappings* were duplicates).
+2. **Next:** one status line per area (✅ / ⚠️ from the Server Check); one clear
+   *Update Server* entry for the owner (template preview → apply) with partial
+   previews (*Preview Missing Channels* …) only under *Advanced*. Builds on #622
+   (template follow-up, merged).
+3. **Consistent wording**: *Review* = read-only, *Preview* = planned changes,
+   *Apply/Confirm* = changes Discord; *Back* on every sub-screen; owner-only
+   buttons marked.
+4. **Remove dead paths**: the unreachable *Repair / Setup* panel
+   (`ServerSetupView`) and remaining duplicate buttons; same owner vs admin
+   screen for *Server Structure* where possible.
+
+`tests/test_admin_menus_doc.py` keeps [ADMIN_MENUS.md](ADMIN_MENUS.md) in sync with the code.
 
 ## Later / separate tracks
 

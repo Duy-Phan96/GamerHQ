@@ -4,6 +4,7 @@
 
 ### Added
 
+- Admin UX step 1: `/server manage` now opens 5 areas (Server & Structure, Members, Community Features, Logs, Help) instead of 15 buttons; all existing actions keep their screens and checks. The *Features* text became a Help screen ("what do I click for …"). `/server dev` drops the duplicate *Raw Diagnostics* and *Resource Mappings* buttons and starts with Self-Test. Button list: `docs/ADMIN_MENUS.md`.
 - Member list grouping: Server Structure (and Repair) now shows Staff, Moderators, the rank roles Bronze … Legend and the bot groups (🎵 Music Bots, 🤖 Gaming Bots) as separate groups in Discord's member list (hoist). Only the hoist flag changes on existing roles; bot groups are only filled when their roles exist, and missing bots are reported as information.
 - Template setup (`/server setup`, Server Structure) now runs the same follow-up as Update/Repair for resources it set up: XP explainer and board in `#xp-progression`, rank roles and rank rewards, forum default reaction and welcome posts. Nothing is created outside the template's reviewed rows.
 - Update/Repair finishes the Discord forum checklist for `discussions` and `hobbies`: default reaction 👍 when none is set, and one pinned, tagged bot welcome post per forum (stored ID, never duplicated). Health now checks `#xp-progression` (read-only) and the rank roles (`XP rank roles`, read-only).
@@ -26,6 +27,7 @@
 
 ### Documentation
 
+- `docs/ADMIN_MENUS.md`: binding list of every button in `/server manage` and `/server dev` with what it does; AGENTS.md requires checking it before click-by-click guides (there is no "Update/Repair" button) and a test keeps it in sync with the code. Roadmap: new item *Admin UX simplification* with a proposed structure (owner request 2026-12-16).
 - `docs/ROADMAP.md`: short live / in progress / next view for people and AI agents; README status brought to RC34; AGENTS.md makes roadmap, README and docs upkeep part of every PR and release (owner request 2026-12-16).
 - RC35 R0 inventory for XP activation and Community Ranks: existing Progression 0.3.0 surfaces, default XP/curve, rank gaps and read-only live check (#511, #458, #468).
 

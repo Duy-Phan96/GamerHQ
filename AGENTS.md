@@ -52,6 +52,7 @@ Treat these as **distinct workstreams with separate backlogs, release gates and 
 - Production is `/opt/gamerhq/app` on `main`; `/opt/gamerhq/data` is authoritative runtime state. Follow [production rules](PRODUCTION_RULES.md) and [operations](docs/PRODUCTION_OPERATIONS.md) for Remote SSH work.
 - Never read/expose real `.env` values. Back up before DB/schema work; no local + VPS bot against the live guild, force-push, `reset --hard`, automatic deploy or uncontrolled Discord deletion.
 - Normal administration starts at `/server manage`; first-time setup is `/server setup`, technical tools belong under owner-only `/server dev`. Preserve the existing confirmed operation services.
+- **Admin menus (owner request 2026-12-16):** [docs/ADMIN_MENUS.md](docs/ADMIN_MENUS.md) is the binding list of buttons under `/server manage` and `/server dev`. Before any click-by-click guide to the owner, check the exact labels there and in the code; never name a button that does not exist (there is no "Update/Repair" button). A PR that adds, renames, moves or removes such a button updates that file.
 
 ## Progressive enhancement
 
@@ -121,6 +122,7 @@ Start with the relevant row; do not load every document or historical report.
 | AI-assisted development | [AI Development SOP](docs/sop/SOP-008-ai-assisted-development.md) |
 | Workflow, validation, prompt examples | [Development workflow](docs/DEVELOPMENT_WORKFLOW.md) |
 | Module ownership and startup | [Architecture](docs/ARCHITECTURE.md) |
+| Buttons in `/server manage` and `/server dev` | [Admin menus](docs/ADMIN_MENUS.md) |
 | Channels, roles, IDs and repair | [Server structure](docs/SERVER_STRUCTURE.md) |
 | Visibility and overwrites | [Permissions](docs/PERMISSIONS.md) |
 | Managed pins and editor | [Managed messages](docs/MANAGED_MESSAGES.md) |
