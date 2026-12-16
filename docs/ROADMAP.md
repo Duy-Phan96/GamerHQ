@@ -33,7 +33,7 @@ with others, events/LFG, first game, boosting).
 | RC35 | `#xp-progression` channel, rank roles Bronze … Legend created and linked by setup/repair, `#guide` pointer | #511 | In progress | Staging: run repair once, check channel and roles |
 | RC36 | Community forums `discussions` and `hobbies`, `/community post`, `/community poll` | #454, #596 | Merged to `develop` | Staging/Servertest acceptance; Discord Community must be enabled |
 | RC37 | Say Thanks and My Achievements (Progression 0.4.0, Event Manager 0.1.13) | #511, #602 | Merged to `develop` | Staging acceptance |
-| RC38 | Profile V2: voluntary member directory | #502, #607 | Merged to `develop` | Staging acceptance |
+| RC38 | Profile V2: member cards in own `#membercards` channel; Update Profile opens About Me, Show on member card posts/updates/removes | #502, #607, this PR | Simplified after first Staging test | Short Staging check |
 | — | XP history: recent XP in My Progression (Progression 0.5.0) | xp-progression #38, #611 | Merged to `develop` | Staging acceptance |
 | Tooling | Automatic Staging updates from green `develop` | #609 | Merged to `develop` | One-time owner command on the VPS |
 | Tooling | Feature self-test after every Staging deploy and in `/server dev` → Self-Test, incl. test accounts ([doc](development/STAGING_SELFTEST.md)) | this PR | In review | Stage 2: active journeys for test accounts |

@@ -257,6 +257,7 @@ for key, title, area in (
     ("gaming-chat", "Gaming chat", "Games"),
     ("newbies", "New members", "Community"), ("general", "General", "Community"),
     ("introductions", "Introductions", "Community"),
+    ("membercards", "Member cards", "Community"),
     ("suggestions", "Suggestions", "Community"),
     ("bot-commands", "Bot commands", "Core"),
     ("create-event", "Create Event", "LFG & Voice"),

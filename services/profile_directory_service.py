@@ -91,9 +91,10 @@ def render(member, record):
     if (member.id != record["member_id"] or member.guild.id != record["guild_id"]):
         raise DirectoryError("Profile identity does not match.")
     tenants.require_guild(member.guild.id)
-    fields = set(filter(None, record["public_fields"].split(",")))
-    if not fields <= store.FIELDS:
-        raise DirectoryError("Profile selections need review.")
+    # Simplified member card: pressing "Show on member card" shares the whole
+    # preview (About Me, games, platforms, member since). The private preview
+    # is still the exact consent artifact; nothing is posted without it.
+    fields = set(store.FIELDS)
     embed = discord.Embed(title=_bounded(member.display_name, 256) or "GamerHQ member",
                           description="GamerHQ Member Profile")
     avatar = member.display_avatar.url
@@ -141,14 +142,14 @@ def digest(embed):
 def _mapping(guild, kind, name):
     raw = db.get_setting(f"managed_{kind}:{guild.id}:{name}")
     if not raw or not raw.isdecimal() or int(raw) <= 0:
-        raise DirectoryError("The Introductions directory is not configured. Ask staff for help.")
+        raise DirectoryError("Member cards are not set up yet. Ask staff to run server setup or repair.")
     return int(raw)
 
 
 async def directory(guild):
     """Resolve the current admitted, freshly fetched directory and permission policy."""
     tenants.require_guild(guild.id)
-    cid, parent_id = _mapping(guild, "channel", "introductions"), _mapping(guild, "category", "community")
+    cid, parent_id = _mapping(guild, "channel", "membercards"), _mapping(guild, "category", "community")
     channel = await guild.fetch_channel(cid)
     parent = await guild.fetch_channel(parent_id)
     if (not isinstance(channel, discord.TextChannel) or channel.id != cid
@@ -197,7 +198,7 @@ async def preview(interaction, record):
     if record["channel_id"] is not None and record["channel_id"] != channel.id:
         raise DirectoryError("The directory binding changed. Ask staff for help.")
     if not channel.permissions_for(member).view_channel:
-        raise DirectoryError("You cannot view the Introductions directory.")
+        raise DirectoryError("You cannot view the member cards channel.")
     embed = render(member, record)
     return embed, channel.id, digest(embed)
 
@@ -227,7 +228,7 @@ async def publish(interaction, record, channel_id, approved_digest):
         # projection, so changes to native fields invalidate consent as well.
         member = await fresh_member(guild, member_id)
         record = current_record(member, record)
-        if (_mapping(guild, "channel", "introductions") != channel.id
+        if (_mapping(guild, "channel", "membercards") != channel.id
                 or _mapping(guild, "category", "community") != channel.category_id
                 or not channel.permissions_for(member).view_channel):
             raise DirectoryError("Directory access changed. Preview the profile again.")
@@ -265,7 +266,7 @@ async def _withdraw(guild, record):
         return
     if record["state"] not in ("published", "review", "publishing", "withdrawing") or record["message_id"] is None:
         raise DirectoryError("The prior operation needs staff review before withdrawal.")
-    cid = _mapping(guild, "channel", "introductions")
+    cid = _mapping(guild, "channel", "membercards")
     if record["channel_id"] != cid:
         raise DirectoryError("The directory binding changed. Staff must review the original card.")
     channel = await guild.fetch_channel(cid)

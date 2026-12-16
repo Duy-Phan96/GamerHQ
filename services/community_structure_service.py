@@ -1,6 +1,6 @@
 """Incremental core-board migration, invoked only by owner setup."""
 from database import db
-from services.onboarding_service import alias, unique, set_read_only
+from services.onboarding_service import alias, unique, set_read_only, set_writable
 from services.server_service import ServerMessageError, upsert_fixed_message
 
 EVENT_ORDER_BOARDS = ('create-event', 'public-events', 'community-events', 'tournaments', 'giveaways')
@@ -180,7 +180,7 @@ async def migrate_boards(guild, changed, failed):
     if game_target and game_target.overwrites_for(guild.default_role).view_channel is False:
         raise ServerMessageError('MANUAL_REVIEW: GAMES category is private; public adoption refused.')
     # Resolve all targets before mutating; never adopt a per-game LFG channel.
-    channels = {name: core_channel(guild, name) for name in ('guide', 'suggestions', *EVENT_BOARDS, 'introductions')}
+    channels = {name: core_channel(guild, name) for name in ('guide', 'suggestions', *EVENT_BOARDS, 'introductions', 'membercards')}
     for name in ('guide', 'suggestions', 'create-event', 'public-events', 'community-events'):
         if not channels[name] and unique(guild.text_channels, name):
             raise ServerMessageError(f'#{name} exists outside the core categories; review its location before setup. No duplicate was created.')
@@ -213,16 +213,18 @@ async def migrate_boards(guild, changed, failed):
                 or board.overwrites_for(guild.default_role).view_channel is False
                 or board.category.overwrites_for(guild.default_role).view_channel is False):
             raise ServerMessageError(f'{name} is private, Skill-owned or has unexpected placement. Review its identity.')
-    # The directory must keep its exact public COMMUNITY identity. Do not
-    # move an adopted/private channel or discover a replacement by name.
-    introduction = channels['introductions']
-    intro_raw = db.get_setting(resource_key(guild, 'introductions'))
-    if intro_raw and (introduction is None or str(introduction.id) != str(intro_raw)):
-        if not removed(guild, 'introductions'):
-            raise ServerMessageError('Introductions binding unavailable; manual review required.')
-    if introduction:
+    # Member cards (#502) have their own bot-owned read-only channel. It must
+    # keep its exact public COMMUNITY identity: never move an adopted/private
+    # channel or discover a replacement by name. #introductions stays a normal
+    # member chat channel.
+    cards = channels['membercards']
+    cards_raw = db.get_setting(resource_key(guild, 'membercards'))
+    if cards_raw and (cards is None or str(cards.id) != str(cards_raw)):
+        if not removed(guild, 'membercards'):
+            raise ServerMessageError('Member cards binding unavailable; manual review required.')
+    if cards:
         from services.profile_directory_policy import check_candidate
-        check_candidate(guild, introduction, community, allow_unmapped=True)
+        check_candidate(guild, cards, community, allow_unmapped=True)
     events = core_category(guild, 'events')
     staff_categories = [c for c in guild.categories if alias(c.name) in STAFF_ALIASES]
     if len(staff_categories) > 1:
@@ -249,7 +251,7 @@ async def migrate_boards(guild, changed, failed):
         changed.append('Created EVENTS')
     db.set_setting(f'managed_category:{guild.id}:events', events.id)
     from services.structure_adoption_service import desired_channel_parent, desired_channel_name
-    for name, default_target in [('looking-for-group', start), ('tournaments', events), ('giveaways', events)]:
+    for name, default_target in [('looking-for-group', start), ('tournaments', events), ('giveaways', events), ('introductions', community)]:
         channel = channels[name]
         target = lfg_target(guild, channel, default_target) if name == 'looking-for-group' else desired_channel_parent(guild, name, default_target)
         if name == 'looking-for-group' and target.overwrites_for(guild.default_role).view_channel is False:
@@ -295,14 +297,24 @@ async def migrate_boards(guild, changed, failed):
     for name in ('looking-for-group', 'create-event', 'public-events', 'guide', 'suggestions', 'community-events'):
         if channels[name]:
             await set_read_only(channels[name])
-    if introduction:
-        # Persist only the validated same-ID directory; setup/repair uses the
-        # shared static-board policy. No introduction history is changed.
+    if channels['introductions']:
+        await set_writable(channels['introductions'])
+    if not removed(guild, 'membercards'):
         db.set_setting(f'managed_category:{guild.id}:community', community.id)
-        db.set_setting(resource_key(guild, 'introductions'), introduction.id)
-        await set_read_only(introduction)
-    elif not removed(guild, 'introductions'):
-        failed.append('Existing #introductions not found; no replacement/history created.')
+        if not cards:
+            # Read-only for members from creation; only the bot posts cards.
+            import discord
+            from types import SimpleNamespace
+            from services.profile_directory_policy import directory_overwrites
+            empty = SimpleNamespace(guild=guild, name='membercards', overwrites={},
+                                    overwrites_for=lambda target: discord.PermissionOverwrite())
+            cards = await community.create_text_channel(
+                '🪪・membercards', overwrites=directory_overwrites(empty),
+                topic='Member cards. Share yours with Show on member card in #choose-your-roles.',
+                reason='GamerHQ member cards')
+            changed.append('Created COMMUNITY/membercards')
+        db.set_setting(resource_key(guild, 'membercards'), cards.id)
+        await set_read_only(cards)
     if not staff:
         failed.append('No suitable STAFF category exists; staff-suggestions was not created. Create/review STAFF, then rerun setup. Submissions remain unavailable.')
     else:
