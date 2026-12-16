@@ -11,6 +11,10 @@
 
 - RC35 R0 inventory for XP activation and Community Ranks: existing Progression 0.3.0 surfaces, default XP/curve, rank gaps and read-only live check (#511, #458, #468).
 
+### Changed
+
+- Re-establish `develop` from accepted `main` (RC33); previous history archived as `archive/develop-2026-12-16`.
+
 ## [1.0.0-beta.2-rc33] - 2026-12-13
 
 ### Fixed
