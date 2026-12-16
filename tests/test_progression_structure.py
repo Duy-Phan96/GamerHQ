@@ -15,6 +15,7 @@ class Role:
         self.id, self.name, self.position = ident, name, position
         self.permissions = discord.Permissions(perms)
         self.managed, self._default, self.hoist = False, default, False
+        self.colour = discord.Colour.default()
 
     async def edit(self, **changes):
         for name, value in changes.items():
@@ -49,10 +50,11 @@ class Guild:
     def get_channel(self, ident):
         return next((c for c in self.channels if c.id == ident), None)
 
-    async def create_role(self, *, name, permissions, hoist=False, **_):
+    async def create_role(self, *, name, permissions, hoist=False, colour=None, **_):
         self.next_id += 1
         role = Role(self.next_id, name, 1, perms=permissions.value)
         role.hoist = hoist
+        role.colour = colour or discord.Colour.default()
         for other in self.roles:
             if other.position >= 1 and not other.is_default():
                 other.position += 1
@@ -116,6 +118,15 @@ class RoleTests(Base):
         roles = await structure.ensure_roles(self.guild, [], [])
         self.assertIs(roles['bronze'], existing)
         self.assertTrue(existing.hoist)
+        self.assertEqual(existing.colour.value, 0xCD7F32)
+        self.assertEqual(roles['gold'].colour.value, 0xF1C40F)
+
+    async def test_owner_chosen_rank_colour_is_kept(self):
+        existing = Role(50, 'Bronze', 1)
+        existing.colour = discord.Colour(0x123456)
+        self.guild.roles.append(existing)
+        await structure.ensure_roles(self.guild, [], [])
+        self.assertEqual(existing.colour.value, 0x123456)
 
     async def test_adopts_existing_same_name_role_and_refuses_permissioned_one(self):
         existing = Role(50, 'Bronze', 1)
@@ -270,6 +281,8 @@ class TeamHoistTests(unittest.IsolatedAsyncioTestCase):
               patch.object(team, 'mapping', return_value={'role_id': 5})):
             notes = await groups.hoist_team_roles(guild)
             self.assertTrue(staff.hoist and moderator.hoist)
+            self.assertEqual((staff.colour.value, moderator.colour.value),
+                             (groups.COLOURS['staff'], groups.COLOURS['moderator']))
             self.assertEqual(len(notes), 2)
             self.assertEqual(await groups.hoist_team_roles(guild), [])
         with patch.object(staff_access, 'mapped_role', return_value=above), \

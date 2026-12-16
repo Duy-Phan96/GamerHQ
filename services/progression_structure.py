@@ -181,13 +181,20 @@ async def ensure_roles(guild, changed, failed):
             failed.append(f'[XP] Rank role {rank.name} is not a cosmetic role ({error}). Not used as a rank.')
             continue
         db.set_setting(role_key(guild, rank), role.id)
-        # Owner wish 2026-12-16: ranks are separate groups in the member list.
+        # Owner wish 2026-12-16: ranks are separate, coloured groups in the member list.
+        # An owner-chosen colour is kept; only the default (no colour) is filled in.
+        updates = {}
         if getattr(role, 'hoist', True) is False:
+            updates['hoist'] = True
+        colour = getattr(role, 'colour', None)
+        if colour is not None and getattr(colour, 'value', 1) == 0:
+            updates['colour'] = discord.Colour(rank.colour)
+        if updates:
             try:
-                await role.edit(hoist=True, reason=REASON)
-                changed.append(f'[XP] {rank.name} shown as its own member-list group')
+                await role.edit(**updates, reason=REASON)
+                changed.append(f'[XP] {rank.name} shown as its own coloured member-list group')
             except discord.HTTPException:
-                failed.append(f'[XP] {rank.name} could not be shown separately; GamerHQ must stay above it.')
+                failed.append(f'[XP] {rank.name} could not be updated; GamerHQ must stay above it.')
         result[rank.key] = role
     await order_roles(guild, [result[r.key] for r in RANKS if r.key in result], changed, failed)
     return result
