@@ -1241,6 +1241,8 @@ async def setup(bot: commands.Bot):
     await bot.add_cog(ServerAdmin(bot))
     from cogs.server_management import OpenManagementView
     add_shared_entry_view(bot, OpenManagementView())
+    from services.bot_posts import PostReviewView
+    add_shared_entry_view(bot, PostReviewView())
 
 
 def future_community_copies():

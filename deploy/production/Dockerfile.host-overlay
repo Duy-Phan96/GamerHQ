@@ -11,7 +11,7 @@ FROM ${BASE_IMAGE}
 USER root
 # Remove old Host sources first so deleted files cannot survive the overlay.
 RUN rm -rf /app/cogs /app/skill_runtime /app/hosts /app/skills /app/services \
-        /app/database /app/tools /app/data/games_seed.json /app/data/game_catalog_expansion.json \
+        /app/database /app/tools /app/data/games_seed.json /app/data/game_catalog_expansion.json /app/data/release_announcements /app/data/bot_posts /app/data/guides \
         /app/bot.py /app/config.py /app/release_info.py /app/VERSION /app/CHANGELOG.md /app/BUILD_COMMIT
 
 # Keep in sync with the source section of the main Dockerfile.
@@ -26,6 +26,9 @@ COPY --chown=gamerhq:gamerhq services/ ./services/
 COPY --chown=gamerhq:gamerhq database/ ./database/
 COPY --chown=gamerhq:gamerhq tools/ ./tools/
 COPY --chown=gamerhq:gamerhq data/games_seed.json data/game_catalog_expansion.json ./data/
+COPY --chown=gamerhq:gamerhq data/release_announcements/ ./data/release_announcements/
+COPY --chown=gamerhq:gamerhq data/bot_posts/ ./data/bot_posts/
+COPY --chown=gamerhq:gamerhq data/guides/ ./data/guides/
 USER gamerhq
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
