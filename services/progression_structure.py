@@ -2,7 +2,7 @@
 
 The bot owns three things here, all idempotent:
 
-* ``#xp-progression`` in COMMUNITY: read-only for members, the bot posts. One
+* ``#xp-progression`` in START HERE: read-only for members, the bot posts. One
   pinned explainer (how XP works, Say Thanks, ranks, achievements) rendered
   from the live Progression configuration, plus the existing public board.
 * The rank roles Bronze … Legend: permissionless cosmetic roles, stored by ID,
@@ -81,7 +81,7 @@ def _alias(name):
 # --------------------------------------------------------------------------- channel
 
 def find_channel(guild):
-    """Stored identity first; a unique same-name COMMUNITY text channel is adopted."""
+    """Stored identity first; a unique same-name START HERE/COMMUNITY text channel is adopted."""
     raw = db.get_setting(channel_key(guild))
     stored = guild.get_channel(int(raw)) if raw and str(raw).isdigit() else None
     if isinstance(stored, discord.TextChannel):
@@ -92,8 +92,8 @@ def find_channel(guild):
     if matches:
         channel = matches[0]
         category = getattr(channel, 'category', None)
-        if category is None or _alias(category.name) != 'community':
-            raise ValueError(f'MANUAL_REVIEW: #{CHANNEL} exists outside COMMUNITY. Move it there or remove it.')
+        if category is None or _alias(category.name) not in ('start-here', 'community'):
+            raise ValueError(f'MANUAL_REVIEW: #{CHANNEL} exists outside START HERE. Move it there or remove it.')
         if channel.overwrites_for(guild.default_role).view_channel is False:
             raise ValueError(f'MANUAL_REVIEW: #{CHANNEL} is private. No public adoption performed.')
         return channel
@@ -111,16 +111,17 @@ async def ensure_channel(guild, changed, *, create=True):
     if channel is None and not create:
         return None
     if channel is None:
-        community = core_category(guild, 'community')
+        # Owner wish 2026-12-16: the XP explainer belongs to START HERE, next to #guide.
+        community = core_category(guild, 'start-here')
         if community is None:
-            raise ValueError('COMMUNITY must exist before #xp-progression can be created.')
+            raise ValueError('START HERE must exist before #xp-progression can be created.')
         blank = SimpleNamespace(guild=guild, name=CHANNEL, id=0, overwrites={},
                                 overwrites_for=lambda _target: discord.PermissionOverwrite())
         channel = await community.create_text_channel(
             LABEL, overwrites=guide_overwrites(blank),
             topic='How XP, ranks and achievements work. Read-only; GamerHQ keeps it up to date.',
             reason=REASON)
-        changed.append('[XP] Created COMMUNITY/#xp-progression (read-only)')
+        changed.append('[XP] Created START HERE/#xp-progression (read-only)')
     db.set_setting(channel_key(guild), channel.id)
     await set_read_only(channel)
     return channel

@@ -4,6 +4,8 @@
 
 ### Added
 
+- `#xp-progression` now lives in 👋 START HERE (after `#guide`) instead of COMMUNITY; Server Structure moves an existing channel there, it stays read-only.
+
 - Role colours (Duy 2026-12-16): Server Structure gives rank roles their rank colours (Bronze bronze … Legend purple), Staff pink-red, Moderators green, 🎵 Music Bots teal and 🤖 Gaming Bots blue-grey. Only roles without a colour are changed; owner-chosen colours stay.
 
 - XP feedback (Duy, Staging 2026-12-16): chat now gives a little XP (Host adapter for `chat`: 2 XP at most every 10 minutes, max 40/day; bots, webhooks and system messages never count; the Skill enforces the cooldown again). Every server boost gives XP, also repeated boosts (one signal per Discord boost system message; the booster-role transition is only used when boost messages are off). Server Structure applies both over untouched Skill defaults only. `#xp-progression`: "How you earn XP" lists boosting and unlocking achievements instead of First game, and the achievements section mentions hidden achievements and that more are coming.
