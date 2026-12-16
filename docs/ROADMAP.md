@@ -35,7 +35,7 @@ with others, events/LFG, first game, boosting).
 | RC38 | Profile V2: voluntary member directory | #502, #607 | PR open | Merge first in develop order |
 | — | XP history ("what did I last get XP for", Progression 0.5.0) | xp-progression #38 | Skill released; Host PR follows #602 | Host integration PR |
 | Tooling | Automatic Staging updates from green `develop` | #609 | PR open | Merge after #602; one-time owner command on VPS |
-| Tooling | Release announcements with owner preview, README/roadmap rule | this file | PR open | Merge after #609 |
+| Tooling | Release announcements with owner preview, README/roadmap rule | #610 | PR open | Merge after #609 |
 
 Merge order for `develop`: #607 → #602 → #609 → XP history → documentation PRs.
 
