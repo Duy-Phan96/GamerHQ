@@ -84,7 +84,15 @@ the default curve.
    list, refreshed by an admin action through the existing managed-message
    service. Never show non-opted-in members.
 
-## 4. Decisions needed from the owner
+## 4. Decisions
+
+**Owner decision 2026-12-16 (rank names and levels, #511 table):** Bronze 1,
+Silver 5, Gold 10, Platinum 20, Diamond 35, Master 50, Grandmaster 75,
+Legend 100; not hoisted; colors as proposed in #511. Accepted with the note
+that levels 75/100 take years with the default curve. #468 names are
+superseded for ranks; the #468 member-list/bot grouping stays separate.
+
+Still open:
 
 - Rank names: #468 (accepted 2026-12-11) Rookie, Bronze, Silver, Gold,
   Platinum, Diamond, Elite, Legend vs. #511 (supplied 2026-12-12) Bronze,

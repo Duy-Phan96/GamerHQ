@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Community Ranks (#511 R1): enabled Progression level-role rewards form a rank ladder; members keep only their highest rank role, and My Progression shows current rank, next rank and all ranks. No XP, Skill or permission change.
+
 ### Documentation
 
 - RC35 R0 inventory for XP activation and Community Ranks: existing Progression 0.3.0 surfaces, default XP/curve, rank gaps and read-only live check (#511, #458, #468).

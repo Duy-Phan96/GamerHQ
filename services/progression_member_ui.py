@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import discord
 
+from services import progression_ranks
+
 STATUS = "progression.member-status.v1"
 LEADERBOARD = "progression.leaderboard.v1"
 VISIBILITY = "progression.leaderboard-visibility.v1"
@@ -37,11 +39,33 @@ async def member_call(interaction, contract, payload=None):
         actor_id=member.id, payload=dict(payload or {}))
 
 
-def progress_embed(status):
+async def member_ladder(interaction):
+    """Configured ranks for display only; empty when unavailable."""
+    return await progression_ranks.load_ladder(getattr(interaction.client, "skill_runtime", None), interaction.guild.id)
+
+
+def rank_lines(level, ladder):
+    current, upcoming = progression_ranks.rank_for_level(ladder, level)
+    headline = f"**Rank:** {safe(current.name, 80)}" if current else "**Rank:** none yet"
+    if upcoming:
+        headline += f" · next {safe(upcoming.name, 80)} at Level {upcoming.level}"
+    table = "\n".join(("▶ " if rank == current else "• ") + f"{safe(rank.name, 80)} — Level {rank.level}"
+                      for rank in ladder[:12])
+    return headline, table
+
+
+def progress_embed(status, ladder=()):
     level, xp = int(status["level"]), int(status["totalXp"])
     current, needed = int(status["currentLevelXp"]), int(status["xpToNextLevel"])
     progress = "Maximum level" if needed == 0 else f"{current:,} / {needed:,} XP"
-    embed = discord.Embed(title="My Progression", description=f"**Level {level}** · {xp:,} total XP\n{progress}")
+    description = f"**Level {level}** · {xp:,} total XP\n{progress}"
+    table = ""
+    if ladder:
+        headline, table = rank_lines(level, ladder)
+        description += "\n" + headline
+    embed = discord.Embed(title="My Progression", description=description)
+    if table:
+        embed.add_field(name="All Ranks", value=table, inline=False)
     details = status.get("achievementDetails", ())
     lines = [f"{safe(item.get('emoji', ''), 20)} {safe(item['name'])}"
              + (f" ×{int(item['occurrences'])}" if int(item["occurrences"]) > 1 else "") for item in details[:8]]
@@ -94,7 +118,7 @@ class ProgressionProfileEntry(OwnedView):
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
         status = await member_call(interaction, STATUS)
-        await interaction.followup.send(embed=progress_embed(status), view=ProgressionView(interaction, status),
+        await interaction.followup.send(embed=progress_embed(status, await member_ladder(interaction)), view=ProgressionView(interaction, status),
             ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
 
@@ -110,7 +134,7 @@ class ProgressionView(OwnedView):
 
     async def replace(self, interaction):
         status = await member_call(interaction, STATUS)
-        await interaction.edit_original_response(embed=progress_embed(status), view=ProgressionView(interaction, status),
+        await interaction.edit_original_response(embed=progress_embed(status, await member_ladder(interaction)), view=ProgressionView(interaction, status),
             allowed_mentions=discord.AllowedMentions.none())
         self.stop()
 
@@ -165,7 +189,7 @@ class LeaderboardView(OwnedView):
         if await self.interaction_check(interaction):
             await interaction.response.defer()
             status = await member_call(interaction, STATUS)
-            await interaction.edit_original_response(embed=progress_embed(status), view=ProgressionView(interaction, status),
+            await interaction.edit_original_response(embed=progress_embed(status, await member_ladder(interaction)), view=ProgressionView(interaction, status),
                 allowed_mentions=discord.AllowedMentions.none())
             self.stop()
 
@@ -182,7 +206,7 @@ class VisibilityConfirm(OwnedView):
         await interaction.response.defer()
         await member_call(interaction, VISIBILITY, {"visible": self.desired})
         status = await member_call(interaction, STATUS)
-        await interaction.edit_original_response(embed=progress_embed(status), view=ProgressionView(interaction, status),
+        await interaction.edit_original_response(embed=progress_embed(status, await member_ladder(interaction)), view=ProgressionView(interaction, status),
             allowed_mentions=discord.AllowedMentions.none())
         self.stop()
 
@@ -191,6 +215,6 @@ class VisibilityConfirm(OwnedView):
         if await self.interaction_check(interaction):
             await interaction.response.defer()
             status = await member_call(interaction, STATUS)
-            await interaction.edit_original_response(embed=progress_embed(status), view=ProgressionView(interaction, status),
+            await interaction.edit_original_response(embed=progress_embed(status, await member_ladder(interaction)), view=ProgressionView(interaction, status),
                 allowed_mentions=discord.AllowedMentions.none())
             self.stop()

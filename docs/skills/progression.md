@@ -286,3 +286,24 @@ portable Progression Skill
 The later standalone package must preserve Skill ID `progression`,
 `config.v1`, `member.v1:<member-id>` and the documented versioned API IDs.
 Extraction itself must not become a data migration.
+
+
+## Community Ranks (Host, #511 R1)
+
+Ranks reuse the existing level-role rewards; no new Skill API or storage.
+
+- Every **enabled** reward with a `level` trigger and exactly one `role` grant
+  is a rank. Rewards for the same role or the same level are ignored as
+  ambiguous.
+- The Skill grants rank roles additively. When a member receives a rank role,
+  the Host (`services/progression_ranks.py`, `on_member_update`) removes the
+  lower rank roles that member holds. Only ladder roles that still pass
+  `require_cosmetic_role` are removed; other roles, XP and Skill state stay
+  unchanged. Bots and other guilds are ignored.
+- Members whose XP already qualifies receive missing rank rewards with their
+  next XP award (Skill behaviour); the lower ones are then removed.
+- My Progression shows the current rank, the next rank and all ranks.
+
+Owner setup per server: create one permissionless, non-hoisted role per rank
+below the GamerHQ role, then `/server manage` → Skills → Progression →
+Rewards → New Level Role for each rank, review and enable.
