@@ -39,6 +39,7 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
             ChannelSpec("🎮・choose-your-games"),
             ChannelSpec("👤・choose-your-roles"),
             ChannelSpec("📘・guide"),
+            ChannelSpec("🏆・xp-progression"),
             ChannelSpec("🎯・looking-for-group"),
             ChannelSpec("🆘・need-support"),
             ChannelSpec("💜・support-gamerhq"),
@@ -53,7 +54,6 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
             ChannelSpec("👋・newbies"),
             ChannelSpec("👋・introductions"),
             ChannelSpec("🪪・membercards"),
-            ChannelSpec("🏆・xp-progression"),
 
             ChannelSpec("🤖・bot-commands"),
             ChannelSpec("💡・suggestions"),
