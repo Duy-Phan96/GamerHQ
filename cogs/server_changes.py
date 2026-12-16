@@ -162,7 +162,7 @@ class ServerChanges(commands.Cog):
             if isinstance(after, discord.CategoryChannel) and structure.category_mapping(guild, after.id):
                 actor_id = await structure.audit_actor(guild, after.id, discord.AuditLogAction.channel_update)
                 await structure.observe_category_update(before, after, actor_id=actor_id)
-            elif isinstance(after, (discord.TextChannel, discord.VoiceChannel)) and structure.channel_mapping(guild, after.id):
+            elif isinstance(after, (discord.TextChannel, discord.VoiceChannel, discord.ForumChannel)) and structure.channel_mapping(guild, after.id):
                 actor_id = await structure.audit_actor(guild, after.id, discord.AuditLogAction.channel_update)
                 outcome = await structure.observe_channel_update(before, after, actor_id=actor_id)
                 # Preserve the established security-review/repair contract.
@@ -184,7 +184,7 @@ class ServerChanges(commands.Cog):
             if isinstance(channel, discord.CategoryChannel) and structure.category_mapping(guild, channel.id):
                 actor_id = await structure.audit_actor(guild, channel.id, discord.AuditLogAction.channel_delete)
                 await structure.observe_category_delete(channel, actor_id=actor_id)
-            elif isinstance(channel, (discord.TextChannel, discord.VoiceChannel)) and structure.channel_mapping(guild, channel.id):
+            elif isinstance(channel, (discord.TextChannel, discord.VoiceChannel, discord.ForumChannel)) and structure.channel_mapping(guild, channel.id):
                 actor_id = await structure.audit_actor(guild, channel.id, discord.AuditLogAction.channel_delete)
                 await structure.observe_channel_delete(channel, actor_id=actor_id)
         finally:
