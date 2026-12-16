@@ -688,13 +688,15 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
                 return_value=[Finding('private-mapping-key', 'REPAIRABLE', 'private-value')]):
             await log.startup(self.guild, None)
             await log.startup(self.guild, None)
-        self.assertEqual(destination.send.await_count, 2)  # deployment plus one warning, no repeats
+        # deployment, self-test report and one warning; no repeats on reconnect
+        self.assertEqual(destination.send.await_count, 3)
+        self.assertTrue(destination.send.await_args_list[1].kwargs['embed'].title.startswith('🧪 Self-Test'))
         notice = destination.send.call_args.kwargs['embed'].description
         self.assertIn('/server manage', notice)
         self.assertNotIn('private-', notice)
         with patch('release_info.get_commit', return_value='b'*40), patch('services.health_service.scan', new_callable=AsyncMock, return_value=[]):
             await log.startup(self.guild, None)
-        self.assertEqual(destination.send.await_count, 3)
+        self.assertEqual(destination.send.await_count, 5)  # new commit: deployment plus self-test
         destination.overwrites[self.guild.custom].view_channel = True
         self.assertFalse(await log.emit(self.guild, 'unsafe', 'Test', 'Safe'))
 
