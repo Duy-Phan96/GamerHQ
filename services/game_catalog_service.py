@@ -16,8 +16,9 @@ def sections(games, counts):
     ordered = sorted(games, key=lambda g: (g['name'].casefold(), g['id']))
     result = {'🔥 Popular': sorted(ordered, key=lambda g: (-counts.get(g['id'], 0), g['name'].casefold(), g['id']))[:config.POPULAR_GAMES_COUNT]}
     for game in ordered:
-        letter = game['name'][0].upper()
-        if not 'A' <= letter <= 'Z':
+        letter = game['name'][:1].upper()
+        # Unicode uppercase can expand one character into multiple characters.
+        if len(letter) != 1 or not 'A' <= letter <= 'Z':
             letter = '#'
         result.setdefault(letter, []).append(game)
     return {k: v for k, v in result.items() if v}
