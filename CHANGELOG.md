@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Re-establish `develop` from accepted `main` (RC33); previous history archived as `archive/develop-2026-12-16`.
+
 ## [1.0.0-beta.2-rc33] - 2026-12-13
 
 ### Fixed
