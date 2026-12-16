@@ -39,7 +39,13 @@ class RenderTests(unittest.TestCase):
         text = board.render(config(), {"enabled": True, "entries": entries()}, now=100)
         self.assertTrue(text.startswith(board.HEADER))
         self.assertIn("Voice chat with other members: 5 XP per 10 active minutes (max 180 XP/day)", text)
-        self.assertNotIn("Chatting", text)
+        self.assertIn("Completing an LFG session: 25 XP (max 125 XP/day)", text)
+        everything = config()
+        everything["xpSources"]["chat"]["enabled"] = True
+        everything["xpSources"]["tournamentWin"] = {"enabled": True, "xp": 100}
+        promised = board.render(everything, {"enabled": False})
+        self.assertNotIn("Chat", promised)
+        self.assertNotIn("ournament", promised)
         self.assertIn("• Silver — Level 5", text)
         self.assertIn("**#1** Player0 — Level 9 · 2,000 XP", text)
         self.assertNotIn(str(10**17), text)

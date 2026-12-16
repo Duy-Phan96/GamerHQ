@@ -18,7 +18,8 @@ document; the read-only live check below supplies it.
 | Member UI | `services/progression_member_ui.py`: private My Progression in `/profile`, opt-in leaderboard, visibility toggle | Present, private only |
 | Role safety | `services/progression_role_policy.py` (`require_cosmetic_role`), `hosts/gamerhq/skill_discord.py` `grant_role`/`remove_role` (permissionless, below bot, not Staff/game/managed/team) | Present |
 
-So **activating XP needs no deployment**: RC33 already ships everything for
+So **activating XP needs no deployment** (and the live check shows it is
+already enabled in Production, see §5): RC33 already ships everything for
 ordinary XP. Activation is an owner action in Discord (`/server manage` →
 Skills → Progression) and therefore a Production change that needs owner
 approval.
@@ -154,6 +155,24 @@ for (g,) in db.execute("select distinct guild_id from skill_storage where skill_
     print("last write:", db.execute("select datetime(max(updated_at),'unixepoch') from skill_storage where guild_id=? and skill_id='progression'", (g,)).fetchone()[0])
 EOF
 ```
+
+### Live result (owner, 2026-12-16)
+
+Production guild: Progression `installed=1 enabled=1 configured=0`, state
+version `0.2.0` from 2026-11-04 (image runs 0.3.0 since RC33). Stored config
+revision 1: all sources enabled, 8 achievements enabled, announcements off, no
+rewards, leaderboard unset (validated as off). **No member state at all**: zero
+XP has been awarded in six weeks although the Skill is enabled.
+
+Source facts relevant to that:
+- Only voice, event/LFG completion and member signals (first game, booster)
+  have Host adapters. **Chat and tournament XP have no adapter** and never
+  award, even when enabled; the public board therefore lists only voice,
+  LFG, event host and official event.
+- Voice needs two non-bot humans in a non-AFK channel for a full 10-minute
+  window.
+- Next: masked log check for Progression errors, then a two-person voice test
+  on Staging and Production.
 
 ## 6. Planned slices
 
