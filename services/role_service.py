@@ -167,6 +167,9 @@ class RoleOption:
     aliases: tuple[str, ...] = ()
 
 
+HOBBY_GROUP = "🎨 Hobbies"
+
+
 ROLE_GROUPS: dict[str, tuple[RoleOption, ...]] = {
     "🖥️ Platform": (
         RoleOption("pc", "PC", "🖥️", ("computer",)),
@@ -195,6 +198,20 @@ ROLE_GROUPS: dict[str, tuple[RoleOption, ...]] = {
         RoleOption("community-events", "Community Events", "🏆", ("events", "event notifications")),
         RoleOption("public-events", "Public Events", "🌐", ("public event notifications",)),
         RoleOption("giveaways", "Giveaways", "🎁", ("giveaway notifications",)),
+    ),
+    # Opt-in hobby roles, matching the topic tags of the #hobbies forum.
+    # Cosmetic only: no channel access, no pings.
+    HOBBY_GROUP: (
+        RoleOption("hobby-movies", "Movies & TV", "🎬"),
+        RoleOption("hobby-anime", "Anime & Manga", "🍥"),
+        RoleOption("hobby-music", "Music", "🎵"),
+        RoleOption("hobby-tech", "Tech & Coding", "💻"),
+        RoleOption("hobby-sports", "Sports & Fitness", "🏋️"),
+        RoleOption("hobby-food", "Food & Cooking", "🍳"),
+        RoleOption("hobby-travel", "Travel", "✈️"),
+        RoleOption("hobby-books", "Books", "📚"),
+        RoleOption("hobby-art", "Art & Creativity", "🎨"),
+        RoleOption("hobby-photography", "Photography", "📷"),
     ),
 }
 

@@ -8,7 +8,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import discord
 
 import test_onboarding as fixtures
-from cogs.profile_editor import AboutModal, ProfileHub
+from cogs import profile_editor as editor
+from cogs.profile_editor import AboutModal, SavedView
 from database import db, member_profiles as store, tenants
 from services import member_profile_service as projection
 from services import onboarding_service as onboarding
@@ -70,12 +71,12 @@ class DirectoryTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         old = self.intro
         self.guild.text_channels.remove(old)
-        self.intro = DirectoryChannel(self.guild, old.name, self.community, old.id)
+        self.intro = DirectoryChannel(self.guild, "🪪・membercards", self.community, old.id)
         self.guild.text_channels.append(self.intro)
         self.guild.me.guild = self.guild
         self.guild.me.bot = True
         self.intro.overwrites = policy.directory_overwrites(self.intro)
-        db.set_setting(f"managed_channel:{self.guild.id}:introductions", self.intro.id)
+        db.set_setting(f"managed_channel:{self.guild.id}:membercards", self.intro.id)
         db.set_setting(f"managed_category:{self.guild.id}:community", self.community.id)
         self.member = self.make_member(42)
         self.other = self.make_member(43)
@@ -115,7 +116,7 @@ class DirectoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(store.get(self.guild.id, self.member.id), record)
         self.assertNotIn("@everyone", str(embed.to_dict()))
         self.assertNotIn("<@123>", str(embed.to_dict()))
-        self.assertEqual([f.name for f in embed.fields], ["About Me", "Interests"])
+        self.assertEqual([f.name for f in embed.fields], ["About Me", "Interests", "Member Since"])
         await directory.publish(self.interaction, record, cid, approval)
         record = store.get(self.guild.id, self.member.id)
         card = self.intro.messages[record["message_id"]]
@@ -138,21 +139,18 @@ class DirectoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(record["about"], "")
         self.assertEqual(record["public_fields"], "")
 
-    async def test_projection_only_affirmative_fields_and_stale_native_consent(self):
-        with patch.object(projection, "_member_games", return_value=("A", "B")) as games, \
-                patch.object(projection, "_managed_profile_values", return_value=("PC",)) as roles:
+    async def test_card_shows_gaming_fields_and_stale_native_consent(self):
+        with patch.object(projection, "_member_games", return_value=("A", "B")), \
+                patch.object(projection, "_managed_profile_values", return_value=("PC",)):
             record = await self.draft()
-            await directory.preview(self.interaction, record)
-            games.assert_not_called()
-            roles.assert_not_called()
-            record = await directory.save_fields(self.interaction, record, {"games"})
             embed, cid, approval = await directory.preview(self.interaction, record)
             self.assertIn("A, B", str(embed.to_dict()))
-            roles.assert_not_called()
-            self.assertNotIn("Member Since", str(embed.to_dict()))
-            games.return_value = ("C",)
-            with self.assertRaises(directory.DirectoryError):
-                await directory.publish(self.interaction, record, cid, approval)
+            self.assertIn("PC", str(embed.to_dict()))
+            self.assertIn("Member Since", str(embed.to_dict()))
+            # A native change after the preview invalidates the consent.
+            with patch.object(projection, "_member_games", return_value=("C",)):
+                with self.assertRaises(directory.DirectoryError):
+                    await directory.publish(self.interaction, record, cid, approval)
             self.assertEqual(self.intro.sends, 0)
 
     async def test_stale_foreign_actor_and_concurrent_confirmation(self):
@@ -237,7 +235,7 @@ class DirectoryTests(unittest.IsolatedAsyncioTestCase):
             await directory.withdraw(self.interaction, record)
         self.assertFalse(card.deleted)
         card.author.id = self.guild.me.id
-        db.set_setting(f"managed_channel:{self.guild.id}:introductions", self.intro.id + 100)
+        db.set_setting(f"managed_channel:{self.guild.id}:membercards", self.intro.id + 100)
         with self.assertRaises(directory.DirectoryError):
             await directory.withdraw(self.interaction, record)
         self.assertFalse(card.deleted)
@@ -311,7 +309,7 @@ class DirectoryTests(unittest.IsolatedAsyncioTestCase):
         blank = SimpleNamespace(guild=self.guild, id=0, name="adopted-directory",
                                 category=self.community, overwrites={},
                                 overwrites_for=lambda _: discord.PermissionOverwrite())
-        rights = safe_rights(blank, "introductions")
+        rights = safe_rights(blank, "membercards")
         self.assertFalse(rights[self.guild.default_role].send_messages_in_threads)
         self.assertTrue(rights[self.guild.me].embed_links)
         record = await self.draft()
@@ -322,7 +320,7 @@ class DirectoryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_private_ui_owner_bound_and_marker_excludes_legacy_cleanup(self):
         record = await self.draft("introduce yourself gamerhq")
-        hub = ProfileHub(record)
+        hub = SavedView(record)
         self.assertFalse(await hub.interaction_check(self.make_interaction(self.other)))
         self.assertTrue(await hub.interaction_check(self.interaction))
         modal = AboutModal(record)
@@ -346,6 +344,73 @@ class DirectoryTests(unittest.IsolatedAsyncioTestCase):
         current = await directory.delete_draft(self.interaction, current)
         self.assertEqual((current["state"], current["about"]), ("review", ""))
         self.assertEqual(self.intro.sends, 0)
+
+
+    def ui_interaction(self, member=None):
+        interaction = self.make_interaction(member or self.member)
+        state = {"done": False}
+
+        async def respond(*args, **kwargs):
+            state["done"] = True
+
+        interaction.response = SimpleNamespace(
+            is_done=lambda: state["done"], send_message=AsyncMock(side_effect=respond),
+            send_modal=AsyncMock(side_effect=respond), defer=AsyncMock(side_effect=respond),
+            edit_message=AsyncMock(side_effect=respond))
+        interaction.followup = SimpleNamespace(send=AsyncMock())
+        return interaction
+
+    async def test_update_profile_opens_about_me_directly(self):
+        interaction = self.ui_interaction()
+        await editor.open_editor(interaction)
+        modal = interaction.response.send_modal.call_args.args[0]
+        self.assertIsInstance(modal, AboutModal)
+        interaction.followup.send.assert_not_called()
+
+    async def test_saved_then_show_on_member_card_posts_after_one_confirm(self):
+        record = await self.draft("Hello cards")
+        modal = AboutModal(record)
+        for key, value in (("about", "Hello cards"), ("interests", "RPGs"), ("looking_for", "")):
+            modal.inputs[key]._value = value
+        interaction = self.ui_interaction()
+        await modal.on_submit(interaction)
+        saved = interaction.followup.send.call_args.kwargs["view"]
+        self.assertIsInstance(saved, SavedView)
+        self.assertEqual(self.intro.sends, 0)
+        click = self.ui_interaction()
+        await saved.share_button.callback(click)
+        kwargs = click.followup.send.call_args.kwargs
+        self.assertIn("About Me", str(kwargs["embed"].to_dict()))
+        self.assertEqual(self.intro.sends, 0)
+        confirm = kwargs["view"]
+        labels = [item.label for item in confirm.children]
+        self.assertEqual(labels, ["Cancel", "Post member card"])
+        post = self.ui_interaction()
+        await confirm.confirm(post)
+        self.assertEqual(self.intro.sends, 1)
+        self.assertIn("now visible", post.followup.send.call_args.args[0])
+        record = store.get(self.guild.id, self.member.id)
+        self.assertEqual(record["state"], "published")
+        # The panel button offers refresh and remove for a published card.
+        panel = self.ui_interaction()
+        await editor.open_membercard(panel)
+        labels = [item.label for item in panel.followup.send.call_args.kwargs["view"].children]
+        self.assertEqual(sorted(labels), ["Cancel", "Remove member card", "Update member card"])
+
+    async def test_empty_about_me_points_to_update_profile(self):
+        interaction = self.ui_interaction()
+        await editor.open_membercard(interaction)
+        self.assertIn("Update Profile", interaction.followup.send.call_args.args[0])
+        self.assertEqual(self.intro.sends, 0)
+
+    async def test_setup_problem_is_reported_as_staff_action_not_generic_failure(self):
+        await self.draft()
+        self.intro.overwrites[self.guild.default_role] = discord.PermissionOverwrite(send_messages=True)
+        interaction = self.ui_interaction()
+        await editor.open_membercard(interaction)
+        text = interaction.followup.send.call_args.args[0]
+        self.assertIn("server setup or repair", text)
+        self.assertNotIn("unavailable", text)
 
 
 class StorageTests(unittest.TestCase):

@@ -11,6 +11,21 @@ Tracking: [#502](https://github.com/Duy-Phan96/GamerHQ/issues/502),
 [Member Profile V1](../MEMBER_PROFILE.md) and
 [progressive enhancement](PROGRESSIVE_ENHANCEMENT.md).
 
+> **Owner change, 2026-12-16 (after the first Staging test of #607):** the hub
+> was too complicated and cards do not belong in Introductions.
+> - **Update Profile** opens the About Me form directly. A second board button,
+>   **Show on member card**, previews and then posts, updates or removes the card.
+>   Gaming Setup, Roles & Preferences, the field selector and Delete Private Draft
+>   left the profile flow (games/platforms/roles have their own boards; the
+>   age/gender flow is the separate **Personal Details** button).
+> - Cards always show games, platforms and member since; the private preview
+>   remains the consent artifact.
+> - Cards go to a new bot-owned read-only channel **#membercards** that setup or
+>   repair creates in COMMUNITY. **#introductions stays a normal writable chat.**
+>
+> Sections below that mention the hub or the Introductions directory describe the
+> superseded first design; current behaviour is in [MEMBER_PROFILE.md](../MEMBER_PROFILE.md).
+
 ## 1. Goal and non-goals
 
 Make it easy for members to introduce themselves and discover compatible

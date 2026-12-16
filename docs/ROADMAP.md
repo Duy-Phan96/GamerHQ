@@ -30,9 +30,11 @@ with others, events/LFG, first game, boosting).
 | Package | Feature | Issue / PR | State | Next step |
 | --- | --- | --- | --- | --- |
 | RC35 | Community Ranks Bronze 1 … Legend 100, rank in My Progression, public Progression board, XP by source | #511, #594 | Merged to `develop` | Staging acceptance, then `release/…-rc35` |
+| RC35 | `#xp-progression` channel, rank roles Bronze … Legend created and linked by setup/repair, `#guide` pointer | #511 | In progress | Staging: run repair once, check channel and roles |
+| RC36 | Opt-in hobby roles in #choose-your-roles next to the `hobbies` forum (owner choice 2026-12-16) | — | In progress | Staging: run repair once, pick a hobby |
 | RC36 | Community forums `discussions` and `hobbies`, `/community post`, `/community poll` | #454, #596 | Merged to `develop` | Staging/Servertest acceptance; Discord Community must be enabled |
 | RC37 | Say Thanks and My Achievements (Progression 0.4.0, Event Manager 0.1.13) | #511, #602 | Merged to `develop` | Staging acceptance |
-| RC38 | Profile V2: voluntary member directory | #502, #607 | Merged to `develop` | Staging acceptance |
+| RC38 | Profile V2: member cards in own `#membercards` channel; Update Profile opens About Me, Show on member card posts/updates/removes | #502, #607, this PR | Simplified after first Staging test | Short Staging check |
 | — | XP history: recent XP in My Progression (Progression 0.5.0) | xp-progression #38, #611 | Merged to `develop` | Staging acceptance |
 | RC39 | Event Membership V2 — Host stage 1: separate Leave Event and Skip Session | #551, concept #608, [feature doc](EVENT_MEMBERSHIP.md) | In development (Host-only, not unified mode) | Review/CI; RC37 and separately reviewed Skill contracts for direct Join/Add/Remove and unified-mode activation |
 | Tooling | Automatic Staging updates from green `develop` | #609 | Merged to `develop` | One-time owner command on the VPS |

@@ -1,4 +1,4 @@
-"""Read-only Introductions policy, with no grants to unrelated roles/channels."""
+"""Read-only #membercards policy, with no grants to unrelated roles/channels."""
 from __future__ import annotations
 
 import discord
@@ -42,12 +42,12 @@ def check_candidate(guild, channel, category, *, allow_unmapped=False):
     from services.shared_event_category import owned_ids, is_skill_channel, configured_parents
 
     tenants.require_guild(guild.id)
-    if removed(guild, "introductions"):
-        raise ServerMessageError("Introductions was removed; review its mapping.")
+    if removed(guild, "membercards"):
+        raise ServerMessageError("#membercards was removed; review its mapping.")
     if (channel.guild.id != guild.id or category.guild.id != guild.id
             or channel.category_id != category.id):
-        raise ServerMessageError("Introductions must be in the reviewed COMMUNITY category.")
-    expected = (("managed_channel", "introductions", channel.id),
+        raise ServerMessageError("#membercards must be in the reviewed COMMUNITY category.")
+    expected = (("managed_channel", "membercards", channel.id),
                 ("managed_category", "community", category.id))
     with db.connect() as conn:
         for prefix, name, ident in expected:
@@ -82,7 +82,7 @@ def directory_overwrites(channel):
     parent = getattr(channel, "category", None)
     if getattr(channel, "id", None):
         if parent is None:
-            raise ServerMessageError("Introductions must belong to COMMUNITY.")
+            raise ServerMessageError("#membercards must belong to COMMUNITY.")
         check_candidate(guild, channel, parent, allow_unmapped=True)
     elif parent is not None and not _public_default(guild, parent):
         raise ServerMessageError("Refusing to expose a private directory.")
@@ -108,12 +108,12 @@ def verify_read_only(channel, bot):
     everyone = channel.permissions_for(guild.default_role)
     if (everyone.administrator or not everyone.view_channel or not everyone.read_message_history
             or any(getattr(everyone, name) for name in POSTING)):
-        raise ServerMessageError("Introductions is not a public read-only directory.")
+        raise ServerMessageError("#membercards is not a public read-only directory.")
     for target, overwrite in channel.overwrites.items():
         if target.id == bot.id or staff_target(guild, target):
             continue
         if any(getattr(overwrite, name) is True for name in POSTING):
-            raise ServerMessageError("An ordinary role/member can still post in Introductions.")
+            raise ServerMessageError("An ordinary role/member can still post in #membercards.")
     rights = channel.permissions_for(bot)
     if not all(getattr(rights, name) for name in (
         "view_channel", "read_message_history", "send_messages", "embed_links"

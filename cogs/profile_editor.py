@@ -1,6 +1,13 @@
-"""Private, member-bound Profile V2 editor and explicit publication consent."""
+"""Simple, member-bound Profile V2 flow.
+
+Two entry points on the Profile Settings board:
+- **Update Profile** opens the private About Me form directly.
+- **Show on member card** shows a private preview; one confirm posts or
+  refreshes the member's card in #membercards.
+"""
 from __future__ import annotations
 
+import asyncio
 import logging
 import sqlite3
 
@@ -12,13 +19,18 @@ from services.server_service import ServerMessageError
 
 log = logging.getLogger(__name__)
 ERRORS = (ValueError, PermissionError, discord.HTTPException, sqlite3.Error, ServerMessageError)
-CHOICES = (("Games", "games"), ("Platforms", "platforms"), ("Member since", "member_since"))
+# A modal must be the first interaction response (within Discord's 3 s).
+OPEN_TIMEOUT = 2.2
 
 
 def _error(exc):
     if isinstance(exc, (directory.DirectoryError, ProfileConflict)):
         return str(exc)
-    log.warning("Profile editor unavailable (%s)", type(exc).__name__)
+    if isinstance(exc, ServerMessageError):
+        # Setup/permission policy refusal: staff can fix it with setup/repair.
+        log.warning("Member card channel needs staff review: %s", exc)
+        return "Member cards are not set up correctly yet. Ask staff to run server setup or repair."
+    log.warning("Profile editor unavailable (%s: %s)", type(exc).__name__, exc)
     return "Profile settings are unavailable. Please try again later or ask staff for help."
 
 
@@ -33,30 +45,15 @@ async def _check(interaction, guild_id, member_id):
     try:
         guild, actor_id = directory.actor(interaction)
         if guild.id != guild_id or actor_id != member_id:
-            raise directory.DirectoryError("This editor belongs to another member.")
+            raise directory.DirectoryError("This belongs to another member.")
         return True
     except ERRORS as exc:
         await _reply(interaction, _error(exc))
         return False
 
 
-def _hub_text(record):
-    state = record["state"]
-    if state == "published":
-        status = "A profile is published. Draft edits are private until you confirm a new preview."
-    elif state == "draft":
-        status = "No profile is published. Everything here is private until you confirm publication."
-    else:
-        status = "A prior directory operation needs staff review. Do not retry publication."
-    return ("**Update Profile**\n" + status
-            + "\nChoose what to share; never include private contact details or sensitive information.")
-
-
-async def _show_hub(interaction, record, notice=None):
-    text = _hub_text(record)
-    if notice:
-        text = f"{notice}\n\n{text}"
-    await _reply(interaction, text, view=ProfileHub(record))
+def _has_text(record):
+    return any(record[key] for key in LIMITS)
 
 
 class OwnedView(discord.ui.View):
@@ -66,7 +63,7 @@ class OwnedView(discord.ui.View):
 
     async def interaction_check(self, interaction):
         if self.is_finished():
-            await _reply(interaction, "This editor has expired. Reopen Update Profile.")
+            await _reply(interaction, "This has expired. Use Update Profile or Show on member card again.")
             return False
         return await _check(interaction, self.record["guild_id"], self.record["member_id"])
 
@@ -94,27 +91,30 @@ class AboutModal(discord.ui.Modal, title="About Me"):
         try:
             values = {key: item.value for key, item in self.inputs.items()}
             record = await directory.save_text(interaction, self.record, values)
-            await _show_hub(interaction, record, "Private draft saved.")
+            if record["state"] == "published":
+                text = ("✅ Saved. Your member card still shows the previous version. "
+                        "Press **Update member card** to refresh it.")
+            else:
+                text = ("✅ Saved privately. Nobody can see it yet. "
+                        "Press **Show on member card** to share it in #membercards.")
+            await _reply(interaction, text, view=SavedView(record))
         except ERRORS as exc:
             await _reply(interaction, _error(exc))
 
 
-class PublicFields(discord.ui.Select):
+class SavedView(OwnedView):
+    """Single follow-up after saving: share or refresh the member card."""
+
     def __init__(self, record):
-        self.record = dict(record)
-        selected = set(record["public_fields"].split(","))
-        super().__init__(placeholder="Choose optional public fields", min_values=0, max_values=3, row=2,
-                         options=[discord.SelectOption(label=label, value=key, default=key in selected)
-                                  for label, key in CHOICES])
+        super().__init__(record)
+        if record["state"] == "published":
+            self.share_button.label = "Update member card"
+        self.share_button.disabled = record["state"] not in ("draft", "published")
 
-    async def callback(self, interaction):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        try:
-            record = await directory.save_fields(interaction, self.record, self.values)
-            self.view.stop()
-            await _show_hub(interaction, record, "Private field choices saved. Nothing published.")
-        except ERRORS as exc:
-            await _reply(interaction, _error(exc))
+    @discord.ui.button(label="Show on member card", emoji="🪪", style=discord.ButtonStyle.success)
+    async def share_button(self, interaction, button):
+        self.stop()
+        await _preview(interaction, self.record)
 
 
 class ConfirmAction(OwnedView):
@@ -123,13 +123,20 @@ class ConfirmAction(OwnedView):
         self.action = action
         self.channel_id = channel_id
         self.approved_digest = approved_digest
+        if action == "publish":
+            label = "Update member card" if record["state"] == "published" else "Post member card"
+        else:
+            label = "Remove member card"
         button = discord.ui.Button(
-            label={"publish": "Publish Profile", "withdraw": "Withdraw Profile",
-                   "delete": "Delete Private Draft"}[action],
-            style=discord.ButtonStyle.primary if action == "publish" else discord.ButtonStyle.danger,
+            label=label, row=0,
+            style=discord.ButtonStyle.success if action == "publish" else discord.ButtonStyle.danger,
         )
         button.callback = self.confirm
         self.add_item(button)
+        if action == "publish" and record["message_id"] is not None:
+            remove = discord.ui.Button(label="Remove member card", row=0, style=discord.ButtonStyle.danger)
+            remove.callback = self.ask_withdraw
+            self.add_item(remove)
 
     async def confirm(self, interaction):
         # The durable revision check is the authoritative double-click guard.
@@ -138,80 +145,59 @@ class ConfirmAction(OwnedView):
         try:
             if self.action == "publish":
                 await directory.publish(interaction, self.record, self.channel_id, self.approved_digest)
-                await _reply(interaction, "Your confirmed profile is published in Introductions.")
-            elif self.action == "withdraw":
-                await directory.withdraw(interaction, self.record)
-                await _reply(interaction, "Profile withdrawn. Your private draft remains available.")
+                await _reply(interaction, f"✅ Your member card is now visible in <#{self.channel_id}>.")
             else:
-                record = await directory.delete_draft(interaction, self.record)
-                await _show_hub(interaction, record,
-                                "Private draft deleted. Any published card is unchanged; withdraw it separately.")
+                await directory.withdraw(interaction, self.record)
+                await _reply(interaction, "Member card removed. Your About Me stays private and saved.")
         except ERRORS as exc:
             await _reply(interaction, _error(exc))
 
-    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
+    async def ask_withdraw(self, interaction):
+        self.stop()
+        await _reply(interaction, "Remove your member card from #membercards?",
+                     view=ConfirmAction(self.record, "withdraw"))
+
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary, row=0)
     async def cancel(self, interaction, button):
         self.stop()
         await interaction.response.edit_message(content="Cancelled. Nothing changed.", embed=None, view=None)
 
 
-class ProfileHub(OwnedView):
-    def __init__(self, record):
-        super().__init__(record)
-        self.add_item(PublicFields(record))
-        self.preview_button.disabled = record["state"] not in ("draft", "published")
-        self.withdraw_button.disabled = record["message_id"] is None
-        if record["state"] in ("publishing", "withdrawing"):
-            self.about_button.disabled = True
-            for item in self.children:
-                if isinstance(item, PublicFields):
-                    item.disabled = True
-
-    @discord.ui.button(label="About Me", style=discord.ButtonStyle.primary, row=0)
-    async def about_button(self, interaction, button):
-        await interaction.response.send_modal(AboutModal(self.record))
-
-    @discord.ui.button(label="Gaming Setup", row=0)
-    async def gaming_button(self, interaction, button):
-        from cogs.games import open_game_selector
-        await open_game_selector(interaction)
-
-    @discord.ui.button(label="Roles & Preferences", row=0)
-    async def roles_button(self, interaction, button):
-        from cogs.roles import open_roles_preferences
-        await open_roles_preferences(interaction)
-
-    @discord.ui.button(label="Preview Profile", style=discord.ButtonStyle.primary, row=1)
-    async def preview_button(self, interaction, button):
+async def _preview(interaction, record):
+    if not interaction.response.is_done():
         await interaction.response.defer(ephemeral=True, thinking=True)
-        try:
-            embed, cid, approved_digest = await directory.preview(interaction, self.record)
-            await _reply(interaction,
-                         f"**Private preview** · Destination: <#{cid}>\n"
-                         "Confirm to make exactly this card visible to members who can read Introductions. "
-                         "Cancel leaves any existing public card unchanged.",
-                         embed=embed, allowed_mentions=directory.NO_MENTIONS,
-                         view=ConfirmAction(self.record, "publish", channel_id=cid,
-                                            approved_digest=approved_digest))
-        except ERRORS as exc:
-            await _reply(interaction, _error(exc))
-
-    @discord.ui.button(label="Withdraw Profile", row=3, style=discord.ButtonStyle.danger)
-    async def withdraw_button(self, interaction, button):
-        await _reply(interaction, "Remove your published card? Your private draft remains.",
-                     view=ConfirmAction(self.record, "withdraw"))
-
-    @discord.ui.button(label="Delete Private Draft", row=3, style=discord.ButtonStyle.danger)
-    async def delete_button(self, interaction, button):
-        await _reply(interaction, "Delete your private text and field choices? "
-                     "This does not remove a published card; withdraw that separately.",
-                     view=ConfirmAction(self.record, "delete"))
+    try:
+        if not _has_text(record) and record["message_id"] is None:
+            await _reply(interaction, "Your About Me is empty. Press **Update Profile** first.")
+            return
+        embed, cid, approved_digest = await directory.preview(interaction, record)
+        await _reply(interaction,
+                     f"**Preview** · This is exactly what members will see in <#{cid}>.",
+                     embed=embed, allowed_mentions=directory.NO_MENTIONS,
+                     view=ConfirmAction(record, "publish", channel_id=cid, approved_digest=approved_digest))
+    except ERRORS as exc:
+        await _reply(interaction, _error(exc))
 
 
 async def open_editor(interaction):
+    """Update Profile: open the About Me form directly."""
+    try:
+        record = await asyncio.wait_for(directory.open_draft(interaction), OPEN_TIMEOUT)
+    except asyncio.TimeoutError:
+        await _reply(interaction, "Discord was slow to respond. Please press Update Profile again.")
+        return
+    except ERRORS as exc:
+        await _reply(interaction, _error(exc))
+        return
+    await interaction.response.send_modal(AboutModal(record))
+
+
+async def open_membercard(interaction):
+    """Show on member card: private preview, then one confirm to post or refresh."""
     await interaction.response.defer(ephemeral=True, thinking=True)
     try:
         record = await directory.open_draft(interaction)
-        await _show_hub(interaction, record)
     except ERRORS as exc:
         await _reply(interaction, _error(exc))
+        return
+    await _preview(interaction, record)

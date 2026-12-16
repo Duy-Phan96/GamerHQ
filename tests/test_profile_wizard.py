@@ -6,7 +6,7 @@ import unittest
 
 import discord
 import test_role_settings as fixtures
-from cogs.profile_editor import ProfileHub
+from cogs.profile_editor import AboutModal
 from cogs.roles import RoleSelectionSession, RoleCategorySelect, ChooseRolesHubView, RoleToggleView
 from services import role_service as roles, role_panel_service as panels, managed_message_service as managed
 from database import db
@@ -150,21 +150,19 @@ class ProfileWizardTests(unittest.IsolatedAsyncioTestCase):
         interaction = self.interaction()
         self.member.joined_at = datetime(2026, 12, 1, tzinfo=timezone.utc)
         interaction.client = SimpleNamespace(guild_routes=None, legacy_guild_id=self.guild.id)
-        interaction.response.is_done = lambda: True
+        interaction.response.is_done = lambda: False
+        interaction.response.send_modal = AsyncMock()
         await ChooseRolesHubView().select_roles.callback(interaction)
         self.guild.fetch_member.assert_awaited_with(self.member.id)
-        view = interaction.followup.send.call_args.kwargs['view']
-        self.assertIsInstance(view, ProfileHub)
-        self.assertTrue(interaction.followup.send.call_args.kwargs['ephemeral'])
+        self.assertIsInstance(interaction.response.send_modal.call_args.args[0], AboutModal)
         role_interaction = self.interaction()
-        await view.roles_button.callback(role_interaction)
+        await ChooseRolesHubView().personal_details.callback(role_interaction)
         self.guild.fetch_member.assert_awaited_with(self.member.id)
         wizard = role_interaction.followup.send.call_args.kwargs['view']
         self.assertIsInstance(wizard, RoleSelectionSession)
         self.assertEqual(wizard.step, 0)
-        with patch('cogs.games.open_game_selector', new_callable=AsyncMock) as games:
-            await view.gaming_button.callback(interaction)
-            games.assert_awaited_once_with(interaction)
+        labels = [b.label for b in ChooseRolesHubView().children]
+        self.assertEqual(labels[:3], ['Update Profile', 'Show on member card', 'Personal Details'])
         interaction.response.send_modal = AsyncMock()
         await RoleToggleView('💡 Missing something?').children[0].callback(interaction)
         interaction.response.send_modal.assert_awaited_once()
@@ -261,7 +259,7 @@ class ProfileWizardTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn(absent, copy)
         self.assertIn('## Choose your platforms', copy)
         self.assertIn('Select the platforms you usually play on.', copy)
-        self.assertIn('Choose the events and gaming content you want to hear about.', copy)
+        self.assertIn('Choose the events and gaming content you want to hear about, ', copy)
         controls = [b.custom_id for m in self.board.messages.values() for b in m.view.children]
         self.assertFalse(any('gender-' in cid or 'age-' in cid or cid.endswith(('english', 'german')) for cid in controls))
         with patch.dict(roles.ROLE_GROUPS, {roles.PLAYSTYLE_GROUP: (roles.RoleOption('test-style', 'Test Style', '🎯'),)}), \

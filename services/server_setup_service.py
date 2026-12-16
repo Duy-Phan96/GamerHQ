@@ -52,6 +52,8 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
             ChannelSpec("🌍・hobbies", "forum"),
             ChannelSpec("👋・newbies"),
             ChannelSpec("👋・introductions"),
+            ChannelSpec("🪪・membercards"),
+            ChannelSpec("🏆・xp-progression"),
 
             ChannelSpec("🤖・bot-commands"),
             ChannelSpec("💡・suggestions"),
@@ -291,6 +293,13 @@ async def _repair_server(guild: discord.Guild, bot=None) -> tuple[list[str], lis
     from services.onboarding_service import migrate_onboarding
     changed, failed = await migrate_onboarding(guild, bot)
     changed[0:0] = ['[BOT ROLES] ' + note for note in group_notes]
+    from services.progression_structure import sync as sync_progression
+    await sync_progression(guild, bot, changed, failed)
+    from services.community_forums import ensure_starters
+    try:
+        await ensure_starters(guild, changed, failed)
+    except Exception:
+        failed.append('[FORUM] Forum welcome posts could not be checked; run repair again.')
     from services.instant_gaming_service import sync
     from services.server_service import ServerMessageError
     try:

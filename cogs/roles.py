@@ -213,6 +213,24 @@ class ChooseRolesHubView(discord.ui.View):
     async def select_roles(self, interaction: discord.Interaction, button: discord.ui.Button):
         await open_profile(interaction)
 
+    @discord.ui.button(
+        label="Show on member card",
+        emoji="🪪",
+        style=discord.ButtonStyle.success,
+        custom_id="gamerhq:roles:membercard",
+    )
+    async def show_membercard(self, interaction: discord.Interaction, button: discord.ui.Button):
+        from cogs.profile_editor import open_membercard
+        await open_membercard(interaction)
+
+    @discord.ui.button(
+        label="Personal Details",
+        style=discord.ButtonStyle.secondary,
+        custom_id="gamerhq:roles:personal",
+    )
+    async def personal_details(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await open_roles_preferences(interaction)
+
 
 class RoleSuggestionView(discord.ui.View):
     def __init__(self):

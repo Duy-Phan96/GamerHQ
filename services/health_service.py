@@ -77,12 +77,12 @@ async def _scan(guild, bot=None, *, messages=True):
         add('Runtime / commands','WARN' if missing else 'PASS','Missing registrations: '+', '.join(sorted(missing)) if missing else f'{len(inventory)} supported commands registered.')
         views = list(getattr(bot,'persistent_views',[]))
         ids = {getattr(child,'custom_id',None) for view in views for child in view.children}
-        required = {'gamerhq:roles:select','gamerhq:roles:suggest','gamerhq:suggestions:submit','gamerhq:suggestions:ACCEPTED','gamerhq:tickets:create','gamerhq:tickets:take','gamerhq:tickets:wait','gamerhq:tickets:close','gamerhq:offers:electricity'}
+        required = {'gamerhq:roles:select','gamerhq:roles:membercard','gamerhq:roles:suggest','gamerhq:suggestions:submit','gamerhq:suggestions:ACCEPTED','gamerhq:tickets:create','gamerhq:tickets:take','gamerhq:tickets:wait','gamerhq:tickets:close','gamerhq:offers:electricity'}
         add('Persistent controls','WARN' if not required <= ids else 'PASS','Restart/cog registration needs review.' if not required <= ids else f'{len(views)} persistent views registered; suggestion entry/review available.')
     groups = {
         'start-here': ['welcome','rules','announcements','choose-your-games','choose-your-roles','guide','looking-for-group','need-support'],
         'games': ['gaming-chat'],
-        'community': ['newbies','general','introductions','suggestions','bot-commands'],
+        'community': ['newbies','general','introductions','membercards','suggestions','bot-commands','xp-progression'],
         'events': ['create-event','public-events','community-events','tournaments','giveaways'],
     }
     channels = {}
@@ -116,7 +116,7 @@ async def _scan(guild, bot=None, *, messages=True):
                 if name == 'gaming-chat':
                     add(name, 'INFO', 'Optional community channel is absent.')
                     continue
-                add(name,'REPAIRABLE' if name in {'guide','suggestions','bot-commands','welcome','newbies','community-events','create-event','public-events'} else 'MANUAL_REVIEW','Expected channel is missing.'); continue
+                add(name,'REPAIRABLE' if name in {'guide','suggestions','bot-commands','welcome','newbies','community-events','create-event','public-events','membercards','xp-progression'} else 'MANUAL_REVIEW','Expected channel is missing.'); continue
             if not db.get_setting(f'managed_channel:{guild.id}:{name}') and name not in {'welcome', 'newbies', 'rules', 'announcements', 'general', 'introductions'}:
                 add(f'{name} mapping', 'RECONCILE', 'Existing channel needs linking. Run /server reconcile; no duplicate will be created.')
             default_parent = categories[0] if len(categories) == 1 else channel.category
@@ -124,7 +124,7 @@ async def _scan(guild, bot=None, *, messages=True):
             wanted_name = desired_channel_name(guild, name, channel.name)
             issue = channel.category_id != getattr(wanted_parent, 'id', channel.category_id) or channel.name != wanted_name
             add(name,'REPAIRABLE' if issue else 'PASS','Managed runtime state differs from Discord.' if issue else f'Channel {channel.id}; current Discord layout is accepted.')
-            if group=='start-here' or name=='suggestions':
+            if group=='start-here' or name in {'suggestions','xp-progression'}:
                 everyone=channel.overwrites_for(guild.default_role)
                 posting = everyone.send_messages is not False or any(o.send_messages is True and t!=guild.me and not (t in guild.roles and (t.permissions.administrator or t.permissions.manage_messages or t.permissions.manage_guild or t.permissions.moderate_members)) for t,o in channel.overwrites.items())
                 if posting: add(f'{name} permissions','REPAIRABLE','Normal posting is not fully disabled.')
@@ -519,6 +519,8 @@ async def _scan(guild, bot=None, *, messages=True):
     from services.role_panel_service import diagnostics as role_diagnostics
     role_issues = await role_diagnostics(guild, messages=messages)
     add('Role settings', 'WARN' if role_issues else 'PASS', '; '.join(role_issues) if role_issues else 'Managed role panels and notification mappings valid.')
+    from services.progression_structure import rank_role_status
+    add('XP rank roles', *rank_role_status(guild))
     return findings
 
 

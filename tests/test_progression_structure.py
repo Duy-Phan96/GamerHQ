@@ -1,0 +1,207 @@
+from pathlib import Path
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+import discord
+
+from database import db
+from services import progression_structure as structure
+
+
+class Role:
+    def __init__(self, ident, name, position, *, perms=0, default=False):
+        self.id, self.name, self.position = ident, name, position
+        self.permissions = discord.Permissions(perms)
+        self.managed, self._default = False, default
+
+    def is_default(self):
+        return self._default
+
+    def __lt__(self, other):
+        return self.position < other.position
+
+
+class Guild:
+    def __init__(self):
+        self.id = 1
+        self.owner_id = 7
+        self.everyone = Role(1, '@everyone', 0, default=True)
+        self.member_role = Role(2, 'Valorant', 1)
+        self.bot_role = Role(3, 'GamerHQ', 2, perms=8)
+        self.roles = [self.everyone, self.member_role, self.bot_role]
+        self.me = SimpleNamespace(id=99, top_role=self.bot_role,
+                                  guild_permissions=SimpleNamespace(manage_roles=True))
+        self.channels, self.text_channels, self.categories = [], [], []
+        self.default_role = self.everyone
+        self.next_id = 100
+        self.edit_role_positions = AsyncMock(side_effect=self._positions)
+
+    def get_role(self, ident):
+        return next((r for r in self.roles if r.id == ident), None)
+
+    def get_channel(self, ident):
+        return next((c for c in self.channels if c.id == ident), None)
+
+    async def create_role(self, *, name, permissions, **_):
+        self.next_id += 1
+        role = Role(self.next_id, name, 1, perms=permissions.value)
+        for other in self.roles:
+            if other.position >= 1 and not other.is_default():
+                other.position += 1
+        self.roles.append(role)
+        return role
+
+    async def _positions(self, *, positions, reason=None):
+        for role, position in positions.items():
+            role.position = position
+        ordered = sorted(self.roles, key=lambda r: (r.position, r.id))
+        for index, role in enumerate(ordered):
+            role.position = index
+
+
+def config(rewards=(), revision=3):
+    return {'revision': revision, 'rewards': list(rewards), 'leaderboard': {'enabled': False},
+            'xpSources': {'voice': {'enabled': True, 'xp': 5, 'windowMinutes': 10, 'dailyCap': 180},
+                          'chat': {'enabled': True, 'xp': 3}},
+            'achievements': [
+                {'id': 'first-game', 'name': 'First Game', 'emoji': '🎮', 'description': 'Add your first game.',
+                 'xp': 25, 'enabled': True, 'condition': {'type': 'external_signal', 'signal': 'first_game_added'}},
+                {'id': 'unsung-hero', 'name': 'Unsung Hero', 'emoji': '🕯️', 'description': 'Secret.', 'xp': 0,
+                 'enabled': True, 'collectionKind': 'hidden'}]}
+
+
+class Base(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.patch = patch.object(db, 'DB_PATH', Path(self.tmp.name) / 't.db')
+        self.patch.start()
+        db.init_db()
+        self.guild = Guild()
+
+    def tearDown(self):
+        self.patch.stop()
+        self.tmp.cleanup()
+
+
+class RoleTests(Base):
+    async def test_creates_eight_cosmetic_roles_once_and_orders_them_above_members(self):
+        changed, failed = [], []
+        roles = await structure.ensure_roles(self.guild, changed, failed)
+        self.assertEqual(failed, [])
+        self.assertEqual(list(roles), [rank.key for rank in structure.RANKS])
+        self.assertTrue(all(role.permissions.value == 0 for role in roles.values()))
+        ladder = sorted(roles.values(), key=lambda r: r.position)
+        self.assertEqual([r.name for r in ladder], [rank.label for rank in structure.RANKS])
+        self.assertGreater(ladder[0].position, self.guild.member_role.position)
+        self.assertLess(ladder[-1].position, self.guild.bot_role.position)
+        count = len(self.guild.roles)
+        again_changed = []
+        again = await structure.ensure_roles(self.guild, again_changed, [])
+        self.assertEqual(len(self.guild.roles), count)
+        self.assertEqual({k: r.id for k, r in again.items()}, {k: r.id for k, r in roles.items()})
+        self.assertEqual(again_changed, [])
+
+    async def test_adopts_existing_same_name_role_and_refuses_permissioned_one(self):
+        existing = Role(50, 'Bronze', 1)
+        bad = Role(51, 'Silver', 1, perms=8)
+        self.guild.roles += [existing, bad]
+        failed = []
+        roles = await structure.ensure_roles(self.guild, [], failed)
+        self.assertIs(roles['bronze'], existing)
+        self.assertNotIn('silver', roles)
+        self.assertTrue(any('Silver' in note for note in failed))
+
+
+class HealthTests(Base):
+    async def test_rank_role_status_is_read_only(self):
+        self.assertEqual(structure.rank_role_status(self.guild)[0], 'INFO')
+        roles = await structure.ensure_roles(self.guild, [], [])
+        count = len(self.guild.roles)
+        self.assertEqual(structure.rank_role_status(self.guild)[0], 'PASS')
+        roles['gold'].permissions = discord.Permissions(8)
+        state, detail = structure.rank_role_status(self.guild)
+        self.assertEqual(state, 'REPAIRABLE')
+        self.assertIn('Gold', detail)
+        self.assertEqual(len(self.guild.roles), count)
+
+
+class RewardTests(unittest.TestCase):
+    roles = {rank.key: SimpleNamespace(id=200 + i) for i, rank in enumerate(structure.RANKS)}
+
+    def test_adds_missing_rank_rewards_and_keeps_unrelated_ones(self):
+        other = {'id': 'vip', 'enabled': True, 'trigger': {'type': 'xp', 'xp': 5}, 'grants': [{'type': 'badge', 'badgeId': 'x'}]}
+        rewards, notes = structure.planned_rewards(config([other]), self.roles)
+        self.assertEqual(notes, [])
+        self.assertEqual(rewards[0], other)
+        bronze = next(r for r in rewards if r['id'] == 'rank-bronze')
+        self.assertEqual((bronze['trigger'], bronze['grants'], bronze['enabled']),
+                         ({'type': 'level', 'level': 1}, [{'type': 'role', 'roleId': 200}], True))
+        self.assertEqual(len(rewards), 9)
+        again, _ = structure.planned_rewards(dict(config(), rewards=rewards), self.roles)
+        self.assertEqual(again, rewards)
+
+    def test_owner_disabled_rank_and_foreign_role_use_are_respected(self):
+        off = {'id': 'rank-gold', 'name': 'Gold', 'enabled': False, 'trigger': {'type': 'level', 'level': 10},
+               'grants': [{'type': 'role', 'roleId': 1}]}
+        foreign = {'id': 'mine', 'enabled': True, 'trigger': {'type': 'level', 'level': 3},
+                   'grants': [{'type': 'role', 'roleId': 201}]}
+        rewards, notes = structure.planned_rewards(config([off, foreign]), self.roles)
+        self.assertIn(off, rewards)
+        self.assertFalse(any(r['id'] == 'rank-silver' for r in rewards))
+        self.assertTrue(notes and 'Silver' in notes[0])
+
+
+class SyncRewardTests(Base):
+    def runtime(self, cfg, enabled=True):
+        async def call(**kw):
+            if kw['contract_id'] == structure.UPDATE_CONFIG_API:
+                return {'config': kw['payload']['config']}
+            return {'config': cfg}
+        return SimpleNamespace(status=AsyncMock(return_value=SimpleNamespace(installed=True, enabled=enabled)),
+                               call_management=AsyncMock(side_effect=call))
+
+    async def test_writes_config_once_with_expected_revision(self):
+        roles = {'bronze': SimpleNamespace(id=300)}
+        rt = self.runtime(config())
+        changed = []
+        await structure.ensure_rewards(rt, self.guild, roles, changed, [])
+        update = rt.call_management.await_args_list[-1].kwargs
+        self.assertEqual((update['contract_id'], update['payload']['expectedRevision']), (structure.UPDATE_CONFIG_API, 3))
+        done = self.runtime(dict(config(), rewards=update['payload']['config']['rewards']))
+        await structure.ensure_rewards(done, self.guild, roles, [], [])
+        self.assertEqual(done.call_management.await_count, 1)
+
+    async def test_disabled_progression_is_reported_without_writes(self):
+        rt, failed = self.runtime(config(), enabled=False), []
+        self.assertIsNone(await structure.ensure_rewards(rt, self.guild, {'bronze': SimpleNamespace(id=1)}, [], failed))
+        rt.call_management.assert_not_awaited()
+        self.assertTrue(failed)
+
+
+class TextTests(unittest.TestCase):
+    def test_explainer_lists_real_sources_ranks_and_visible_achievements_only(self):
+        cfg = config([{'id': 'rank-bronze', 'name': 'Bronze', 'enabled': True, 'trigger': {'type': 'level', 'level': 1},
+                       'grants': [{'type': 'role', 'roleId': 5}]}])
+        text = structure.info_text(cfg)
+        self.assertTrue(text.startswith(structure.INFO_HEADER))
+        self.assertIn('5 XP per 10 active minutes', text)
+        self.assertIn('First game', text)
+        self.assertIn('**Bronze** · Level 1', text)
+        self.assertIn('Say Thanks', text)
+        self.assertNotIn('Unsung Hero', text)
+        self.assertNotIn('Chat messages give', text)
+        self.assertLessEqual(len(text), 2000)
+
+    def test_long_achievement_lists_are_trimmed_to_fit(self):
+        cfg = config()
+        cfg['achievements'] = [{'id': f'a{i}', 'name': 'N' * 60, 'description': 'D' * 90, 'xp': 10,
+                                'enabled': True, 'emoji': '🏅'} for i in range(40)]
+        text = structure.info_text(cfg)
+        self.assertLessEqual(len(text), 2000)
+        self.assertIn('## 📈 Your progress', text)
+
+
+if __name__ == '__main__':
+    unittest.main()
