@@ -34,8 +34,9 @@ Treat these as **distinct workstreams with separate backlogs, release gates and 
 
 - **Required reading first:** [docs/ROADMAP.md](docs/ROADMAP.md) (live / in progress / next) before selecting or starting work.
 - **Required upkeep:** documentation is part of done. In the same PR, update `docs/ROADMAP.md` when a feature starts, merges, ships or is dropped; update the affected feature docs and `CHANGELOG.md`.
-- **Every Production release** also updates the README status table (version, date, in development), moves released rows to *Live* in `docs/ROADMAP.md`, and adds `data/release_announcements/<VERSION>.md` with a Community and a Technical part. See [release announcements](docs/development/RELEASE_ANNOUNCEMENTS.md).
-- The bot only previews announcements in the Staff `server-log`; the owner decides with Send or Skip. Never post to `#announcements` or any public channel without that owner action.
+- **Every Production release** also updates the README status table (version, date, in development), moves released rows to *Live* in `docs/ROADMAP.md`, and adds `data/release_announcements/<VERSION>.md` written for members (benefit + where to go) with a short Technical part.
+- **Every member-facing feature** gets a guide in `data/guides/` in the same release; the bot keeps `#guide` in sync without duplicates.
+- To publish through the bot, add a file (`data/bot_posts/`); never ask for or use a bot token. The bot only previews posts in the Staff `server-log`; the owner decides with Send or Skip. Never post to a public channel without that owner action. See [announcements, bot posts and guides](docs/development/RELEASE_ANNOUNCEMENTS.md).
 
 ## Invariants
 
@@ -112,7 +113,7 @@ Start with the relevant row; do not load every document or historical report.
 | Task | Reference |
 | --- | --- |
 | Current status, what is live / next | [Roadmap and live status](docs/ROADMAP.md) |
-| Release announcement for #announcements | [Release announcements](docs/development/RELEASE_ANNOUNCEMENTS.md) |
+| Announcements, bot posts, #guide | [Announcements, posts and guides](docs/development/RELEASE_ANNOUNCEMENTS.md) |
 | SDLC / Definition of Done | [Software Development Lifecycle](docs/development/SDLC.md) |
 | Launch continuation / repeated failures | [Incident learning and current checkpoint](docs/development/LAUNCH_INCIDENT_LEARNING.md) |
 | Repository ownership / handoffs | [Repository Ownership and Handoffs](docs/development/REPOSITORY_OWNERSHIP_AND_HANDOFFS.md) |

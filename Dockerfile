@@ -27,6 +27,8 @@ COPY --chown=gamerhq:gamerhq database/ ./database/
 COPY --chown=gamerhq:gamerhq tools/ ./tools/
 COPY --chown=gamerhq:gamerhq data/games_seed.json data/game_catalog_expansion.json ./data/
 COPY --chown=gamerhq:gamerhq data/release_announcements/ ./data/release_announcements/
+COPY --chown=gamerhq:gamerhq data/bot_posts/ ./data/bot_posts/
+COPY --chown=gamerhq:gamerhq data/guides/ ./data/guides/
 USER gamerhq
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \

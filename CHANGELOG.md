@@ -4,7 +4,7 @@
 
 ### Added
 
-- Release announcements: after a release starts, the owner gets a private preview in `server-log` and decides with Send or Skip whether it is posted to `#announcements` (community part plus technical part, no pings, sent at most once). Texts live in `data/release_announcements/<VERSION>.md`; RC34 text included.
+- Bot posts and feature guides: release announcements (`data/release_announcements/<VERSION>.md`) and one-off posts (`data/bot_posts/`) are previewed privately in `server-log`; only the server owner can Send or Skip, each post at most once, no pings. Feature guides (`data/guides/`) are kept in sync in `#guide` on every start, edited in place without duplicates. First guide: XP & Ranks; RC34 and RC35 (draft) announcement texts.
 - Community Ranks (#511 R1): enabled Progression level-role rewards form a rank ladder; members keep only their highest rank role, and My Progression shows current rank, next rank and all ranks. No XP, Skill or permission change.
 - My Progression shows a private XP breakdown by source (owner idea 2026-12-16).
 - Public Progression board (#511 R1, roadmap P02): admin publishes and refreshes one pinned message with XP sources, ranks and the opt-in leaderboard.

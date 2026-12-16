@@ -77,7 +77,9 @@ async def startup(guild, bot):
     await emit(guild, f'deployment:{version}:{commit}', '🚀 GamerHQ Updated',
         f'**Version**\n{version} · {commit[:12]}\n\n**What’s New**\n' + release_notes() +
         '\n\n**Status**\n✅ Startup successful\n✅ Database ready\n✅ Persistent views loaded')
-    from services.release_announcement import offer
+    from services.feature_guides import sync as sync_guides
+    await sync_guides(guild)
+    from services.bot_posts import offer
     await offer(guild, version)
     from services.health_service import scan
     findings = await scan(guild, bot, messages=False)

@@ -14,7 +14,7 @@ _Last updated: 2026-12-16. Kept current with every Production release (see [AGEN
 | **In development** (`develop`) | RC35 Community Ranks and public Progression board, RC36 Community forums, then Say Thanks, Profile V2 and XP history |
 | **Roadmap and live status** | [docs/ROADMAP.md](docs/ROADMAP.md): what is live, what is being built, what comes next |
 | **Release path** | `feat/fix` → `develop` → `release/<version>-rcN` → `main` → owner-approved Production activation. See [release workflow](RELEASE_WORKFLOW.md) |
-| **Release announcements** | Every Production release gets an owner-approved post in `#announcements`. See [release announcements](docs/development/RELEASE_ANNOUNCEMENTS.md) |
+| **Announcements and guides** | Every Production release gets an owner-approved post in `#announcements`; every feature has a guide in `#guide`. See [announcements, posts and guides](docs/development/RELEASE_ANNOUNCEMENTS.md) |
 
 Three Discord environments: **GamerHQ Production** (the live community), **GamerHQ Staging** (production-like functional acceptance) and **Servertest** (fresh-install and template acceptance). Merging code never deploys it; Production changes only through owner-approved releases.
 
@@ -66,7 +66,7 @@ Marketplace messages are English. Electricity is a Germany-only electricity tari
 ### Administration
 
 - `/server setup` guides first-time configuration; `/server manage` opens everyday administration; owner-only `/server dev` keeps technical tools available. Changes retain existing previews and confirmations.
-- Private STAFF `server-log` announces deployed versions once and directs owners to settings needing review. When a release ships an announcement text, the owner gets a preview there and decides whether it is posted to `#announcements` ([release announcements](docs/development/RELEASE_ANNOUNCEMENTS.md)). See [production operations and safe DB recovery](docs/PRODUCTION_OPERATIONS.md).
+- Private STAFF `server-log` announces deployed versions once and directs owners to settings needing review. Release announcements and other bot posts are previewed there; the owner decides with Send or Skip. Feature guides in `#guide` are kept in sync from the repository ([announcements, posts and guides](docs/development/RELEASE_ANNOUNCEMENTS.md)). See [production operations and safe DB recovery](docs/PRODUCTION_OPERATIONS.md).
 - Optional [Instant Gaming setup](docs/INSTANT_GAMING.md) is an external owner configuration.
 
 - Inspect read-only diagnostics through Server Dev when deeper investigation is needed.
@@ -307,7 +307,7 @@ Do not include real ticket text, private invite codes or unredacted user data in
 ## Further documentation
 
 - [Roadmap and live status](docs/ROADMAP.md): start here to see what is live, in progress and next.
-- [Release workflow](RELEASE_WORKFLOW.md) and [release announcements](docs/development/RELEASE_ANNOUNCEMENTS.md).
+- [Release workflow](RELEASE_WORKFLOW.md) and [announcements, posts and guides](docs/development/RELEASE_ANNOUNCEMENTS.md).
 - [Repository instructions](AGENTS.md), [development workflow](docs/DEVELOPMENT_WORKFLOW.md), and [SDLC](docs/development/SDLC.md): selective context, validation, AI-assisted development and Definition of Done.
 
 - [Architecture](docs/ARCHITECTURE.md): interaction layer, services, persistence and managed Discord resources.

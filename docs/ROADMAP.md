@@ -35,7 +35,7 @@ with others, events/LFG, first game, boosting).
 | RC38 | Profile V2: voluntary member directory | #502, #607 | PR open | Merge first in develop order |
 | — | XP history ("what did I last get XP for", Progression 0.5.0) | xp-progression #38 | Skill released; Host PR follows #602 | Host integration PR |
 | Tooling | Automatic Staging updates from green `develop` | #609 | PR open | Merge after #602; one-time owner command on VPS |
-| Tooling | Release announcements with owner preview, README/roadmap rule | #610 | PR open | Merge after #609 |
+| Tooling | Release announcements, bot posts with owner Send/Skip, feature guides synced to #guide, README/roadmap rule | #610 | PR open | Merge after #609 |
 
 Merge order for `develop`: #607 → #602 → #609 → XP history → documentation PRs.
 
@@ -58,5 +58,5 @@ scheduled in the packages above.
 1. Find the package/row for your task. If none exists, add one under *In progress*.
 2. Work on a branch from `develop`, PR to `develop`, update the row in the same PR.
 3. On a Production release: move the rows to *Live*, update the header line, the
-   README status table and add `data/release_announcements/<VERSION>.md`
-   ([guide](development/RELEASE_ANNOUNCEMENTS.md)).
+   README status table, add `data/release_announcements/<VERSION>.md` and a guide in
+   `data/guides/` for every new feature ([guide](development/RELEASE_ANNOUNCEMENTS.md)).

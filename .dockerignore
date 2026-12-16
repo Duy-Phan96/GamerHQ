@@ -28,6 +28,10 @@
 !data/game_catalog_expansion.json
 !data/release_announcements/
 !data/release_announcements/*.md
+!data/bot_posts/
+!data/bot_posts/*.md
+!data/guides/
+!data/guides/*.md
 **/.env*
 !.env.example
 **/*.db*

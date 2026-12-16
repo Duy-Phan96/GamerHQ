@@ -1,78 +1,104 @@
-# Release announcements
+# Announcements, bot posts and feature guides
 
-Every Production release gets one post in the public `#announcements` channel so the
-community knows what changed. The post has two parts:
+Owner request 2026-12-16: members should learn about every change in plain words,
+every feature needs a guide they can read in Discord, and Claude/developers should
+be able to publish through the bot without holding a token. Everything is a
+reviewed file in this repository; the bot does the posting.
 
-- **Community**: plain language, what members notice and whether they need to do
-  anything. No issue numbers, no internals.
-- **Technical**: short, for interested members and contributors: version, fixed
-  issues, Skill versions, link to the changelog.
-
-Both parts are sent as one message with two embeds (community first, technical
-second). Nobody is pinged (`@everyone` and role mentions are disabled).
+| What | File | Where it appears | Owner action |
+| --- | --- | --- | --- |
+| Release announcement | `data/release_announcements/<VERSION>.md` | `#announcements` | Preview in `server-log`, **Send** or **Skip** |
+| One-off post (feature launch, event, notice) | `data/bot_posts/<name>.md` with `channel` and `expires` | `#announcements`, `#general`, `#guide` or `#community-events` | Preview in `server-log`, **Send** or **Skip** |
+| Feature guide | `data/guides/NN-key.md` | `#guide`, one message per feature | None: synchronized on every start |
 
 ## How it works
 
-1. The release PR adds `data/release_announcements/<VERSION>.md` (exact `VERSION`,
-   for example `1.0.0-beta.2-rc35.md`). The file ships in the image.
-2. After the release starts on a server, the bot posts the usual "GamerHQ Updated"
-   notice to the private Staff `server-log` and, below it, a **preview** of the
-   announcement exactly as members will see it. Nothing is public yet.
-3. Only the **server owner** can press **Send to announcements** or **Skip**.
-   - Send posts once to the managed announcements channel and replaces the buttons
-     with a link to the post.
-   - Skip closes the preview; nothing is posted.
-   - If sending fails or is uncertain, the bot does not resend. Check the channel and
-     post manually if needed.
-4. Each version is offered and sent at most once per server. A preview of an older
-   version cannot send after a newer one was offered.
+1. A PR adds or changes the file. It ships with the next image (Staging updates from
+   `develop`, Production with the next release).
+2. On start the bot
+   - creates missing feature guides in `#guide` and edits changed ones in place
+     (never a duplicate; unchanged guides are not touched),
+   - posts a private **preview** for the release announcement and every unexpired,
+     not yet handled bot post to the Staff `server-log`.
+3. Only the **server owner** can press **Send** or **Skip**. Send posts once to the
+   managed channel and links to it. If a send fails or is uncertain the bot does
+   not retry; check the channel and post manually if needed.
+4. Each post is offered and sent at most once per server. Nobody is pinged.
 
-Staging and Servertest show the same preview for release candidates, so the owner
-can test the text and the buttons there before Production.
+Staging shows the same previews and guides, so the owner can test text and buttons
+there before Production.
 
-Code: `services/release_announcement.py`, tests: `tests/test_release_announcement.py`.
+Code: `services/bot_posts.py`, `services/feature_guides.py`; tests:
+`tests/test_bot_posts.py`.
 
-## Template
+## Writing rules (most important)
 
-Copy into `data/release_announcements/<VERSION>.md`. Keep the headings exactly.
-Community part at most ~3,500 characters, technical part at most ~1,800 (Discord
-embed limits; longer text is cut).
+Write for members, not for developers. Lead with what they can **do now** and
+**where to go**, like: “GamerHQ now has an XP system! Read the XP & Ranks guide in
+{guide} and check {progression-board}.”
+
+- One headline about the benefit, then 2–4 short blocks with an emoji each.
+- Always point to a channel or guide (`{channel-name}` becomes a link,
+  `{progression-board}` the Progression board). Every new feature gets a guide in
+  `data/guides/` in the same release.
+- Say whether members need to do anything. No issue numbers, no internals in the
+  Community part; those go in the short Technical part.
+- English (the server language). Only what is live in this release.
+- No private data, member names, Discord IDs or security details.
+- A release text marked `Draft:` fails the tests once `VERSION` reaches that
+  release, so finalize it in the release PR.
+
+## Templates
+
+Release announcement or bot post:
 
 ```markdown
-# 🚀 GamerHQ Update: RCxx
+---
+channel: announcements
+expires: 2027-01-31
+---
+# 🏆 New: <benefit in a few words>
 
 ## Community
 
-One sentence: what this update is about.
+One sentence: what members can do now.
 
-🎮 **Area 1**
-• What changed, in members' words.
+🔊 / 🎯 / 🎮 short line per highlight.
 
-🏆 **Area 2**
-• What changed.
+👉 **Where to start**
+• Read the **<Feature>** guide in {guide}.
+• Try it in {channel-name}.
 
-Anything members need to do? Otherwise: "Nothing to do on your side."
-Found a bug or have an idea? Tell us in **need-support** or **suggestions**. 💜
+Nothing to do on your side / what to do. 💜
 
 ## Technical
 
-Version `x.y.z-rcN` · Host-only / with Skill update
-• Fix or feature (#issue)
-• Skills: Progression a.b.c, Event Manager a.b.c (or "unchanged")
-• Database/permissions: unchanged / what changed
+Version `x.y.z-rcN` · Skills unchanged / new versions
+• Change (#issue)
 • Changelog: https://github.com/Duy-Phan96/GamerHQ/blob/main/CHANGELOG.md
 ```
 
-## Writing rules
+Front matter is optional for release announcements (channel defaults to
+`announcements`, no expiry) and required for bot posts.
 
-- English (the server language), friendly, short lines with bullets.
-- Only things that are live in this release. Nothing about future plans unless the
-  owner wants a teaser.
-- No private data, member names, Discord IDs, server internals or security details.
-- Release PR author writes it; the owner approves it in the preview before sending.
+Feature guide (`data/guides/NN-key.md`, at most 1,900 characters, keep the first
+line stable because it identifies the message):
 
-## Earlier releases
+```markdown
+# 🏆 <Feature>
 
-RC34 was live before this feature existed. Its text is in
-[`1.0.0-beta.2-rc34.md`](../../data/release_announcements/1.0.0-beta.2-rc34.md) and
-is posted manually by the owner once.
+One sentence what it is.
+
+## How it works
+...
+
+## Where to find it
+...
+```
+
+## Existing texts
+
+- RC34 (`1.0.0-beta.2-rc34`) was live before this feature existed; the owner posts
+  it once by hand.
+- RC35 (`1.0.0-beta.2-rc35`) is a draft for the XP launch; the release PR finalizes it.
+- Guides: `10-xp-and-ranks`. Forums and Say Thanks guides follow with their releases.
