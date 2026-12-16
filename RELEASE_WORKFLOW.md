@@ -12,6 +12,21 @@
 - `test/<name>` — test-only change.
 - `chore/<name>` / `ci/<name>` — maintenance or CI work.
 
+## Branch reset 2026-12-16 (owner decision)
+
+The previous `develop` had no common history with `main` and lacked the RC33
+product code, so it could no longer be merged into `main`. It was renamed to
+`archive/develop-2026-12-16` (its open PRs moved with it) and a new `develop` was
+created from accepted `main` `241486318365de48ff105b4789d7bf86d43be34e` (RC33).
+Both `main` and `develop` are protected: PR required, strict status checks, no
+bypass, no force-push.
+
+- Treat the archive as read-only. Port useful work (for example community forums
+  #454 or small open PRs) in separate, reviewed PRs to `develop`; never merge the
+  archive wholesale.
+- The unfinished R5 release engine (#528) is not ported for now. Version-independent
+  Production activation is planned by generalizing the proven RC33 activation script.
+
 ## Normal change
 
 1. Start from `develop`.
@@ -24,8 +39,9 @@
 8. Freeze and validate that exact candidate; do not silently advance it to a newer `develop` head.
 9. Complete the required GamerHQ Discord/VPS acceptance for that exact candidate.
 10. Merge/tag on `main` only after the release candidate passes. `main` must never retain a `-dev` version.
-11. Record the release tag on the reviewed `main` commit. The VPS update script fast-forwards `main`; run it only when `origin/main` is the accepted release. See `DEPLOY.md`.
-12. After release planning advances, update `develop` once to the next planned `-dev` version; do not reuse an older accepted release number.
+11. Record the release tag `v<VERSION>` on the reviewed `main` commit. As of RC33 no Host tags exist yet; start with the next accepted candidate.
+12. Production activation is an owner-run VPS step with its own backup and rollback path. Today there are three paths: `scripts/update.sh` (fast-forward and build on the VPS), `scripts/update-reviewed-image.sh` (pre-qualified image, rejects Skill version changes) and the one-time `scripts/activate_reviewed_rc33.py`. A version-independent activation path is still open (#528); until it exists, pick the path per candidate in its release snapshot.
+13. After release planning advances, update `develop` once to the next planned `-dev` version; do not reuse an older accepted release number.
 
 ## Changelog discipline
 
