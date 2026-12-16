@@ -14,7 +14,12 @@ class Role:
     def __init__(self, ident, name, position, *, perms=0, default=False):
         self.id, self.name, self.position = ident, name, position
         self.permissions = discord.Permissions(perms)
-        self.managed, self._default = False, default
+        self.managed, self._default, self.hoist = False, default, False
+
+    async def edit(self, **changes):
+        for name, value in changes.items():
+            if name != 'reason':
+                setattr(self, name, value)
 
     def is_default(self):
         return self._default
@@ -44,9 +49,10 @@ class Guild:
     def get_channel(self, ident):
         return next((c for c in self.channels if c.id == ident), None)
 
-    async def create_role(self, *, name, permissions, **_):
+    async def create_role(self, *, name, permissions, hoist=False, **_):
         self.next_id += 1
         role = Role(self.next_id, name, 1, perms=permissions.value)
+        role.hoist = hoist
         for other in self.roles:
             if other.position >= 1 and not other.is_default():
                 other.position += 1
@@ -102,6 +108,14 @@ class RoleTests(Base):
         self.assertEqual(len(self.guild.roles), count)
         self.assertEqual({k: r.id for k, r in again.items()}, {k: r.id for k, r in roles.items()})
         self.assertEqual(again_changed, [])
+        self.assertTrue(all(role.hoist for role in roles.values()))
+
+    async def test_existing_rank_role_is_shown_as_its_own_member_list_group(self):
+        existing = Role(50, 'Bronze', 1)
+        self.guild.roles.append(existing)
+        roles = await structure.ensure_roles(self.guild, [], [])
+        self.assertIs(roles['bronze'], existing)
+        self.assertTrue(existing.hoist)
 
     async def test_adopts_existing_same_name_role_and_refuses_permissioned_one(self):
         existing = Role(50, 'Bronze', 1)
@@ -125,6 +139,15 @@ class HealthTests(Base):
         self.assertEqual(state, 'REPAIRABLE')
         self.assertIn('Gold', detail)
         self.assertEqual(len(self.guild.roles), count)
+
+
+class TemplatePathTests(Base):
+    async def test_template_path_never_creates_channel_or_roles_without_the_channel(self):
+        self.guild.text_channels = []
+        changed, failed = [], []
+        await structure.sync(self.guild, None, changed, failed, create_channel=False)
+        self.assertEqual((changed, failed), ([], []))
+        self.assertEqual(len(self.guild.roles), 3)
 
 
 class RewardTests(unittest.TestCase):
@@ -205,3 +228,23 @@ class TextTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TeamHoistTests(unittest.IsolatedAsyncioTestCase):
+    async def test_staff_and_moderator_become_own_groups_only_below_bot(self):
+        from services import bot_group_service as groups, staff_access, team_recruitment_roles as team
+        bot_role = Role(3, 'GamerHQ', 10)
+        staff, moderator, above = Role(4, 'Staff', 5), Role(5, 'Moderator', 4), Role(6, 'Owner', 20)
+        above.hoist = False
+        guild = SimpleNamespace(me=SimpleNamespace(top_role=bot_role),
+                                get_role=lambda ident: {5: moderator}.get(ident))
+        with (patch.object(staff_access, 'mapped_role', return_value=staff),
+              patch.object(team, 'mapping', return_value={'role_id': 5})):
+            notes = await groups.hoist_team_roles(guild)
+            self.assertTrue(staff.hoist and moderator.hoist)
+            self.assertEqual(len(notes), 2)
+            self.assertEqual(await groups.hoist_team_roles(guild), [])
+        with patch.object(staff_access, 'mapped_role', return_value=above), \
+             patch.object(team, 'mapping', return_value=None):
+            self.assertEqual(await groups.hoist_team_roles(guild), [])
+            self.assertFalse(above.hoist)

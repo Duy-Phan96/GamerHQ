@@ -4,6 +4,8 @@
 
 ### Added
 
+- Member list grouping: Server Structure (and Repair) now shows Staff, Moderators, the rank roles Bronze … Legend and the bot groups (🎵 Music Bots, 🤖 Gaming Bots) as separate groups in Discord's member list (hoist). Only the hoist flag changes on existing roles; bot groups are only filled when their roles exist, and missing bots are reported as information.
+- Template setup (`/server setup`, Server Structure) now runs the same follow-up as Update/Repair for resources it set up: XP explainer and board in `#xp-progression`, rank roles and rank rewards, forum default reaction and welcome posts. Nothing is created outside the template's reviewed rows.
 - Update/Repair finishes the Discord forum checklist for `discussions` and `hobbies`: default reaction 👍 when none is set, and one pinned, tagged bot welcome post per forum (stored ID, never duplicated). Health now checks `#xp-progression` (read-only) and the rank roles (`XP rank roles`, read-only).
 - XP & Progression structure: owner setup/repair (`/server manage` → Update/Repair) now creates the read-only `#xp-progression` channel in COMMUNITY with a pinned explainer (real XP sources, Say Thanks, ranks, visible achievements) and moves the public Progression board there; creates the permissionless rank roles Bronze … Legend once, orders them below Staff/team roles and above member roles, and links them as `rank-*` level rewards in the Progression configuration (`progression.update-config.v1`). Owner-disabled ranks and unrelated rewards are kept. The `#guide` XP entry is now a short pointer to `#xp-progression`.
 - Opt-in hobby roles (Movies & TV, Anime & Manga, Music, Tech & Coding, Sports & Fitness, Food & Cooking, Travel, Books, Art & Creativity, Photography) in `#choose-your-roles` → Interests & Notifications, matching the `#hobbies` forum tags. Created by the existing role sync during setup/repair; permissionless, no channel access, no pings. Guide `20-hobbies`.
@@ -17,6 +19,10 @@
 - Native Community forums `discussions` and `hobbies` (tags, guidelines, list layout, 7-day archive, required tag) in the reviewed template setup, adoption, restore and read-only health; moderator `/community post`, `/community poll` and `/community forum-post` with preview, one-time confirmation and private audit. Ported from archived #454 onto the RC33 base with recovery regression #569 (#466/#568). Planned for RC36; Staging acceptance pending. No new Core permission, no scheduled posts.
 - Profile V2 simplified after the first Staging test (#502): **Update Profile** opens About Me directly; new **Show on member card** button previews, posts, updates or removes the card; **Personal Details** keeps the age/gender flow. Cards move to a new bot-created read-only `#membercards` channel (setup/repair); `#introductions` is a normal chat again. Setup problems now show a clear staff hint instead of "Profile settings are unavailable". New member guide `20-member-cards`.
 - Opt-in Member Profiles V2 (#502): private editor, selected gaming fields and native avatar, exact preview/consent, one verified Introductions card with update/withdraw, separate draft deletion and departure cleanup. Additive tenant schema and read-only directory permissions; no public Progression data or photo upload. Staging acceptance pending.
+
+### Fixed
+
+- Staging/pilot mode: the per-guild startup work (deployment notice, feature-guide sync to `#guide`, bot-post previews, after-deploy self-test) never ran, because the process-wide ready listener is held in pilot mode. It now runs once per admitted guild inside its tenant scope after admission. Single-guild Production is unchanged.
 
 ### Documentation
 
