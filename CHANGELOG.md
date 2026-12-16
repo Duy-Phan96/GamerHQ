@@ -12,6 +12,11 @@
 
 - RC35 R0 inventory for XP activation and Community Ranks: existing Progression 0.3.0 surfaces, default XP/curve, rank gaps and read-only live check (#511, #458, #468).
 
+### Fixed
+
+- Deleting an event from its own chat no longer fails with Discord 10003 Unknown Channel when the final private notice has no channel left; the completed deletion is unchanged (#503).
+- Keep game titles whose first letter uppercases to several characters in the Other (#) section (#564).
+
 ### Changed
 
 - Re-establish `develop` from accepted `main` (RC33); previous history archived as `archive/develop-2026-12-16`.
