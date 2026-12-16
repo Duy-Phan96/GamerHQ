@@ -398,7 +398,7 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         labels = [child.label for child in view.children if isinstance(child, discord.ui.Button)]
         self.assertEqual(
             labels,
-            ['XP Sources', 'Level Curve', 'Achievements', 'Rewards', 'Announcements', 'Back to Skill'],
+            ['XP Sources', 'Level Curve', 'Achievements', 'Rewards', 'Announcements', 'Say Thanks', 'Back to Skill'],
         )
         self.assertIn('future web dashboard', _progression_overview(config))
 

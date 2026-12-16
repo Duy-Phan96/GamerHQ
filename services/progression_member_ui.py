@@ -107,6 +107,9 @@ class ProgressionView(OwnedView):
         self.leaderboard.disabled = not enabled
         self.visibility.disabled = not enabled and not visible
         self.visibility.label = "Leave Leaderboard" if visible else "Join Leaderboard"
+        from services.progression_achievements_ui import supports_collection
+        if not supports_collection(interaction.client):
+            self.remove_item(self.achievements)
 
     async def replace(self, interaction):
         status = await member_call(interaction, STATUS)
@@ -119,6 +122,14 @@ class ProgressionView(OwnedView):
         if await self.interaction_check(interaction):
             await interaction.response.defer()
             await self.replace(interaction)
+
+    @discord.ui.button(label="My Achievements", row=0)
+    async def achievements(self, interaction, button):
+        if await self.interaction_check(interaction):
+            await interaction.response.defer()
+            from services.progression_achievements_ui import show
+            await show(interaction)
+            self.stop()
 
     @discord.ui.button(label="Leaderboard", row=0)
     async def leaderboard(self, interaction, button):
