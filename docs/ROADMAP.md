@@ -33,7 +33,7 @@ with others, events/LFG, first game, boosting).
 | RC36 | Community forums `discussions` and `hobbies`, `/community post`, `/community poll` | #454, #596 | Merged to `develop` | Staging/Servertest acceptance; Discord Community must be enabled |
 | RC37 | Say Thanks and My Achievements (Progression 0.4.0, Event Manager 0.1.13) | #511, #602 | Merged to `develop` | Staging acceptance |
 | RC38 | Profile V2: voluntary member directory | #502, #607 | Merged to `develop` | Staging acceptance |
-| — | XP history ("what did I last get XP for", Progression 0.5.0) | xp-progression #38 | Skill released | Host integration PR |
+| — | XP history: recent XP in My Progression (Progression 0.5.0) | xp-progression #38, #611 | Merged to `develop` | Staging acceptance |
 | Tooling | Automatic Staging updates from green `develop` | #609 | Merged to `develop` | One-time owner command on the VPS |
 | Tooling | Release announcements, bot posts with owner Send/Skip, feature guides synced to #guide, README/roadmap rule | #610 | Merged to `develop` | Staging check: XP guide in #guide, post preview |
 

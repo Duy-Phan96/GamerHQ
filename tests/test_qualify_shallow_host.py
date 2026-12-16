@@ -24,9 +24,9 @@ def test_current_lock_and_reviewed_dockerfile():
     versions, urls = locked_packages(ROOT)
     assert versions["discord.py"]
     assert versions["gamerhq-skill-recurring-posts"] == "1.2.3"
-    assert versions["gamerhq-skill-xp-progression"] == "0.4.0"
+    assert versions["gamerhq-skill-xp-progression"] == "0.5.0"
     assert urls["gamerhq-skill-xp-progression"] == (
-        "https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.4.0/gamerhq_skill_xp_progression-0.4.0-py3-none-any.whl"
+        "https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.5.0/gamerhq_skill_xp_progression-0.5.0-py3-none-any.whl"
     )
     assert len(urls) == 3 and sum("/archive/" in url for url in urls.values()) == 2
     base = "docker.io/library/python@" + DIGEST
@@ -96,14 +96,14 @@ def test_base_ancestry_must_match():
 
 
 @pytest.mark.parametrize("replacement", [
-    "gamerhq-skill-xp-progression @ https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.4.0/gamerhq_skill_xp_progression-0.4.0-py3-none-any.whl",
-    "gamerhq-skill-xp-progression @ https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.4.0/gamerhq_skill_xp_progression-0.4.0-py3-none-any.whl#sha256=" + "0" * 64,
+    "gamerhq-skill-xp-progression @ https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.5.0/gamerhq_skill_xp_progression-0.5.0-py3-none-any.whl",
+    "gamerhq-skill-xp-progression @ https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.5.0/gamerhq_skill_xp_progression-0.5.0-py3-none-any.whl#sha256=" + "0" * 64,
     "gamerhq-skill-xp-progression @ https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/archive/1d1ae38c83cccb5ed85b0e3ed40e18fbec9d7c1f.zip",
 ])
 def test_progression_requires_exact_reviewed_wheel(tmp_path, replacement):
     (tmp_path / "requirements.lock").write_text((ROOT / "requirements.lock").read_text())
     lock = (ROOT / "requirements-skills.lock").read_text()
     (tmp_path / "requirements-skills.lock").write_text(lock.replace(
-        "gamerhq-skill-xp-progression @ https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.4.0/gamerhq_skill_xp_progression-0.4.0-py3-none-any.whl#sha256=8119e06c31005185993bab145704bade0b8fc139fafd92371b38335690915471", replacement))
+        "gamerhq-skill-xp-progression @ https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.5.0/gamerhq_skill_xp_progression-0.5.0-py3-none-any.whl#sha256=a8ad8f6a5a0804b6a11c40b2397c9bd61f25cb1550d988ade6885b555ece070e", replacement))
     with pytest.raises(ValueError, match="Unexpected external Skill lock entry"):
         locked_packages(tmp_path)

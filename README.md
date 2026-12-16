@@ -11,7 +11,7 @@ _Last updated: 2026-12-16. Kept current with every Production release (see [AGEN
 | | |
 | --- | --- |
 | **Production** | `1.0.0-beta.2-rc34`, live since 2026-12-16, tag `v1.0.0-beta.2-rc34` |
-| **In development** (`develop`) | Merged, awaiting Staging acceptance: Community Ranks and public Progression board, Community forums, Say Thanks and My Achievements, Profile V2, automatic Staging updates. Next: XP history |
+| **In development** (`develop`) | Merged, awaiting Staging acceptance: Community Ranks and public Progression board, Community forums, Say Thanks and My Achievements, Profile V2, recent XP history, automatic Staging updates |
 | **Roadmap and live status** | [docs/ROADMAP.md](docs/ROADMAP.md): what is live, what is being built, what comes next |
 | **Release path** | `feat/fix` → `develop` → `release/<version>-rcN` → `main` → owner-approved Production activation. See [release workflow](RELEASE_WORKFLOW.md) |
 | **Announcements and guides** | Every Production release gets an owner-approved post in `#announcements`; every feature has a guide in `#guide`. See [announcements, posts and guides](docs/development/RELEASE_ANNOUNCEMENTS.md) |
@@ -61,7 +61,7 @@ Marketplace messages are English. Electricity is a Germany-only electricity tari
 
 - **XP & Progression** (Skill, enabled in Production): members earn XP for voice time with others, completed events and LFG sessions, their first game choice and boosting. **My Progression** shows level and XP privately.
 - **Server Health** (`/server health`): an actionable read-only dashboard with a verdict, up to three prioritized actions and separate technical detail.
-- Coming next (see [roadmap](docs/ROADMAP.md)): Community Ranks Bronze to Legend, a public Progression board, Community forums, Say Thanks and a personal XP history.
+- Coming next (see [roadmap](docs/ROADMAP.md)): Community Ranks Bronze to Legend, a public Progression board, Community forums, Say Thanks with achievements and a recent XP history.
 
 ### Administration
 
