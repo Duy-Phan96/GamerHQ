@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Re-establish `develop` from accepted `main` (RC33); previous history archived as `archive/develop-2026-12-16`.
+
 ### Improved
 
 - Actionable read-only Server Health dashboard: four verdicts, at most three prioritized actions, paged findings and separate technical detail; existing scanner unchanged (ported from #482, refs #164).
