@@ -80,7 +80,10 @@ cards only change on an explicit update.
   maps it as `managed_channel:<guild>:membercards`, keeps its ID and history,
   and applies `profile_directory_policy.directory_overwrites`: everyone can read, ordinary
   members cannot post, react or create threads; staff moderation and the bot's
-  post/embed rights stay. `#introductions` is a normal writable member chat again.
+  post/embed rights stay. `#introductions` is a normal writable member chat again;
+  the template (`server_operations.introductions_rights`) undoes only the everyone
+  read-only bits an earlier build set. Setup/repair in the UI runs through the
+  template, so `#membercards` is also a `SERVER_BLUEPRINT` row.
 - If the channel is missing or not read-only, members get "Member cards are not
   set up correctly yet. Ask staff to run server setup or repair." instead of a
   generic error, and the reason is logged.
