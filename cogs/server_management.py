@@ -1452,8 +1452,13 @@ class ProgressionView(Menu):
         self.action('Announcements', self.announcements)
         if 'leaderboard' in config:
             self.action('Leaderboard', self.leaderboard)
+        self.action('Public Board', self.public_board)
         self.action('Say Thanks', self.say_thanks)
         self.action('Back to Skill', self.back)
+
+    async def public_board(self, interaction):
+        from cogs.progression_board import open_board
+        await open_board(interaction, self.guild, self.admin_id, self.config)
 
     async def say_thanks(self, interaction):
         from cogs.progression_appreciation import open_admin

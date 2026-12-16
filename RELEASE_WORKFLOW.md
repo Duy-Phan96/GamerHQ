@@ -39,7 +39,7 @@ bypass, no force-push.
 8. Freeze and validate that exact candidate; do not silently advance it to a newer `develop` head.
 9. Complete the required GamerHQ Discord/VPS acceptance for that exact candidate.
 10. Merge/tag on `main` only after the release candidate passes. `main` must never retain a `-dev` version.
-11. Record the release tag `v<VERSION>` on the reviewed `main` commit. As of RC33 no Host tags exist yet; start with the next accepted candidate.
+11. After owner acceptance, record the release tag `v<VERSION>` on the accepted `main` commit with the `Release tag` workflow (`workflow_dispatch` on `main`, input `commit`). It refuses `-dev` versions, commits outside `main` and moving an existing tag. First Host tag: `v1.0.0-beta.2-rc34`.
 12. Production activation is an owner-run VPS step with its own backup and rollback path. Today there are three paths: `scripts/update.sh` (fast-forward and build on the VPS), `scripts/update-reviewed-image.sh` (pre-qualified image, rejects Skill version changes) and the one-time `scripts/activate_reviewed_rc33.py`. A version-independent activation path is still open (#528); until it exists, pick the path per candidate in its release snapshot.
 13. After release planning advances, update `develop` once to the next planned `-dev` version; do not reuse an older accepted release number.
 

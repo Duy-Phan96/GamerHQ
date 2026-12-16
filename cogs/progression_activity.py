@@ -10,6 +10,7 @@ from discord.ext import commands, tasks
 from database import db
 from services.tenant_routing import tenant_cycle
 from services.progression_voice import VoiceWindowTracker
+from services import progression_ranks
 
 log = logging.getLogger(__name__)
 
@@ -285,6 +286,18 @@ class ProgressionActivity(commands.Cog):
     @commands.Cog.listener()
     async def on_member_update(self, before: discord.Member, after: discord.Member):
         await dispatch_member_progression_signals(self.bot, before, after)
+        await self._reconcile_rank(before, after)
+
+    async def _reconcile_rank(self, before, after):
+        """Keep one rank role after the Skill grants a higher one (#511 R1)."""
+        if getattr(after, "bot", False) or not progression_ranks.added_role_ids(before, after):
+            return
+        try:
+            ladder = await progression_ranks.load_ladder(getattr(self.bot, "skill_runtime", None), after.guild.id)
+            if ladder and progression_ranks.added_role_ids(before, after) & {rank.role_id for rank in ladder}:
+                await progression_ranks.reconcile_member_rank(after.guild, after, ladder)
+        except Exception:
+            log.warning("Progression rank reconciliation failed guild=%s", after.guild.id, exc_info=True)
 
     @commands.Cog.listener()
     async def on_voice_state_update(self, member, before, after):
