@@ -10,7 +10,7 @@ from discord.ext import commands, tasks
 from database import db
 from services.tenant_routing import tenant_cycle
 from services.progression_voice import VoiceWindowTracker
-from services import progression_ranks
+from services import progression_dailies, progression_ranks
 
 log = logging.getLogger(__name__)
 
@@ -76,6 +76,16 @@ CHAT_TYPES = (discord.MessageType.default, discord.MessageType.reply)
 BOOST_TYPES = tuple(getattr(discord.MessageType, name) for name in (
     "premium_guild_subscription", "premium_guild_tier_1", "premium_guild_tier_2", "premium_guild_tier_3")
     if hasattr(discord.MessageType, name))
+
+
+def is_hobbies_post(guild, message) -> bool:
+    """A new post or a reply inside the managed #hobbies forum."""
+    channel = getattr(message, "channel", None)
+    parent_id = getattr(channel, "parent_id", None)
+    if parent_id is None:
+        return False
+    raw = db.get_setting(f"managed_channel:{guild.id}:hobbies")
+    return bool(raw) and str(raw).isdigit() and int(raw) == int(parent_id)
 
 
 def boost_messages_enabled(guild) -> bool:
@@ -297,6 +307,8 @@ class ProgressionActivity(commands.Cog):
         self._chat_last = {}
         self._config_cache = {}
         self._rank_cursor = {}
+        from services.progression_member_ui import XpGuideEntry
+        bot.add_view(XpGuideEntry())
         self.voice_sampler.start()
         self.backfill_ranks.start()
 
@@ -383,6 +395,10 @@ class ProgressionActivity(commands.Cog):
         if message.type not in CHAT_TYPES:
             return
         config = await self._cached_config(guild)
+        if progression_dailies.enabled_in(config) and not getattr(message, "webhook_id", None):
+            await self._daily(guild, message.author.id, "messages")
+            if is_hobbies_post(guild, message):
+                await self._daily(guild, message.author.id, "hobbies")
         source = dict(((config or {}).get("xpSources") or {}).get("chat") or {})
         if not source.get("enabled"):
             return
@@ -398,6 +414,25 @@ class ProgressionActivity(commands.Cog):
             await emit_progression_award_notice(guild, payload, dict(response or {}))
         except Exception:
             log.warning("Progression award notice unavailable guild=%s", guild.id)
+
+    async def _daily(self, guild, member_id, task, amount=1):
+        try:
+            await progression_dailies.progress(getattr(self.bot, "skill_runtime", None), guild, member_id, task, amount)
+        except Exception:
+            log.warning("Dailies progress unavailable guild=%s task=%s", guild.id, task, exc_info=True)
+
+    @commands.Cog.listener()
+    async def on_raw_reaction_add(self, payload):
+        """Dailies: a reaction on someone else's message."""
+        guild = self.bot.get_guild(payload.guild_id) if payload.guild_id else None
+        member = getattr(payload, "member", None)
+        if guild is None or member is None or member.bot:
+            return
+        author_id = getattr(payload, "message_author_id", None)
+        if author_id is not None and int(author_id) == member.id:
+            return
+        if progression_dailies.enabled_in(await self._cached_config(guild)):
+            await self._daily(guild, member.id, "react")
 
     @commands.Cog.listener()
     async def on_member_update(self, before: discord.Member, after: discord.Member):
@@ -443,11 +478,13 @@ class ProgressionActivity(commands.Cog):
                 log.warning("Completion page unavailable guild=%s error=%s",guild.id,type(exc).__name__)
             config = await self._enabled_config(guild)
             source = dict(((config or {}).get("xpSources") or {}).get("voice") or {})
+            exclude_deafened = source.get("excludeDeafened") is True
+            if progression_dailies.enabled_in(config):
+                await self._sample_dailies(guild, exclude_deafened)
             if not source.get("enabled"):
                 self._voice_windows.clear_guild(guild.id)
                 continue
             window = max(1, int(source.get("windowMinutes", 10)))
-            exclude_deafened = source.get("excludeDeafened") is True
             minute = int(time.time()) // 60
             eligible = {member.id for channel in guild.voice_channels
                 for member in eligible_voice_members(guild, channel, exclude_deafened=exclude_deafened)}
@@ -466,6 +503,19 @@ class ProgressionActivity(commands.Cog):
                     await emit_progression_award_notice(guild, payload, dict(response or {}))
                 except Exception:
                     log.warning("Progression award notice unavailable guild=%s", guild.id)
+
+    async def _sample_dailies(self, guild, exclude_deafened):
+        """One Dailies voice minute per eligible member (same rule as Voice XP)."""
+        runtime = getattr(self.bot, "skill_runtime", None)
+        for channel in guild.voice_channels:
+            for member in eligible_voice_members(guild, channel, exclude_deafened=exclude_deafened):
+                await self._daily(guild, member.id, "voice")
+        try:
+            await progression_dailies.retry_pending(runtime, guild)
+            if int(time.time()) // 60 % 60 == 0:
+                progression_dailies.prune(guild.id)
+        except Exception:
+            log.warning("Dailies maintenance unavailable guild=%s", guild.id)
 
     @voice_sampler.before_loop
     async def before_voice_sampler(self):

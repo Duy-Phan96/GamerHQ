@@ -393,6 +393,7 @@ def planned_policy(config):
     """Owner decisions (Duy, 2026-12-16), applied only over untouched Skill defaults.
 
     Chat: a little XP at most every 10 minutes. Boosting: XP for every boost.
+    Dailies (2026-12-17): the ``dailies`` source is added once, then left alone.
     Returns (xpSources, achievements, notes); unchanged parts are returned as-is.
     """
     sources = {key: dict(value) for key, value in ((config or {}).get('xpSources') or {}).items()}
@@ -402,6 +403,11 @@ def planned_policy(config):
     if chat and all(chat.get(key) == value for key, value in OLD_CHAT.items()):
         chat.update(NEW_CHAT)
         notes.append('[XP] Chat XP set to 2 XP at most every 10 minutes (max 40/day)')
+    from services import progression_dailies
+    dailies = progression_dailies.planned_source(config)
+    if dailies is not None:
+        sources[progression_dailies.SOURCE] = dailies
+        notes.append(f'[XP] Dailies on: {progression_dailies.TASK_XP} XP per daily task plus bonus')
     for item in achievements:
         if item.get('id') == 'server-booster' and item.get('repeatable') is False:
             item['repeatable'] = True
@@ -561,9 +567,16 @@ def info_text(config, *, say_thanks=True):
     achievements = achievement_lines(config)
     if achievements:
         parts += ['', '## 🎖️ Achievements'] + achievements + [HIDDEN_NOTE]
+    from services import progression_dailies
+    if progression_dailies.enabled_in(config):
+        parts += ['', '## 📅 Dailies', 'Four small tasks, new every day at midnight (Berlin time):']
+        parts += [f'• {task.emoji} {task.label}' for task in progression_dailies.TASKS]
+        parts += [f'Each gives **{progression_dailies.TASK_XP} XP**, all four together give '
+                  f'**{progression_dailies.TASK_XP * progression_dailies.BONUS_UNITS} XP** bonus.']
     parts += ['', '## 📈 Your progress',
-              'Use `/profile` → **My Progression**: level, XP, rank, next rank, recent XP and achievements. '
-              'Only you can see it. There you can also join the leaderboard (opt-in).']
+              'Use the buttons below or `/profile` → **My Progression**: level, XP, rank, next rank, '
+              'recent XP, achievements and your Dailies. Only you can see it. '
+              'There you can also join the leaderboard (opt-in).']
     text = '\n'.join(parts)
     while len(text) > LIMIT and achievements:
         achievements.pop()
@@ -578,8 +591,9 @@ async def publish(guild, channel, runtime, config, actor_id, changed):
     from services.server_service import upsert_fixed_message
     say_thanks = True
     content = resolve_channel_placeholders(guild, info_text(config, say_thanks=say_thanks))
+    from services.progression_member_ui import XpGuideEntry
     await upsert_fixed_message(channel, setting_key=INFO_KEY.format(guild_id=guild.id), content=content, pin=True,
-        recover_match=lambda m: (m.content or '').startswith(INFO_HEADER),
+        view=XpGuideEntry(), recover_match=lambda m: (m.content or '').startswith(INFO_HEADER),
         allowed_mentions=discord.AllowedMentions.none())
     changed.append('[XP] Updated pinned XP guide in #xp-progression')
     target = await ensure_leaderboard(guild, changed)
