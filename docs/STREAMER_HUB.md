@@ -1,4 +1,43 @@
-# Twitch Streamer Hub — hidden beta
+# Streamer Hub
+
+## Streamer slots — a core GamerHQ promise (owner decision 2026-12-17)
+
+**Why this matters:** a fixed, recurring slot in which a streamer plays *with* the
+GamerHQ community is one of the main reasons streamers and members join GamerHQ.
+Smaller streamers are approached with exactly this offer. Keep it working, simple
+and visible; treat regressions here like launch blockers.
+
+How it works (Host-only, Event Manager Skill unchanged):
+
+1. **Streamer role.** `/lfg streamer-hub-setup` (Manage Server) creates or links the
+   permissionless **🎥 Streamer** role and the public read-only
+   `📅・stream-schedule` channel in EVENTS. Idempotent; an ambiguous or private
+   existing channel is reported, never overwritten. Staff give streamers the role.
+2. **Slot request.** Streamers do not create events themselves. **Create Event**
+   (or **Suggest an Event**) opens the request form; for Streamer role holders it is
+   titled *Request a Streamer Slot* and the request is marked as a streamer slot.
+   See [event requests](EVENT_REQUESTS.md).
+3. **Review and creation.** An Event Manager or admin reviews it in the private
+   request chat and presses **Create Event** there. The builder opens prefilled
+   (title, game, description with requested time and repeat, requester as event
+   member, *Official Event* type). The team picks weekday and time and creates it.
+4. **Hand-over.** An administrator opens the event and uses **Assign Organizer**
+   to make the streamer the organizer. The Host accepts Streamer role holders as
+   eligible official organizers (`hosts/gamerhq/management_actor_authority.py`), so
+   the streamer then manages the event under **My Events → Official Events**.
+5. **Schedule.** Every 30 s the Host projects public, official events whose
+   organizer holds the Streamer role into one pinned message in
+   `#stream-schedule` (`services/streamer_schedule.py`): weekday, time, streamer,
+   title, game, next date and a Join link to the public event card. Mentions are
+   suppressed; the message is only edited when its content changes.
+6. **Voice.** Unchanged Event Manager behavior: no voice channel while nobody is
+   there; the first join creates the temporary event voice.
+
+Twitch live notices below remain a separate, optional beta.
+
+---
+
+## Twitch live notices — hidden beta
 
 The beta connects an approved Discord streamer to a verified Twitch account and
 posts a fixed live notice in the persisted `stream-updates` channel. It is disabled

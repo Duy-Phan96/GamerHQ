@@ -2,6 +2,18 @@
 
 _Owner direction clarified 2026-12-03; actionable plan, not a claim that all checks passed._
 
+## Events V2 + Streamer Hub — high priority (owner 2026-12-17)
+
+Owner direction: the event team (admins, Event Managers) creates events; members
+and streamers suggest them, ideally as weekly events, without any level gate.
+**Streamer slots are one of GamerHQ's main selling points**: every streamer gets a
+fixed recurring slot to play with the community; the owner starts contacting
+smaller streamers in the week of 2026-12-21, so the flow must be tested on Staging
+by 2026-12-20. Host-only on top of #638 (E1); Event Manager Skill unchanged.
+Details: [event requests](../EVENT_REQUESTS.md), [Streamer Hub](../STREAMER_HUB.md).
+Superseded: level-based event slots (L10 = 1 …) and member self-service creation
+as default (switchable with `/lfg creation-policy`).
+
 ## RC35 — XP activation and Community Ranks (in development), 2026-12-16
 
 Base `develop` = RC33. Draft #594: R0 inventory, R1 ranks (owner decision: Bronze 1, Silver 5, Gold 10, Platinum 20, Diamond 35, Master 50, Grandmaster 75, Legend 100; not hoisted) and the public Progression board. No Skill change; XP activation is an owner action in `/server manage`. Next: owner read-only live check, exact CI, Staging acceptance, then release via `release/…-rc35`.

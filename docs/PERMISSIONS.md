@@ -32,7 +32,7 @@ For roles, use **Server Settings → Roles → a role assigned to the actual Gam
 | Public boards | onboarding_service.guide_overwrites / set_read_only preserve relevant custom policy while restricting member posts/threads; Staff/GamerHQ can publish |
 | Instant Gaming feeds | instant_gaming_service.overwrites: News/Deals public read-only; Purchases/Ranking explicitly private; internal Staff posting follows the category |
 | Staff identification | onboarding_service.is_staff recognizes non-default, non-managed roles with administrator/manage_guild/manage_messages/moderate_members |
-| Tickets | ticket_service.private and check_private: creator + authorized Staff + GamerHQ; closed tickets preserve history and lock creator posting |
+| Tickets | ticket_service.private and check_private: creator + authorized Staff + GamerHQ; EVENT_REQUEST only adds the existing reviewed permissionless Event Manager role to that verified ticket chat (read/history/send while open; read-only when closed). No category, audit log, application or other support ticket access; no new Core permission. Old dedicated role access must be revoked and verified before an owner-confirmed remap; the entry action is hidden without a valid reviewed mapping. |
 | Suggestions | cogs/suggestions.py private_overwrites and existing STAFF aliases/inbox mapping |
 | Server Log | server_log_service: stored STAFF channel only; everyone/nonstaff denied view, Staff read/history, GamerHQ post/embed. No startup creation; unsafe visibility blocks notices. Administrators bypass Discord denies. |
 | Game areas | game_service creates category/children gated by the game's role; @everyone denied visibility |
@@ -154,7 +154,7 @@ Accept role assignment uses owner-configured existing dedicated role with exact
 permission fingerprint, current hierarchy and channel grants checked. Moderator
 may have Manage Messages, Manage Threads and Moderate Members only (existing
 Staff ticket visibility applies); Event Manager role has zero direct permissions,
-no arbitrary private access. No Administrator, Manage Server, Manage Roles,
+no arbitrary private access (only the typed EVENT_REQUEST chat exception described above). No Administrator, Manage Server, Manage Roles,
 Kick/Ban or role creation. Durable pending grant is verified before acceptance;
 uncertain effects are observed, never replayed automatically.
 
