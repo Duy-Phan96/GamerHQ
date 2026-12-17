@@ -121,6 +121,7 @@ class BotPostTests(Base):
         await view.send.callback(self.interaction())
         kwargs = self.target.send.await_args.kwargs
         self.assertEqual([e.title for e in kwargs['embeds']], ['🚀 Update'])  # technical part stays in staff preview
+        self.assertIsNone(kwargs['embeds'][-1].footer.text)  # no technical footer for members
         self.assertFalse(kwargs['allowed_mentions'].everyone)
         self.assertEqual(service.state(1, f'release-{VERSION}'), 'sent:555')
         again = self.interaction()
