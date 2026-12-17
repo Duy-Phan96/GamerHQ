@@ -2,6 +2,7 @@
 from services.operation_context import measured
 import asyncio
 import logging
+import json
 import time
 from types import SimpleNamespace
 
@@ -13,7 +14,7 @@ from services.server_service import ServerMessageError, upsert_fixed_message
 from services.community_structure_service import resource_key
 from cogs.suggestions import private_overwrites, STAFF_ALIASES
 from services import staff_access
-from services.discord_permissions import TICKET_WRITE, resource_issues, unsupported_overwrite_bits
+from services.discord_permissions import TICKET_WRITE, resource_issues, unsupported_overwrite_bits, role_below_host
 from database import tenants
 
 log = logging.getLogger(__name__)
@@ -23,9 +24,11 @@ ENTRY_TEXT = ('# 🆘 Need Support?\n\nNeed help with GamerHQ?\n\n'
     'Create a private support ticket and a member of the team will help you.\n\n'
     'Use a ticket for things like:\n- bot problems\n- role or permission issues\n- LFG problems\n'
     '- voice-channel problems\n- account/server questions\n- reporting a technical issue\n\n'
-    'Please do not include passwords, payment details or other sensitive information.')
+    'Please do not include passwords, payment details or other sensitive information.\n\n'
+    'Want to set up your own events? Talk to an Event Manager.')
 TICKET_TYPES = {
     'GENERAL_SUPPORT': 'General Support',
+    'EVENT_REQUEST': 'Event Request',
     'ELECTRICITY_REQUEST': 'Electricity Tariff Request',
     'HOUSEHOLD_CHECK_REQUEST': 'Haushaltscheck',
     'ENERGY_SUPPORT': 'Energy Support',
@@ -38,7 +41,8 @@ TEAM_APPLICATIONS = {
     'COMMENTATOR_APPLICATION': ('Commentator', 'Which games would you like to cast?'),
 }
 TICKET_TYPES.update({kind: label + ' Application' for kind, (label, _) in TEAM_APPLICATIONS.items()})
-ACTIVE_TICKET_TYPES = {'GENERAL_SUPPORT', 'ELECTRICITY_REQUEST'}
+EVENT_REQUEST = 'EVENT_REQUEST'
+ACTIVE_TICKET_TYPES = {'GENERAL_SUPPORT', 'ELECTRICITY_REQUEST', EVENT_REQUEST}
 # Legacy types remain readable/closable, but cannot open new requests.
 REQUEST_COPY = {
     'ELECTRICITY_REQUEST': ('⚡ Electricity Tariff Request',
@@ -65,6 +69,103 @@ _user_locks, _ticket_locks, _recovery_locks, _entry_locks = {}, {}, {}, {}
 
 def staff(member):
     return member.id == member.guild.owner_id or any(is_staff(role) for role in member.roles)
+
+
+def event_request_role(guild):
+    """Only the existing owner-reviewed, permissionless Event Manager mapping."""
+    from services import team_recruitment_roles as roles
+    try:
+        bound = roles.mapping(guild, roles.EVENT)
+        if not isinstance(bound, dict) or type(bound.get('role_id')) is not int:
+            return None
+        role = guild.get_role(bound['role_id'])
+        if (role is None or not role_below_host(role, guild.me)
+                or role.permissions.value != 0 or bound.get('permissions') != 0):
+            return None
+        return role
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def event_request_reviewer(guild, member, item):
+    if (item.get('ticket_type') != EVENT_REQUEST or member is None
+            or member.bot or member.guild.id != guild.id):
+        return False
+    role = event_request_role(guild)
+    return bool(role and any(held.id == role.id for held in member.roles))
+
+
+def can_review(guild, member, item):
+    return staff(member) or event_request_reviewer(guild, member, item)
+
+
+def event_request_overwrite(item):
+    return discord.PermissionOverwrite(view_channel=True, read_message_history=True,
+        send_messages=item['status'] != 'CLOSED', send_messages_in_threads=False,
+        create_public_threads=False, create_private_threads=False)
+
+
+def event_request_role_grant(channel, role, overwrite, *, reservation=None):
+    """Recognize only the exact role grant on a typed, tenant-owned ticket.
+
+    A reservation is supplied only by the existing reviewed creation recovery
+    after checking marker uniqueness. Normal checks require a saved channel ID.
+    """
+    guild = channel.guild
+    if not isinstance(channel, discord.TextChannel):
+        return False
+    current = event_request_role(guild)
+    if current is None or current.id != role.id or role.permissions.value != 0:
+        return False
+    with db.connect() as conn:
+        row = conn.execute('SELECT * FROM support_tickets WHERE guild_id=? AND channel_id=?',
+                           (guild.id, channel.id)).fetchone()
+    item = dict(row) if row else None
+    if item is None and reservation is not None:
+        saved = get(reservation['id'])
+        if saved == reservation and not saved['channel_id']:
+            item = saved
+    return bool(item and item['ticket_type'] == EVENT_REQUEST and item['guild_id'] == guild.id
+                and channel.topic == marker(guild.id, item['id'])
+                and str(channel.category_id) == db.get_setting(f'managed_category:{guild.id}:support-tickets')
+                and overwrite == event_request_overwrite(item))
+
+
+def event_request_payload(game, schedule, rhythm, description, level):
+    """Compact bounded request, stored in the existing description column."""
+    values = {}
+    for key, raw, maximum in (('game', game, 70), ('schedule', schedule, 100),
+                               ('rhythm', rhythm, 50), ('description', description, 300)):
+        value = raw.strip()
+        if not 1 <= len(value.encode('utf-16-le')) // 2 <= maximum:
+            raise ValueError(f'Provide {key} (1–{maximum} characters).')
+        if key != 'description' and any(char in value for char in '\r\n'):
+            raise ValueError(f'Provide {key} on one line.')
+        values[key] = value
+    values['level'] = level if type(level) is int and level >= 0 else None
+    encoded = json.dumps(values, ensure_ascii=False, separators=(',', ':'))
+    if len(encoded) > 900:
+        raise ValueError('Please shorten your event request.')
+    return encoded
+
+
+def event_request_member(guild, actor):
+    if guild is None or actor is None or getattr(getattr(actor, 'guild', None), 'id', None) != guild.id:
+        raise ValueError('Event requests are available to current server members.')
+    tenants.require_guild(guild.id)
+    member = guild.get_member(actor.id)
+    if member is None or member.bot or member.guild.id != guild.id:
+        raise ValueError('Event requests are available to current server members.')
+    return member
+
+
+async def open_event_request(guild, actor, title, game, schedule, rhythm, description, *, level=None):
+    member = event_request_member(guild, actor)
+    title = title.strip()
+    if not 1 <= len(title.encode('utf-16-le')) // 2 <= 80 or any(char in title for char in '\r\n'):
+        raise ValueError('Provide an event title (1–80 characters, one line).')
+    payload = event_request_payload(game, schedule, rhythm, description, level)
+    return await open_ticket(guild, member, title, payload, 'LFG', ticket_type=EVENT_REQUEST)
 
 
 def recruitment_key(guild, kind):
@@ -178,8 +279,8 @@ def _overview(guild, *, closed):
             'ticket_type': item.get('ticket_type', 'GENERAL_SUPPORT'),
             'channel_id': channel.id if ready else None,
             'channel_ready': ready,
-            'assigned_staff_id': assigned.id if assigned and staff(assigned) else None,
-            'assigned_name': assigned.display_name if assigned and staff(assigned) else None,
+            'assigned_staff_id': assigned.id if assigned and can_review(guild, assigned, item) else None,
+            'assigned_name': assigned.display_name if assigned and can_review(guild, assigned, item) else None,
             'creator_id': item['creator_discord_id'],
             'creator_name': creator.display_name if creator else None,
             'updated_at': item['updated_at'],
@@ -227,7 +328,7 @@ def creator_has_manage_roles(guild, creator):
     return any(rights.manage_roles for rights in grants)
 
 
-def private(guild, channel=None, creator=None, closed=False, *, parent=None):
+def private(guild, channel=None, creator=None, closed=False, *, parent=None, event_request=False):
     result = private_overwrites(guild,channel)
     role = staff_access.mapped_role(guild)
     if parent is not None and role and parent.overwrites_for(role).view_channel is True:
@@ -252,6 +353,10 @@ def private(guild, channel=None, creator=None, closed=False, *, parent=None):
             attach_files=not closed and not restricted, embed_links=not closed and not restricted,
             send_messages_in_threads=False,create_public_threads=False,create_private_threads=False,
             manage_channels=False,manage_roles=False if prior_deny or can_deny else None,manage_messages=False)
+    if event_request:
+        event_role = event_request_role(guild)
+        if event_role is not None:
+            result[event_role] = event_request_overwrite({'status': 'CLOSED' if closed else 'OPEN'})
     return result
 
 
@@ -259,13 +364,14 @@ def creator_target(guild, item, channel):
     return guild.get_member(item['creator_discord_id']) or next((target for target in channel.overwrites if target.id==item['creator_discord_id'] and target not in guild.roles),None)
 
 
-def check_private(channel, creator_id=None):
+def check_private(channel, creator_id=None, *, reservation=None):
     guild = channel.guild
     if channel.overwrites_for(guild.default_role).view_channel is not False:
         raise ServerMessageError('Ticket privacy needs repair. Please contact staff.')
     for target, overwrite in channel.overwrites.items():
         if overwrite.view_channel is True and target != guild.me and target.id != creator_id and not (
-                target in guild.roles and (is_staff(target) or staff_access.is_mapped(guild, target))):
+                target in guild.roles and (is_staff(target) or staff_access.is_mapped(guild, target)
+                    or event_request_role_grant(channel, target, overwrite, reservation=reservation))):
             raise ServerMessageError('Ticket privacy needs staff review.')
 
 
@@ -274,6 +380,8 @@ def marker(guild_id,ticket_id): return f'gamerhq:ticket:{guild_id}:{ticket_id}'
 
 def ticket_title(item):
     kind = item.get('ticket_type', 'GENERAL_SUPPORT')
+    if kind == EVENT_REQUEST:
+        return f'# Event Request · #{item["id"]:04d}'
     if kind in TEAM_APPLICATIONS:
         return f'# {TEAM_APPLICATIONS[kind][0]} Application · #{item["id"]:04d}'
     return '# ' + REQUEST_COPY[kind][0] if kind in REQUEST_COPY else f'# 🎫 Support Ticket #{item["id"]:04d}'
@@ -283,6 +391,28 @@ def opening_text(item):
     assigned = f'<@{item["assigned_staff_id"]}>' if item['assigned_staff_id'] else 'Not assigned'
     unavailable = ' (left/unavailable)' if item['creator_left'] else ''
     kind = item.get('ticket_type', 'GENERAL_SUPPORT')
+    if kind == EVENT_REQUEST:
+        try:
+            data = json.loads(item['description'])
+            if event_request_payload(data['game'], data['schedule'], data['rhythm'],
+                                     data['description'], data['level']) != item['description']:
+                raise ValueError('Invalid event request.')
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise ServerMessageError('Saved event request needs staff review.') from exc
+        escape = lambda value: discord.utils.escape_markdown(discord.utils.escape_mentions(value))
+        level = data['level']
+        eligibility = ('Level unavailable — review with an Event Manager.' if level is None else
+                       f'Level {level} at request time — ' +
+                       ('own event slots unlock at Level 10.' if level < 10 else 'event slots require separate review.'))
+        return (f'{ticket_title(item)}\n\n'
+                f'Opened by: <@{item["creator_discord_id"]}>{unavailable}\n'
+                f'Assigned to: {assigned}\nStatus: {item["status"]}\n\n'
+                f'**Title:** {escape(item["subject"])}\n**Game:** {escape(data["game"])}\n'
+                f'**Preferred time / timezone:** {escape(data["schedule"])}\n'
+                f'**Recurrence:** {escape(data["rhythm"])}\n'
+                f'**Description:** {escape(data["description"])}\n\n'
+                f'{eligibility}\nThis request is not an event or a reserved slot. '
+                'An Event Manager can discuss your idea here. Please do not share private information.')
     if kind in TEAM_APPLICATIONS:
         from services import team_recruitment_decisions as decisions
         answers = discord.utils.escape_markdown(discord.utils.escape_mentions(item['description']))
@@ -336,7 +466,10 @@ async def publish(guild,item, *, channel=None):
         raise ServerMessageError('Ticket ownership changed; publication blocked.')
     # Privacy is repaired before posting submitted content or closed-ticket state.
     creator = creator_target(guild,item,channel)
-    desired = private(guild,channel,creator,item['status']=='CLOSED')
+    event_request = item['ticket_type'] == EVENT_REQUEST
+    if event_request and str(channel.category_id) != db.get_setting(f'managed_category:{guild.id}:support-tickets'):
+        raise ServerMessageError('Event request channel is outside its saved private category.')
+    desired = private(guild,channel,creator,item['status']=='CLOSED',event_request=event_request)
     if channel.overwrites != desired:
         edited = await channel.edit(overwrites=desired,reason='GamerHQ ticket access')
         if edited is not None:
@@ -353,7 +486,7 @@ async def publish(guild,item, *, channel=None):
             if db.get_setting(f'ticket_opening:{guild.id}:{item["id"]}') != str(original.id):
                 raise ServerMessageError('Application pin mapping needs review.')
     else:
-        view = TicketActions(status=item['status'])
+        view = TicketActions(status=item['status'], event_request=event_request)
     message = await upsert_fixed_message(channel,setting_key=f'ticket_opening:{guild.id}:{item["id"]}',
         content=opening_text(item),allowed_mentions=discord.AllowedMentions.none(),view=view,pin=True,
         create_missing=not (item['ticket_type'] in TEAM_APPLICATIONS and item['opening_message_id']),
@@ -413,6 +546,18 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
     if member.guild.id!=guild.id or member.bot:
         raise ValueError('Tickets are available to server members.')
     async with _user_locks.setdefault((guild.id,member.id),asyncio.Lock()):
+        if ticket_type == EVENT_REQUEST:
+            member = event_request_member(guild, member)
+            try:
+                data = json.loads(description)
+                valid = (event_request_payload(data['game'], data['schedule'], data['rhythm'],
+                                               data['description'], data['level']) == description
+                         and 1 <= len(subject.encode('utf-16-le')) // 2 <= 80
+                         and not any(char in subject for char in '\r\n'))
+            except (ValueError, KeyError, TypeError, AttributeError):
+                valid = False
+            if not valid:
+                raise ValueError('Use the event request form.')
         if ticket_type in TEAM_APPLICATIONS:
             member = recruitment_applicant(guild, member, ticket_type)
         category=mapped(guild,'support-tickets',True)
@@ -426,14 +571,23 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
         with db.connect() as conn:
             conn.execute('BEGIN IMMEDIATE')
             rows=conn.execute("SELECT * FROM support_tickets WHERE guild_id=? AND creator_discord_id=? AND ticket_type=? AND status!='CLOSED' ORDER BY id",(guild.id,member.id,ticket_type)).fetchall()
-            if len(rows) >= (1 if ticket_type in TEAM_APPLICATIONS else limit(guild)):
+            if len(rows) >= (1 if ticket_type in TEAM_APPLICATIONS or ticket_type == EVENT_REQUEST else limit(guild)):
                 return dict(rows[0]),False
             same=next((r for r in rows if r['subject']==subject and r['description']==description and r['created_at']>=now-30),None)
             if same:return dict(same),False
+            if ticket_type == EVENT_REQUEST:
+                recent = conn.execute(
+                    "SELECT created_at FROM support_tickets WHERE guild_id=? AND creator_discord_id=? "
+                    "AND ticket_type=? AND created_at>=? ORDER BY created_at DESC",
+                    (guild.id, member.id, EVENT_REQUEST, now - 7 * 86400)).fetchall()
+                if len(recent) >= 3 or (recent and recent[0]['created_at'] > now - 86400):
+                    raise ValueError('Please wait before opening another event request (one per day, three per week).')
             problem = creation_problem(guild, category)
             if problem:
                 raise ServerMessageError(problem)
-            desired = private(guild, creator=member, parent=category)
+            if ticket_type == EVENT_REQUEST and event_request_role(guild) is None:
+                raise ServerMessageError('Event requests are unavailable until the owner configures the Event Manager role.')
+            desired = private(guild, creator=member, parent=category, event_request=ticket_type == EVENT_REQUEST)
             if unsupported_overwrite_bits(guild.me.guild_permissions, desired).value:
                 raise ServerMessageError('Ticket overwrite permissions require owner review. No ticket was created.')
             cursor=conn.execute('INSERT INTO support_tickets(guild_id,creator_discord_id,subject,description,category,created_at,updated_at,ticket_type) VALUES(?,?,?,?,?,?,?,?)',(guild.id,member.id,subject,description,feature,now,now,ticket_type))
@@ -456,13 +610,15 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
         return get(ticket_id),True
 
 
-def authorize(guild,actor,item,staff_only=False):
+def authorize(guild,actor,item,staff_only=False, *, event_request_actions=False):
     if not item or item['guild_id']!=guild.id or actor.guild.id!=guild.id:
         raise ValueError('This ticket is unavailable.')
     actor = guild.get_member(actor.id)
     if not actor:
         raise ValueError('Current server membership is required.')
-    if not staff(actor) and (staff_only or item['creator_discord_id']!=actor.id):
+    if not (staff(actor) or (event_request_actions and event_request_reviewer(guild, actor, item))) and (staff_only or item['creator_discord_id']!=actor.id):
+        if event_request_actions and item['ticket_type'] == EVENT_REQUEST:
+            raise ValueError('Only authorized Event Managers or Staff can review this request.')
         raise ValueError('Only the ticket creator or authorized staff can use this action.' if not staff_only else 'Staff only.')
 
 
@@ -514,11 +670,11 @@ async def _review_recovery(guild, actor, ticket_id):
             raise ValueError('Ticket channel ownership or category is inconsistent.')
         if item['channel_id'] and item['channel_id'] != channel.id:
             raise ValueError('Stored ticket channel conflicts with its ownership marker.')
-        check_private(channel, creator.id)
+        check_private(channel, creator.id, reservation=item)
         issue = resource_issues(guild, channel, TICKET_WRITE)
         if issue:
             raise ServerMessageError(issue)
-        desired = private(guild, channel, creator)
+        desired = private(guild, channel, creator, event_request=item['ticket_type'] == EVENT_REQUEST)
         mode = 'reuse'
     else:
         # Never replace a previously bound/deleted channel or claim its history.
@@ -530,7 +686,9 @@ async def _review_recovery(guild, actor, ticket_id):
             raise ValueError('A channel with the ticket name already exists without a verified marker.')
         if sum(getattr(c, 'category_id', None) == category.id for c in inventory) >= 50:
             raise ValueError('The support category is full. No channel will be created.')
-        desired = private(guild, creator=creator, parent=category)
+        if item['ticket_type'] == EVENT_REQUEST and event_request_role(guild) is None:
+            raise ServerMessageError('Event Manager role mapping needs owner review.')
+        desired = private(guild, creator=creator, parent=category, event_request=item['ticket_type'] == EVENT_REQUEST)
         mode = 'create'
     if unsupported_overwrite_bits(guild.me.guild_permissions, desired).value:
         raise ServerMessageError('Ticket overwrite permissions require owner review.')
@@ -573,7 +731,7 @@ async def confirm_recovery(guild, actor, reviewed):
         if (channel.guild.id != guild.id or channel.category_id != category.id or
                 channel.topic != marker(guild.id, ticket_id)):
             raise ServerMessageError('Recovered channel identity could not be verified.')
-        check_private(channel, creator.id)
+        check_private(channel, creator.id, reservation=get(ticket_id))
         with db.connect() as conn:
             result = conn.execute(
                 "UPDATE support_tickets SET channel_id=? WHERE id=? AND guild_id=? AND status!='CLOSED' AND (channel_id IS NULL OR channel_id=?)",
@@ -763,7 +921,13 @@ async def confirm_delete(guild, actor, reviewed):
 async def change(guild,actor,ticket_id,action):
     async with _ticket_locks.setdefault(ticket_id,asyncio.Lock()):
         item=get(ticket_id)
-        authorize(guild,actor,item,staff_only=action!='close')
+        tenants.require_guild(guild.id)
+        authorize(guild,actor,item,staff_only=action!='close',event_request_actions=True)
+        if item['ticket_type'] == EVENT_REQUEST:
+            live = await guild.fetch_member(actor.id)
+            if (live.id != actor.id or live.guild.id != guild.id or live.bot
+                    or not (can_review(guild, live, item) or (action == 'close' and live.id == item['creator_discord_id']))):
+                raise ValueError('Current event request access is required.')
         if db.get_setting(deletion_checkpoint(guild.id, ticket_id)):
             raise ValueError('Ticket deletion is pending staff review.')
         if item['status']=='CLOSED':
@@ -782,7 +946,7 @@ async def change(guild,actor,ticket_id,action):
         assigned=item['assigned_staff_id']
         if action=='take':
             previous=guild.get_member(assigned) if assigned else None
-            if previous and staff(previous) and assigned!=actor.id:
+            if previous and can_review(guild, previous, item) and assigned!=actor.id:
                 raise ValueError('Another staff member already took this ticket. Staff may still help in the chat.')
             status='IN_PROGRESS';assigned=actor.id
         elif action=='wait' and item['status']=='IN_PROGRESS':status='WAITING_FOR_USER'
@@ -856,11 +1020,11 @@ async def _recover(guild, member_id=None):
                     matches=[c for c in category.text_channels if getattr(c,'topic',None)==marker(guild.id,item['id'])]
                     if len(matches)!=1:
                         log.warning('Ticket %s requires creation-recovery review; no channels created.',item['id']);continue
-                    check_private(matches[0],item['creator_discord_id'])
+                    check_private(matches[0],item['creator_discord_id'],reservation=item)
                     with db.connect() as conn:conn.execute('UPDATE support_tickets SET channel_id=? WHERE id=?',(matches[0].id,item['id']))
                 assigned=guild.get_member(item['assigned_staff_id']) if item['assigned_staff_id'] else None
                 with db.connect() as conn:
-                    conn.execute('UPDATE support_tickets SET creator_left=?,assigned_staff_id=? WHERE id=?',(int(guild.get_member(item['creator_discord_id']) is None),item['assigned_staff_id'] if assigned and staff(assigned) else None,item['id']))
+                    conn.execute('UPDATE support_tickets SET creator_left=?,assigned_staff_id=? WHERE id=?',(int(guild.get_member(item['creator_discord_id']) is None),item['assigned_staff_id'] if assigned and can_review(guild, assigned, item) else None,item['id']))
                 updated=get(item['id'])
                 if updated['creator_left']!=item['creator_left'] or updated['assigned_staff_id']!=item['assigned_staff_id']:
                     await audit(guild,updated,None,'membership/access updated')

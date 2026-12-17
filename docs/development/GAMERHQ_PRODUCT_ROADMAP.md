@@ -2,6 +2,15 @@
 
 _Owner direction clarified 2026-12-03; actionable plan, not a claim that all checks passed._
 
+## Events V2 E1 — recurring event request pilot (owner approved 2026-12-17)
+
+Host-only private typed requests on the existing Need Support entry. The current
+Event Manager Skill and free event creation remain unchanged. Advisory level and
+request rate limits are independent of future series quotas; reviewed Event
+Manager role access is restricted to bound event request chats. See
+[design and acceptance](../EVENT_REQUESTS.md). Independent of #617; merge only
+after RC35 and explicit approval. CI and Staging acceptance outstanding.
+
 ## RC35 — XP activation and Community Ranks (in development), 2026-12-16
 
 Base `develop` = RC33. Draft #594: R0 inventory, R1 ranks (owner decision: Bronze 1, Silver 5, Gold 10, Platinum 20, Diamond 35, Master 50, Grandmaster 75, Legend 100; not hoisted) and the public Progression board. No Skill change; XP activation is an owner action in `/server manage`. Next: owner read-only live check, exact CI, Staging acceptance, then release via `release/…-rc35`.

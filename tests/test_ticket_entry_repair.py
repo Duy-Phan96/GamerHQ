@@ -77,6 +77,41 @@ class EntryRepairTests(unittest.IsolatedAsyncioTestCase):
         request.response.send_modal.assert_not_awaited()
         self.assertEqual(before, self.snapshot())
 
+    async def test_event_request_button_is_canonical_actor_bound_and_uses_own_status(self):
+        role = self.guild.role(80001)
+        self.guild.roles.append(role)
+        db.set_setting(f'team_recruitment_role:{self.guild.id}:EVENT_MANAGER_APPLICATION',
+                       '{"role_id":80001,"permissions":0}')
+        request = self.request(owner=False)
+        await controls.TicketEntry().event_request.callback(request)
+        modal = request.response.send_modal.call_args.args[0]
+        self.assertIsInstance(modal, controls.EventRequestModal)
+        self.assertEqual(len(modal.children), 5)
+        for field, value in ((modal.event_title, 'Friday ranked'), (modal.game, 'Overwatch'),
+                             (modal.schedule, 'Friday 19:00 UTC'), (modal.rhythm, 'Weekly'),
+                             (modal.description, 'Co-op matches')):
+            field._value = value
+        wrong = self.request(owner=True)
+        with patch.object(tickets, 'open_event_request', AsyncMock()) as create:
+            await modal.on_submit(wrong)
+            create.assert_not_awaited()
+        submit = self.request(owner=False)
+        with patch('services.progression_member_ui.member_call', AsyncMock(return_value={'level': 5})) as status,                 patch.object(tickets, 'open_event_request', AsyncMock(return_value=(dict(channel_id=None), True))) as create:
+            await modal.on_submit(submit)
+            status.assert_awaited_once()
+            create.assert_awaited_once_with(self.guild, self.member, 'Friday ranked', 'Overwatch',
+                                            'Friday 19:00 UTC', 'Weekly', 'Co-op matches', level=5)
+        state = managed.load(self.boards['support'][0]['key'])
+        next(b for b in state['buttons'] if b['target'] == 'EVENT_REQUEST')['enabled'] = False
+        managed.store(state)
+        disabled = self.request(owner=False)
+        await controls.TicketEntry().event_request.callback(disabled)
+        disabled.response.send_modal.assert_not_awaited()
+        with patch.object(tickets, 'open_event_request', AsyncMock()) as create:
+            await modal.on_submit(submit)
+            create.assert_not_awaited()
+        self.assertIsNone(entries.binding_problem(disabled, 'support'))
+
     async def test_healthy_both_entries_are_read_only_and_ready(self):
         before = self.snapshot()
         for kind in entries.KINDS:

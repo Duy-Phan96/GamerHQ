@@ -24,6 +24,7 @@ ACTIONS = {
     'ELECTRICITY_REQUEST': ('⚡ Compare Electricity Tariffs', 'gamerhq:offers:electricity'),
     'HOUSEHOLD_CHECK_REQUEST': ('Legacy household request', 'gamerhq:offers:household-check'),
     'CREATE_SUPPORT_TICKET': ('Create Support Ticket', 'gamerhq:tickets:create'),
+    'EVENT_REQUEST': ('Talk to an Event Manager', 'gamerhq:tickets:event-request'),
     'SUBMIT_SUGGESTION': ('Submit Suggestion', 'gamerhq:suggestions:submit'),
     'CREATE_EVENT': ('Create Event', 'gamerhq:lfg:create'),
     'BROWSE_PUBLIC_EVENTS': ('Browse Public Events', 'gamerhq:events:browse-public'),
@@ -177,7 +178,10 @@ def specs(guild):
                                     ('suggestions_entry', 'suggestions', 'Suggestions', 'SUBMIT_SUGGESTION'),
                                     ('ticket_entry', 'need-support', 'Need Support', 'CREATE_SUPPORT_TICKET'),
                                     ('community_events', 'community-events', 'Community Events', 'CREATE_EVENT')]:
-        result[f'{key}:{guild.id}'] = (label, f'managed_channel:{guild.id}:{name}', [action] if action else [])
+        actions = [action] if action else []
+        if key == 'ticket_entry':
+            actions.append('EVENT_REQUEST')
+        result[f'{key}:{guild.id}'] = (label, f'managed_channel:{guild.id}:{name}', actions)
     from services import team_recruitment_board as recruitment
     if recruitment.requested(guild):
         result[recruitment.key(guild)] = ('Applications', recruitment.mapping(guild), list(recruitment.ACTIONS))
@@ -349,7 +353,7 @@ def render(buttons, *, preview=False):
             from cogs.roles import OnboardingEntry, ChooseRolesHubView, RoleToggleView, RoleSuggestionView
             from cogs.event_manager import EventBrowseEntry, EventCreateEntry
             source = (OnboardingEntry() if action == 'START_ONBOARDING' else
-                      TicketEntry() if action == 'CREATE_SUPPORT_TICKET' else
+                      TicketEntry() if action in {'CREATE_SUPPORT_TICKET', 'EVENT_REQUEST'} else
                       SuggestionEntryView() if action == 'SUBMIT_SUGGESTION' else
                       LFGHubView() if action == 'CREATE_EVENT' else
                       SupportOffers())

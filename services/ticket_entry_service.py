@@ -49,7 +49,7 @@ def _source_ok(guild, message):
                 and getattr(getattr(message, 'guild', None), 'id', None) == guild.id)
 
 
-def _state(guild, spec):
+def _state(guild, spec, *, action=None):
     state = managed.load(spec['key'])
     if state is not None:
         if not isinstance(state, dict) or state.get('guild_id') != guild.id or state.get('key') != spec['key']:
@@ -59,12 +59,12 @@ def _state(guild, spec):
         if managed.digest(state.get('content')) != state.get('content_hash'):
             raise ServerMessageError('The saved content fingerprint is inconsistent. Preserve the entry for review.')
         managed.validate(guild, spec['key'], state['content'], state['buttons'])
-        if not any(b['type'] == 'ACTION' and b['target'] == spec['action'] and b['enabled'] for b in state['buttons']):
+        if not any(b['type'] == 'ACTION' and b['target'] == (action or spec['action']) and b['enabled'] for b in state['buttons']):
             raise ServerMessageError('This entry action was disabled or removed in Managed Messages; restore it there only after review.')
     return state
 
 
-def binding_problem(interaction, kind):
+def binding_problem(interaction, kind, *, action=None):
     """Fast callback gate; a healthy support button can still open a modal directly."""
     guild, message = interaction.guild, interaction.message
     if not guild or not _source_ok(guild, message):
@@ -78,7 +78,7 @@ def binding_problem(interaction, kind):
     if number(db.get_setting(spec['key'])) != message.id:
         return 'MESSAGE'
     try:
-        state = _state(guild, spec)
+        state = _state(guild, spec, action=action)
         if state is None:
             return 'REGISTRY'
         if not managed.owns(state, message.channel, message):

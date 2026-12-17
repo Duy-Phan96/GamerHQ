@@ -27,6 +27,9 @@ async def reply_opened_ticket(interaction, item, created, *, request=False):
         except (discord.HTTPException, TimeoutError):
             channel = None
     ready = bool(channel and channel.guild.id == guild.id and item.get('opening_message_id'))
+    if ready and item.get('ticket_type') == tickets.EVENT_REQUEST:
+        ready = (channel.topic == tickets.marker(guild.id, item['id'])
+                 and str(channel.category_id) == db.get_setting(f'managed_category:{guild.id}:support-tickets'))
     if ready:
         access = channel.permissions_for(interaction.user)
         ready = bool(access.view_channel and access.read_message_history)
@@ -68,6 +71,50 @@ class TicketModal(discord.ui.Modal, title='Create Support Ticket'):
 
     async def on_error(self, interaction, error):
         await report_error(interaction,error,'ticket form')
+
+class EventRequestModal(discord.ui.Modal, title='Plan a Recurring Event'):
+    game = discord.ui.TextInput(label='Game', max_length=70)
+    event_title = discord.ui.TextInput(label='Event title', max_length=80)
+    schedule = discord.ui.TextInput(label='Preferred day, time and timezone', placeholder='Friday, 7 PM, Europe/Berlin', max_length=100)
+    rhythm = discord.ui.TextInput(label='Recurrence', placeholder='Weekly, every second week…', max_length=50)
+    description = discord.ui.TextInput(label='Event description', style=discord.TextStyle.paragraph, max_length=300)
+
+    def __init__(self, source):
+        super().__init__(timeout=300)
+        self.source = source
+        self.guild_id = source.guild_id
+        self.actor_id = source.user.id
+
+    async def on_submit(self, interaction):
+        await interaction.response.defer(ephemeral=True)
+        try:
+            if interaction.guild_id != self.guild_id or interaction.user.id != self.actor_id:
+                raise ValueError('This request form belongs to another member or server.')
+            from services.ticket_entry_service import binding_problem
+            if binding_problem(self.source, 'support', action='EVENT_REQUEST'):
+                raise ValueError('Open the current Event Manager button to submit your request.')
+            tickets.event_request_member(interaction.guild, interaction.user)
+            from services.progression_member_ui import member_call, STATUS
+            try:
+                status = await member_call(interaction, STATUS)
+                level = status['level']
+                if type(level) is not int or level < 0:
+                    level = None
+            except Exception:
+                # The level is advisory for this ticket only; unavailable XP
+                # never becomes a grant of event creation authority.
+                log.info('Event request level unavailable for guild=%s', interaction.guild_id)
+                level = None
+            item, created = await tickets.open_event_request(
+                interaction.guild, interaction.user, str(self.event_title), str(self.game),
+                str(self.schedule), str(self.rhythm), str(self.description), level=level)
+            await reply_opened_ticket(interaction, item, created, request=True)
+        except Exception as error:
+            await reply_error(interaction, error)
+
+    async def on_error(self, interaction, error):
+        await report_error(interaction, error, 'event request form')
+
 
 class TeamApplicationModal(discord.ui.Modal):
     def __init__(self, guild_id, actor_id, kind, *, edit_draft=None, answers=None, board_version=None):
@@ -251,6 +298,20 @@ class TicketEntry(SafeView):
         except Exception as error:
             await reply_error(interaction, error)
 
+    @discord.ui.button(label='Talk to an Event Manager', style=discord.ButtonStyle.secondary,
+                       custom_id='gamerhq:tickets:event-request')
+    async def event_request(self, interaction, button):
+        from services.ticket_entry_service import binding_problem
+        try:
+            if binding_problem(interaction, 'support', action='EVENT_REQUEST'):
+                raise ValueError('Open the current Event Manager button in Need Support.')
+            tickets.event_request_member(interaction.guild, interaction.user)
+            if tickets.event_request_role(interaction.guild) is None:
+                raise ValueError('Event requests are unavailable until the owner configures the Event Manager role.')
+            await interaction.response.send_modal(EventRequestModal(interaction))
+        except (ValueError, tickets.ServerMessageError) as error:
+            await interaction.response.send_message(f'⚠️ {error}', ephemeral=True)
+
 
 def bound_ticket(interaction):
     with db.connect() as conn:
@@ -362,8 +423,12 @@ class TeamApplicationActions(SafeView):
 
 
 class TicketActions(SafeView):
-    def __init__(self, *, status=None):
+    def __init__(self, *, status=None, event_request=False):
         super().__init__(timeout=None)
+        if event_request:
+            self.take.label = 'Claim Request'
+            self.wait.label = 'Request Changes'
+            self.close.label = 'Close Request'
         if status == 'CLOSED':
             self.clear_items()  # Old persistent callbacks still check the stored closed state.
         elif status is not None:
@@ -373,10 +438,11 @@ class TicketActions(SafeView):
         await interaction.response.defer(ephemeral=True)
         try:
             item=bound_ticket(interaction)
-            tickets.authorize(interaction.guild,interaction.user,item,staff_only=action!='close')
+            tickets.authorize(interaction.guild,interaction.user,item,staff_only=action!='close',event_request_actions=True)
             if action=='close':
                 if item['status']=='CLOSED': raise ValueError('This ticket is already closed.')
-                await interaction.followup.send('Close this support ticket? Its history will be kept.',view=CloseConfirmation(interaction.user.id,item['id']),ephemeral=True)
+                label = 'event request' if item['ticket_type'] == tickets.EVENT_REQUEST else 'support ticket'
+                await interaction.followup.send(f'Close this {label}? Its history will be kept.',view=CloseConfirmation(interaction.user.id,item['id']),ephemeral=True)
             else:
                 updated=await tickets.change(interaction.guild,interaction.user,item['id'],action)
                 await interaction.followup.send(f'✅ Ticket status: {updated["status"]}.',ephemeral=True)

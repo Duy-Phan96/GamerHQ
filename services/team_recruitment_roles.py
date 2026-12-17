@@ -95,6 +95,8 @@ async def inspect_role(guild, kind, role_id):
             # Keep the existing private check and also consult the fresh
             # parent: its current ACL may not yet be present in Gateway cache.
             if private(channel) or (parent is not None and private(parent)):
+                if kind == EVENT and tickets.event_request_role_grant(channel, role, overwrite):
+                    continue  # Exact typed ticket grant, never the category or ticket logs.
                 if kind != MOD or (str(channel.id) not in staff_ids and str(parent_id) not in staff_ids):
                     raise ServerMessageError('The selected role grants access to an unrelated private area.')
     return role, dict(role_id=role.id, permissions=role.permissions.value)
@@ -133,6 +135,13 @@ async def _confirm_mapping(guild, actor, draft, *, enabled, expected, runtime):
         raw = read(key(guild, kind))
         if (json.loads(raw) if raw else None) != draft['expected']:
             raise ValueError('Role configuration changed. Open a fresh preview.')
+        if (kind == EVENT and draft['expected']
+                and draft['expected']['role_id'] != draft['role']['role_id']
+                and conn.execute("SELECT 1 FROM support_tickets WHERE guild_id=? AND ticket_type=? LIMIT 1",
+                                 (guild.id, tickets.EVENT_REQUEST)).fetchone()):
+            # A role remap would leave the old role's private Discord grants
+            # active until reconciliation. Do not remap while request history exists.
+            raise ValueError('Event request history requires access review before remapping Event Manager.')
         for other in tickets.TEAM_APPLICATIONS:
             if other == kind:
                 continue

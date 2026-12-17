@@ -4,6 +4,8 @@
 
 ### Added
 
+- Events V2 E1: private recurring-event request in Need Support with game, title, time/timezone, recurrence and description; advisory member level, one open request per member, cooldown and narrowly scoped Event Manager review. Existing Create Event and Skill behavior unchanged. Draft only; see `docs/EVENT_REQUESTS.md`.
+
 - `#xp-progression` now lives in 👋 START HERE (after `#guide`) instead of COMMUNITY; Server Structure moves an existing channel there, it stays read-only.
 
 - Role colours (Duy 2026-12-16): Server Structure gives rank roles their rank colours (Bronze bronze … Legend purple), Staff pink-red, Moderators green, 🎵 Music Bots teal and 🤖 Gaming Bots blue-grey. Only roles without a colour are changed; owner-chosen colours stay.

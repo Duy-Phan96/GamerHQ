@@ -29,6 +29,7 @@ with others, events/LFG, first game, boosting).
 
 | Package | Feature | Issue / PR | State | Next step |
 | --- | --- | --- | --- | --- |
+| Events V2 E1 | Private recurring-event request tickets, advisory level and scoped Event Manager review | [E1 design](EVENT_REQUESTS.md), #551/#608 (independent) | Draft implementation | CI and review; no merge before RC35, then Staging acceptance |
 | RC35 | Community Ranks Bronze 1 … Legend 100, rank in My Progression, public Progression board, XP by source | #511, #594 | Merged to `develop` | Staging acceptance, then `release/…-rc35` |
 | RC35 | `#xp-progression` channel, rank roles Bronze … Legend created and linked by setup/repair, `#guide` pointer | #511 | In progress | Staging: run repair once, check channel and roles |
 | RC36 | Opt-in hobby roles in #choose-your-roles next to the `hobbies` forum (owner choice 2026-12-16) | — | In progress | Staging: run repair once, pick a hobby |
