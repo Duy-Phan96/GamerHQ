@@ -70,7 +70,7 @@ categories are linked, preview moving and renaming each channel in place with
 its current permission overrides. Preserve the default categories and all
 existing Event Manager test areas.
 
-The blueprint treats `gaming-chat` as optional. Existing channels and
+The blueprint treated `gaming-chat` as optional until 2026-12-17; it is now a core channel created by the template. Existing channels and
 mappings stay in place. Review the proposed Staff, Support Tickets and
 Affiliate Stats visibility grants against the intended staff and integration
 identities before confirming their phase. Keep the 24 message conflicts and

@@ -197,6 +197,14 @@ async def preview(guild, owner, template, bot=None):
             draft['follow_up'] += await follow_up_config(getattr(bot, 'skill_runtime', None), guild)
         except Exception:
             log.debug('XP follow-up preview unavailable guild=%s', guild.id, exc_info=True)
+    if any(row['name'] == 'gaming-chat' for row in structure['rows']):
+        from services import gaming_chat_post
+        try:
+            note = await gaming_chat_post.pending(guild, bot)
+            if note:
+                draft['follow_up'].append(note)
+        except Exception:
+            log.debug('Gaming chat post preview unavailable guild=%s', guild.id, exc_info=True)
     # Game roles can change the role inventory used to confirm Core structure.
     # Review them only after Core has converged, under the same template flow.
     if not core_remaining(draft):
@@ -516,6 +524,9 @@ async def apply(guild, owner, draft, bot=None):
         if 'xp-progression' in names:
             from services.progression_structure import sync as sync_progression
             await sync_progression(guild, bot, changed, failed, actor_id=owner.id, create_channel=False)
+        if 'gaming-chat' in names:
+            from services import gaming_chat_post
+            await gaming_chat_post.ensure(guild, bot, owner.id, changed, failed)
         from services.community_forums import TAGS, ensure_starters
         if names & set(TAGS):
             try:
