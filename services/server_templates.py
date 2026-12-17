@@ -191,11 +191,12 @@ async def preview(guild, owner, template, bot=None):
     # XP follow-up (#622/#625) runs only on Apply; show it so Apply stays available.
     draft['follow_up'] = []
     if any(row['name'] == 'xp-progression' for row in structure['rows']):
-        from services.progression_structure import follow_up
+        from services.progression_structure import follow_up, follow_up_config
         try:
             draft['follow_up'] = follow_up(guild)
+            draft['follow_up'] += await follow_up_config(getattr(bot, 'skill_runtime', None), guild)
         except Exception:
-            draft['follow_up'] = []
+            log.debug('XP follow-up preview unavailable guild=%s', guild.id, exc_info=True)
     # Game roles can change the role inventory used to confirm Core structure.
     # Review them only after Core has converged, under the same template flow.
     if not core_remaining(draft):

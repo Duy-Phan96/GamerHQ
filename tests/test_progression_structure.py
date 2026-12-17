@@ -254,6 +254,19 @@ class SyncRewardTests(Base):
         rt.call_management.assert_not_awaited()
         self.assertTrue(failed)
 
+    async def test_follow_up_config_lists_unlinked_ranks_read_only(self):
+        await structure.ensure_roles(self.guild, [], [])
+        rt = self.runtime(config())
+        notes = await structure.follow_up_config(rt, self.guild)
+        self.assertTrue(any('link rank roles' in note for note in notes), notes)
+        self.assertTrue(all(call.kwargs['contract_id'] != structure.UPDATE_CONFIG_API
+                            for call in rt.call_management.await_args_list))
+        changed = []
+        roles = {rank.key: structure.find_role(self.guild, rank) for rank in structure.RANKS}
+        applied = await structure.ensure_rewards(rt, self.guild, roles, changed, [])
+        self.assertEqual(await structure.follow_up_config(self.runtime(applied), self.guild), [])
+        self.assertEqual(await structure.follow_up_config(self.runtime(config(), enabled=False), self.guild), [])
+
 
 class TextTests(unittest.TestCase):
     def test_explainer_lists_real_sources_ranks_and_visible_achievements_only(self):

@@ -392,6 +392,38 @@ async def ensure_rewards(runtime, guild, roles, changed, failed):
     return dict((response or {}).get('config') or draft)
 
 
+async def follow_up_config(runtime, guild):
+    """Read-only: Progression config work Apply Template would still do.
+
+    Only while Progression is enabled and the rank roles exist, so servers
+    without Progression never keep Apply Template active for nothing.
+    """
+    if runtime is None:
+        return []
+    roles = {}
+    for rank in RANKS:
+        try:
+            role = find_role(guild, rank)
+        except ValueError:
+            return []
+        if role is None:
+            return []  # follow_up() already lists the missing roles.
+        roles[rank.key] = role
+    status = await runtime.status(guild_id=guild.id, skill_id='progression')
+    if not (getattr(status, 'installed', False) and getattr(status, 'enabled', False)):
+        return []
+    response = await runtime.call_management(guild_id=guild.id, skill_id='progression',
+                                             contract_id=progression_ranks.GET_CONFIG_API, payload={})
+    config = dict((response or {}).get('config') or {})
+    notes = []
+    rewards, _ = planned_rewards(config, roles)
+    if rewards != list(config.get('rewards') or ()):
+        notes.append('XP & Progression: link rank roles Bronze … Legend to Progression levels')
+    if planned_policy(config)[2]:
+        notes.append('XP & Progression: apply the chat and boost XP settings')
+    return notes
+
+
 # --------------------------------------------------------------------------- content
 
 def _safe(value, limit=100):
