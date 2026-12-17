@@ -56,6 +56,13 @@ def button(view, label):
 
 
 class EventApplicationsHostTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        # Editor tests exercise the builder itself; the Events V2 creation
+        # gate (team only) is covered in tests/test_event_creation_policy.py.
+        gate = patch("cogs.event_manager.can_create_events", return_value=True)
+        gate.start()
+        self.addCleanup(gate.stop)
+
     def test_manifest_and_descriptor_gate_requires_complete_pair(self):
         assert supports_applications(interaction())
         for missing in APPLICATION_CONTRACTS:

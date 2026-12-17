@@ -105,7 +105,7 @@ def event_request_role(guild):
 def entry_text(guild):
     if event_request_role(guild) is None:
         return ENTRY_TEXT
-    return ENTRY_TEXT + '\n\nWant to set up your own events? Talk to an Event Manager.'
+    return ENTRY_TEXT + '\n\nHave an idea for a regular game night or stream? Suggest an Event and the event team sets it up with you.'
 
 
 def event_request_reviewer(guild, member, item):
@@ -216,8 +216,15 @@ async def revoke_event_request_role(guild, role_id):
             raise ServerMessageError('Previous Event Manager access could not be revoked; mapping unchanged.')
 
 
-def event_request_payload(game, schedule, rhythm, description, level):
-    """Compact bounded request, stored in the existing description column."""
+REPEAT_CHOICES = ('Weekly', 'Every two weeks', 'Monthly', 'One-time')
+
+
+def event_request_payload(game, schedule, rhythm, description, level, streamer=False):
+    """Compact bounded request, stored in the existing description column.
+
+    ``streamer`` is only stored when true, so requests saved before the
+    Streamer Hub slot flow keep their exact encoding.
+    """
     values = {}
     for key, raw, maximum in (('game', game, 70), ('schedule', schedule, 100),
                                ('rhythm', rhythm, 50), ('description', description, 300)):
@@ -228,10 +235,30 @@ def event_request_payload(game, schedule, rhythm, description, level):
             raise ValueError(f'Provide {key} on one line.')
         values[key] = value
     values['level'] = level if type(level) is int and level >= 0 else None
+    if streamer is True:
+        values['streamer'] = True
     encoded = json.dumps(values, ensure_ascii=False, separators=(',', ':'))
     if len(encoded) > 900:
         raise ValueError('Please shorten your event request.')
     return encoded
+
+
+def event_request_data(description):
+    """Decode a saved request; only the exact canonical encoding is accepted."""
+    data = json.loads(description)
+    if set(data) - {'game', 'schedule', 'rhythm', 'description', 'level', 'streamer'}:
+        raise ValueError('Invalid event request.')
+    if event_request_payload(data['game'], data['schedule'], data['rhythm'], data['description'],
+                             data['level'], data.get('streamer', False)) != description:
+        raise ValueError('Invalid event request.')
+    return data
+
+
+def streamer_member(guild, member):
+    """Holder of the managed Streamer Hub role (by stored ID, never by name)."""
+    raw = db.get_setting(f'managed_role:{guild.id}:streamer')
+    return bool(raw and raw.isdigit() and member is not None
+                and any(role.id == int(raw) for role in getattr(member, 'roles', ())))
 
 
 def event_request_member(guild, actor):
@@ -249,7 +276,8 @@ async def open_event_request(guild, actor, title, game, schedule, rhythm, descri
     title = title.strip()
     if not 1 <= len(title.encode('utf-16-le')) // 2 <= 80 or any(char in title for char in '\r\n'):
         raise ValueError('Provide an event title (1–80 characters, one line).')
-    payload = event_request_payload(game, schedule, rhythm, description, level)
+    payload = event_request_payload(game, schedule, rhythm, description, level,
+                                    streamer_member(guild, member))
     return await open_ticket(guild, member, title, payload, 'LFG', ticket_type=EVENT_REQUEST)
 
 
@@ -478,26 +506,27 @@ def opening_text(item):
     kind = item.get('ticket_type', 'GENERAL_SUPPORT')
     if kind == EVENT_REQUEST:
         try:
-            data = json.loads(item['description'])
-            if event_request_payload(data['game'], data['schedule'], data['rhythm'],
-                                     data['description'], data['level']) != item['description']:
-                raise ValueError('Invalid event request.')
+            data = event_request_data(item['description'])
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             raise ServerMessageError('Saved event request needs staff review.') from exc
         escape = lambda value: discord.utils.escape_markdown(discord.utils.escape_mentions(value))
         level = data['level']
-        eligibility = ('Level unavailable — review with an Event Manager.' if level is None else
-                       f'Level {level} at request time — ' +
-                       ('own event slots unlock at Level 10.' if level < 10 else 'event slots require separate review.'))
+        streamer = data.get('streamer') is True
+        member_line = ('Member level: unavailable' if level is None else f'Member level: {level}')
+        next_steps = ('An Event Manager reviews your slot here and sets it up as your recurring stream event. '
+                      'You will host it and can manage it under My Events → Official Events.'
+                      if streamer else
+                      'An Event Manager reviews your idea here and sets up the event with you.')
         return (f'{ticket_title(item)}\n\n'
                 f'Opened by: <@{item["creator_discord_id"]}>{unavailable}\n'
                 f'Assigned to: {assigned}\nStatus: {item["status"]}\n\n'
-                f'**Title:** {escape(item["subject"])}\n**Game:** {escape(data["game"])}\n'
+                + ('**Type:** 🎥 Streamer slot\n' if streamer else '')
+                + f'**Title:** {escape(item["subject"])}\n**Game:** {escape(data["game"])}\n'
                 f'**Preferred time / timezone:** {escape(data["schedule"])}\n'
-                f'**Recurrence:** {escape(data["rhythm"])}\n'
+                f'**Repeat:** {escape(data["rhythm"])}\n'
                 f'**Description:** {escape(data["description"])}\n\n'
-                f'{eligibility}\nThis request is not an event or a reserved slot. '
-                'An Event Manager can discuss your idea here. Please do not share private information.')
+                f'{member_line}\n{next_steps} '
+                'This request is not an event yet. Please do not share private information.')
     if kind in TEAM_APPLICATIONS:
         from services import team_recruitment_decisions as decisions
         answers = discord.utils.escape_markdown(discord.utils.escape_mentions(item['description']))
@@ -635,10 +664,8 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
         if ticket_type == EVENT_REQUEST:
             member = event_request_member(guild, member)
             try:
-                data = json.loads(description)
-                valid = (event_request_payload(data['game'], data['schedule'], data['rhythm'],
-                                               data['description'], data['level']) == description
-                         and 1 <= len(subject.encode('utf-16-le')) // 2 <= 80
+                event_request_data(description)
+                valid = ( 1 <= len(subject.encode('utf-16-le')) // 2 <= 80
                          and not any(char in subject for char in '\r\n'))
             except (ValueError, KeyError, TypeError, AttributeError):
                 valid = False

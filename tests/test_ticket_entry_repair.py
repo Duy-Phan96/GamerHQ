@@ -90,9 +90,10 @@ class EntryRepairTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(modal, controls.EventRequestModal)
         self.assertEqual(len(modal.children), 5)
         for field, value in ((modal.event_title, 'Friday ranked'), (modal.game, 'Overwatch'),
-                             (modal.schedule, 'Friday 19:00 UTC'), (modal.rhythm, 'Weekly'),
+                             (modal.schedule, 'Friday 19:00 UTC'),
                              (modal.description, 'Co-op matches')):
             field._value = value
+        modal.rhythm.component._values = ['Weekly']
         wrong = self.request(owner=True)
         with patch.object(tickets, 'open_event_request', AsyncMock()) as create:
             await modal.on_submit(wrong)
@@ -119,7 +120,7 @@ class EntryRepairTests(unittest.IsolatedAsyncioTestCase):
         event_id = managed.ACTIONS['EVENT_REQUEST'][1]
         support_id = managed.ACTIONS['CREATE_SUPPORT_TICKET'][1]
         self.assertEqual([b.custom_id for b in message.view.children], [support_id])
-        self.assertNotIn('Talk to an Event Manager', message.content)
+        self.assertNotIn('Suggest an Event', message.content)
         state = managed.load(spec['key'])
         # Owner customization keeps its configuration while the action is gated.
         state['buttons'] = managed.serialize_view(controls.TicketEntry())

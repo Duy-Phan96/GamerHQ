@@ -422,6 +422,8 @@ async def call(interaction, operation, payload, *, after_member_change=False, no
     runtime = interaction.client.skill_runtime
     if not runtime.registry.contains(SKILL):
         raise ValueError("The reviewed Event Manager package is unavailable in this Host.")
+    if operation == "create" and not can_create_events(interaction.user):
+        raise PermissionError("Events are set up by the event team. Use Suggest an Event instead.")
     if operation in {"cleanup-list", "cleanup-preview", "cleanup"}:
         rights = interaction.user.guild_permissions
         if not (rights.administrator or rights.manage_guild):
@@ -570,7 +572,73 @@ async def announce_host_transfer(interaction, event_id, result):
     )
 
 
-async def open_editor(interaction, event_id=None, *, players=False, convert=False):
+CREATION_POLICY_KEY = "event_creation_policy:{}"
+CREATION_POLICIES = ("team", "everyone")
+
+
+def creation_policy(guild_id):
+    value = db.get_setting(CREATION_POLICY_KEY.format(guild_id))
+    return value if value in CREATION_POLICIES else "team"
+
+
+def can_create_events(member):
+    """Events V2 (owner 2026-12-17): admins and Event Managers create events.
+
+    Members and streamers suggest an event instead; the event team sets it up.
+    The Event Manager role is the owner-reviewed recruitment mapping, by ID.
+    """
+    guild = getattr(member, "guild", None)
+    if guild is None or getattr(member, "bot", False):
+        return False
+    if creation_policy(guild.id) == "everyone":
+        return True
+    perms = member.guild_permissions
+    if member.id == guild.owner_id or perms.administrator or perms.manage_guild:
+        return True
+    from services import team_recruitment_roles as roles
+    bound = roles.mapping(guild, roles.EVENT)
+    return bool(isinstance(bound, dict) and type(bound.get("role_id")) is int
+                and roles.holds(member, bound["role_id"]))
+
+
+class SuggestEventRedirect(discord.ui.View):
+    """Private answer to Create Event for members outside the event team."""
+
+    def __init__(self, actor_id):
+        super().__init__(timeout=300)
+        self.actor_id = actor_id
+
+    @discord.ui.button(label="Suggest an Event", emoji="💡", style=discord.ButtonStyle.primary)
+    async def suggest(self, interaction, button):
+        from cogs.tickets import EventRequestModal
+        from services import ticket_service as tickets
+        if interaction.user.id != self.actor_id:
+            return await interaction.response.send_message("This button belongs to another member.", ephemeral=True)
+        if tickets.event_request_role(interaction.guild) is None:
+            return await interaction.response.send_message(
+                "Event suggestions open once the event team is set up. Until then, share your idea in suggestions.",
+                ephemeral=True)
+        await interaction.response.send_modal(EventRequestModal(interaction, bound_entry=False))
+
+
+async def redirect_to_suggestion(interaction):
+    from services import ticket_service as tickets
+    streamer = tickets.streamer_member(interaction.guild, interaction.user)
+    text = ("# 🎥 Your Streamer Slot\n"
+            "Stream events are set up by the event team. Fill in the short form with game, "
+            "day, time and how often you want to go live with the community. "
+            "After review you host the event yourself."
+            if streamer else
+            "# 💡 Suggest an Event\n"
+            "Events on this server are run by the event team. Have an idea for a game night? "
+            "Suggest it, ideally as a weekly event, and the team sets it up with you.")
+    await interaction.followup.send(text, view=SuggestEventRedirect(interaction.user.id), ephemeral=True,
+                                    allowed_mentions=discord.AllowedMentions.none())
+
+
+async def open_editor(interaction, event_id=None, *, players=False, convert=False, prefill=None):
+    if not event_id and not can_create_events(interaction.user):
+        return await redirect_to_suggestion(interaction)
     if event_id:
         result = await call(interaction, "get", {"eventId": event_id})
         if not can_manage(interaction.user, result["state"]):
@@ -588,6 +656,8 @@ async def open_editor(interaction, event_id=None, *, players=False, convert=Fals
         draft["members"] = str(interaction.user.id)
         title = db.get_setting(f"event_manager_default_title:{interaction.guild.id}")
         draft["name"] = title.strip() if isinstance(title, str) and 0 < len(title.strip()) <= 100 else "GamerHQ Event"
+        if prefill and isinstance(prefill.get("name"), str) and 0 < len(prefill["name"].strip()) <= 100:
+            draft["name"] = prefill["name"].strip()
         if "remindersEnabled" in draft:
             reminder = db.get_setting(f"event_manager_default_reminder:{interaction.guild.id}")
             if reminder not in ("off", "5", "15", "30", "45"):
@@ -1085,6 +1155,18 @@ class EventManager(commands.Cog):
     async def convert_schedule(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
         await self.navigate(interaction, "convert")
+
+    @lfg.command(name="creation-policy", description="Choose who can create events: the event team or everyone.")
+    @app_commands.checks.has_permissions(manage_guild=True)
+    @app_commands.choices(policy=[app_commands.Choice(name="Event team only (members suggest)", value="team"),
+                                  app_commands.Choice(name="Everyone", value="everyone")])
+    async def creation_policy_command(self, interaction: discord.Interaction, policy: app_commands.Choice[str]):
+        if not interaction.guild or policy.value not in CREATION_POLICIES:
+            raise ValueError("Choose a policy in your server.")
+        db.set_setting(CREATION_POLICY_KEY.format(interaction.guild.id), policy.value)
+        await interaction.response.send_message(
+            "Event creation: event team only. Members and streamers use Suggest an Event."
+            if policy.value == "team" else "Event creation: everyone can create events.", ephemeral=True)
 
     @lfg.command(name="default-title", description="Set the default title for new events on this server.")
     @app_commands.checks.has_permissions(manage_guild=True)

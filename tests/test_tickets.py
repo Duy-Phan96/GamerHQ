@@ -648,8 +648,8 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(channel.overwrites_for(self.guild.default_role).view_channel)
         self.assertIsNone(channel.overwrites_for(self.b).view_channel)
         message = channel.messages[item['opening_message_id']]
-        self.assertIn('Level 5 at request time', message.content)
-        self.assertIn('not an event or a reserved slot', message.content)
+        self.assertIn('Member level: 5', message.content)
+        self.assertIn('not an event yet', message.content)
         self.assertEqual([b.label for b in message.view.children],
                          ['Claim Request', 'Request Changes', 'Close Request'])
         # The role inventory check still accepts the reviewed mapping after the
@@ -783,7 +783,7 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(tickets.event_request_role(other_guild))
         item, _ = await self.request_event(level=None, description='@everyone **fun**')
         channel = self.guild.get_channel(item['channel_id'])
-        self.assertIn('Level unavailable', channel.messages[item['opening_message_id']].content)
+        self.assertIn('Member level: unavailable', channel.messages[item['opening_message_id']].content)
         self.assertNotIn('@everyone', channel.messages[item['opening_message_id']].content)
         with self.assertRaises(ValueError):
             await tickets.change(other_guild, manager, item['id'], 'take')

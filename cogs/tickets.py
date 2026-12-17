@@ -72,18 +72,35 @@ class TicketModal(discord.ui.Modal, title='Create Support Ticket'):
     async def on_error(self, interaction, error):
         await report_error(interaction,error,'ticket form')
 
-class EventRequestModal(discord.ui.Modal, title='Plan a Recurring Event'):
+class EventRequestModal(discord.ui.Modal, title='Suggest an Event'):
     game = discord.ui.TextInput(label='Game', max_length=70)
     event_title = discord.ui.TextInput(label='Event title', max_length=80)
-    schedule = discord.ui.TextInput(label='Preferred day, time and timezone', placeholder='Friday, 7 PM, Europe/Berlin', max_length=100)
-    rhythm = discord.ui.TextInput(label='Recurrence', placeholder='Weekly, every second week…', max_length=50)
+    schedule = discord.ui.TextInput(label='Preferred day, time and timezone', placeholder='Friday, 8 PM, Europe/Berlin', max_length=100)
+    rhythm = discord.ui.Label(
+        text='How often?', description='Regular events build a group. Weekly is recommended.',
+        component=discord.ui.Select(min_values=1, max_values=1, options=[
+            discord.SelectOption(label=choice, value=choice, default=choice == 'Weekly')
+            for choice in tickets.REPEAT_CHOICES]))
     description = discord.ui.TextInput(label='Event description', style=discord.TextStyle.paragraph, max_length=300)
 
-    def __init__(self, source):
+    def __init__(self, source, *, bound_entry=True):
         super().__init__(timeout=300)
         self.source = source
         self.guild_id = source.guild_id
         self.actor_id = source.user.id
+        # False only for the private Create Event redirect, which is not a
+        # Need Support board button and therefore has no board binding.
+        self.bound_entry = bound_entry
+        if tickets.streamer_member(source.guild, source.user):
+            self.title = 'Request a Streamer Slot'
+            self.event_title.placeholder = 'Live with …'
+
+    def repeat(self):
+        values = getattr(self.rhythm.component, 'values', None) or ['Weekly']
+        value = values[0]
+        if value not in tickets.REPEAT_CHOICES:
+            raise ValueError('Choose how often the event should happen.')
+        return value
 
     async def on_submit(self, interaction):
         await interaction.response.defer(ephemeral=True)
@@ -91,7 +108,7 @@ class EventRequestModal(discord.ui.Modal, title='Plan a Recurring Event'):
             if interaction.guild_id != self.guild_id or interaction.user.id != self.actor_id:
                 raise ValueError('This request form belongs to another member or server.')
             from services.ticket_entry_service import binding_problem
-            if binding_problem(self.source, 'support', action='EVENT_REQUEST'):
+            if self.bound_entry and binding_problem(self.source, 'support', action='EVENT_REQUEST'):
                 raise ValueError('Open the current Event Manager button to submit your request.')
             tickets.event_request_member(interaction.guild, interaction.user)
             from services.progression_member_ui import member_call, STATUS
@@ -101,13 +118,13 @@ class EventRequestModal(discord.ui.Modal, title='Plan a Recurring Event'):
                 if type(level) is not int or level < 0:
                     level = None
             except Exception:
-                # The level is advisory for this ticket only; unavailable XP
-                # never becomes a grant of event creation authority.
+                # The level is shown to the team for context only; it never
+                # grants or blocks a request or event creation.
                 log.info('Event request level unavailable for guild=%s', interaction.guild_id)
                 level = None
             item, created = await tickets.open_event_request(
                 interaction.guild, interaction.user, str(self.event_title), str(self.game),
-                str(self.schedule), str(self.rhythm), str(self.description), level=level)
+                str(self.schedule), self.repeat(), str(self.description), level=level)
             await reply_opened_ticket(interaction, item, created, request=True)
         except Exception as error:
             await reply_error(interaction, error)
@@ -305,7 +322,7 @@ class TicketEntry(SafeView):
         except Exception as error:
             await reply_error(interaction, error)
 
-    @discord.ui.button(label='Talk to an Event Manager', style=discord.ButtonStyle.secondary,
+    @discord.ui.button(label='Suggest an Event', style=discord.ButtonStyle.secondary,
                        custom_id='gamerhq:tickets:event-request')
     async def event_request(self, interaction, button):
         from services.ticket_entry_service import binding_problem
