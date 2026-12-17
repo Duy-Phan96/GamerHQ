@@ -173,7 +173,8 @@ class HostPermissionView(Menu):
     def __init__(self, guild, actor_id, report, *, setup=False):
         super().__init__(guild, actor_id)
         self.report, self.setup = report, setup
-        if report['state'] == 'MISSING' and guild.me:
+        optional_missing = any(absent for _, absent in report.get('recommended', ()))
+        if (report['state'] == 'MISSING' or optional_missing) and guild.me:
             from services.discord_permissions import core_install_url
             self.add_item(discord.ui.Button(label='Review Discord Authorization',
                 url=core_install_url(guild.me.id, guild_id=guild.id)))
@@ -187,7 +188,9 @@ class HostPermissionView(Menu):
                  '**' + report['state'] + '** — ' + report['reason']]
         for name, absent in report['features']:
             lines.append(f"• {name}: " + ('Missing ' + permission_names(absent) if absent else 'Granted'))
-        if report['state'] == 'MISSING':
+        for name, absent in report.get('recommended', ()):
+            lines.append(f"• {name} (optional): " + ('Missing ' + permission_names(absent) if absent else 'Granted'))
+        if report['state'] == 'MISSING' or any(absent for _, absent in report.get('recommended', ())):
             lines.append('Review the authorization request in Discord, or grant the listed permissions to a role assigned to this bot. Then refresh. No Administrator grant is requested.')
         lines.append('This does not verify channel overrides, role hierarchy, Community setup or Skill-specific capabilities. No permissions were changed.')
         return '\n'.join(lines)
