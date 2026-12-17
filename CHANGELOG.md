@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- `#gaming-chat` daily post asks who wants to play and what exactly (game, mode, rank, when) so nobody has to ask back; members ping the game role themselves. Apply Template updates the existing post only while it still shows the previous default text (owner wording 2026-12-17).
+- `#gaming-chat` daily post is a reminder what the channel is for: ping the game role there and say what you want to play (game, mode, rank, when); the bot itself pings nobody. Apply Template updates the existing post only while it still shows the previous default text (owner wording 2026-12-17).
 
 - Release announcements: **Send** posts only the community text; the technical part stays in the staff preview in `server-log`. RC35 announcement title and intro without "big"/"biggest" (owner wish 2026-12-17).
 

@@ -43,11 +43,11 @@ def _games_link(guild):
 
 
 def content(guild):
-    # Owner wording 2026-12-17: ask who wants to play and what exactly, so nobody
-    # has to ask back. No automatic role pings (members ping the game role).
-    return ('🎮 **Who wants to play today?**\n'
-            'Write what exactly you want to play (game, mode, rank and when), so nobody has to ask, '
-            'and ping the game role (for example @Valorant) or the people you usually play with.\n'
+    # Owner wording 2026-12-17: a reminder what #gaming-chat is for: members ping
+    # the game role here (with game, mode, rank, time). The bot itself pings nobody.
+    return ('🎮 **This is the place to find teammates.**\n'
+            'Ping the game role here (for example @Valorant) and write what you want to play '
+            '(game, mode, rank and when), so nobody has to ask.\n'
             f'-# Want to be pinged for your games? Pick them in {_games_link(guild)}. Please no ping spam.')
 
 

@@ -73,7 +73,7 @@ class GamingChatPostTests(unittest.IsolatedAsyncioTestCase):
         await post.ensure(self.guild, self.bot, 7, changed, failed)
         self.assertEqual(failed, [])
         self.assertEqual(self.posts[0]['content'], post.content(self.guild))
-        self.assertIn('what exactly you want to play', self.posts[0]['content'])
+        self.assertIn('Ping the game role here', self.posts[0]['content'])
         self.posts[0]['content'] = 'My own words'
         await post.ensure(self.guild, self.bot, 7, [], [])
         self.assertEqual(self.posts[0]['content'], 'My own words')
