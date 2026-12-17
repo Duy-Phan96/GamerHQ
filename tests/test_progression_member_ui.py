@@ -77,5 +77,22 @@ class ProgressionMemberTests(unittest.IsolatedAsyncioTestCase):
             await ui.member_call(actor, ui.STATUS)
         runtime.call_management.assert_not_awaited()
         view = ui.ProgressionView(actor, status(enabled=False))
-        self.assertTrue(view.leaderboard.disabled)
-        self.assertTrue(view.visibility.disabled)
+        self.assertNotIn(view.leaderboard, view.children)
+        self.assertNotIn(view.visibility, view.children)
+
+    async def test_members_see_only_refresh_achievements_close(self):
+        actor, _ = fixture()
+        labels = [c.label for c in ui.ProgressionView(actor, status()).children]
+        self.assertEqual(labels, ["Refresh", "Close"])  # My Achievements needs the collection package
+        self.assertTrue(all(not c.disabled for c in ui.ProgressionView(actor, status()).children))
+        self.assertEqual(ui.progress_embed(status()).footer.text, "Your activity details are private.")
+
+    async def test_staff_see_leaderboard_controls_only_while_enabled(self):
+        actor, _ = fixture()
+        actor.user.guild_permissions = SimpleNamespace(manage_guild=True)
+        labels = [c.label for c in ui.ProgressionView(actor, status()).children]
+        self.assertIn("Leaderboard", labels)
+        self.assertIn("Join Leaderboard", labels)
+        labels = [c.label for c in ui.ProgressionView(actor, status(enabled=False)).children]
+        self.assertNotIn("Leaderboard", labels)
+        self.assertNotIn("Join Leaderboard", labels)

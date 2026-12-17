@@ -131,7 +131,7 @@ class Profile(commands.Cog):
         await self.bot.wait_until_ready()
 
     @app_commands.command(name="profile", description="Show a GamerHQ member profile")
-    @app_commands.describe(member="Optional member whose GamerHQ profile you want to view privately")
+    @app_commands.describe(member="Pick a member to see their member card (only you see the answer)")
     async def profile(self, interaction: discord.Interaction, member: discord.Member | None = None):
         if not interaction.guild or not isinstance(interaction.user, discord.Member):
             return await interaction.response.send_message(
@@ -147,6 +147,18 @@ class Profile(commands.Cog):
             )
 
         profile = project_member_profile(target)
+        if target.id != interaction.user.id:
+            # Owner wish 2026-12-17: /profile member:<name> shows that
+            # member's card from #membercards (privately, nothing new is shared).
+            card = directory.published_card(target)
+            if card is not None:
+                embed, link = card
+                return await interaction.response.send_message(
+                    content=f"**Member card** · [open in #membercards]({link})",
+                    embed=embed,
+                    ephemeral=True,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
         kwargs = {}
         game_list = profile_game_list_file(profile)
         if game_list is not None:

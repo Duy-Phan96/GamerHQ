@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- My Progression is cleaned up for members: only **Refresh**, **My Achievements** and **Close**. The greyed-out **Leaderboard** / **Join Leaderboard** buttons and **Recent XP** are gone for members; staff (Manage Server) still see Recent XP, and the leaderboard buttons only while the leaderboard is enabled (owner fix 2026-12-17).
+- `/profile member:<name>` shows that member's card from `#membercards` privately, with a link to it. Members without a posted card still get the old profile view.
+
 - Release-tag workflow accepts versions like `1.0.0-beta.2-rc36` (the hyphen in `-rc36` was rejected, so RC35/RC36 could not be tagged).
 - Posted announcements and bot posts no longer show the footer `GamerHQ post · …`; it stays only on the staff preview, where its buttons need it (owner wish 2026-12-17).
 
