@@ -111,6 +111,11 @@ class ReconcileTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await ranks.load_ladder(broken, 1), ())
         rt = runtime(config())
         self.assertEqual(len(await ranks.load_ladder(rt, 1)), 8)
+        # The real management router answers with a read-only mapping proxy.
+        from types import MappingProxyType
+        proxy = runtime(config())
+        proxy.call_management.return_value = MappingProxyType({"config": MappingProxyType(config())})
+        self.assertEqual(len(await ranks.load_ladder(proxy, 1)), 8)
         self.assertEqual(rt.call_management.await_args.kwargs["contract_id"], ranks.GET_CONFIG_API)
 
 
