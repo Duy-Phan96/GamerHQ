@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Member cards no longer show the technical footer `GamerHQ · Profile · …` (owner wish 2026-12-17); existing cards lose it on their next refresh.
+- Member list: all other bots (Amazon, DISBOARD, Discadia, DS.ME, PatchBot, Top.gg, GamerHQ, …) are grouped under a new permissionless **🛠️ Server Bots** role by Server Structure → Apply Template.
+
 ## [1.0.0-beta.2-rc35] - 2026-12-17
 
 Skills: XP & Progression 0.3.0 → 0.5.0, Event Manager 0.1.12 → 0.1.13 (reviewed Skill upgrade, `deploy/production/skill-upgrade.json`).
