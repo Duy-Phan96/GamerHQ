@@ -23,6 +23,8 @@ log = logging.getLogger(__name__)
 SKILL = 'recurring-posts'
 LIST_API = 'recurring-posts.list.v1'
 CREATE_API = 'recurring-posts.create.v1'
+GET_API = 'recurring-posts.get.v1'
+UPDATE_API = 'recurring-posts.update.v1'
 NAME = 'Find teammates'
 SCHEDULE = {'type': 'daily', 'hour': 18, 'minute': 0, 'timezone': 'Europe/Berlin'}
 
@@ -31,17 +33,31 @@ def setting_key(guild):
     return f'gaming_chat_post:{guild.id}'
 
 
-def content(guild):
+def _games_link(guild):
     from services.community_structure_service import core_channel
     try:
         games = core_channel(guild, 'choose-your-games')
     except Exception:
         games = None
-    where = f'<#{games.id}>' if games is not None else '#choose-your-games'
-    return ('🎮 **Looking for teammates?**\n'
-            'Write here what you want to play and ping the game role (for example @Valorant) '
-            'or the people you usually play with.\n'
-            f'-# Want to be pinged for your games? Pick them in {where}. Please no ping spam.')
+    return f'<#{games.id}>' if games is not None else '#choose-your-games'
+
+
+def content(guild):
+    # Owner wording 2026-12-17: a reminder what #gaming-chat is for: members ping
+    # the game role here (with game, mode, rank, time). The bot itself pings nobody.
+    return ('🎮 **This is the place to find teammates.**\n'
+            'Ping the game role here (for example @Valorant) and write what you want to play '
+            '(game, mode, rank and when), so nobody has to ask.\n'
+            f'-# Want to be pinged for your games? Pick them in {_games_link(guild)}. Please no ping spam.')
+
+
+def _previous_contents(guild):
+    """Earlier default texts; a post still showing one of them is updated, owner edits are kept."""
+    where = _games_link(guild)
+    return {('🎮 **Looking for teammates?**\n'
+             'Write here what you want to play and ping the game role (for example @Valorant) '
+             'or the people you usually play with.\n'
+             f'-# Want to be pinged for your games? Pick them in {where}. Please no ping spam.')}
 
 
 def _channel(guild):
@@ -127,7 +143,12 @@ async def ensure(guild, bot, actor_id, changed, failed):
             log.warning('Gaming chat move failed guild=%s (%s)', guild.id, type(error).__name__)
             failed.append('[GAMING CHAT] #gaming-chat could not be moved to COMMUNITY; check Manage Channels.')
     try:
-        if db.get_setting(setting_key(guild)):
+        stored = db.get_setting(setting_key(guild))
+        if stored:
+            try:
+                await _refresh_default_text(guild, bot, actor_id, stored, changed)
+            except Exception as error:  # deleted or unavailable post: owner decision, keep quiet
+                log.info('Gaming chat post text not refreshed guild=%s (%s)', guild.id, type(error).__name__)
             return
         runtime = getattr(bot, 'skill_runtime', None)
         if channel is None or not await _enabled(runtime, guild):
@@ -147,3 +168,21 @@ async def ensure(guild, bot, actor_id, changed, failed):
         log.warning('Gaming chat recurring post failed guild=%s (%s)', guild.id, type(error).__name__)
         failed.append('[GAMING CHAT] The "Find teammates" recurring post could not be created; '
                       'add it in Skills → Recurring Posts.')
+
+
+async def _refresh_default_text(guild, bot, actor_id, post_id, changed):
+    """Update our own post to the current default wording, only while it is unedited."""
+    runtime = getattr(bot, 'skill_runtime', None)
+    if post_id in ('created', 'existing') or not await _enabled(runtime, guild):
+        return
+    response = await runtime.call_management(guild_id=guild.id, skill_id=SKILL, contract_id=GET_API,
+                                             payload={'postId': post_id}, actor_id=actor_id)
+    post = response.get('post') if isinstance(response, Mapping) else None
+    if not isinstance(post, Mapping) or post.get('content') not in _previous_contents(guild):
+        return
+    payload = {'postId': post_id, 'name': post.get('name') or NAME, 'channelId': post.get('channelId'),
+               'content': content(guild), 'schedule': dict(post.get('schedule') or SCHEDULE),
+               'active': post.get('active', True)}
+    await runtime.call_management(guild_id=guild.id, skill_id=SKILL, contract_id=UPDATE_API,
+                                  payload=payload, actor_id=actor_id)
+    changed.append(f'[GAMING CHAT] Updated the "{NAME}" post text')

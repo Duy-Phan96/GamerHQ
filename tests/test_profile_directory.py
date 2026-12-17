@@ -394,6 +394,17 @@ class DirectoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(card.embeds[0].description.startswith(f"<@{self.member.id}>"))
         # The mention is the name; no second plain-text title (owner feedback 2026-12-17).
         self.assertIsNone(card.embeds[0].title)
+        # No technical footer (owner wish 2026-12-17); the card stays protected.
+        self.assertIsNone(card.embeds[0].footer.text)
+        from services.profile_directory_policy import MARKER_PREFIX, protected_profile_message
+        self.assertTrue(protected_profile_message(card))
+        self.assertTrue(directory.is_card(card.embeds[0], record))
+        # A legacy card with the old marker footer is still recognised and updated.
+        legacy = card.embeds[0].copy()
+        legacy.set_footer(text=MARKER_PREFIX + record["marker"])
+        self.assertTrue(directory.is_card(legacy, record))
+        legacy.set_footer(text=MARKER_PREFIX + "other")
+        self.assertFalse(directory.is_card(legacy, record))
         # A deleted card is recreated once on the next sync.
         del self.intro.messages[card.id]
         self.assertEqual(await directory.sync_card(self.guild, self.member.id), "created")

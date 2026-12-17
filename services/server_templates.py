@@ -197,6 +197,17 @@ async def preview(guild, owner, template, bot=None):
             draft['follow_up'] += await follow_up_config(getattr(bot, 'skill_runtime', None), guild)
         except Exception:
             log.debug('XP follow-up preview unavailable guild=%s', guild.id, exc_info=True)
+    if any(row['kind'] in {'bot-role', 'staff-role'} for row in structure['rows']):
+        from services import bot_group_service
+        try:
+            note = bot_group_service.pending_moderator_merge(guild)
+            if note:
+                draft['follow_up'].append(note)
+            note = bot_group_service.pending_server_bots(guild)
+            if note:
+                draft['follow_up'].append(note)
+        except Exception:
+            log.debug('Member list preview unavailable guild=%s', guild.id, exc_info=True)
     if any(row['name'] == 'gaming-chat' for row in structure['rows']):
         from services import gaming_chat_post
         try:
@@ -515,9 +526,11 @@ async def apply(guild, owner, draft, bot=None):
             # groups only when the owner kept those group roles (never create skipped ones).
             from services import bot_group_service
             try:
-                notes = await bot_group_service.hoist_team_roles(guild)
+                notes = await bot_group_service.merge_moderators(guild)
+                notes += await bot_group_service.hoist_team_roles(guild)
                 if all(bot_group_service.resolve(guild, group) for group in bot_group_service.GROUPS):
                     notes += await bot_group_service.sync(guild)
+                notes += await bot_group_service.sync_server_bots(guild)
                 changed.extend('[MEMBER LIST] ' + n for n in notes if n.startswith('✅'))
                 # A bot that is not on the server yet is information, not a failure.
                 failed.extend('[MEMBER LIST] ' + n for n in notes
