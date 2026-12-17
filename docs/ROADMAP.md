@@ -44,6 +44,7 @@ with others, events/LFG, first game, boosting).
 
 | Package | Feature | Issue / PR | State | Next step |
 | --- | --- | --- | --- | --- |
+| XP | **Recent XP for everyone** (Progression 0.7.0): complete XP history, ten per page, Older/Newer; GamerHQ Legend also needs Server Booster (0.6.1) | #655 | In review | Staging test, then next release |
 | Fix patch | **My Progression cleanup**: members only see Refresh, My Achievements and Close (no grey Leaderboard / Join Leaderboard, Recent XP hidden until it works reliably); staff view stays separate. `/profile member` shows the member card of another member | #652 (merged) | In develop | Quick Staging check, fast fix release |
 | **Events V2** (high priority) | Create Event only for owner/admin/event manager; members get **Suggest an Event** (title, description, date/time, one-time or recurring) as a private request; prefilled Create Event for the event manager | #651 (merged, replaces #638), [event requests](EVENT_REQUESTS.md) | In develop | Staging test by 2026-12-20, rollback check, release before 2026-12-21; map Event Manager role in Production |
 | **Streamer Hub** (high priority, marketing) | Streamer role, `#stream-schedule` in EVENTS with recurring streamer slots, streamer template → admin review → event manager creates → **Assign Organizer** hands the event to the streamer | #651 (merged), [STREAMER_HUB.md](STREAMER_HUB.md) | In develop | Same as Events V2; then streamer guide/texts |

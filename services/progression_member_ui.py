@@ -30,6 +30,25 @@ def supports_history(bot):
     return supports_member_progression(bot) and HISTORY in exposes
 
 
+def supports_full_history(bot):
+    """Paged complete history ({"page": n}) needs Progression 0.7.0+."""
+    if not supports_history(bot):
+        return False
+    try:
+        version = str(bot.skill_runtime.registry.get("progression").manifest.version)
+        major, minor = (int(part) for part in version.split(".")[:2])
+    except Exception:
+        return False
+    return (major, minor) >= (0, 7)
+
+
+async def history_page(interaction, page=0):
+    """Complete history page with 0.7.0+, otherwise the latest ten."""
+    if supports_full_history(interaction.client):
+        return await member_call(interaction, HISTORY, {"page": int(page)})
+    return await member_call(interaction, HISTORY)
+
+
 def safe(value, limit=100):
     return discord.utils.escape_markdown(discord.utils.escape_mentions(str(value)))[:limit]
 
@@ -119,7 +138,7 @@ def progress_embed(status, ladder=()):
 
 
 def history_embed(result):
-    """Private list of the latest XP awards; only fields the Skill projects."""
+    """Private list of the member's XP awards; only fields the Skill projects."""
     lines = []
     for row in (result or {}).get("entries") or ():
         try:
@@ -129,10 +148,20 @@ def history_embed(result):
         if xp <= 0 or at <= 0:
             continue
         label = SOURCE_LABELS.get(str(row.get("source")), SOURCE_LABELS["other"])
-        lines.append(f"<t:{at}:R> · {label} · **+{xp:,} XP**")
-    embed = discord.Embed(title="Recent XP", description="\n".join(lines[:10]) or
-        "No XP recorded yet. Awards appear here from now on; earlier XP stays in your total.")
-    embed.set_footer(text="Your latest 10 XP awards. Only you can see this.")
+        lines.append(f"<t:{at}:f> · {label} · **+{xp:,} XP**")
+    paged = "page" in (result or {})
+    page = int((result or {}).get("page") or 0)
+    if lines:
+        description = "\n".join(lines[:10])
+    elif page:
+        description = "No older XP entries."
+    else:
+        description = "No XP recorded yet. Awards appear here from now on; earlier XP stays in your total."
+    embed = discord.Embed(title="XP History" if paged else "Recent XP", description=description)
+    if paged:
+        embed.set_footer(text=f"Page {page + 1} · every XP award, newest first. Only you can see this.")
+    else:
+        embed.set_footer(text="Your latest 10 XP awards. Only you can see this.")
     return embed
 
 
@@ -192,15 +221,17 @@ class ProgressionView(OwnedView):
         self.visibility.label = "Leave Leaderboard" if visible else "Join Leaderboard"
         # Owner fix 2026-12-17: members see only Refresh, My Achievements and
         # Close. No greyed-out buttons: leaderboard controls appear for staff
-        # and only while the leaderboard is enabled; Recent XP is staff-only
-        # until the XP history is reliable.
+        # and only while the leaderboard is enabled.
         if not (staff and enabled):
             self.remove_item(self.leaderboard)
             self.remove_item(self.visibility)
         from services.progression_achievements_ui import supports_collection
         if not supports_collection(interaction.client):
             self.remove_item(self.achievements)
-        if not (staff and supports_history(interaction.client)):
+        # Owner 2026-12-17 (later): Recent XP for everyone once it lists every
+        # award (Progression 0.7.0+); before that only staff see it.
+        if not (supports_full_history(interaction.client)
+                or (staff and supports_history(interaction.client))):
             self.remove_item(self.history)
 
     async def replace(self, interaction):
@@ -227,8 +258,8 @@ class ProgressionView(OwnedView):
     async def history(self, interaction, button):
         if await self.interaction_check(interaction):
             await interaction.response.defer()
-            result = await member_call(interaction, HISTORY)
-            await interaction.edit_original_response(embed=history_embed(result), view=HistoryView(interaction),
+            result = await history_page(interaction)
+            await interaction.edit_original_response(embed=history_embed(result), view=HistoryView(interaction, result),
                 allowed_mentions=discord.AllowedMentions.none())
             self.stop()
 
@@ -264,13 +295,40 @@ class ProgressionView(OwnedView):
 
 
 class HistoryView(OwnedView):
+    """Refresh, page through the history and go back; only usable buttons are shown."""
+
+    def __init__(self, interaction, result=None):
+        super().__init__(interaction)
+        result = result or {}
+        self.page = int(result.get("page") or 0)
+        if not self.page:
+            self.remove_item(self.newer)
+        if not result.get("hasMore"):
+            self.remove_item(self.older)
+
+    async def show(self, interaction, page):
+        result = await history_page(interaction, page)
+        await interaction.edit_original_response(embed=history_embed(result), view=HistoryView(interaction, result),
+            allowed_mentions=discord.AllowedMentions.none())
+        self.stop()
+
+    @discord.ui.button(label="Newer", emoji="◀️")
+    async def newer(self, interaction, button):
+        if await self.interaction_check(interaction):
+            await interaction.response.defer()
+            await self.show(interaction, max(self.page - 1, 0))
+
+    @discord.ui.button(label="Older", emoji="▶️")
+    async def older(self, interaction, button):
+        if await self.interaction_check(interaction):
+            await interaction.response.defer()
+            await self.show(interaction, self.page + 1)
+
     @discord.ui.button(label="Refresh")
     async def refresh(self, interaction, button):
         if await self.interaction_check(interaction):
             await interaction.response.defer()
-            result = await member_call(interaction, HISTORY)
-            await interaction.edit_original_response(embed=history_embed(result), view=self,
-                allowed_mentions=discord.AllowedMentions.none())
+            await self.show(interaction, self.page)
 
     @discord.ui.button(label="My Progression")
     async def back(self, interaction, button):

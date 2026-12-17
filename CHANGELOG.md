@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Recent XP** for every member with Progression 0.7.0: complete XP history, ten per page with date and time, **Older** / **Newer** only when there is such a page (owner wish 2026-12-17). Dailies awards show as 📅 Dailies.
+- GamerHQ Legend also needs Server Booster (owner 2026-12-17, one boost is enough): Progression 0.6.1 (shipped as part of 0.7.0); Apply Template updates an existing Legend.
 - My Progression is cleaned up for members: only **Refresh**, **My Achievements** and **Close**. The greyed-out **Leaderboard** / **Join Leaderboard** buttons and **Recent XP** are gone for members; staff (Manage Server) still see Recent XP, and the leaderboard buttons only while the leaderboard is enabled (owner fix 2026-12-17).
 - `/profile member:<name>` shows that member's card from `#membercards` privately, with a link to it. Members without a posted card still get the old profile view.
 - **Dailies** (owner wish 2026-12-17): four simple tasks per day, reset at midnight Berlin time: react to someone else's post, write 10 messages, post in the `#hobbies` forum, 30 minutes in voice with at least one other member (same rule as Voice XP). 10 XP per task plus 10 XP bonus for all four (owner decision, max 50 XP/day). Host-only: progress in the new table `member_daily_tasks` (created on first use, kept 7 days), XP through the new Progression source `dailies` via `progression.record-activity.v1` (one dedupe key per member, day and task). Server Structure → Apply Template adds the source once; later owner changes stay.
