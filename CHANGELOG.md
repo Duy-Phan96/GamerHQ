@@ -11,6 +11,8 @@
 - Release-tag workflow accepts versions like `1.0.0-beta.2-rc36` (the hyphen in `-rc36` was rejected, so RC35/RC36 could not be tagged).
 - Posted announcements and bot posts no longer show the footer `GamerHQ post · …`; it stays only on the staff preview, where its buttons need it (owner wish 2026-12-17).
 
+- Events V2 + Streamer Hub (owner 2026-12-17): only the owner, administrators and Event Managers create events; everyone else gets **Suggest an Event** (Create Event redirect and Need Support). The private request form (Game, title, time, *How often* select with Weekly recommended, description) has no level gate; the level is shown to the team only. Event Managers press **Create Event** in the request chat for a prefilled builder with the requester as member. Streamer role holders send a *Streamer Slot* request, may be assigned as official organizers and appear in the new pinned `#stream-schedule` (`/lfg streamer-hub-setup`). `/lfg creation-policy` switches back to everyone. Based on #638 (E1); see `docs/EVENT_REQUESTS.md`, `docs/STREAMER_HUB.md`.
+
 ## [1.0.0-beta.2-rc36] - 2026-12-17
 
 Host-only release on the RC35 image; Skills unchanged (Progression 0.5.0, Event Manager 0.1.13).

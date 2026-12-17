@@ -1,5 +1,11 @@
 # LFG events and active lobbies
 
+## Event ideas
+
+The Events V2 E1 pilot adds private event requests through **Need Support**. See
+[Event Membership and requests](EVENT_REQUESTS.md). Existing event creation,
+attendance and lifecycle remain unchanged.
+
 ## Code ownership
 
 When the independently installed Event Manager is available, `cogs/event_manager.py`

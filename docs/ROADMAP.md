@@ -31,6 +31,7 @@ with others, events/LFG, first game, boosting).
 
 | Package | Feature | Issue / PR | State | Next step |
 | --- | --- | --- | --- | --- |
+| Events V2 + Streamer Hub (**high priority**, owner 2026-12-17) | Event team creates events; members and streamers use **Suggest an Event** (weekly recommended, no level gate); **Create Event** from the request chat; streamer slots handed over with **Assign Organizer**; public `#stream-schedule`. Streamer slots are a core GamerHQ promise for streamer outreach | [event requests](EVENT_REQUESTS.md), [Streamer Hub](STREAMER_HUB.md), #638 | In development | Staging test by 2026-12-20, rollback check (A2), then release; map Event Manager role in Production |
 | Progression | **Dailies**: 4 daily tasks (react, 10 messages, post in `#hobbies`, 30 min voice), 10 XP each + 10 bonus, buttons My Progression / My Dailies under the `#xp-progression` guide | this PR | In review | Staging test, then next release |
 | Tooling | Feature self-test stage 2: active journeys for test accounts | — | Planned | After RC35 |
 | XP | **More achievements** (owner wish 2026-12-17): 7 new standard goals, hidden fun achievements (Night Owl, Early Bird, Leet Timing 13:37, Blaze It 4:20, Marathon, Hello? Anyone?), holidays (New Year, Christmas, Halloween, Easter), **GamerHQ Legend** for collecting everything. Hidden unlocks are celebrated in `#xp-progression` without the requirement | Progression 0.6.1 (xp-progression #39, #40) + Host #650 | In development | Skill release 0.6.0, Staging test, live before New Year's Eve |
@@ -46,7 +47,7 @@ guides) shipped together in RC35.
 | --- | --- | --- | --- |
 | RC39 | Event Membership V2: one roster, direct join/add/leave | #551, concept #608 | RC37 (both change Event Manager) |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | #551 |
-| Next | Event Manager ideas (owner 2026-12-17): event limits for regular members, unlock/recurring events by level, streamer events, event descriptions | — | Discussion first |
+| Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Only if real demand appears |
 | Open | Version-independent Production activation for Skill changes (RC35 added a reviewed from→to path) | #528 | — |
 
 ## Admin UX simplification

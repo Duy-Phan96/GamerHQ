@@ -422,6 +422,8 @@ async def call(interaction, operation, payload, *, after_member_change=False, no
     runtime = interaction.client.skill_runtime
     if not runtime.registry.contains(SKILL):
         raise ValueError("The reviewed Event Manager package is unavailable in this Host.")
+    if operation == "create" and not can_create_events(interaction.user):
+        raise PermissionError("Events are set up by the event team. Use Suggest an Event instead.")
     if operation in {"cleanup-list", "cleanup-preview", "cleanup"}:
         rights = interaction.user.guild_permissions
         if not (rights.administrator or rights.manage_guild):
@@ -570,7 +572,73 @@ async def announce_host_transfer(interaction, event_id, result):
     )
 
 
-async def open_editor(interaction, event_id=None, *, players=False, convert=False):
+CREATION_POLICY_KEY = "event_creation_policy:{}"
+CREATION_POLICIES = ("team", "everyone")
+
+
+def creation_policy(guild_id):
+    value = db.get_setting(CREATION_POLICY_KEY.format(guild_id))
+    return value if value in CREATION_POLICIES else "team"
+
+
+def can_create_events(member):
+    """Events V2 (owner 2026-12-17): admins and Event Managers create events.
+
+    Members and streamers suggest an event instead; the event team sets it up.
+    The Event Manager role is the owner-reviewed recruitment mapping, by ID.
+    """
+    guild = getattr(member, "guild", None)
+    if guild is None or getattr(member, "bot", False):
+        return False
+    if creation_policy(guild.id) == "everyone":
+        return True
+    perms = member.guild_permissions
+    if member.id == guild.owner_id or perms.administrator or perms.manage_guild:
+        return True
+    from services import team_recruitment_roles as roles
+    bound = roles.mapping(guild, roles.EVENT)
+    return bool(isinstance(bound, dict) and type(bound.get("role_id")) is int
+                and roles.holds(member, bound["role_id"]))
+
+
+class SuggestEventRedirect(discord.ui.View):
+    """Private answer to Create Event for members outside the event team."""
+
+    def __init__(self, actor_id):
+        super().__init__(timeout=300)
+        self.actor_id = actor_id
+
+    @discord.ui.button(label="Suggest an Event", emoji="💡", style=discord.ButtonStyle.primary)
+    async def suggest(self, interaction, button):
+        from cogs.tickets import EventRequestModal
+        from services import ticket_service as tickets
+        if interaction.user.id != self.actor_id:
+            return await interaction.response.send_message("This button belongs to another member.", ephemeral=True)
+        if tickets.event_request_role(interaction.guild) is None:
+            return await interaction.response.send_message(
+                "Event suggestions open once the event team is set up. Until then, share your idea in suggestions.",
+                ephemeral=True)
+        await interaction.response.send_modal(EventRequestModal(interaction, bound_entry=False))
+
+
+async def redirect_to_suggestion(interaction):
+    from services import ticket_service as tickets
+    streamer = tickets.streamer_member(interaction.guild, interaction.user)
+    text = ("# 🎥 Your Streamer Slot\n"
+            "Stream events are set up by the event team. Fill in the short form with game, "
+            "day, time and how often you want to go live with the community. "
+            "After review you host the event yourself."
+            if streamer else
+            "# 💡 Suggest an Event\n"
+            "Events on this server are run by the event team. Have an idea for a game night? "
+            "Suggest it, ideally as a weekly event, and the team sets it up with you.")
+    await interaction.followup.send(text, view=SuggestEventRedirect(interaction.user.id), ephemeral=True,
+                                    allowed_mentions=discord.AllowedMentions.none())
+
+
+async def open_editor(interaction, event_id=None, *, players=False, convert=False, prefill=None):
+    if not event_id and not can_create_events(interaction.user):
+        return await redirect_to_suggestion(interaction)
     if event_id:
         result = await call(interaction, "get", {"eventId": event_id})
         if not can_manage(interaction.user, result["state"]):
@@ -588,6 +656,17 @@ async def open_editor(interaction, event_id=None, *, players=False, convert=Fals
         draft["members"] = str(interaction.user.id)
         title = db.get_setting(f"event_manager_default_title:{interaction.guild.id}")
         draft["name"] = title.strip() if isinstance(title, str) and 0 < len(title.strip()) <= 100 else "GamerHQ Event"
+        if prefill:
+            # Event request hand-off: start from the member's suggestion.
+            # The Skill still validates every field before Create Event.
+            if isinstance(prefill.get("name"), str) and 0 < len(prefill["name"].strip()) <= 100:
+                draft["name"] = prefill["name"].strip()
+            for key in ("description", "game"):
+                if key in draft and isinstance(prefill.get(key), str) and prefill[key].strip():
+                    draft[key] = prefill[key].strip()
+            extra = [str(int(user)) for user in prefill.get("members", ()) if str(user).isdecimal()]
+            if extra:
+                draft["members"] = ",".join(dict.fromkeys([str(interaction.user.id), *extra]))
         if "remindersEnabled" in draft:
             reminder = db.get_setting(f"event_manager_default_reminder:{interaction.guild.id}")
             if reminder not in ("off", "5", "15", "30", "45"):
@@ -598,13 +677,16 @@ async def open_editor(interaction, event_id=None, *, players=False, convert=Fals
     policy = None
     if supports_applications(interaction):
         policy = editor_policy(await call(interaction, "describe", {}) if event_id else result)
+    official = await official_policy(interaction, result) if not event_id else None
+    if official and prefill and prefill.get("official") is True:
+        draft["official"] = True
     schema = interaction.client.skill_runtime.management_ui_schema(SKILL)
     collection = next(field.collection for section in schema.sections for field in section.fields if field.collection)
     view = SkillEventEditor(interaction.user.id, collection.item_fields, draft, event_id=event_id, revision=revision,
         guild_id=interaction.guild.id, legacy_schedule=bool(event_id and result["state"].get("legacyRecurrence")),
         owner_id=result["state"].get("ownerId") if event_id else None, participation_policy=policy,
         application_native=not event_id or not any(key in result["state"] for key in ("legacy", "legacyEventIds", "legacyRecurrence")),
-        official_policy=await official_policy(interaction, result) if not event_id else None)
+        official_policy=official)
     if players:
         from cogs.event_editor import ParticipantsView
         view = ParticipantsView(view)
@@ -748,6 +830,13 @@ class EventManager(commands.Cog):
                 await my_event_channels.sync(self.bot.skill_runtime, guild)
             except Exception as error:
                 logging.getLogger(__name__).warning("My Events synchronization pending guild=%s error=%s",
+                    guild.id, type(error).__name__)
+
+            try:
+                from services import streamer_schedule
+                await streamer_schedule.sync(self.bot.skill_runtime, guild)
+            except Exception as error:
+                logging.getLogger(__name__).warning("Stream schedule synchronization pending guild=%s error=%s",
                     guild.id, type(error).__name__)
 
             try:
@@ -1085,6 +1174,36 @@ class EventManager(commands.Cog):
     async def convert_schedule(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
         await self.navigate(interaction, "convert")
+
+    @lfg.command(name="streamer-hub-setup", description="Create the Streamer role and the public stream schedule channel.")
+    @app_commands.checks.has_permissions(manage_guild=True)
+    async def streamer_hub_setup(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True)
+        from services import streamer_schedule
+        from services.server_service import ServerMessageError
+        try:
+            role, channel, created = await streamer_schedule.setup(interaction.guild)
+            await streamer_schedule.sync(self.bot.skill_runtime, interaction.guild)
+        except (ServerMessageError, discord.HTTPException, ValueError, PermissionError) as error:
+            return await interaction.followup.send(f"⚠️ {str(error)[:300]}", ephemeral=True)
+        await interaction.followup.send(
+            f"Streamer Hub ready. Role: {role.mention}. Schedule: {channel.mention}"
+            + (" (new channel)." if created else ".")
+            + "\nGive streamers the role. Their slot requests arrive as event requests; after you create "
+              "the event, an administrator uses **Assign Organizer** to hand it to the streamer.",
+            ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
+    @lfg.command(name="creation-policy", description="Choose who can create events: the event team or everyone.")
+    @app_commands.checks.has_permissions(manage_guild=True)
+    @app_commands.choices(policy=[app_commands.Choice(name="Event team only (members suggest)", value="team"),
+                                  app_commands.Choice(name="Everyone", value="everyone")])
+    async def creation_policy_command(self, interaction: discord.Interaction, policy: app_commands.Choice[str]):
+        if not interaction.guild or policy.value not in CREATION_POLICIES:
+            raise ValueError("Choose a policy in your server.")
+        db.set_setting(CREATION_POLICY_KEY.format(interaction.guild.id), policy.value)
+        await interaction.response.send_message(
+            "Event creation: event team only. Members and streamers use Suggest an Event."
+            if policy.value == "team" else "Event creation: everyone can create events.", ephemeral=True)
 
     @lfg.command(name="default-title", description="Set the default title for new events on this server.")
     @app_commands.checks.has_permissions(manage_guild=True)

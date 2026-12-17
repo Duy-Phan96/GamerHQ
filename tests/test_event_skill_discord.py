@@ -29,6 +29,13 @@ FIELDS += tuple(ManagementField(key=key, label=label, type=kind, config_path=key
 
 
 class EventSkillDiscordTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        # Editor tests exercise the builder itself; the Events V2 creation
+        # gate (team only) is covered in tests/test_event_creation_policy.py.
+        gate = patch("cogs.event_manager.can_create_events", return_value=True)
+        gate.start()
+        self.addCleanup(gate.stop)
+
     def member(self, ident=10, admin=False):
         member = MagicMock(spec=discord.Member)
         member.id = ident

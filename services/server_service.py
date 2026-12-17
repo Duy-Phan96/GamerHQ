@@ -108,7 +108,7 @@ async def upsert_fixed_message(channel, *, setting_key, content, pin=False, view
         default_content = content
         if state and state['customized']:
             managed.validate(channel.guild, setting_key, state['content'], state['buttons'])
-            content, view = state['content'], managed.render(state['buttons'])
+            content, view = state['content'], managed.render(state['buttons'], guild=channel.guild)
         original_match = recover_match
 
         def match(message):
