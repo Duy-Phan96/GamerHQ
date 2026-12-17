@@ -28,6 +28,8 @@ CORE_FEATURE_PERMISSIONS = {
     'Game selection and chats': GAMES_SETUP,
     'Temporary voice': VOICE_CREATE,
     'Built-in LFG': LFG_WRITE,
+    # Owner wish 2026-12-17: the bot pins its forum welcome posts itself.
+    'Community forums': ('manage_threads',),
 }
 CORE_INSTALL = tuple(dict.fromkeys(flag for required in CORE_FEATURE_PERMISSIONS.values()
                                    for flag in required))
@@ -42,7 +44,7 @@ LABELS = {
     'create_private_threads': 'Create Private Threads',
     'create_events': 'Create Events', 'manage_events': 'Manage Events',
     'connect': 'Connect', 'speak': 'Speak', 'move_members': 'Move Members',
-    'manage_messages': 'Manage Messages',
+    'manage_messages': 'Manage Messages', 'manage_threads': 'Manage Threads',
     'manage_guild': 'Manage Server',
     'create_instant_invite': 'Create Invite',
 }

@@ -59,7 +59,7 @@ never grants roles or permissions. Details: [Permissions](../PERMISSIONS.md#nati
 
 ### Starter content (2026-12-16)
 
-Owner Update/Repair (`server_setup_service._repair_server` → `community_forums.ensure_starters`) sets the default reaction 👍 only when the forum has none, and creates one tagged welcome post per forum, stores its ID (`forum_welcome:<guild>:<forum>`) and pins it. Repeats only re-pin; a deleted welcome post is recreated once. Pinning needs Manage Threads in the forum; a missing grant is reported, nothing is widened.
+Owner Update/Repair (`server_setup_service._repair_server` → `community_forums.ensure_starters`) sets the default reaction 👍 only when the forum has none, and creates one tagged welcome post per forum, stores its ID (`forum_welcome:<guild>:<forum>`) and pins it. Repeats only re-pin; a deleted welcome post is recreated once. Pinning needs Manage Threads in the forum. Since 2026-12-17 Manage Threads is part of the Core install request (`Community forums` in `services/discord_permissions.py`), so the owner adds it with one click in **Host Permission Check → Review Discord Authorization**; a missing grant is reported, the bot never grants itself rights.
 
 ### Known limits
 
