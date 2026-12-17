@@ -6,12 +6,12 @@ GamerHQ is a Discord-based gaming community hub for finding players, organizing 
 
 ## Current status
 
-_Last updated: 2026-12-16. Kept current with every Production release (see [AGENTS.md](AGENTS.md#documentation-and-release-communication))._
+_Last updated: 2026-12-17. Kept current with every Production release (see [AGENTS.md](AGENTS.md#documentation-and-release-communication))._
 
 | | |
 | --- | --- |
-| **Production** | `1.0.0-beta.2-rc34`, live since 2026-12-16, tag `v1.0.0-beta.2-rc34` |
-| **In development** (`develop`) | Merged, awaiting Staging acceptance: Community Ranks and public Progression board, Community forums, Say Thanks and My Achievements, Profile V2, recent XP history, automatic Staging updates |
+| **Production** | `1.0.0-beta.2-rc35` released 2026-12-17 (XP, ranks, member cards, forums, hobbies, gaming chat; [snapshot](docs/development/RC35_RELEASE_SNAPSHOT.md)); previous `1.0.0-beta.2-rc34` |
+| **In development** (`develop`) | Next: Event Manager ideas (event limits, streamer events, descriptions), Event Membership V2 (#551), Admin UX steps 2–4 |
 | **Roadmap and live status** | [docs/ROADMAP.md](docs/ROADMAP.md): what is live, what is being built, what comes next |
 | **Release path** | `feat/fix` → `develop` → `release/<version>-rcN` → `main` → owner-approved Production activation. See [release workflow](RELEASE_WORKFLOW.md) |
 | **Announcements and guides** | Every Production release gets an owner-approved post in `#announcements`; every feature has a guide in `#guide`. See [announcements, posts and guides](docs/development/RELEASE_ANNOUNCEMENTS.md) |
