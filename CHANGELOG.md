@@ -4,6 +4,8 @@
 
 ### Added
 
+- Event Membership V2 Host stage 1 (#551): distinct recurring Skip Session and Leave Event controls, private self-only `/lfg leave-event` using the existing revision-bound Skill contract, capability and stale-confirmation checks. Legacy join/invitations unchanged; unified roster and direct Add/Join/Remove await the Skill handoff. [Documentation](docs/EVENT_MEMBERSHIP.md).
+
 - `#xp-progression` now lives in 👋 START HERE (after `#guide`) instead of COMMUNITY; Server Structure moves an existing channel there, it stays read-only.
 
 - Role colours (Duy 2026-12-16): Server Structure gives rank roles their rank colours (Bronze bronze … Legend purple), Staff pink-red, Moderators green, 🎵 Music Bots teal and 🤖 Gaming Bots blue-grey. Only roles without a colour are changed; owner-chosen colours stay.

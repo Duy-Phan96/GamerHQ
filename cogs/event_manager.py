@@ -17,7 +17,8 @@ from hosts.gamerhq.skill_resources import (event_channel_identity, event_voice_i
 from hosts.gamerhq.event_voice_observations import DEPARTURE_GRACE_SECONDS
 from skill_runtime import ManagementConflictError
 from skill_runtime.runtime.management_router import SkillManagementError
-from cogs.event_navigation import EventPicker, EventActions, ConfirmEventChange, session_open, EVENT_MENU_NAMES
+from cogs.event_navigation import (EventPicker, EventActions, ConfirmEventChange, session_open,
+    EVENT_MENU_NAMES, can_offer_membership_leave, legacy_membership)
 from cogs.event_attendance import AttendanceView, InvitationView, LeaveMembershipView
 
 import discord
@@ -163,6 +164,23 @@ def supports_attendance(interaction):
     registry = interaction.client.skill_runtime.registry
     return registry.contains(SKILL) and any(api.id == "event-manager.attendance-plan.v1"
         for api in registry.get(SKILL).manifest.management_apis.exposes)
+
+
+def supports_membership_leave(interaction):
+    """Feature-detect the existing explicit self-leave contract, not attendance-plan."""
+    runtime = getattr(getattr(interaction, "client", None), "skill_runtime", None)
+    registry = getattr(runtime, "registry", None)
+    return bool(registry and registry.contains(SKILL) and any(
+        api.id == "event-manager.leave-membership.v1"
+        for api in registry.get(SKILL).manifest.management_apis.exposes))
+
+
+def require_membership_actor(interaction):
+    member = interaction.user
+    if (not interaction.guild or not isinstance(member, discord.Member)
+            or member.bot is not False or getattr(member.guild, "id", None) != interaction.guild.id):
+        raise PermissionError("Use Event Manager as a current member of this server.")
+    return str(member.id)
 
 
 # Host-only transport outcomes. The Skill's persisted notification state and
@@ -769,12 +787,16 @@ class EventManager(commands.Cog):
     async def navigate(self, interaction, action, event_id=None, *, ignore_channel=False, server=False):
         if not interaction.guild or not isinstance(interaction.user, discord.Member):
             raise PermissionError("Open Event Manager in your server.")
+        if action == "leave-event":
+            require_membership_actor(interaction)
+            if not supports_membership_leave(interaction):
+                raise ValueError("Leaving an event requires a compatible Event Manager update.")
         if not ignore_channel:
             event_id = event_id or event_channel_identity(interaction.channel, guild_id=interaction.guild.id)
         if event_id:
             return await self.action(interaction, event_id, action)
         result = await call(interaction, "list", {})
-        manageable = action not in ("join", "leave", "attendance-plan", "manage")
+        manageable = action not in ("join", "leave", "leave-event", "attendance-plan", "manage")
         admin = interaction.user.guild_permissions.administrator or interaction.user.guild_permissions.manage_guild
         if server and not admin:
             raise PermissionError("You don't have permission to list server events.")
@@ -785,6 +807,11 @@ class EventManager(commands.Cog):
                   if (can_manage(interaction.user, event) if manageable else
                       can_view(interaction.user, event) or (event["id"] in participant_ids and
                       actor not in event.get("revokedAccess", ()) and action != "attendance-plan"))]
+        if action == "leave-event":
+            # Never list unrelated public events, private invitations, or events
+            # visible only because of administrative authority.
+            events = [event for event in events if can_offer_membership_leave(event,
+                (row for row in result.get("occurrences", ()) if row["eventId"] == event["id"]), actor)]
         if action == "manage" and not server and (ignore_channel or not admin):
             events = [event for event in events if event.get("ownerId") == actor or actor in event["members"]
                       or event["id"] in participant_ids]
@@ -852,13 +879,25 @@ class EventManager(commands.Cog):
             plan = await call(interaction, "attendance-plan", {"eventId": event_id, "days": 28})
             view = AttendanceView(self, interaction, event_id, plan)
             return await interaction.followup.send(view.content(), view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+        if action == "leave-event":
+            require_membership_actor(interaction)
+            if not supports_membership_leave(interaction):
+                raise ValueError("Leaving an event requires a compatible Event Manager update.")
         result = await call(interaction, "get", {"eventId": event_id})
         state = result["state"]
         if action == "browse-public":
             if state["status"] != "active" or state["config"]["visibility"] != "public":
                 raise ValueError("This event is no longer publicly available. Refresh the event list.")
             action = "manage"
+        if action == "leave-event":
+            actor = str(interaction.user.id)
+            if not can_offer_membership_leave(state, result.get("history", {}).get("occurrences", ()), actor):
+                raise PermissionError("This event membership is unavailable. Reopen My Events.")
+            view = LeaveMembershipView(self, interaction, event_id, state, explicit=True)
+            return await interaction.followup.send(view.content(), view=view, ephemeral=True)
         if action == "leave-series":
+            if not legacy_membership(state):
+                raise ValueError("These event controls are unavailable. Reopen My Events.")
             actor = str(interaction.user.id)
             participating = any(row["status"] in ("scheduled", "active")
                 and actor in row["participants"] for row in result.get("history", {}).get("occurrences", ()))
@@ -878,7 +917,7 @@ class EventManager(commands.Cog):
             available = hasattr(interaction, "client") and supports_attendance(interaction)
             view = EventActions(self, interaction, state, result.get("history", {}).get("occurrences", ()), manages,
                                 attendance=available, applications=supports_applications(interaction),
-                                menu=menu or "main")
+                                membership_leave=supports_membership_leave(interaction), menu=menu or "main")
             if menu is not None:
                 # The deferred component update replaces the actor-bound view
                 # using freshly fetched state and authority.
@@ -1057,6 +1096,14 @@ class EventManager(commands.Cog):
     async def leave(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
         await self.navigate(interaction, "leave")
+
+    @lfg.command(name="leave-event", description="Leave your event membership, not just its next session.")
+    async def leave_event_membership(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True)
+        try:
+            await self.navigate(interaction, "leave-event")
+        except (ValueError, PermissionError, ManagementConflictError) as error:
+            await interaction.followup.send(str(error)[:300], ephemeral=True)
 
     @lfg.command(name="participants", description="Manage permanent players and invitations.")
     async def participants(self, interaction: discord.Interaction):

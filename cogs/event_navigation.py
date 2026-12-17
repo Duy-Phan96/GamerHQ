@@ -17,6 +17,24 @@ def session_open(row, event):
     return row["status"] in ("scheduled", "active") and row["startAt"] + duration * 60 > time.time()
 
 
+def legacy_membership(event):
+    """The reviewed Skill has no mode marker; only legacy records are supported."""
+    return "membershipMode" not in event or event["membershipMode"] == "legacy"
+
+
+def can_offer_membership_leave(event, occurrences, actor):
+    """UI eligibility only; the Skill remains authoritative for the mutation."""
+    if not legacy_membership(event) or event["status"] not in ("active", "paused"):
+        return False
+    if actor in event.get("revokedAccess", ()):
+        return False
+    if actor == event.get("ownerId") or actor in event["members"]:
+        return True
+    # Legacy session-only participants can leave the event using the existing
+    # Skill operation. Invitations and completed attendance confer no access.
+    return any(actor in row["participants"] and session_open(row, event) for row in occurrences)
+
+
 class EventView(discord.ui.View):
     def __init__(self, cog, interaction):
         super().__init__(timeout=600)
@@ -138,15 +156,16 @@ def event_menu(actions, requested="main"):
 
 
 class EventActions(EventView):
-    def __init__(self, cog, interaction, event, occurrences, manages, *, attendance=False, applications=False, menu="main"):
+    def __init__(self, cog, interaction, event, occurrences, manages, *, attendance=False, applications=False, membership_leave=False, menu="main"):
         super().__init__(cog, interaction)
         self.event = event
         self.manages = manages
         self.menu = "main"
+        self.session = None
+        if event["status"] == "deleted" or not legacy_membership(event):
+            return
         self.session = min((row for row in occurrences if session_open(row, event)),
                            key=lambda row: row["startAt"], default=None)
-        if event["status"] == "deleted":
-            return
         user = str(interaction.user.id)
         attending = self.session and user in self.session["participants"]
         actions = []
@@ -157,13 +176,18 @@ class EventActions(EventView):
             if applications and event["config"].get("participationMode") == "application_required" and user not in event["members"]:
                 actions.append(("apply", "Apply"))
             else:
-                actions.append(("join", "Join"))
+                actions.append(("join", "Join Session" if membership_leave and
+                                event["config"].get("kind") == "recurring" else "Join"))
         if applications and user == event.get("ownerId") and (
                 event["config"].get("participationMode") == "application_required" or "applicationPolicyRevision" in event):
             actions.append(("manage-applications", "Manage Applications"))
-        if event["config"].get("kind") == "recurring" and (
-                user in event["members"] or user == event.get("ownerId") or attending):
-            actions.append(("leave-series", "Leave Event Permanently"))
+        if event["config"].get("kind") == "recurring":
+            if membership_leave and can_offer_membership_leave(event, occurrences, user):
+                # Root action, separate from the occurrence-specific Skip Session.
+                actions.append(("leave-event", "Leave Event"))
+            elif not membership_leave and (
+                    user in event["members"] or user == event.get("ownerId") or attending):
+                actions.append(("leave-series", "Leave Event Permanently"))
         if attendance:
             actions.append(("attendance-plan", "My Attendance"))
         actions.append(("switch-event", "Switch Event"))
@@ -203,6 +227,8 @@ class EventActions(EventView):
 
     def content(self):
         event, config = self.event, self.event["config"]
+        if not legacy_membership(event):
+            return "These event controls are unavailable. Reopen My Events."
         lines = [f"# {safe(config['name'], 100)}", f"{event['status'].title()} · {config['visibility'].title()}"]
         if event.get("official") is True:
             lines.insert(1, "🏆 Official GamerHQ Event")

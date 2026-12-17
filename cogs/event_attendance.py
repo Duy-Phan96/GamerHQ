@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 import discord
 
 from cogs.event_editor import safe
-from cogs.event_navigation import EventView
+from cogs.event_navigation import EventView, can_offer_membership_leave, legacy_membership
 from skill_runtime import ManagementConflictError
 
 
@@ -225,32 +225,64 @@ class InvitationView(EventView):
 
 
 class LeaveMembershipView(EventView):
-    def __init__(self, cog, interaction, event_id, state):
+    def __init__(self, cog, interaction, event_id, state, *, explicit=False):
         super().__init__(cog, interaction)
         self.event_id, self.state = event_id, state
+        self.explicit = explicit
+        if explicit:
+            self.confirm.label = "Leave Event"
 
     def content(self):
-        return ("You will leave this event, lose access to its chat and stop automatic registration. "
-                "If you are the host, the next eligible participant takes over. An empty event will be removed. "
-                "Past attendance remains in the event history.")
+        return ("You will leave this event, lose access to its chat after synchronization, and stop "
+                "automatic registration. To skip only one session, keep your membership and use Skip Session. "
+                "If you are the host, normal host succession applies; an official event may require an "
+                "authorized successor first. An empty event will end. Past attendance remains in the event history.")
 
     @discord.ui.button(label="Leave Event Permanently", style=discord.ButtonStyle.danger)
     async def confirm(self, interaction, button):
-        from cogs.event_manager import call, supports_attendance
+        from cogs.event_manager import call, supports_attendance, supports_membership_leave, require_membership_actor
+        if not await self.interaction_check(interaction):
+            return
         await interaction.response.defer(ephemeral=True)
         try:
             payload = {"eventId": self.event_id, "revision": self.state["revision"]}
-            if supports_attendance(interaction):
+            if self.explicit:
+                actor = require_membership_actor(interaction)
+                if not supports_membership_leave(interaction):
+                    raise ValueError("Leaving an event requires a compatible Event Manager update.")
+                # Revalidate the actual member and reviewed event before writing.
+                # The Skill's revision check still owns the atomic race boundary.
+                try:
+                    current_member = await interaction.guild.fetch_member(interaction.user.id)
+                except (discord.HTTPException, TimeoutError):
+                    raise PermissionError("Your server membership could not be verified.") from None
+                if (current_member.id != interaction.user.id or current_member.bot is not False
+                        or getattr(current_member.guild, "id", None) != interaction.guild.id):
+                    raise PermissionError("Your server membership could not be verified.")
+            # A previously rendered legacy confirmation cannot write after a
+            # mode/revision change. Do not retry with a fresh revision.
+            detail = await call(interaction, "get", {"eventId": self.event_id})
+            current = detail["state"]
+            if (not legacy_membership(current) or current.get("id") != self.event_id
+                    or type(payload["revision"]) is not int or current.get("revision") != payload["revision"]):
+                raise ManagementConflictError("Event membership changed. Reopen My Events.")
+            if self.explicit:
+                if not can_offer_membership_leave(current, detail.get("history", {}).get("occurrences", ()), actor):
+                    raise PermissionError("This event membership is unavailable. Reopen My Events.")
+                result = await call(interaction, "leave-membership", payload)
+            elif supports_attendance(interaction):
                 result = await call(interaction, "leave-membership", payload)
             else:
                 result = await call(interaction, "attendance", {**payload, "action": "leave-series"})
         except (ValueError, PermissionError, ManagementConflictError) as error:
             return await interaction.followup.send(str(error)[:300], ephemeral=True)
         self.stop()
-        await interaction.edit_original_response(content="Membership ended.", view=None)
+        await interaction.edit_original_response(content="Membership ended. Synchronizing Discord access.", view=None)
         await self.cog.finish(interaction, self.event_id, result["message"], after_member_change=True)
 
     @discord.ui.button(label="Keep Membership")
     async def cancel(self, interaction, button):
+        if not await self.interaction_check(interaction):
+            return
         self.stop()
         await interaction.response.edit_message(content="Membership kept.", view=None)
