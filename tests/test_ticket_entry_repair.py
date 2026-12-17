@@ -82,6 +82,8 @@ class EntryRepairTests(unittest.IsolatedAsyncioTestCase):
         self.guild.roles.append(role)
         db.set_setting(f'team_recruitment_role:{self.guild.id}:EVENT_MANAGER_APPLICATION',
                        '{"role_id":80001,"permissions":0}')
+        await tickets.refresh_entry(self.guild)
+        self.components(self.boards['support'][2])
         request = self.request(owner=False)
         await controls.TicketEntry().event_request.callback(request)
         modal = request.response.send_modal.call_args.args[0]
@@ -111,6 +113,33 @@ class EntryRepairTests(unittest.IsolatedAsyncioTestCase):
             await modal.on_submit(submit)
             create.assert_not_awaited()
         self.assertIsNone(entries.binding_problem(disabled, 'support'))
+
+    async def test_event_request_visibility_tracks_reviewed_role_even_on_custom_board(self):
+        spec, _, message = self.boards['support']
+        event_id = managed.ACTIONS['EVENT_REQUEST'][1]
+        support_id = managed.ACTIONS['CREATE_SUPPORT_TICKET'][1]
+        self.assertEqual([b.custom_id for b in message.view.children], [support_id])
+        self.assertNotIn('Talk to an Event Manager', message.content)
+        state = managed.load(spec['key'])
+        # Owner customization keeps its configuration while the action is gated.
+        state['buttons'] = managed.serialize_view(controls.TicketEntry())
+        state['customized'] = True
+        managed.store(state)
+        await tickets.refresh_entry(self.guild)
+        self.assertEqual([b.custom_id for b in message.view.children], [support_id])
+        self.assertEqual(managed.load(spec['key'])['buttons'], state['buttons'])
+        role = self.guild.role(80001)
+        self.guild.roles.append(role)
+        db.set_setting(f'team_recruitment_role:{self.guild.id}:EVENT_MANAGER_APPLICATION',
+                       '{"role_id":80001,"permissions":0}')
+        await tickets.refresh_entry(self.guild)
+        self.assertEqual([b.custom_id for b in message.view.children], [support_id, event_id])
+        role.permissions = discord.Permissions(manage_channels=True)
+        await tickets.refresh_entry(self.guild)
+        self.assertEqual([b.custom_id for b in message.view.children], [support_id])
+        self.assertEqual(managed.load(spec['key'])['buttons'], state['buttons'])
+        self.components(message)
+        self.assertTrue((await entries.diagnose(self.guild, 'support'))['ready'])
 
     async def test_healthy_both_entries_are_read_only_and_ready(self):
         before = self.snapshot()

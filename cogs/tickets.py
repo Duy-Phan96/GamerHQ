@@ -187,7 +187,10 @@ class RecruitmentConfirm(SafeView):
                                         self.enabled, expected=self.expected, confirmed=True)
             self.used = True
             self.stop()
-            await interaction.followup.send('Recruitment settings saved. Existing tickets are unchanged.',
+            await interaction.followup.send(
+                'Recruitment settings saved. Event request access refresh requested; ticket history retained.'
+                if self.role_draft and self.kind == roles.EVENT else
+                'Recruitment settings saved. Existing tickets are unchanged.',
                                             ephemeral=True)
         except Exception as error:
             await reply_error(interaction, error)
@@ -281,7 +284,11 @@ class TeamRecruitmentBoard(SafeView):
 
 
 class TicketEntry(SafeView):
-    def __init__(self): super().__init__(timeout=None)
+    def __init__(self, guild=None):
+        super().__init__(timeout=None)
+        # No guild is used only for the globally registered persistent callbacks.
+        if guild is not None and tickets.event_request_role(guild) is None:
+            self.remove_item(self.event_request)
 
     @discord.ui.button(label='Create Support Ticket', style=discord.ButtonStyle.primary, custom_id='gamerhq:tickets:create')
     async def create(self, interaction, button):
@@ -888,7 +895,9 @@ class Tickets(commands.Cog):
                 f'{"Open" if enabled else "Paused"}.\nRole: {role_label}.\n'
                 'The existing private support-ticket access policy applies. Moderator roles with Manage Messages '
                 'are treated as Staff. Event Manager and Commentator do not receive Staff access. Confirm the role only after '
-                'reviewing the permissions. No role is granted by setup.',
+                'reviewing the permissions. No role is granted by setup.'
+                + ('\nChanging the Event Manager role first revokes the previous role’s request access. Ticket history is retained.'
+                   if position == roles.EVENT and role_draft else ''),
                 view=RecruitmentConfirm(interaction.guild_id, interaction.user.id, position, enabled, expected, role_draft),
                 ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
         except Exception as error:
@@ -959,7 +968,8 @@ class Tickets(commands.Cog):
 
     @commands.Cog.listener()
     async def on_guild_role_update(self,before,after):
-        if before.permissions!=after.permissions: await self.reconcile(after.guild)
+        if before.permissions != after.permissions or before.position != after.position:
+            await self.reconcile(after.guild)
 
     @commands.Cog.listener()
     async def on_guild_role_delete(self,role): await self.reconcile(role.guild)

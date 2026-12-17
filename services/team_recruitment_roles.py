@@ -117,7 +117,11 @@ async def preview_mapping(guild, actor, kind, role_id, *, runtime=None):
 async def confirm_mapping(guild, actor, draft, *, enabled=None, expected=None, runtime=None):
     tickets.recruitment_owner(guild, actor)
     async with progression_guard.guild_lock(guild.id):
-        return await _confirm_mapping(guild, actor, draft, enabled=enabled, expected=expected, runtime=runtime)
+        async with tickets.event_access_guard(guild, draft['kind'] == EVENT):
+            result = await _confirm_mapping(guild, actor, draft, enabled=enabled, expected=expected, runtime=runtime)
+    if draft['kind'] == EVENT:
+        await tickets.refresh_event_request_access(guild)
+    return result
 
 
 async def _confirm_mapping(guild, actor, draft, *, enabled, expected, runtime):
@@ -126,6 +130,12 @@ async def _confirm_mapping(guild, actor, draft, *, enabled, expected, runtime):
         raise ValueError('Role configuration changed. Open a fresh preview.')
     tickets.recruitment_owner(guild, actor)
     kind = draft['kind']
+    if kind == EVENT and draft['expected'] and draft['expected']['role_id'] != draft['role']['role_id']:
+        await tickets.revoke_event_request_role(guild, draft['expected']['role_id'])
+        # Fresh owner, role, inventory and reward checks after asynchronous revocation.
+        if await preview_mapping(guild, actor, kind, draft['role']['role_id'], runtime=runtime) != draft:
+            raise ValueError('Role configuration changed. Open a fresh preview.')
+        tickets.recruitment_owner(guild, actor)
     with db.connect() as conn:
         conn.execute('BEGIN IMMEDIATE')
         def read(k):
@@ -135,13 +145,6 @@ async def _confirm_mapping(guild, actor, draft, *, enabled, expected, runtime):
         raw = read(key(guild, kind))
         if (json.loads(raw) if raw else None) != draft['expected']:
             raise ValueError('Role configuration changed. Open a fresh preview.')
-        if (kind == EVENT and draft['expected']
-                and draft['expected']['role_id'] != draft['role']['role_id']
-                and conn.execute("SELECT 1 FROM support_tickets WHERE guild_id=? AND ticket_type=? LIMIT 1",
-                                 (guild.id, tickets.EVENT_REQUEST)).fetchone()):
-            # A role remap would leave the old role's private Discord grants
-            # active until reconciliation. Do not remap while request history exists.
-            raise ValueError('Event request history requires access review before remapping Event Manager.')
         for other in tickets.TEAM_APPLICATIONS:
             if other == kind:
                 continue

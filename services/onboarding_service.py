@@ -254,13 +254,13 @@ async def migrate_onboarding(guild, bot=None):
             if welcome and not newbies and str(welcome.id) != str(new_id):
                 # Persist identity before moving, so retries never migrate the replacement welcome.
                 db.set_setting(key(guild, 'old_welcome'), welcome.id)
-                newbies = await welcome.edit(name='👋・newbies', category=community, sync_permissions=False, reason='GamerHQ old welcome becomes community newbies')
+                newbies = await welcome.edit(name='🌱・newbies', category=community, sync_permissions=False, reason='GamerHQ old welcome becomes community newbies')
                 changed.append('Renamed/moved old welcome → COMMUNITY/newbies (history retained)')
                 welcome = None
             elif welcome and newbies and not old_id and not new_id:
                 failed.append('Both welcome and newbies already exist: adopted them without merging history; review their intended use.')
             if newbies is None:
-                newbies = await community.create_text_channel('👋・newbies', reason='GamerHQ newcomer interaction channel')
+                newbies = await community.create_text_channel('🌱・newbies', reason='GamerHQ newcomer interaction channel')
                 changed.append('Created COMMUNITY/newbies')
             elif newbies.category_id != community.id:
                 newbies = await newbies.edit(category=community, sync_permissions=False, reason='GamerHQ newcomer area belongs in COMMUNITY')

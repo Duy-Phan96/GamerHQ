@@ -1,6 +1,7 @@
 """Private persisted support tickets; channels/history are never automatically deleted."""
 from services.operation_context import measured
 import asyncio
+from contextlib import asynccontextmanager
 import logging
 import json
 import time
@@ -24,8 +25,7 @@ ENTRY_TEXT = ('# 🆘 Need Support?\n\nNeed help with GamerHQ?\n\n'
     'Create a private support ticket and a member of the team will help you.\n\n'
     'Use a ticket for things like:\n- bot problems\n- role or permission issues\n- LFG problems\n'
     '- voice-channel problems\n- account/server questions\n- reporting a technical issue\n\n'
-    'Please do not include passwords, payment details or other sensitive information.\n\n'
-    'Want to set up your own events? Talk to an Event Manager.')
+    'Please do not include passwords, payment details or other sensitive information.')
 TICKET_TYPES = {
     'GENERAL_SUPPORT': 'General Support',
     'EVENT_REQUEST': 'Event Request',
@@ -68,10 +68,22 @@ SUPPORT_CHAT_DESCRIPTION = (
     'Please do not share passwords, payment details or other sensitive information.')
 FEATURES = {'Bot','LFG','Voice','Roles','Game Areas','Other'}
 _user_locks, _ticket_locks, _recovery_locks, _entry_locks = {}, {}, {}, {}
+_event_access_locks = {}
 
 
 def staff(member):
     return member.id == member.guild.owner_id or any(is_staff(role) for role in member.roles)
+
+
+@asynccontextmanager
+async def event_access_guard(guild, enabled=True):
+    """Serialize event ACL writes with owner-confirmed role mapping changes."""
+    if not enabled:
+        yield
+        return
+    tenants.require_guild(guild.id)
+    async with _event_access_locks.setdefault(guild.id, asyncio.Lock()):
+        yield
 
 
 def event_request_role(guild):
@@ -88,6 +100,12 @@ def event_request_role(guild):
         return role
     except (ValueError, KeyError, TypeError):
         return None
+
+
+def entry_text(guild):
+    if event_request_role(guild) is None:
+        return ENTRY_TEXT
+    return ENTRY_TEXT + '\n\nWant to set up your own events? Talk to an Event Manager.'
 
 
 def event_request_reviewer(guild, member, item):
@@ -132,6 +150,70 @@ def event_request_role_grant(channel, role, overwrite, *, reservation=None):
                 and channel.topic == marker(guild.id, item['id'])
                 and str(channel.category_id) == db.get_setting(f'managed_category:{guild.id}:support-tickets')
                 and overwrite == event_request_overwrite(item))
+
+
+async def revoke_event_request_role(guild, role_id):
+    """Called under event_access_guard, before committing an owner-reviewed remap.
+
+    Only revoke the previous role's grant on uniquely bound request channels.
+    An uncertain create blocks the remap while the old role still exists.
+    Deleted role IDs cannot grant access, even if a stale overwrite remains.
+    """
+    tenants.require_guild(guild.id)
+    from services import team_recruitment_roles as roles
+    bound = roles.mapping(guild, roles.EVENT)
+    if not bound or bound['role_id'] != role_id:
+        raise ValueError('Event Manager mapping changed. Review it again.')
+    fresh_roles = await guild.fetch_roles()
+    old = next((role for role in fresh_roles if role.id == role_id), None)
+    if old is None:
+        return
+    async def verified_channels():
+        rows = [item for item in list_tickets(guild.id) if item['ticket_type'] == EVENT_REQUEST]
+        if not rows:
+            return []
+        category_id = db.get_setting(f'managed_category:{guild.id}:support-tickets')
+        if not category_id or not category_id.isdecimal():
+            raise ServerMessageError('Event request category needs owner review.')
+        if any(not item['channel_id'] and item['status'] != 'CLOSED' for item in rows):
+            raise ServerMessageError('Recover unresolved event request reservations before remapping.')
+        inventory = await channel_inventory.fetch(guild, bound_ids=(category_id, *(r['channel_id'] for r in rows)))
+        by_id = {channel.id: channel for channel in inventory}
+        if (inventory.total_count > 600 or len(by_id) != len(inventory)
+                or any(channel.guild.id != guild.id for channel in inventory)):
+            raise ServerMessageError('Event request channel inventory is unverified.')
+        category = by_id.get(int(category_id))
+        if not isinstance(category, discord.CategoryChannel) or category.overwrites_for(old).view_channel is True:
+            raise ServerMessageError('Event request category access needs owner review.')
+        result = []
+        for item in rows:
+            expected = marker(guild.id, item['id'])
+            matches = [channel for channel in inventory if getattr(channel, 'topic', None) == expected]
+            channel = by_id.get(item['channel_id'])
+            if channel is None and not matches:
+                continue  # Complete fresh inventory confirms no remaining channel.
+            if (len(matches) != 1 or channel is None or matches[0].id != channel.id
+                    or not isinstance(channel, discord.TextChannel)
+                    or str(channel.category_id) != category_id):
+                raise ServerMessageError('Event request channel ownership needs review before remapping.')
+            result.append((item, channel))
+        return result
+
+    # Remove rights only from the old role; do not rewrite other overwrites.
+    # A failed or interrupted edit leaves the old mapping intact.
+    for item, channel in await verified_channels():
+        overwrite = channel.overwrites_for(old)
+        if overwrite.view_channel is not True:
+            continue
+        if (old.permissions.value != 0 or not role_below_host(old, guild.me)
+                or overwrite not in (event_request_overwrite(item),
+                    event_request_overwrite({'status': 'OPEN'}), event_request_overwrite({'status': 'CLOSED'}))):
+            raise ServerMessageError('Previous Event Manager grant needs owner review before remapping.')
+        denied = discord.PermissionOverwrite(view_channel=False, read_message_history=False, send_messages=False)
+        await channel.set_permissions(old, overwrite=denied, reason='GamerHQ reviewed Event Manager role remap')
+    for _, channel in await verified_channels():
+        if channel.overwrites_for(old).view_channel is True:
+            raise ServerMessageError('Previous Event Manager access could not be revoked; mapping unchanged.')
 
 
 def event_request_payload(game, schedule, rhythm, description, level):
@@ -472,12 +554,13 @@ async def publish(guild,item, *, channel=None):
     event_request = item['ticket_type'] == EVENT_REQUEST
     if event_request and str(channel.category_id) != db.get_setting(f'managed_category:{guild.id}:support-tickets'):
         raise ServerMessageError('Event request channel is outside its saved private category.')
-    desired = private(guild,channel,creator,item['status']=='CLOSED',event_request=event_request)
-    if channel.overwrites != desired:
-        edited = await channel.edit(overwrites=desired,reason='GamerHQ ticket access')
-        if edited is not None:
-            channel = edited
-    check_private(channel, item['creator_discord_id'])
+    async with event_access_guard(guild, event_request):
+        desired = private(guild,channel,creator,item['status']=='CLOSED',event_request=event_request)
+        if channel.overwrites != desired:
+            edited = await channel.edit(overwrites=desired,reason='GamerHQ ticket access')
+            if edited is not None:
+                channel = edited
+        check_private(channel, item['creator_discord_id'])
     title = ticket_title(item)
     if item['ticket_type'] in TEAM_APPLICATIONS:
         from services import team_recruitment_decisions as decisions
@@ -600,9 +683,16 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
         item=get(ticket_id)
         async with _ticket_locks.setdefault(ticket_id,asyncio.Lock()):
             try:
-                channel=await category.create_text_channel(f'ticket-{ticket_id:04d}',topic=marker(guild.id,ticket_id),overwrites=desired,reason=f'GamerHQ ticket #{ticket_id:04d}')
-                with db.connect() as conn:
-                    conn.execute('UPDATE support_tickets SET channel_id=? WHERE id=?',(channel.id,ticket_id))
+                async with event_access_guard(guild, ticket_type == EVENT_REQUEST):
+                    if ticket_type == EVENT_REQUEST:
+                        if event_request_role(guild) is None:
+                            raise ServerMessageError('Event Manager role mapping needs owner review.')
+                        desired = private(guild, creator=member, parent=category, event_request=True)
+                        if unsupported_overwrite_bits(guild.me.guild_permissions, desired).value:
+                            raise ServerMessageError('Ticket overwrite permissions require owner review.')
+                    channel=await category.create_text_channel(f'ticket-{ticket_id:04d}',topic=marker(guild.id,ticket_id),overwrites=desired,reason=f'GamerHQ ticket #{ticket_id:04d}')
+                    with db.connect() as conn:
+                        conn.execute('UPDATE support_tickets SET channel_id=? WHERE id=?',(channel.id,ticket_id))
                 item=get(ticket_id)
                 # Use the confirmed REST creation result; Gateway cache may lag.
                 await publish(guild,item,channel=channel)
@@ -710,38 +800,40 @@ async def review_recovery(guild, actor, ticket_id):
 async def confirm_recovery(guild, actor, reviewed):
     ticket_id = reviewed['ticket_id']
     async with _ticket_locks.setdefault(ticket_id, asyncio.Lock()):
-        current, category, channel, creator, desired = await _review_recovery(guild, actor, ticket_id)
-        if current != reviewed:
-            raise ValueError('Ticket recovery state changed. Review it again.')
-        if current['mode'] == 'create':
-            # Persist before POST. A lost response must never cause a second
-            # create on another click or after restart. A unique marker can
-            # still be adopted on a later reviewed attempt.
-            db.set_setting(recovery_checkpoint(guild.id, ticket_id), 'pending')
-            try:
-                channel = await category.create_text_channel(
-                    f'ticket-{ticket_id:04d}', topic=marker(guild.id,ticket_id),
-                    overwrites=desired, reason=f'GamerHQ reviewed ticket recovery #{ticket_id:04d}')
-            except discord.Forbidden as error:
-                # A definitive permission rejection of THIS POST is not a
-                # lost response. Preserve the reservation; a new owner review
-                # is still required. Never clear a historical uncertain POST.
-                if error.code == 50013:
-                    db.set_setting(recovery_checkpoint(guild.id, ticket_id), '')
-                log.warning('Ticket recovery create rejected guild=%s ticket=%s status=%s code=%s',
-                            guild.id, ticket_id, error.status, error.code)
-                raise
-        if (channel.guild.id != guild.id or channel.category_id != category.id or
-                channel.topic != marker(guild.id, ticket_id)):
-            raise ServerMessageError('Recovered channel identity could not be verified.')
-        check_private(channel, creator.id, reservation=get(ticket_id))
-        with db.connect() as conn:
-            result = conn.execute(
-                "UPDATE support_tickets SET channel_id=? WHERE id=? AND guild_id=? AND status!='CLOSED' AND (channel_id IS NULL OR channel_id=?)",
-                (channel.id, ticket_id, guild.id, channel.id))
-            if result.rowcount != 1:
-                raise ServerMessageError('Ticket binding changed. Recovery needs review.')
-        db.set_setting(recovery_checkpoint(guild.id, ticket_id), '')
+        item = get(ticket_id)
+        async with event_access_guard(guild, bool(item and item['ticket_type'] == EVENT_REQUEST)):
+            current, category, channel, creator, desired = await _review_recovery(guild, actor, ticket_id)
+            if current != reviewed:
+                raise ValueError('Ticket recovery state changed. Review it again.')
+            if current['mode'] == 'create':
+                # Persist before POST. A lost response must never cause a second
+                # create on another click or after restart. A unique marker can
+                # still be adopted on a later reviewed attempt.
+                db.set_setting(recovery_checkpoint(guild.id, ticket_id), 'pending')
+                try:
+                    channel = await category.create_text_channel(
+                        f'ticket-{ticket_id:04d}', topic=marker(guild.id,ticket_id),
+                        overwrites=desired, reason=f'GamerHQ reviewed ticket recovery #{ticket_id:04d}')
+                except discord.Forbidden as error:
+                    # A definitive permission rejection of THIS POST is not a
+                    # lost response. Preserve the reservation; a new owner review
+                    # is still required. Never clear a historical uncertain POST.
+                    if error.code == 50013:
+                        db.set_setting(recovery_checkpoint(guild.id, ticket_id), '')
+                    log.warning('Ticket recovery create rejected guild=%s ticket=%s status=%s code=%s',
+                                guild.id, ticket_id, error.status, error.code)
+                    raise
+            if (channel.guild.id != guild.id or channel.category_id != category.id or
+                    channel.topic != marker(guild.id, ticket_id)):
+                raise ServerMessageError('Recovered channel identity could not be verified.')
+            check_private(channel, creator.id, reservation=get(ticket_id))
+            with db.connect() as conn:
+                result = conn.execute(
+                    "UPDATE support_tickets SET channel_id=? WHERE id=? AND guild_id=? AND status!='CLOSED' AND (channel_id IS NULL OR channel_id=?)",
+                    (channel.id, ticket_id, guild.id, channel.id))
+                if result.rowcount != 1:
+                    raise ServerMessageError('Ticket binding changed. Recovery needs review.')
+            db.set_setting(recovery_checkpoint(guild.id, ticket_id), '')
         await publish(guild, get(ticket_id), channel=channel)
         await audit(guild, get(ticket_id), actor.id, 'recovered')
         return get(ticket_id)
@@ -967,34 +1059,37 @@ async def change(guild,actor,ticket_id,action):
 
 
 @measured('ticket_service_recover')
-async def recover(guild, member_id=None):
+async def recover(guild, member_id=None, *, requests_only=False):
     async with _recovery_locks.setdefault(guild.id,asyncio.Lock()):
-        await _recover(guild,member_id)
+        await _recover(guild,member_id,requests_only=requests_only)
 
 
-async def _recover(guild, member_id=None):
+async def _recover(guild, member_id=None, *, requests_only=False):
     raw=db.get_setting(f'managed_category:{guild.id}:support-tickets')
     category=guild.get_channel(int(raw)) if raw and str(raw).isdigit() else None
     if category not in guild.categories:return
-    # Staff role changes must revoke access to old history in category/logs too.
-    desired = private(guild, category)
-    if category.overwrites != desired:
-        issue = resource_issues(guild, category, TICKET_WRITE)
-        if issue:
-            log.warning('Ticket staff access repair blocked: %s', issue)
-            return
-        await category.edit(overwrites=desired,reason='GamerHQ ticket staff access')
-    raw=db.get_setting(resource_key(guild,'ticket-logs'))
-    logs=guild.get_channel(int(raw)) if raw and str(raw).isdigit() else None
-    if logs:
-        desired = private(guild, logs)
-        if logs.overwrites != desired:
-            issue = resource_issues(guild, logs, TICKET_WRITE)
+    if not requests_only:
+        # Staff role changes must revoke access to old history in category/logs too.
+        desired = private(guild, category)
+        if category.overwrites != desired:
+            issue = resource_issues(guild, category, TICKET_WRITE)
             if issue:
-                log.warning('Ticket log access repair blocked: %s', issue)
+                log.warning('Ticket staff access repair blocked: %s', issue)
                 return
-            await logs.edit(overwrites=desired,reason='GamerHQ ticket log staff access')
+            await category.edit(overwrites=desired,reason='GamerHQ ticket staff access')
+        raw=db.get_setting(resource_key(guild,'ticket-logs'))
+        logs=guild.get_channel(int(raw)) if raw and str(raw).isdigit() else None
+        if logs:
+            desired = private(guild, logs)
+            if logs.overwrites != desired:
+                issue = resource_issues(guild, logs, TICKET_WRITE)
+                if issue:
+                    log.warning('Ticket log access repair blocked: %s', issue)
+                    return
+                await logs.edit(overwrites=desired,reason='GamerHQ ticket log staff access')
     for item in list_tickets(guild.id):
+        if requests_only and item['ticket_type'] != EVENT_REQUEST:
+            continue
         if member_id is not None and member_id not in (item['creator_discord_id'],item['assigned_staff_id']):continue
         async with _ticket_locks.setdefault(item['id'],asyncio.Lock()):
             item=get(item['id'])
@@ -1036,6 +1131,18 @@ async def _recover(guild, member_id=None):
                 log.exception('Ticket recovery failed ticket=%s; history retained.',item['id'])
 
 
+async def refresh_event_request_access(guild):
+    """Mapping is already committed and old grants revoked; retry safely on failure."""
+    try:
+        await recover(guild, requests_only=True)
+    except Exception:
+        log.exception('Event request role reconciliation needs review guild=%s', guild.id)
+    try:
+        await refresh_entry(guild)
+    except Exception:
+        log.exception('Event request entry refresh needs review guild=%s', guild.id)
+
+
 async def refresh_entry(guild,channel=None):
     async with _entry_locks.setdefault(guild.id,asyncio.Lock()):
         await _refresh_entry(guild,channel)
@@ -1048,8 +1155,8 @@ async def _refresh_entry(guild,channel=None):
         raw=db.get_setting(resource_key(guild,'need-support'))
         channel=guild.get_channel(int(raw)) if raw and str(raw).isdigit() else None
     if channel:
-        await upsert_fixed_message(channel,setting_key=f'ticket_entry:{guild.id}',content=ENTRY_TEXT,pin=True,
-            view=TicketEntry(),recover_match=lambda msg:(msg.content or '').startswith('# 🆘 Need Support?'),
+        await upsert_fixed_message(channel,setting_key=f'ticket_entry:{guild.id}',content=entry_text(guild),pin=True,
+            view=TicketEntry(guild),recover_match=lambda msg:(msg.content or '').startswith('# 🆘 Need Support?'),
             create_missing=allow_create)
 
 

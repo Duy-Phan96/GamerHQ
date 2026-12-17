@@ -28,7 +28,7 @@ def definition(guild, kind):
     if kind == 'support':
         return dict(kind=kind, label='Need Support', name='need-support',
                     key=f'ticket_entry:{guild.id}', channel_key=tickets.resource_key(guild, 'need-support'),
-                    content=tickets.ENTRY_TEXT, view=TicketEntry(), action='CREATE_SUPPORT_TICKET')
+                    content=tickets.entry_text(guild), view=TicketEntry(guild), action='CREATE_SUPPORT_TICKET')
     if kind == 'electricity':
         return dict(kind=kind, label='Electricity', name='electricity',
                     key=support.message_key(guild, 'household'),
@@ -129,7 +129,7 @@ def _payload_problem(guild, spec, state, channel, message):
         return 'The entry contains unexpected embeds or attachments. Preserve it for content review.'
     try:
         actual = _control_payload([part.to_dict() for part in getattr(message, 'components', ())])
-        expected = _control_payload(managed.render(buttons).to_components())
+        expected = _control_payload(managed.render(buttons, guild=guild).to_components())
     except ValueError:
         return 'The entry controls have an unsupported structure. No buttons were changed.'
     if actual != expected:

@@ -9,7 +9,7 @@ Event Manager Skill and free event creation remain unchanged. Advisory level and
 request rate limits are independent of future series quotas; reviewed Event
 Manager role access is restricted to bound event request chats. See
 [design and acceptance](../EVENT_REQUESTS.md). Independent of #617; merge only
-after RC35 and explicit approval. CI and Staging acceptance outstanding.
+after RC35 and explicit approval. Independent review #638: verified old role revocation before remap, hidden entry until role mapping is valid, exact-head CI and separate RC35 rollback acceptance outstanding. No live changes.
 
 ## RC35 — XP activation and Community Ranks (in development), 2026-12-16
 

@@ -330,7 +330,7 @@ def serialize_view(view):
     return result
 
 
-def render(buttons, *, preview=False):
+def render(buttons, *, preview=False, guild=None):
     view = discord.ui.View(timeout=180 if preview else None)
     # Only the complete canonical compact game layout has special grouping.
     compact_targets = ['SELECT_GAMES', 'GAME_QUICK_POPULAR', 'GAME_QUICK_A_E',
@@ -344,6 +344,10 @@ def render(buttons, *, preview=False):
             from cogs.suggestions import SuggestionEntryView
             from cogs.lfg import LFGHubView
             action = config['target']
+            if action == 'EVENT_REQUEST':
+                from services import ticket_service as tickets
+                if guild is None or tickets.event_request_role(guild) is None:
+                    continue
             if action == 'HOUSEHOLD_CHECK_REQUEST':
                 item = discord.ui.Button(label=config['label'], emoji=config['emoji'] or None, disabled=True, custom_id=ACTIONS[action][1])
                 view.add_item(item)
@@ -625,7 +629,7 @@ async def save(guild, user, draft, *, reset=False, confirmed=False, content_only
         updated['buttons'] = copy.deepcopy(state['buttons'] if content_only else
                                            state['default_buttons'] if reset else draft['buttons'])
         validate(guild, key, updated['content'], updated['buttons'])
-        view = None if content_only or key == rules.key(guild) else render(updated['buttons'])
+        view = None if content_only or key == rules.key(guild) else render(updated['buttons'], guild=guild)
         if notification_repair or compact_selector_repair:
             updated['default_buttons'] = copy.deepcopy(updated['buttons'])
         if compact_selector_repair and key == 'choose_games_message_id':
@@ -710,8 +714,8 @@ def canonical_boards(guild, bot=None, *, warnings=None, defaults=False):
         result[f'server_pinned_message_{welcome.id}'] = (welcome, guarded(welcome_text)(guild))
     from cogs.suggestions import ENTRY_TEXT
     result[f'suggestions_entry:{guild.id}'] = (core_channel(guild, 'suggestions'), ENTRY_TEXT)
-    from services.ticket_service import ENTRY_TEXT as ticket_text
-    result[f'ticket_entry:{guild.id}'] = (core_channel(guild, 'need-support'), ticket_text)
+    from services.ticket_service import entry_text as ticket_text
+    result[f'ticket_entry:{guild.id}'] = (core_channel(guild, 'need-support'), ticket_text(guild))
     from services import team_recruitment_board as recruitment
     if recruitment.requested(guild):
         result[recruitment.key(guild)] = (recruitment.destination(guild), recruitment.COPY)

@@ -183,7 +183,51 @@ def follow_up(guild):
         notes.append('XP & Progression: create rank roles ' + ', '.join(missing))
     if style:
         notes.append('XP & Progression: colour and group rank roles ' + ', '.join(style))
+    stored, board_home = progression_board.stored_channel_id(), leaderboard_channel(guild)
+    if stored and _staff(guild) is not None and getattr(board_home, 'id', None) != stored:
+        notes.append('XP & Progression: move the Progression board to #leaderboard in STAFF')
     return notes
+
+
+# --------------------------------------------------------------------------- leaderboard channel
+# Owner wish 2026-12-17: the board (opt-in leaderboard) gets its own channel,
+# for now privately in STAFF; #xp-progression keeps only the XP guide.
+LEADERBOARD_NAME = '🏅・leaderboard'
+
+
+def leaderboard_key(guild):
+    return f'progression_leaderboard_channel:{guild.id}'
+
+
+def _staff(guild):
+    from services.community_structure_service import core_category
+    try:
+        return core_category(guild, 'staff')
+    except Exception:
+        return None
+
+
+def leaderboard_channel(guild):
+    raw = db.get_setting(leaderboard_key(guild))
+    channel = guild.get_channel(int(raw)) if raw and str(raw).isdigit() else None
+    if isinstance(channel, discord.TextChannel):
+        return channel
+    staff = _staff(guild)
+    matches = [c for c in getattr(staff, 'text_channels', ()) if _alias(c.name) == 'leaderboard']
+    return matches[0] if len(matches) == 1 else None
+
+
+async def ensure_leaderboard(guild, changed):
+    channel = leaderboard_channel(guild)
+    if channel is None:
+        staff = _staff(guild)
+        if staff is None:
+            return None
+        # Inherits the private STAFF permissions; nothing is widened.
+        channel = await staff.create_text_channel(LEADERBOARD_NAME, reason=REASON)
+        changed.append(f'[XP] Created #{channel.name} in STAFF for the Progression board')
+    db.set_setting(leaderboard_key(guild), channel.id)
+    return channel
 
 
 # --------------------------------------------------------------------------- roles
@@ -519,7 +563,7 @@ def info_text(config, *, say_thanks=True):
         parts += ['', '## 🎖️ Achievements'] + achievements + [HIDDEN_NOTE]
     parts += ['', '## 📈 Your progress',
               'Use `/profile` → **My Progression**: level, XP, rank, next rank, recent XP and achievements. '
-              'Only you can see it. There you can also join the leaderboard below (opt-in).']
+              'Only you can see it. There you can also join the leaderboard (opt-in).']
     text = '\n'.join(parts)
     while len(text) > LIMIT and achievements:
         achievements.pop()
@@ -537,12 +581,16 @@ async def publish(guild, channel, runtime, config, actor_id, changed):
     await upsert_fixed_message(channel, setting_key=INFO_KEY.format(guild_id=guild.id), content=content, pin=True,
         recover_match=lambda m: (m.content or '').startswith(INFO_HEADER),
         allowed_mentions=discord.AllowedMentions.none())
+    changed.append('[XP] Updated pinned XP guide in #xp-progression')
+    target = await ensure_leaderboard(guild, changed)
+    if target is None:
+        return  # No verified STAFF category: leave the board where it is.
     stored = progression_board.stored_channel_id()
-    if stored and stored != channel.id:
+    if stored and stored != target.id:
         await retire_board(guild, stored, changed)
     board = await progression_board.build(runtime, guild, actor_id)
-    await progression_board.publish(guild, channel, board)
-    changed.append('[XP] Updated pinned XP guide and Progression board in #xp-progression')
+    await progression_board.publish(guild, target, board)
+    changed.append(f'[XP] Updated the Progression board in #{target.name}')
 
 
 async def retire_board(guild, channel_id, changed):

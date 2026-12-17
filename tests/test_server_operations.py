@@ -703,7 +703,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('No verified Staff role', report)
         self.assertIn('Parent: 🔒 STAFF [Needs review]', report)
         self.assertIn('Parent: 🔒 AFFILIATE STATS [Needs review]', report)
-        self.assertIn('[Skip by policy] 💬・gaming-chat', report)
+        self.assertIn('[Skip by policy] 🎮・gaming-chat', report)
         self.assertIsNone(db.get_setting('managed_category:1:staff'))
 
     async def test_bulk_setup_optional_pages_include_every_resource_and_return_to_summary(self):

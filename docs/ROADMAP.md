@@ -30,7 +30,7 @@ with others, events/LFG, first game, boosting).
 
 | Package | Feature | Issue / PR | State | Next step |
 | --- | --- | --- | --- | --- |
-| Events V2 E1 | Private recurring-event request tickets, advisory level and scoped Event Manager review | [E1 design](EVENT_REQUESTS.md), #638 (independent of #551/#608) | Draft implementation | Exact-head CI and security review; separate merge approval, then Staging acceptance |
+| Events V2 E1 | Private recurring-event request tickets, advisory level and scoped Event Manager review | [E1 design](EVENT_REQUESTS.md), #638 (independent of #551/#608) | Draft; review GO with conditions | Exact-head CI, RC35 rollback gate and separate merge approval; valid Event Manager mapping before feature exposure |
 | Tooling | Feature self-test stage 2: active journeys for test accounts | — | Planned | After RC35 |
 | UX | **Admin UX simplification** steps 2–4 ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | — | Step 1 live in RC35 | Status per area, "Update Server", wording |
 

@@ -35,18 +35,12 @@ def entries(count=3, name="Player"):
 
 
 class RenderTests(unittest.TestCase):
-    def test_board_shows_sources_ranks_and_opt_in_rows_without_ids(self):
+    def test_board_shows_only_opt_in_rows_without_ids(self):
+        """Owner wish 2026-12-17: XP sources and ranks stay in the #xp-progression guide."""
         text = board.render(config(), {"enabled": True, "entries": entries()}, now=100)
         self.assertTrue(text.startswith(board.HEADER))
-        self.assertIn("Voice chat with other members: 5 XP per 10 active minutes (max 180 XP/day)", text)
-        self.assertIn("Completing an LFG session: 25 XP (max 125 XP/day)", text)
-        everything = config()
-        everything["xpSources"]["chat"]["enabled"] = True
-        everything["xpSources"]["tournamentWin"] = {"enabled": True, "xp": 100}
-        promised = board.render(everything, {"enabled": False})
-        self.assertNotIn("Chat", promised)
-        self.assertNotIn("ournament", promised)
-        self.assertIn("• Silver — Level 5", text)
+        self.assertNotIn("Voice chat with other members", text)
+        self.assertNotIn("Silver", text)
         self.assertIn("**#1** Player0 — Level 9 · 2,000 XP", text)
         self.assertNotIn(str(10**17), text)
         self.assertIn("<t:100:R>", text)
@@ -54,9 +48,6 @@ class RenderTests(unittest.TestCase):
     def test_disabled_leaderboard_and_empty_states(self):
         self.assertIn("currently disabled", board.render(config(False), {"enabled": False}))
         self.assertIn("No members have joined", board.render(config(), {"enabled": True, "entries": []}))
-        paused = board.render({"xpSources": {}}, {"enabled": False})
-        self.assertIn("XP sources are currently paused.", paused)
-        self.assertNotIn("## Ranks", paused)
 
     def test_names_cannot_mention_and_text_fits_discord(self):
         text = board.render(config(), {"enabled": True, "entries": entries(10, "@everyone" + "x" * 200)})

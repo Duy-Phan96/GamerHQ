@@ -6,7 +6,8 @@ independent review GO with conditions. Separate from membership/roster work
 
 ## Member and Event Manager flow
 
-1. Open Need Support and select **Talk to an Event Manager**. The modal
+1. When event requests are enabled by a valid reviewed Event Manager role,
+   open Need Support and select **Talk to an Event Manager**. The modal
    **Plan a Recurring Event** asks for Game, Event title, Preferred day, time
    and timezone, Recurrence, and Event description. Cancel sends nothing.
 2. Submit; **Open Request** links to the private request chat, or **Open Existing
@@ -23,7 +24,10 @@ independent review GO with conditions. Separate from membership/roster work
 Need Support is the pilot entry rather than the event board, avoiding the
 ongoing #617 work. If the owner customized the board, preserve those changes;
 add/enable the Event Request action in Managed Messages or explicitly reset
-the board to the new default. The older Create Event remains available.
+the board to the new default. The button and default invitation text are hidden
+while no valid permissionless, below-Host Event Manager role is mapped. Custom
+button settings are retained while its live control is hidden. Existing custom
+text is preserved. The older Create Event remains available.
 
 ## Level and spam policy
 
@@ -63,15 +67,48 @@ existing ticket reconciliation clears invalid assignments.
 
 The team-recruitment inventory validation accepts only the exact existing
 EVENT_REQUEST role overwrite, not an arbitrary private grant or marker copy.
-Role remapping is blocked while any event request record exists, to prevent
-leaving the old role's access behind. Owner review of existing request history
-is needed before remapping; no automatic deletion/role assignment.
+The owner can remap the Event Manager role with the existing reviewed
+`/applications configure` workflow. Before committing a changed mapping,
+the Host checks fresh channel identity, removes the previous dedicated role's
+exact grant on open and closed request chats and verifies revocation via a
+fresh inventory. Only then may it save the new mapping and reconcile those
+tickets; no role is assigned to members, and no channels or history are deleted.
+If inventory, an unresolved open reservation, a grant or its revocation cannot
+be verified, the remap is refused; the previous mapping stays in place. Resolve
+the reservation through existing owner-reviewed recovery before retrying.
+If the old role no longer exists in a fresh role inventory, its ID cannot grant
+access. A failed post-commit refresh needs review/retry; old grants were already
+revoked. Role permission and hierarchy changes trigger reconciliation.
 
 ## Rollback note
 
-Older Host versions do not recognize EVENT_REQUEST. Before any future rollback,
-review private retained request channels and the typed records; do not silently
-delete or reclassify them. A rollback is not tested or authorized by this PR.
+**Integration gate A2 — BLOCKED pending separately authorized Staging rollback
+acceptance.** RC35 does not recognize EVENT_REQUEST. The independent review
+([#638](https://github.com/Duy-Phan96/GamerHQ/pull/638#issuecomment-7814465839))
+identified possible audit KeyError on membership/assignment changes, raw JSON
+in older opening text, and old managed-board validation rejecting a saved
+EVENT_REQUEST action (including a customized board). The old ACL reconciliation
+is expected to revoke the Event Manager grant rather than expose the tickets,
+but this is not live evidence. Do not silently delete, convert or abandon
+request records, overwrite customizations, or treat a backup restore as a
+successful functional rollback.
+
+Separate release-owner test (synthetic Staging data only, before integration):
+1. Record the exact RC35 baseline and approved restorable snapshots. Using an
+   isolated E1 candidate, create one open, assigned and one closed request;
+   retain a normal support ticket, an application and a customized Need Support
+   board containing EVENT_REQUEST. Record IDs, content, status and ACL evidence.
+2. Execute the protected rollback to the exact RC35 candidate with retained
+   request state. Exercise restart/recovery, member-role removal, request
+   assignee cleanup, normal support creation, application access and board
+   refresh. Verify no unknown-type exception, no raw request JSON publication,
+   no unauthorized private access, and working non-event controls.
+3. Restore E1 through the approved procedure. Confirm the same ticket/channel/
+   message IDs and history, non-event workflows and least-privilege ACLs.
+4. Record the exact versions, test results and restoration evidence in #638.
+   If a check fails, keep integration blocked; separately review a compatible
+   fallback Host or a non-destructive rollback strategy. No RC35, Staging,
+   Production or live Discord actions are authorized by this PR.
 
 ## Acceptance
 
@@ -87,7 +124,10 @@ delete or reclassify them. A rollback is not tested or authorized by this PR.
   Event Manager role, confirm loss of access and assignment cleanup; restart
   and confirm same channel and pin. Verify support and application flows.
 - Check low-level and unavailable Progression users; no event or slot created.
-  Test invalid/missing role mapping and missing bot permissions without a
+  Confirm the action stays hidden before a valid mapping, even on a customized
+  board; validate a remap with open and closed requests and a failed revoke.
+  Configure the intended role in Production only after separately authorized
+  release acceptance. Test invalid/missing role mapping and missing bot permissions without a
   duplicate/fallback public post. No Production or VPS operations in this PR.
 
 E2: enforce event creation authority and active-series quotas in the proper

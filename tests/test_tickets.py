@@ -679,7 +679,7 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(channel.overwrites_for(self.a).send_messages)
 
     @patch.object(discord, 'TextChannel', fixtures.FakeChannel)
-    async def test_event_request_grant_rejects_other_channels_and_role_remap(self):
+    async def test_event_request_grant_rejects_other_channels_and_remaps_safely(self):
         from services import team_recruitment_roles as roles
         role, manager = await self.configure_event_request_role()
         item, _ = await self.request_event()
@@ -703,9 +703,69 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         replacement = self.guild.role(80089)
         self.guild.roles.append(replacement)
         draft = await roles.preview_mapping(self.guild, self.mod, roles.EVENT, replacement.id)
-        with self.assertRaisesRegex(ValueError, 'history requires access review'):
+        await tickets.change(self.guild, manager, item['id'], 'take')
+        closed, _ = await self.request_event(self.b)
+        closed_channel = self.guild.get_channel(closed['channel_id'])
+        await tickets.change(self.guild, self.b, closed['id'], 'close')
+        before_support = dict(unrelated.overwrites)
+        await roles.confirm_mapping(self.guild, self.mod, draft)
+        self.assertEqual(roles.mapping(self.guild, roles.EVENT)['role_id'], replacement.id)
+        self.assertIsNone(tickets.get(item['id'])['assigned_staff_id'])
+        self.assertEqual(unrelated.overwrites, before_support)
+        for saved, chat in ((item, channel), (closed, closed_channel)):
+            self.assertIsNot(chat.overwrites_for(role).view_channel, True)
+            self.assertEqual(chat.overwrites_for(replacement), tickets.event_request_overwrite(tickets.get(saved['id'])))
+            self.assertEqual(tickets.get(saved['id'])['channel_id'], saved['channel_id'])
+            self.assertEqual(tickets.get(saved['id'])['opening_message_id'], saved['opening_message_id'])
+        self.assertFalse(closed_channel.overwrites_for(replacement).send_messages)
+        with self.assertRaises(ValueError):
+            await tickets.change(self.guild, manager, item['id'], 'take')
+        manager.roles.append(replacement)
+        self.assertEqual((await tickets.change(self.guild, manager, item['id'], 'take'))['assigned_staff_id'], manager.id)
+
+    @patch.object(discord, 'TextChannel', fixtures.FakeChannel)
+    async def test_event_request_remap_fails_closed_when_revocation_not_observed(self):
+        from services import team_recruitment_roles as roles
+        role, _ = await self.configure_event_request_role()
+        item, _ = await self.request_event()
+        channel = self.guild.get_channel(item['channel_id'])
+        replacement = self.guild.role(80089)
+        self.guild.roles.append(replacement)
+        draft = await roles.preview_mapping(self.guild, self.mod, roles.EVENT, replacement.id)
+        with patch.object(channel, 'set_permissions', AsyncMock()) as revoke:
+            with self.assertRaisesRegex(tickets.ServerMessageError, 'could not be revoked'):
+                await roles.confirm_mapping(self.guild, self.mod, draft)
+            revoke.assert_awaited_once()
+        self.assertEqual(roles.mapping(self.guild, roles.EVENT)['role_id'], role.id)
+        self.assertTrue(channel.overwrites_for(role).view_channel)
+        self.assertIsNot(channel.overwrites_for(replacement).view_channel, True)
+        await roles.confirm_mapping(self.guild, self.mod, draft)
+        self.assertIsNot(channel.overwrites_for(role).view_channel, True)
+        self.assertTrue(channel.overwrites_for(replacement).view_channel)
+
+    @patch.object(discord, 'TextChannel', fixtures.FakeChannel)
+    async def test_event_request_remap_rejects_unresolved_reservation(self):
+        from services import team_recruitment_roles as roles
+        role, _ = await self.configure_event_request_role()
+        item, _ = await self.request_event()
+        channel = self.guild.get_channel(item['channel_id'])
+        with db.connect() as conn:
+            conn.execute('UPDATE support_tickets SET channel_id=NULL WHERE id=?', (item['id'],))
+        replacement = self.guild.role(80089)
+        self.guild.roles.append(replacement)
+        draft = await roles.preview_mapping(self.guild, self.mod, roles.EVENT, replacement.id)
+        with self.assertRaisesRegex(tickets.ServerMessageError, 'Recover unresolved'):
             await roles.confirm_mapping(self.guild, self.mod, draft)
         self.assertEqual(roles.mapping(self.guild, roles.EVENT)['role_id'], role.id)
+        self.assertIsNot(channel.overwrites_for(replacement).view_channel, True)
+
+    async def test_role_position_change_reconciles_ticket_access(self):
+        cog = Tickets(self.bot)
+        before = SimpleNamespace(permissions=discord.Permissions.none(), position=1, guild=self.guild)
+        after = SimpleNamespace(permissions=before.permissions, position=2, guild=self.guild)
+        with patch.object(cog, 'reconcile', AsyncMock()) as reconcile:
+            await cog.on_guild_role_update(before, after)
+            reconcile.assert_awaited_once_with(self.guild)
 
     @patch.object(discord, 'TextChannel', fixtures.FakeChannel)
     async def test_event_request_validation_limit_and_cross_guild(self):
