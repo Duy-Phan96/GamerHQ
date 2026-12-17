@@ -1,7 +1,9 @@
-"""Credential-safe checks for an owner-approved, immutable Host-only update.
+"""Credential-safe checks for an owner-approved, immutable reviewed update.
 
-Skill versions may not change here. A Skill upgrade needs its own migration
-and package qualification. The owner supplies a previously qualified image ID.
+Skill versions may only change as listed in the reviewed
+``deploy/production/skill-upgrade.json`` of the approved main commit (exact
+from → to versions, no new or removed Skills, same entry points). Without that
+file the update is Host-only. The owner supplies a previously qualified image ID.
 """
 import json
 import re
@@ -52,8 +54,36 @@ def compose_environment(config):
     return values
 
 
-def compare(old, new, values, running):
-    if old != new:
+def expected_inventory(old, upgrade):
+    """Old inventory with the reviewed upgrades applied; unchanged without one.
+
+    A package already at its target version stays as it is, so a leftover
+    upgrade file is harmless for later Host-only releases.
+    """
+    if not upgrade:
+        return old
+    upgrades = upgrade.get("upgrades") if isinstance(upgrade, dict) else None
+    if not isinstance(upgrades, dict) or not upgrades:
+        raise ValueError("Invalid reviewed Skill upgrade.")
+    packages = dict(old["packages"])
+    changed = {}
+    for name, versions in upgrades.items():
+        if (not isinstance(name, str) or not name.startswith("gamerhq-skill-")
+                or not isinstance(versions, list) or len(versions) != 2
+                or not all(isinstance(v, str) and v for v in versions)):
+            raise ValueError("Invalid reviewed Skill upgrade.")
+        source, target = versions
+        if packages.get(name) == source:
+            packages[name] = changed[name] = target
+        elif packages.get(name) != target:
+            raise ValueError("Active Skill version is not the reviewed upgrade source.")
+    entries = {key: [entry[0], changed.get(entry[0], entry[1]), entry[2]]
+               for key, entry in old["entries"].items()}
+    return {"packages": packages, "entries": entries}
+
+
+def compare(old, new, values, running, upgrade=None):
+    if expected_inventory(old, upgrade) != new:
         raise ValueError("Skill distribution or entry point inventory changed.")
     if any(key not in running or running[key] != value for key, value in values.items()):
         raise ValueError("Production configuration differs from the active container.")
@@ -87,8 +117,12 @@ def main():
                 new = json.load(stream)
             with Path(sys.argv[4]).open() as stream:
                 running = dict(entry.split("=", 1) for entry in json.load(stream))
-            compare(old, new, compose_environment(json.load(sys.stdin)), running)
-            print("UNCHANGED_SKILL_INVENTORY_PASS")
+            upgrade = None
+            if len(sys.argv) > 5:
+                with Path(sys.argv[5]).open() as stream:
+                    upgrade = json.load(stream)
+            compare(old, new, compose_environment(json.load(sys.stdin)), running, upgrade)
+            print("REVIEWED_SKILL_INVENTORY_PASS" if upgrade else "UNCHANGED_SKILL_INVENTORY_PASS")
         elif operation == "rehearsal":
             rehearsal(compose_environment(json.load(sys.stdin)))
             print("REVIEWED_IMAGE_REHEARSAL_PASS")

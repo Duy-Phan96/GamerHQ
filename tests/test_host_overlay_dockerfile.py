@@ -32,3 +32,12 @@ def test_overlay_never_reinstalls_packages():
     text = (ROOT / "deploy/production/Dockerfile.host-overlay").read_text()
     assert "pip install" not in text
     assert "requirements" not in text.split("FROM", 1)[1].replace("requirements*.lock", "")
+
+
+def test_skill_overlay_matches_host_overlay_plus_wheels_only():
+    host = (ROOT / "deploy/production/Dockerfile.host-overlay").read_text()
+    skill = (ROOT / "deploy/production/Dockerfile.skill-overlay").read_text()
+    assert source_lines(ROOT / "deploy/production/Dockerfile.skill-overlay") == source_lines(ROOT / "Dockerfile")
+    assert host.split("RUN rm -rf", 1)[1].split("\n\n", 1)[0] in skill
+    assert "pip install --no-cache-dir --no-deps" in skill and "pip check" in skill
+    assert "requirements" not in skill.split("FROM", 1)[1]

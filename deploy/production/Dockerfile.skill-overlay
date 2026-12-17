@@ -1,0 +1,44 @@
+# Reviewed Skill-upgrade release image on top of the active Production image.
+#
+# Same Host overlay as Dockerfile.host-overlay, plus the reviewed Skill wheels
+# listed in deploy/production/skill-upgrade.json. The owner places exactly those
+# wheels (SHA-256 verified) in skill-wheels/ of the build context; they are
+# installed without dependencies and `pip check` must pass. Everything else
+# comes byte-identical from BASE_IMAGE. Never pull: BASE_IMAGE must be a local
+# tag of the active image. Activation stays with scripts/update-reviewed-image.sh,
+# which accepts only the versions in skill-upgrade.json.
+ARG BASE_IMAGE=gamerhq-bot:release-base
+FROM ${BASE_IMAGE}
+
+USER root
+# Remove old Host sources first so deleted files cannot survive the overlay.
+RUN rm -rf /app/cogs /app/skill_runtime /app/hosts /app/skills /app/services \
+        /app/database /app/tools /app/data/games_seed.json /app/data/game_catalog_expansion.json /app/data/release_announcements /app/data/bot_posts /app/data/guides \
+        /app/bot.py /app/config.py /app/release_info.py /app/VERSION /app/CHANGELOG.md /app/BUILD_COMMIT
+
+COPY skill-wheels/ /tmp/skill-wheels/
+RUN set -e; ls /tmp/skill-wheels/*.whl >/dev/null; \
+    for wheel in /tmp/skill-wheels/*.whl; do pip install --no-cache-dir --no-deps "$wheel"; done; \
+    rm -rf /tmp/skill-wheels; pip check
+
+# Keep in sync with the source section of the main Dockerfile.
+COPY --chown=gamerhq:gamerhq bot.py config.py release_info.py VERSION CHANGELOG.md ./
+ARG VCS_REF=unknown
+RUN printf '%s\n' "$VCS_REF" > /app/BUILD_COMMIT
+COPY --chown=gamerhq:gamerhq cogs/ ./cogs/
+COPY --chown=gamerhq:gamerhq skill_runtime/ ./skill_runtime/
+COPY --chown=gamerhq:gamerhq hosts/ ./hosts/
+COPY --chown=gamerhq:gamerhq skills/ ./skills/
+COPY --chown=gamerhq:gamerhq services/ ./services/
+COPY --chown=gamerhq:gamerhq database/ ./database/
+COPY --chown=gamerhq:gamerhq tools/ ./tools/
+COPY --chown=gamerhq:gamerhq data/games_seed.json data/game_catalog_expansion.json ./data/
+COPY --chown=gamerhq:gamerhq data/release_announcements/ ./data/release_announcements/
+COPY --chown=gamerhq:gamerhq data/bot_posts/ ./data/bot_posts/
+COPY --chown=gamerhq:gamerhq data/guides/ ./data/guides/
+USER gamerhq
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
+    CMD ["python", "-m", "tools.container_health"]
+
+CMD ["python", "bot.py"]
