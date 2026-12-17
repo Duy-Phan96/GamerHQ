@@ -307,6 +307,9 @@ class GamerHQWebPlatformService:
                 "event-manager.appreciation-", "event-manager.presence-"))) or (
                 skill_id == "progression" and contract_id.startswith("progression.appreciation-")):
             raise WebPlatformAuthorizationError("Say Thanks is managed in Discord; delivery is Host-only.")
+        # The extended achievement catalogue is added by Discord server repair only.
+        if skill_id == "progression" and contract_id == "progression.catalog-setup.v1":
+            raise WebPlatformAuthorizationError("Achievement catalogue setup is Host-only.")
         # Event Experience uses the trusted Discord transport and reviewed
         # interaction/ACL flow. Never allow generic Web claims or receipts.
         if skill_id == "event-manager" and (

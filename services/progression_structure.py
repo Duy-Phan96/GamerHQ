@@ -442,6 +442,30 @@ async def ensure_rewards(runtime, guild, roles, changed, failed):
     return dict((response or {}).get('config') or draft)
 
 
+async def ensure_catalog(runtime, guild, config, changed):
+    """Add the extended achievement catalogue once (Progression 0.6.0+).
+
+    Older Progression versions do not expose the contract; then nothing
+    happens. Returns the configuration the guide should be rendered from.
+    """
+    from services import progression_fun
+    registry = getattr(runtime, 'registry', None)
+    if runtime is None or config is None or registry is None or not registry.contains('progression'):
+        return config
+    exposes = {api.id for api in registry.get('progression').manifest.management_apis.exposes}
+    if progression_fun.CATALOG_SETUP_API not in exposes:
+        return config
+    response = await runtime.call_management(guild_id=guild.id, skill_id='progression',
+        contract_id=progression_fun.CATALOG_SETUP_API, payload={'catalog': progression_fun.CATALOG})
+    added = tuple((response or {}).get('added') or ())
+    if not added:
+        return config
+    changed.append(f'[XP] Added {len(added)} new achievements (incl. hidden and GamerHQ Legend)')
+    response = await runtime.call_management(guild_id=guild.id, skill_id='progression',
+                                             contract_id=progression_ranks.GET_CONFIG_API, payload={})
+    return dict((response or {}).get('config') or config)
+
+
 async def rank_diagnosis(runtime, guild):
     """Read-only, short reason why no rank ladder is active (self-test detail)."""
     problems = []
@@ -515,6 +539,14 @@ def _safe(value, limit=100):
 
 HIDDEN_NOTE = ('-# There are also hidden achievements to discover. '
                'We are working on more and better achievements.')
+LEGEND_NOTE = ('-# There are also hidden achievements to discover. Found one? It is celebrated here, '
+               'but never how. Collect every achievement for **GamerHQ Legend**.')
+
+
+def hidden_note(config):
+    legend = any(item.get('id') == 'gamerhq-legend' and item.get('enabled') is True
+                 for item in (config or {}).get('achievements') or ())
+    return LEGEND_NOTE if legend else HIDDEN_NOTE
 
 
 def achievement_lines(config):
@@ -564,15 +596,15 @@ def info_text(config, *, say_thanks=True):
     if ladder:
         parts += ['', '## 🏅 Ranks'] + [f'• **{_safe(rank.name, 40)}** · Level {rank.level}' for rank in ladder]
         parts += ['-# You always keep only your highest rank role.']
-    achievements = achievement_lines(config)
-    if achievements:
-        parts += ['', '## 🎖️ Achievements'] + achievements + [HIDDEN_NOTE]
     from services import progression_dailies
     if progression_dailies.enabled_in(config):
         parts += ['', '## 📅 Dailies', 'Four small tasks, new every day at midnight (Berlin time):']
         parts += [f'• {task.emoji} {task.label}' for task in progression_dailies.TASKS]
         parts += [f'Each gives **{progression_dailies.TASK_XP} XP**, all four together give '
                   f'**{progression_dailies.TASK_XP * progression_dailies.BONUS_UNITS} XP** bonus.']
+    achievements = achievement_lines(config)
+    if achievements:
+        parts += ['', '## 🎖️ Achievements'] + achievements + [hidden_note(config)]
     parts += ['', '## 📈 Your progress',
               'Use the buttons below or `/profile` → **My Progression**: level, XP, rank, next rank '
               'and achievements; **My Dailies** shows today\'s tasks. Only you can see it. '
@@ -581,7 +613,7 @@ def info_text(config, *, say_thanks=True):
     while len(text) > LIMIT and achievements:
         achievements.pop()
         index = parts.index('## 🎖️ Achievements')
-        parts = parts[:index + 1] + achievements + [HIDDEN_NOTE] + parts[parts.index('## 📈 Your progress') - 1:]
+        parts = parts[:index + 1] + achievements + [hidden_note(config)] + parts[parts.index('## 📈 Your progress') - 1:]
         text = '\n'.join(parts)
     return text[:LIMIT]
 
@@ -633,6 +665,7 @@ async def sync(guild, bot, changed, failed, *, actor_id=None, create_channel=Tru
             return
         roles = await ensure_roles(guild, changed, failed)
         config = await ensure_rewards(runtime, guild, roles, changed, failed)
+        config = await ensure_catalog(runtime, guild, config, changed)
         if channel is not None and config is not None:
             await publish(guild, channel, runtime, config, actor_id or guild.owner_id, changed)
     except ValueError as error:
