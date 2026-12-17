@@ -50,6 +50,19 @@ class CompletedOccurrenceEvidence:
             raise ValueError("Successful hosting requires confirmed host attendance.")
 
 
+async def _early_bird(bot, guild, evidence, member_id):
+    """Hidden Early Bird: events starting 05:00–07:59 local; best effort, deduplicated."""
+    from services.progression_fun import early_bird_signal
+    from cogs.progression_activity import emit_progression_signal
+    payload = early_bird_signal(guild.id, member_id, evidence.event_id, evidence.start_at)
+    if payload is None:
+        return
+    try:
+        await emit_progression_signal(bot, guild.id, payload)
+    except Exception:
+        log.warning("Early Bird signal unavailable guild=%s", guild.id)
+
+
 async def award_confirmed_occurrence(bot, guild, evidence, *, not_before, now=None):
     """Retry-safe consumption only. No polling, event mutation or automatic backfill."""
     if not isinstance(evidence, CompletedOccurrenceEvidence):
@@ -106,5 +119,7 @@ async def award_confirmed_occurrence(bot, guild, evidence, *, not_before, now=No
             except Exception:
                 log.warning("Progression award notice unavailable guild=%s", guild.id)
         (pending if failed else delivered).append(member_id)
+        if not failed:
+            await _early_bird(bot, guild, evidence, member_id)
     return {"state": "pending" if pending else "processed", "pending": tuple(pending),
         "skipped": tuple(skipped), "delivered": tuple(delivered)}

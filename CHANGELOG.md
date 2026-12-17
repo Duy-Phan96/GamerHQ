@@ -4,7 +4,7 @@
 
 - My Progression is cleaned up for members: only **Refresh**, **My Achievements** and **Close**. The greyed-out **Leaderboard** / **Join Leaderboard** buttons and **Recent XP** are gone for members; staff (Manage Server) still see Recent XP, and the leaderboard buttons only while the leaderboard is enabled (owner fix 2026-12-17).
 - `/profile member:<name>` shows that member's card from `#membercards` privately, with a link to it. Members without a posted card still get the old profile view.
-
+- More achievements with Progression 0.6.0 (owner wish 2026-12-17): Server Structure → Apply Template adds the extended catalogue once (`progression.catalog-setup.v1`, Host-only, denied on the Web). New Host signals in `services/progression_fun.py`, all in local time `Europe/Berlin`: messages at 13:37 (Leet Timing) and 4:20/16:20 (Blaze It) once per day; voice an hour between 2 and 5 AM (Night Owl, once per night), 24 h straight (Marathon), every hour alone (Hello? Anyone?); events starting 5–8 AM (Early Bird); holidays by message or voice presence (Christmas 24–26 Dec, Halloween, Easter Sunday/Monday) and voice at midnight on New Year; 10 games in the profile (Collector). Hidden and special unlocks are celebrated in `#xp-progression` without the requirement and without pings. The XP guide mentions GamerHQ Legend once it exists.
 - Release-tag workflow accepts versions like `1.0.0-beta.2-rc36` (the hyphen in `-rc36` was rejected, so RC35/RC36 could not be tagged).
 - Posted announcements and bot posts no longer show the footer `GamerHQ post · …`; it stays only on the staff preview, where its buttons need it (owner wish 2026-12-17).
 
