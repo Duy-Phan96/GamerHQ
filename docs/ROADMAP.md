@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-17 · Production `1.0.0-beta.2-rc36` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-17 (evening) · Production `1.0.0-beta.2-rc36` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -27,25 +27,57 @@ Skill, temporary voice, onboarding, support tickets, marketplace, Applications,
 Official Events, Rules board, XP & Progression Skill 0.3.0 (enabled; XP for voice
 with others, events/LFG, first game, boosting).
 
+## Product focus (owner 2026-12-17)
+
+- **Events are run by the team.** Owner, admins and event managers create events.
+  Members no longer create public events themselves; they are nudged to **suggest**
+  an event (ideally a recurring one). No "unlock event creation by level".
+- **Streamer Hub is one of GamerHQ's main marketing points.** Every partner streamer
+  gets a recurring slot to play and talk with the community. Streamers do not create
+  events directly: they fill in a template, admins review it, an event manager
+  creates the event and the streamer then owns it. Event voice works as today: no
+  voice channel while nobody is there, a temporary voice on the first join.
+- **Target:** Events V2 + Streamer Hub finished and tested on Staging before
+  2026-12-21; the owner starts contacting smaller streamers that week.
+
 ## In progress
 
 | Package | Feature | Issue / PR | State | Next step |
 | --- | --- | --- | --- | --- |
-| Tooling | Feature self-test stage 2: active journeys for test accounts | — | Planned | After RC35 |
+| Fix patch | **My Progression cleanup**: members only see Refresh, My Achievements and Close (no grey Leaderboard / Join Leaderboard, Recent XP hidden until it works reliably); staff view stays separate. `/profile member` shows the member card of another member | #652 | In review | Merge, quick Staging check, fast fix release |
+| **Events V2** (high priority) | Create Event only for owner/admin/event manager; members get **Suggest an Event** (title, description, date/time, one-time or recurring) as a private request; prefilled Create Event for the event manager | #651 (replaces #638) | In progress | Staging test, then release before 2026-12-21 |
+| **Streamer Hub** (high priority, marketing) | Streamer role, `#stream-schedule` in EVENTS with recurring streamer slots, streamer template → admin review → event manager creates → **Assign Organizer** hands the event to the streamer | #651, [STREAMER_HUB.md](STREAMER_HUB.md) | In progress | Same as Events V2; then streamer guide/texts |
+| Dailies | 4 daily tasks (react to a post, 10 messages, post in `#hobbies`, 30 min voice), 10 XP each + 10 XP bonus = max 50 XP/day, reset at midnight Berlin; **My Progression** and **My Dailies** buttons under the XP message | #649 | In review | Merge, Staging test |
+| Achievements | Hidden fun achievements (Night Owl / Early Bird 100×, Leet Timing 13:37 and Blaze It 4:20/16:20 on 10 days, Marathon 24 h, Hello? Anyone? 24 h alone), holidays (New Year's Eve/New Year, Christmas, Halloween, Easter; repeat yearly), **GamerHQ Legend** for all achievements incl. hidden | #650, Progression v0.6.0 released | In review | Must be in Production **before 2026-12-31** (New Year's Eve) |
+| Tooling | Feature self-test stage 2: active journeys for test accounts | — | Planned | After Events V2 |
 | UX | **Admin UX simplification** steps 2–4 ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | — | Step 1 live in RC35 | Status per area, "Update Server", wording |
+
+Merged into develop, waiting for the next release: posted announcements without
+footer, release-tag workflow accepts `-rcNN` versions (#648).
 
 Everything that was listed here until 2026-12-16 (ranks, forums, hobbies, Say Thanks,
 Profile V2, XP history, self-test stage 1, admin menus step 1, texts, bot posts and
-guides) shipped together in RC35.
+guides) shipped in RC35/RC36.
 
 ## Next
 
-| Package | Feature | Issue | Depends on |
-| --- | --- | --- | --- |
-| RC39 | Event Membership V2: one roster, direct join/add/leave | #551, concept #608 | RC37 (both change Event Manager) |
-| Later | Recurring events, compact event builder | #152/#153, #172, #208 | #551 |
-| Next | Event Manager ideas (owner 2026-12-17): event limits for regular members, unlock/recurring events by level, streamer events, event descriptions | — | Discussion first |
-| Open | Version-independent Production activation for Skill changes (RC35 added a reviewed from→to path) | #528 | — |
+| Order | Feature | Issue / PR | State | Notes |
+| --- | --- | --- | --- | --- |
+| 1 (start 2026-12-18) | **Games library expansion**: every game PatchBot sends updates for, game channels split into two categories (**GAMES A–L**, **GAMES M–Z**). No duplicates: parts of one series count as one game (e.g. Age of Empires 2 and 4 = *Age of Empires*) | — | Planned | Builds on [GAME_CATALOG_EXPANSION.md](GAME_CATALOG_EXPANSION.md) |
+| 2 | **XP tuning**: balance sources and daily caps with Dailies and Achievements, review level curve (Legend 100) | — | Planned | Proposals from dev, owner decides |
+| 3 | **Private temp voice**: a temporary voice channel only invited members can see and join | — | Planned (next update) | Extends temporary voice |
+| 4 | **Onboarding like a game**: channels unlock step by step (introduce yourself → main chat → marketplace → gaming chat) plus a tutorial channel only new members see | — | Planned | After Events V2; texts/guides change too |
+| 5 | Event Membership V2: one roster, direct join/add/leave | #551, concept #608, #617 | Draft | Changes Event Manager like #651: after Events V2 |
+| Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
+| Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
+
+## Ideas (not scheduled)
+
+- **Quests**: multi-step or weekly tasks on top of Dailies (needs a quest system).
+- Leaderboard and Recent XP for members again, once Recent XP works reliably
+  (removed from My Progression by #652).
+- More achievements after #650, based on what members actually do.
+- Marketing dailies run in the separate marketing project, not in this repo.
 
 ## Admin UX simplification
 
