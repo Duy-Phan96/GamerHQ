@@ -2,14 +2,17 @@
 
 _Owner direction clarified 2026-12-03; actionable plan, not a claim that all checks passed._
 
-## Events V2 E1 — recurring event request pilot (owner approved 2026-12-17)
+## Events V2 + Streamer Hub — high priority (owner 2026-12-17)
 
-Host-only private typed requests on the existing Need Support entry. The current
-Event Manager Skill and free event creation remain unchanged. Advisory level and
-request rate limits are independent of future series quotas; reviewed Event
-Manager role access is restricted to bound event request chats. See
-[design and acceptance](../EVENT_REQUESTS.md). Independent of #617; merge only
-after RC35 and explicit approval. Independent review #638: verified old role revocation before remap, hidden entry until role mapping is valid, exact-head CI and separate RC35 rollback acceptance outstanding. No live changes.
+Owner direction: the event team (admins, Event Managers) creates events; members
+and streamers suggest them, ideally as weekly events, without any level gate.
+**Streamer slots are one of GamerHQ's main selling points**: every streamer gets a
+fixed recurring slot to play with the community; the owner starts contacting
+smaller streamers in the week of 2026-12-21, so the flow must be tested on Staging
+by 2026-12-20. Host-only on top of #638 (E1); Event Manager Skill unchanged.
+Details: [event requests](../EVENT_REQUESTS.md), [Streamer Hub](../STREAMER_HUB.md).
+Superseded: level-based event slots (L10 = 1 …) and member self-service creation
+as default (switchable with `/lfg creation-policy`).
 
 ## RC35 — XP activation and Community Ranks (in development), 2026-12-16
 

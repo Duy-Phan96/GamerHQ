@@ -1,10 +1,10 @@
-# 🎮 Plan your own recurring event
+# 🎮 Suggest an Event
 
-Want to set up your own events? Talk to an Event Manager when event requests are available.
+Events on GamerHQ are run by the event team. You bring the idea, they set it up with you.
 
-- Open {need-support} and click **Talk to an Event Manager** if the button is available. If it is not shown, event requests are not available yet.
-- Tell us your game, event title, preferred day/time and timezone, how often you want to play, and a short description.
-- Open your private request and discuss the idea with an Event Manager. You can have one open request at a time.
-- Your level helps the team plan future events. You can suggest ideas even before Level 10.
+- Press **Create Event** in {create-event} (or **Suggest an Event** in {need-support}).
+- Fill in game, title, preferred day, time and timezone, how often, and a short description. **Weekly** works best: a regular slot builds a group that keeps coming back.
+- A private chat with an Event Manager opens. Discuss the details there. You can have one open request at a time.
+- Once the team creates the event, you are already a member of it. It shows up in {public-events} for everyone else.
 
-A request is not an event or a reserved slot. The existing event creation and joining options remain available. Please keep requests respectful and avoid duplicates or sensitive information.
+There is no level requirement. Please keep requests respectful and do not share private information.

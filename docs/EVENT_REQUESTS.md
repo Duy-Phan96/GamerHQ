@@ -1,49 +1,46 @@
-# Events V2 — E1: event requests in the Host
+# Events V2: event requests and team-run events
 
-Status: draft; no release or live acceptance. Owner approved on 2026-12-17,
-independent review GO with conditions. Separate from membership/roster work
-(#551, #608, #617). No merge before RC35 release or without owner approval.
+Status: in development on `develop` (Events V2 + Streamer Hub package, target
+Staging test by 2026-12-20). Based on #638 (E1), GO with conditions from the
+independent review; conditions A1, A3 and A4 are done, A2 (rollback) is covered
+by the Staging rollback check below.
 
-## Member and Event Manager flow
+## Owner decisions (2026-12-17)
 
-1. When event requests are enabled by a valid reviewed Event Manager role,
-   open Need Support and select **Talk to an Event Manager**. The modal
-   **Plan a Recurring Event** asks for Game, Event title, Preferred day, time
-   and timezone, Recurrence, and Event description. Cancel sends nothing.
-2. Submit; **Open Request** links to the private request chat, or **Open Existing
-   Request** opens the one already pending. A failed/uncertain creation reports
-   the saved reservation instead of creating a duplicate channel.
-3. Event Managers use **Claim Request**, **Request Changes** and **Close Request**.
-   The applicant can close their own request; closure retains history and does
-   not accept, reject or create an event. Staff can still use the existing
-   support overview, recovery and reviewed deletion. Discuss changes or reasons
-   for declining in the private chat; there is no separate acceptance workflow.
-4. Event Manager may use the existing event creation workflow independently.
-   No automatic event creation, ownership transfer, roster or XP change.
+- **The event team creates events.** Only the server owner, administrators
+  (Administrator or Manage Server) and holders of the reviewed Event Manager role
+  can create events. Members and streamers suggest an event instead.
+  `/lfg creation-policy` (Manage Server) can switch back to *Everyone*.
+- **No level gate.** Every member may suggest an event. The member's level is shown
+  to the team for context only. The old idea of event slots unlocked by level
+  (L10 = 1, L25 = 2 …) is dropped.
+- **Recurring is encouraged.** The form recommends *Weekly*; *Every two weeks*,
+  *Monthly* and *One-time* remain selectable.
+- **Streamers fill in the same form** (titled *Request a Streamer Slot* for the
+  🎥 Streamer role). After creation an administrator hands the event to the
+  streamer with **Assign Organizer**. See [Streamer Hub](STREAMER_HUB.md).
 
-Need Support is the pilot entry rather than the event board, avoiding the
-ongoing #617 work. If the owner customized the board, preserve those changes;
-add/enable the Event Request action in Managed Messages or explicitly reset
-the board to the new default. The button and default invitation text are hidden
-while no valid permissionless, below-Host Event Manager role is mapped. Custom
-button settings are retained while its live control is hidden. Existing custom
-text is preserved. The older Create Event remains available.
+## Member flow
 
-## Level and spam policy
+1. **Create Event** in `#create-event` (or `/lfg create`): team members get the
+   builder as before. Everyone else gets a private note with **Suggest an Event**.
+   Need Support also shows **Suggest an Event** once the Event Manager role is set.
+2. The form asks for Game, Event title, Preferred day/time/timezone, How often
+   (select) and Event description. Cancel sends nothing.
+3. A private request chat opens (or the existing one: one open request per member,
+   24 h between requests, at most three per rolling week).
+4. The Event Manager uses **Claim Request**, **Request Changes**, **Create Event**
+   and **Close Request**. **Create Event** opens the event builder prefilled with
+   title, game, description (incl. requested time and repeat), the requester as
+   event member and the *Official Event* type when available. The team sets
+   weekday/time, previews and creates. Closing keeps the history.
 
-The current member's own read-only Progression management contract
-`progression.member-status.v1` supplies the advisory level at request time.
-If missing/unavailable, say so. Lower-level members may still discuss an idea;
-the ticket is never an entitlement or a reservation for an event slot.
-Proposed active series quotas: L10 = 1, L25 = 2, L50 = 3, L75 = 4, L100 = 5.
-Series quota enforcement, approved exceptions, and level-loss policy belong
-to E2, not this Host ticket pilot.
-
-Exactly one non-closed request per guild/member (including uncertain creation),
-regardless of support-ticket limit. Subsequent requests at least 24 hours apart
-and at most three retained requests per rolling seven days. Existing reviewed
-Staff permanent deletion can remove rate history; members cannot delete it.
-User input is bounded and mentions are suppressed. No public notifications.
+The Suggest an Event controls stay hidden (and the redirect says so) while no
+valid, permissionless, below-Host Event Manager role is mapped. **Production
+note:** with the team-only default, map the Event Manager role
+(`/applications configure`) when this ships, otherwise members can neither create
+nor suggest events. Request text is bounded, mentions are suppressed, nothing is
+posted publicly.
 
 ## Storage, privacy and recovery
 
@@ -80,56 +77,37 @@ If the old role no longer exists in a fresh role inventory, its ID cannot grant
 access. A failed post-commit refresh needs review/retry; old grants were already
 revoked. Role permission and hierarchy changes trigger reconciliation.
 
-## Rollback note
+## Rollback note (review condition A2)
 
-**Integration gate A2 — BLOCKED pending separately authorized Staging rollback
-acceptance.** RC35 does not recognize EVENT_REQUEST. The independent review
-([#638](https://github.com/Duy-Phan96/GamerHQ/pull/638#issuecomment-7814465839))
-identified possible audit KeyError on membership/assignment changes, raw JSON
-in older opening text, and old managed-board validation rejecting a saved
-EVENT_REQUEST action (including a customized board). The old ACL reconciliation
-is expected to revoke the Event Manager grant rather than expose the tickets,
-but this is not live evidence. Do not silently delete, convert or abandon
-request records, overwrite customizations, or treat a backup restore as a
-successful functional rollback.
+RC36 and older Hosts do not know the `EVENT_REQUEST` ticket type. Before the
+Event Manager role is mapped, no request rows exist and a rollback is a plain
+Host rollback. Once requests exist, an older Host may fail on them (audit
+KeyError, raw JSON in the opening text, board validation of the saved
+`EVENT_REQUEST` button). The older ACL repair is expected to revoke the Event
+Manager grant rather than widen access, but that is not live evidence.
 
-Separate release-owner test (synthetic Staging data only, before integration):
-1. Record the exact RC35 baseline and approved restorable snapshots. Using an
-   isolated E1 candidate, create one open, assigned and one closed request;
-   retain a normal support ticket, an application and a customized Need Support
-   board containing EVENT_REQUEST. Record IDs, content, status and ACL evidence.
-2. Execute the protected rollback to the exact RC35 candidate with retained
-   request state. Exercise restart/recovery, member-role removal, request
-   assignee cleanup, normal support creation, application access and board
-   refresh. Verify no unknown-type exception, no raw request JSON publication,
-   no unauthorized private access, and working non-event controls.
-3. Restore E1 through the approved procedure. Confirm the same ticket/channel/
-   message IDs and history, non-event workflows and least-privilege ACLs.
-4. Record the exact versions, test results and restoration evidence in #638.
-   If a check fails, keep integration blocked; separately review a compatible
-   fallback Host or a non-destructive rollback strategy. No RC35, Staging,
-   Production or live Discord actions are authorized by this PR.
+Check on Staging before Production activation (synthetic data only): create an
+open, a claimed and a closed request plus a normal support ticket; roll the
+Staging Host back to the current Production image, restart, confirm support
+tickets still work and no request becomes visible to the wrong people; roll
+forward again and confirm the same channels and history. If this fails, map the
+Event Manager role in Production only after a compatible fallback is reviewed.
+Never delete, convert or abandon request records to make a rollback pass.
 
-## Acceptance
+## Acceptance (Staging)
 
-- CI on exact draft head: focused ticket and entry-binding regression plus
-  the existing full Python test matrix. Local dependency availability is not
-  a substitute for CI.
-- After authorized merge/Stage deployment: open Need Support as a normal
-  member; submit all five fields; try again, confirm same ticket; confirm
-  private links, level/unavailable copy and no member pings.
-- As mapped Event Manager, confirm visibility of only Event Request tickets
-  (no Staff logs or support chats), claim, request changes, and close.
-- As another regular member, confirm no visibility/action access; remove
-  Event Manager role, confirm loss of access and assignment cleanup; restart
-  and confirm same channel and pin. Verify support and application flows.
-- Check low-level and unavailable Progression users; no event or slot created.
-  Confirm the action stays hidden before a valid mapping, even on a customized
-  board; validate a remap with open and closed requests and a failed revoke.
-  Configure the intended role in Production only after separately authorized
-  release acceptance. Test invalid/missing role mapping and missing bot permissions without a
-  duplicate/fallback public post. No Production or VPS operations in this PR.
+- Member: **Create Event** gives the *Suggest an Event* note; the form opens,
+  *Weekly* is preselected; submit opens one private chat; a second click opens
+  the same chat. No pings, no public post.
+- Event Manager: sees only event request chats (no Staff logs or support chats),
+  **Claim Request**, **Create Event** (prefilled builder, requester as member),
+  **Close Request**. Admin and Event Manager still create events directly.
+- Streamer role: form is titled *Request a Streamer Slot*; after creation an
+  admin uses **Assign Organizer**; the event appears in `#stream-schedule`; the
+  streamer can manage it under **My Events → Official Events**.
+- Another member cannot see or use the request; removing the Event Manager role
+  removes access; restart keeps channel and pin.
 
-E2: enforce event creation authority and active-series quotas in the proper
-Skill contract; E3: organizer/ownership and Membership V2 integration after
-#617; E4: Streamer-specific type; E5: calendar. All separately approved.
+Deferred (only if real demand appears): Skill-level creation authority and
+series quotas (E2), Membership V2 integration (E3, after #617), calendar view
+beyond the weekly schedule (E5).

@@ -5,7 +5,7 @@
 - Release-tag workflow accepts versions like `1.0.0-beta.2-rc36` (the hyphen in `-rc36` was rejected, so RC35/RC36 could not be tagged).
 - Posted announcements and bot posts no longer show the footer `GamerHQ post · …`; it stays only on the staff preview, where its buttons need it (owner wish 2026-12-17).
 
-- Events V2 E1 (#638, draft): private recurring-event request in Need Support with game, title, time/timezone, recurrence and description; advisory member level, one open request per member, cooldown and narrowly scoped Event Manager review. Hide the action until a valid reviewed role exists; verified revocation before role remapping preserves private request history. Existing Create Event and Skill behavior unchanged. RC35 rollback acceptance remains an integration gate; see `docs/EVENT_REQUESTS.md`.
+- Events V2 + Streamer Hub (owner 2026-12-17): only the owner, administrators and Event Managers create events; everyone else gets **Suggest an Event** (Create Event redirect and Need Support). The private request form (Game, title, time, *How often* select with Weekly recommended, description) has no level gate; the level is shown to the team only. Event Managers press **Create Event** in the request chat for a prefilled builder with the requester as member. Streamer role holders send a *Streamer Slot* request, may be assigned as official organizers and appear in the new pinned `#stream-schedule` (`/lfg streamer-hub-setup`). `/lfg creation-policy` switches back to everyone. Based on #638 (E1); see `docs/EVENT_REQUESTS.md`, `docs/STREAMER_HUB.md`.
 
 ## [1.0.0-beta.2-rc36] - 2026-12-17
 
