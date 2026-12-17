@@ -270,7 +270,7 @@ async def migrate_boards(guild, changed, failed):
             failed.append(f'Existing #{name} not found; no replacement/history created.')
         if name == 'looking-for-group' and channels[name]:
             mark_lfg_layout(guild, channels[name], start)
-    for name, target in [('guide', start), ('suggestions', community), ('create-event', events), ('public-events', events), ('community-events', events)]:
+    for name, target in [('guide', start), ('suggestions', start), ('create-event', events), ('public-events', events), ('community-events', events)]:
         channel = channels[name]
         if removed(guild, name):
             continue

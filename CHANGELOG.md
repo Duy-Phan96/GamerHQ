@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Board repair keeps `#suggestions` in START HERE (it still moved it back to COMMUNITY). The gaming-chat guide points to upcoming events in `#public-events` instead of "create an event", because event creation will become a request to the event team.
 - `#suggestions` belongs to START HERE (after `#xp-progression`, Duy moved it by hand); health no longer flags it there. Neighbouring channels get distinct emojis: `🌱・newbies`, `🎮・gaming-chat`, and `📇・membercards` (🪪 showed as an empty box). Apply Template renames only channels that still carry the exact old default name.
 - Progression board: own channel `🏅・leaderboard`, for now privately in 🔒 STAFF (owner wish 2026-12-17). The board shows only the opt-in leaderboard; XP sources and ranks stay in the `#xp-progression` guide (no duplicate text). Apply Template moves an existing board there.
 
