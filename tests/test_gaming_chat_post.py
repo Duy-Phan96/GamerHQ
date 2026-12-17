@@ -23,6 +23,15 @@ class GamingChatPostTests(unittest.IsolatedAsyncioTestCase):
         async def call(**kw):
             if kw['contract_id'] == post.LIST_API:
                 return MappingProxyType({'posts': tuple(MappingProxyType(p) for p in self.posts)})
+            if kw['contract_id'] == post.GET_API:
+                found = next((p for p in self.posts if p['id'] == kw['payload']['postId']), None)
+                if found is None:
+                    raise LookupError('not found')
+                return MappingProxyType({'post': MappingProxyType(found)})
+            if kw['contract_id'] == post.UPDATE_API:
+                found = next(p for p in self.posts if p['id'] == kw['payload']['postId'])
+                found.update(kw['payload'])
+                return MappingProxyType({'post': MappingProxyType(found)})
             created = dict(kw['payload'], id='p1')
             self.posts.append(created)
             return MappingProxyType({'post': MappingProxyType(created)})
@@ -54,6 +63,20 @@ class GamingChatPostTests(unittest.IsolatedAsyncioTestCase):
         self.posts.clear()
         await post.ensure(self.guild, self.bot, 7, changed, failed)
         self.assertEqual(self.posts, [])
+
+    async def test_unedited_old_text_is_refreshed_owner_edit_is_kept(self):
+        old = next(iter(post._previous_contents(self.guild)))
+        self.posts.append({'id': 'p9', 'channelId': 50, 'name': 'Find teammates', 'content': old,
+                           'schedule': dict(post.SCHEDULE), 'active': True})
+        db.set_setting(post.setting_key(self.guild), 'p9')
+        changed, failed = [], []
+        await post.ensure(self.guild, self.bot, 7, changed, failed)
+        self.assertEqual(failed, [])
+        self.assertEqual(self.posts[0]['content'], post.content(self.guild))
+        self.assertIn('what exactly you want to play', self.posts[0]['content'])
+        self.posts[0]['content'] = 'My own words'
+        await post.ensure(self.guild, self.bot, 7, [], [])
+        self.assertEqual(self.posts[0]['content'], 'My own words')
 
     async def test_existing_post_in_channel_is_adopted(self):
         self.posts.append({'id': 'mine', 'channelId': 50, 'name': 'Custom'})
