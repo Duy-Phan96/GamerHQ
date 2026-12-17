@@ -166,7 +166,10 @@ def embeds(guild, post, *, public=False):
         result.append(discord.Embed(title='🔧 Technical details (staff only, not posted)',
                                     description=resolve(guild, post.technical),
                                     colour=discord.Colour.dark_grey()))
-    result[-1].set_footer(text=f'{FOOTER_PREFIX}{post.post_id}')
+    if not public:
+        # The footer identifies the preview for its buttons; members do not need it
+        # (owner wish 2026-12-17, like the member cards).
+        result[-1].set_footer(text=f'{FOOTER_PREFIX}{post.post_id}')
     return result
 
 
