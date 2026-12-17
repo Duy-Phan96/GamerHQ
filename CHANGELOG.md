@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Release-tag workflow accepts versions like `1.0.0-beta.2-rc36` (the hyphen in `-rc36` was rejected, so RC35/RC36 could not be tagged).
 - Posted announcements and bot posts no longer show the footer `GamerHQ post · …`; it stays only on the staff preview, where its buttons need it (owner wish 2026-12-17).
 
 ## [1.0.0-beta.2-rc36] - 2026-12-17
