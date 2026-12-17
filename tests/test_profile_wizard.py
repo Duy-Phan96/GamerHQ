@@ -162,7 +162,7 @@ class ProfileWizardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(wizard, RoleSelectionSession)
         self.assertEqual(wizard.step, 0)
         labels = [b.label for b in ChooseRolesHubView().children]
-        self.assertEqual(labels[:3], ['Update Profile', 'Show on member card', 'Personal Details'])
+        self.assertEqual(labels[:3], ['Update Profile', 'Preview member card', 'Personal Details'])
         interaction.response.send_modal = AsyncMock()
         await RoleToggleView('💡 Missing something?').children[0].callback(interaction)
         interaction.response.send_modal.assert_awaited_once()
@@ -253,6 +253,8 @@ class ProfileWizardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('quick tour of the server', WELCOME_COPY)
         self.assertIn('Optional profile', WELCOME_COPY)
         self.assertIn('English-language server', WELCOME_COPY)
+        for name in ('{rules}', '{introductions}', '{xp-progression}', '{guide}'):
+            self.assertIn(name, WELCOME_COPY)
         self.assertNotIn('languages', WELCOME_COPY)
         copy = '\n'.join(m.content for m in self.board.messages.values())
         for absent in ('About You', 'Language', 'Gender', 'Age group', 'No active', 'configured', 'Playstyle'):

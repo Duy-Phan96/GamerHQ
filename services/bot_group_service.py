@@ -12,6 +12,8 @@ GROUPS = {'music': ('🎵 Music Bots', ('jockie', 'pancake')),
 CONFIG = {'jockie': 'JOCKIE_MUSIC_BOT_ID', 'pancake': 'PANCAKE_BOT_ID',
           'instant-gaming': 'INSTANT_GAMING_BOT_ID', 'dealgecko': 'DEALGECKO_BOT_ID',
           'amazon': 'AMAZON_BOT_ID'}
+# Member-list colours (owner wish 2026-12-16); only set where no colour was chosen.
+COLOURS = {'music': 0x1ABC9C, 'gaming': 0x607D8B, 'staff': 0xE91E63, 'moderator': 0x2ECC71}
 _locks = {}
 LABELS = {'jockie': 'Jockie Music', 'pancake': 'Pancake', 'instant-gaming': 'Instant Gaming',
           'dealgecko': 'DealGecko', 'amazon': 'Amazon Affiliate'}
@@ -103,6 +105,7 @@ async def sync(guild):
                 role = resolve(guild, group)
                 if role is None:
                     role = await guild.create_role(name=display, permissions=discord.Permissions.none(), hoist=True,
+                                                   colour=discord.Colour(COLOURS[group]),
                                                    reason='GamerHQ bot grouping; no administrative grants')
                     db.set_setting(key(guild, group), role.id)
                 if not safe(role) or (group == 'gaming' and role.permissions.value):
@@ -113,8 +116,10 @@ async def sync(guild):
                     raise ServerMessageError(f'{display} is not below GamerHQ; owner must repair hierarchy.')
                 db.set_setting(key(guild, group), role.id)
                 resolved[group] = role
-                if role.name != display or not role.hoist:
-                    await role.edit(name=display, hoist=True, reason='GamerHQ bot member-list grouping')
+                uncoloured = getattr(getattr(role, 'colour', None), 'value', None) == 0
+                if role.name != display or not role.hoist or uncoloured:
+                    extra = {'colour': discord.Colour(COLOURS[group])} if uncoloured else {}
+                    await role.edit(name=display, hoist=True, reason='GamerHQ bot member-list grouping', **extra)
                 for name in names:
                     try:
                         bot = await fetch_member(guild, name)
@@ -198,3 +203,37 @@ def diagnostics(guild):
     if any(getattr(m, 'bot', False) and alias(m.name) in {'carl-bot', 'carlbot'} for m in getattr(guild, 'members', [])):
         rows.append(('Carl-bot', 'WARN', 'Carl-bot still installed; no code dependency found. Review live use, then remove manually.'))
     return rows
+
+
+async def hoist_team_roles(guild):
+    """Show the mapped Staff and Moderator roles as their own member-list groups.
+
+    Only the hoist flag changes; names, permissions and positions stay as they are.
+    """
+    from services import staff_access
+    notes, roles = [], []
+    staff = staff_access.mapped_role(guild)
+    if staff:
+        roles.append((staff, COLOURS['staff']))
+    try:
+        from services import team_recruitment_roles as team
+        mapping = team.mapping(guild, team.MOD)
+        moderator = guild.get_role(mapping['role_id']) if mapping else None
+        if moderator:
+            roles.append((moderator, COLOURS['moderator']))
+    except Exception:
+        pass
+    for role, colour in roles:
+        if guild.me is None or not role < guild.me.top_role:
+            continue
+        updates = {} if role.hoist else {'hoist': True}
+        if getattr(getattr(role, 'colour', None), 'value', None) == 0:
+            updates['colour'] = discord.Colour(colour)
+        if not updates:
+            continue
+        try:
+            await role.edit(**updates, reason='GamerHQ member-list grouping')
+            notes.append(f'✅ {role.name} shown as its own coloured member-list group')
+        except discord.HTTPException:
+            notes.append(f'⚠️ {role.name} could not be shown separately; check Manage Roles and hierarchy.')
+    return notes

@@ -39,6 +39,7 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
             ChannelSpec("🎮・choose-your-games"),
             ChannelSpec("👤・choose-your-roles"),
             ChannelSpec("📘・guide"),
+            ChannelSpec("🏆・xp-progression"),
             ChannelSpec("🎯・looking-for-group"),
             ChannelSpec("🆘・need-support"),
             ChannelSpec("💜・support-gamerhq"),
@@ -53,7 +54,6 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
             ChannelSpec("👋・newbies"),
             ChannelSpec("👋・introductions"),
             ChannelSpec("🪪・membercards"),
-            ChannelSpec("🏆・xp-progression"),
 
             ChannelSpec("🤖・bot-commands"),
             ChannelSpec("💡・suggestions"),
@@ -289,7 +289,8 @@ async def _repair_server(guild: discord.Guild, bot=None) -> tuple[list[str], lis
         for table in ('settings', 'managed_roles', 'managed_message_content', 'support_tickets', 'lfg_events'):
             conn.execute(f'SELECT 1 FROM {table} LIMIT 1')
     from services.bot_group_service import sync as sync_bot_groups
-    group_notes = await sync_bot_groups(guild)
+    from services.bot_group_service import hoist_team_roles
+    group_notes = await sync_bot_groups(guild) + await hoist_team_roles(guild)
     from services.onboarding_service import migrate_onboarding
     changed, failed = await migrate_onboarding(guild, bot)
     changed[0:0] = ['[BOT ROLES] ' + note for note in group_notes]

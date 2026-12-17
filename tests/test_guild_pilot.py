@@ -735,3 +735,25 @@ def test_host_api_listener_does_not_inherit_expired_startup_tenant_scope(pilot, 
 
     asyncio.run(verify())
     assert (store.primary_database.read_bytes(), (store.tenant_directory / '2.sqlite').read_bytes()) == before
+
+
+def test_pilot_startup_notices_run_once_per_guild_inside_its_scope(pilot):
+    from bot import GamerHQBot
+
+    _, guilds, routes = pilot
+    bot = GamerHQBot()
+    bot.get_guild = guilds.get
+    seen = []
+
+    async def startup(guild, client):
+        seen.append((guild.id, tenants.current().guild_id, db.get_setting("customer")))
+
+    async def scenario():
+        proof(routes)
+        with patch("services.server_log_service.startup", side_effect=startup):
+            await bot._pilot_startup_notices(routes)
+            await bot._pilot_startup_notices(routes)
+        assert seen == [(1, 1, "1"), (2, 2, "2")]
+        assert tenants.current() is None
+
+    asyncio.run(scenario())

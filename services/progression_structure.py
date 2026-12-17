@@ -2,7 +2,7 @@
 
 The bot owns three things here, all idempotent:
 
-* ``#xp-progression`` in COMMUNITY: read-only for members, the bot posts. One
+* ``#xp-progression`` in START HERE: read-only for members, the bot posts. One
   pinned explainer (how XP works, Say Thanks, ranks, achievements) rendered
   from the live Progression configuration, plus the existing public board.
 * The rank roles Bronze … Legend: permissionless cosmetic roles, stored by ID,
@@ -81,7 +81,7 @@ def _alias(name):
 # --------------------------------------------------------------------------- channel
 
 def find_channel(guild):
-    """Stored identity first; a unique same-name COMMUNITY text channel is adopted."""
+    """Stored identity first; a unique same-name START HERE/COMMUNITY text channel is adopted."""
     raw = db.get_setting(channel_key(guild))
     stored = guild.get_channel(int(raw)) if raw and str(raw).isdigit() else None
     if isinstance(stored, discord.TextChannel):
@@ -92,15 +92,15 @@ def find_channel(guild):
     if matches:
         channel = matches[0]
         category = getattr(channel, 'category', None)
-        if category is None or _alias(category.name) != 'community':
-            raise ValueError(f'MANUAL_REVIEW: #{CHANNEL} exists outside COMMUNITY. Move it there or remove it.')
+        if category is None or _alias(category.name) not in ('start-here', 'community'):
+            raise ValueError(f'MANUAL_REVIEW: #{CHANNEL} exists outside START HERE. Move it there or remove it.')
         if channel.overwrites_for(guild.default_role).view_channel is False:
             raise ValueError(f'MANUAL_REVIEW: #{CHANNEL} is private. No public adoption performed.')
         return channel
     return None
 
 
-async def ensure_channel(guild, changed):
+async def ensure_channel(guild, changed, *, create=True):
     """Create or adopt the read-only channel and persist its ID."""
     from services.channel_change_service import removed
     from services.community_structure_service import core_category
@@ -108,17 +108,20 @@ async def ensure_channel(guild, changed):
     if removed(guild, CHANNEL):
         return None
     channel = find_channel(guild)
+    if channel is None and not create:
+        return None
     if channel is None:
-        community = core_category(guild, 'community')
+        # Owner wish 2026-12-16: the XP explainer belongs to START HERE, next to #guide.
+        community = core_category(guild, 'start-here')
         if community is None:
-            raise ValueError('COMMUNITY must exist before #xp-progression can be created.')
+            raise ValueError('START HERE must exist before #xp-progression can be created.')
         blank = SimpleNamespace(guild=guild, name=CHANNEL, id=0, overwrites={},
                                 overwrites_for=lambda _target: discord.PermissionOverwrite())
         channel = await community.create_text_channel(
             LABEL, overwrites=guide_overwrites(blank),
             topic='How XP, ranks and achievements work. Read-only; GamerHQ keeps it up to date.',
             reason=REASON)
-        changed.append('[XP] Created COMMUNITY/#xp-progression (read-only)')
+        changed.append('[XP] Created START HERE/#xp-progression (read-only)')
     db.set_setting(channel_key(guild), channel.id)
     await set_read_only(channel)
     return channel
@@ -142,6 +145,7 @@ def _anchor(guild):
                 anchors.append(role)
     except Exception:
         log.debug('Team role anchors unavailable guild=%s', guild.id, exc_info=True)
+    anchors = [role for role in anchors if isinstance(getattr(role, 'position', None), int)]
     return min(anchors, key=lambda role: role.position) if anchors else None
 
 
@@ -169,7 +173,7 @@ async def ensure_roles(guild, changed, failed):
             continue
         if role is None:
             role = await guild.create_role(name=rank.label, permissions=discord.Permissions.none(),
-                                           colour=discord.Colour(rank.colour), hoist=False,
+                                           colour=discord.Colour(rank.colour), hoist=True,
                                            mentionable=False, reason=REASON)
             changed.append(f'[XP] Created rank role {rank.label}')
         try:
@@ -178,6 +182,20 @@ async def ensure_roles(guild, changed, failed):
             failed.append(f'[XP] Rank role {rank.name} is not a cosmetic role ({error}). Not used as a rank.')
             continue
         db.set_setting(role_key(guild, rank), role.id)
+        # Owner wish 2026-12-16: ranks are separate, coloured groups in the member list.
+        # An owner-chosen colour is kept; only the default (no colour) is filled in.
+        updates = {}
+        if getattr(role, 'hoist', True) is False:
+            updates['hoist'] = True
+        colour = getattr(role, 'colour', None)
+        if colour is not None and getattr(colour, 'value', 1) == 0:
+            updates['colour'] = discord.Colour(rank.colour)
+        if updates:
+            try:
+                await role.edit(**updates, reason=REASON)
+                changed.append(f'[XP] {rank.name} shown as its own coloured member-list group')
+            except discord.HTTPException:
+                failed.append(f'[XP] {rank.name} could not be updated; GamerHQ must stay above it.')
         result[rank.key] = role
     await order_roles(guild, [result[r.key] for r in RANKS if r.key in result], changed, failed)
     return result
@@ -190,8 +208,10 @@ def desired_positions(guild, roles):
             isinstance(getattr(r, 'position', None), int) for r in (anchor, *roles)):
         return None
     ids = {role.id for role in roles}
-    below = sorted((r for r in guild.roles if r.position < anchor.position and r.id not in ids
-                    and not r.is_default()), key=lambda r: r.position)
+    others = [r for r in guild.roles if r.id not in ids and not r.is_default()]
+    if not all(isinstance(getattr(r, 'position', None), int) for r in others):
+        return None  # Unverifiable hierarchy: never guess positions.
+    below = sorted((r for r in others if r.position < anchor.position), key=lambda r: r.position)
     # Ranks go above every other role under the anchor: Bronze first, Legend last.
     # Send the full slice below the anchor so other roles keep their relative order.
     target = len(below) + 1
@@ -262,6 +282,30 @@ def planned_rewards(config, roles):
     return rewards, notes
 
 
+OLD_CHAT = {'xp': 3, 'cooldownMinutes': 5, 'dailyCap': 120}
+NEW_CHAT = {'xp': 2, 'cooldownMinutes': 10, 'dailyCap': 40}
+
+
+def planned_policy(config):
+    """Owner decisions (Duy, 2026-12-16), applied only over untouched Skill defaults.
+
+    Chat: a little XP at most every 10 minutes. Boosting: XP for every boost.
+    Returns (xpSources, achievements, notes); unchanged parts are returned as-is.
+    """
+    sources = {key: dict(value) for key, value in ((config or {}).get('xpSources') or {}).items()}
+    achievements = [dict(item) for item in (config or {}).get('achievements') or ()]
+    notes = []
+    chat = sources.get('chat')
+    if chat and all(chat.get(key) == value for key, value in OLD_CHAT.items()):
+        chat.update(NEW_CHAT)
+        notes.append('[XP] Chat XP set to 2 XP at most every 10 minutes (max 40/day)')
+    for item in achievements:
+        if item.get('id') == 'server-booster' and item.get('repeatable') is False:
+            item['repeatable'] = True
+            notes.append('[XP] Server Booster now gives XP for every boost')
+    return sources, achievements, notes
+
+
 async def ensure_rewards(runtime, guild, roles, changed, failed):
     if runtime is None or not roles:
         return None
@@ -274,12 +318,18 @@ async def ensure_rewards(runtime, guild, roles, changed, failed):
     config = dict((response or {}).get('config') or {})
     rewards, notes = planned_rewards(config, roles)
     failed.extend('[XP] ' + note for note in notes)
-    if rewards == list(config.get('rewards') or ()):
+    sources, achievements, policy = planned_policy(config)
+    linked = rewards != list(config.get('rewards') or ())
+    if not linked and not policy:
         return config
     draft = dict(config, rewards=rewards)
+    if policy:
+        draft.update(xpSources=sources, achievements=achievements)
     response = await runtime.call_management(guild_id=guild.id, skill_id='progression',
         contract_id=UPDATE_CONFIG_API, payload={'config': draft, 'expectedRevision': int(config.get('revision', 1))})
-    changed.append('[XP] Linked rank roles Bronze … Legend to Progression levels')
+    if linked:
+        changed.append('[XP] Linked rank roles Bronze … Legend to Progression levels')
+    changed.extend(policy)
     return dict((response or {}).get('config') or draft)
 
 
@@ -287,6 +337,10 @@ async def ensure_rewards(runtime, guild, roles, changed, failed):
 
 def _safe(value, limit=100):
     return discord.utils.escape_markdown(discord.utils.escape_mentions(str(value)))[:limit]
+
+
+HIDDEN_NOTE = ('-# There are also hidden achievements to discover. '
+               'We are working on more and better achievements.')
 
 
 def achievement_lines(config):
@@ -302,14 +356,17 @@ def achievement_lines(config):
 
 
 def signal_lines(config):
-    """First game and boosting are one-time achievements that really award XP."""
-    labels = {'first_game_added': '🎮 **First game:** choose your first game in {choose-your-games}',
-              'server_boosted': '💜 **Boosting:** boost the server once'}
+    """Boosting (every boost) and achievements in general really award XP."""
     lines = []
     for item in (config or {}).get('achievements') or ():
-        signal = (item.get('condition') or {}).get('signal')
-        if item.get('enabled') is True and signal in labels and int(item.get('xp') or 0) > 0:
-            lines.append(f"{labels[signal]}: +{int(item['xp'])} XP once")
+        condition = item.get('condition') or {}
+        if (item.get('enabled') is True and condition.get('signal') == 'server_boosted'
+                and int(item.get('xp') or 0) > 0):
+            often = 'for every boost' if item.get('repeatable') else 'once'
+            lines.append(f"• 💜 **Boosting the server**: +{int(item['xp'])} XP {often}")
+    if any(item.get('enabled') is True and int(item.get('xp') or 0) > 0
+           for item in (config or {}).get('achievements') or ()):
+        lines.append('• 🎖️ **Unlocking achievements**: extra XP, see below')
     return lines
 
 
@@ -323,7 +380,7 @@ def info_text(config, *, say_thanks=True):
              '## How you earn XP']
     parts += sources + signal_lines(config) or ['XP is currently paused.']
     parts += ['-# Voice counts only with at least one other member, not AFK or deafened. '
-              'Daily limits keep it fair. Chat messages do not give XP.']
+              'Daily limits keep it fair.']
     if say_thanks:
         parts += ['', '## 💌 Say Thanks',
                   'After an event, thank the people who made it fun: use **Say Thanks** on the event. '
@@ -335,7 +392,7 @@ def info_text(config, *, say_thanks=True):
         parts += ['-# You always keep only your highest rank role.']
     achievements = achievement_lines(config)
     if achievements:
-        parts += ['', '## 🎖️ Achievements'] + achievements
+        parts += ['', '## 🎖️ Achievements'] + achievements + [HIDDEN_NOTE]
     parts += ['', '## 📈 Your progress',
               'Use `/profile` → **My Progression**: level, XP, rank, next rank, recent XP and achievements. '
               'Only you can see it. There you can also join the leaderboard below (opt-in).']
@@ -343,7 +400,7 @@ def info_text(config, *, say_thanks=True):
     while len(text) > LIMIT and achievements:
         achievements.pop()
         index = parts.index('## 🎖️ Achievements')
-        parts = parts[:index + 1] + achievements + parts[parts.index('## 📈 Your progress') - 1:]
+        parts = parts[:index + 1] + achievements + [HIDDEN_NOTE] + parts[parts.index('## 📈 Your progress') - 1:]
         text = '\n'.join(parts)
     return text[:LIMIT]
 
@@ -381,11 +438,13 @@ async def retire_board(guild, channel_id, changed):
 
 # --------------------------------------------------------------------------- entry point
 
-async def sync(guild, bot, changed, failed, *, actor_id=None):
+async def sync(guild, bot, changed, failed, *, actor_id=None, create_channel=True):
     """Owner setup/repair step. Never raises; reports into changed/failed."""
     runtime = getattr(bot, 'skill_runtime', None)
     try:
-        channel = await ensure_channel(guild, changed)
+        channel = await ensure_channel(guild, changed, create=create_channel)
+        if channel is None and not create_channel:
+            return
         roles = await ensure_roles(guild, changed, failed)
         config = await ensure_rewards(runtime, guild, roles, changed, failed)
         if channel is not None and config is not None:

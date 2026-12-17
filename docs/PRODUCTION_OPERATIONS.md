@@ -35,10 +35,10 @@ the private VPS environment. External bot absence is optional, not a failed setu
 
 ## Server dev
 
-`/server dev` is owner-only: Health, Reconcile, Repair, Duplicate Scan, Production
-Doctor, Resource Mappings and Raw Diagnostics. Health opens fast diagnostics with
-the existing deeper Details action. Resource Mappings opens the mapping preview;
-Raw Diagnostics opens the diagnostic findings. Production Doctor provides the
+`/server dev` is owner-only: Self-Test, Health, Configuration Preview, Reconcile,
+Repair, Duplicate Scan, Legacy Game Migration and Production Doctor (exact list:
+[ADMIN_MENUS.md](ADMIN_MENUS.md)). Health opens fast diagnostics with the existing
+Technical Report; Reconcile opens the resource mapping preview. Production Doctor provides the
 offline CLI route below, never a shell executing private configuration in Discord.
 Legacy technical slash commands remain for compatibility with their existing
 owner/admin checks; normal administration should start with `/server manage`.

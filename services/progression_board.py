@@ -19,10 +19,11 @@ CHANNEL_KEY = "progression_board_channel_id"
 MESSAGE_KEY = "progression_board_message_id"
 LIMIT = 2000
 
-# Only sources with a Host adapter. Chat and tournament XP are configurable in
-# the Skill but no Host adapter delivers them, so the board must not promise them.
+# Only sources with a Host adapter. Tournament XP is configurable in the Skill
+# but no Host adapter delivers it, so the board must not promise it.
 SOURCES = (
     ("voice", "Voice chat with other members"),
+    ("chat", "Writing in text channels"),
     ("lfgParticipation", "Completing an LFG session"),
     ("eventHost", "Hosting a completed event"),
     ("communityEvent", "Completing an official community event"),
@@ -43,6 +44,8 @@ def source_lines(config):
         xp = int(item.get("xp", 0))
         if key == "voice":
             amount = f"{xp} XP per {int(item.get('windowMinutes', 10))} active minutes"
+        elif key == "chat":
+            amount = f"{xp} XP at most every {int(item.get('cooldownMinutes', 10))} minutes"
         else:
             amount = f"{xp} XP"
         cap = item.get("dailyCap")

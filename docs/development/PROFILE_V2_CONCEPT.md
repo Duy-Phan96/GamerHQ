@@ -23,6 +23,10 @@ Tracking: [#502](https://github.com/Duy-Phan96/GamerHQ/issues/502),
 > - Cards go to a new bot-owned read-only channel **#membercards** that setup or
 >   repair creates in COMMUNITY. **#introductions stays a normal writable chat.**
 >
+> **Owner change 2, 2026-12-16 evening:** member cards are **not voluntary**. The bot
+> creates and refreshes a card for every non-bot member. Update Profile = answer the
+> questions and submit; a **Preview member card** button replaces Show on member card.
+>
 > Sections below that mention the hub or the Introductions directory describe the
 > superseded first design; current behaviour is in [MEMBER_PROFILE.md](../MEMBER_PROFILE.md).
 

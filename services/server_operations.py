@@ -297,9 +297,27 @@ def rights(guild, row, resource):
     if row.get('private'):
         from cogs.suggestions import private_overwrites
         return private_overwrites(guild, resource)
+    if row['name'] == 'introductions':
+        return introductions_rights(guild, resource)
     if row['name'] in INTERACTIVE_BOARDS | STATIC_BOARDS:
         return safe_rights(resource, row['name'])
     return resource.overwrites
+
+
+def introductions_rights(guild, resource):
+    """#introductions is a normal member chat (member cards moved to #membercards).
+
+    Undo only the everyone-role read-only bits an earlier Profile V2 build set;
+    keep every other custom, staff or member overwrite.
+    """
+    result = {target: discord.PermissionOverwrite.from_pair(*value.pair())
+              for target, value in resource.overwrites.items()}
+    everyone = result.setdefault(guild.default_role, discord.PermissionOverwrite())
+    everyone.send_messages = True
+    for name in ('send_messages_in_threads', 'create_public_threads', 'add_reactions'):
+        if getattr(everyone, name) is False:
+            setattr(everyone, name, None)
+    return result
 
 
 def message_view(guild, key):
@@ -1706,7 +1724,7 @@ async def apply(guild, actor, draft, bot=None, *, confirmed=False, choices=None,
                     if kind in ('role', 'bot-role', 'staff-role'):
                         resource = await create_checked(key, guild.create_role, name=row['label'], permissions=discord.Permissions.none(),
                                                            reason='Confirmed GamerHQ setup',
-                                                           **({'hoist': True} if bulk and kind == 'bot-role' else {}))
+                                                           **({'hoist': True} if bulk and kind in ('bot-role', 'staff-role') else {}))
                     elif kind == 'category':
                         blank = SimpleNamespace(guild=guild, overwrites={}, overwrites_for=lambda _: discord.PermissionOverwrite())
                         policy = confirmed_setup_policy(row, added_roles) if bulk else (

@@ -14,7 +14,13 @@ class Role:
     def __init__(self, ident, name, position, *, perms=0, default=False):
         self.id, self.name, self.position = ident, name, position
         self.permissions = discord.Permissions(perms)
-        self.managed, self._default = False, default
+        self.managed, self._default, self.hoist = False, default, False
+        self.colour = discord.Colour.default()
+
+    async def edit(self, **changes):
+        for name, value in changes.items():
+            if name != 'reason':
+                setattr(self, name, value)
 
     def is_default(self):
         return self._default
@@ -44,9 +50,11 @@ class Guild:
     def get_channel(self, ident):
         return next((c for c in self.channels if c.id == ident), None)
 
-    async def create_role(self, *, name, permissions, **_):
+    async def create_role(self, *, name, permissions, hoist=False, colour=None, **_):
         self.next_id += 1
         role = Role(self.next_id, name, 1, perms=permissions.value)
+        role.hoist = hoist
+        role.colour = colour or discord.Colour.default()
         for other in self.roles:
             if other.position >= 1 and not other.is_default():
                 other.position += 1
@@ -102,6 +110,23 @@ class RoleTests(Base):
         self.assertEqual(len(self.guild.roles), count)
         self.assertEqual({k: r.id for k, r in again.items()}, {k: r.id for k, r in roles.items()})
         self.assertEqual(again_changed, [])
+        self.assertTrue(all(role.hoist for role in roles.values()))
+
+    async def test_existing_rank_role_is_shown_as_its_own_member_list_group(self):
+        existing = Role(50, 'Bronze', 1)
+        self.guild.roles.append(existing)
+        roles = await structure.ensure_roles(self.guild, [], [])
+        self.assertIs(roles['bronze'], existing)
+        self.assertTrue(existing.hoist)
+        self.assertEqual(existing.colour.value, 0xCD7F32)
+        self.assertEqual(roles['gold'].colour.value, 0xF1C40F)
+
+    async def test_owner_chosen_rank_colour_is_kept(self):
+        existing = Role(50, 'Bronze', 1)
+        existing.colour = discord.Colour(0x123456)
+        self.guild.roles.append(existing)
+        await structure.ensure_roles(self.guild, [], [])
+        self.assertEqual(existing.colour.value, 0x123456)
 
     async def test_adopts_existing_same_name_role_and_refuses_permissioned_one(self):
         existing = Role(50, 'Bronze', 1)
@@ -125,6 +150,15 @@ class HealthTests(Base):
         self.assertEqual(state, 'REPAIRABLE')
         self.assertIn('Gold', detail)
         self.assertEqual(len(self.guild.roles), count)
+
+
+class TemplatePathTests(Base):
+    async def test_template_path_never_creates_channel_or_roles_without_the_channel(self):
+        self.guild.text_channels = []
+        changed, failed = [], []
+        await structure.sync(self.guild, None, changed, failed, create_channel=False)
+        self.assertEqual((changed, failed), ([], []))
+        self.assertEqual(len(self.guild.roles), 3)
 
 
 class RewardTests(unittest.TestCase):
@@ -187,12 +221,40 @@ class TextTests(unittest.TestCase):
         text = structure.info_text(cfg)
         self.assertTrue(text.startswith(structure.INFO_HEADER))
         self.assertIn('5 XP per 10 active minutes', text)
-        self.assertIn('First game', text)
+        self.assertIn('3 XP at most every 10 minutes', text)
+        self.assertIn('Unlocking achievements', text)
+        self.assertNotIn('First game:', text)
+        self.assertIn('hidden achievements', text)
         self.assertIn('**Bronze** · Level 1', text)
         self.assertIn('Say Thanks', text)
         self.assertNotIn('Unsung Hero', text)
-        self.assertNotIn('Chat messages give', text)
         self.assertLessEqual(len(text), 2000)
+
+    def test_repeatable_boost_is_promised_for_every_boost(self):
+        cfg = config()
+        cfg['achievements'].append({'id': 'server-booster', 'name': 'Server Booster', 'xp': 250, 'enabled': True,
+                                    'repeatable': True, 'condition': {'type': 'external_signal',
+                                    'provider': 'discord', 'signal': 'server_boosted'}})
+        self.assertIn('+250 XP for every boost', structure.info_text(cfg))
+
+
+class PolicyTests(unittest.TestCase):
+    def test_untouched_defaults_get_owner_policy_once(self):
+        cfg = config()
+        cfg['xpSources']['chat'] = {'enabled': True, 'xp': 3, 'cooldownMinutes': 5, 'dailyCap': 120}
+        cfg['achievements'].append({'id': 'server-booster', 'repeatable': False})
+        sources, achievements, notes = structure.planned_policy(cfg)
+        self.assertEqual(sources['chat'], {'enabled': True, 'xp': 2, 'cooldownMinutes': 10, 'dailyCap': 40})
+        self.assertTrue(achievements[-1]['repeatable'])
+        self.assertEqual(len(notes), 2)
+        self.assertEqual(cfg['xpSources']['chat']['xp'], 3)
+        again = dict(cfg, xpSources=sources, achievements=achievements)
+        self.assertEqual(structure.planned_policy(again)[2], [])
+
+    def test_owner_tuned_chat_is_kept(self):
+        cfg = config()
+        cfg['xpSources']['chat'] = {'enabled': True, 'xp': 5, 'cooldownMinutes': 5, 'dailyCap': 120}
+        self.assertEqual(structure.planned_policy(cfg)[0]['chat']['xp'], 5)
 
     def test_long_achievement_lists_are_trimmed_to_fit(self):
         cfg = config()
@@ -205,3 +267,25 @@ class TextTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TeamHoistTests(unittest.IsolatedAsyncioTestCase):
+    async def test_staff_and_moderator_become_own_groups_only_below_bot(self):
+        from services import bot_group_service as groups, staff_access, team_recruitment_roles as team
+        bot_role = Role(3, 'GamerHQ', 10)
+        staff, moderator, above = Role(4, 'Staff', 5), Role(5, 'Moderator', 4), Role(6, 'Owner', 20)
+        above.hoist = False
+        guild = SimpleNamespace(me=SimpleNamespace(top_role=bot_role),
+                                get_role=lambda ident: {5: moderator}.get(ident))
+        with (patch.object(staff_access, 'mapped_role', return_value=staff),
+              patch.object(team, 'mapping', return_value={'role_id': 5})):
+            notes = await groups.hoist_team_roles(guild)
+            self.assertTrue(staff.hoist and moderator.hoist)
+            self.assertEqual((staff.colour.value, moderator.colour.value),
+                             (groups.COLOURS['staff'], groups.COLOURS['moderator']))
+            self.assertEqual(len(notes), 2)
+            self.assertEqual(await groups.hoist_team_roles(guild), [])
+        with patch.object(staff_access, 'mapped_role', return_value=above), \
+             patch.object(team, 'mapping', return_value=None):
+            self.assertEqual(await groups.hoist_team_roles(guild), [])
+            self.assertFalse(above.hoist)

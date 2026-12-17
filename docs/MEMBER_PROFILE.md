@@ -53,25 +53,27 @@ create competing profile state.
 
 ## Profile V2 — member cards (#502)
 
-Simplified on owner feedback (2026-12-16). The **Profile Settings** board in
-`#choose-your-roles` has three buttons:
+Owner decision 2026-12-16 (second Staging round): **every non-bot member has a
+member card**; it is not opt-in. The bot creates and refreshes it.
 
-| Button | Effect |
+| Button (Profile Settings) | Effect |
 | --- | --- |
-| Update Profile | Opens the private **About Me** form directly: about me (400), hobbies and interests (200), looking for (200). Saving never posts anything. |
-| Show on member card | Private preview of the exact card. **Post member card** / **Update member card** confirms it; **Remove member card** deletes the verified card and keeps the private text. |
+| Update Profile | Opens the **About Me** form: about me (400), hobbies and interests (200), looking for (200). Submit saves and refreshes the card. Nothing else to confirm. |
+| Preview member card | Private view of the member's own card with a link to it in `#membercards`. |
 | Personal Details | The existing optional age/gender flow (unchanged). |
 
-Platforms, playstyle and notifications stay in the boards below; games stay in
-`#choose-your-games`. The former hub (Gaming Setup, Roles & Preferences, field
-selector, Delete Private Draft) was removed because it was too complicated.
+When cards are written (`profile_directory_service.sync_card`):
+- on member join, on role/display-name/avatar change, after Update Profile;
+- a bounded pass every 10 minutes (at most 25 members per guild) backfills
+  existing members and recreates a card that was deleted. Unchanged cards
+  cost no Discord write; an uncertain earlier write (state publishing,
+  withdrawing, review) is never retried automatically.
 
-A card shows the display name, avatar, About Me, interests, looking for, the
-member's current games and platforms (from their roles) and member since. Age,
+A card shows display name, a clickable mention of the member (opens the Discord profile; mentions in embeds never ping), avatar, About Me, interests, looking for (when
+filled), current games and platforms (from roles) and member since. Age,
 gender, staff/notification roles, XP/rank and booster status are never shown.
-The private preview is still the exact consent: if games/roles change after the
-preview, publishing is refused until the member previews again. Already posted
-cards only change on an explicit update.
+Leaving the server removes the card (existing departure cleanup); rejoining
+creates a fresh card without the old text.
 
 ### Identity, permissions and lifecycle
 
@@ -80,7 +82,10 @@ cards only change on an explicit update.
   maps it as `managed_channel:<guild>:membercards`, keeps its ID and history,
   and applies `profile_directory_policy.directory_overwrites`: everyone can read, ordinary
   members cannot post, react or create threads; staff moderation and the bot's
-  post/embed rights stay. `#introductions` is a normal writable member chat again.
+  post/embed rights stay. `#introductions` is a normal writable member chat again;
+  the template (`server_operations.introductions_rights`) undoes only the everyone
+  read-only bits an earlier build set. Setup/repair in the UI runs through the
+  template, so `#membercards` is also a `SERVER_BLUEPRINT` row.
 - If the channel is missing or not read-only, members get "Member cards are not
   set up correctly yet. Ask staff to run server setup or repair." instead of a
   generic error, and the reason is logged.

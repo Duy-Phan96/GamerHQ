@@ -49,7 +49,7 @@ from services.role_service import ROLE_GROUPS
 ACTIONS.update({f'ROLE_{option.key}': (option.label, f'gamerhq:preference:base:{option.key}')
                 for options in ROLE_GROUPS.values() for option in options})
 ACTIONS.update({'ROLE_PROFILE': ('Update Profile', 'gamerhq:roles:select'),
-                'ROLE_MEMBERCARD': ('Show on member card', 'gamerhq:roles:membercard'),
+                'ROLE_MEMBERCARD': ('Preview member card', 'gamerhq:roles:membercard'),
                 'ROLE_PERSONAL': ('Personal Details', 'gamerhq:roles:personal'),
                 'ROLE_SUGGEST': ('Suggest Role', 'gamerhq:roles:suggest'),
                 'ROLE_english': ('English', 'gamerhq:preference:base:english'),

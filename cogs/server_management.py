@@ -11,7 +11,27 @@ from cogs.server import RoleAdminSession
 from cogs.report_views import ReportErrors
 from skill_runtime.contracts.schedule import DailySchedule, IntervalSchedule, WeeklySchedule, schedule_from_dict
 
-TITLE = '# ⚙️ GamerHQ Server Management\nManage the most important GamerHQ settings.'
+TITLE = ('# ⚙️ GamerHQ Server Management\nChoose an area. Every change shows a preview first.\n'
+         '• **Server & Structure** — check, set up or repair channels, roles and permissions\n'
+         '• **Members** — onboarding, boosters and support\n'
+         '• **Community Features** — games, Skills (XP, events), pinned messages, lobbies, bots\n'
+         '• **Logs** — private server log and owner change log\n'
+         '• **Help** — where to find what')
+
+# (area, intro, [(button label, ManagementView method, owner only)])
+MANAGE_AREAS = (
+    ('Server & Structure', 'Check the server, set up or repair channels and roles, review permissions.', (
+        ('Server Check', 'server_check', False), ('Server Structure', 'structure', False),
+        ('Roles & Permissions', 'roles', False), ('Host Permission Check', 'host_permissions', True))),
+    ('Members', 'Member onboarding, booster perks and the Support entry.', (
+        ('Member Onboarding', 'member_onboarding', False), ('Server Boosters', 'server_boosters', False),
+        ('Support & Requests', 'support_entries', True))),
+    ('Community Features', 'Games, Skills such as XP & Progression and Events, pinned messages, lobbies and external bots.', (
+        ('Games', 'games', False), ('Skills', 'skills', False), ('Managed Messages', 'messages', False),
+        ('Lobby Admin', 'lobby_admin', False), ('Integrations', 'integrations', False))),
+    ('Logs', 'Private operational log and owner change log.', (
+        ('Server Log', 'server_log', False), ('Owner Change Log', 'owner_changelog', True))),
+)
 SECTIONS = ('Core Server', 'Integrations', 'Roles & Permissions', 'Features', 'Review', 'Finish')
 
 _RECURRING_LIST_API = "recurring-posts.list.v1"
@@ -189,17 +209,12 @@ class HostPermissionView(Menu):
 class ManagementView(Menu):
     def __init__(self, guild, actor_id):
         super().__init__(guild, actor_id)
-        actions = [('Server Check', self.server_check), ('Server Structure', self.structure),
-                   ('Roles & Permissions', self.roles), ('Integrations', self.integrations),
-                   ('Managed Messages', self.messages), ('Games', self.games), ('Member Onboarding', self.member_onboarding), ('Server Boosters', self.server_boosters), ('Skills', self.skills),
-                   ('Features', self.features),
-                   ('Server Log', self.server_log), ('Lobby Admin', self.lobby_admin)]
-        if actor_id == guild.owner_id:
-            actions.append(('Owner Change Log', self.owner_changelog))
-            actions.append(('Support & Requests', self.support_entries))
-            actions.append(('Host Permission Check', self.host_permissions))
-        for label, callback in actions:
-            self.action(label, callback)
+        for area in MANAGE_AREAS:
+            async def open_area(interaction, selected=area):
+                view = ManageAreaView(self.guild, self.admin_id, selected)
+                await interaction.response.edit_message(content=view.text(), view=view)
+            self.action(area[0], open_area, style=discord.ButtonStyle.primary)
+        self.action('Help', self.features)
 
     async def server_check(self, interaction):
         from cogs.health import open_server_check
@@ -257,13 +272,15 @@ class ManagementView(Menu):
 
     async def features(self, interaction):
         import config
-        await interaction.response.edit_message(content='# Features\n'
-            '• Game catalog and visibility: `/game-admin set-visible`\n'
-            '• Optional game channels: Games in `/server manage`\n'
-            '• Events: `/lfg manage`\n'
-            '• Voice rooms: `/voice manage`\n'
+        await interaction.response.edit_message(content='# ❓ Help\n'
+            '• Create or repair channels, roles, `#xp-progression`: **Server & Structure → Server Structure**\n'
+            '• Something looks wrong: **Server & Structure → Server Check**\n'
+            '• XP, ranks, Say Thanks, Public Board: **Community Features → Skills → XP & Progression → Configure**\n'
+            '• Games and game channels: **Community Features → Games**, or `/game-admin set-visible`\n'
+            '• Events: `/lfg manage` · Voice rooms: `/voice manage`\n'
+            '• Technical tools and Self-Test (owner): `/server dev`\n'
             f'• Streamer Hub beta: {"Enabled" if config.STREAMER_HUB_ENABLED else "Disabled"}\n'
-            'Each feature keeps its existing access and confirmation controls. Beta enablement is an owner deployment setting.',
+            'Full button list: `docs/ADMIN_MENUS.md` in the GamerHQ repository.',
             view=ManagementView(self.guild, self.admin_id))
 
     async def server_log(self, interaction):
@@ -272,6 +289,27 @@ class ManagementView(Menu):
         text = f'Private operational updates: {destination.mention}' if destination else 'The private STAFF log needs attention. Review existing channels, then preview fixes; the owner can add missing resources.'
         await interaction.response.edit_message(content='# 📜 Server Log\n' + text, view=StructureView(self.guild, self.admin_id))
 
+
+
+class ManageAreaView(Menu):
+    """One area of `/server manage`; buttons reuse the existing ManagementView actions."""
+
+    def __init__(self, guild, actor_id, area):
+        super().__init__(guild, actor_id)
+        self.area = area
+        manager = ManagementView(guild, actor_id)
+        name, _intro, entries = area
+        for label, method, owner_only in entries:
+            if owner_only and actor_id != guild.owner_id:
+                continue
+            self.action(label, getattr(manager, method))
+        self.action('Back to Management', self.back, row=4)
+
+    def text(self):
+        return f'# ⚙️ {self.area[0]}\n{self.area[1]}'
+
+    async def back(self, interaction):
+        await interaction.response.edit_message(content=TITLE, view=ManagementView(self.guild, self.admin_id))
 
 
 def _member_onboarding_text(guild):
@@ -3041,18 +3079,17 @@ class SetupWizard(Menu):
 class DeveloperView(Menu):
     def __init__(self, guild, actor_id):
         super().__init__(guild, actor_id)
-        for label, mode in [('Reconcile', 'reconcile'), ('Repair', 'repair'), ('Resource Mappings', 'reconcile')]:
+        self.action('Self-Test', self.selftest, style=discord.ButtonStyle.primary)
+        self.action('Health', self.health)
+        self.action('Configuration Preview', self.configuration_preview)
+        for label, mode in [('Reconcile', 'reconcile'), ('Repair', 'repair')]:
             async def run(interaction, selected=mode):
                 from cogs.server import open_operation
                 await open_operation(interaction, selected)
             self.action(label, run)
-        for label in ('Health', 'Raw Diagnostics'):
-            self.action(label, self.health)
         self.action('Duplicate Scan', self.duplicates)
-        self.action('Production Doctor', self.doctor)
         self.action('Legacy Game Migration', self.legacy_games)
-        self.action('Configuration Preview', self.configuration_preview)
-        self.action('Self-Test', self.selftest)
+        self.action('Production Doctor', self.doctor)
 
     async def interaction_check(self, interaction):
         return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id

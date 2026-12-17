@@ -1,9 +1,10 @@
-"""Simple, member-bound Profile V2 flow.
+"""Profile V2 member cards (owner decision 2026-12-16: automatic for every member).
 
-Two entry points on the Profile Settings board:
-- **Update Profile** opens the private About Me form directly.
-- **Show on member card** shows a private preview; one confirm posts or
-  refreshes the member's card in #membercards.
+Profile Settings board:
+- **Update Profile** opens the About Me form; submitting saves it and
+  refreshes the member's card in #membercards. Nothing else to confirm.
+- **Preview member card** privately shows the member's current card.
+Cards for all non-bot members are created and kept current by the Profile cog.
 """
 from __future__ import annotations
 
@@ -52,22 +53,6 @@ async def _check(interaction, guild_id, member_id):
         return False
 
 
-def _has_text(record):
-    return any(record[key] for key in LIMITS)
-
-
-class OwnedView(discord.ui.View):
-    def __init__(self, record, *, timeout=300):
-        super().__init__(timeout=timeout)
-        self.record = dict(record)
-
-    async def interaction_check(self, interaction):
-        if self.is_finished():
-            await _reply(interaction, "This has expired. Use Update Profile or Show on member card again.")
-            return False
-        return await _check(interaction, self.record["guild_id"], self.record["member_id"])
-
-
 class AboutModal(discord.ui.Modal, title="About Me"):
     def __init__(self, record):
         super().__init__(timeout=300)
@@ -90,93 +75,15 @@ class AboutModal(discord.ui.Modal, title="About Me"):
         await interaction.response.defer(ephemeral=True, thinking=True)
         try:
             values = {key: item.value for key, item in self.inputs.items()}
-            record = await directory.save_text(interaction, self.record, values)
-            if record["state"] == "published":
-                text = ("✅ Saved. Your member card still shows the previous version. "
-                        "Press **Update member card** to refresh it.")
-            else:
-                text = ("✅ Saved privately. Nobody can see it yet. "
-                        "Press **Show on member card** to share it in #membercards.")
-            await _reply(interaction, text, view=SavedView(record))
+            await directory.save_text(interaction, self.record, values)
         except ERRORS as exc:
             await _reply(interaction, _error(exc))
-
-
-class SavedView(OwnedView):
-    """Single follow-up after saving: share or refresh the member card."""
-
-    def __init__(self, record):
-        super().__init__(record)
-        if record["state"] == "published":
-            self.share_button.label = "Update member card"
-        self.share_button.disabled = record["state"] not in ("draft", "published")
-
-    @discord.ui.button(label="Show on member card", emoji="🪪", style=discord.ButtonStyle.success)
-    async def share_button(self, interaction, button):
-        self.stop()
-        await _preview(interaction, self.record)
-
-
-class ConfirmAction(OwnedView):
-    def __init__(self, record, action, *, channel_id=None, approved_digest=None):
-        super().__init__(record)
-        self.action = action
-        self.channel_id = channel_id
-        self.approved_digest = approved_digest
-        if action == "publish":
-            label = "Update member card" if record["state"] == "published" else "Post member card"
-        else:
-            label = "Remove member card"
-        button = discord.ui.Button(
-            label=label, row=0,
-            style=discord.ButtonStyle.success if action == "publish" else discord.ButtonStyle.danger,
-        )
-        button.callback = self.confirm
-        self.add_item(button)
-        if action == "publish" and record["message_id"] is not None:
-            remove = discord.ui.Button(label="Remove member card", row=0, style=discord.ButtonStyle.danger)
-            remove.callback = self.ask_withdraw
-            self.add_item(remove)
-
-    async def confirm(self, interaction):
-        # The durable revision check is the authoritative double-click guard.
-        self.stop()
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        try:
-            if self.action == "publish":
-                await directory.publish(interaction, self.record, self.channel_id, self.approved_digest)
-                await _reply(interaction, f"✅ Your member card is now visible in <#{self.channel_id}>.")
-            else:
-                await directory.withdraw(interaction, self.record)
-                await _reply(interaction, "Member card removed. Your About Me stays private and saved.")
-        except ERRORS as exc:
-            await _reply(interaction, _error(exc))
-
-    async def ask_withdraw(self, interaction):
-        self.stop()
-        await _reply(interaction, "Remove your member card from #membercards?",
-                     view=ConfirmAction(self.record, "withdraw"))
-
-    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary, row=0)
-    async def cancel(self, interaction, button):
-        self.stop()
-        await interaction.response.edit_message(content="Cancelled. Nothing changed.", embed=None, view=None)
-
-
-async def _preview(interaction, record):
-    if not interaction.response.is_done():
-        await interaction.response.defer(ephemeral=True, thinking=True)
-    try:
-        if not _has_text(record) and record["message_id"] is None:
-            await _reply(interaction, "Your About Me is empty. Press **Update Profile** first.")
             return
-        embed, cid, approved_digest = await directory.preview(interaction, record)
-        await _reply(interaction,
-                     f"**Preview** · This is exactly what members will see in <#{cid}>.",
-                     embed=embed, allowed_mentions=directory.NO_MENTIONS,
-                     view=ConfirmAction(record, "publish", channel_id=cid, approved_digest=approved_digest))
-    except ERRORS as exc:
-        await _reply(interaction, _error(exc))
+        try:
+            await directory.sync_card(interaction.guild, interaction.user.id)
+            await _reply(interaction, "✅ Saved. Your member card in #membercards is up to date.")
+        except ERRORS as exc:
+            await _reply(interaction, "✅ Saved. " + _error(exc))
 
 
 async def open_editor(interaction):
@@ -193,11 +100,19 @@ async def open_editor(interaction):
 
 
 async def open_membercard(interaction):
-    """Show on member card: private preview, then one confirm to post or refresh."""
+    """Preview member card: refresh if needed, then show the member's own card privately."""
     await interaction.response.defer(ephemeral=True, thinking=True)
     try:
-        record = await directory.open_draft(interaction)
+        guild, member_id = directory.actor(interaction)
+        await directory.sync_card(guild, member_id)
+        member = await directory.fresh_member(guild, member_id)
+        record = directory.store.get(guild.id, member_id)
+        embed = directory.render(member, record)
+        link = await directory.card_link(guild, member_id)
+        text = (f"**Your member card** · [open in #membercards]({link})" if link
+                else "**Your member card** (not posted yet)")
+        if not any(record[key] for key in LIMITS):
+            text += "\nTip: press **Update Profile** to add a few lines about you."
+        await _reply(interaction, text, embed=embed, allowed_mentions=directory.NO_MENTIONS)
     except ERRORS as exc:
         await _reply(interaction, _error(exc))
-        return
-    await _preview(interaction, record)

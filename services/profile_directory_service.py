@@ -96,7 +96,9 @@ def render(member, record):
     # is still the exact consent artifact; nothing is posted without it.
     fields = set(store.FIELDS)
     embed = discord.Embed(title=_bounded(member.display_name, 256) or "GamerHQ member",
-                          description="GamerHQ Member Profile")
+                          # A mention in an embed is clickable (opens the Discord
+                          # profile) and never pings.
+                          description=f"<@{member.id}>\nGamerHQ Member Profile")
     avatar = member.display_avatar.url
     if avatar:
         embed.set_thumbnail(url=str(avatar))
@@ -235,28 +237,72 @@ async def publish(interaction, record, channel_id, approved_digest):
         embed = render(member, record)
         if digest(embed) != approved_digest:
             raise DirectoryError("Your profile changed. Preview it again before publishing.")
-        intent = store.start_publish(record, channel.id, approved_digest,
-                                     missing=existing is None and record["message_id"] is not None)
-        try:
-            if existing is None:
-                message = await channel.send(embed=embed, allowed_mentions=NO_MENTIONS)
-            else:
-                message = await existing.edit(embed=embed, allowed_mentions=NO_MENTIONS)
-            if (message.channel.id != channel.id or message.guild is None
-                    or message.guild.id != guild.id or message.author.id != guild.me.id
-                    or (existing is not None and message.id != existing.id)
-                    or len(message.embeds) != 1
-                    or message.embeds[0].footer.text != MARKER_PREFIX + record["marker"]):
-                raise DirectoryError("Discord returned an unexpected message identity.")
-            store.finish_publish(intent, message.id)
-        except discord.Forbidden:
-            store.refused_publish(intent)
-            raise DirectoryError("Discord denied publication. Ask staff to review permissions.") from None
-        except (Exception, asyncio.CancelledError) as exc:
-            _mark_uncertain(intent)
-            if isinstance(exc, asyncio.CancelledError):
-                raise
-            raise DirectoryError("Publication could not be confirmed. Ask staff for review; do not retry.") from None
+        await _post(guild, channel, record, embed, approved_digest, existing)
+
+
+async def _post(guild, channel, record, embed, approved_digest, existing):
+    """Create or edit the one card under a durable intent (caller holds the lock)."""
+    intent = store.start_publish(record, channel.id, approved_digest,
+                                 missing=existing is None and record["message_id"] is not None)
+    try:
+        if existing is None:
+            message = await channel.send(embed=embed, allowed_mentions=NO_MENTIONS)
+        else:
+            message = await existing.edit(embed=embed, allowed_mentions=NO_MENTIONS)
+        if (message.channel.id != channel.id or message.guild is None
+                or message.guild.id != guild.id or message.author.id != guild.me.id
+                or (existing is not None and message.id != existing.id)
+                or len(message.embeds) != 1
+                or message.embeds[0].footer.text != MARKER_PREFIX + record["marker"]):
+            raise DirectoryError("Discord returned an unexpected message identity.")
+        store.finish_publish(intent, message.id)
+    except discord.Forbidden:
+        store.refused_publish(intent)
+        raise DirectoryError("Discord denied publication. Ask staff to review permissions.") from None
+    except (Exception, asyncio.CancelledError) as exc:
+        _mark_uncertain(intent)
+        if isinstance(exc, asyncio.CancelledError):
+            raise
+        raise DirectoryError("Publication could not be confirmed. Ask staff for review; do not retry.") from None
+
+
+async def sync_card(guild, member_id):
+    """Automatic member card (owner decision 2026-12-16): every non-bot member has one.
+
+    Creates or refreshes the card only when its rendered content changed. Never
+    retries an uncertain earlier write (state publishing/withdrawing/review).
+    Returns "created", "updated", "unchanged", "skipped" or "review".
+    """
+    tenants.require_guild(guild.id)
+    async with member_lock(guild.id, member_id):
+        member = await fresh_member(guild, member_id)
+        epoch = membership_epoch(member)
+        record = store.ensure(guild.id, member_id, epoch)
+        if record["membership_epoch"] is None:
+            record = store.renew_membership(record, epoch)
+        if record["membership_epoch"] != epoch:
+            return "skipped"  # An older membership still needs departure cleanup.
+        if record["state"] not in ("draft", "published"):
+            return "review"
+        channel = await directory(guild)
+        if record["channel_id"] is not None and record["channel_id"] != channel.id:
+            return "review"
+        embed = render(member, record)
+        approved = digest(embed)
+        existing = await exact_message(guild, channel, record)
+        if existing is not None and record["state"] == "published" and record["consent_digest"] == approved:
+            return "unchanged"
+        created = existing is None
+        await _post(guild, channel, record, embed, approved, existing)
+        return "created" if created else "updated"
+
+
+async def card_link(guild, member_id):
+    """The member's own current card, for a private preview."""
+    record = store.get(guild.id, member_id)
+    if record is None or record["state"] != "published" or record["message_id"] is None:
+        return None
+    return f"https://discord.com/channels/{guild.id}/{record['channel_id']}/{record['message_id']}"
 
 
 async def _withdraw(guild, record):

@@ -100,5 +100,5 @@ One sentence what it is.
 
 - RC34 (`1.0.0-beta.2-rc34`) was live before this feature existed; the owner posts
   it once by hand.
-- RC35 (`1.0.0-beta.2-rc35`) is a draft for the XP launch; the release PR finalizes it.
+- RC35 (`1.0.0-beta.2-rc35`) is a draft for the big update (XP and ranks, achievements and Say Thanks, member cards, hobbies and forums, member list); the release PR finalizes it and drops anything that does not ship.
 - Guides: `10-xp-and-ranks`. Forums and Say Thanks guides follow with their releases.

@@ -80,12 +80,32 @@ class GamerHQBot(commands.Bot):
                 await routes.restore(self.skill_runtime, guild_id)
             await self.skill_runtime.start_scheduler()
             routes.accepting = True
+            await self._pilot_startup_notices(routes)
         except GuildAdmissionError:
             routes.invalidate()
             logging.getLogger(__name__).warning("Guild pilot paused pending exact membership and storage verification.")
         except Exception:
             routes.invalidate()
             logging.getLogger(__name__).exception("Guild pilot startup failed.")
+
+    async def _pilot_startup_notices(self, routes):
+        """Per-guild startup work that on_ready does in single-guild mode.
+
+        In pilot mode the process-wide ready listener is held, so deployment
+        notice, feature-guide sync, bot-post previews and the after-deploy
+        self-test never ran. Run them once per process inside each guild scope.
+        """
+        from services.server_log_service import startup
+        for guild_id in sorted(routes.allowed):
+            guild = self.get_guild(guild_id)
+            if guild is None or guild_id in self.operational_log_started:
+                continue
+            self.operational_log_started.add(guild_id)
+            try:
+                with routes.scope(guild_id):
+                    await startup(guild, self)
+            except Exception:
+                logging.getLogger(__name__).warning('Startup diagnostics unavailable guild=%s; review /server manage.', guild_id)
 
     async def _run_event(self, coro, event_name, *args, **kwargs):
         routes = getattr(self, 'guild_routes', None)

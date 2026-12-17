@@ -6,6 +6,15 @@
 
 - Event Membership V2 Host stage 1 (#551): distinct recurring Skip Session and Leave Event controls, private self-only `/lfg leave-event` using the existing revision-bound Skill contract, capability and stale-confirmation checks. Legacy join/invitations unchanged; unified roster and direct Add/Join/Remove await the Skill handoff. [Documentation](docs/EVENT_MEMBERSHIP.md).
 
+- `#xp-progression` now lives in 👋 START HERE (after `#guide`) instead of COMMUNITY; Server Structure moves an existing channel there, it stays read-only.
+
+- Role colours (Duy 2026-12-16): Server Structure gives rank roles their rank colours (Bronze bronze … Legend purple), Staff pink-red, Moderators green, 🎵 Music Bots teal and 🤖 Gaming Bots blue-grey. Only roles without a colour are changed; owner-chosen colours stay.
+
+- XP feedback (Duy, Staging 2026-12-16): chat now gives a little XP (Host adapter for `chat`: 2 XP at most every 10 minutes, max 40/day; bots, webhooks and system messages never count; the Skill enforces the cooldown again). Every server boost gives XP, also repeated boosts (one signal per Discord boost system message; the booster-role transition is only used when boost messages are off). Server Structure applies both over untouched Skill defaults only. `#xp-progression`: "How you earn XP" lists boosting and unlocking achievements instead of First game, and the achievements section mentions hidden achievements and that more are coming.
+
+- Admin UX step 1: `/server manage` now opens 5 areas (Server & Structure, Members, Community Features, Logs, Help) instead of 15 buttons; all existing actions keep their screens and checks. The *Features* text became a Help screen ("what do I click for …"). `/server dev` drops the duplicate *Raw Diagnostics* and *Resource Mappings* buttons and starts with Self-Test. Button list: `docs/ADMIN_MENUS.md`.
+- Member list grouping: Server Structure (and Repair) now shows Staff, Moderators, the rank roles Bronze … Legend and the bot groups (🎵 Music Bots, 🤖 Gaming Bots) as separate groups in Discord's member list (hoist). Only the hoist flag changes on existing roles; bot groups are only filled when their roles exist, and missing bots are reported as information.
+- Template setup (`/server setup`, Server Structure) now runs the same follow-up as Update/Repair for resources it set up: XP explainer and board in `#xp-progression`, rank roles and rank rewards, forum default reaction and welcome posts. Nothing is created outside the template's reviewed rows.
 - Update/Repair finishes the Discord forum checklist for `discussions` and `hobbies`: default reaction 👍 when none is set, and one pinned, tagged bot welcome post per forum (stored ID, never duplicated). Health now checks `#xp-progression` (read-only) and the rank roles (`XP rank roles`, read-only).
 - XP & Progression structure: owner setup/repair (`/server manage` → Update/Repair) now creates the read-only `#xp-progression` channel in COMMUNITY with a pinned explainer (real XP sources, Say Thanks, ranks, visible achievements) and moves the public Progression board there; creates the permissionless rank roles Bronze … Legend once, orders them below Staff/team roles and above member roles, and links them as `rank-*` level rewards in the Progression configuration (`progression.update-config.v1`). Owner-disabled ranks and unrelated rewards are kept. The `#guide` XP entry is now a short pointer to `#xp-progression`.
 - Opt-in hobby roles (Movies & TV, Anime & Manga, Music, Tech & Coding, Sports & Fitness, Food & Cooking, Travel, Books, Art & Creativity, Photography) in `#choose-your-roles` → Interests & Notifications, matching the `#hobbies` forum tags. Created by the existing role sync during setup/repair; permissionless, no channel access, no pings. Guide `20-hobbies`.
@@ -17,11 +26,23 @@
 - My Progression shows a private XP breakdown by source (owner idea 2026-12-16).
 - Public Progression board (#511 R1, roadmap P02): admin publishes and refreshes one pinned message with XP sources, ranks and the opt-in leaderboard.
 - Native Community forums `discussions` and `hobbies` (tags, guidelines, list layout, 7-day archive, required tag) in the reviewed template setup, adoption, restore and read-only health; moderator `/community post`, `/community poll` and `/community forum-post` with preview, one-time confirmation and private audit. Ported from archived #454 onto the RC33 base with recovery regression #569 (#466/#568). Planned for RC36; Staging acceptance pending. No new Core permission, no scheduled posts.
+- Member cards show a clickable mention under the name that opens the member's Discord profile (no ping). Existing cards update on the next sync.
+- Member cards are automatic (#502, owner decision): the bot creates and refreshes a card in `#membercards` for every non-bot member (join, role/name/avatar change, Update Profile, 10-minute backfill of 25 members). Update Profile only saves the About Me form; **Preview member card** replaces Show on member card.
 - Profile V2 simplified after the first Staging test (#502): **Update Profile** opens About Me directly; new **Show on member card** button previews, posts, updates or removes the card; **Personal Details** keeps the age/gender flow. Cards move to a new bot-created read-only `#membercards` channel (setup/repair); `#introductions` is a normal chat again. Setup problems now show a clear staff hint instead of "Profile settings are unavailable". New member guide `20-member-cards`.
 - Opt-in Member Profiles V2 (#502): private editor, selected gaming fields and native avatar, exact preview/consent, one verified Introductions card with update/withdraw, separate draft deletion and departure cleanup. Additive tenant schema and read-only directory permissions; no public Progression data or photo upload. Staging acceptance pending.
 
+### Changed
+
+- Member-facing texts reworked for clarity and one community tone (owner request 2026-12-16): default Rules (8 short rules incl. English, no advertising, privacy), Welcome (first steps incl. rules, introductions, `#xp-progression`, `#guide`), the main `#guide` (new XP & Ranks section, shorter music part, hidden Streamer Hub line removed) and a link to `#xp-progression` in the Get Started tour. Customized boards stay as saved; to adopt the new Rules use **Managed Messages** → Rules → **Reset to Default**.
+- RC35 announcement draft now covers the whole update: XP and ranks, achievements and Say Thanks, member cards, hobbies and forums, grouped member list.
+
+### Fixed
+
+- Staging/pilot mode: the per-guild startup work (deployment notice, feature-guide sync to `#guide`, bot-post previews, after-deploy self-test) never ran, because the process-wide ready listener is held in pilot mode. It now runs once per admitted guild inside its tenant scope after admission. Single-guild Production is unchanged.
+
 ### Documentation
 
+- `docs/ADMIN_MENUS.md`: binding list of every button in `/server manage` and `/server dev` with what it does; AGENTS.md requires checking it before click-by-click guides (there is no "Update/Repair" button) and a test keeps it in sync with the code. Roadmap: new item *Admin UX simplification* with a proposed structure (owner request 2026-12-16).
 - `docs/ROADMAP.md`: short live / in progress / next view for people and AI agents; README status brought to RC34; AGENTS.md makes roadmap, README and docs upkeep part of every PR and release (owner request 2026-12-16).
 - RC35 R0 inventory for XP activation and Community Ranks: existing Progression 0.3.0 surfaces, default XP/curve, rank gaps and read-only live check (#511, #458, #468).
 

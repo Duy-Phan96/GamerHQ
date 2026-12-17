@@ -33,9 +33,11 @@ STEPS = (
         "title": "💬 Meet the community",
         "body": (
             "Use General for everyday chat and Introductions when you want to say hello. "
-            "These are the easiest places to meet people outside a specific game channel."
+            "These are the easiest places to meet people outside a specific game channel.\n\n"
+            "Being active earns XP, ranks and achievements. XP Progression explains how."
         ),
-        "channels": (("general", "Open General"), ("introductions", "Open Introductions")),
+        "channels": (("general", "Open General"), ("introductions", "Open Introductions"),
+                     ("xp-progression", "Open XP & Ranks")),
     },
     {
         "title": "🎯 Find people to play with",
