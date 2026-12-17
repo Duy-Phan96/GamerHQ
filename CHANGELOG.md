@@ -8,6 +8,7 @@
 
 - Bot post previews in `server-log` have an **Edit** button: the owner changes title, community text and technical part in a form, the preview updates, **Send** posts the edited version (stored per server, `bot_post_override:<guild>:<post>`). An open preview from before this button is offered once more with Edit.
 - One Moderator role: Server Structure → Apply Template merges other plain moderator roles (for example `🔨 Moderator`) into the bot's mapped Moderator role (members and channel access move over, only reviewed moderator permissions are carried, the duplicate is deleted, the mapped role takes its name). Shown in the preview first.
+- Production Skill overlay now ships the reviewed `requirements-skills.lock`, so the self-test compares installed Skills with the released pins (RC35 showed "Version 0.5.0, lock pins 0.3.0" although 0.5.0 was correct).
 
 ## [1.0.0-beta.2-rc35] - 2026-12-17
 
