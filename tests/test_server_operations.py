@@ -132,8 +132,8 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             install.pin_messages = True
             first = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertEqual(templates.counts(first), {
-                'Already configured': 0, 'Will reuse': 0, 'Will create': 58, 'Needs review': 2,
-                'Blocked': 8, 'Optional/Skipped': 1, 'Optional modules': 15, 'Skill-owned': 0,
+                'Already configured': 0, 'Will reuse': 0, 'Will create': 59, 'Needs review': 2,
+                'Blocked': 8, 'Optional/Skipped': 0, 'Optional modules': 15, 'Skill-owned': 0,
             })
             self.assertIn('create-event', first['new_boards'])
             self.assertIn('rules', first['new_boards'])
@@ -142,11 +142,11 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             optional = [row for row in first['structure']['rows']
                         if templates.template_decision(row, first['choices']) == 'optional']
             result, counts, remaining = await templates.apply(self.guild, owner, first, self.bot)
-            self.assertEqual((counts['Already configured'], remaining), (72, 10))
+            self.assertEqual((counts['Already configured'], remaining), (73, 10))
             self.assertFalse(result['failed'])
             resumed = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             result, counts, remaining = await templates.apply(self.guild, owner, resumed, self.bot)
-            self.assertEqual(counts['Already configured'], 82)
+            self.assertEqual(counts['Already configured'], 83)
             self.assertEqual(len(result['created']), 10)
             game_draft = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertTrue(templates.can_apply(game_draft))
@@ -679,6 +679,8 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
                                       edit_original_response=AsyncMock())
         original = ops.definitions
         names = {'staff', 'staff-chat', 'affiliate-stats', 'ig-purchases', 'gaming-chat'}
+        plain = original
+        original = lambda guild: [dict(row, optional=True) if row['name'] == 'gaming-chat' else row for row in plain(guild)]
         self.guild.roles.remove(self.guild.mod)
         self.guild.categories.remove(self.staff)
         with (patch.object(server, 'check_admin', AsyncMock(return_value=True)),
@@ -1335,7 +1337,13 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
         actor = self.owner()
         default = self.guild.add_channel('allgemein', self.guild.add_category('Textkanäle'))
         db.set_setting('managed_channel:1:custom', default.id)
-        with patch.object(ops, 'inspect_message', AsyncMock(side_effect=AssertionError('message scan'))):
+        # gaming-chat is a core channel since 2026-12-17; keep covering the
+        # optional-channel path with a definition marked optional here.
+        original = ops.definitions
+        def definitions(guild):
+            return [dict(row, optional=True) if row['name'] == 'gaming-chat' else row for row in original(guild)]
+        with (patch.object(ops, 'inspect_message', AsyncMock(side_effect=AssertionError('message scan'))),
+              patch.object(ops, 'definitions', definitions)):
             plan = await ops.preview(self.guild, actor, 'setup', self.bot, scope='channels')
             general = next(r for r in plan['rows'] if r['name'] == 'general')
             optional = next(r for r in plan['rows'] if r['name'] == 'gaming-chat')
