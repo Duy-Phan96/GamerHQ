@@ -215,6 +215,7 @@ GamerHQ is the first/reference customer and gaming community, not the boundary o
 | F18 | SDK/repository licensing and external developer documentation | #136; owner decision pending before broader external SDK adoption. |
 | F19 | Community polish, TikTok/Twitch acquisition, Discord join funnel | P1 after L09/L10; no automatic publishing. |
 | F20 | Durable audit/undo of managed changes and readable Staff logs | Preserve existing confirmed operations; expand only where needed; #214 for progression awards; do not imply all mutation paths support Undo. |
+| F21 | Move Message / Move Conversation — select individual messages or conversation ranges and relocate to eligible text channels or existing/new tagged forum topics | [#658](https://github.com/Duy-Phan96/GamerHQ/issues/658); owner concept 2026-12-17, proposed P2 / PLANNED (unscheduled). Host moderation, public-to-public only with no visibility widening; preserve unrelated introductions, copy/verify before deleting originals, suppress pings and audit partial failures. Next: review authorization, recovery and Discord API limits; offline/CI and Staging acceptance before a separately approved release. Does not displace Events V2 / Streamer Hub. |
 
 ## Separate workstreams, shared contracts
 
