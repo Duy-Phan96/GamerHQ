@@ -9,6 +9,7 @@ changes XP and fails closed when a role is not a verified cosmetic role.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from services.progression_role_policy import require_cosmetic_role
@@ -30,10 +31,10 @@ def rank_ladder(config) -> tuple[Rank, ...]:
     """Ranks ordered by level. Ambiguous rewards are ignored, never guessed."""
     ranks, seen_roles, seen_levels = [], set(), set()
     for reward in (config or {}).get("rewards") or ():
-        if not isinstance(reward, dict) or reward.get("enabled") is not True:
+        if not isinstance(reward, Mapping) or reward.get("enabled") is not True:
             continue
         trigger = reward.get("trigger") or {}
-        roles = [grant for grant in reward.get("grants") or () if isinstance(grant, dict) and grant.get("type") == "role"]
+        roles = [grant for grant in reward.get("grants") or () if isinstance(grant, Mapping) and grant.get("type") == "role"]
         if trigger.get("type") != "level" or len(roles) != 1:
             continue
         try:
@@ -133,8 +134,10 @@ async def load_ladder(runtime, guild_id: int) -> tuple[Rank, ...]:
             return ()
         response = await runtime.call_management(guild_id=guild_id, skill_id="progression",
             contract_id=GET_CONFIG_API, payload={})
-        config = (response or {}).get("config") if isinstance(response, dict) else None
-        return rank_ladder(config if isinstance(config, dict) else {})
+        # The management router returns a read-only MappingProxyType, never a
+        # dict (Staging 2026-12-17: the ladder was always empty because of this).
+        config = response.get("config") if isinstance(response, Mapping) else None
+        return rank_ladder(config if isinstance(config, Mapping) else {})
     except Exception:
         log.debug("Progression rank ladder unavailable guild=%s", guild_id, exc_info=True)
         return ()
