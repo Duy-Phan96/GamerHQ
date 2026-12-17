@@ -133,7 +133,14 @@ async def _progression(bot, guild, add, *, messages):
     from services import progression_board, progression_ranks
     ladder = await progression_ranks.load_ladder(getattr(bot, "skill_runtime", None), guild.id)
     if not ladder:
-        add("Progression", "Ranks", WARN, "No enabled level-role ranks configured.")
+        detail = "No enabled level-role ranks configured."
+        try:
+            from services.progression_structure import rank_diagnosis
+            reason = await rank_diagnosis(getattr(bot, "skill_runtime", None), guild)
+            detail += " " + reason[:300]
+        except Exception:
+            log.debug("Rank diagnosis unavailable guild=%s", guild.id, exc_info=True)
+        add("Progression", "Ranks", WARN, detail)
     else:
         issues = [f"{rank.name}: {issue}" for rank in ladder
                   if (issue := _rank_role_issue(guild, rank.role_id))]

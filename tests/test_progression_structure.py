@@ -254,6 +254,15 @@ class SyncRewardTests(Base):
         rt.call_management.assert_not_awaited()
         self.assertTrue(failed)
 
+    async def test_rank_diagnosis_names_the_missing_link(self):
+        text = await structure.rank_diagnosis(self.runtime(config()), self.guild)
+        self.assertIn('Bronze: no role', text)
+        await structure.ensure_roles(self.guild, [], [])
+        text = await structure.rank_diagnosis(self.runtime(config()), self.guild)
+        self.assertIn('Bronze: no reward rank-bronze', text)
+        self.assertNotIn('no role', text)
+        self.assertIn('not enabled', await structure.rank_diagnosis(self.runtime(config(), enabled=False), self.guild))
+
     async def test_follow_up_config_lists_unlinked_ranks_read_only(self):
         await structure.ensure_roles(self.guild, [], [])
         rt = self.runtime(config())

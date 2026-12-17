@@ -392,6 +392,39 @@ async def ensure_rewards(runtime, guild, roles, changed, failed):
     return dict((response or {}).get('config') or draft)
 
 
+async def rank_diagnosis(runtime, guild):
+    """Read-only, short reason why no rank ladder is active (self-test detail)."""
+    problems = []
+    roles = {}
+    for rank in RANKS:
+        try:
+            role = find_role(guild, rank)
+        except ValueError:
+            problems.append(f'{rank.name}: several roles with this name')
+            continue
+        if role is None:
+            problems.append(f'{rank.name}: no role')
+        else:
+            roles[rank.key] = role
+    if runtime is None:
+        return '; '.join(problems + ['Progression runtime unavailable'])
+    status = await runtime.status(guild_id=guild.id, skill_id='progression')
+    if not getattr(status, 'enabled', False):
+        return '; '.join(problems + ['Progression not enabled'])
+    response = await runtime.call_management(guild_id=guild.id, skill_id='progression',
+                                             contract_id=progression_ranks.GET_CONFIG_API, payload={})
+    rewards = {item.get('id'): item for item in (dict((response or {}).get('config') or {}).get('rewards') or ())}
+    for rank in RANKS:
+        item = rewards.get(rank.reward_id)
+        if item is None:
+            problems.append(f'{rank.name}: no reward {rank.reward_id}')
+        elif item.get('enabled') is not True:
+            problems.append(f'{rank.name}: reward disabled')
+    _, notes = planned_rewards({'rewards': list(rewards.values())}, roles)
+    problems.extend(notes)
+    return '; '.join(problems) or 'Roles and rewards look linked; check ambiguous level rewards.'
+
+
 async def follow_up_config(runtime, guild):
     """Read-only: Progression config work Apply Template would still do.
 
