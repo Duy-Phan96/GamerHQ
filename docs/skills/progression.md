@@ -309,6 +309,12 @@ Ranks reuse the existing level-role rewards; no new Skill API or storage.
   role when the member holds neither it nor a higher rank.
 - My Progression shows the current rank, the next rank and all ranks.
 
+### My Progression buttons (owner fix 2026-12-17)
+
+- Members: **Refresh**, **My Achievements**, **Close**. No greyed-out buttons.
+- Staff (Manage Server) additionally: **Recent XP**, and **Leaderboard** /
+  **Join Leaderboard** only while the leaderboard is enabled.
+
 Owner setup per server: create one permissionless, non-hoisted role per rank
 below the GamerHQ role, then `/server manage` → Skills → Progression →
 Rewards → New Level Role for each rank, review and enable.
@@ -331,4 +337,5 @@ source, XP and relative time, read through the actor-bound
 `progression.xp-history.v1` (empty payload, no member selector). The Skill
 journals awards from 0.5.0 on; earlier XP stays in the total but is not
 back-filled. The button is hidden when the installed package does not expose
-the contract.
+the contract. For now it is shown to staff (Manage Server) only, until the
+history is reliable enough for members.

@@ -134,3 +134,46 @@ class ProfilePrivacyTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn("cannot be attached here", kwargs["content"])
                     self.assertIn("**Platforms:** PC", kwargs["embed"].fields[0].value)
                     self.assertTrue(export.fp.closed)
+
+
+class OtherMemberCardTests(unittest.IsolatedAsyncioTestCase):
+    async def test_other_member_shows_their_published_card_privately(self):
+        guild = SimpleNamespace(id=1)
+        actor, other = member(7, guild), member(8, guild)
+        interaction = SimpleNamespace(guild=guild, user=actor, response=SimpleNamespace(send_message=AsyncMock()))
+        card = discord.Embed(description="card")
+        with patch.object(cog, "project_member_profile"), \
+             patch.object(cog.directory, "published_card", return_value=(card, "https://discord.com/channels/1/2/3")) as lookup:
+            await cog.Profile.profile.callback(cog.Profile(MagicMock()), interaction, other)
+        lookup.assert_called_once_with(other)
+        kwargs = interaction.response.send_message.await_args.kwargs
+        self.assertIs(kwargs["ephemeral"], True)
+        self.assertIs(kwargs["embed"], card)
+        self.assertIn("https://discord.com/channels/1/2/3", kwargs["content"])
+        self.assertNotIn("view", kwargs)
+
+    async def test_own_profile_never_looks_up_a_card(self):
+        guild = SimpleNamespace(id=1)
+        actor = member(7, guild)
+        interaction = SimpleNamespace(guild=guild, user=actor, response=SimpleNamespace(send_message=AsyncMock()))
+        with patch.object(cog, "project_member_profile"), patch.object(cog, "profile_embed"), \
+             patch.object(cog, "supports_member_progression", return_value=False), \
+             patch.object(cog.directory, "published_card") as lookup:
+            await cog.Profile.profile.callback(cog.Profile(MagicMock()), interaction, None)
+        lookup.assert_not_called()
+
+    def test_unpublished_or_old_membership_has_no_card(self):
+        from services import profile_directory_service as directory
+        target = member(8, SimpleNamespace(id=1))
+        target.bot = False
+        for record in (None, {"state": "draft", "message_id": None, "channel_id": None, "membership_epoch": 5}):
+            with patch.object(directory.store, "get", return_value=record):
+                self.assertIsNone(directory.published_card(target))
+        record = {"state": "published", "message_id": 3, "channel_id": 2, "membership_epoch": 4}
+        with patch.object(directory.store, "get", return_value=record), \
+             patch.object(directory, "membership_epoch", return_value=5):
+            self.assertIsNone(directory.published_card(target))
+        with patch.object(directory.store, "get", return_value=record), \
+             patch.object(directory, "membership_epoch", return_value=4), \
+             patch.object(directory, "render", return_value="embed"):
+            self.assertEqual(directory.published_card(target), ("embed", "https://discord.com/channels/1/2/3"))

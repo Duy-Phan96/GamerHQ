@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- My Progression is cleaned up for members: only **Refresh**, **My Achievements** and **Close**. The greyed-out **Leaderboard** / **Join Leaderboard** buttons and **Recent XP** are gone for members; staff (Manage Server) still see Recent XP, and the leaderboard buttons only while the leaderboard is enabled (owner fix 2026-12-17).
+- `/profile member:<name>` shows that member's card from `#membercards` privately, with a link to it. Members without a posted card still get the old profile view.
 ## [1.0.0-beta.2-rc36] - 2026-12-17
 
 Host-only release on the RC35 image; Skills unchanged (Progression 0.5.0, Event Manager 0.1.13).
