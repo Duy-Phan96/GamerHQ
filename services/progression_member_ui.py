@@ -229,14 +229,6 @@ class ProgressionView(OwnedView):
                 allowed_mentions=discord.AllowedMentions.none())
             self.stop()
 
-    @discord.ui.button(label="Dailies", row=1)
-    async def dailies(self, interaction, button):
-        if await self.interaction_check(interaction):
-            await interaction.response.defer()
-            await interaction.edit_original_response(embed=await dailies_embed(interaction), view=DailiesView(interaction),
-                allowed_mentions=discord.AllowedMentions.none())
-            self.stop()
-
     @discord.ui.button(label="Join Leaderboard", row=1)
     async def visibility(self, interaction, button):
         if not await self.interaction_check(interaction):

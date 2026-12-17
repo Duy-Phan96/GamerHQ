@@ -574,8 +574,8 @@ def info_text(config, *, say_thanks=True):
         parts += [f'Each gives **{progression_dailies.TASK_XP} XP**, all four together give '
                   f'**{progression_dailies.TASK_XP * progression_dailies.BONUS_UNITS} XP** bonus.']
     parts += ['', '## 📈 Your progress',
-              'Use the buttons below or `/profile` → **My Progression**: level, XP, rank, next rank, '
-              'recent XP, achievements and your Dailies. Only you can see it. '
+              'Use the buttons below or `/profile` → **My Progression**: level, XP, rank, next rank '
+              'and achievements; **My Dailies** shows today\'s tasks. Only you can see it. '
               'There you can also join the leaderboard (opt-in).']
     text = '\n'.join(parts)
     while len(text) > LIMIT and achievements:

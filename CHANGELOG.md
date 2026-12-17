@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 - **Dailies** (owner wish 2026-12-17): four simple tasks per day, reset at midnight Berlin time: react to someone else's post, write 10 messages, post in the `#hobbies` forum, 30 minutes in voice with at least one other member (same rule as Voice XP). 10 XP per task plus 10 XP bonus for all four (owner decision, max 50 XP/day). Host-only: progress in the new table `member_daily_tasks` (created on first use, kept 7 days), XP through the new Progression source `dailies` via `progression.record-activity.v1` (one dedupe key per member, day and task). Server Structure → Apply Template adds the source once; later owner changes stay.
-- `#xp-progression` guide: Dailies section and the persistent buttons **My Progression** and **My Dailies** (private answers). My Progression has a **Dailies** button.
+- `#xp-progression` guide: Dailies section and the persistent buttons **My Progression** and **My Dailies** (private answers).
 
 ## [1.0.0-beta.2-rc36] - 2026-12-17
 
