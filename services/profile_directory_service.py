@@ -95,10 +95,12 @@ def render(member, record):
     # preview (About Me, games, platforms, member since). The private preview
     # is still the exact consent artifact; nothing is posted without it.
     fields = set(store.FIELDS)
-    embed = discord.Embed(title=_bounded(member.display_name, 256) or "GamerHQ member",
-                          # A mention in an embed is clickable (opens the Discord
-                          # profile) and never pings.
-                          description=f"<@{member.id}>\nGamerHQ Member Profile")
+    # The clickable mention is the name (owner feedback 2026-12-17: a title with
+    # the same name looked doubled). It opens the Discord profile and never
+    # pings in an embed. The username follows only when it differs.
+    username = str(getattr(member, "name", "") or "")
+    handle = f" · {_bounded(username, 64)}" if username and username != member.display_name else ""
+    embed = discord.Embed(description=f"<@{member.id}>{handle}\nGamerHQ Member Profile")
     avatar = member.display_avatar.url
     if avatar:
         embed.set_thumbnail(url=str(avatar))

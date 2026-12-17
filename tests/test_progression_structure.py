@@ -161,6 +161,47 @@ class TemplatePathTests(Base):
         self.assertEqual(len(self.guild.roles), 3)
 
 
+class PlacementTests(Base):
+    """Staging 2026-12-17: an older COMMUNITY copy must move to START HERE, and
+    Server Structure must offer Apply Template while that is still open."""
+
+    def _layout(self):
+        class Channel(SimpleNamespace):
+            async def edit(self, **changes):
+                self.edits.append(changes)
+                if 'category' in changes:
+                    self.category, self.category_id = changes['category'], changes['category'].id
+        start = SimpleNamespace(id=10, name='👋 START HERE', text_channels=[])
+        community = SimpleNamespace(id=11, name='💬 COMMUNITY', text_channels=[])
+        guide = Channel(id=20, name='📖・guide', category=start, category_id=10, position=3, edits=[])
+        start.text_channels.append(guide)
+        xp = Channel(id=21, name='🏆・xp-progression', category=community, category_id=11, position=7,
+                     edits=[], overwrites_for=lambda _target: discord.PermissionOverwrite())
+        self.guild.categories = [start, community]
+        self.guild.text_channels = [guide, xp]
+        self.guild.channels = [start, community, guide, xp]
+        return start, xp
+
+    async def test_follow_up_lists_move_and_ensure_channel_moves_after_guide(self):
+        start, xp = self._layout()
+        with patch('services.onboarding_service.set_read_only', AsyncMock()):
+            notes = structure.follow_up(self.guild)
+            self.assertTrue(any('START HERE' in note for note in notes), notes)
+            self.assertTrue(any('create rank roles' in note for note in notes), notes)
+            changed = []
+            channel = await structure.ensure_channel(self.guild, changed, create=False)
+        self.assertIs(channel, xp)
+        self.assertEqual(xp.category_id, start.id)
+        self.assertEqual(xp.edits[0]['position'], 4)
+        self.assertFalse(xp.edits[0]['sync_permissions'])
+        self.assertIn('[XP] Moved #xp-progression to START HERE (after #guide)', changed)
+        await structure.ensure_roles(self.guild, [], [])
+        self.assertEqual(structure.follow_up(self.guild), [])
+
+    def test_follow_up_is_empty_without_the_channel(self):
+        self.assertEqual(structure.follow_up(self.guild), [])
+
+
 class RewardTests(unittest.TestCase):
     roles = {rank.key: SimpleNamespace(id=200 + i) for i, rank in enumerate(structure.RANKS)}
 
@@ -212,6 +253,19 @@ class SyncRewardTests(Base):
         self.assertIsNone(await structure.ensure_rewards(rt, self.guild, {'bronze': SimpleNamespace(id=1)}, [], failed))
         rt.call_management.assert_not_awaited()
         self.assertTrue(failed)
+
+    async def test_follow_up_config_lists_unlinked_ranks_read_only(self):
+        await structure.ensure_roles(self.guild, [], [])
+        rt = self.runtime(config())
+        notes = await structure.follow_up_config(rt, self.guild)
+        self.assertTrue(any('link rank roles' in note for note in notes), notes)
+        self.assertTrue(all(call.kwargs['contract_id'] != structure.UPDATE_CONFIG_API
+                            for call in rt.call_management.await_args_list))
+        changed = []
+        roles = {rank.key: structure.find_role(self.guild, rank) for rank in structure.RANKS}
+        applied = await structure.ensure_rewards(rt, self.guild, roles, changed, [])
+        self.assertEqual(await structure.follow_up_config(self.runtime(applied), self.guild), [])
+        self.assertEqual(await structure.follow_up_config(self.runtime(config(), enabled=False), self.guild), [])
 
 
 class TextTests(unittest.TestCase):

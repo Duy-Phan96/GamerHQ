@@ -188,6 +188,15 @@ async def preview(guild, owner, template, bot=None):
                           and not any(row['name'] == name and row.get('skill_protected') for row in structure['rows'])])
     # The binding is a reviewed Host-only setting, not a Discord permission grant.
     draft['event_binding'] = event_binding_review(guild, owner, structure)
+    # XP follow-up (#622/#625) runs only on Apply; show it so Apply stays available.
+    draft['follow_up'] = []
+    if any(row['name'] == 'xp-progression' for row in structure['rows']):
+        from services.progression_structure import follow_up, follow_up_config
+        try:
+            draft['follow_up'] = follow_up(guild)
+            draft['follow_up'] += await follow_up_config(getattr(bot, 'skill_runtime', None), guild)
+        except Exception:
+            log.debug('XP follow-up preview unavailable guild=%s', guild.id, exc_info=True)
     # Game roles can change the role inventory used to confirm Core structure.
     # Review them only after Core has converged, under the same template flow.
     if not core_remaining(draft):
@@ -249,7 +258,7 @@ def can_apply(draft):
     if draft.get('install_permissions'):
         return False
     summary = counts(draft)
-    return bool(summary['Will create'] or summary['Will reuse'] or
+    return bool(summary['Will create'] or summary['Will reuse'] or draft.get('follow_up') or
                 (not core_remaining(draft) and (draft.get('game_roles') or {}).get('plans')))
 
 
@@ -306,6 +315,7 @@ def report_summary(draft):
     blocked = Counter(row.get('reason') or 'Needs verification' for row in draft['boards']['rows']
                       if row['status'] == 'AMBIGUOUS')
     lines.extend(f'{count} managed entry points — {reason}' for reason, count in blocked.items())
+    lines.extend(f'{note} — Apply Template does this.' for note in draft.get('follow_up') or ())
     grants = draft.get('pin_grants', {})
     if grants:
         automatic = sum(grant.automatic for grant in grants.values())
@@ -340,6 +350,7 @@ def report_details(draft):
         if row['key'] in pending:
             lines.append(f"Unresolved checkpoint: {row['label']} — {row['status']}. Review current inventory before retrying.")
     lines.extend(f"{row['label']} · {row['status']} · {row.get('reason', '')}" for row in draft['boards']['rows'])
+    lines.extend(f'{note} — Apply Template does this.' for note in draft.get('follow_up') or ())
     grants = draft.get('pin_grants', {})
     if grants:
         lines.extend(('', 'Permission review — proposed, no changes',
