@@ -114,7 +114,7 @@ creates a fresh card without the old text.
 
 Members can contact existing server staff or use Discord's native message
 reporting. Staff should moderate inappropriate cards using existing rights.
-Profile cards are not onboarding pins. An opaque profile footer is excluded
+Since 2026-12-17 new and re-rendered cards have no footer; the bot recognises its card by the stored message ID plus the member line (`<@id>` + "GamerHQ Member Profile"), older cards by their legacy footer marker until they are re-rendered. Profile cards are not onboarding pins. An opaque profile footer is excluded
 from the legacy bot-pin cleanup even if the authored text resembles old guides.
 
 A message with a lost initial send response and no confirmed ID remains blocked

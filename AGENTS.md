@@ -34,7 +34,7 @@ Treat these as **distinct workstreams with separate backlogs, release gates and 
 
 - **Required reading first:** [docs/ROADMAP.md](docs/ROADMAP.md) (live / in progress / next) before selecting or starting work.
 - **Required upkeep:** documentation is part of done. In the same PR, update `docs/ROADMAP.md` when a feature starts, merges, ships or is dropped; update the affected feature docs and `CHANGELOG.md`.
-- **Every Production release** also updates the README status table (version, date, in development), moves released rows to *Live* in `docs/ROADMAP.md`, and adds `data/release_announcements/<VERSION>.md` written for members (benefit + where to go) with a short Technical part.
+- **Every Production release** also updates the README status table (version, date, in development), moves released rows to *Live* in `docs/ROADMAP.md`, and adds `data/release_announcements/<VERSION>.md` written for members (benefit + where to go, plain wording without superlatives like "big"/"biggest") with a short Technical part. Only the community part is posted; the Technical part stays in the private staff preview (owner wish 2026-12-17). The owner can adjust the wording with **Edit** before **Send**.
 - **Every member-facing feature** gets a guide in `data/guides/` in the same release; the bot keeps `#guide` in sync without duplicates.
 - To publish through the bot, add a file (`data/bot_posts/`); never ask for or use a bot token. The bot only previews posts in the Staff `server-log`; the owner decides with Send or Skip. Never post to a public channel without that owner action. See [announcements, bot posts and guides](docs/development/RELEASE_ANNOUNCEMENTS.md).
 

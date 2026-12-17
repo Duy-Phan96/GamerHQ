@@ -13,7 +13,11 @@ CONFIG = {'jockie': 'JOCKIE_MUSIC_BOT_ID', 'pancake': 'PANCAKE_BOT_ID',
           'instant-gaming': 'INSTANT_GAMING_BOT_ID', 'dealgecko': 'DEALGECKO_BOT_ID',
           'amazon': 'AMAZON_BOT_ID'}
 # Member-list colours (owner wish 2026-12-16); only set where no colour was chosen.
-COLOURS = {'music': 0x1ABC9C, 'gaming': 0x607D8B, 'staff': 0xE91E63, 'moderator': 0x2ECC71}
+COLOURS = {'music': 0x1ABC9C, 'gaming': 0x607D8B, 'staff': 0xE91E63, 'moderator': 0x2ECC71,
+           'server': 0x95A5A6}
+# Owner wish 2026-12-17: every other bot (listing, feed and helper bots, GamerHQ
+# itself) gets its own member-list group instead of the plain "Online" list.
+SERVER_BOTS = '🛠️ Server Bots'
 _locks = {}
 LABELS = {'jockie': 'Jockie Music', 'pancake': 'Pancake', 'instant-gaming': 'Instant Gaming',
           'dealgecko': 'DealGecko', 'amazon': 'Amazon Affiliate'}
@@ -162,6 +166,71 @@ async def sync(guild):
         return notes
 
 
+def server_key(guild):
+    return f'server_bots_role:{guild.id}'
+
+
+def server_role(guild):
+    raw = db.get_setting(server_key(guild))
+    role = guild.get_role(int(raw)) if raw and raw.isdigit() else None
+    if role is not None:
+        return role
+    matches = [r for r in guild.roles if alias(r.name) == 'server-bots']
+    return matches[0] if len(matches) == 1 else None
+
+
+def _grouped(bot, roles):
+    """Bots that already show under a hoisted role (a bot group or anything else) stay there."""
+    return any(r.hoist for r in getattr(bot, 'roles', ()) if r not in roles)
+
+
+def ungrouped_bots(guild):
+    role = server_role(guild)
+    return [m for m in getattr(guild, 'members', ()) if getattr(m, 'bot', False)
+            and not _grouped(m, {role} if role else set()) and not (role and role in m.roles)]
+
+
+def pending_server_bots(guild):
+    """Read-only template note, or None."""
+    bots = ungrouped_bots(guild)
+    if not bots:
+        return None
+    return f'Member list: show {len(bots)} other bot(s) as "{SERVER_BOTS}"'
+
+
+async def sync_server_bots(guild):
+    """Cosmetic hoisted group without permissions; never touches other roles."""
+    notes = []
+    bots = ungrouped_bots(guild)
+    role = server_role(guild)
+    if not bots and role is None:
+        return notes
+    try:
+        if role is None:
+            role = await guild.create_role(name=SERVER_BOTS, permissions=discord.Permissions.none(), hoist=True,
+                                           colour=discord.Colour(COLOURS['server']),
+                                           reason='GamerHQ bot grouping; no permissions')
+            notes.append(f'✅ Created {SERVER_BOTS}')
+        db.set_setting(server_key(guild), role.id)
+        if role.permissions.value or role.managed or role.is_default():
+            return notes + [f'⚠️ {SERVER_BOTS} has permissions; owner review required.']
+        if any(not m.bot for m in getattr(role, 'members', [])):
+            return notes + [f'⚠️ {SERVER_BOTS} contains non-bot members; review manually.']
+        if guild.me is None or not role < guild.me.top_role:
+            return notes + [f'⚠️ {SERVER_BOTS} is not below GamerHQ; move it down in Roles.']
+        if not role.hoist:
+            await role.edit(hoist=True, reason='GamerHQ bot member-list grouping')
+        for bot in bots:
+            try:
+                await bot.add_roles(role, reason='GamerHQ bot grouping')
+                notes.append(f'✅ {bot.display_name} → {SERVER_BOTS}')
+            except discord.HTTPException:
+                notes.append(f'⚠️ {bot.display_name} could not join {SERVER_BOTS}; check role hierarchy.')
+    except discord.HTTPException:
+        notes.append(f'⚠️ {SERVER_BOTS} could not be set up; check Manage Roles and hierarchy.')
+    return notes
+
+
 def diagnostics(guild):
     rows = []
     for group, (display, names) in GROUPS.items():
@@ -236,4 +305,78 @@ async def hoist_team_roles(guild):
             notes.append(f'✅ {role.name} shown as its own coloured member-list group')
         except discord.HTTPException:
             notes.append(f'⚠️ {role.name} could not be shown separately; check Manage Roles and hierarchy.')
+    return notes
+
+
+MODERATOR_NAMES = frozenset({'moderator', 'moderators', 'mod', 'mods', 'community-moderator'})
+
+
+def _moderator_role(guild):
+    try:
+        from services import team_recruitment_roles as team
+        mapping = team.mapping(guild, team.MOD)
+    except Exception:
+        return None
+    return guild.get_role(int(mapping['role_id'])) if mapping and str(mapping.get('role_id', '')).isdigit() else None
+
+
+def moderator_duplicates(guild):
+    """Other plain moderator roles next to the bot's mapped Moderator role."""
+    mapped = _moderator_role(guild)
+    if mapped is None:
+        return None, []
+    return mapped, [r for r in guild.roles if r != mapped and not r.managed and not r.is_default()
+                    and alias(r.name) in MODERATOR_NAMES]
+
+
+def pending_moderator_merge(guild):
+    mapped, duplicates = moderator_duplicates(guild)
+    if not duplicates:
+        return None
+    names = ', '.join(r.name for r in duplicates)
+    return (f'Moderator: merge {names} into {mapped.name} (members and channel access move over, '
+            f'the duplicate role is deleted, the role is named {duplicates[0].name})')
+
+
+async def merge_moderators(guild):
+    """Owner wish 2026-12-17: one Moderator role. Never widens permissions."""
+    mapped, duplicates = moderator_duplicates(guild)
+    notes = []
+    if not duplicates:
+        return notes
+    if guild.me is None:
+        return ['⚠️ Moderator merge needs the bot identity; nothing changed.']
+    new_name = duplicates[0].name
+    for duplicate in duplicates:
+        if not (duplicate < guild.me.top_role and mapped < guild.me.top_role):
+            notes.append(f'⚠️ {duplicate.name} is above GamerHQ; merge it manually.')
+            continue
+        from services import team_recruitment_roles as team
+        extra = duplicate.permissions.value & ~mapped.permissions.value
+        if extra & ~team.allowed_mask(team.MOD):
+            notes.append(f'⚠️ {duplicate.name} has permissions beyond moderation; merge it manually.')
+            continue
+        try:
+            if extra:  # only reviewed moderator bits (Manage Messages/Threads, Timeout)
+                await mapped.edit(permissions=discord.Permissions(mapped.permissions.value | extra),
+                                  reason='GamerHQ moderator role merge')
+            for member in list(getattr(duplicate, 'members', ())):
+                if mapped not in member.roles:
+                    await member.add_roles(mapped, reason='GamerHQ moderator role merge')
+            for channel in list(getattr(guild, 'channels', ())):
+                overwrite = channel.overwrites.get(duplicate) if hasattr(channel, 'overwrites') else None
+                if overwrite is not None and mapped not in channel.overwrites:
+                    await channel.set_permissions(mapped, overwrite=overwrite,
+                                                  reason='GamerHQ moderator role merge')
+            await duplicate.delete(reason='GamerHQ moderator role merge (owner wish)')
+            notes.append(f'✅ Merged {duplicate.name} into {mapped.name}')
+        except discord.HTTPException:
+            notes.append(f'⚠️ {duplicate.name} could not be merged completely; check Manage Roles and review it.')
+            return notes
+    if mapped.name != new_name and all(n.startswith('✅') for n in notes):
+        try:
+            await mapped.edit(name=new_name, reason='GamerHQ moderator role merge')
+            notes.append(f'✅ Moderator role renamed to {new_name}')
+        except discord.HTTPException:
+            notes.append('⚠️ Moderator role could not be renamed; rename it in Roles.')
     return notes
