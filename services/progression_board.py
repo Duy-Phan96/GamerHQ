@@ -56,15 +56,12 @@ def source_lines(config):
 def render(config, leaderboard, *, now=None):
     """Return board text within Discord's limit. Leaderboard rows are opt-in only."""
     now = int(time.time() if now is None else now)
-    head = ["# 🏆 Progression", "Earn XP by taking part in this community, level up and climb the ranks.", "",
-            "## How to earn XP"]
-    head += source_lines(config) or ["XP sources are currently paused."]
-    ladder = progression_ranks.rank_ladder(config)
-    if ladder:
-        head += ["", "## Ranks"] + [f"• {safe(rank.name)} — Level {rank.level}" for rank in ladder[:12]]
+    # Owner wish 2026-12-17: XP sources and ranks live in the #xp-progression
+    # guide; the board shows only the opt-in leaderboard (no duplicate text).
+    head = ["# 🏆 Progression", "Top members who joined the leaderboard (opt-in)."]
     tail = ["", "Open `/profile` → **My Progression** to see your level and rank or to join the leaderboard.",
             f"-# Updated <t:{now}:R>"]
-    board = ["", "## Leaderboard"]
+    board = ["", "## 🏅 Leaderboard"]
     if not (leaderboard or {}).get("enabled"):
         board.append("The leaderboard is currently disabled.")
     else:

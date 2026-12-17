@@ -35,6 +35,8 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
             ChannelSpec("👤・choose-your-roles"),
             ChannelSpec("📘・guide"),
             ChannelSpec("🏆・xp-progression"),
+            # Owner wish 2026-12-17: #suggestions lives in START HERE.
+            ChannelSpec("💡・suggestions"),
             ChannelSpec("🎯・looking-for-group"),
             ChannelSpec("🆘・need-support"),
             ChannelSpec("💜・support-gamerhq"),
@@ -45,15 +47,14 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
         (
             ChannelSpec("💬・general"),
             # Owner wish 2026-12-17: the shared gaming chat sits in COMMUNITY after #general.
-            ChannelSpec("💬・gaming-chat"),
+            ChannelSpec("🎮・gaming-chat"),
             ChannelSpec("💭・discussions", "forum"),
             ChannelSpec("🌍・hobbies", "forum"),
-            ChannelSpec("👋・newbies"),
+            ChannelSpec("🌱・newbies"),
             ChannelSpec("👋・introductions"),
-            ChannelSpec("🪪・membercards"),
+            ChannelSpec("📇・membercards"),
 
             ChannelSpec("🤖・bot-commands"),
-            ChannelSpec("💡・suggestions"),
         ),
     ),
     CategorySpec("🛒 MARKETPLACE", (ChannelSpec("📰・gaming-news"), ChannelSpec("🔥・gaming-deals"), ChannelSpec("🎁・free-games"), ChannelSpec("🛒・amazon"), ChannelSpec("🤖・ai-tools"), ChannelSpec("🇩🇪・electricity"))),

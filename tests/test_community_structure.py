@@ -92,6 +92,14 @@ class StructureTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(lfg.category, self.community)
         self.assertTrue(structure.lfg_layout_migrated(self.guild, lfg))
 
+    async def test_repair_keeps_suggestions_in_start_here(self):
+        # Owner wish 2026-12-17: #suggestions lives in START HERE; repair must not move it back.
+        await setup.repair_server(self.guild, self.bot)
+        public = structure.core_channel(self.guild, 'suggestions')
+        self.assertIs(public.category, self.start)
+        await setup.repair_server(self.guild, self.bot)
+        self.assertIs(structure.core_channel(self.guild, 'suggestions').category, self.start)
+
     async def test_private_legacy_games_refused_before_rename_or_mapping(self):
         legacy = self.guild.add_category('🎮 GAMING')
         legacy.overwrites[self.guild.default_role] = discord.PermissionOverwrite(view_channel=False)

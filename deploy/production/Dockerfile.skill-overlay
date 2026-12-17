@@ -20,6 +20,8 @@ COPY skill-wheels/ /tmp/skill-wheels/
 RUN set -e; ls /tmp/skill-wheels/*.whl >/dev/null; \
     for wheel in /tmp/skill-wheels/*.whl; do pip install --no-cache-dir --no-deps "$wheel"; done; \
     rm -rf /tmp/skill-wheels; pip check
+# The self-test compares installed Skills with this lock; ship the reviewed one.
+COPY requirements-skills.lock ./
 
 # Keep in sync with the source section of the main Dockerfile.
 COPY --chown=gamerhq:gamerhq bot.py config.py release_info.py VERSION CHANGELOG.md ./

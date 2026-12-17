@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc36] - 2026-12-17
+
+Host-only release on the RC35 image; Skills unchanged (Progression 0.5.0, Event Manager 0.1.13).
+
+- Board repair keeps `#suggestions` in START HERE (it still moved it back to COMMUNITY). The gaming-chat guide points to upcoming events in `#public-events` instead of "create an event", because event creation will become a request to the event team.
+- `#suggestions` belongs to START HERE (after `#xp-progression`, Duy moved it by hand); health no longer flags it there. Neighbouring channels get distinct emojis: `🌱・newbies`, `🎮・gaming-chat`, and `📇・membercards` (🪪 showed as an empty box). Apply Template renames only channels that still carry the exact old default name.
+- Progression board: own channel `🏅・leaderboard`, for now privately in 🔒 STAFF (owner wish 2026-12-17). The board shows only the opt-in leaderboard; XP sources and ranks stay in the `#xp-progression` guide (no duplicate text). Apply Template moves an existing board there.
+
+- Member cards no longer show the technical footer `GamerHQ · Profile · …` (owner wish 2026-12-17); existing cards lose it on their next refresh.
+- Member list: all other bots (Amazon, DISBOARD, Discadia, DS.ME, PatchBot, Top.gg, GamerHQ, …) are grouped under a new permissionless **🛠️ Server Bots** role by Server Structure → Apply Template.
+- `#gaming-chat` daily post is a reminder what the channel is for: ping the game role there and say what you want to play (game, mode, rank, when); the bot itself pings nobody. Apply Template updates the existing post only while it still shows the previous default text (owner wording 2026-12-17).
+
+- Release announcements: **Send** posts only the community text; the technical part stays in the staff preview in `server-log`. RC35 announcement title and intro without "big"/"biggest" (owner wish 2026-12-17).
+
+- Bot post previews in `server-log` have an **Edit** button: the owner changes title, community text and technical part in a form, the preview updates, **Send** posts the edited version (stored per server, `bot_post_override:<guild>:<post>`). An open preview from before this button is offered once more with Edit.
+- One Moderator role: Server Structure → Apply Template merges other plain moderator roles (for example `🔨 Moderator`) into the bot's mapped Moderator role (members and channel access move over, only reviewed moderator permissions are carried, the duplicate is deleted, the mapped role takes its name). Shown in the preview first.
+- Production Skill overlay now ships the reviewed `requirements-skills.lock`, so the self-test compares installed Skills with the released pins (RC35 showed "Version 0.5.0, lock pins 0.3.0" although 0.5.0 was correct).
+- Host-only overlay ships `requirements-skills.lock` too, so the Production self-test compares installed Skills with the released pins.
+- Member card button, member-card guide and announcement use 📇 instead of 🪪; gaming-chat guide heading 🎮.
+- Release announcement RC36 includes the RC35 text (RC35 was never sent): member cards emoji, leaderboard pointer removed, `#suggestions` in START HERE.
+
 ## [1.0.0-beta.2-rc35] - 2026-12-17
 
 Skills: XP & Progression 0.3.0 → 0.5.0, Event Manager 0.1.12 → 0.1.13 (reviewed Skill upgrade, `deploy/production/skill-upgrade.json`).
