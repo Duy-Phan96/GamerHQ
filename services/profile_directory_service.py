@@ -96,11 +96,9 @@ def render(member, record):
     # is still the exact consent artifact; nothing is posted without it.
     fields = set(store.FIELDS)
     # The clickable mention is the name (owner feedback 2026-12-17: a title with
-    # the same name looked doubled). It opens the Discord profile and never
-    # pings in an embed. The username follows only when it differs.
-    username = str(getattr(member, "name", "") or "")
-    handle = f" · {_bounded(username, 64)}" if username and username != member.display_name else ""
-    embed = discord.Embed(description=f"<@{member.id}>{handle}\nGamerHQ Member Profile")
+    # the same name looked doubled, and the username is not wanted). It opens
+    # the Discord profile and never pings in an embed.
+    embed = discord.Embed(description=f"<@{member.id}>\nGamerHQ Member Profile")
     avatar = member.display_avatar.url
     if avatar:
         embed.set_thumbnail(url=str(avatar))
