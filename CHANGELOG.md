@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Progression board: own channel `🏅・leaderboard`, for now privately in 🔒 STAFF (owner wish 2026-12-17). The board shows only the opt-in leaderboard; XP sources and ranks stay in the `#xp-progression` guide (no duplicate text). Apply Template moves an existing board there.
+
 - Production Skill overlay now ships the reviewed `requirements-skills.lock`, so the self-test compares installed Skills with the released pins (RC35 showed "Version 0.5.0, lock pins 0.3.0" although 0.5.0 was correct).
 
 ## [1.0.0-beta.2-rc35] - 2026-12-17

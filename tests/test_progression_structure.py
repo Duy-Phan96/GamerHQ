@@ -352,3 +352,41 @@ class TeamHoistTests(unittest.IsolatedAsyncioTestCase):
              patch.object(team, 'mapping', return_value=None):
             self.assertEqual(await groups.hoist_team_roles(guild), [])
             self.assertFalse(above.hoist)
+
+
+class LeaderboardChannelTests(unittest.IsolatedAsyncioTestCase):
+    """Owner wish 2026-12-17: the board gets its own #leaderboard, for now in STAFF."""
+
+    async def test_board_moves_to_staff_leaderboard_and_guide_stays(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, patch
+        import discord
+        from database import db
+        from services import progression_structure as ps
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        store = patch.object(db, 'DB_PATH', Path(tmp.name) / 't.db')
+        store.start()
+        self.addCleanup(store.stop)
+        db.init_db()
+        created = SimpleNamespace(id=900, name='🏅・leaderboard')
+        staff = SimpleNamespace(id=5, text_channels=[], create_text_channel=AsyncMock(return_value=created))
+        guild = SimpleNamespace(id=1, get_channel=lambda cid: None)
+        xp = SimpleNamespace(id=10, name='🏆・xp-progression')
+        changed = []
+        with patch.object(ps, '_staff', return_value=staff), \
+                patch.object(ps.progression_board, 'stored_channel_id', return_value=10), \
+                patch.object(ps, 'retire_board', AsyncMock()) as retire, \
+                patch.object(ps.progression_board, 'build', AsyncMock(return_value='# 🏆 Progression\n')), \
+                patch.object(ps.progression_board, 'publish', AsyncMock()) as publish, \
+                patch('services.server_service.upsert_fixed_message', AsyncMock()) as guide, \
+                patch('cogs.server.resolve_channel_placeholders', side_effect=lambda g, t: t):
+            await ps.publish(guild, xp, None, {}, 7, changed)
+        self.assertIs(guide.await_args.args[0], xp)            # guide stays in #xp-progression
+        self.assertIs(publish.await_args.args[1], created)     # board goes to #leaderboard
+        retire.assert_awaited_once()
+        staff.create_text_channel.assert_awaited_once()
+        self.assertEqual(db.get_setting(ps.leaderboard_key(guild)), '900')
+        self.assertTrue(any('leaderboard' in line for line in changed))
