@@ -41,7 +41,7 @@ class GamingChatPostTests(unittest.IsolatedAsyncioTestCase):
         self.tmp.cleanup()
 
     async def test_creates_once_daily_and_preview_note_disappears(self):
-        self.assertIn('Find teammates', await post.pending(self.guild, self.bot))
+        self.assertIn('Find teammates', ' '.join(await post.pending(self.guild, self.bot)))
         changed, failed = [], []
         await post.ensure(self.guild, self.bot, 7, changed, failed)
         self.assertEqual(failed, [])
@@ -49,7 +49,7 @@ class GamingChatPostTests(unittest.IsolatedAsyncioTestCase):
         created = self.posts[0]
         self.assertEqual((created['channelId'], created['schedule']['type']), (50, 'daily'))
         self.assertIn('<#60>', created['content'])
-        self.assertIsNone(await post.pending(self.guild, self.bot))
+        self.assertEqual(await post.pending(self.guild, self.bot), [])
         # Owner deletes the post later: never recreated.
         self.posts.clear()
         await post.ensure(self.guild, self.bot, 7, changed, failed)
@@ -65,7 +65,7 @@ class GamingChatPostTests(unittest.IsolatedAsyncioTestCase):
     async def test_disabled_skill_or_missing_channel_does_nothing(self):
         self.runtime.status.return_value = SimpleNamespace(installed=True, enabled=False)
         await post.ensure(self.guild, self.bot, 7, [], [])
-        self.assertIsNone(await post.pending(self.guild, self.bot))
+        self.assertEqual(await post.pending(self.guild, self.bot), [])
         self.runtime.call_management.assert_not_awaited()
 
     async def test_failure_is_reported_not_raised(self):
@@ -73,3 +73,59 @@ class GamingChatPostTests(unittest.IsolatedAsyncioTestCase):
         failed = []
         await post.ensure(self.guild, self.bot, 7, [], failed)
         self.assertTrue(failed[0].startswith('[GAMING CHAT]'))
+
+
+class GamingChatPlacementTests(unittest.IsolatedAsyncioTestCase):
+    """Owner wish 2026-12-17: #gaming-chat belongs in COMMUNITY after #general."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.patch = patch.object(db, 'DB_PATH', Path(self.tmp.name) / 't.db')
+        self.patch.start()
+        db.init_db()
+        db.set_setting('gaming_chat_post:1', 'p1')  # post already exists
+        general = SimpleNamespace(id=10, name='💬・general', position=3)
+        self.community = SimpleNamespace(id=2, name='💬 COMMUNITY', text_channels=[general])
+        self.games = SimpleNamespace(id=3, name='🎮 GAMES', text_channels=[])
+        self.channel = SimpleNamespace(id=50, name='💬・gaming-chat', category=self.games, edit=AsyncMock())
+        self.guild = SimpleNamespace(id=1, owner_id=7)
+        self.bot = SimpleNamespace(skill_runtime=None)
+        self.patches = [
+            patch('services.community_structure_service.core_channel', side_effect=lambda g, n: self.channel if n == 'gaming-chat' else None),
+            patch('services.community_structure_service.core_category', side_effect=lambda g, n: self.community if n == 'community' else None),
+        ]
+        for item in self.patches:
+            item.start()
+
+    def tearDown(self):
+        for item in self.patches:
+            item.stop()
+        self.patch.stop()
+        self.tmp.cleanup()
+
+    async def test_games_copy_moves_after_general(self):
+        self.assertEqual(await post.pending(self.guild, self.bot),
+                         ['Gaming chat: move #gaming-chat to COMMUNITY (after #general)'])
+        changed, failed = [], []
+        await post.ensure(self.guild, self.bot, 7, changed, failed)
+        self.channel.edit.assert_awaited_once()
+        options = self.channel.edit.await_args.kwargs
+        self.assertEqual((options['category'], options['position'], options['sync_permissions']), (self.community, 4, False))
+        self.assertEqual((failed, len(changed)), ([], 1))
+
+    async def test_owner_placement_elsewhere_is_kept(self):
+        self.channel.category = SimpleNamespace(id=9, name='🎉 LOUNGE')
+        self.assertEqual(await post.pending(self.guild, self.bot), [])
+        await post.ensure(self.guild, self.bot, 7, [], [])
+        self.channel.edit.assert_not_awaited()
+
+    async def test_already_in_community_is_untouched(self):
+        self.channel.category = self.community
+        await post.ensure(self.guild, self.bot, 7, [], [])
+        self.channel.edit.assert_not_awaited()
+
+    async def test_move_failure_is_reported(self):
+        self.channel.edit.side_effect = RuntimeError('forbidden')
+        failed = []
+        await post.ensure(self.guild, self.bot, 7, [], failed)
+        self.assertIn('could not be moved', failed[0])

@@ -1,8 +1,10 @@
 """Recurring "find teammates" reminder in #gaming-chat (owner wish 2026-12-17).
 
-Server Structure creates ``#gaming-chat`` in GAMES. When the Recurring Posts
-Skill is enabled, the same Apply Template follow-up adds one daily reminder
-there that tells members to ping a game role or people to find teammates.
+Server Structure creates ``#gaming-chat`` in COMMUNITY after ``#general``; an
+older copy in GAMES is moved there once by Apply Template (owner wish
+2026-12-17). When the Recurring Posts Skill is enabled, the same follow-up adds
+one daily reminder there that tells members to ping a game role or people to
+find teammates.
 
 Idempotent: the post is created at most once per server (setting
 ``gaming_chat_post:<guild>``); an owner who edits, pauses or deletes it in
@@ -50,6 +52,34 @@ def _channel(guild):
         return None
 
 
+def _community(guild):
+    from services.community_structure_service import core_category
+    try:
+        return core_category(guild, 'community')
+    except Exception:
+        return None  # Conflicting identities: never guess a destination.
+
+
+def _misplaced(guild, channel):
+    """Only a copy in GAMES moves; any other owner placement is kept."""
+    from services.community_structure_service import alias
+    category = getattr(channel, 'category', None)
+    community = _community(guild)
+    return (community is not None and category is not None and category.id != community.id
+            and alias(category.name) in {'games', 'gaming'})
+
+
+async def _move_to_community(guild, channel, changed):
+    community = _community(guild)
+    from services.community_structure_service import alias
+    general = next((c for c in getattr(community, 'text_channels', ()) if alias(c.name) == 'general'), None)
+    options = {'category': community, 'sync_permissions': False, 'reason': 'GamerHQ gaming chat placement'}
+    if general is not None and isinstance(getattr(general, 'position', None), int):
+        options['position'] = general.position + 1
+    await channel.edit(**options)
+    changed.append(f'[GAMING CHAT] Moved #{channel.name} to COMMUNITY (after #general)')
+
+
 async def _enabled(runtime, guild):
     if runtime is None:
         return False
@@ -71,24 +101,34 @@ async def _existing(runtime, guild, channel, actor_id):
 
 
 async def pending(guild, bot):
-    """Read-only: the follow-up note for the template preview, or None."""
-    if db.get_setting(setting_key(guild)):
-        return None
+    """Read-only: follow-up notes for the template preview (possibly empty)."""
+    notes = []
     channel = _channel(guild)
+    if channel is None:
+        return notes
+    if _misplaced(guild, channel):
+        notes.append('Gaming chat: move #gaming-chat to COMMUNITY (after #general)')
+    if db.get_setting(setting_key(guild)):
+        return notes
     runtime = getattr(bot, 'skill_runtime', None)
-    if channel is None or not await _enabled(runtime, guild):
-        return None
-    if await _existing(runtime, guild, channel, guild.owner_id):
-        return None
-    return 'Gaming chat: add the daily "Find teammates" recurring post (18:00 Europe/Berlin)'
+    if not await _enabled(runtime, guild) or await _existing(runtime, guild, channel, guild.owner_id):
+        return notes
+    notes.append('Gaming chat: add the daily "Find teammates" recurring post (18:00 Europe/Berlin)')
+    return notes
 
 
 async def ensure(guild, bot, actor_id, changed, failed):
     """Template follow-up. Never raises; reports into changed/failed."""
+    channel = _channel(guild)
+    if channel is not None and _misplaced(guild, channel):
+        try:
+            await _move_to_community(guild, channel, changed)
+        except Exception as error:
+            log.warning('Gaming chat move failed guild=%s (%s)', guild.id, type(error).__name__)
+            failed.append('[GAMING CHAT] #gaming-chat could not be moved to COMMUNITY; check Manage Channels.')
     try:
         if db.get_setting(setting_key(guild)):
             return
-        channel = _channel(guild)
         runtime = getattr(bot, 'skill_runtime', None)
         if channel is None or not await _enabled(runtime, guild):
             return
