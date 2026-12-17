@@ -77,6 +77,10 @@ guides) shipped in RC35/RC36.
 - Leaderboard and Recent XP for members again, once Recent XP works reliably
   (removed from My Progression by #652).
 - More achievements after #650, based on what members actually do.
+- **Partner purchase achievements** (owner 2026-12-17): achievements for purchases
+  through partner links (Instant Gaming, Amazon), only when a purchase can be
+  matched to one member without doubt (e.g. a SubID per member). Check feasibility,
+  partner terms and data protection first.
 - Marketing dailies run in the separate marketing project, not in this repo.
 
 ## Admin UX simplification
