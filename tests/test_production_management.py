@@ -223,8 +223,10 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         from urllib.parse import parse_qs, urlparse
 
         owner = self.actor()
-        self.assertIn('Host Permission Check', [b.label for b in ManagementView(self.guild, owner.id).children])
-        self.assertNotIn('Host Permission Check', [b.label for b in ManagementView(self.guild, owner.id + 1).children])
+        from cogs.server_management import MANAGE_AREAS, ManageAreaView
+        area = next(a for a in MANAGE_AREAS if a[0] == 'Server & Structure')
+        self.assertIn('Host Permission Check', [b.label for b in ManageAreaView(self.guild, owner.id, area).children])
+        self.assertNotIn('Host Permission Check', [b.label for b in ManageAreaView(self.guild, owner.id + 1, area).children])
         self.assertIn('Host Permission Check', [b.label for b in ServerTemplatesView(self.guild, owner.id).children])
         report = dict(state='MISSING', reason='Manage Messages missing', missing=('manage_messages',),
                       features=(('Support tickets', ('manage_messages',)),))
@@ -245,7 +247,8 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         )
 
         owner = self.actor()
-        manage = ManagementView(self.guild, owner.id)
+        from cogs.server_management import MANAGE_AREAS, ManageAreaView
+        manage = ManageAreaView(self.guild, owner.id, next(a for a in MANAGE_AREAS if a[0] == 'Members'))
         labels = [child.label for child in manage.children if isinstance(child, discord.ui.Button)]
         self.assertIn('Member Onboarding', labels)
 
@@ -325,7 +328,8 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         self.guild.premium_subscriber_role = booster
         db.set_setting(f'managed_category:{self.guild.id}:community', self.community.id)
 
-        manage = ManagementView(self.guild, owner.id)
+        from cogs.server_management import MANAGE_AREAS, ManageAreaView
+        manage = ManageAreaView(self.guild, owner.id, next(a for a in MANAGE_AREAS if a[0] == 'Members'))
         labels = [child.label for child in manage.children if isinstance(child, discord.ui.Button)]
         self.assertIn('Server Boosters', labels)
 
@@ -362,7 +366,8 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         runtime = SimpleNamespace(statuses=AsyncMock(return_value=(status,)))
         interaction.client.skill_runtime = runtime
 
-        manage = ManagementView(self.guild, owner.id)
+        from cogs.server_management import MANAGE_AREAS, ManageAreaView
+        manage = ManageAreaView(self.guild, owner.id, next(a for a in MANAGE_AREAS if a[0] == 'Community Features'))
         self.assertIn('Skills', [child.label for child in manage.children if isinstance(child, discord.ui.Button)])
 
         await open_skills(interaction, self.guild, owner.id)
@@ -398,7 +403,7 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         labels = [child.label for child in view.children if isinstance(child, discord.ui.Button)]
         self.assertEqual(
             labels,
-            ['XP Sources', 'Level Curve', 'Achievements', 'Rewards', 'Announcements', 'Back to Skill'],
+            ['XP Sources', 'Level Curve', 'Achievements', 'Rewards', 'Announcements', 'Public Board', 'Say Thanks', 'Back to Skill'],
         )
         self.assertIn('future web dashboard', _progression_overview(config))
 
@@ -684,17 +689,23 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         db.set_setting('managed_channel:1:server-log', destination.id)
         destination.send = AsyncMock()
         from services.health_service import Finding
+        # Release announcement previews (services.bot_posts) depend on VERSION and
+        # have their own tests; keep this test independent of the release channel.
         with patch('release_info.get_commit', return_value='a'*40), patch('services.health_service.scan', new_callable=AsyncMock,
-                return_value=[Finding('private-mapping-key', 'REPAIRABLE', 'private-value')]):
+                return_value=[Finding('private-mapping-key', 'REPAIRABLE', 'private-value')]), \
+                patch('services.bot_posts.offer', new_callable=AsyncMock):
             await log.startup(self.guild, None)
             await log.startup(self.guild, None)
-        self.assertEqual(destination.send.await_count, 2)  # deployment plus one warning, no repeats
+        # deployment, self-test report and one warning; no repeats on reconnect
+        self.assertEqual(destination.send.await_count, 3)
+        self.assertTrue(destination.send.await_args_list[1].kwargs['embed'].title.startswith('🧪 Self-Test'))
         notice = destination.send.call_args.kwargs['embed'].description
         self.assertIn('/server manage', notice)
         self.assertNotIn('private-', notice)
-        with patch('release_info.get_commit', return_value='b'*40), patch('services.health_service.scan', new_callable=AsyncMock, return_value=[]):
+        with patch('release_info.get_commit', return_value='b'*40), patch('services.health_service.scan', new_callable=AsyncMock, return_value=[]), \
+                patch('services.bot_posts.offer', new_callable=AsyncMock):
             await log.startup(self.guild, None)
-        self.assertEqual(destination.send.await_count, 3)
+        self.assertEqual(destination.send.await_count, 5)  # new commit: deployment plus self-test
         destination.overwrites[self.guild.custom].view_channel = True
         self.assertFalse(await log.emit(self.guild, 'unsafe', 'Test', 'Safe'))
 

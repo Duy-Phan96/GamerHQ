@@ -128,7 +128,10 @@ def public_policy(guild, name, rights):
 def safe_rights(channel, name):
     from services.instant_gaming_service import CHANNELS, overwrites
     from services.onboarding_service import guide_overwrites
-    if name == 'free-games':
+    if name == 'membercards':
+        from services.profile_directory_policy import directory_overwrites
+        result = directory_overwrites(channel)
+    elif name == 'free-games':
         from services.support_service import free_games_overwrites
         result = free_games_overwrites(channel)
     elif name == 'amazon':

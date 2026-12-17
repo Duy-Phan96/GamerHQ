@@ -1,0 +1,151 @@
+"""Gaming Community forum defaults; never replace existing tags or posts."""
+import discord
+
+from services.server_service import ServerMessageError
+
+GUIDELINES = (
+    "Start a conversation, share your thoughts and connect with others. "
+    "Choose a relevant tag, keep discussions respectful, check existing topics "
+    "before creating a new one and avoid spam or unauthorized promotion."
+)
+TAGS = {
+    "discussions": (
+        ("Gaming", "🎮"), ("General Discussion", "💬"), ("Question", "❓"),
+        ("Event Ideas", "💡"), ("Recommendations", "⭐"), ("Polls", "📊"),
+        ("Feedback", "💭"),
+    ),
+    "hobbies": (
+        ("Movies & TV", "🎬"), ("Anime & Manga", "🍥"), ("Music", "🎵"),
+        ("Tech & Coding", "💻"), ("Sports & Fitness", "🏋️"), ("Food & Cooking", "🍳"),
+        ("Travel", "✈️"), ("Books", "📚"), ("Art & Creativity", "🎨"),
+        ("Photography", "📷"), ("Other", "🌍"),
+    ),
+}
+
+
+def creation_options(name):
+    """Only for a new forum. Discord assigns the tag IDs."""
+    return dict(
+        topic=GUIDELINES,
+        available_tags=[discord.ForumTag(name=label, emoji=emoji) for label, emoji in TAGS[name]],
+        default_layout=discord.ForumLayoutType.list_view,
+        default_auto_archive_duration=10080,
+    )
+
+
+def settings_issues(channel, name):
+    """Read-only; existing custom tags, IDs and posts are never overwritten."""
+    tags = {tag.name.casefold() for tag in channel.available_tags}
+    missing = [label for label, _ in TAGS[name] if label.casefold() not in tags]
+    issues = []
+    if missing:
+        issues.append("Default tags absent: " + ", ".join(missing))
+    if not any(not tag.moderated for tag in channel.available_tags):
+        issues.append("No member-selectable tag")
+    if not channel.flags.require_tag:
+        issues.append("Tag requirement disabled")
+    if channel.default_layout != discord.ForumLayoutType.list_view:
+        issues.append("List layout not selected")
+    if channel.default_auto_archive_duration != 10080:
+        issues.append("Default archive period differs from seven days")
+    if not channel.topic:
+        issues.append("Posting guidelines absent")
+    return issues
+
+
+async def require_tag(channel):
+    """Add the flag only; do not edit the tag inventory or existing threads."""
+    if not channel.flags.require_tag:
+        if not any(not tag.moderated for tag in channel.available_tags):
+            raise ServerMessageError("Forum has no member-selectable tag; review before requiring tags.")
+        return await channel.edit(require_tag=True, reason="Confirmed GamerHQ forum setup")
+    return channel
+
+
+def creation_issue(guild):
+    if "COMMUNITY" not in getattr(guild, "features", ()):
+        return "Enable Discord Community before creating forum channels."
+    return None
+
+
+DEFAULT_REACTION = "👍"
+WELCOME = {
+    "discussions": ("👋 Welcome to Discussions", "General Discussion",
+                    "Start a topic about anything gaming or community related.\n"
+                    "1. Press **New Post**, give it a clear title.\n"
+                    "2. Pick a tag so others can find it.\n"
+                    "3. React with 👍 to posts you like.\n\n"
+                    "Be respectful, search before posting, no spam or unauthorized promotion."),
+    "hobbies": ("👋 Welcome to Hobbies", "Other",
+                "Share what you enjoy besides gaming: movies, anime, music, sports, food, travel and more.\n"
+                "1. Press **New Post** and pick the matching hobby tag.\n"
+                "2. Show your hobbies as roles in the roles channel under **Interests & Notifications**.\n"
+                "3. React with 👍 to posts you like.\n\n"
+                "Be respectful and keep it friendly."),
+}
+
+
+def welcome_key(guild, name):
+    return f"forum_welcome:{guild.id}:{name}"
+
+
+async def ensure_starter(guild, name, forum, changed, failed):
+    """Owner repair: default reaction and one pinned bot welcome post. Idempotent.
+
+    Existing reactions, tags, posts and custom settings are kept; the welcome
+    post is created once and then only re-pinned, never duplicated.
+    """
+    from database import db
+    if forum.default_reaction_emoji is None:
+        try:
+            forum = await forum.edit(default_reaction_emoji=DEFAULT_REACTION,
+                                     reason="GamerHQ forum default reaction") or forum
+            changed.append(f"[FORUM] Set default reaction 👍 in #{name}")
+        except discord.HTTPException:
+            failed.append(f"[FORUM] Default reaction for #{name} could not be set; check Manage Channels.")
+    raw = db.get_setting(welcome_key(guild, name))
+    thread = None
+    if raw and str(raw).isdigit():
+        thread = guild.get_thread(int(raw)) if hasattr(guild, "get_thread") else None
+        if thread is None:
+            try:
+                thread = await guild.fetch_channel(int(raw))
+            except discord.NotFound:
+                thread = None
+            except discord.HTTPException:
+                failed.append(f"[FORUM] Welcome post in #{name} could not be checked; nothing created.")
+                return
+        if thread is not None and getattr(thread, "parent_id", None) != forum.id:
+            failed.append(f"[FORUM] Stored welcome post for #{name} is elsewhere; review it. Nothing created.")
+            return
+    if thread is None:
+        title, tag_name, content = WELCOME[name]
+        tags = [t for t in forum.available_tags if not t.moderated]
+        tag = next((t for t in tags if t.name.casefold() == tag_name.casefold()), tags[0] if tags else None)
+        try:
+            created = await forum.create_thread(name=title, content=content,
+                applied_tags=[tag] if tag else [], allowed_mentions=discord.AllowedMentions.none(),
+                reason="GamerHQ forum welcome post")
+        except discord.HTTPException:
+            failed.append(f"[FORUM] Welcome post in #{name} could not be created; check bot posting rights.")
+            return
+        thread = getattr(created, "thread", created)
+        db.set_setting(welcome_key(guild, name), thread.id)
+        changed.append(f"[FORUM] Created welcome post in #{name}")
+    if not getattr(getattr(thread, "flags", None), "pinned", False):
+        try:
+            await thread.edit(pinned=True, reason="GamerHQ forum welcome post")
+        except discord.HTTPException:
+            failed.append(f"[FORUM] Welcome post in #{name} could not be pinned; GamerHQ needs Manage Threads. Owner: /server manage → Server & Structure → Host Permission Check → Review Discord Authorization.")
+
+
+async def ensure_starters(guild, changed, failed):
+    from database import db
+    from services.channel_change_service import removed
+    for name in TAGS:
+        if removed(guild, name):
+            continue
+        raw = db.get_setting(f"managed_channel:{guild.id}:{name}")
+        forum = guild.get_channel(int(raw)) if raw and str(raw).isdigit() else None
+        if isinstance(forum, discord.ForumChannel):
+            await ensure_starter(guild, name, forum, changed, failed)

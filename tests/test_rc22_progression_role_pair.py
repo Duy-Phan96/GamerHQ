@@ -59,7 +59,7 @@ class Phase5ProgressionRolePairTests(unittest.IsolatedAsyncioTestCase):
             get_guild=lambda guild_id: next((g for g in self.bot.guilds if g.id == guild_id), None))
         self.runtime = GamerHQSkillRuntime(self.bot)
         self.addAsyncCleanup(self.runtime.close)
-        self.assertEqual(metadata.version("gamerhq-skill-xp-progression"), "0.3.0")
+        self.assertEqual(metadata.version("gamerhq-skill-xp-progression"), "0.5.0")
         report = load_external_skill_packages(self.runtime, ("progression",))
         self.assertEqual(report.loaded, ("progression",))
         self.assertEqual(report.unavailable, ())

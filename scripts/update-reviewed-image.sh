@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Owner-invoked Host-only update; exact prequalified local image; never build/pull.
+# Owner-invoked reviewed update (Host-only, or Skill versions exactly as in
+# deploy/production/skill-upgrade.json); exact prequalified local image; never build/pull.
 set -euo pipefail
 umask 077
 
@@ -58,7 +59,7 @@ BUILT="$("${SAFE[@]}" "$IMAGE" -c 'from pathlib import Path; print(Path("/app/BU
 # A separately qualified candidate source is allowed only when all runtime
 # build inputs are byte-identical to approved main. No moving branch build.
 git_owner cat-file -e "$BUILT^{commit}"
-git_owner diff --quiet "$BUILT" "$TARGET" -- Dockerfile .dockerignore requirements.txt requirements.lock requirements-skills.lock .env.example bot.py config.py release_info.py VERSION CHANGELOG.md cogs skill_runtime hosts skills services database tools data/games_seed.json data/game_catalog_expansion.json
+git_owner diff --quiet "$BUILT" "$TARGET" -- Dockerfile .dockerignore requirements.txt requirements.lock requirements-skills.lock .env.example bot.py config.py release_info.py VERSION CHANGELOG.md cogs skill_runtime hosts skills services database tools data/games_seed.json data/game_catalog_expansion.json data/release_announcements data/bot_posts data/guides
 [[ "$("${SAFE[@]}" "$IMAGE" -c 'from pathlib import Path; print(Path("/app/VERSION").read_text().strip())')" == "$(git_owner show "$TARGET:VERSION")" ]]
 [[ "$(docker image inspect "$IMAGE" --format '{{json .Config.Cmd}}')" == '["python","bot.py"]' ]]
 [[ "$(docker image inspect "$IMAGE" --format '{{.Config.WorkingDir}}')" == /app ]]
@@ -67,7 +68,13 @@ git_owner diff --quiet "$BUILT" "$TARGET" -- Dockerfile .dockerignore requiremen
 "${SAFE[@]}" -i "$OLD" - inventory < "$WORK/check.py" > "$WORK/old-skills.json"
 "${SAFE[@]}" -i "$IMAGE" - inventory < "$WORK/check.py" > "$WORK/new-skills.json"
 docker inspect gamerhq-bot --format '{{json .Config.Env}}' > "$WORK/running-env.json"
-compose config --format json 2>/dev/null | python3 "$WORK/check.py" compare "$WORK/old-skills.json" "$WORK/new-skills.json" "$WORK/running-env.json"
+# A Skill version change is allowed only as listed in the approved main commit.
+UPGRADE=()
+if git_owner cat-file -e "$TARGET:deploy/production/skill-upgrade.json" 2>/dev/null; then
+    git_owner show "$TARGET:deploy/production/skill-upgrade.json" > "$WORK/skill-upgrade.json"
+    UPGRADE=("$WORK/skill-upgrade.json")
+fi
+compose config --format json 2>/dev/null | python3 "$WORK/check.py" compare "$WORK/old-skills.json" "$WORK/new-skills.json" "$WORK/running-env.json" "${UPGRADE[@]}"
 ENV_HASH="$(sha256sum ../.env | cut -d' ' -f1)"
 COMPOSE_HASH="$(compose config --format json 2>/dev/null | sha256sum | cut -d' ' -f1)"
 rm -f -- "$WORK/running-env.json"

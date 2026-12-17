@@ -1,0 +1,84 @@
+# Automatic Staging updates from `develop`
+
+Owner decision 2026-12-16: Staging follows every `develop` head with green CI,
+without a click per update. One root command installs it; afterwards a systemd
+timer on the VPS does the work. It replaces the per-RC controller generations
+(`enroll_staging_rcNN.py`, `staging-rcNN-pilot-*.yml`) for routine updates.
+
+## How one run works (every 10 minutes)
+
+1. Read the running `gamerhq-staging-bot` container in the rootless Staging
+   daemon. An unhealthy bot is left alone (`HOST_NOT_HEALTHY`).
+2. Ask the public GitHub API for the `develop` head. It is a candidate only when
+   all required checks (`staging-web`, `staging-access`, `staging-rhel`,
+   `test (3.12)`, `test (3.14)`) succeeded on that exact commit.
+3. Download that commit and build `deploy/staging/Dockerfile.auto-overlay` on
+   top of the active image. All Python packages stay byte-identical unless:
+   - `requirements-skills.lock` changed: the public Skill pins are installed
+     (`pip --no-deps`, URLs pinned by commit or `#sha256`);
+   - `deploy/staging/private-skills.json` pins a version that is not installed:
+     the wheel must match the pinned SHA-256 (see below).
+   A change to `requirements.txt` or `requirements.lock` stops with
+   `BASE_DEPENDENCIES_CHANGED`; that needs an owner-built base image.
+4. Probe offline (`--network none`): `BUILD_COMMIT`, `pip check`, all sources
+   compile, no Skill disappeared, private pins installed.
+5. Stop the bot, snapshot `/app/runtime/data` (all tenant databases, last five
+   kept in `/var/lib/gamerhq-staging-auto-deploy/snapshots`), start the
+   candidate with the same Compose files and wait for Docker health and
+   `tools.container_health`.
+6. If the candidate is not healthy: restore the snapshot, start the previous
+   image and verify it (`ROLLED_BACK`, that commit is skipped from then on). If
+   that fails too, the updater latches `RECOVERY_REQUIRED` and does nothing
+   until the owner runs `clear-recovery`.
+
+Build failures keep the old bot running and are retried at most three times per
+commit. Production (`/opt/gamerhq`, its Docker daemon and data) is never touched:
+the service runs as `gamerhq-staging-bridge` and those paths are inaccessible.
+
+## Install (one root command)
+
+The command is generated per installer commit (the SHA-256 of the installer is
+part of it). It downloads `deploy/staging/install-auto-deploy.sh` from that exact
+commit, checks it, and the installer checks the updater against its pinned
+SHA-256 before installing:
+
+```bash
+C=<commit>; curl -fsSLo /root/install-auto-deploy.sh \
+  "https://raw.githubusercontent.com/Duy-Phan96/GamerHQ/$C/deploy/staging/install-auto-deploy.sh" \
+  && echo "<installer sha256>  /root/install-auto-deploy.sh" | sha256sum -c - \
+  && bash /root/install-auto-deploy.sh "$C"
+```
+
+Success prints `AUTO_DEPLOY_INSTALLED`. Re-running with a newer commit updates
+the updater; configuration and state are kept. `--uninstall` as second argument
+removes timer, service and wrapper.
+
+## Operate (as root)
+
+| Command | Effect |
+| --- | --- |
+| `gamerhq-staging-auto-deploy status` | deployed commit/image, previous image, last result |
+| `journalctl -u gamerhq-staging-auto-deploy -n 50` | log of the last runs |
+| `systemctl start gamerhq-staging-auto-deploy` | run now instead of waiting |
+| `gamerhq-staging-auto-deploy pause` / `resume` | stop or resume automatic updates |
+| `gamerhq-staging-auto-deploy retry` | retry a skipped/failed head once more |
+| `gamerhq-staging-auto-deploy clear-recovery` | after a manual fix of `RECOVERY_REQUIRED` |
+
+## Private Skill wheels
+
+`deploy/staging/private-skills.json` pins private Skills (today Event Manager)
+by version, release tag and wheel SHA-256. The updater looks for
+`<distribution>-<version>-py3-none-any.whl` in
+`/var/lib/gamerhq-staging-auto-deploy/wheels` and `/opt/gamerhq-staging/artifacts`.
+If missing, it downloads the release asset with a read-only token from
+`/etc/gamerhq-staging-auto-deploy/github-token` (owner-created, `root:<bridge group>`
+`0640`, never in Git). Without wheel and token the run stops with
+`PRIVATE_WHEEL_MISSING` and the old bot keeps running.
+
+## Not covered
+
+- Base dependency or Python version changes (owner-built base image).
+- Production: unchanged, see the release workflow.
+- The legacy controller workflows stay installed but their `health`/`smoke`
+  operations reject the new image (they are bound to the RC33 generation). Use
+  `status` above instead.

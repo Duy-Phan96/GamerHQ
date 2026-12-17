@@ -118,22 +118,25 @@ def guide_text(guild):
     voice_copy = (f'Join **➕ Create Voice** to create your own temporary room. '
                   f'Open **{voice_board.mention}** to manage your room.\n\n' if voice_board else
                   'Join **➕ Create Voice** for your own temporary room. Use `/voice manage` to manage it. Empty rooms are automatically removed.\n\n')
+    try:
+        progression = mention(guild, 'xp-progression')
+    except ServerMessageError:
+        progression = '#xp-progression'
     return (
-        '# 📘 GamerHQ Guide\n\nHere are GamerHQ’s main features and how to use them.\n\n'
+        '# 📘 GamerHQ Guide\n\nEverything you need on GamerHQ, in short. Feature guides follow below.\n\n'
         f'## 🎮 Games & Profile\nChoose games in **{mention(guild, "choose-your-games")}**. '
         f'Use **Update Profile** in **{mention(guild, "choose-your-roles")}** for personal details; use the other panels for gaming preferences and notifications.\n'
         '`/profile` — view your profile privately; open **My Progression** if shown.\n\n'
+        f'## 🏆 XP & Ranks\nBeing active earns XP, levels and ranks from Bronze to Legend. How it works: **{progression}**.\n\n'
         f'## 🎯 Looking for Group\nFind teammates in **{mention(guild, "looking-for-group")}**. Create events in **{mention(guild, "create-event")}** and browse public events in **{mention(guild, "public-events")}**.\n'
         '`/lfg create` — create a scheduled event\n`/lfg manage` — manage events you created\n`/lfg join-code` — join a private event\nEvents do not require a game selection; event posts include a Google Calendar link.\n\n'
         f'## 🤖 Bot Commands\nUse **{mention(guild, "bot-commands")}** for bot commands.\n\n'
-        '## 🎵 Music Bots\n**Jockie Music** — mainly Apple Music · `m!`\n**Pancake** — mainly Spotify · `p!`\nJoin a voice channel, then use a prefix with:\n'
-        '`play <song/link>` — play a song/playlist\n`skip` — skip (Pancake may use a vote)\n`pause` / `resume` — pause/continue\n`queue` — show the queue\n'
-        '`m!play <Apple Music song or playlist link>`\n`p!play <Spotify song or playlist link>`\n'
-        'Disconnect: `m!leave` / `p!stop`. More: `m!help`, `p!help` or official bot documentation.\n\n'
+        '## 🎵 Music Bots\n**Jockie Music** (Apple Music, `m!`) and **Pancake** (Spotify, `p!`). Join a voice channel, then:\n'
+        '`play <song/link>` · `skip` · `pause` / `resume` · `queue`\n'
+        'Example: `m!play <Apple Music link>` or `p!play <Spotify link>`. Disconnect: `m!leave` / `p!stop`. More: `m!help`, `p!help`.\n\n'
         f'## 💡 Suggestions\nOpen **{mention(guild, "suggestions")}** → **Submit Suggestion**. Ideas go privately to the team for review.\n\n'
         f'## 🏆 Events\nGame nights: **{mention(guild, "community-events")}**. Tournaments & giveaways: **Coming Soon**.\n\n'
-        '## 🔊 Temporary Voice\n' + voice_copy +
-        '## 🎥 Streamer Hub\nBeta — currently hidden.\n\n'
+        '## 🔊 Temporary Voice\n' + voice_copy
         + ticket_reference(guild) + '\n\n' + guide_reference(guild)
     )
 
@@ -180,7 +183,7 @@ async def migrate_boards(guild, changed, failed):
     if game_target and game_target.overwrites_for(guild.default_role).view_channel is False:
         raise ServerMessageError('MANUAL_REVIEW: GAMES category is private; public adoption refused.')
     # Resolve all targets before mutating; never adopt a per-game LFG channel.
-    channels = {name: core_channel(guild, name) for name in ('guide', 'suggestions', *EVENT_BOARDS, 'introductions')}
+    channels = {name: core_channel(guild, name) for name in ('guide', 'suggestions', *EVENT_BOARDS, 'introductions', 'membercards')}
     for name in ('guide', 'suggestions', 'create-event', 'public-events', 'community-events'):
         if not channels[name] and unique(guild.text_channels, name):
             raise ServerMessageError(f'#{name} exists outside the core categories; review its location before setup. No duplicate was created.')
@@ -213,6 +216,18 @@ async def migrate_boards(guild, changed, failed):
                 or board.overwrites_for(guild.default_role).view_channel is False
                 or board.category.overwrites_for(guild.default_role).view_channel is False):
             raise ServerMessageError(f'{name} is private, Skill-owned or has unexpected placement. Review its identity.')
+    # Member cards (#502) have their own bot-owned read-only channel. It must
+    # keep its exact public COMMUNITY identity: never move an adopted/private
+    # channel or discover a replacement by name. #introductions stays a normal
+    # member chat channel.
+    cards = channels['membercards']
+    cards_raw = db.get_setting(resource_key(guild, 'membercards'))
+    if cards_raw and (cards is None or str(cards.id) != str(cards_raw)):
+        if not removed(guild, 'membercards'):
+            raise ServerMessageError('Member cards binding unavailable; manual review required.')
+    if cards:
+        from services.profile_directory_policy import check_candidate
+        check_candidate(guild, cards, community, allow_unmapped=True)
     events = core_category(guild, 'events')
     staff_categories = [c for c in guild.categories if alias(c.name) in STAFF_ALIASES]
     if len(staff_categories) > 1:
@@ -287,6 +302,22 @@ async def migrate_boards(guild, changed, failed):
             await set_read_only(channels[name])
     if channels['introductions']:
         await set_writable(channels['introductions'])
+    if not removed(guild, 'membercards'):
+        db.set_setting(f'managed_category:{guild.id}:community', community.id)
+        if not cards:
+            # Read-only for members from creation; only the bot posts cards.
+            import discord
+            from types import SimpleNamespace
+            from services.profile_directory_policy import directory_overwrites
+            empty = SimpleNamespace(guild=guild, name='membercards', overwrites={},
+                                    overwrites_for=lambda target: discord.PermissionOverwrite())
+            cards = await community.create_text_channel(
+                '🪪・membercards', overwrites=directory_overwrites(empty),
+                topic='Member cards. Share yours with Show on member card in #choose-your-roles.',
+                reason='GamerHQ member cards')
+            changed.append('Created COMMUNITY/membercards')
+        db.set_setting(resource_key(guild, 'membercards'), cards.id)
+        await set_read_only(cards)
     if not staff:
         failed.append('No suitable STAFF category exists; staff-suggestions was not created. Create/review STAFF, then rerun setup. Submissions remain unavailable.')
     else:

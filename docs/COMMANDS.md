@@ -22,8 +22,8 @@ owner's first-time wizard (with advanced rerun after completion); `/server dev`
 contains owner-only technical tools. Legacy technical commands below remain for
 compatibility. See [operations](PRODUCTION_OPERATIONS.md).
 
-- `/server manage` — Owner/admin: structure, roles, integrations, managed messages, Games, features and private Server Log. Games offers the library, channels, candidates and suggestion guidance.
-- `/server dev` — Owner only: Health, Reconcile, Repair, Duplicate Scan, Production Doctor CLI guidance, Resource Mappings, Raw Diagnostics and Legacy Game Migration.
+- `/server manage` — Owner/admin: five areas, Server & Structure, Members, Community Features, Logs and Help. Exact buttons: [ADMIN_MENUS.md](ADMIN_MENUS.md).
+- `/server dev` — Owner only: Self-Test, Health, Configuration Preview, Reconcile, Repair, Duplicate Scan, Legacy Game Migration and Production Doctor CLI guidance.
 - `/deals import-gocdkeys` — Owner/admin: choose promotion_type AUTO (default), DEAL or GIVEAWAY; paste 1–10 partner links into the modal, review paginated results, optionally Edit Titles/notes, then Post New Promotions or Cancel. URL duplicates and existing delivery claims are skipped. See [manual import](GOCDKEYS.md#manual-batch-import).
 
 - `/deals create` — Owner/admin: select Amazon, Instant Gaming, GoCDKeys or Other; enter prices and a verified product/affiliate URL; Preview → Post Deal / Edit / Cancel. Optional image URL; promotion_type DEAL (default) targets gaming-deals, GIVEAWAY targets giveaways and offers optional prize/end date/note instead of prices. See [curated deals](DEALS.md).
@@ -108,3 +108,8 @@ or Ignore. Ignored/created candidates are not posted repeatedly.
 
 Owner Server Dev → Legacy Game Migration previews reusing the recorded chat ID.
 Old LFG/create-voice channels and categories remain for separate reviewed cleanup.
+
+- `/community post` — Owner or moderator: compose, preview and confirm a message in the current public text/news channel or open public thread. No destination argument.
+- `/community poll [multiple]` — same current chat; create a native Discord poll with 2–10 distinct answers, duration 1–168 hours (default 24), single choice by default. Requires Create Polls permission for the bot; no custom voting or scheduler.
+- `/community forum-post forum:<forum>` — create a new topic with title and selected tags in a linked discussions/hobbies forum. Discord's top-level forum is not a normal chat, so this is the only explicit destination selection.
+- All three use private preview, one-time confirmation and audit; private destinations excluded, no new managed pins or recurring jobs.

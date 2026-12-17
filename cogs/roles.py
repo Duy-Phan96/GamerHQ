@@ -138,6 +138,12 @@ class RoleSelectionSession(discord.ui.View):
 
 
 async def open_profile(interaction):
+    # The persistent launcher and server tour intentionally keep their identity.
+    from cogs.profile_editor import open_editor
+    await open_editor(interaction)
+
+
+async def open_roles_preferences(interaction):
     if not interaction.guild or not isinstance(interaction.user, discord.Member):
         return await interaction.response.send_message('Use this inside GamerHQ.', ephemeral=True)
     await interaction.response.defer(ephemeral=True)
@@ -206,6 +212,24 @@ class ChooseRolesHubView(discord.ui.View):
     )
     async def select_roles(self, interaction: discord.Interaction, button: discord.ui.Button):
         await open_profile(interaction)
+
+    @discord.ui.button(
+        label="Preview member card",
+        emoji="🪪",
+        style=discord.ButtonStyle.secondary,
+        custom_id="gamerhq:roles:membercard",
+    )
+    async def show_membercard(self, interaction: discord.Interaction, button: discord.ui.Button):
+        from cogs.profile_editor import open_membercard
+        await open_membercard(interaction)
+
+    @discord.ui.button(
+        label="Personal Details",
+        style=discord.ButtonStyle.secondary,
+        custom_id="gamerhq:roles:personal",
+    )
+    async def personal_details(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await open_roles_preferences(interaction)
 
 
 class RoleSuggestionView(discord.ui.View):

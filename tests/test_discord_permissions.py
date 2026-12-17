@@ -31,7 +31,7 @@ def guild_permissions_fixture(**flags):
     return guild, host
 
 
-def test_core_install_url_only_requests_core_mask():
+def test_core_install_url_requests_core_and_recommended_mask():
     query = parse_qs(urlparse(access.core_install_url(123)).query)
     granted = discord.Permissions(int(query['permissions'][0]))
     assert query['integration_type'] == ['0']
@@ -39,7 +39,8 @@ def test_core_install_url_only_requests_core_mask():
     assert granted.pin_messages
     assert granted.manage_messages
     assert set(access.TICKET_WRITE) <= set(access.CORE_INSTALL)
-    assert granted == discord.Permissions(**dict.fromkeys(access.CORE_INSTALL, True))
+    assert granted == discord.Permissions(**dict.fromkeys((*access.CORE_INSTALL, *access.RECOMMENDED_INSTALL), True))
+    assert granted.manage_threads and 'manage_threads' not in access.CORE_INSTALL
     assert granted.manage_guild and granted.move_members and granted.connect and granted.speak
     assert granted.create_instant_invite
     assert not (granted.administrator or granted.create_events or granted.manage_events)
@@ -133,3 +134,16 @@ def test_template_missing_permission_prevents_apply_and_completion():
     assert not server_templates.can_apply(draft)
     assert server_templates.core_remaining(draft) == 1
     assert list(server_templates.remaining_structure(draft)) == ['Host permissions · Manage Messages missing']
+
+
+def test_missing_recommended_permission_never_gates_core():
+    """Manage Threads (forum welcome pins) is requested, not required: a host
+    without it still passes admission and setup (Staging rollback 2026-12-17)."""
+    async def check():
+        guild, host = guild_permissions_fixture(**dict.fromkeys(access.CORE_INSTALL, True))
+        host.permissions.manage_threads = False
+        report = await access.core_permission_report(guild)
+        assert report['state'] == 'PASS' and report['missing'] == ()
+        assert dict(report['recommended']) == {'Community forums (pin welcome posts)': ('manage_threads',)}
+        assert await access.installation_issues(guild, access.CORE_INSTALL) == ''
+    asyncio.run(check())

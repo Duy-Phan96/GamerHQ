@@ -36,12 +36,14 @@ bypass, no force-push.
 5. Test locally/test-server against a backed-up database.
 6. Merge into `develop` only after the feature works.
 7. When a coherent GamerHQ server milestone is ready, create a `release/<version>` branch and change `VERSION` from the `-dev` value to the exact `-rcN` candidate. Fill the [Server Release Snapshot](docs/development/SERVER_RELEASE_SNAPSHOT.md) and run `RELEASE_CHECKLIST.md`.
+   Staging follows `develop` automatically once the [auto-deploy timer](deploy/staging/AUTO_DEPLOY.md) is installed: every head with green required CI is deployed there without a click.
 8. Freeze and validate that exact candidate; do not silently advance it to a newer `develop` head.
 9. Complete the required GamerHQ Discord/VPS acceptance for that exact candidate.
 10. Merge/tag on `main` only after the release candidate passes. `main` must never retain a `-dev` version.
-11. Record the release tag `v<VERSION>` on the reviewed `main` commit. As of RC33 no Host tags exist yet; start with the next accepted candidate.
-12. Production activation is an owner-run VPS step with its own backup and rollback path. Today there are three paths: `scripts/update.sh` (fast-forward and build on the VPS), `scripts/update-reviewed-image.sh` (pre-qualified image, rejects Skill version changes) and the one-time `scripts/activate_reviewed_rc33.py`. A version-independent activation path is still open (#528); until it exists, pick the path per candidate in its release snapshot.
-13. After release planning advances, update `develop` once to the next planned `-dev` version; do not reuse an older accepted release number.
+11. After owner acceptance, record the release tag `v<VERSION>` on the accepted `main` commit with the `Release tag` workflow (`workflow_dispatch` on `main`, input `commit`). It refuses `-dev` versions, commits outside `main` and moving an existing tag. First Host tag: `v1.0.0-beta.2-rc34`.
+12. Before the release PR to `main`: update the README status table and [docs/ROADMAP.md](docs/ROADMAP.md), add `data/release_announcements/<VERSION>.md` (remove `Draft:`) and a guide in `data/guides/` for each new member-facing feature ([guide](docs/development/RELEASE_ANNOUNCEMENTS.md)). After activation the owner sends or skips the preview in `server-log`.
+13. Production activation is an owner-run VPS step with its own backup and rollback path. Today there are three paths: `scripts/update.sh` (fast-forward and build on the VPS), `scripts/update-reviewed-image.sh` (pre-qualified image, rejects Skill version changes) and the one-time `scripts/activate_reviewed_rc33.py`. A version-independent activation path is still open (#528); until it exists, pick the path per candidate in its release snapshot.
+14. After release planning advances, update `develop` once to the next planned `-dev` version; do not reuse an older accepted release number.
 
 ## Changelog discipline
 

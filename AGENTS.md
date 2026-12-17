@@ -30,6 +30,14 @@ Treat these as **distinct workstreams with separate backlogs, release gates and 
 
 **Next concrete product priority:** use the canonical roadmap's dated launch register and current gate; Games → role selector → game visibility → game-specific channels remain required before Production. Reuse `docs/GAME_SYSTEM.md`, the existing Games management/Show Game preview, and persisted game/channel ownership. Plan any missing channels by verified role/game inventory; only create/move with explicit scoped confirmation, preserve IDs/history, and run member-permission and duplicate-prevention checks. Follow with the existing LFG/events, voice, onboarding, permissions and bug backlog. Use [GamerHQ product roadmap](docs/development/GAMERHQ_PRODUCT_ROADMAP.md) as the canonical ordered backlog for this initiative.
 
+## Documentation and release communication (owner decision, 2026-12-16)
+
+- **Required reading first:** [docs/ROADMAP.md](docs/ROADMAP.md) (live / in progress / next) before selecting or starting work.
+- **Required upkeep:** documentation is part of done. In the same PR, update `docs/ROADMAP.md` when a feature starts, merges, ships or is dropped; update the affected feature docs and `CHANGELOG.md`.
+- **Every Production release** also updates the README status table (version, date, in development), moves released rows to *Live* in `docs/ROADMAP.md`, and adds `data/release_announcements/<VERSION>.md` written for members (benefit + where to go) with a short Technical part.
+- **Every member-facing feature** gets a guide in `data/guides/` in the same release; the bot keeps `#guide` in sync without duplicates.
+- To publish through the bot, add a file (`data/bot_posts/`); never ask for or use a bot token. The bot only previews posts in the Staff `server-log`; the owner decides with Send or Skip. Never post to a public channel without that owner action. See [announcements, bot posts and guides](docs/development/RELEASE_ANNOUNCEMENTS.md).
+
 ## Invariants
 
 - GamerHQ acceptance uses repository tools, Discord/Host APIs and protected VPS workflows. Do not use Computer Use or control the owner's desktop unless the owner explicitly requests it.
@@ -44,6 +52,7 @@ Treat these as **distinct workstreams with separate backlogs, release gates and 
 - Production is `/opt/gamerhq/app` on `main`; `/opt/gamerhq/data` is authoritative runtime state. Follow [production rules](PRODUCTION_RULES.md) and [operations](docs/PRODUCTION_OPERATIONS.md) for Remote SSH work.
 - Never read/expose real `.env` values. Back up before DB/schema work; no local + VPS bot against the live guild, force-push, `reset --hard`, automatic deploy or uncontrolled Discord deletion.
 - Normal administration starts at `/server manage`; first-time setup is `/server setup`, technical tools belong under owner-only `/server dev`. Preserve the existing confirmed operation services.
+- **Admin menus (owner request 2026-12-16):** [docs/ADMIN_MENUS.md](docs/ADMIN_MENUS.md) is the binding list of buttons under `/server manage` and `/server dev`. Before any click-by-click guide to the owner, check the exact labels there and in the code; never name a button that does not exist (there is no "Update/Repair" button). A PR that adds, renames, moves or removes such a button updates that file.
 
 ## Progressive enhancement
 
@@ -104,6 +113,8 @@ Apply this policy to Host, Skills, Web and future platform components. See
 Start with the relevant row; do not load every document or historical report.
 | Task | Reference |
 | --- | --- |
+| Current status, what is live / next | [Roadmap and live status](docs/ROADMAP.md) |
+| Announcements, bot posts, #guide | [Announcements, posts and guides](docs/development/RELEASE_ANNOUNCEMENTS.md) |
 | SDLC / Definition of Done | [Software Development Lifecycle](docs/development/SDLC.md) |
 | Launch continuation / repeated failures | [Incident learning and current checkpoint](docs/development/LAUNCH_INCIDENT_LEARNING.md) |
 | Repository ownership / handoffs | [Repository Ownership and Handoffs](docs/development/REPOSITORY_OWNERSHIP_AND_HANDOFFS.md) |
@@ -111,6 +122,7 @@ Start with the relevant row; do not load every document or historical report.
 | AI-assisted development | [AI Development SOP](docs/sop/SOP-008-ai-assisted-development.md) |
 | Workflow, validation, prompt examples | [Development workflow](docs/DEVELOPMENT_WORKFLOW.md) |
 | Module ownership and startup | [Architecture](docs/ARCHITECTURE.md) |
+| Buttons in `/server manage` and `/server dev` | [Admin menus](docs/ADMIN_MENUS.md) |
 | Channels, roles, IDs and repair | [Server structure](docs/SERVER_STRUCTURE.md) |
 | Visibility and overwrites | [Permissions](docs/PERMISSIONS.md) |
 | Managed pins and editor | [Managed messages](docs/MANAGED_MESSAGES.md) |

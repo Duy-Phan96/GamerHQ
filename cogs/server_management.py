@@ -11,7 +11,27 @@ from cogs.server import RoleAdminSession
 from cogs.report_views import ReportErrors
 from skill_runtime.contracts.schedule import DailySchedule, IntervalSchedule, WeeklySchedule, schedule_from_dict
 
-TITLE = '# ⚙️ GamerHQ Server Management\nManage the most important GamerHQ settings.'
+TITLE = ('# ⚙️ GamerHQ Server Management\nChoose an area. Every change shows a preview first.\n'
+         '• **Server & Structure** — check, set up or repair channels, roles and permissions\n'
+         '• **Members** — onboarding, boosters and support\n'
+         '• **Community Features** — games, Skills (XP, events), pinned messages, lobbies, bots\n'
+         '• **Logs** — private server log and owner change log\n'
+         '• **Help** — where to find what')
+
+# (area, intro, [(button label, ManagementView method, owner only)])
+MANAGE_AREAS = (
+    ('Server & Structure', 'Check the server, set up or repair channels and roles, review permissions.', (
+        ('Server Check', 'server_check', False), ('Server Structure', 'structure', False),
+        ('Roles & Permissions', 'roles', False), ('Host Permission Check', 'host_permissions', True))),
+    ('Members', 'Member onboarding, booster perks and the Support entry.', (
+        ('Member Onboarding', 'member_onboarding', False), ('Server Boosters', 'server_boosters', False),
+        ('Support & Requests', 'support_entries', True))),
+    ('Community Features', 'Games, Skills such as XP & Progression and Events, pinned messages, lobbies and external bots.', (
+        ('Games', 'games', False), ('Skills', 'skills', False), ('Managed Messages', 'messages', False),
+        ('Lobby Admin', 'lobby_admin', False), ('Integrations', 'integrations', False))),
+    ('Logs', 'Private operational log and owner change log.', (
+        ('Server Log', 'server_log', False), ('Owner Change Log', 'owner_changelog', True))),
+)
 SECTIONS = ('Core Server', 'Integrations', 'Roles & Permissions', 'Features', 'Review', 'Finish')
 
 _RECURRING_LIST_API = "recurring-posts.list.v1"
@@ -44,7 +64,7 @@ def friendly_plan(view):
             status = 'Optional channel retained outside setup'
         elif scope == 'structure' and row['status'] == 'SAFE_ADOPTION':
             status = 'Select existing resource to link'
-        elif scope in ('channels', 'placement') and row['kind'] in ('text', 'voice') and not row.get('destination'):
+        elif scope in ('channels', 'placement') and row['kind'] in ('text', 'voice', 'forum') and not row.get('destination'):
             status = 'Link or create the intended category first'
         elif scope == 'placement' and row['status'] == 'EXACT_MATCH' and not row.get('placement_name'):
             status = 'Verify existing ownership and access'
@@ -153,7 +173,8 @@ class HostPermissionView(Menu):
     def __init__(self, guild, actor_id, report, *, setup=False):
         super().__init__(guild, actor_id)
         self.report, self.setup = report, setup
-        if report['state'] == 'MISSING' and guild.me:
+        optional_missing = any(absent for _, absent in report.get('recommended', ()))
+        if (report['state'] == 'MISSING' or optional_missing) and guild.me:
             from services.discord_permissions import core_install_url
             self.add_item(discord.ui.Button(label='Review Discord Authorization',
                 url=core_install_url(guild.me.id, guild_id=guild.id)))
@@ -167,7 +188,9 @@ class HostPermissionView(Menu):
                  '**' + report['state'] + '** — ' + report['reason']]
         for name, absent in report['features']:
             lines.append(f"• {name}: " + ('Missing ' + permission_names(absent) if absent else 'Granted'))
-        if report['state'] == 'MISSING':
+        for name, absent in report.get('recommended', ()):
+            lines.append(f"• {name} (optional): " + ('Missing ' + permission_names(absent) if absent else 'Granted'))
+        if report['state'] == 'MISSING' or any(absent for _, absent in report.get('recommended', ())):
             lines.append('Review the authorization request in Discord, or grant the listed permissions to a role assigned to this bot. Then refresh. No Administrator grant is requested.')
         lines.append('This does not verify channel overrides, role hierarchy, Community setup or Skill-specific capabilities. No permissions were changed.')
         return '\n'.join(lines)
@@ -189,17 +212,12 @@ class HostPermissionView(Menu):
 class ManagementView(Menu):
     def __init__(self, guild, actor_id):
         super().__init__(guild, actor_id)
-        actions = [('Server Check', self.server_check), ('Server Structure', self.structure),
-                   ('Roles & Permissions', self.roles), ('Integrations', self.integrations),
-                   ('Managed Messages', self.messages), ('Games', self.games), ('Member Onboarding', self.member_onboarding), ('Server Boosters', self.server_boosters), ('Skills', self.skills),
-                   ('Features', self.features),
-                   ('Server Log', self.server_log), ('Lobby Admin', self.lobby_admin)]
-        if actor_id == guild.owner_id:
-            actions.append(('Owner Change Log', self.owner_changelog))
-            actions.append(('Support & Requests', self.support_entries))
-            actions.append(('Host Permission Check', self.host_permissions))
-        for label, callback in actions:
-            self.action(label, callback)
+        for area in MANAGE_AREAS:
+            async def open_area(interaction, selected=area):
+                view = ManageAreaView(self.guild, self.admin_id, selected)
+                await interaction.response.edit_message(content=view.text(), view=view)
+            self.action(area[0], open_area, style=discord.ButtonStyle.primary)
+        self.action('Help', self.features)
 
     async def server_check(self, interaction):
         from cogs.health import open_server_check
@@ -257,13 +275,15 @@ class ManagementView(Menu):
 
     async def features(self, interaction):
         import config
-        await interaction.response.edit_message(content='# Features\n'
-            '• Game catalog and visibility: `/game-admin set-visible`\n'
-            '• Optional game channels: Games in `/server manage`\n'
-            '• Events: `/lfg manage`\n'
-            '• Voice rooms: `/voice manage`\n'
+        await interaction.response.edit_message(content='# ❓ Help\n'
+            '• Create or repair channels, roles, `#xp-progression`: **Server & Structure → Server Structure**\n'
+            '• Something looks wrong: **Server & Structure → Server Check**\n'
+            '• XP, ranks, Say Thanks, Public Board: **Community Features → Skills → XP & Progression → Configure**\n'
+            '• Games and game channels: **Community Features → Games**, or `/game-admin set-visible`\n'
+            '• Events: `/lfg manage` · Voice rooms: `/voice manage`\n'
+            '• Technical tools and Self-Test (owner): `/server dev`\n'
             f'• Streamer Hub beta: {"Enabled" if config.STREAMER_HUB_ENABLED else "Disabled"}\n'
-            'Each feature keeps its existing access and confirmation controls. Beta enablement is an owner deployment setting.',
+            'Full button list: `docs/ADMIN_MENUS.md` in the GamerHQ repository.',
             view=ManagementView(self.guild, self.admin_id))
 
     async def server_log(self, interaction):
@@ -272,6 +292,27 @@ class ManagementView(Menu):
         text = f'Private operational updates: {destination.mention}' if destination else 'The private STAFF log needs attention. Review existing channels, then preview fixes; the owner can add missing resources.'
         await interaction.response.edit_message(content='# 📜 Server Log\n' + text, view=StructureView(self.guild, self.admin_id))
 
+
+
+class ManageAreaView(Menu):
+    """One area of `/server manage`; buttons reuse the existing ManagementView actions."""
+
+    def __init__(self, guild, actor_id, area):
+        super().__init__(guild, actor_id)
+        self.area = area
+        manager = ManagementView(guild, actor_id)
+        name, _intro, entries = area
+        for label, method, owner_only in entries:
+            if owner_only and actor_id != guild.owner_id:
+                continue
+            self.action(label, getattr(manager, method))
+        self.action('Back to Management', self.back, row=4)
+
+    def text(self):
+        return f'# ⚙️ {self.area[0]}\n{self.area[1]}'
+
+    async def back(self, interaction):
+        await interaction.response.edit_message(content=TITLE, view=ManagementView(self.guild, self.admin_id))
 
 
 def _member_onboarding_text(guild):
@@ -1452,7 +1493,17 @@ class ProgressionView(Menu):
         self.action('Announcements', self.announcements)
         if 'leaderboard' in config:
             self.action('Leaderboard', self.leaderboard)
+        self.action('Public Board', self.public_board)
+        self.action('Say Thanks', self.say_thanks)
         self.action('Back to Skill', self.back)
+
+    async def public_board(self, interaction):
+        from cogs.progression_board import open_board
+        await open_board(interaction, self.guild, self.admin_id, self.config)
+
+    async def say_thanks(self, interaction):
+        from cogs.progression_appreciation import open_admin
+        await open_admin(interaction, self.guild, self.admin_id, self.config)
 
     async def xp_sources(self, interaction):
         await interaction.response.edit_message(
@@ -3031,17 +3082,17 @@ class SetupWizard(Menu):
 class DeveloperView(Menu):
     def __init__(self, guild, actor_id):
         super().__init__(guild, actor_id)
-        for label, mode in [('Reconcile', 'reconcile'), ('Repair', 'repair'), ('Resource Mappings', 'reconcile')]:
+        self.action('Self-Test', self.selftest, style=discord.ButtonStyle.primary)
+        self.action('Health', self.health)
+        self.action('Configuration Preview', self.configuration_preview)
+        for label, mode in [('Reconcile', 'reconcile'), ('Repair', 'repair')]:
             async def run(interaction, selected=mode):
                 from cogs.server import open_operation
                 await open_operation(interaction, selected)
             self.action(label, run)
-        for label in ('Health', 'Raw Diagnostics'):
-            self.action(label, self.health)
         self.action('Duplicate Scan', self.duplicates)
-        self.action('Production Doctor', self.doctor)
         self.action('Legacy Game Migration', self.legacy_games)
-        self.action('Configuration Preview', self.configuration_preview)
+        self.action('Production Doctor', self.doctor)
 
     async def interaction_check(self, interaction):
         return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id
@@ -3052,6 +3103,12 @@ class DeveloperView(Menu):
         await interaction.response.defer(ephemeral=True)
         findings = await scan(self.guild, interaction.client, messages=False)
         await interaction.edit_original_response(content=summary(findings), view=HealthView(self.guild, self.admin_id, findings))
+
+    async def selftest(self, interaction):
+        await interaction.response.defer(ephemeral=True)
+        view = SelfTestView(self.guild, self.admin_id)
+        await interaction.edit_original_response(content=await view.render(interaction.client), view=view,
+                                                 allowed_mentions=discord.AllowedMentions.none())
 
     async def configuration_preview(self, interaction):
         from services import server_configuration_preview
@@ -3084,6 +3141,57 @@ class DeveloperView(Menu):
         await interaction.response.send_message('Production Doctor runs on the VPS without Discord changes:\n'
             '```sh\npython -m tools.production_doctor --help\n```\n'
             'Follow docs/PRODUCTION_OPERATIONS.md. Never paste `.env` contents into Discord.', ephemeral=True)
+
+
+class SelfTestView(Menu):
+    """Owner-only, read-only feature self-test with test-account configuration."""
+
+    def __init__(self, guild, actor_id):
+        super().__init__(guild, actor_id)
+        self.action('Run Again', self.again, style=discord.ButtonStyle.primary)
+        self.action('Test Accounts', self.accounts)
+
+    async def interaction_check(self, interaction):
+        return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id
+
+    async def render(self, bot):
+        from services import feature_selftest
+        checks = await feature_selftest.run(self.guild, bot, messages=True)
+        feature_selftest.save(checks, guild_id=self.guild.id)
+        return ('# 🧪 GamerHQ Self-Test\nRead-only. Nothing was changed.\n'
+                + feature_selftest.report(checks, limit=1700))[:1990]
+
+    async def again(self, interaction):
+        await interaction.response.defer(ephemeral=True)
+        await interaction.edit_original_response(content=await self.render(interaction.client), view=self,
+                                                 allowed_mentions=discord.AllowedMentions.none())
+
+    async def accounts(self, interaction):
+        await interaction.response.send_modal(SelfTestAccountsModal(self))
+
+
+class SelfTestAccountsModal(discord.ui.Modal, title='Self-Test Accounts'):
+    def __init__(self, view):
+        super().__init__()
+        from services import feature_selftest
+        self.view = view
+        current = ', '.join(map(str, feature_selftest.test_member_ids(view.guild.id)))
+        self.ids = discord.ui.TextInput(label='Discord user IDs (comma separated)', default=current,
+            required=False, max_length=120, placeholder='Up to 5 test account IDs')
+        self.add_item(self.ids)
+
+    async def on_submit(self, interaction):
+        from services import feature_selftest
+        if not interaction.guild or interaction.user.id != interaction.guild.owner_id:
+            return await interaction.response.send_message('Only the server owner can set test accounts.', ephemeral=True)
+        try:
+            ids = feature_selftest.parse_member_ids(self.ids.value)
+        except ValueError as error:
+            return await interaction.response.send_message(f'❌ {error}', ephemeral=True)
+        feature_selftest.set_test_member_ids(interaction.guild.id, ids)
+        await interaction.response.defer(ephemeral=True)
+        await interaction.edit_original_response(content=await self.view.render(interaction.client), view=self.view,
+                                                 allowed_mentions=discord.AllowedMentions.none())
 
 
 class ConfigurationPreviewView(Menu):

@@ -77,7 +77,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
         rows = ops.definitions(self.guild)
         templates.scope_structure({'rows': rows}, templates.GAMERHQ)
         permissions = discord.Permissions(**dict.fromkeys(access.CORE_INSTALL, True))
-        boards = [row for row in rows if row['kind'] in ('category', 'text', 'voice')
+        boards = [row for row in rows if row['kind'] in ('category', 'text', 'voice', 'forum')
                   and not row.get('template_boundary') and not row.get('optional')]
         self.assertTrue(boards)
         for row in boards:
@@ -125,15 +125,15 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
               patch.object(fixtures.FakeCategory, 'permissions_for', effective, create=True),
               patch.object(fixtures.FakeCategory, 'create_voice_channel', create_voice, create=True),
               patch.object(fixtures.FakeGuild, 'channels', property(lambda guild: [
-                  *guild.categories, *guild.text_channels, *guild.voice_channels]))):
+                  *guild.categories, *guild.text_channels, *guild.voice_channels, *guild.forum_channels]))):
             install.pin_messages = False
             denied = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertIn('Pin Messages', denied['install_permissions'])
             install.pin_messages = True
             first = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertEqual(templates.counts(first), {
-                'Already configured': 0, 'Will reuse': 0, 'Will create': 44, 'Needs review': 2,
-                'Blocked': 8, 'Optional/Skipped': 1, 'Optional modules': 15, 'Skill-owned': 0,
+                'Already configured': 0, 'Will reuse': 0, 'Will create': 59, 'Needs review': 2,
+                'Blocked': 8, 'Optional/Skipped': 0, 'Optional modules': 15, 'Skill-owned': 0,
             })
             self.assertIn('create-event', first['new_boards'])
             self.assertIn('rules', first['new_boards'])
@@ -142,11 +142,11 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             optional = [row for row in first['structure']['rows']
                         if templates.template_decision(row, first['choices']) == 'optional']
             result, counts, remaining = await templates.apply(self.guild, owner, first, self.bot)
-            self.assertEqual((counts['Already configured'], remaining), (58, 10))
+            self.assertEqual((counts['Already configured'], remaining), (73, 10))
             self.assertFalse(result['failed'])
             resumed = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             result, counts, remaining = await templates.apply(self.guild, owner, resumed, self.bot)
-            self.assertEqual(counts['Already configured'], 68)
+            self.assertEqual(counts['Already configured'], 83)
             self.assertEqual(len(result['created']), 10)
             game_draft = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertTrue(templates.can_apply(game_draft))
@@ -180,6 +180,8 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotEqual(create.category_id, lfg.category_id)
             self.assertEqual(create.category_id, structure.core_category(self.guild, 'events').id)
             self.assertTrue(structure.lfg_layout_migrated(self.guild, lfg))
+            self.assertEqual(len(self.guild.forum_channels), 2)
+            self.assertTrue(all(c.flags.require_tag and c.threads == [] for c in self.guild.forum_channels))
             before = ({resource.id for resource in self.guild.channels + self.guild.roles},
                       {message.id for channel in self.guild.text_channels for message in channel.messages.values()})
             repeat = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
@@ -677,6 +679,8 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
                                       edit_original_response=AsyncMock())
         original = ops.definitions
         names = {'staff', 'staff-chat', 'affiliate-stats', 'ig-purchases', 'gaming-chat'}
+        plain = original
+        original = lambda guild: [dict(row, optional=True) if row['name'] == 'gaming-chat' else row for row in plain(guild)]
         self.guild.roles.remove(self.guild.mod)
         self.guild.categories.remove(self.staff)
         with (patch.object(server, 'check_admin', AsyncMock(return_value=True)),
@@ -1333,13 +1337,19 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
         actor = self.owner()
         default = self.guild.add_channel('allgemein', self.guild.add_category('Textkanäle'))
         db.set_setting('managed_channel:1:custom', default.id)
-        with patch.object(ops, 'inspect_message', AsyncMock(side_effect=AssertionError('message scan'))):
+        # gaming-chat is a core channel since 2026-12-17; keep covering the
+        # optional-channel path with a definition marked optional here.
+        original = ops.definitions
+        def definitions(guild):
+            return [dict(row, optional=True) if row['name'] == 'gaming-chat' else row for row in original(guild)]
+        with (patch.object(ops, 'inspect_message', AsyncMock(side_effect=AssertionError('message scan'))),
+              patch.object(ops, 'definitions', definitions)):
             plan = await ops.preview(self.guild, actor, 'setup', self.bot, scope='channels')
             general = next(r for r in plan['rows'] if r['name'] == 'general')
             optional = next(r for r in plan['rows'] if r['name'] == 'gaming-chat')
             self.assertEqual((general['status'], general['safe']), ('AMBIGUOUS', []))
             self.assertTrue(optional['optional'])
-            self.assertTrue(all(r['kind'] in ('text', 'voice', 'warning') for r in plan['rows']))
+            self.assertTrue(all(r['kind'] in ('text', 'voice', 'forum', 'warning') for r in plan['rows']))
             plan['rows'] = [general, optional]
             self.assertEqual(await ops.apply(self.guild, actor, plan, self.bot, confirmed=True), ([], []))
             foundations = await ops.preview(self.guild, actor, 'setup', self.bot, scope='foundations')

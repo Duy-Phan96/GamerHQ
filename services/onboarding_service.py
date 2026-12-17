@@ -9,11 +9,17 @@ from services.server_service import ServerMessageError, upsert_fixed_message
 
 WELCOME_COPY = (
     "# 👋 Welcome to GamerHQ!\n\n"
-    "Press **Get Started** below for a quick tour of the server. GamerHQ is an English-language server.\n"
-    "🎮 Choose the games you play in {choose-your-games} anytime.\n"
-    "👤 Optional profile, platform and interest settings: {choose-your-roles}\n"
-    "📅 Find or create gaming sessions in {looking-for-group}\n"
-    "🤖 Use bot commands in {bot-commands}\n\n"
+    "Glad you are here! GamerHQ is where gamers find people to play with. "
+    "Press **Get Started** below for a quick tour of the server. GamerHQ is an English-language server.\n\n"
+    "**Your first steps**\n"
+    "📜 Read the {rules}\n"
+    "🎮 Choose the games you play in {choose-your-games}, they unlock your game channels\n"
+    "👤 Optional profile, platforms and hobbies: {choose-your-roles}\n"
+    "👋 Say hi in {introductions}\n"
+    "📅 Find or plan a session in {looking-for-group}\n\n"
+    "🏆 Being active earns XP, ranks and achievements: {xp-progression}\n"
+    "📘 Everything explained step by step: {guide}\n"
+    "🤖 Bot commands go in {bot-commands}\n\n"
     "Have fun & see you in game! 🚀"
 )
 COMMAND_TOPIC = 'Use bot commands here to keep the other channels clean.'
@@ -45,6 +51,9 @@ def welcome_text(guild):
 
 
 def old_onboarding(message):
+    from services.profile_directory_policy import protected_profile_message
+    if protected_profile_message(message):
+        return False
     text = (message.content or '') + '\n' + '\n'.join((e.title or '') + '\n' + (e.description or '') for e in message.embeds)
     text = text.lower()
     return (
@@ -98,7 +107,7 @@ INTERACTIVE_BOARDS = frozenset({
     'looking-for-group', 'create-event', 'public-events', 'support-gamerhq', 'need-support', 'gaming-deals',
     'amazon', 'ai-tools', 'electricity', 'community-events', 'manage-voice', 'applications',
 })
-STATIC_BOARDS = frozenset({'rules', 'announcements', 'guide', 'gaming-news', 'free-games'})
+STATIC_BOARDS = frozenset({'rules', 'announcements', 'guide', 'gaming-news', 'free-games', 'membercards', 'xp-progression'})
 
 
 def read_only_mode(channel):
@@ -129,6 +138,12 @@ def interaction_overwrites(guild, overwrites, mode):
 def guide_overwrites(channel, *, mode=None):
     """Apply a board's posting/interaction contract, retaining unrelated custom bits."""
     guild = channel.guild
+    # Setup uses a synthetic blank channel; repair uses the persisted identity.
+    mapped = db.get_setting(f'managed_channel:{guild.id}:membercards')
+    if ((mapped and mapped == str(getattr(channel, 'id', None)))
+            or alias(getattr(channel, 'name', '')) == 'membercards'):
+        from services.profile_directory_policy import directory_overwrites
+        return directory_overwrites(channel)
     # The reviewed recruitment role must remain assignable after template setup
     # or repair. Unlike general Staff, it is not approved to create threads on
     # read-only boards. Resolve its persisted identity, never its display name.

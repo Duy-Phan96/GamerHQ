@@ -31,6 +31,14 @@ CORE_FEATURE_PERMISSIONS = {
 }
 CORE_INSTALL = tuple(dict.fromkeys(flag for required in CORE_FEATURE_PERMISSIONS.values()
                                    for flag in required))
+# Requested by the authorization link but never a gate: a missing grant only
+# disables the named convenience (Staging admission and setup stay on Core).
+# Owner wish 2026-12-17: the bot pins its forum welcome posts itself.
+RECOMMENDED_FEATURE_PERMISSIONS = {
+    'Community forums (pin welcome posts)': ('manage_threads',),
+}
+RECOMMENDED_INSTALL = tuple(dict.fromkeys(flag for required in RECOMMENDED_FEATURE_PERMISSIONS.values()
+                                          for flag in required if flag not in CORE_INSTALL))
 
 LABELS = {
     'view_channel': 'View Channel', 'read_message_history': 'Read Message History',
@@ -42,7 +50,7 @@ LABELS = {
     'create_private_threads': 'Create Private Threads',
     'create_events': 'Create Events', 'manage_events': 'Manage Events',
     'connect': 'Connect', 'speak': 'Speak', 'move_members': 'Move Members',
-    'manage_messages': 'Manage Messages',
+    'manage_messages': 'Manage Messages', 'manage_threads': 'Manage Threads',
     'manage_guild': 'Manage Server',
     'create_instant_invite': 'Create Invite',
 }
@@ -54,7 +62,7 @@ class DiscordPermissionPreflightError(PermissionError):
 
 def core_install_url(application_id: int, *, guild_id: int | None = None) -> str:
     parameters = dict(client_id=application_id, scope='bot applications.commands', integration_type=0,
-                      permissions=discord.Permissions(**dict.fromkeys(CORE_INSTALL, True)).value)
+                      permissions=discord.Permissions(**dict.fromkeys((*CORE_INSTALL, *RECOMMENDED_INSTALL), True)).value)
     if guild_id is not None:
         parameters.update(guild_id=guild_id, disable_guild_select='true')
     query = urlencode(parameters)
@@ -143,13 +151,15 @@ async def installation_issues(guild, required):
 async def core_permission_report(guild):
     permissions, error = await fresh_guild_permissions(guild)
     if error:
-        return dict(state='UNVERIFIED', reason=error, missing=(), features=())
+        return dict(state='UNVERIFIED', reason=error, missing=(), features=(), recommended=())
     absent = missing(permissions, CORE_INSTALL)
     return dict(state='MISSING' if absent else 'PASS',
                 reason=install_remediation(absent) if absent else 'All core server-level bot permissions are granted.',
                 missing=absent,
                 features=tuple((name, missing(permissions, required))
-                               for name, required in CORE_FEATURE_PERMISSIONS.items()))
+                               for name, required in CORE_FEATURE_PERMISSIONS.items()),
+                recommended=tuple((name, missing(permissions, required))
+                                  for name, required in RECOMMENDED_FEATURE_PERMISSIONS.items()))
 
 
 def install_remediation(absent):

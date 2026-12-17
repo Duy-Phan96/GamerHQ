@@ -1,0 +1,295 @@
+"""Say Thanks (#511 R3/R4): Host bridge against the real Event Manager 0.1.13
+and Progression 0.4.0 Skill code, with in-memory storage and Discord fakes.
+
+Offline only: this proves the Host/Skill dataflow, not live Discord behaviour.
+"""
+from copy import deepcopy
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import discord
+
+from database import db
+from services import progression_appreciation as bridge
+
+try:
+    from gamerhq_skill_event_manager.skill import EventManagerSkill
+    from gamerhq_skill_xp_progression.progression import ProgressionSkill, DEFAULT_CONFIG
+    SKILLS = bridge.EVENT_CONTRACTS <= {c.id for c in EventManagerSkill.manifest.management_apis.exposes} and (
+        bridge.XP_CONTRACTS <= {c.id for c in ProgressionSkill.manifest.management_apis.exposes})
+except ImportError:  # pragma: no cover - older pinned packages
+    SKILLS = False
+
+GUILD = 1
+START = 1_760_000_000
+EPOCH = START - 100
+
+
+class Store:
+    def __init__(self):
+        self.data = {}
+
+    async def get(self, key):
+        return deepcopy(self.data.get(key))
+
+    async def transact(self, *, checks, writes):
+        if any(self.data.get(k) != v for k, v in checks.items()):
+            return False
+        for key, value in writes.items():
+            if value is None:
+                self.data.pop(key, None)
+            else:
+                self.data[key] = deepcopy(value)
+        return True
+
+    async def compare_and_set(self, key, before, after):
+        return await self.transact(checks={key: before}, writes={key: after})
+
+    async def list_keys(self, *, prefix, after, limit):
+        return sorted(k for k in self.data if k.startswith(prefix) and k > after)[:limit]
+
+
+class Audit:
+    async def write(self, **kwargs):
+        return None
+
+
+class SkillDiscord:
+    async def get_member(self, *, member_id):
+        return SimpleNamespace(id=member_id, display_name="Member", is_bot=False)
+
+    async def grant_role(self, **kwargs):
+        return True
+
+    async def remove_role(self, **kwargs):
+        return True
+
+    async def send_message(self, **kwargs):
+        raise AssertionError("Say Thanks must not post publicly.")
+
+
+class Runtime:
+    """Routes management calls to the real Skill objects."""
+
+    def __init__(self, clock):
+        self.event_skill, self.xp_skill = EventManagerSkill(), ProgressionSkill()
+        self.stores = {"event-manager": Store(), "progression": Store()}
+        self.stores["progression"].data["config.v1"] = deepcopy(DEFAULT_CONFIG)
+        self.manifests = {"event-manager": self.event_skill.manifest, "progression": self.xp_skill.manifest}
+        self.registry = SimpleNamespace(contains=lambda s: s in self.manifests,
+                                        get=lambda s: SimpleNamespace(manifest=self.manifests[s]))
+        self.clock = clock
+        self.calls = []
+
+    async def status(self, *, guild_id, skill_id):
+        return SimpleNamespace(installed=True, enabled=True, running=True)
+
+    async def call_management(self, *, guild_id, skill_id, contract_id, payload, actor_id=None):
+        assert guild_id == GUILD
+        self.calls.append(contract_id)
+        ctx = SimpleNamespace(guild_id=guild_id, actor_id=actor_id, storage=self.stores[skill_id],
+                              audit=Audit(), discord=SkillDiscord())
+        if skill_id == "event-manager":
+            from gamerhq_skill_event_manager.service import EventService
+            op = contract_id.removeprefix("event-manager.").removesuffix(".v1")
+            with patch.object(EventService, "__init__", _clocked(self.clock)):
+                return await self.event_skill.handle(ctx, op, payload)
+        handlers = {"progression.get-config.v1": self.xp_skill.get_config,
+                    "progression.appreciation-award.v1": self.xp_skill.record_appreciation_receipt,
+                    "progression.appreciation-setup.v1": self.xp_skill.appreciation_setup,
+                    "progression.achievement-collection.v1": self.xp_skill.achievement_collection}
+        return await handlers[contract_id](ctx, payload)
+
+
+def _clocked(clock):
+    def init(self, storage, *, clock_override=None, **_kwargs):
+        self.storage = storage
+        self.clock = clock
+    return init
+
+
+class Member(SimpleNamespace):
+    async def send(self, content):
+        self.dms.append(content)
+
+
+def member(ident, channel, *, bot=False):
+    return Member(id=ident, bot=bot, display_name=f"M{ident}", dms=[],
+                  voice=SimpleNamespace(channel=channel))
+
+
+@unittest.skipUnless(SKILLS, "Say Thanks Skill packages are not installed")
+class SayThanksEndToEndTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.patches = [patch("database.db.DB_PATH", Path(self.directory.name) / "test.db"),
+                        patch("config.GUILD_ID", GUILD)]
+        for item in self.patches:
+            item.start()
+        db.init_db()
+        self.now = START + 10
+        self.runtime = Runtime(lambda: self.now)
+        self.bot = SimpleNamespace(skill_runtime=self.runtime)
+        self.channel = discord.VoiceChannel.__new__(discord.VoiceChannel)
+        self.channel.id = 55
+        self.sent = []
+        self.channel.guild = None
+        self.members = {}
+        self.guild = SimpleNamespace(id=GUILD, unavailable=False, name="Test", me=SimpleNamespace(id=999),
+                                     get_channel=lambda cid: self.channel if cid == 55 else None,
+                                     get_member=lambda mid: self.members.get(mid),
+                                     fetch_member=self.fetch_member)
+        self.channel.guild = self.guild
+        self.seed_event()
+
+    async def fetch_member(self, ident):
+        return self.members[ident]
+
+    def tearDown(self):
+        for item in reversed(self.patches):
+            item.stop()
+        self.directory.cleanup()
+
+    def seed_event(self):
+        store = self.runtime.stores["event-manager"].data
+        store["event.v2:raid"] = {"id": "raid", "status": "active", "revision": 3, "ownerId": "11",
+                                  "members": ["11", "22", "33"],
+                                  "config": {"name": "Raid", "voiceEnabled": True, "durationMinutes": 180}}
+        store[f"occurrence.v2:raid:{START}"] = {"id": f"raid:{START}", "startAt": START, "status": "active",
+                                                "revision": 2, "participants": ["11", "22", "33"]}
+        store["event-voice.v1:raid"] = {"voice": {"resourceKey": "voice:raid", "channelId": "55"},
+                                        "pending": False, "joinGraceUntil": START}
+
+    def connect(self, *ids, bot_ids=()):
+        self.members = {i: member(i, self.channel) for i in ids}
+        for i in bot_ids:
+            self.members[i] = member(i, self.channel, bot=True)
+
+    async def run_minutes(self, sampler, minutes):
+        cursors = {}
+        with patch.object(discord.VoiceChannel, "members", property(lambda ch: list(self.members.values()))), \
+                patch.object(bridge, "ensure_entry", self.fake_entry), \
+                patch("time.monotonic", lambda: float(self.now)):
+            for _ in range(minutes):
+                await bridge.cycle(self.bot, self.guild, sampler, cursors, now=self.now)
+                self.now += 60
+
+    async def fake_entry(self, bot, guild, authority):
+        self.sent.append(authority.channel_id)
+
+    async def test_full_flow_presence_thanks_xp_and_private_achievements(self):
+        # Off by default: nothing is sampled or stored.
+        sampler = bridge.PresenceSampler(clock=lambda: float(self.now))
+        self.connect(11, 22, bot_ids=(77,))
+        await self.run_minutes(sampler, 2)
+        self.assertFalse(any(k.startswith("presence") for k in self.runtime.stores["event-manager"].data))
+        self.assertEqual(self.sent, [])
+
+        await bridge.set_enabled(self.bot, GUILD, True, now=EPOCH)
+        self.assertEqual(bridge.cutover(GUILD, now=self.now), EPOCH)
+        self.assertEqual(await bridge.ready(self.bot, GUILD, now=self.now), EPOCH)
+
+        await self.run_minutes(sampler, 61)
+        self.assertIn(55, self.sent)
+        data = self.runtime.stores["event-manager"].data
+        self.assertNotIn(f"presence.v1:raid:{START}:77", data)  # bots never count
+        epoch, candidates = await bridge.candidates(self.bot, self.guild, "raid", 11)
+        self.assertTrue(candidates["available"], candidates)
+        self.assertEqual([r["memberId"] for r in candidates["recipients"]], ["22"])
+
+        result = await bridge.accept(self.bot, self.guild, "raid", START, 11, [22])
+        self.assertTrue(result["results"][0]["accepted"])
+        again = await bridge.accept(self.bot, self.guild, "raid", START, 11, [22])
+        self.assertTrue(again["results"][0]["duplicate"])
+
+        with patch.object(discord.VoiceChannel, "members", property(lambda ch: [])):
+            await bridge.cycle(self.bot, self.guild, sampler, {}, now=self.now)
+        xp = self.runtime.stores["progression"].data
+        self.assertEqual(xp["member.v1:11"]["totalXp"], 5)
+        self.assertEqual(xp["member.v1:22"]["totalXp"], 0)
+        self.assertIn("thank-you", xp["member.v1:22"]["achievements"])
+        self.assertTrue(any("Thank You" in dm for dm in self.members[22].dms))
+        self.assertFalse(any(k.startswith("thanks-pending") for k in data))
+        stats = await bridge.member_stats(self.bot, GUILD, 22)
+        self.assertEqual(stats, {"given": 0, "received": 1, "distinctRecipients": 0, "distinctGivers": 1})
+
+        # Turning off keeps history and stops delivery.
+        await bridge.set_enabled(self.bot, GUILD, False)
+        self.assertIsNone(await bridge.ready(self.bot, GUILD, now=self.now))
+        self.assertIn("thank-you", self.runtime.stores["progression"].data["member.v1:22"]["achievements"])
+
+    async def test_giver_below_sixty_minutes_and_gaps_do_not_count(self):
+        await bridge.set_enabled(self.bot, GUILD, True, now=EPOCH)
+        sampler = bridge.PresenceSampler(clock=lambda: float(self.now))
+        self.connect(11, 22)
+        await self.run_minutes(sampler, 31)
+        self.now += 600  # bot offline ten minutes: no credit for the gap
+        await self.run_minutes(sampler, 30)
+        _epoch, data = await bridge.candidates(self.bot, self.guild, "raid", 11)
+        self.assertFalse(data["available"])
+        self.assertEqual(data["giverSeconds"], 3600 - 60)  # 30 + 29 paired minutes
+        result = await bridge.accept(self.bot, self.guild, "raid", START, 11, [22])
+        self.assertFalse(result["results"][0]["accepted"])
+
+
+class SamplerTests(unittest.TestCase):
+    def authority(self, **changes):
+        values = dict(event_id="raid", start_at=100, end_at=10_000, channel_id=55, event_revision=1,
+                      revision=1, members=frozenset({11, 22}))
+        values.update(changes)
+        return bridge.Authority(**values)
+
+    def test_move_out_between_samples_breaks_the_pair(self):
+        channel = discord.VoiceChannel.__new__(discord.VoiceChannel)
+        channel.id = 55
+        guild = SimpleNamespace(id=1, unavailable=False, get_channel=lambda cid: channel)
+        channel.guild = guild
+        people = [member(11, channel), member(22, channel)]
+        clock = [0.0]
+        sampler = bridge.PresenceSampler(clock=lambda: clock[0])
+        with patch.object(discord.VoiceChannel, "members", property(lambda ch: people)):
+            self.assertEqual(sampler.sample(guild, (self.authority(),), now=200), ())
+            sampler.voice_transition(SimpleNamespace(id=22, guild=guild),
+                                     SimpleNamespace(channel=channel), SimpleNamespace(channel=None))
+            clock[0] = 60.0
+            segments = sampler.sample(guild, (self.authority(),), now=260)
+            self.assertEqual([(m, s, e) for _a, m, s, e in segments], [(11, 200, 260)])
+            clock[0] = 200.0  # 140 s gap: no credit
+            self.assertEqual(sampler.sample(guild, (self.authority(),), now=400), ())
+            clock[0] = 260.0
+            changed = self.authority(revision=2)
+            self.assertEqual(sampler.sample(guild, (changed,), now=460), ())
+
+    def test_authority_parse_rejects_bad_identities(self):
+        good = {"eventId": "raid", "startAt": 100, "endAt": 200, "channelId": "55",
+                "eventRevision": 1, "revision": 1, "members": ["11"]}
+        self.assertEqual(bridge.Authority.parse(good).channel_id, 55)
+        for bad in ({**good, "channelId": "x"}, {**good, "endAt": 100}, {**good, "members": ["-1"]},
+                    {**good, "eventId": "../x"}):
+            with self.assertRaises(ValueError):
+                bridge.Authority.parse(bad)
+
+    def test_terminal_results(self):
+        row = {"receiptId": "a" * 64, "giverId": "7"}
+        base = {"receiptId": "a" * 64, "memberId": 7}
+        self.assertEqual(bridge.terminal_result({**base, "awardedXp": 5, "reason": "awarded"}, row), "awarded")
+        self.assertEqual(bridge.terminal_result({**base, "awardedXp": 0, "reason": "recorded"}, row), "recorded")
+        self.assertIsNone(bridge.terminal_result({**base, "awardedXp": 0, "reason": "disabled"}, row))
+        self.assertIsNone(bridge.terminal_result({**base, "memberId": 8, "awardedXp": 5, "reason": "awarded"}, row))
+
+
+class WebGuardTests(unittest.IsolatedAsyncioTestCase):
+    async def test_say_thanks_contracts_are_denied_on_the_web(self):
+        from hosts.gamerhq.web_platform import GamerHQWebPlatformService, WebPlatformAuthorizationError
+        service = GamerHQWebPlatformService.__new__(GamerHQWebPlatformService)
+        service._require_guild = lambda guild_id, allowed: SimpleNamespace(id=guild_id)
+        for skill, contract in (("event-manager", "event-manager.appreciation-accept.v1"),
+                                ("event-manager", "event-manager.appreciation-presence.v1"),
+                                ("progression", "progression.appreciation-award.v1"),
+                                ("progression", "progression.appreciation-setup.v1")):
+            with self.assertRaises(WebPlatformAuthorizationError):
+                await service.call_management(guild_id=1, skill_id=skill, contract_id=contract,
+                                              payload={}, authorized_guild_ids=[1])

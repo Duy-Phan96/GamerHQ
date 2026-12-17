@@ -19,6 +19,7 @@ the feature that owns the affected resource.
 | Core structure, onboarding and role selection | Manage Channels for structure, Manage Roles for role assignment and channel overwrites, and Manage Server for native Community Onboarding. Managed roles must be editable and below the Host's top role. Staff access roles carry zero guild-wide permission bits. Validate the actual parent category and private overwrite policy before creation. |
 | Core board overwrite policy | Add Reactions, Use Application Commands, Send Messages in Threads, Create Public Threads and Create Private Threads. Discord requires the bot to hold the bits it sets or denies in creation overwrites. The template uses these permissions to enforce member interaction and read-only board rules. |
 | Tickets, Suggestions, Staff logs and Owner Change Log | Feature-owned private access, read/history, posting and embeds in approved destinations. Channel/overwrite changes require Manage Channels/Manage Roles as applicable. Manage Messages is required by the existing ticket write contract and is included in Core install. It does not replace Pin Messages. |
+| Community forums | **Manage Threads** (optional, `RECOMMENDED_FEATURE_PERMISSIONS`; requested by the authorization link but never required for admission or setup) so Apply Template can pin the forum welcome posts in #discussions and #hobbies. |
 | LFG and voice | Core publishes the LFG entry point. Private invite links require Create Instant Invite in their destination. Built-in temporary voice requires View Channel, Connect, Speak, Move Members and scoped channel/overwrite management; these are included in Core install. Voice permission changes belong to the responsible feature. |
 | Event Manager and external Skills | Existing Skill capabilities authorize Host adapter calls. Host-managed event destinations require scoped channel creation/overwrites and approved view/history/send/embed access. Discord-native scheduled-event creation or management, if implemented, needs Create Events or Manage Events for the specific operation. Permission checks do not grant Skills access to arbitrary channels. |
 | Marketplace, Affiliate, KAMEX, Streamer and specialist integrations | Preview each separately. Feed publishers get view/history/send/embeds/attachments only at approved destinations. Affiliate Stats also requires an explicitly verified Instant Gaming identity. Streamer follow roles require scoped assignment and hierarchy checks. Existing reference-only sections carry no install requirements. |
@@ -176,3 +177,17 @@ authority. Moderator, Event Manager and Commentator role mappings must remain
 mutually distinct, including in the atomic mapping confirmation. No new bot
 permissions or automatic voice access. Event-specific casting access is deferred
 until the separately reviewed event voice design.
+
+### Native Community forums
+
+Forum creation uses the reviewed existing Manage Channels capability and parent category permission policy. Forum posting needs effective View Channel, Read Message History and Send Messages; replies need Send Messages in Threads. Staff thread moderation requires the appropriate Discord Manage Threads permission (verify separately; no blanket grant or Core mask expansion). Verify actual member and staff permissions on Staging before declaring the feature accepted. Never repair private visibility by widening access.
+
+Manual community publishing uses fresh current guild/member/role and destination evidence. Owner, Administrator or actual Manage Messages/Manage Threads authority; effective View Channel and Read Message History for the actor, plus moderation permission at destination for non-owners. Host needs View Channel, Read Message History and Send Messages (Send Messages in Threads for open public threads), plus optional Create Polls only for native polls. Current public text/news channels and open public threads are supported regardless of managed mapping; private/role-hidden destinations, locked/archived threads and DMs are excluded. Explicit forum-topic creation is limited to linked public forums; non-moderated tags only. No new Core permission, no privilege grant to a role merely named Staff.
+
+Alignment with the dedicated Moderator role (RC36 port, #466): the forum and
+publishing checks read the actor's effective Discord permissions only. A member
+holding the owner-mapped Moderator role qualifies because that role may carry
+Manage Messages and Manage Threads; the mapping itself grants nothing extra.
+Event Manager and Commentator roles have zero direct permissions and therefore
+cannot publish. Forum setup/repair never adds or edits role permissions; the
+reviewed Managed Rules editing rule (owner/Administrator only) is unchanged.

@@ -1,0 +1,104 @@
+# Announcements, bot posts and feature guides
+
+Owner request 2026-12-16: members should learn about every change in plain words,
+every feature needs a guide they can read in Discord, and Claude/developers should
+be able to publish through the bot without holding a token. Everything is a
+reviewed file in this repository; the bot does the posting.
+
+| What | File | Where it appears | Owner action |
+| --- | --- | --- | --- |
+| Release announcement | `data/release_announcements/<VERSION>.md` | `#announcements` | Preview in `server-log`, **Send** or **Skip** |
+| One-off post (feature launch, event, notice) | `data/bot_posts/<name>.md` with `channel` and `expires` | `#announcements`, `#general`, `#guide` or `#community-events` | Preview in `server-log`, **Send** or **Skip** |
+| Feature guide | `data/guides/NN-key.md` | `#guide`, one message per feature | None: synchronized on every start |
+
+## How it works
+
+1. A PR adds or changes the file. It ships with the next image (Staging updates from
+   `develop`, Production with the next release).
+2. On start the bot
+   - creates missing feature guides in `#guide` and edits changed ones in place
+     (never a duplicate; unchanged guides are not touched),
+   - posts a private **preview** for the release announcement and every unexpired,
+     not yet handled bot post to the Staff `server-log`.
+3. Only the **server owner** can press **Send** or **Skip**. Send posts once to the
+   managed channel and links to it. If a send fails or is uncertain the bot does
+   not retry; check the channel and post manually if needed.
+4. Each post is offered and sent at most once per server. Nobody is pinged.
+
+Staging shows the same previews and guides, so the owner can test text and buttons
+there before Production.
+
+Code: `services/bot_posts.py`, `services/feature_guides.py`; tests:
+`tests/test_bot_posts.py`.
+
+## Writing rules (most important)
+
+Write for members, not for developers. Lead with what they can **do now** and
+**where to go**, like: “GamerHQ now has an XP system! Read the XP & Ranks guide in
+{guide} and check {progression-board}.”
+
+- One headline about the benefit, then 2–4 short blocks with an emoji each.
+- Always point to a channel or guide (`{channel-name}` becomes a link,
+  `{progression-board}` the Progression board). Every new feature gets a guide in
+  `data/guides/` in the same release.
+- Say whether members need to do anything. No issue numbers, no internals in the
+  Community part; those go in the short Technical part.
+- English (the server language). Only what is live in this release.
+- No private data, member names, Discord IDs or security details.
+- A release text marked `Draft:` fails the tests once `VERSION` reaches that
+  release, so finalize it in the release PR.
+
+## Templates
+
+Release announcement or bot post:
+
+```markdown
+---
+channel: announcements
+expires: 2027-01-31
+---
+# 🏆 New: <benefit in a few words>
+
+## Community
+
+One sentence: what members can do now.
+
+🔊 / 🎯 / 🎮 short line per highlight.
+
+👉 **Where to start**
+• Read the **<Feature>** guide in {guide}.
+• Try it in {channel-name}.
+
+Nothing to do on your side / what to do. 💜
+
+## Technical
+
+Version `x.y.z-rcN` · Skills unchanged / new versions
+• Change (#issue)
+• Changelog: https://github.com/Duy-Phan96/GamerHQ/blob/main/CHANGELOG.md
+```
+
+Front matter is optional for release announcements (channel defaults to
+`announcements`, no expiry) and required for bot posts.
+
+Feature guide (`data/guides/NN-key.md`, at most 1,900 characters, keep the first
+line stable because it identifies the message):
+
+```markdown
+# 🏆 <Feature>
+
+One sentence what it is.
+
+## How it works
+...
+
+## Where to find it
+...
+```
+
+## Existing texts
+
+- RC34 (`1.0.0-beta.2-rc34`) was live before this feature existed; the owner posts
+  it once by hand.
+- RC35 (`1.0.0-beta.2-rc35`) is a draft for the big update (XP and ranks, achievements and Say Thanks, member cards, hobbies and forums, member list); the release PR finalizes it and drops anything that does not ship.
+- Guides: `10-xp-and-ranks`. Forums and Say Thanks guides follow with their releases.

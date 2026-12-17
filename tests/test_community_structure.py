@@ -144,7 +144,18 @@ class StructureTests(unittest.IsolatedAsyncioTestCase):
         for ch in (guide, public):
             self.assertFalse(ch.overwrites[self.guild.default_role].send_messages)
             self.assertTrue(ch.overwrites[self.guild.default_role].view_channel)
+        # #introductions stays a normal member chat; member cards get their own channel.
         self.assertTrue(self.intro.overwrites[self.guild.default_role].send_messages)
+        cards = structure.core_channel(self.guild, 'membercards')
+        self.assertIsNotNone(cards)
+        self.assertEqual(cards.category_id, self.intro.category_id)
+        self.assertEqual(sum(onboarding.alias(c.name) == 'membercards' for c in self.guild.text_channels), 1)
+        self.assertEqual(db.get_setting(structure.resource_key(self.guild, 'membercards')), str(cards.id))
+        self.assertTrue(cards.overwrites[self.guild.default_role].view_channel)
+        for field in ('send_messages', 'send_messages_in_threads', 'create_public_threads',
+                      'create_private_threads', 'add_reactions'):
+            self.assertFalse(getattr(cards.overwrites[self.guild.default_role], field))
+        self.assertTrue(cards.overwrites[self.guild.me].send_messages)
 
     async def test_community_events_reuses_lfg_builder_and_refresh_is_idempotent(self):
         await setup.repair_server(self.guild, self.bot)

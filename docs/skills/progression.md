@@ -286,3 +286,49 @@ portable Progression Skill
 The later standalone package must preserve Skill ID `progression`,
 `config.v1`, `member.v1:<member-id>` and the documented versioned API IDs.
 Extraction itself must not become a data migration.
+
+
+## Community Ranks (Host, #511 R1)
+
+Ranks reuse the existing level-role rewards; no new Skill API or storage.
+
+- Every **enabled** reward with a `level` trigger and exactly one `role` grant
+  is a rank. Rewards for the same role or the same level are ignored as
+  ambiguous.
+- The Skill grants rank roles additively. When a member receives a rank role,
+  the Host (`services/progression_ranks.py`, `on_member_update`) removes the
+  lower rank roles that member holds. Only ladder roles that still pass
+  `require_cosmetic_role` are removed; other roles, XP and Skill state stay
+  unchanged. Bots and other guilds are ignored.
+- Members whose XP already qualifies receive missing rank rewards with their
+  next XP award (Skill behaviour); the lower ones are then removed.
+- Members without new XP would otherwise wait forever (for example everyone at
+  level 1 and Bronze). The Host backfill (`ProgressionActivity.backfill_ranks`,
+  every 10 minutes, at most 25 members per server) reads each member's level
+  with the read-only `progression.member-status.v1` and adds the matching rank
+  role when the member holds neither it nor a higher rank.
+- My Progression shows the current rank, the next rank and all ranks.
+
+Owner setup per server: create one permissionless, non-hoisted role per rank
+below the GamerHQ role, then `/server manage` → Skills → Progression →
+Rewards → New Level Role for each rank, review and enable.
+
+## Public Progression board (Host)
+
+`/server manage` → Skills → Progression → **Public Board**: choose a text
+channel, preview, then **Publish Board**. One pinned bot message
+(`progression_board_message_id`) shows enabled XP sources, the rank ladder and
+the top 10 of the opt-in leaderboard. The leaderboard contract is called with
+the confirming admin as actor; only opted-in current members appear, without
+IDs or mentions. **Refresh Board** re-renders in place. The board stays in its
+channel; **Clear Board Link** forgets the mapping without deleting the message.
+Needs View, Send, Read History and Manage Messages (pin) in that channel.
+
+## Recent XP (Progression 0.5.0)
+
+My Progression → **Recent XP** lists the member's own latest 10 XP awards with
+source, XP and relative time, read through the actor-bound
+`progression.xp-history.v1` (empty payload, no member selector). The Skill
+journals awards from 0.5.0 on; earlier XP stays in the total but is not
+back-filled. The button is hidden when the installed package does not expose
+the contract.

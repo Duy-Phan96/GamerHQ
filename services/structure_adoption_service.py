@@ -93,7 +93,8 @@ def snapshot_channel(channel) -> dict:
         "name": channel.name,
         "category_id": getattr(channel, "category_id", None),
         "position": int(getattr(channel, "position", 0)),
-        "kind": "voice" if isinstance(channel, discord.VoiceChannel) else "text",
+        "kind": ("voice" if isinstance(channel, discord.VoiceChannel) else
+                 "forum" if isinstance(channel, discord.ForumChannel) else "text"),
     }
 
 
@@ -442,7 +443,7 @@ async def bootstrap(guild):
             continue
         seen.add((logical, cid))
         channel = guild.get_channel(cid)
-        if not isinstance(channel, (discord.TextChannel, discord.VoiceChannel)):
+        if not isinstance(channel, (discord.TextChannel, discord.VoiceChannel, discord.ForumChannel)):
             continue
         current = snapshot_channel(channel)
         state = channel_state(guild, logical, channel_id=cid)
@@ -528,7 +529,7 @@ async def undo_change(guild, owner, change_id: int):
         before, after = change["before"], change["after"]
         if change["action"] == "channel_update":
             channel = guild.get_channel(int(change["resource_id"]))
-            known_channels = list(getattr(guild, "text_channels", [])) + list(getattr(guild, "voice_channels", []))
+            known_channels = list(getattr(guild, "text_channels", [])) + list(getattr(guild, "voice_channels", [])) + list(getattr(guild, "forum_channels", []))
             if channel is None:
                 channel = next((item for item in known_channels if item.id == int(change["resource_id"])), None)
             if channel is None or (known_channels and channel not in known_channels):

@@ -12,7 +12,7 @@ _repair_locks = {}
 @dataclass(frozen=True)
 class ChannelSpec:
     name: str
-    kind: str = "text"  # text | voice
+    kind: str = "text"  # text | voice | forum
     optional: bool = False
 
 
@@ -24,12 +24,7 @@ class CategorySpec:
 
 
 SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
-    CategorySpec(
-        "🎮 GAMES",
-        (
-            ChannelSpec("💬・gaming-chat", optional=True),
-        ),
-    ),
+    CategorySpec("🎮 GAMES", ()),
     CategorySpec(
         "👋 START HERE",
         (
@@ -39,6 +34,7 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
             ChannelSpec("🎮・choose-your-games"),
             ChannelSpec("👤・choose-your-roles"),
             ChannelSpec("📘・guide"),
+            ChannelSpec("🏆・xp-progression"),
             ChannelSpec("🎯・looking-for-group"),
             ChannelSpec("🆘・need-support"),
             ChannelSpec("💜・support-gamerhq"),
@@ -48,8 +44,13 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
         "💬 COMMUNITY",
         (
             ChannelSpec("💬・general"),
+            # Owner wish 2026-12-17: the shared gaming chat sits in COMMUNITY after #general.
+            ChannelSpec("💬・gaming-chat"),
+            ChannelSpec("💭・discussions", "forum"),
+            ChannelSpec("🌍・hobbies", "forum"),
             ChannelSpec("👋・newbies"),
             ChannelSpec("👋・introductions"),
+            ChannelSpec("🪪・membercards"),
 
             ChannelSpec("🤖・bot-commands"),
             ChannelSpec("💡・suggestions"),
@@ -121,7 +122,8 @@ def _find_channel(category: discord.CategoryChannel, spec: ChannelSpec):
     logical = {'purchases': 'ig-purchases', 'buyer-ranking': 'ig-buyer-ranking'}.get(wanted, wanted)
     raw = db.get_setting(f'managed_channel:{category.guild.id}:{logical}')
     mapped = category.guild.get_channel(int(raw)) if raw and str(raw).isdigit() else None
-    if isinstance(mapped, (discord.TextChannel, discord.VoiceChannel)):
+    expected = {"text": discord.TextChannel, "voice": discord.VoiceChannel, "forum": discord.ForumChannel}[spec.kind]
+    if isinstance(mapped, expected):
         return mapped
     from services.channel_adoption_service import supported
     if wanted in supported():
@@ -139,7 +141,9 @@ def _find_channel(category: discord.CategoryChannel, spec: ChannelSpec):
             return resolve(category.guild, wanted)
         except ServerMessageError:
             return None
-    candidates = category.voice_channels if spec.kind == "voice" else category.text_channels
+    candidates = (category.voice_channels if spec.kind == "voice" else
+                  [c for c in getattr(category, "channels", ()) if isinstance(c, discord.ForumChannel)]
+                  if spec.kind == "forum" else category.text_channels)
     for channel in candidates:
         if normalize_name(channel.name) == wanted:
             return channel
@@ -282,10 +286,18 @@ async def _repair_server(guild: discord.Guild, bot=None) -> tuple[list[str], lis
         for table in ('settings', 'managed_roles', 'managed_message_content', 'support_tickets', 'lfg_events'):
             conn.execute(f'SELECT 1 FROM {table} LIMIT 1')
     from services.bot_group_service import sync as sync_bot_groups
-    group_notes = await sync_bot_groups(guild)
+    from services.bot_group_service import hoist_team_roles
+    group_notes = await sync_bot_groups(guild) + await hoist_team_roles(guild)
     from services.onboarding_service import migrate_onboarding
     changed, failed = await migrate_onboarding(guild, bot)
     changed[0:0] = ['[BOT ROLES] ' + note for note in group_notes]
+    from services.progression_structure import sync as sync_progression
+    await sync_progression(guild, bot, changed, failed)
+    from services.community_forums import ensure_starters
+    try:
+        await ensure_starters(guild, changed, failed)
+    except Exception:
+        failed.append('[FORUM] Forum welcome posts could not be checked; run repair again.')
     from services.instant_gaming_service import sync
     from services.server_service import ServerMessageError
     try:

@@ -745,14 +745,12 @@ class SkillEventEditor(discord.ui.View):
                 await interaction.edit_original_response(content=message, view=None)
                 self.stop()
                 if "invited" in event:
-                    from cogs.event_manager import notify_saved_invites
+                    from cogs.event_manager import invitation_delivery_message, notify_saved_invites
                     recipients = set(event["invited"]) - self.original_invites
                     if recipients:
                         delivery = await notify_saved_invites(interaction, event, recipients, synchronized=synchronized)
                         await interaction.followup.send(
-                            f"Invitations saved. DM delivery: {delivery['delivered']} confirmed, "
-                            f"{delivery['unconfirmed']} unconfirmed. "
-                            "Invited players can use their event chat when access is ready, or /lfg invitations even without a DM.",
+                            invitation_delivery_message(delivery),
                             ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
             except (ValueError, RuntimeError) as error:
                 await interaction.followup.send(str(error)[:1500], ephemeral=True)

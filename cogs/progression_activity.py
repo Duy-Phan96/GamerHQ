@@ -10,6 +10,7 @@ from discord.ext import commands, tasks
 from database import db
 from services.tenant_routing import tenant_cycle
 from services.progression_voice import VoiceWindowTracker
+from services import progression_ranks
 
 log = logging.getLogger(__name__)
 
@@ -71,6 +72,45 @@ def _selectable_game_role_ids() -> set[int]:
     return role_ids
 
 
+CHAT_TYPES = (discord.MessageType.default, discord.MessageType.reply)
+BOOST_TYPES = tuple(getattr(discord.MessageType, name) for name in (
+    "premium_guild_subscription", "premium_guild_tier_1", "premium_guild_tier_2", "premium_guild_tier_3")
+    if hasattr(discord.MessageType, name))
+
+
+def boost_messages_enabled(guild) -> bool:
+    """Discord posts one system message per boost when the system channel allows it."""
+    flags = getattr(guild, "system_channel_flags", None)
+    return getattr(guild, "system_channel", None) is not None and bool(getattr(flags, "premium_subscriptions", False))
+
+
+def boost_message_signal(message) -> dict | None:
+    """Every boost (also repeated ones) produces its own Discord system message."""
+    guild, author = getattr(message, "guild", None), getattr(message, "author", None)
+    if guild is None or author is None or getattr(author, "bot", False) or message.type not in BOOST_TYPES:
+        return None
+    occurred_at = int(message.created_at.timestamp()) if getattr(message, "created_at", None) else int(time.time())
+    return {"memberId": int(author.id), "provider": "discord", "signal": "server_boosted",
+            "dedupeKey": f"discord:server_boosted:{guild.id}:message:{message.id}", "occurredAt": occurred_at}
+
+
+def chat_payload(message, cooldown_minutes: int, last_award: dict) -> dict | None:
+    """One small chat award per member and cooldown window; the Skill enforces it again."""
+    guild, author = getattr(message, "guild", None), getattr(message, "author", None)
+    if (guild is None or author is None or getattr(author, "bot", False) or getattr(message, "webhook_id", None)
+            or message.type not in CHAT_TYPES):
+        return None
+    occurred_at = int(message.created_at.timestamp()) if getattr(message, "created_at", None) else int(time.time())
+    key = (guild.id, author.id)
+    if occurred_at < last_award.get(key, 0) + max(1, int(cooldown_minutes)) * 60:
+        return None
+    if len(last_award) >= 10_000:
+        last_award.clear()
+    last_award[key] = occurred_at
+    return {"memberId": int(author.id), "source": "chat", "units": 1, "occurredAt": occurred_at,
+            "dedupeKey": f"chat:{guild.id}:{message.id}"}
+
+
 def progression_member_signals(before, after, *, now: int | None = None) -> tuple[dict, ...]:
     """Translate trusted Discord/member transitions into public Progression signals."""
     if getattr(before, "guild", None) is None or getattr(after, "guild", None) is None:
@@ -85,8 +125,10 @@ def progression_member_signals(before, after, *, now: int | None = None) -> tupl
 
     booster_role = getattr(guild, "premium_subscriber_role", None)
     booster_role_id = getattr(booster_role, "id", None)
+    # With boost system messages on, on_message counts every boost instead.
     if (
-        booster_role_id is not None
+        not boost_messages_enabled(guild)
+        and booster_role_id is not None
         and int(booster_role_id) not in before_roles
         and int(booster_role_id) in after_roles
     ):
@@ -252,10 +294,49 @@ class ProgressionActivity(commands.Cog):
         self.bot = bot
         self._voice_windows = VoiceWindowTracker()
         self._completion_cursors = {}
+        self._chat_last = {}
+        self._config_cache = {}
+        self._rank_cursor = {}
         self.voice_sampler.start()
+        self.backfill_ranks.start()
 
     def cog_unload(self):
         self.voice_sampler.cancel()
+        self.backfill_ranks.cancel()
+
+    @tasks.loop(minutes=10)
+    @tenant_cycle
+    async def backfill_ranks(self):
+        """Bounded rank backfill: at most 25 members per guild per pass.
+
+        Members already at a rank's level get its role (Skill grants only on
+        level-up). Unchanged members cost one read-only status call.
+        """
+        from database import tenants
+        runtime = getattr(self.bot, "skill_runtime", None)
+        tenant = tenants.current()
+        for guild in tuple(self.bot.guilds):
+            if tenant is not None and tenant.guild_id != guild.id:
+                continue
+            try:
+                ladder = await progression_ranks.load_ladder(runtime, guild.id)
+            except Exception:
+                ladder = ()
+            if not ladder:
+                continue
+            members = sorted((m for m in guild.members if not m.bot), key=lambda m: m.id)
+            cursor = self._rank_cursor.get(guild.id, 0)
+            batch = [m for m in members if m.id > cursor][:25]
+            self._rank_cursor[guild.id] = batch[-1].id if len(batch) == 25 else 0
+            for member in batch:
+                try:
+                    await progression_ranks.backfill_member_rank(runtime, guild, member, ladder)
+                except Exception as exc:
+                    log.warning("Progression rank backfill skipped guild=%s (%s)", guild.id, type(exc).__name__)
+
+    @backfill_ranks.before_loop
+    async def before_backfill_ranks(self):
+        await self.bot.wait_until_ready()
 
     async def _management(self, guild_id: int, contract_id: str, payload: dict):
         runtime = getattr(self.bot, "skill_runtime", None)
@@ -282,9 +363,57 @@ class ProgressionActivity(commands.Cog):
             log.exception("Progression config unavailable for guild=%s", guild.id)
             return None
 
+    async def _cached_config(self, guild):
+        cached = self._config_cache.get(guild.id)
+        if cached and cached[0] > time.monotonic():
+            return cached[1]
+        config = await self._enabled_config(guild)
+        self._config_cache[guild.id] = (time.monotonic() + 120, config)
+        return config
+
+    @commands.Cog.listener()
+    async def on_message(self, message):
+        guild = getattr(message, "guild", None)
+        if guild is None or getattr(getattr(message, "author", None), "bot", True):
+            return
+        signal = boost_message_signal(message)
+        if signal is not None:
+            await emit_progression_signal(self.bot, guild.id, signal)
+            return
+        if message.type not in CHAT_TYPES:
+            return
+        config = await self._cached_config(guild)
+        source = dict(((config or {}).get("xpSources") or {}).get("chat") or {})
+        if not source.get("enabled"):
+            return
+        payload = chat_payload(message, int(source.get("cooldownMinutes", 10)), self._chat_last)
+        if payload is None:
+            return
+        try:
+            response = await self._management(guild.id, RECORD_ACTIVITY_API, payload)
+        except Exception:
+            log.warning("Progression chat observation failed guild=%s", guild.id)
+            return
+        try:
+            await emit_progression_award_notice(guild, payload, dict(response or {}))
+        except Exception:
+            log.warning("Progression award notice unavailable guild=%s", guild.id)
+
     @commands.Cog.listener()
     async def on_member_update(self, before: discord.Member, after: discord.Member):
         await dispatch_member_progression_signals(self.bot, before, after)
+        await self._reconcile_rank(before, after)
+
+    async def _reconcile_rank(self, before, after):
+        """Keep one rank role after the Skill grants a higher one (#511 R1)."""
+        if getattr(after, "bot", False) or not progression_ranks.added_role_ids(before, after):
+            return
+        try:
+            ladder = await progression_ranks.load_ladder(getattr(self.bot, "skill_runtime", None), after.guild.id)
+            if ladder and progression_ranks.added_role_ids(before, after) & {rank.role_id for rank in ladder}:
+                await progression_ranks.reconcile_member_rank(after.guild, after, ladder)
+        except Exception:
+            log.warning("Progression rank reconciliation failed guild=%s", after.guild.id, exc_info=True)
 
     @commands.Cog.listener()
     async def on_voice_state_update(self, member, before, after):

@@ -21,6 +21,9 @@ REVIEWED_ASSIGNMENTS = {
     'tests/test_production_reviewed_update.py': '"DISCORD_TOKEN": "synthetic"}',
     'tests/test_staging_pilot_activation.py': "secret = 'synthetic-value-for-health-check-12345'",
     'tools/staging_pilot_cutover_diagnostics.py': "secret_prefix = 'GAMERHQ_WEB_API_SECRET='",
+    # File path of the owner-created token, never a value.
+    'tools/staging_auto_deploy.py': "'tokenFile': '/etc/gamerhq-staging-auto-deploy/github-token', 'healthTimeout': 300}",
+    'deploy/staging/install-auto-deploy.sh': '"tokenFile": "/etc/gamerhq-staging-auto-deploy/github-token",',
 }
 
 def git(*args):

@@ -10,7 +10,7 @@ Use **Optional Modules** in Server Templates to preview Marketplace or private A
 
 Server owners can open `/server setup`, choose **GamerHQ Gaming Community**, and review one plan before selecting **Apply Template**. The downloadable preview lists safe creations, verified reuse, protected exceptions, and managed entry points. A verified existing resource is linked in place, preserving its identity and permissions. Existing managed messages are preserved.
 
-Use **Resume Setup** to review live state after an interruption. An unconfirmed creation with no verified result is held for review in **Advanced Settings**, which also contains the individual setup and repair tools. Private areas require verified Staff access and trusted integration identities. Optional gaming-chat, game catalog imports, and Skill installations have their own setup controls.
+Use **Resume Setup** to review live state after an interruption. An unconfirmed creation with no verified result is held for review in **Advanced Settings**, which also contains the individual setup and repair tools. Private areas require verified Staff access and trusted integration identities. Game catalog imports and Skill installations have their own setup controls. Since 2026-12-17 `💬・gaming-chat` is a core channel in COMMUNITY after `#general`: **Apply Template** creates it (and moves an older copy out of GAMES once) and, when Recurring Posts is enabled, adds one daily "Find teammates" post at 18:00 Europe/Berlin (`services/gaming_chat_post.py`, created once; edits, pauses or deletion in Recurring Posts are kept).
 
 ## Permanent conventions
 
@@ -24,7 +24,7 @@ The GamerHQ template offers to create or link **GamerHQ Staff** as a server-spec
 
 [server_setup_service.py](../services/server_setup_service.py) defines SERVER_BLUEPRINT. [server_operations.py](../services/server_operations.py) separates confirmed creation, ID reconciliation and known-resource repair using existing policies and mapping keys. The older combined repair helper remains internal compatibility code; slash commands use the [production operations workflow](PRODUCTION_OPERATIONS.md).
 
-- START HERE: public onboarding, selectors and LFG/guide/support entries.
+- START HERE: public onboarding, selectors and LFG/guide/support entries. It also holds the read-only `🏆・xp-progression` (pinned XP explainer and public Progression board, kept by setup/repair; rank roles Bronze … Legend are created and linked to Progression in the same step, see `services/progression_structure.py`; rank roles are hoisted so the member list groups members by rank, next to hoisted Staff, Moderator and bot groups); Server Structure moves an existing COMMUNITY copy there.
 - COMMUNITY: general conversation, newbies, introductions, suggestions and bot commands. The optional `💎・booster-lounge` is created only through explicit Server Boosters management and uses Discord's native Server Booster role as its access source of truth.
 - MARKETPLACE: public read-only boards in managed order: Gaming News, Gaming Deals, Free Games, Amazon, AI Tools, Electricity. The support-gamerhq overview links to useful Marketplace offers; the former direct-support channel is retained for separate owner review.
 - STAFF: private staff conversation, suggestion inbox, ticket/bot/mod logs, `📜・server-log` operational notices and commands. Server Log uses the existing managed-channel key; only reviewed setup creates it.
@@ -172,3 +172,7 @@ replacement role is created.
 Future Progression/Achievement Skills may consume booster status for cosmetic
 badges or milestones, but must not become the source of truth for booster
 membership.
+
+### Community forums
+
+The Gaming Community template includes native `discussions` and `hobbies` forums under COMMUNITY. Existing matching forums can be linked through the reviewed setup; incompatible channel types, conflicting names and stale identities are held for review, not converted. New forums receive topic tags, posting guidance, list layout, a seven-day archive default and a required-tag flag. Existing posts and tag IDs are preserved. See [forum acceptance](development/COMMUNITY_FORUMS.md) for gates. No scheduled posts are activated by template setup.
