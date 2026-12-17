@@ -651,7 +651,7 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Member level: 5', message.content)
         self.assertIn('not an event yet', message.content)
         self.assertEqual([b.label for b in message.view.children],
-                         ['Claim Request', 'Request Changes', 'Close Request'])
+                         ['Claim Request', 'Request Changes', 'Close Request', 'Create Event'])
         # The role inventory check still accepts the reviewed mapping after the
         # exact request grant, so accepting future applications is not broken.
         await roles.inspect_role(self.guild, roles.EVENT, role.id)

@@ -453,6 +453,10 @@ class TicketActions(SafeView):
             self.take.label = 'Claim Request'
             self.wait.label = 'Request Changes'
             self.close.label = 'Close Request'
+        if status is not None and not event_request:
+            # Rendered support tickets; the status-less registry view keeps
+            # every persistent callback.
+            self.remove_item(self.create_event)
         if status == 'CLOSED':
             self.clear_items()  # Old persistent callbacks still check the stored closed state.
         elif status is not None:
@@ -481,6 +485,34 @@ class TicketActions(SafeView):
 
     @discord.ui.button(label='Close Ticket',style=discord.ButtonStyle.danger,custom_id='gamerhq:tickets:close')
     async def close(self,interaction,button): await self.act(interaction,'close')
+
+    @discord.ui.button(label='Create Event', emoji='📅', style=discord.ButtonStyle.success,
+                       custom_id='gamerhq:tickets:event-create')
+    async def create_event(self, interaction, button):
+        """Event team hand-off: open the event builder prefilled from the request."""
+        await interaction.response.defer(ephemeral=True)
+        try:
+            item = bound_ticket(interaction)
+            if not item or item['ticket_type'] != tickets.EVENT_REQUEST:
+                raise ValueError('Create Event is only available in event requests.')
+            if item['status'] == 'CLOSED':
+                raise ValueError('This request is closed.')
+            tickets.authorize(interaction.guild, interaction.user, item, staff_only=True, event_request_actions=True)
+            from cogs.event_manager import can_create_events, open_editor
+            if not can_create_events(interaction.user):
+                raise ValueError('Only administrators and Event Managers can create events.')
+            data = tickets.event_request_data(item['description'])
+            streamer = data.get('streamer') is True
+            description = f"{data['description']}\nRequested: {data['schedule']} · {data['rhythm']}"
+            await open_editor(interaction, prefill={
+                'name': item['subject'], 'game': data['game'], 'description': description[:1000],
+                'members': [item['creator_discord_id']], 'official': True})
+            await interaction.followup.send(
+                ('Requester added as event member. After creating, an administrator opens the event and uses '
+                 '**Assign Organizer** to hand it to the streamer.')
+                if streamer else 'Requester added as event member.', ephemeral=True)
+        except Exception as error:
+            await reply_error(interaction, error)
 
 class SupportOffers(SafeView):
     """Persistent, canonical-board-bound routes into the existing ticket service."""

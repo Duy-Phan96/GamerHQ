@@ -656,8 +656,17 @@ async def open_editor(interaction, event_id=None, *, players=False, convert=Fals
         draft["members"] = str(interaction.user.id)
         title = db.get_setting(f"event_manager_default_title:{interaction.guild.id}")
         draft["name"] = title.strip() if isinstance(title, str) and 0 < len(title.strip()) <= 100 else "GamerHQ Event"
-        if prefill and isinstance(prefill.get("name"), str) and 0 < len(prefill["name"].strip()) <= 100:
-            draft["name"] = prefill["name"].strip()
+        if prefill:
+            # Event request hand-off: start from the member's suggestion.
+            # The Skill still validates every field before Create Event.
+            if isinstance(prefill.get("name"), str) and 0 < len(prefill["name"].strip()) <= 100:
+                draft["name"] = prefill["name"].strip()
+            for key in ("description", "game"):
+                if key in draft and isinstance(prefill.get(key), str) and prefill[key].strip():
+                    draft[key] = prefill[key].strip()
+            extra = [str(int(user)) for user in prefill.get("members", ()) if str(user).isdecimal()]
+            if extra:
+                draft["members"] = ",".join(dict.fromkeys([str(interaction.user.id), *extra]))
         if "remindersEnabled" in draft:
             reminder = db.get_setting(f"event_manager_default_reminder:{interaction.guild.id}")
             if reminder not in ("off", "5", "15", "30", "45"):
@@ -668,13 +677,16 @@ async def open_editor(interaction, event_id=None, *, players=False, convert=Fals
     policy = None
     if supports_applications(interaction):
         policy = editor_policy(await call(interaction, "describe", {}) if event_id else result)
+    official = await official_policy(interaction, result) if not event_id else None
+    if official and prefill and prefill.get("official") is True:
+        draft["official"] = True
     schema = interaction.client.skill_runtime.management_ui_schema(SKILL)
     collection = next(field.collection for section in schema.sections for field in section.fields if field.collection)
     view = SkillEventEditor(interaction.user.id, collection.item_fields, draft, event_id=event_id, revision=revision,
         guild_id=interaction.guild.id, legacy_schedule=bool(event_id and result["state"].get("legacyRecurrence")),
         owner_id=result["state"].get("ownerId") if event_id else None, participation_policy=policy,
         application_native=not event_id or not any(key in result["state"] for key in ("legacy", "legacyEventIds", "legacyRecurrence")),
-        official_policy=await official_policy(interaction, result) if not event_id else None)
+        official_policy=official)
     if players:
         from cogs.event_editor import ParticipantsView
         view = ParticipantsView(view)

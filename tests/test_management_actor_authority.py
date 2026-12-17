@@ -12,6 +12,14 @@ from hosts.gamerhq.management_actor_authority import (
 from services import team_recruitment_roles as roles
 from skill_runtime import ManagementActorAuthorityPort
 from skill_runtime.contracts.context import SkillContext
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _settings_table():
+    # The organizer policy reads the stored Streamer role mapping.
+    from database import db
+    db.init_db()
 
 
 def test_port_is_additive_and_optional():
@@ -143,4 +151,34 @@ def test_lobby_moderation_denies_mapping_change_during_fresh_member_fetch():
              patch.object(roles, "inspect_role", new=AsyncMock(return_value=(SimpleNamespace(id=90), signature))):
             authority = ManagementActorAuthority(guild, ManagementInvocation(1, "event-manager", 30))
             assert not await authority.allows(MODERATE)
+    asyncio.run(scenario())
+
+
+def test_streamer_role_can_organize_assigned_events_only_by_stored_id():
+    """Streamer Hub: an administrator can hand a slot event to a streamer."""
+    async def scenario():
+        from database import db
+        db.init_db()
+        guild = SimpleNamespace(id=77, owner_id=10)
+        streamer_role = SimpleNamespace(id=95, permissions=discord.Permissions.none(), managed=False)
+        guild.get_role = {95: streamer_role}.get
+        def member(uid, *, admin=False, role_ids=()):
+            return SimpleNamespace(id=uid, guild=guild, bot=False,
+                guild_permissions=discord.Permissions(administrator=admin),
+                roles=[SimpleNamespace(id=r) for r in role_ids])
+        members = {20: member(20, admin=True), 60: member(60, role_ids=(95,)), 70: member(70)}
+        guild.fetch_member = AsyncMock(side_effect=lambda uid: members[uid])
+        def port(uid):
+            return ManagementActorAuthority(guild, ManagementInvocation(guild.id, "event-manager", uid))
+        with patch.object(tenants, "require_guild"), patch.object(roles, "mapping", return_value=None):
+            db.set_setting("managed_role:77:streamer", "")
+            assert not await port(60).allows(ORGANIZE)
+            db.set_setting("managed_role:77:streamer", "95")
+            assert await port(60).allows(ORGANIZE)
+            assert await port(20).allows(ORGANIZE, subject_id=60)
+            assert not await port(20).allows(ORGANIZE, subject_id=70)
+            assert not await port(60).allows(ADMINISTER)
+            assert not await port(60).allows(ORGANIZE, subject_id=60)
+            streamer_role.permissions = discord.Permissions(manage_messages=True)
+            assert not await port(60).allows(ORGANIZE)
     asyncio.run(scenario())
