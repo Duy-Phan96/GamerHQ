@@ -72,7 +72,8 @@ class Guild:
 def config(rewards=(), revision=3):
     return {'revision': revision, 'rewards': list(rewards), 'leaderboard': {'enabled': False},
             'xpSources': {'voice': {'enabled': True, 'xp': 5, 'windowMinutes': 10, 'dailyCap': 180},
-                          'chat': {'enabled': True, 'xp': 3}},
+                          'chat': {'enabled': True, 'xp': 3},
+                          'dailies': {'enabled': True, 'xp': 10, 'dailyCap': 100}},
             'achievements': [
                 {'id': 'first-game', 'name': 'First Game', 'emoji': '🎮', 'description': 'Add your first game.',
                  'xp': 25, 'enabled': True, 'condition': {'type': 'external_signal', 'signal': 'first_game_added'}},
