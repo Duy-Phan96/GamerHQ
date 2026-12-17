@@ -289,7 +289,8 @@ class WebGuardTests(unittest.IsolatedAsyncioTestCase):
         for skill, contract in (("event-manager", "event-manager.appreciation-accept.v1"),
                                 ("event-manager", "event-manager.appreciation-presence.v1"),
                                 ("progression", "progression.appreciation-award.v1"),
-                                ("progression", "progression.appreciation-setup.v1")):
+                                ("progression", "progression.appreciation-setup.v1"),
+                                ("progression", "progression.catalog-setup.v1")):
             with self.assertRaises(WebPlatformAuthorizationError):
                 await service.call_management(guild_id=1, skill_id=skill, contract_id=contract,
                                               payload={}, authorized_guild_ids=[1])
