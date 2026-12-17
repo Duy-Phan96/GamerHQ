@@ -296,10 +296,47 @@ class ProgressionActivity(commands.Cog):
         self._completion_cursors = {}
         self._chat_last = {}
         self._config_cache = {}
+        self._rank_cursor = {}
         self.voice_sampler.start()
+        self.backfill_ranks.start()
 
     def cog_unload(self):
         self.voice_sampler.cancel()
+        self.backfill_ranks.cancel()
+
+    @tasks.loop(minutes=10)
+    @tenant_cycle
+    async def backfill_ranks(self):
+        """Bounded rank backfill: at most 25 members per guild per pass.
+
+        Members already at a rank's level get its role (Skill grants only on
+        level-up). Unchanged members cost one read-only status call.
+        """
+        from database import tenants
+        runtime = getattr(self.bot, "skill_runtime", None)
+        tenant = tenants.current()
+        for guild in tuple(self.bot.guilds):
+            if tenant is not None and tenant.guild_id != guild.id:
+                continue
+            try:
+                ladder = await progression_ranks.load_ladder(runtime, guild.id)
+            except Exception:
+                ladder = ()
+            if not ladder:
+                continue
+            members = sorted((m for m in guild.members if not m.bot), key=lambda m: m.id)
+            cursor = self._rank_cursor.get(guild.id, 0)
+            batch = [m for m in members if m.id > cursor][:25]
+            self._rank_cursor[guild.id] = batch[-1].id if len(batch) == 25 else 0
+            for member in batch:
+                try:
+                    await progression_ranks.backfill_member_rank(runtime, guild, member, ladder)
+                except Exception as exc:
+                    log.warning("Progression rank backfill skipped guild=%s (%s)", guild.id, type(exc).__name__)
+
+    @backfill_ranks.before_loop
+    async def before_backfill_ranks(self):
+        await self.bot.wait_until_ready()
 
     async def _management(self, guild_id: int, contract_id: str, payload: dict):
         runtime = getattr(self.bot, "skill_runtime", None)
