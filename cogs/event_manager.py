@@ -833,6 +833,13 @@ class EventManager(commands.Cog):
                     guild.id, type(error).__name__)
 
             try:
+                from services import streamer_schedule
+                await streamer_schedule.sync(self.bot.skill_runtime, guild)
+            except Exception as error:
+                logging.getLogger(__name__).warning("Stream schedule synchronization pending guild=%s error=%s",
+                    guild.id, type(error).__name__)
+
+            try:
                 from services import event_reminders
                 await event_reminders.sync(self.bot.skill_runtime, guild)
             except Exception as error:
@@ -1167,6 +1174,24 @@ class EventManager(commands.Cog):
     async def convert_schedule(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
         await self.navigate(interaction, "convert")
+
+    @lfg.command(name="streamer-hub-setup", description="Create the Streamer role and the public stream schedule channel.")
+    @app_commands.checks.has_permissions(manage_guild=True)
+    async def streamer_hub_setup(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True)
+        from services import streamer_schedule
+        from services.server_service import ServerMessageError
+        try:
+            role, channel, created = await streamer_schedule.setup(interaction.guild)
+            await streamer_schedule.sync(self.bot.skill_runtime, interaction.guild)
+        except (ServerMessageError, discord.HTTPException, ValueError, PermissionError) as error:
+            return await interaction.followup.send(f"⚠️ {str(error)[:300]}", ephemeral=True)
+        await interaction.followup.send(
+            f"Streamer Hub ready. Role: {role.mention}. Schedule: {channel.mention}"
+            + (" (new channel)." if created else ".")
+            + "\nGive streamers the role. Their slot requests arrive as event requests; after you create "
+              "the event, an administrator uses **Assign Organizer** to hand it to the streamer.",
+            ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
     @lfg.command(name="creation-policy", description="Choose who can create events: the event team or everyone.")
     @app_commands.checks.has_permissions(manage_guild=True)
