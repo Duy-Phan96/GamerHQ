@@ -4,6 +4,7 @@
 
 - Member cards no longer show the technical footer `GamerHQ · Profile · …` (owner wish 2026-12-17); existing cards lose it on their next refresh.
 - Member list: all other bots (Amazon, DISBOARD, Discadia, DS.ME, PatchBot, Top.gg, GamerHQ, …) are grouped under a new permissionless **🛠️ Server Bots** role by Server Structure → Apply Template.
+- Production Skill overlay now ships the reviewed `requirements-skills.lock`, so the self-test compares installed Skills with the released pins (RC35 showed "Version 0.5.0, lock pins 0.3.0" although 0.5.0 was correct).
 
 ## [1.0.0-beta.2-rc35] - 2026-12-17
 

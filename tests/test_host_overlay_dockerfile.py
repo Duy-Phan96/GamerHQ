@@ -40,4 +40,7 @@ def test_skill_overlay_matches_host_overlay_plus_wheels_only():
     assert source_lines(ROOT / "deploy/production/Dockerfile.skill-overlay") == source_lines(ROOT / "Dockerfile")
     assert host.split("RUN rm -rf", 1)[1].split("\n\n", 1)[0] in skill
     assert "pip install --no-cache-dir --no-deps" in skill and "pip check" in skill
-    assert "requirements" not in skill.split("FROM", 1)[1]
+    # Only the reviewed Skills lock is copied (self-test reference), never installed from.
+    body = skill.split("FROM", 1)[1]
+    assert body.count("requirements") == 1 and "COPY requirements-skills.lock ./" in body
+    assert "--requirement" not in body
