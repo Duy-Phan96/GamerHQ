@@ -306,6 +306,28 @@ async def sync_card(guild, member_id):
         return "created" if created else "updated"
 
 
+def published_card(member):
+    """Another member's current public card for /profile member:<name>.
+
+    Only a card that is already posted in #membercards for the current
+    membership is shown, so the private reply never reveals more than the
+    public card. Returns (embed, link) or None.
+    """
+    try:
+        if member.bot:
+            return None
+        guild = member.guild
+        record = store.get(guild.id, member.id)
+        if (record is None or record["state"] != "published" or record["message_id"] is None
+                or record["channel_id"] is None or record["membership_epoch"] != membership_epoch(member)):
+            return None
+        link = f"https://discord.com/channels/{guild.id}/{record['channel_id']}/{record['message_id']}"
+        return render(member, record), link
+    except Exception as exc:
+        log.debug("Member card lookup skipped (%s)", type(exc).__name__)
+        return None
+
+
 async def card_link(guild, member_id):
     """The member's own current card, for a private preview."""
     record = store.get(guild.id, member_id)
