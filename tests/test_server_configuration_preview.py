@@ -112,7 +112,7 @@ class ConfigurationPreviewTests(unittest.IsolatedAsyncioTestCase):
         chat = DiscordTextChannel(self.guild, 'legacy game chat', gaming, 8001)
         self.guild.text_channels.append(chat)
         event_chat = self.guild.add_channel('community-events', event_area)
-        shared_chat = self.guild.add_channel('💬・gaming-chat', gaming)
+        shared_chat = self.guild.add_channel('🎮・gaming-chat', gaming)
         voice = MagicMock(spec=discord.VoiceChannel)
         voice.id, voice.name, voice.guild = 8000, '🔊 Chill Lounge', self.guild
         voice.category, voice.category_id = self.voice, self.voice.id

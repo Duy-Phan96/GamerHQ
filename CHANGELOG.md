@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `#suggestions` belongs to START HERE (after `#xp-progression`, Duy moved it by hand); health no longer flags it there. Neighbouring channels get distinct emojis: `🌱・newbies`, `🎮・gaming-chat`, and `📇・membercards` (🪪 showed as an empty box). Apply Template renames only channels that still carry the exact old default name.
 - Production Skill overlay now ships the reviewed `requirements-skills.lock`, so the self-test compares installed Skills with the released pins (RC35 showed "Version 0.5.0, lock pins 0.3.0" although 0.5.0 was correct).
 
 ## [1.0.0-beta.2-rc35] - 2026-12-17

@@ -312,7 +312,7 @@ async def migrate_boards(guild, changed, failed):
             empty = SimpleNamespace(guild=guild, name='membercards', overwrites={},
                                     overwrites_for=lambda target: discord.PermissionOverwrite())
             cards = await community.create_text_channel(
-                '🪪・membercards', overwrites=directory_overwrites(empty),
+                '📇・membercards', overwrites=directory_overwrites(empty),
                 topic='Member cards. Share yours with Show on member card in #choose-your-roles.',
                 reason='GamerHQ member cards')
             changed.append('Created COMMUNITY/membercards')
