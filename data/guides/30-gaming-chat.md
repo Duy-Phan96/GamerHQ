@@ -1,4 +1,4 @@
-# 💬 Gaming chat: find teammates
+# 🎮 Gaming chat: find teammates
 
 Want to play right now? {gaming-chat} is the place to find people.
 

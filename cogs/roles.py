@@ -215,7 +215,7 @@ class ChooseRolesHubView(discord.ui.View):
 
     @discord.ui.button(
         label="Preview member card",
-        emoji="🪪",
+        emoji="📇",
         style=discord.ButtonStyle.secondary,
         custom_id="gamerhq:roles:membercard",
     )
