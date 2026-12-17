@@ -257,7 +257,7 @@ for key, title, area in (
     ("choose-your-roles", "Role selection", "Core"),
     ("looking-for-group", "Looking for Group", "LFG & Voice"),
     ("need-support", "Need Support", "Support"),
-    ("gaming-chat", "Gaming chat", "Games"),
+    ("gaming-chat", "Gaming chat", "Community"),
     ("newbies", "New members", "Community"), ("general", "General", "Community"),
     ("introductions", "Introductions", "Community"),
     ("membercards", "Member cards", "Community"),

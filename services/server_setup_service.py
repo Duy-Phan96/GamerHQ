@@ -24,13 +24,7 @@ class CategorySpec:
 
 
 SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
-    CategorySpec(
-        "🎮 GAMES",
-        (
-            # Owner wish 2026-12-17: the shared gaming chat is part of every server.
-            ChannelSpec("💬・gaming-chat"),
-        ),
-    ),
+    CategorySpec("🎮 GAMES", ()),
     CategorySpec(
         "👋 START HERE",
         (
@@ -50,6 +44,8 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
         "💬 COMMUNITY",
         (
             ChannelSpec("💬・general"),
+            # Owner wish 2026-12-17: the shared gaming chat sits in COMMUNITY after #general.
+            ChannelSpec("💬・gaming-chat"),
             ChannelSpec("💭・discussions", "forum"),
             ChannelSpec("🌍・hobbies", "forum"),
             ChannelSpec("👋・newbies"),
