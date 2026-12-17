@@ -32,7 +32,7 @@ with others, events/LFG, first game, boosting).
 | Package | Feature | Issue / PR | State | Next step |
 | --- | --- | --- | --- | --- |
 | Tooling | Feature self-test stage 2: active journeys for test accounts | — | Planned | After RC35 |
-| XP | **More achievements** (owner wish 2026-12-17): 7 new standard goals, hidden fun achievements (Night Owl, Early Bird, Leet Timing 13:37, Blaze It 4:20, Marathon, Hello? Anyone?), holidays (New Year, Christmas, Halloween, Easter), **GamerHQ Legend** for collecting everything. Hidden unlocks are celebrated in `#xp-progression` without the requirement | Progression 0.6.0 (xp-progression #39) + this Host PR | In development | Skill release 0.6.0, Staging test, live before New Year's Eve |
+| XP | **More achievements** (owner wish 2026-12-17): 7 new standard goals, hidden fun achievements (Night Owl, Early Bird, Leet Timing 13:37, Blaze It 4:20, Marathon, Hello? Anyone?), holidays (New Year, Christmas, Halloween, Easter), **GamerHQ Legend** for collecting everything. Hidden unlocks are celebrated in `#xp-progression` without the requirement | Progression 0.6.1 (xp-progression #39, #40) + Host #650 | In development | Skill release 0.6.0, Staging test, live before New Year's Eve |
 | UX | **Admin UX simplification** steps 2–4 ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | — | Step 1 live in RC35 | Status per area, "Update Server", wording |
 
 Everything that was listed here until 2026-12-16 (ranks, forums, hobbies, Say Thanks,
