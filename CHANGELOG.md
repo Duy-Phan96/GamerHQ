@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Recent XP** for every member with Progression 0.7.0: complete XP history, ten per page with date and time, **Older** / **Newer** only when there is such a page (owner wish 2026-12-17). Dailies awards show as 📅 Dailies.
+- GamerHQ Legend also needs Server Booster (owner 2026-12-17, one boost is enough): Progression 0.6.1 (shipped as part of 0.7.0); Apply Template updates an existing Legend.
 - My Progression is cleaned up for members: only **Refresh**, **My Achievements** and **Close**. The greyed-out **Leaderboard** / **Join Leaderboard** buttons and **Recent XP** are gone for members; staff (Manage Server) still see Recent XP, and the leaderboard buttons only while the leaderboard is enabled (owner fix 2026-12-17).
 - `/profile member:<name>` shows that member's card from `#membercards` privately, with a link to it. Members without a posted card still get the old profile view.
 ## [1.0.0-beta.2-rc36] - 2026-12-17
