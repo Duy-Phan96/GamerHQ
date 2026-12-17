@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Progression board: own channel `🏅・leaderboard`, for now privately in 🔒 STAFF (owner wish 2026-12-17). The board shows only the opt-in leaderboard; XP sources and ranks stay in the `#xp-progression` guide (no duplicate text). Apply Template moves an existing board there.
+
 - Member cards no longer show the technical footer `GamerHQ · Profile · …` (owner wish 2026-12-17); existing cards lose it on their next refresh.
 - Member list: all other bots (Amazon, DISBOARD, Discadia, DS.ME, PatchBot, Top.gg, GamerHQ, …) are grouped under a new permissionless **🛠️ Server Bots** role by Server Structure → Apply Template.
 - `#gaming-chat` daily post is a reminder what the channel is for: ping the game role there and say what you want to play (game, mode, rank, when); the bot itself pings nobody. Apply Template updates the existing post only while it still shows the previous default text (owner wording 2026-12-17).
