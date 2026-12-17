@@ -27,6 +27,9 @@ class XpHistoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Recent XP", [c.label for c in ui.ProgressionView(actor, status()).children])
         with_history(actor)
         self.assertTrue(ui.supports_history(actor.client))
+        # Owner fix 2026-12-17: Recent XP is staff-only for now.
+        self.assertNotIn("Recent XP", [c.label for c in ui.ProgressionView(actor, status()).children])
+        actor.user.guild_permissions = SimpleNamespace(manage_guild=True)
         self.assertIn("Recent XP", [c.label for c in ui.ProgressionView(actor, status()).children])
 
     async def test_button_opens_private_history(self):
