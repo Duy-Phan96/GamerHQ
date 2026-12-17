@@ -99,7 +99,8 @@ Success ends with `REVIEWED_IMAGE_ACTIVE recovery=/opt/gamerhq/reviewed-update.X
 
 ### 4. Discord follow-up (owner)
 
-1. `/server manage` → **Server & Structure** → **Server Structure** → **Use Template** / **Resume Setup** / **Preview Setup** → **Apply Template** (creates `#xp-progression`, rank roles, `#gaming-chat` and its Recurring Post, forum posts, member list groups).
+0. `/server manage` → **Server & Structure** → **Host Permission Check** → **Review Discord Authorization** → **Authorize** (adds Manage Threads for the forum welcome pins).
+1. `/server manage` → **Server & Structure** → **Server Structure** → **Use Template** / **Resume Setup** / **Preview Setup** → **Apply Template** (creates `#xp-progression`, rank roles, `#gaming-chat` in COMMUNITY after `#general` and its Recurring Post, forum posts, member list groups).
 2. `/server manage` → **Community Features** → **Managed Messages** → rules channel → **Reset to Default** → **Confirm Reset** (new rules text).
 3. `/server manage` → **Community Features** → **Skills** → Progression → **Configure** → **Say Thanks** (switch on) and **Public Board** (publish, if not already done by step 1).
 4. Staff `server-log`: release announcement preview → **Send**.
