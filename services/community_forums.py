@@ -136,7 +136,7 @@ async def ensure_starter(guild, name, forum, changed, failed):
         try:
             await thread.edit(pinned=True, reason="GamerHQ forum welcome post")
         except discord.HTTPException:
-            failed.append(f"[FORUM] Welcome post in #{name} could not be pinned; GamerHQ needs Manage Threads there.")
+            failed.append(f"[FORUM] Welcome post in #{name} could not be pinned; GamerHQ needs Manage Threads. Owner: /server manage → Server & Structure → Host Permission Check → Review Discord Authorization.")
 
 
 async def ensure_starters(guild, changed, failed):

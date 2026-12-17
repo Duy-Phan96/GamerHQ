@@ -200,9 +200,7 @@ async def preview(guild, owner, template, bot=None):
     if any(row['name'] == 'gaming-chat' for row in structure['rows']):
         from services import gaming_chat_post
         try:
-            note = await gaming_chat_post.pending(guild, bot)
-            if note:
-                draft['follow_up'].append(note)
+            draft['follow_up'] += await gaming_chat_post.pending(guild, bot)
         except Exception:
             log.debug('Gaming chat post preview unavailable guild=%s', guild.id, exc_info=True)
     # Game roles can change the role inventory used to confirm Core structure.

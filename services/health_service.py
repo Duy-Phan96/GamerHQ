@@ -81,8 +81,8 @@ async def _scan(guild, bot=None, *, messages=True):
         add('Persistent controls','WARN' if not required <= ids else 'PASS','Restart/cog registration needs review.' if not required <= ids else f'{len(views)} persistent views registered; suggestion entry/review available.')
     groups = {
         'start-here': ['welcome','rules','announcements','choose-your-games','choose-your-roles','guide','looking-for-group','need-support'],
-        'games': ['gaming-chat'],
-        'community': ['newbies','general','introductions','membercards','suggestions','bot-commands','xp-progression'],
+        'games': [],
+        'community': ['newbies','general','gaming-chat','introductions','membercards','suggestions','bot-commands','xp-progression'],
         'events': ['create-event','public-events','community-events','tournaments','giveaways'],
     }
     channels = {}
