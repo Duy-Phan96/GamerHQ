@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Release announcements: **Send** posts only the community text; the technical part stays in the staff preview in `server-log`. RC35 announcement title and intro without "big"/"biggest" (owner wish 2026-12-17).
+
+- Bot post previews in `server-log` have an **Edit** button: the owner changes title, community text and technical part in a form, the preview updates, **Send** posts the edited version (stored per server, `bot_post_override:<guild>:<post>`). An open preview from before this button is offered once more with Edit.
+- One Moderator role: Server Structure → Apply Template merges other plain moderator roles (for example `🔨 Moderator`) into the bot's mapped Moderator role (members and channel access move over, only reviewed moderator permissions are carried, the duplicate is deleted, the mapped role takes its name). Shown in the preview first.
+
 ## [1.0.0-beta.2-rc35] - 2026-12-17
 
 Skills: XP & Progression 0.3.0 → 0.5.0, Event Manager 0.1.12 → 0.1.13 (reviewed Skill upgrade, `deploy/production/skill-upgrade.json`).
