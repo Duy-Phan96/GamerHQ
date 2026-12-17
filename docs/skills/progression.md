@@ -302,6 +302,11 @@ Ranks reuse the existing level-role rewards; no new Skill API or storage.
   unchanged. Bots and other guilds are ignored.
 - Members whose XP already qualifies receive missing rank rewards with their
   next XP award (Skill behaviour); the lower ones are then removed.
+- Members without new XP would otherwise wait forever (for example everyone at
+  level 1 and Bronze). The Host backfill (`ProgressionActivity.backfill_ranks`,
+  every 10 minutes, at most 25 members per server) reads each member's level
+  with the read-only `progression.member-status.v1` and adds the matching rank
+  role when the member holds neither it nor a higher rank.
 - My Progression shows the current rank, the next rank and all ranks.
 
 Owner setup per server: create one permissionless, non-hoisted role per rank

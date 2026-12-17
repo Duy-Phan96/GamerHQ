@@ -90,6 +90,35 @@ async def reconcile_member_rank(guild, member, ladder) -> tuple[int, ...]:
     return tuple(removed)
 
 
+MEMBER_STATUS_API = "progression.member-status.v1"
+BACKFILL_REASON = "Progression rank for the member's current level"
+
+
+async def backfill_member_rank(runtime, guild, member, ladder) -> int | None:
+    """Give one human member the rank role for the level they already have.
+
+    The Skill grants rank roles only when a level is *reached*, so members who
+    were already at that level never got one (Staging 2026-12-17). Read-only
+    status call; adds at most one cosmetic role, never removes or changes XP.
+    A member who already holds this or a higher rank is left alone; lower
+    rank roles are cleaned up by the existing on_member_update reconcile.
+    Returns the added role ID or None.
+    """
+    if runtime is None or not ladder or getattr(member, "bot", False):
+        return None
+    status = await runtime.call_management(guild_id=guild.id, skill_id="progression",
+                                           contract_id=MEMBER_STATUS_API, actor_id=member.id, payload={})
+    current, _ = rank_for_level(ladder, int((status or {})["level"]))
+    if current is None:
+        return None
+    held = {role.id for role in getattr(member, "roles", ())}
+    if any(rank.role_id in held and rank.level >= current.level for rank in ladder):
+        return None
+    role = require_cosmetic_role(guild, current.role_id)
+    await member.add_roles(role, reason=BACKFILL_REASON)
+    return current.role_id
+
+
 def added_role_ids(before, after) -> set[int]:
     return {role.id for role in after.roles} - {role.id for role in before.roles}
 

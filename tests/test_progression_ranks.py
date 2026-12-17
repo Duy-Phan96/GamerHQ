@@ -114,6 +114,48 @@ class ReconcileTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rt.call_management.await_args.kwargs["contract_id"], ranks.GET_CONFIG_API)
 
 
+class BackfillTests(unittest.IsolatedAsyncioTestCase):
+    """Staging 2026-12-17: members already at a level never got its rank role."""
+
+    def setUp(self):
+        self.guild = SimpleNamespace(id=1)
+        self.ladder = ranks.rank_ladder(config())
+
+    def status(self, level):
+        return SimpleNamespace(call_management=AsyncMock(return_value={"level": level}))
+
+    def target(self, *role_ids, bot=False):
+        item = member(*role_ids, bot=bot)
+        item.add_roles = AsyncMock()
+        return item
+
+    async def test_level_one_member_gets_bronze_read_only(self):
+        rt, target = self.status(1), self.target(555)
+        with patch.object(ranks, "require_cosmetic_role", side_effect=lambda g, rid: role(rid)):
+            self.assertEqual(await ranks.backfill_member_rank(rt, self.guild, target, self.ladder), 100)
+        self.assertEqual(target.add_roles.await_args.args[0].id, 100)
+        call = rt.call_management.await_args.kwargs
+        self.assertEqual((call["contract_id"], call["actor_id"]), (ranks.MEMBER_STATUS_API, 7))
+        target.remove_roles.assert_not_awaited()
+
+    async def test_level_twelve_with_bronze_gets_gold(self):
+        target = self.target(100)
+        with patch.object(ranks, "require_cosmetic_role", side_effect=lambda g, rid: role(rid)):
+            self.assertEqual(await ranks.backfill_member_rank(self.status(12), self.guild, target, self.ladder), 102)
+
+    async def test_current_or_higher_rank_bots_and_unverified_roles_are_left_alone(self):
+        for target in (self.target(102), self.target(105), self.target(bot=True)):
+            self.assertIsNone(await ranks.backfill_member_rank(self.status(12), self.guild, target, self.ladder))
+            target.add_roles.assert_not_awaited()
+        target = self.target()
+        with patch.object(ranks, "require_cosmetic_role", side_effect=ValueError("not cosmetic")):
+            with self.assertRaises(ValueError):
+                await ranks.backfill_member_rank(self.status(1), self.guild, target, self.ladder)
+        target.add_roles.assert_not_awaited()
+        self.assertIsNone(await ranks.backfill_member_rank(None, self.guild, target, self.ladder))
+        self.assertIsNone(await ranks.backfill_member_rank(self.status(1), self.guild, target, ()))
+
+
 class CogHookTests(unittest.IsolatedAsyncioTestCase):
     def cog(self, rt):
         cog = ProgressionActivity.__new__(ProgressionActivity)
