@@ -2,9 +2,15 @@
 
 ## [Unreleased]
 
-### Added
-
 - Events V2 E1: private recurring-event request in Need Support with game, title, time/timezone, recurrence and description; advisory member level, one open request per member, cooldown and narrowly scoped Event Manager review. Existing Create Event and Skill behavior unchanged. Draft only; see `docs/EVENT_REQUESTS.md`.
+
+- Production Skill overlay now ships the reviewed `requirements-skills.lock`, so the self-test compares installed Skills with the released pins (RC35 showed "Version 0.5.0, lock pins 0.3.0" although 0.5.0 was correct).
+
+## [1.0.0-beta.2-rc35] - 2026-12-17
+
+Skills: XP & Progression 0.3.0 → 0.5.0, Event Manager 0.1.12 → 0.1.13 (reviewed Skill upgrade, `deploy/production/skill-upgrade.json`).
+
+### Added
 
 - `#xp-progression` now lives in 👋 START HERE (after `#guide`) instead of COMMUNITY; Server Structure moves an existing channel there, it stays read-only.
 
@@ -39,7 +45,7 @@
 ### Changed
 
 - Member-facing texts reworked for clarity and one community tone (owner request 2026-12-16): default Rules (8 short rules incl. English, no advertising, privacy), Welcome (first steps incl. rules, introductions, `#xp-progression`, `#guide`), the main `#guide` (new XP & Ranks section, shorter music part, hidden Streamer Hub line removed) and a link to `#xp-progression` in the Get Started tour. Customized boards stay as saved; to adopt the new Rules use **Managed Messages** → Rules → **Reset to Default**.
-- RC35 announcement draft now covers the whole update: XP and ranks, achievements and Say Thanks, member cards, hobbies and forums, grouped member list.
+- RC35 announcement final: XP and ranks, achievements and Say Thanks, member cards, hobbies and forums, gaming chat, grouped member list.
 
 ### Fixed
 

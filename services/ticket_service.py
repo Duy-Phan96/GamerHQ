@@ -42,7 +42,10 @@ TEAM_APPLICATIONS = {
 }
 TICKET_TYPES.update({kind: label + ' Application' for kind, (label, _) in TEAM_APPLICATIONS.items()})
 EVENT_REQUEST = 'EVENT_REQUEST'
-ACTIVE_TICKET_TYPES = {'GENERAL_SUPPORT', 'ELECTRICITY_REQUEST', EVENT_REQUEST}
+# The existing support/offer flows use this set. Typed event requests and
+# applications are independently admitted by the shared ticket writer.
+ACTIVE_TICKET_TYPES = {'GENERAL_SUPPORT', 'ELECTRICITY_REQUEST'}
+OPENABLE_TICKET_TYPES = ACTIVE_TICKET_TYPES | {EVENT_REQUEST} | set(TEAM_APPLICATIONS)
 # Legacy types remain readable/closable, but cannot open new requests.
 REQUEST_COPY = {
     'ELECTRICITY_REQUEST': ('⚡ Electricity Tariff Request',
@@ -537,7 +540,7 @@ async def open_support_chat(guild, member):
 
 @measured('ticket_service_open_ticket')
 async def open_ticket(guild,member,subject,description,feature='Other', *, ticket_type='GENERAL_SUPPORT'):
-    if ticket_type not in ACTIVE_TICKET_TYPES and ticket_type not in TEAM_APPLICATIONS:
+    if ticket_type not in OPENABLE_TICKET_TYPES:
         raise ValueError('Unknown ticket type.')
     subject,description,feature=subject.strip(),description.strip(),feature.strip() or 'Other'
     feature = next((value for value in FEATURES if value.casefold()==feature.casefold()),feature)

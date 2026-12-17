@@ -689,8 +689,11 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         db.set_setting('managed_channel:1:server-log', destination.id)
         destination.send = AsyncMock()
         from services.health_service import Finding
+        # Release announcement previews (services.bot_posts) depend on VERSION and
+        # have their own tests; keep this test independent of the release channel.
         with patch('release_info.get_commit', return_value='a'*40), patch('services.health_service.scan', new_callable=AsyncMock,
-                return_value=[Finding('private-mapping-key', 'REPAIRABLE', 'private-value')]):
+                return_value=[Finding('private-mapping-key', 'REPAIRABLE', 'private-value')]), \
+                patch('services.bot_posts.offer', new_callable=AsyncMock):
             await log.startup(self.guild, None)
             await log.startup(self.guild, None)
         # deployment, self-test report and one warning; no repeats on reconnect
@@ -699,7 +702,8 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         notice = destination.send.call_args.kwargs['embed'].description
         self.assertIn('/server manage', notice)
         self.assertNotIn('private-', notice)
-        with patch('release_info.get_commit', return_value='b'*40), patch('services.health_service.scan', new_callable=AsyncMock, return_value=[]):
+        with patch('release_info.get_commit', return_value='b'*40), patch('services.health_service.scan', new_callable=AsyncMock, return_value=[]), \
+                patch('services.bot_posts.offer', new_callable=AsyncMock):
             await log.startup(self.guild, None)
         self.assertEqual(destination.send.await_count, 5)  # new commit: deployment plus self-test
         destination.overwrites[self.guild.custom].view_channel = True

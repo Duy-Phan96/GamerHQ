@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-16 · Production `1.0.0-beta.2-rc34` · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-17 · Production `1.0.0-beta.2-rc35` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC35 `1.0.0-beta.2-rc35` | 2026-12-17 | XP for voice/chat/events, ranks Bronze … Legend for everyone, `#xp-progression`, My Progression (rank, XP by source, recent XP, achievements), Say Thanks, automatic member cards, hobby roles, forums `discussions`/`hobbies`, `#gaming-chat` with daily find-teammates post, grouped member list, clearer rules/welcome/guide texts | Progression 0.5.0, Event Manager 0.1.13 via reviewed Skill upgrade; [snapshot](development/RC35_RELEASE_SNAPSHOT.md); [announcement](../data/release_announcements/1.0.0-beta.2-rc35.md) |
 | RC34 `1.0.0-beta.2-rc34` | 2026-12-16 | Event deletion without 10003 error, Unicode game initials, clear invitation DM feedback, Server Health dashboard, Awin connect fix | Host-only release on RC33; [snapshot](development/RC34_RELEASE_SNAPSHOT.md); [announcement](../data/release_announcements/1.0.0-beta.2-rc34.md) |
 | RC33 `1.0.0-beta.2-rc33` | 2026-12-13 | Event Voice join and lifecycle, private profile, game range navigation, Manage Voice guidance | Event Manager 0.1.12 |
 
@@ -29,21 +30,13 @@ with others, events/LFG, first game, boosting).
 
 | Package | Feature | Issue / PR | State | Next step |
 | --- | --- | --- | --- | --- |
-| Events V2 E1 | Private recurring-event request tickets, advisory level and scoped Event Manager review | [E1 design](EVENT_REQUESTS.md), #551/#608 (independent) | Draft implementation | CI and review; no merge before RC35, then Staging acceptance |
-| RC35 | Community Ranks Bronze 1 … Legend 100, rank in My Progression, public Progression board, XP by source | #511, #594 | Merged to `develop` | Staging acceptance, then `release/…-rc35` |
-| RC35 | `#xp-progression` channel, rank roles Bronze … Legend created and linked by setup/repair, `#guide` pointer | #511 | In progress | Staging: run repair once, check channel and roles |
-| RC36 | Opt-in hobby roles in #choose-your-roles next to the `hobbies` forum (owner choice 2026-12-16) | — | In progress | Staging: run repair once, pick a hobby |
-| RC36 | Community forums `discussions` and `hobbies`, `/community post`, `/community poll` | #454, #596 | Merged to `develop` | Staging/Servertest acceptance; Discord Community must be enabled |
-| RC37 | Say Thanks and My Achievements (Progression 0.4.0, Event Manager 0.1.13) | #511, #602 | Merged to `develop` | Staging acceptance |
-| RC38 | Profile V2: automatic member card for every member in `#membercards`; Update Profile = About Me form, Preview member card | #502, #607, #616, #620, #623, this PR | Merged to `develop` after second Staging round | Short Staging check |
-| — | XP history: recent XP in My Progression (Progression 0.5.0) | xp-progression #38, #611 | Merged to `develop` | Staging acceptance |
-| Tooling | Automatic Staging updates from green `develop` | #609 | Merged to `develop` | One-time owner command on the VPS |
-| Tooling | Feature self-test after every Staging deploy and in `/server dev` → Self-Test, incl. test accounts ([doc](development/STAGING_SELFTEST.md)) | this PR | In review | Stage 2: active journeys for test accounts |
-| UX | **Admin UX simplification** step 1: `/server manage` in 5 areas, Help screen, `/server dev` without duplicates ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | this PR | In review | Owner look on Staging; then steps 2–4 |
-| Content | Clearer Rules, Welcome, #guide and tour texts; big-update announcement draft for RC35 | this PR | In review | Owner reads announcement; Rules via Reset to Default |
-| Tooling | Release announcements, bot posts with owner Send/Skip, feature guides synced to #guide, README/roadmap rule | #610 | Merged to `develop` | Staging check: XP guide in #guide, post preview |
+| Events V2 E1 | Private recurring-event request tickets, advisory level and scoped Event Manager review | [E1 design](EVENT_REQUESTS.md), #638 (independent of #551/#608) | Draft implementation | Exact-head CI and security review; separate merge approval, then Staging acceptance |
+| Tooling | Feature self-test stage 2: active journeys for test accounts | — | Planned | After RC35 |
+| UX | **Admin UX simplification** steps 2–4 ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | — | Step 1 live in RC35 | Status per area, "Update Server", wording |
 
-Release packaging of the merged work (one or several RCs) is decided at the next release cut.
+Everything that was listed here until 2026-12-16 (ranks, forums, hobbies, Say Thanks,
+Profile V2, XP history, self-test stage 1, admin menus step 1, texts, bot posts and
+guides) shipped together in RC35.
 
 ## Next
 
@@ -51,7 +44,8 @@ Release packaging of the merged work (one or several RCs) is decided at the next
 | --- | --- | --- | --- |
 | RC39 | Event Membership V2: one roster, direct join/add/leave | #551, concept #608 | RC37 (both change Event Manager) |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | #551 |
-| Open | Version-independent Production activation for Skill changes | #528 | — |
+| Next | Events V2 E2+: event limits for regular members, recurring series by level, streamer events, calendar and event descriptions | #638 | E1 acceptance; separate Skill design and approval |
+| Open | Version-independent Production activation for Skill changes (RC35 added a reviewed from→to path) | #528 | — |
 
 ## Admin UX simplification
 
