@@ -27,6 +27,9 @@ async def reply_opened_ticket(interaction, item, created, *, request=False):
         except (discord.HTTPException, TimeoutError):
             channel = None
     ready = bool(channel and channel.guild.id == guild.id and item.get('opening_message_id'))
+    if ready and item.get('ticket_type') == tickets.EVENT_REQUEST:
+        ready = (channel.topic == tickets.marker(guild.id, item['id'])
+                 and str(channel.category_id) == db.get_setting(f'managed_category:{guild.id}:support-tickets'))
     if ready:
         access = channel.permissions_for(interaction.user)
         ready = bool(access.view_channel and access.read_message_history)
@@ -68,6 +71,67 @@ class TicketModal(discord.ui.Modal, title='Create Support Ticket'):
 
     async def on_error(self, interaction, error):
         await report_error(interaction,error,'ticket form')
+
+class EventRequestModal(discord.ui.Modal, title='Suggest an Event'):
+    game = discord.ui.TextInput(label='Game', max_length=70)
+    event_title = discord.ui.TextInput(label='Event title', max_length=80)
+    schedule = discord.ui.TextInput(label='Preferred day, time and timezone', placeholder='Friday, 8 PM, Europe/Berlin', max_length=100)
+    rhythm = discord.ui.Label(
+        text='How often?', description='Regular events build a group. Weekly is recommended.',
+        component=discord.ui.Select(min_values=1, max_values=1, options=[
+            discord.SelectOption(label=choice, value=choice, default=choice == 'Weekly')
+            for choice in tickets.REPEAT_CHOICES]))
+    description = discord.ui.TextInput(label='Event description', style=discord.TextStyle.paragraph, max_length=300)
+
+    def __init__(self, source, *, bound_entry=True):
+        super().__init__(timeout=300)
+        self.source = source
+        self.guild_id = source.guild_id
+        self.actor_id = source.user.id
+        # False only for the private Create Event redirect, which is not a
+        # Need Support board button and therefore has no board binding.
+        self.bound_entry = bound_entry
+        if tickets.streamer_member(source.guild, source.user):
+            self.title = 'Request a Streamer Slot'
+            self.event_title.placeholder = 'Live with …'
+
+    def repeat(self):
+        values = getattr(self.rhythm.component, 'values', None) or ['Weekly']
+        value = values[0]
+        if value not in tickets.REPEAT_CHOICES:
+            raise ValueError('Choose how often the event should happen.')
+        return value
+
+    async def on_submit(self, interaction):
+        await interaction.response.defer(ephemeral=True)
+        try:
+            if interaction.guild_id != self.guild_id or interaction.user.id != self.actor_id:
+                raise ValueError('This request form belongs to another member or server.')
+            from services.ticket_entry_service import binding_problem
+            if self.bound_entry and binding_problem(self.source, 'support', action='EVENT_REQUEST'):
+                raise ValueError('Open the current Event Manager button to submit your request.')
+            tickets.event_request_member(interaction.guild, interaction.user)
+            from services.progression_member_ui import member_call, STATUS
+            try:
+                status = await member_call(interaction, STATUS)
+                level = status['level']
+                if type(level) is not int or level < 0:
+                    level = None
+            except Exception:
+                # The level is shown to the team for context only; it never
+                # grants or blocks a request or event creation.
+                log.info('Event request level unavailable for guild=%s', interaction.guild_id)
+                level = None
+            item, created = await tickets.open_event_request(
+                interaction.guild, interaction.user, str(self.event_title), str(self.game),
+                str(self.schedule), self.repeat(), str(self.description), level=level)
+            await reply_opened_ticket(interaction, item, created, request=True)
+        except Exception as error:
+            await reply_error(interaction, error)
+
+    async def on_error(self, interaction, error):
+        await report_error(interaction, error, 'event request form')
+
 
 class TeamApplicationModal(discord.ui.Modal):
     def __init__(self, guild_id, actor_id, kind, *, edit_draft=None, answers=None, board_version=None):
@@ -140,7 +204,10 @@ class RecruitmentConfirm(SafeView):
                                         self.enabled, expected=self.expected, confirmed=True)
             self.used = True
             self.stop()
-            await interaction.followup.send('Recruitment settings saved. Existing tickets are unchanged.',
+            await interaction.followup.send(
+                'Recruitment settings saved. Event request access refresh requested; ticket history retained.'
+                if self.role_draft and self.kind == roles.EVENT else
+                'Recruitment settings saved. Existing tickets are unchanged.',
                                             ephemeral=True)
         except Exception as error:
             await reply_error(interaction, error)
@@ -234,7 +301,11 @@ class TeamRecruitmentBoard(SafeView):
 
 
 class TicketEntry(SafeView):
-    def __init__(self): super().__init__(timeout=None)
+    def __init__(self, guild=None):
+        super().__init__(timeout=None)
+        # No guild is used only for the globally registered persistent callbacks.
+        if guild is not None and tickets.event_request_role(guild) is None:
+            self.remove_item(self.event_request)
 
     @discord.ui.button(label='Create Support Ticket', style=discord.ButtonStyle.primary, custom_id='gamerhq:tickets:create')
     async def create(self, interaction, button):
@@ -250,6 +321,20 @@ class TicketEntry(SafeView):
             await reply_opened_ticket(interaction, item, created)
         except Exception as error:
             await reply_error(interaction, error)
+
+    @discord.ui.button(label='Suggest an Event', style=discord.ButtonStyle.secondary,
+                       custom_id='gamerhq:tickets:event-request')
+    async def event_request(self, interaction, button):
+        from services.ticket_entry_service import binding_problem
+        try:
+            if binding_problem(interaction, 'support', action='EVENT_REQUEST'):
+                raise ValueError('Open the current Event Manager button in Need Support.')
+            tickets.event_request_member(interaction.guild, interaction.user)
+            if tickets.event_request_role(interaction.guild) is None:
+                raise ValueError('Event requests are unavailable until the owner configures the Event Manager role.')
+            await interaction.response.send_modal(EventRequestModal(interaction))
+        except (ValueError, tickets.ServerMessageError) as error:
+            await interaction.response.send_message(f'⚠️ {error}', ephemeral=True)
 
 
 def bound_ticket(interaction):
@@ -362,8 +447,16 @@ class TeamApplicationActions(SafeView):
 
 
 class TicketActions(SafeView):
-    def __init__(self, *, status=None):
+    def __init__(self, *, status=None, event_request=False):
         super().__init__(timeout=None)
+        if event_request:
+            self.take.label = 'Claim Request'
+            self.wait.label = 'Request Changes'
+            self.close.label = 'Close Request'
+        if status is not None and not event_request:
+            # Rendered support tickets; the status-less registry view keeps
+            # every persistent callback.
+            self.remove_item(self.create_event)
         if status == 'CLOSED':
             self.clear_items()  # Old persistent callbacks still check the stored closed state.
         elif status is not None:
@@ -373,10 +466,11 @@ class TicketActions(SafeView):
         await interaction.response.defer(ephemeral=True)
         try:
             item=bound_ticket(interaction)
-            tickets.authorize(interaction.guild,interaction.user,item,staff_only=action!='close')
+            tickets.authorize(interaction.guild,interaction.user,item,staff_only=action!='close',event_request_actions=True)
             if action=='close':
                 if item['status']=='CLOSED': raise ValueError('This ticket is already closed.')
-                await interaction.followup.send('Close this support ticket? Its history will be kept.',view=CloseConfirmation(interaction.user.id,item['id']),ephemeral=True)
+                label = 'event request' if item['ticket_type'] == tickets.EVENT_REQUEST else 'support ticket'
+                await interaction.followup.send(f'Close this {label}? Its history will be kept.',view=CloseConfirmation(interaction.user.id,item['id']),ephemeral=True)
             else:
                 updated=await tickets.change(interaction.guild,interaction.user,item['id'],action)
                 await interaction.followup.send(f'✅ Ticket status: {updated["status"]}.',ephemeral=True)
@@ -391,6 +485,34 @@ class TicketActions(SafeView):
 
     @discord.ui.button(label='Close Ticket',style=discord.ButtonStyle.danger,custom_id='gamerhq:tickets:close')
     async def close(self,interaction,button): await self.act(interaction,'close')
+
+    @discord.ui.button(label='Create Event', emoji='📅', style=discord.ButtonStyle.success,
+                       custom_id='gamerhq:tickets:event-create')
+    async def create_event(self, interaction, button):
+        """Event team hand-off: open the event builder prefilled from the request."""
+        await interaction.response.defer(ephemeral=True)
+        try:
+            item = bound_ticket(interaction)
+            if not item or item['ticket_type'] != tickets.EVENT_REQUEST:
+                raise ValueError('Create Event is only available in event requests.')
+            if item['status'] == 'CLOSED':
+                raise ValueError('This request is closed.')
+            tickets.authorize(interaction.guild, interaction.user, item, staff_only=True, event_request_actions=True)
+            from cogs.event_manager import can_create_events, open_editor
+            if not can_create_events(interaction.user):
+                raise ValueError('Only administrators and Event Managers can create events.')
+            data = tickets.event_request_data(item['description'])
+            streamer = data.get('streamer') is True
+            description = f"{data['description']}\nRequested: {data['schedule']} · {data['rhythm']}"
+            await open_editor(interaction, prefill={
+                'name': item['subject'], 'game': data['game'], 'description': description[:1000],
+                'members': [item['creator_discord_id']], 'official': True})
+            await interaction.followup.send(
+                ('Requester added as event member. After creating, an administrator opens the event and uses '
+                 '**Assign Organizer** to hand it to the streamer.')
+                if streamer else 'Requester added as event member.', ephemeral=True)
+        except Exception as error:
+            await reply_error(interaction, error)
 
 class SupportOffers(SafeView):
     """Persistent, canonical-board-bound routes into the existing ticket service."""
@@ -822,7 +944,9 @@ class Tickets(commands.Cog):
                 f'{"Open" if enabled else "Paused"}.\nRole: {role_label}.\n'
                 'The existing private support-ticket access policy applies. Moderator roles with Manage Messages '
                 'are treated as Staff. Event Manager and Commentator do not receive Staff access. Confirm the role only after '
-                'reviewing the permissions. No role is granted by setup.',
+                'reviewing the permissions. No role is granted by setup.'
+                + ('\nChanging the Event Manager role first revokes the previous role’s request access. Ticket history is retained.'
+                   if position == roles.EVENT and role_draft else ''),
                 view=RecruitmentConfirm(interaction.guild_id, interaction.user.id, position, enabled, expected, role_draft),
                 ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
         except Exception as error:
@@ -893,7 +1017,8 @@ class Tickets(commands.Cog):
 
     @commands.Cog.listener()
     async def on_guild_role_update(self,before,after):
-        if before.permissions!=after.permissions: await self.reconcile(after.guild)
+        if before.permissions != after.permissions or before.position != after.position:
+            await self.reconcile(after.guild)
 
     @commands.Cog.listener()
     async def on_guild_role_delete(self,role): await self.reconcile(role.guild)

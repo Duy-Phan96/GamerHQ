@@ -95,6 +95,8 @@ async def inspect_role(guild, kind, role_id):
             # Keep the existing private check and also consult the fresh
             # parent: its current ACL may not yet be present in Gateway cache.
             if private(channel) or (parent is not None and private(parent)):
+                if kind == EVENT and tickets.event_request_role_grant(channel, role, overwrite):
+                    continue  # Exact typed ticket grant, never the category or ticket logs.
                 if kind != MOD or (str(channel.id) not in staff_ids and str(parent_id) not in staff_ids):
                     raise ServerMessageError('The selected role grants access to an unrelated private area.')
     return role, dict(role_id=role.id, permissions=role.permissions.value)
@@ -115,7 +117,11 @@ async def preview_mapping(guild, actor, kind, role_id, *, runtime=None):
 async def confirm_mapping(guild, actor, draft, *, enabled=None, expected=None, runtime=None):
     tickets.recruitment_owner(guild, actor)
     async with progression_guard.guild_lock(guild.id):
-        return await _confirm_mapping(guild, actor, draft, enabled=enabled, expected=expected, runtime=runtime)
+        async with tickets.event_access_guard(guild, draft['kind'] == EVENT):
+            result = await _confirm_mapping(guild, actor, draft, enabled=enabled, expected=expected, runtime=runtime)
+    if draft['kind'] == EVENT:
+        await tickets.refresh_event_request_access(guild)
+    return result
 
 
 async def _confirm_mapping(guild, actor, draft, *, enabled, expected, runtime):
@@ -124,6 +130,12 @@ async def _confirm_mapping(guild, actor, draft, *, enabled, expected, runtime):
         raise ValueError('Role configuration changed. Open a fresh preview.')
     tickets.recruitment_owner(guild, actor)
     kind = draft['kind']
+    if kind == EVENT and draft['expected'] and draft['expected']['role_id'] != draft['role']['role_id']:
+        await tickets.revoke_event_request_role(guild, draft['expected']['role_id'])
+        # Fresh owner, role, inventory and reward checks after asynchronous revocation.
+        if await preview_mapping(guild, actor, kind, draft['role']['role_id'], runtime=runtime) != draft:
+            raise ValueError('Role configuration changed. Open a fresh preview.')
+        tickets.recruitment_owner(guild, actor)
     with db.connect() as conn:
         conn.execute('BEGIN IMMEDIATE')
         def read(k):

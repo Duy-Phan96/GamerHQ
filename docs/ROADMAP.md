@@ -45,8 +45,8 @@ with others, events/LFG, first game, boosting).
 | Package | Feature | Issue / PR | State | Next step |
 | --- | --- | --- | --- | --- |
 | Fix patch | **My Progression cleanup**: members only see Refresh, My Achievements and Close (no grey Leaderboard / Join Leaderboard, Recent XP hidden until it works reliably); staff view stays separate. `/profile member` shows the member card of another member | #652 (merged) | In develop | Quick Staging check, fast fix release |
-| **Events V2** (high priority) | Create Event only for owner/admin/event manager; members get **Suggest an Event** (title, description, date/time, one-time or recurring) as a private request; prefilled Create Event for the event manager | #651 (replaces #638) | In progress | Staging test, then release before 2026-12-21 |
-| **Streamer Hub** (high priority, marketing) | Streamer role, `#stream-schedule` in EVENTS with recurring streamer slots, streamer template → admin review → event manager creates → **Assign Organizer** hands the event to the streamer | #651, [STREAMER_HUB.md](STREAMER_HUB.md) | In progress | Same as Events V2; then streamer guide/texts |
+| **Events V2** (high priority) | Create Event only for owner/admin/event manager; members get **Suggest an Event** (title, description, date/time, one-time or recurring) as a private request; prefilled Create Event for the event manager | #651 (merged, replaces #638), [event requests](EVENT_REQUESTS.md) | In develop | Staging test by 2026-12-20, rollback check, release before 2026-12-21; map Event Manager role in Production |
+| **Streamer Hub** (high priority, marketing) | Streamer role, `#stream-schedule` in EVENTS with recurring streamer slots, streamer template → admin review → event manager creates → **Assign Organizer** hands the event to the streamer | #651 (merged), [STREAMER_HUB.md](STREAMER_HUB.md) | In develop | Same as Events V2; then streamer guide/texts |
 | Dailies | 4 daily tasks (react to a post, 10 messages, post in `#hobbies`, 30 min voice), 10 XP each + 10 XP bonus = max 50 XP/day, reset at midnight Berlin; **My Progression** and **My Dailies** buttons under the XP message | #649 (merged) | In develop | Staging test, then next release |
 | Achievements | Hidden fun achievements (Night Owl / Early Bird 100×, Leet Timing 13:37 and Blaze It 4:20/16:20 on 10 days, Marathon 24 h, Hello? Anyone? 24 h alone), holidays (New Year's Eve/New Year, Christmas, Halloween, Easter; repeat yearly), **GamerHQ Legend** for all achievements incl. hidden | #650 (merged), Progression v0.6.0 released | In develop | Staging test; must be in Production **before 2026-12-31** (New Year's Eve) |
 | Tooling | Feature self-test stage 2: active journeys for test accounts | — | Planned | After Events V2 |
@@ -69,6 +69,7 @@ guides) shipped in RC35/RC36.
 | 4 | **Onboarding like a game**: channels unlock step by step (introduce yourself → main chat → marketplace → gaming chat) plus a tutorial channel only new members see | — | Planned | After Events V2; texts/guides change too |
 | 5 | Event Membership V2: one roster, direct join/add/leave | #551, concept #608, #617 | Draft | Changes Event Manager like #651: after Events V2 |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
+| Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
 ## Ideas (not scheduled)
