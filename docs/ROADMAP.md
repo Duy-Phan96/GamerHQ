@@ -75,6 +75,7 @@ guides) shipped in RC35/RC36.
 
 ## Ideas (not scheduled)
 
+- **Move Message / Move Conversation** for admins and authorized moderators ([#658](https://github.com/Duy-Phan96/GamerHQ/issues/658), proposed P2): context-menu selection → eligible text channel or existing/new tagged forum topic → one confirmed move. Preserve unrelated introductions; copy and verify before deletion, no private-to-public moves or extra pings. Backlog only; no release assigned.
 - **Quests**: multi-step or weekly tasks on top of Dailies (needs a quest system).
 - Leaderboard and Recent XP for members again, once Recent XP works reliably
   (removed from My Progression by #652).
