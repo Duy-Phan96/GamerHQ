@@ -13,6 +13,7 @@ from services import progression_team_role_guard as progression_guard
 MOD = 'MODERATOR_APPLICATION'
 EVENT = 'EVENT_MANAGER_APPLICATION'
 COMMENTATOR = 'COMMENTATOR_APPLICATION'
+STREAMER = 'STREAMER_APPLICATION'
 PUBLIC_BITS = ('view_channel', 'read_message_history', 'send_messages', 'send_messages_in_threads',
                'add_reactions', 'attach_files', 'embed_links', 'use_application_commands',
                'connect', 'speak', 'stream')
@@ -97,6 +98,10 @@ async def inspect_role(guild, kind, role_id):
             if private(channel) or (parent is not None and private(parent)):
                 if kind == EVENT and tickets.event_request_role_grant(channel, role, overwrite):
                     continue  # Exact typed ticket grant, never the category or ticket logs.
+                if kind == STREAMER:
+                    from services.streamer_area import is_guide_grant
+                    if is_guide_grant(channel, role, overwrite):
+                        continue  # Exact read-only grant on the stored #streamer-guide.
                 if kind != MOD or (str(channel.id) not in staff_ids and str(parent_id) not in staff_ids):
                     raise ServerMessageError('The selected role grants access to an unrelated private area.')
     return role, dict(role_id=role.id, permissions=role.permissions.value)

@@ -299,6 +299,11 @@ class TeamRecruitmentBoard(SafeView):
     async def commentator(self, interaction, button):
         await self.open(interaction, 'COMMENTATOR_APPLICATION')
 
+    @discord.ui.button(label='Apply as Streamer', style=discord.ButtonStyle.primary,
+                       custom_id='gamerhq:recruitment:streamer', emoji='🎥')
+    async def streamer(self, interaction, button):
+        await self.open(interaction, 'STREAMER_APPLICATION')
+
 
 class TicketEntry(SafeView):
     def __init__(self, guild=None):
@@ -924,7 +929,8 @@ class Tickets(commands.Cog):
     @applications.command(name='configure', description='Owner: review opening or pausing team recruitment.')
     @app_commands.choices(position=[app_commands.Choice(name='Moderator', value='MODERATOR_APPLICATION'),
                                     app_commands.Choice(name='Event Manager', value='EVENT_MANAGER_APPLICATION'),
-                                    app_commands.Choice(name='Commentator', value='COMMENTATOR_APPLICATION')])
+                                    app_commands.Choice(name='Commentator', value='COMMENTATOR_APPLICATION'),
+                                    app_commands.Choice(name='Streamer', value='STREAMER_APPLICATION')])
     async def configure_recruitment(self, interaction: discord.Interaction, position: str, enabled: bool,
                                     role: discord.Role | None = None):
         from services import team_recruitment_roles as roles
