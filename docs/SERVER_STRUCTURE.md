@@ -10,7 +10,7 @@ Use **Optional Modules** in Server Templates to preview Marketplace or private A
 
 Server owners can open `/server setup`, choose **GamerHQ Gaming Community**, and review one plan before selecting **Apply Template**. The downloadable preview lists safe creations, verified reuse, protected exceptions, and managed entry points. A verified existing resource is linked in place, preserving its identity and permissions. Existing managed messages are preserved.
 
-Use **Resume Setup** to review live state after an interruption. An unconfirmed creation with no verified result is held for review in **Advanced Settings**, which also contains the individual setup and repair tools. Private areas require verified Staff access and trusted integration identities. Game catalog imports and Skill installations have their own setup controls. Since 2026-12-17 `💬・gaming-chat` is a core channel in COMMUNITY after `#general`: **Apply Template** creates it (and moves an older copy out of GAMES once) and, when Recurring Posts is enabled, adds one daily "Find teammates" post at 18:00 Europe/Berlin (`services/gaming_chat_post.py`, created once; edits, pauses or deletion in Recurring Posts are kept).
+Use **Resume Setup** to review live state after an interruption. An unconfirmed creation with no verified result is held for review in **Advanced Settings**, which also contains the individual setup and repair tools. Private areas require verified Staff access and trusted integration identities. Game catalog imports and Skill installations have their own setup controls. Since 2026-12-17 `🎮・gaming-chat` is a core channel in COMMUNITY after `#general`: **Apply Template** creates it (and moves an older copy out of GAMES once) and, when Recurring Posts is enabled, adds one daily "Find teammates" post at 18:00 Europe/Berlin (`services/gaming_chat_post.py`, created once; edits, pauses or deletion in Recurring Posts are kept).
 
 ## Permanent conventions
 
@@ -176,3 +176,5 @@ membership.
 ### Community forums
 
 The Gaming Community template includes native `discussions` and `hobbies` forums under COMMUNITY. Existing matching forums can be linked through the reviewed setup; incompatible channel types, conflicting names and stale identities are held for review, not converted. New forums receive topic tags, posting guidance, list layout, a seven-day archive default and a required-tag flag. Existing posts and tag IDs are preserved. See [forum acceptance](development/COMMUNITY_FORUMS.md) for gates. No scheduled posts are activated by template setup.
+
+**Channel emojis (2026-12-17):** neighbouring COMMUNITY channels have distinct emojis: `🌱・newbies`, `👋・introductions`, `💬・general`, `🎮・gaming-chat`, `📇・membercards` (🪪 showed as an empty box on some clients). `#suggestions` sits in START HERE after `#xp-progression`. **Apply Template** renames a channel only while it still has the exact old default name (`services/channel_labels.py`); names chosen by hand stay.
