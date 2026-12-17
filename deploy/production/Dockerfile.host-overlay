@@ -14,6 +14,9 @@ RUN rm -rf /app/cogs /app/skill_runtime /app/hosts /app/skills /app/services \
         /app/database /app/tools /app/data/games_seed.json /app/data/game_catalog_expansion.json /app/data/release_announcements /app/data/bot_posts /app/data/guides \
         /app/bot.py /app/config.py /app/release_info.py /app/VERSION /app/CHANGELOG.md /app/BUILD_COMMIT
 
+# The self-test compares installed Skills with this lock (unchanged Skills, same pins).
+COPY requirements-skills.lock ./
+
 # Keep in sync with the source section of the main Dockerfile.
 COPY --chown=gamerhq:gamerhq bot.py config.py release_info.py VERSION CHANGELOG.md ./
 ARG VCS_REF=unknown

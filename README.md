@@ -10,7 +10,7 @@ _Last updated: 2026-12-17. Kept current with every Production release (see [AGEN
 
 | | |
 | --- | --- |
-| **Production** | `1.0.0-beta.2-rc35` released 2026-12-17 (XP, ranks, member cards, forums, hobbies, gaming chat; [snapshot](docs/development/RC35_RELEASE_SNAPSHOT.md)); previous `1.0.0-beta.2-rc34` |
+| **Production** | `1.0.0-beta.2-rc36` released 2026-12-17 (post Edit before Send, one Moderator role, Server Bots group, private leaderboard, distinct channel emojis; [snapshot](docs/development/RC36_RELEASE_SNAPSHOT.md)); previous `1.0.0-beta.2-rc35` (XP, ranks, member cards, forums, hobbies, gaming chat) |
 | **In development** (`develop`) | Next: Event Manager ideas (event limits, streamer events, descriptions), Event Membership V2 (#551), Admin UX steps 2–4 |
 | **Roadmap and live status** | [docs/ROADMAP.md](docs/ROADMAP.md): what is live, what is being built, what comes next |
 | **Release path** | `feat/fix` → `develop` → `release/<version>-rcN` → `main` → owner-approved Production activation. See [release workflow](RELEASE_WORKFLOW.md) |

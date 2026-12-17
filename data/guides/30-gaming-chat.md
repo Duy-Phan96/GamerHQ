@@ -1,4 +1,4 @@
-# 💬 Gaming chat: find teammates
+# 🎮 Gaming chat: find teammates
 
 Want to play right now? {gaming-chat} is the place to find people.
 
@@ -7,6 +7,6 @@ Want to play right now? {gaming-chat} is the place to find people.
 • Or ping the people you usually play with.
 
 Want to get these pings for your games? Pick them in {choose-your-games}.
-Planning something bigger or for later? Create an event in {create-event}.
+Planning something bigger or for later? See upcoming events in {public-events}.
 
 Please keep it friendly: no ping spam, and only ping roles for real invites.
