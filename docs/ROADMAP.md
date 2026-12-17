@@ -44,7 +44,7 @@ with others, events/LFG, first game, boosting).
 
 | Package | Feature | Issue / PR | State | Next step |
 | --- | --- | --- | --- | --- |
-| Fix patch | **My Progression cleanup**: members only see Refresh, My Achievements and Close (no grey Leaderboard / Join Leaderboard, Recent XP hidden until it works reliably); staff view stays separate. `/profile member` shows the member card of another member | #652 | In review | Merge, quick Staging check, fast fix release |
+| Fix patch | **My Progression cleanup**: members only see Refresh, My Achievements and Close (no grey Leaderboard / Join Leaderboard, Recent XP hidden until it works reliably); staff view stays separate. `/profile member` shows the member card of another member | #652 (merged) | In develop | Quick Staging check, fast fix release |
 | **Events V2** (high priority) | Create Event only for owner/admin/event manager; members get **Suggest an Event** (title, description, date/time, one-time or recurring) as a private request; prefilled Create Event for the event manager | #651 (replaces #638) | In progress | Staging test, then release before 2026-12-21 |
 | **Streamer Hub** (high priority, marketing) | Streamer role, `#stream-schedule` in EVENTS with recurring streamer slots, streamer template → admin review → event manager creates → **Assign Organizer** hands the event to the streamer | #651, [STREAMER_HUB.md](STREAMER_HUB.md) | In progress | Same as Events V2; then streamer guide/texts |
 | Dailies | 4 daily tasks (react to a post, 10 messages, post in `#hobbies`, 30 min voice), 10 XP each + 10 XP bonus = max 50 XP/day, reset at midnight Berlin; **My Progression** and **My Dailies** buttons under the XP message | #649 (merged) | In develop | Staging test, then next release |
