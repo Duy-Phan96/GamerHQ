@@ -11,7 +11,7 @@ import discord
 
 from database import db, member_profiles as store, tenants
 from services.member_profile_service import project_public_gaming
-from services.profile_directory_policy import MARKER_PREFIX, check_candidate, verify_read_only
+from services.profile_directory_policy import CARD_LINE, MARKER_PREFIX, check_candidate, verify_read_only
 from services.server_service import ServerMessageError
 
 log = logging.getLogger(__name__)
@@ -98,7 +98,7 @@ def render(member, record):
     # The clickable mention is the name (owner feedback 2026-12-17: a title with
     # the same name looked doubled, and the username is not wanted). It opens
     # the Discord profile and never pings in an embed.
-    embed = discord.Embed(description=f"<@{member.id}>\nGamerHQ Member Profile")
+    embed = discord.Embed(description=f"<@{member.id}>\n{CARD_LINE}")
     avatar = member.display_avatar.url
     if avatar:
         embed.set_thumbnail(url=str(avatar))
@@ -127,13 +127,22 @@ def render(member, record):
             embed.add_field(name=label, value=_bounded(record[key], 1024), inline=False)
     if "member_since" in fields:
         embed.add_field(name="Member Since", value=discord.utils.format_dt(member.joined_at, "D"), inline=False)
-    embed.set_footer(text=MARKER_PREFIX + record["marker"])
+    # No footer (owner wish 2026-12-17): identity is the stored message ID plus
+    # the member line; older cards keep their legacy marker until re-rendered.
     # All individual fields are bounded; also fail closed on total Discord size.
     strings = [embed.title, embed.description, embed.footer.text]
     strings.extend(item for field in embed.fields for item in (field.name, field.value))
     if sum(len(item.encode("utf-16-le")) // 2 for item in strings if item) > 6000:
         raise DirectoryError("Profile is too long; shorten the text.")
     return embed
+
+
+def is_card(embed, record):
+    """The bot's card for this record: legacy footer marker or the member line."""
+    footer = getattr(getattr(embed, "footer", None), "text", None)
+    if footer:
+        return footer == MARKER_PREFIX + record["marker"]
+    return embed.description == f"<@{record['member_id']}>\n{CARD_LINE}"
 
 
 def digest(embed):
@@ -185,7 +194,7 @@ async def exact_message(guild, channel, record):
     if (message.id != mid or message.channel.id != channel.id
             or message.guild is None or message.guild.id != guild.id
             or message.author.id != guild.me.id or len(message.embeds) != 1
-            or message.embeds[0].footer.text != MARKER_PREFIX + record["marker"]):
+            or not is_card(message.embeds[0], record)):
         raise DirectoryError("The saved profile message needs manual review.")
     return message
 
@@ -253,7 +262,7 @@ async def _post(guild, channel, record, embed, approved_digest, existing):
                 or message.guild.id != guild.id or message.author.id != guild.me.id
                 or (existing is not None and message.id != existing.id)
                 or len(message.embeds) != 1
-                or message.embeds[0].footer.text != MARKER_PREFIX + record["marker"]):
+                or not is_card(message.embeds[0], record)):
             raise DirectoryError("Discord returned an unexpected message identity.")
         store.finish_publish(intent, message.id)
     except discord.Forbidden:

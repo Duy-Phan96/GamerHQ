@@ -13,7 +13,11 @@ CONFIG = {'jockie': 'JOCKIE_MUSIC_BOT_ID', 'pancake': 'PANCAKE_BOT_ID',
           'instant-gaming': 'INSTANT_GAMING_BOT_ID', 'dealgecko': 'DEALGECKO_BOT_ID',
           'amazon': 'AMAZON_BOT_ID'}
 # Member-list colours (owner wish 2026-12-16); only set where no colour was chosen.
-COLOURS = {'music': 0x1ABC9C, 'gaming': 0x607D8B, 'staff': 0xE91E63, 'moderator': 0x2ECC71}
+COLOURS = {'music': 0x1ABC9C, 'gaming': 0x607D8B, 'staff': 0xE91E63, 'moderator': 0x2ECC71,
+           'server': 0x95A5A6}
+# Owner wish 2026-12-17: every other bot (listing, feed and helper bots, GamerHQ
+# itself) gets its own member-list group instead of the plain "Online" list.
+SERVER_BOTS = '🛠️ Server Bots'
 _locks = {}
 LABELS = {'jockie': 'Jockie Music', 'pancake': 'Pancake', 'instant-gaming': 'Instant Gaming',
           'dealgecko': 'DealGecko', 'amazon': 'Amazon Affiliate'}
@@ -160,6 +164,71 @@ async def sync(guild):
                 if bot and any(r.hoist and r.position > role.position for r in bot.roles):
                     notes.append(f'⚠️ {LABELS[name]} has a higher hoisted role; review member-list grouping manually. Integration roles were preserved.')
         return notes
+
+
+def server_key(guild):
+    return f'server_bots_role:{guild.id}'
+
+
+def server_role(guild):
+    raw = db.get_setting(server_key(guild))
+    role = guild.get_role(int(raw)) if raw and raw.isdigit() else None
+    if role is not None:
+        return role
+    matches = [r for r in guild.roles if alias(r.name) == 'server-bots']
+    return matches[0] if len(matches) == 1 else None
+
+
+def _grouped(bot, roles):
+    """Bots that already show under a hoisted role (a bot group or anything else) stay there."""
+    return any(r.hoist for r in getattr(bot, 'roles', ()) if r not in roles)
+
+
+def ungrouped_bots(guild):
+    role = server_role(guild)
+    return [m for m in getattr(guild, 'members', ()) if getattr(m, 'bot', False)
+            and not _grouped(m, {role} if role else set()) and not (role and role in m.roles)]
+
+
+def pending_server_bots(guild):
+    """Read-only template note, or None."""
+    bots = ungrouped_bots(guild)
+    if not bots:
+        return None
+    return f'Member list: show {len(bots)} other bot(s) as "{SERVER_BOTS}"'
+
+
+async def sync_server_bots(guild):
+    """Cosmetic hoisted group without permissions; never touches other roles."""
+    notes = []
+    bots = ungrouped_bots(guild)
+    role = server_role(guild)
+    if not bots and role is None:
+        return notes
+    try:
+        if role is None:
+            role = await guild.create_role(name=SERVER_BOTS, permissions=discord.Permissions.none(), hoist=True,
+                                           colour=discord.Colour(COLOURS['server']),
+                                           reason='GamerHQ bot grouping; no permissions')
+            notes.append(f'✅ Created {SERVER_BOTS}')
+        db.set_setting(server_key(guild), role.id)
+        if role.permissions.value or role.managed or role.is_default():
+            return notes + [f'⚠️ {SERVER_BOTS} has permissions; owner review required.']
+        if any(not m.bot for m in getattr(role, 'members', [])):
+            return notes + [f'⚠️ {SERVER_BOTS} contains non-bot members; review manually.']
+        if guild.me is None or not role < guild.me.top_role:
+            return notes + [f'⚠️ {SERVER_BOTS} is not below GamerHQ; move it down in Roles.']
+        if not role.hoist:
+            await role.edit(hoist=True, reason='GamerHQ bot member-list grouping')
+        for bot in bots:
+            try:
+                await bot.add_roles(role, reason='GamerHQ bot grouping')
+                notes.append(f'✅ {bot.display_name} → {SERVER_BOTS}')
+            except discord.HTTPException:
+                notes.append(f'⚠️ {bot.display_name} could not join {SERVER_BOTS}; check role hierarchy.')
+    except discord.HTTPException:
+        notes.append(f'⚠️ {SERVER_BOTS} could not be set up; check Manage Roles and hierarchy.')
+    return notes
 
 
 def diagnostics(guild):

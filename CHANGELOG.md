@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Member cards no longer show the technical footer `GamerHQ · Profile · …` (owner wish 2026-12-17); existing cards lose it on their next refresh.
+- Member list: all other bots (Amazon, DISBOARD, Discadia, DS.ME, PatchBot, Top.gg, GamerHQ, …) are grouped under a new permissionless **🛠️ Server Bots** role by Server Structure → Apply Template.
 - `#gaming-chat` daily post is a reminder what the channel is for: ping the game role there and say what you want to play (game, mode, rank, when); the bot itself pings nobody. Apply Template updates the existing post only while it still shows the previous default text (owner wording 2026-12-17).
 
 - Release announcements: **Send** posts only the community text; the technical part stays in the staff preview in `server-log`. RC35 announcement title and intro without "big"/"biggest" (owner wish 2026-12-17).

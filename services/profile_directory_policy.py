@@ -6,7 +6,8 @@ import discord
 from database import db, tenants
 from services.server_service import ServerMessageError
 
-MARKER_PREFIX = "GamerHQ · Profile · "
+MARKER_PREFIX = "GamerHQ · Profile · "  # legacy visible footer (cards before 2026-12-17)
+CARD_LINE = "GamerHQ Member Profile"
 POSTING = (
     "send_messages", "send_messages_in_threads", "create_public_threads",
     "create_private_threads", "add_reactions",
@@ -25,6 +26,7 @@ def protected_profile_message(message):
     # This is an exclusion, not proof of ownership for editing/deletion.
     return any(
         (getattr(getattr(embed, "footer", None), "text", None) or "").startswith(MARKER_PREFIX)
+        or (getattr(embed, "description", None) or "").endswith("\n" + CARD_LINE)
         for embed in message.embeds
     )
 
