@@ -22,7 +22,7 @@ class ExternalProgressionIntegrationTests(unittest.TestCase):
         skill = package.skill
         self.assertEqual(package.entry_point, "progression")
         self.assertEqual(skill.manifest.id, "progression")
-        self.assertEqual(skill.manifest.version, "0.6.0")
+        self.assertEqual(skill.manifest.version, "0.7.0")
         self.assertEqual(skill.manifest.runtime_api_version, "1")
         self.assertEqual(
             tuple(skill.manifest.permissions),
