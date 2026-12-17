@@ -332,3 +332,19 @@ source, XP and relative time, read through the actor-bound
 journals awards from 0.5.0 on; earlier XP stays in the total but is not
 back-filled. The button is hidden when the installed package does not expose
 the contract.
+
+## Dailies (Host, 2026-12-17)
+
+Four simple tasks per member and day, no quest system. Day = Europe/Berlin date.
+
+| Task | Counts when |
+| --- | --- |
+| React to a post | a reaction on someone else's message |
+| Write 10 messages | normal messages or replies (no bots/webhooks) |
+| Post in #hobbies | a new post or reply in the managed `hobbies` forum |
+| 30 minutes in voice | each minute the member is eligible for Voice XP (2+ humans, not AFK, not deafened if configured) |
+
+- XP source `dailies` (`{"enabled": true, "xp": 10, "dailyCap": 100}`), added once by Server Structure → Apply Template (`progression_structure.planned_policy`). The cap is twice the 50 XP per day because the Skill counts its cap per UTC day.
+- When a task completes, the Host records one unit (`dedupeKey dailies:<guild>:<member>:<day>:<task>`); after all four, one more unit as bonus (`…:bonus`). Failed deliveries are retried each minute.
+- State: `member_daily_tasks` (`services/progression_dailies.py`, `database/dailies.py`), pruned after 7 days. Disable by setting `xpSources.dailies.enabled` to false.
+- Members see their Dailies under **My Dailies** in `#xp-progression`. Recent XP shows Dailies as "Other" until the Skill lists the `dailies` history category.
