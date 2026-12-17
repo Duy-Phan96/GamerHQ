@@ -122,9 +122,68 @@ async def ensure_channel(guild, changed, *, create=True):
             topic='How XP, ranks and achievements work. Read-only; GamerHQ keeps it up to date.',
             reason=REASON)
         changed.append('[XP] Created START HERE/#xp-progression (read-only)')
+    else:
+        await _move_to_start_here(guild, channel, changed)
     db.set_setting(channel_key(guild), channel.id)
     await set_read_only(channel)
     return channel
+
+
+def _start_here(guild):
+    from services.community_structure_service import core_category
+    try:
+        return core_category(guild, 'start-here')
+    except Exception:
+        return None  # Conflicting identities: never guess a destination.
+
+
+async def _move_to_start_here(guild, channel, changed):
+    """Owner wish 2026-12-16: an older COMMUNITY copy moves next to #guide.
+
+    Permissions stay as they are (no category sync); only the parent changes.
+    """
+    start = _start_here(guild)
+    if start is None or getattr(channel, 'category_id', None) == start.id:
+        return
+    guide = next((c for c in getattr(start, 'text_channels', ()) if _alias(c.name) == 'guide'), None)
+    options = {'category': start, 'sync_permissions': False, 'reason': REASON}
+    if guide is not None and isinstance(getattr(guide, 'position', None), int):
+        options['position'] = guide.position + 1
+    await channel.edit(**options)
+    changed.append('[XP] Moved #xp-progression to START HERE (after #guide)')
+
+
+def follow_up(guild):
+    """Read-only: XP structure work that Apply Template would still do.
+
+    Lets Server Structure offer Apply Template when Core itself is complete but
+    the XP follow-up (channel placement, rank roles, colours) is not.
+    """
+    notes = []
+    try:
+        channel = find_channel(guild)
+    except ValueError:
+        return notes  # Manual review case; Apply would not fix it either.
+    if channel is None:
+        return notes  # Template follow-up never creates the channel.
+    start = _start_here(guild)
+    if start is not None and getattr(channel, 'category_id', None) != start.id:
+        notes.append('XP & Progression: move #xp-progression to START HERE (after #guide)')
+    missing, style = [], []
+    for rank in RANKS:
+        try:
+            role = find_role(guild, rank)
+        except ValueError:
+            continue
+        if role is None:
+            missing.append(rank.name)
+        elif getattr(role, 'hoist', True) is False or getattr(getattr(role, 'colour', None), 'value', 1) == 0:
+            style.append(rank.name)
+    if missing:
+        notes.append('XP & Progression: create rank roles ' + ', '.join(missing))
+    if style:
+        notes.append('XP & Progression: colour and group rank roles ' + ', '.join(style))
+    return notes
 
 
 # --------------------------------------------------------------------------- roles
