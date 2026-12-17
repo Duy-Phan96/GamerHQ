@@ -114,7 +114,7 @@ def progress_embed(status, ladder=()):
             embed.add_field(name=label, value=", ".join(safe(x, 80) for x in values[:5]), inline=False)
     if status.get("pendingRewardIds"):
         embed.add_field(name="Rewards", value="Some role rewards are pending synchronization.", inline=False)
-    embed.set_footer(text="Your activity details are private. Leaderboard participation is optional.")
+    embed.set_footer(text="Your activity details are private.")
     return embed
 
 
@@ -146,6 +146,12 @@ def leaderboard_embed(result):
             f"Level {int(row['level'])} · {int(row['totalXp']):,} XP" for row in entries[:10]) or "No opted-in players yet."
     embed.set_footer(text="All-time XP · Current opted-in members only")
     return embed
+
+
+def is_staff(member):
+    """Server managers (Manage Server) see the extra progression controls."""
+    permissions = getattr(member, "guild_permissions", None)
+    return getattr(permissions, "manage_guild", False) is True
 
 
 class OwnedView(discord.ui.View):
@@ -182,13 +188,19 @@ class ProgressionView(OwnedView):
         self.status = status
         visible = status.get("leaderboardVisible") is True
         enabled = status.get("leaderboardEnabled") is True
-        self.leaderboard.disabled = not enabled
-        self.visibility.disabled = not enabled and not visible
+        staff = is_staff(interaction.user)
         self.visibility.label = "Leave Leaderboard" if visible else "Join Leaderboard"
+        # Owner fix 2026-12-17: members see only Refresh, My Achievements and
+        # Close. No greyed-out buttons: leaderboard controls appear for staff
+        # and only while the leaderboard is enabled; Recent XP is staff-only
+        # until the XP history is reliable.
+        if not (staff and enabled):
+            self.remove_item(self.leaderboard)
+            self.remove_item(self.visibility)
         from services.progression_achievements_ui import supports_collection
         if not supports_collection(interaction.client):
             self.remove_item(self.achievements)
-        if not supports_history(interaction.client):
+        if not (staff and supports_history(interaction.client)):
             self.remove_item(self.history)
 
     async def replace(self, interaction):
@@ -211,7 +223,7 @@ class ProgressionView(OwnedView):
             await show(interaction)
             self.stop()
 
-    @discord.ui.button(label="Recent XP", row=0)
+    @discord.ui.button(label="Recent XP", row=1)
     async def history(self, interaction, button):
         if await self.interaction_check(interaction):
             await interaction.response.defer()
@@ -220,7 +232,7 @@ class ProgressionView(OwnedView):
                 allowed_mentions=discord.AllowedMentions.none())
             self.stop()
 
-    @discord.ui.button(label="Leaderboard", row=0)
+    @discord.ui.button(label="Leaderboard", row=1)
     async def leaderboard(self, interaction, button):
         if await self.interaction_check(interaction):
             await interaction.response.defer()
@@ -244,7 +256,7 @@ class ProgressionView(OwnedView):
             view=VisibilityConfirm(interaction, desired), allowed_mentions=discord.AllowedMentions.none())
         self.stop()
 
-    @discord.ui.button(label="Close", row=1)
+    @discord.ui.button(label="Close", row=0)
     async def close(self, interaction, button):
         if await self.interaction_check(interaction):
             await interaction.response.edit_message(content="Progression closed.", embed=None, view=None)
