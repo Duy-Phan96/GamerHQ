@@ -237,3 +237,77 @@ async def hoist_team_roles(guild):
         except discord.HTTPException:
             notes.append(f'⚠️ {role.name} could not be shown separately; check Manage Roles and hierarchy.')
     return notes
+
+
+MODERATOR_NAMES = frozenset({'moderator', 'moderators', 'mod', 'mods', 'community-moderator'})
+
+
+def _moderator_role(guild):
+    try:
+        from services import team_recruitment_roles as team
+        mapping = team.mapping(guild, team.MOD)
+    except Exception:
+        return None
+    return guild.get_role(int(mapping['role_id'])) if mapping and str(mapping.get('role_id', '')).isdigit() else None
+
+
+def moderator_duplicates(guild):
+    """Other plain moderator roles next to the bot's mapped Moderator role."""
+    mapped = _moderator_role(guild)
+    if mapped is None:
+        return None, []
+    return mapped, [r for r in guild.roles if r != mapped and not r.managed and not r.is_default()
+                    and alias(r.name) in MODERATOR_NAMES]
+
+
+def pending_moderator_merge(guild):
+    mapped, duplicates = moderator_duplicates(guild)
+    if not duplicates:
+        return None
+    names = ', '.join(r.name for r in duplicates)
+    return (f'Moderator: merge {names} into {mapped.name} (members and channel access move over, '
+            f'the duplicate role is deleted, the role is named {duplicates[0].name})')
+
+
+async def merge_moderators(guild):
+    """Owner wish 2026-12-17: one Moderator role. Never widens permissions."""
+    mapped, duplicates = moderator_duplicates(guild)
+    notes = []
+    if not duplicates:
+        return notes
+    if guild.me is None:
+        return ['⚠️ Moderator merge needs the bot identity; nothing changed.']
+    new_name = duplicates[0].name
+    for duplicate in duplicates:
+        if not (duplicate < guild.me.top_role and mapped < guild.me.top_role):
+            notes.append(f'⚠️ {duplicate.name} is above GamerHQ; merge it manually.')
+            continue
+        from services import team_recruitment_roles as team
+        extra = duplicate.permissions.value & ~mapped.permissions.value
+        if extra & ~team.allowed_mask(team.MOD):
+            notes.append(f'⚠️ {duplicate.name} has permissions beyond moderation; merge it manually.')
+            continue
+        try:
+            if extra:  # only reviewed moderator bits (Manage Messages/Threads, Timeout)
+                await mapped.edit(permissions=discord.Permissions(mapped.permissions.value | extra),
+                                  reason='GamerHQ moderator role merge')
+            for member in list(getattr(duplicate, 'members', ())):
+                if mapped not in member.roles:
+                    await member.add_roles(mapped, reason='GamerHQ moderator role merge')
+            for channel in list(getattr(guild, 'channels', ())):
+                overwrite = channel.overwrites.get(duplicate) if hasattr(channel, 'overwrites') else None
+                if overwrite is not None and mapped not in channel.overwrites:
+                    await channel.set_permissions(mapped, overwrite=overwrite,
+                                                  reason='GamerHQ moderator role merge')
+            await duplicate.delete(reason='GamerHQ moderator role merge (owner wish)')
+            notes.append(f'✅ Merged {duplicate.name} into {mapped.name}')
+        except discord.HTTPException:
+            notes.append(f'⚠️ {duplicate.name} could not be merged completely; check Manage Roles and review it.')
+            return notes
+    if mapped.name != new_name and all(n.startswith('✅') for n in notes):
+        try:
+            await mapped.edit(name=new_name, reason='GamerHQ moderator role merge')
+            notes.append(f'✅ Moderator role renamed to {new_name}')
+        except discord.HTTPException:
+            notes.append('⚠️ Moderator role could not be renamed; rename it in Roles.')
+    return notes

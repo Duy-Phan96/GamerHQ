@@ -120,7 +120,7 @@ class BotPostTests(Base):
         view = service.PostReviewView()
         await view.send.callback(self.interaction())
         kwargs = self.target.send.await_args.kwargs
-        self.assertEqual([e.title for e in kwargs['embeds']], ['🚀 Update', '🔧 Technical details'])
+        self.assertEqual([e.title for e in kwargs['embeds']], ['🚀 Update'])  # technical part stays in staff preview
         self.assertFalse(kwargs['allowed_mentions'].everyone)
         self.assertEqual(service.state(1, f'release-{VERSION}'), 'sent:555')
         again = self.interaction()
@@ -161,6 +161,32 @@ class BotPostTests(Base):
         await service.PostReviewView().skip.callback(self.interaction())
         self.target.send.assert_not_awaited()
         self.assertEqual(service.state(1, f'release-{VERSION}'), 'skipped')
+
+    async def test_owner_edits_wording_before_send(self):
+        """Owner wish 2026-12-17: adjust the announcement before it goes out."""
+        await self.offer()
+        opened = self.interaction()
+        opened.response.send_modal = AsyncMock()
+        await service.PostReviewView().edit.callback(opened)
+        modal = opened.response.send_modal.await_args.args[0]
+        self.assertEqual(modal.community.default, 'Hello members, see {guide}')
+        modal.title_input._value, modal.community._value, modal.technical._value = 'New', 'Better {guide}', ''
+        await modal.on_submit(self.interaction())
+        await service.PostReviewView().send.callback(self.interaction())
+        sent = self.target.send.await_args.kwargs['embeds']
+        self.assertEqual([(e.title, e.description) for e in sent], [('New', 'Better <#7>')])
+        # A non-owner cannot edit.
+        stranger = self.interaction(user_id=72)
+        await modal.on_submit(stranger)
+        self.assertIn('Only the server owner', stranger.response.send_message.await_args.args[0])
+
+    async def test_open_legacy_preview_is_offered_once_more(self):
+        """Previews from before the Edit button get one fresh preview with Edit."""
+        db.set_setting(f'bot_post:1:release-{VERSION}', 'offered')
+        self.assertEqual(await self.offer(), 1)
+        self.assertEqual(await self.offer(), 0)
+        db.set_setting(f'bot_post:1:release-{VERSION}', 'skipped')
+        db.set_setting(f'bot_post_preview:1:release-{VERSION}', '')
 
 
 class FeatureGuideTests(Base):

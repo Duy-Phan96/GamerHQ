@@ -11,7 +11,9 @@ Nothing reaches a public channel until the server owner presses Send. Every post
 is offered and sent at most once per guild; an uncertain send is never retried.
 No token or secret is needed by whoever writes the file.
 """
+import dataclasses
 import datetime as dt
+import json
 import logging
 import re
 from dataclasses import dataclass
@@ -109,6 +111,30 @@ def load(post_id, *, releases=None, posts=None, today=None):
     return parse(text, post_id, require_expiry=True, today=today) if text else None
 
 
+def _override_key(guild_id, post_id):
+    return f'bot_post_override:{guild_id}:{post_id}'
+
+
+def for_guild(guild_id, post):
+    """The owner's edited wording (Edit before Send) replaces the file text for this server."""
+    if post is None:
+        return None
+    raw = db.get_setting(_override_key(guild_id, post.post_id))
+    try:
+        data = json.loads(raw) if raw else None
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        return post
+    fields = {k: str(data[k]) for k in ('title', 'community', 'technical') if isinstance(data.get(k), str)}
+    return dataclasses.replace(post, **fields)
+
+
+def save_override(guild_id, post_id, title, community, technical):
+    db.set_setting(_override_key(guild_id, post_id),
+                   json.dumps({'title': title, 'community': community, 'technical': technical}))
+
+
 def pending(version, *, releases=None, posts=None, today=None):
     """Release announcement first, then unexpired ad-hoc posts in name order."""
     result = [release_post(version, root=releases)]
@@ -128,12 +154,17 @@ def resolve(guild, text):
     return resolve_channel_placeholders(guild, text)
 
 
-def embeds(guild, post):
-    """Exactly what members see: community text first, short technical part second."""
+def embeds(guild, post, *, public=False):
+    """Community text for members; the technical part only in the private staff preview.
+
+    Owner wish 2026-12-17: normal members do not need technical details, so
+    Send posts the community text alone and the technical part stays in server-log.
+    """
     result = [discord.Embed(title=post.title, description=resolve(guild, post.community),
                             colour=discord.Colour.blurple())]
-    if post.technical:
-        result.append(discord.Embed(title='🔧 Technical details', description=resolve(guild, post.technical),
+    if post.technical and not public:
+        result.append(discord.Embed(title='🔧 Technical details (staff only, not posted)',
+                                    description=resolve(guild, post.technical),
                                     colour=discord.Colour.dark_grey()))
     result[-1].set_footer(text=f'{FOOTER_PREFIX}{post.post_id}')
     return result
@@ -172,11 +203,22 @@ async def offer(guild, version, **sources):
     for post in pending(version, **sources):
         if posted >= MAX_PREVIEWS:
             break
+        preview_key = f'bot_post_preview:{guild.id}:{post.post_id}'
         with db.connect() as connection:
             cursor = connection.execute('INSERT OR IGNORE INTO settings(key,value) VALUES (?,?)',
                                         (_state_key(guild.id, post.post_id), 'offered'))
             if cursor.rowcount != 1:
-                continue
+                # A preview from before the Edit button (2026-12-17) is offered once
+                # more so the owner can edit it; either preview's buttons work once.
+                if state(guild.id, post.post_id) != 'offered':
+                    continue
+                cursor = connection.execute('INSERT OR IGNORE INTO settings(key,value) VALUES (?,?)',
+                                            (preview_key, 'reoffered'))
+                if cursor.rowcount != 1:
+                    continue
+            else:
+                connection.execute('INSERT OR IGNORE INTO settings(key,value) VALUES (?,?)',
+                                   (preview_key, 'offered'))
         try:
             await destination.send(
                 content=(f'📣 **Post preview for #{post.channel}**: nothing has been posted yet. Only the '
@@ -225,7 +267,7 @@ class PostReviewView(SafeView):
         if context is None:
             return
         guild, post_id = context
-        post = load(post_id)
+        post = for_guild(guild.id, load(post_id))
         destination = target_channel(guild, post.channel) if post else None
         if destination is None:
             return await interaction.response.send_message(
@@ -234,7 +276,7 @@ class PostReviewView(SafeView):
         if not _transition(guild.id, post_id, 'offered', 'sending'):
             return await interaction.response.send_message('Already handled. Nothing was sent again.', ephemeral=True)
         try:
-            sent = await destination.send(embeds=embeds(guild, post), allowed_mentions=discord.AllowedMentions.none())
+            sent = await destination.send(embeds=embeds(guild, post, public=True), allowed_mentions=discord.AllowedMentions.none())
         except Exception:
             _transition(guild.id, post_id, 'sending', 'failed')
             log.warning('Bot post send failed or is uncertain; no automatic resend.')
@@ -245,6 +287,18 @@ class PostReviewView(SafeView):
         await interaction.response.edit_message(content=f'✅ Posted in {destination.mention}: {sent.jump_url}',
                                                 view=None)
 
+    @discord.ui.button(label='Edit', style=discord.ButtonStyle.primary, custom_id='gamerhq:bot-post:edit')
+    async def edit(self, interaction, button):
+        context = await self._context(interaction)
+        if context is None:
+            return
+        guild, post_id = context
+        post = for_guild(guild.id, load(post_id))
+        if post is None:
+            return await interaction.response.send_message('The post text is unavailable. Nothing changed.',
+                                                           ephemeral=True)
+        await interaction.response.send_modal(PostEditModal(post))
+
     @discord.ui.button(label='Skip', style=discord.ButtonStyle.secondary, custom_id='gamerhq:bot-post:skip')
     async def skip(self, interaction, button):
         context = await self._context(interaction)
@@ -254,3 +308,32 @@ class PostReviewView(SafeView):
         if not _transition(guild.id, post_id, 'offered', 'skipped'):
             return await interaction.response.send_message('Already handled.', ephemeral=True)
         await interaction.response.edit_message(content='Skipped. Nothing was posted.', view=None)
+
+
+class PostEditModal(discord.ui.Modal, title='Edit post before sending'):
+    """Owner wish 2026-12-17: adjust the wording; the preview shows the result, Send posts it."""
+
+    def __init__(self, post):
+        super().__init__(timeout=900)
+        self.post_id = post.post_id
+        self.title_input = discord.ui.TextInput(label='Title', default=post.title[:256], max_length=256)
+        self.community = discord.ui.TextInput(label='Community text', style=discord.TextStyle.paragraph,
+                                              default=post.community[:4000], max_length=4000)
+        self.technical = discord.ui.TextInput(label='Technical details (empty = none)', required=False,
+                                              style=discord.TextStyle.paragraph,
+                                              default=(post.technical or '')[:4000], max_length=4000)
+        for item in (self.title_input, self.community, self.technical):
+            self.add_item(item)
+
+    async def on_submit(self, interaction):
+        guild = interaction.guild
+        if guild is None or interaction.user.id != guild.owner_id:
+            return await interaction.response.send_message('Only the server owner can edit bot posts.',
+                                                           ephemeral=True)
+        if state(guild.id, self.post_id) != 'offered':
+            return await interaction.response.send_message('This preview is no longer open. Nothing changed.',
+                                                           ephemeral=True)
+        save_override(guild.id, self.post_id, str(self.title_input.value).strip(),
+                      str(self.community.value).strip(), str(self.technical.value).strip())
+        post = for_guild(guild.id, load(self.post_id))
+        await interaction.response.edit_message(embeds=embeds(guild, post), view=PostReviewView())
