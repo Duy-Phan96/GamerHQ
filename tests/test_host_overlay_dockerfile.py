@@ -31,7 +31,10 @@ def test_overlay_removes_every_copied_source_before_copying():
 def test_overlay_never_reinstalls_packages():
     text = (ROOT / "deploy/production/Dockerfile.host-overlay").read_text()
     assert "pip install" not in text
-    assert "requirements" not in text.split("FROM", 1)[1].replace("requirements*.lock", "")
+    body = text.split("FROM", 1)[1].replace("requirements*.lock", "")
+    # Only the reviewed Skills lock is copied (self-test reference), never installed from.
+    assert body.count("requirements") == 1 and "COPY requirements-skills.lock ./" in body
+    assert "--requirement" not in body
 
 
 def test_skill_overlay_matches_host_overlay_plus_wheels_only():

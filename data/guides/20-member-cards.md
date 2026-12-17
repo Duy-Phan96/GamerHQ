@@ -1,4 +1,4 @@
-# 🪪 Member Cards
+# 📇 Member Cards
 
 Every member of GamerHQ has a **member card** in {membercards}. The bot creates it for you automatically and keeps it up to date.
 
