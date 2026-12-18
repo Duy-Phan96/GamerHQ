@@ -174,7 +174,7 @@ async def _scan(guild, bot=None, *, messages=True):
         display, category = adopted_placement(guild, 'support-gamerhq', CHANNEL_NAME, category)
         valid = category and support and support.name == display and support.category_id == category.id
         from services.channel_change_service import removed
-        add('Support GamerHQ', 'PASS' if valid or removed(guild, 'support-gamerhq') else 'REPAIRABLE', 'Affiliate board structure checked; owner setup creates/repairs it.')
+        add('Support GamerHQ', 'PASS' if valid or support is None or removed(guild, 'support-gamerhq') else 'REPAIRABLE', 'Affiliate board structure checked; owner setup creates/repairs it.')
         if support:
             overwrite = support.overwrites_for(guild.default_role)
             from services.channel_adoption_service import stored

@@ -73,7 +73,8 @@ class AdoptionTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await adopt.confirm(self.guild, self.owner, draft, confirmed=True))
         self.assertEqual(self.settings(), before)
         self.assertEqual(self.channel.sends, 1)
-        self.assertTrue(any(row['channel'] == self.channel for cat in analyze_server(self.guild)['categories'] for row in cat['channels']))
+        # #support-gamerhq left the server template on 2026-12-18 (retired board).
+        self.assertFalse(any(row['channel'] == self.channel for cat in analyze_server(self.guild)['categories'] for row in cat['channels']))
 
     async def test_unmanaged_unsupported_and_unauthorized_rejected(self):
         for user, channel in ((self.member, self.channel),

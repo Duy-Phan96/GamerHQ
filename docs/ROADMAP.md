@@ -74,6 +74,11 @@ Open Staging checks before that release:
 Merged into develop, waiting for the next release: posted announcements without
 footer, release-tag workflow accepts `-rcNN` versions (#648).
 
+Also in this patch (owner 2026-12-18): `#support-gamerhq` is retired. The bot no
+longer creates it (legacy code only with `SUPPORT_BOARD_ENABLED=true`); the #guide
+Marketplace section now explains news, deals, free games and the affiliate commission.
+An existing channel is not deleted by the bot: the owner deletes it once in Discord.
+
 Everything that was listed here until 2026-12-16 (ranks, forums, hobbies, Say Thanks,
 Profile V2, XP history, self-test stage 1, admin menus step 1, texts, bot posts and
 guides) shipped in RC35/RC36.
