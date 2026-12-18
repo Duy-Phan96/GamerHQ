@@ -1,9 +1,12 @@
 # Support and Marketplace
 
+> 2026-12-18: `💜・support-gamerhq` is retired and no longer created (only with
+> `SUPPORT_BOARD_ENABLED=true`). The #guide Marketplace section replaces it. The
+> `support-gamerhq` notes below describe the legacy board.
+
 ```text
 START HERE
-├─ 🆘・need-support
-└─ 💜・support-gamerhq
+└─ 🆘・need-support
 🛒 MARKETPLACE
 ├─ 📰・gaming-news
 ├─ 🔥・gaming-deals

@@ -80,6 +80,18 @@ class SupportTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any('support' in str(f).lower() or 'partner' in str(f).lower() for f in failed), failed)
         return support.resolve(self.guild,'channel')
 
+    async def test_retired_support_board_is_not_created_by_default(self):
+        with patch.dict('os.environ', {'SUPPORT_BOARD_ENABLED': 'false'}):
+            await self.setup_board()
+        self.assertIsNone(support.resolve(self.guild, 'channel'))
+        self.assertFalse(any('support-gamerhq' in c.name for c in self.guild.text_channels))
+        for name in support.PARTNER_CHANNELS:
+            self.assertIsNotNone(support.resource(self.guild, name))
+        guide = structure.guide_text(self.guild)
+        self.assertIn('Browse gaming news, deals and free games', guide)
+        self.assertIn('commission', guide)
+        self.assertNotIn('support-gamerhq', guide)
+
     async def test_navigation_mentions_are_unique_and_inside_their_bullets(self):
         channel = await self.setup_board()
         text = channel.messages[int(db.get_setting(support.message_key(self.guild)))].content

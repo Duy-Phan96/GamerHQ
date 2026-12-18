@@ -17,6 +17,14 @@ async def tracked_edit(channel, **kwargs):
 
 
 CHANNEL_NAME = '💜・support-gamerhq'
+
+
+def board_enabled():
+    # Owner wish 2026-12-18: #support-gamerhq is retired and no longer created.
+    # The legacy board code stays for existing servers and offline tests.
+    import os
+    return os.getenv('SUPPORT_BOARD_ENABLED', 'false').strip().lower() == 'true'
+
 TITLE = '# 💙 Support GamerHQ'
 INTRO_TEXT = TITLE + "\n\nFind useful deals, tools and services in **🛒 MARKETPLACE**.\n\nExplore the offers below and choose what is useful to you."
 DISCLOSURE = 'Some links may be affiliate or referral links.'
@@ -169,9 +177,8 @@ def resolve(guild, kind):
 
 
 def guide_reference(guild):
-    channel = resolve(guild, 'channel')
-    link = channel.mention if channel else '#support-gamerhq'
-    return f'## 🛒 Marketplace\nFind useful deals, tools and services in **{link}**.'
+    return ('## 🛒 Marketplace\nBrowse gaming news, deals and free games in **🛒 MARKETPLACE**. '
+            "We may earn a small commission, but we find the deals for you, so we think that's fair.")
 
 
 def matches_section(message, content):
@@ -633,6 +640,10 @@ async def repair_support(guild, changed):
         display = CHANNEL_NAME if name == 'support-gamerhq' else PARTNER_CHANNELS[name]
         from services.channel_adoption_service import placement
         display, target = placement(guild, name, display, target)
+        if channel is None and name == 'support-gamerhq' and not board_enabled():
+            # Owner wish 2026-12-18: #support-gamerhq is no longer created; the
+            # #guide Marketplace section points to the feeds instead.
+            continue
         if channel is None:
             channel = await target.create_text_channel(display, overwrites=overwrites, reason='GamerHQ read-only partner board')
         elif channel.name != display or channel.category_id != target.id:
