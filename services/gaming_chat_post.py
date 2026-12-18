@@ -45,10 +45,11 @@ def _games_link(guild):
 def content(guild):
     # Owner wording 2026-12-17 (friendlier ending 2026-12-18): a reminder what #gaming-chat is for: members ping
     # the game role here (with game, mode, rank, time). The bot itself pings nobody.
-    return ('🎮 **This is the place to find teammates.**\n'
-            'Ping the game role here (for example @Valorant) and write what you want to play '
-            '(game, mode, rank and when), so others can easily join you.\n'
-            f'-# Want to be pinged for your games? Pick them in {_games_link(guild)}. Please no ping spam.')
+    return ('🎮 **Looking for someone to play with?**\n'
+            'Ping the game role here (for example @Valorant) and add a few details: '
+            'game, mode, rank and when you want to play. That way others can easily join you.\n'
+            f'-# Tip: pick your games in {_games_link(guild)} to get pinged when someone is looking. '
+            'Please use pings with care.')
 
 
 def _previous_contents(guild):
