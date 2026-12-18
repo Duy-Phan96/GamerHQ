@@ -309,6 +309,14 @@ Ranks reuse the existing level-role rewards; no new Skill API or storage.
   role when the member holds neither it nor a higher rank.
 - My Progression shows the current rank, the next rank and all ranks.
 
+### My Progression buttons (owner fix 2026-12-17)
+
+- Members: **Refresh**, **My Achievements**, **Close**. No greyed-out buttons.
+- With Progression 0.7.0+ every member also sees **Recent XP** (complete,
+  paged history). With older packages it stays staff-only (latest 10).
+- Staff (Manage Server) additionally: **Leaderboard** / **Join Leaderboard**,
+  only while the leaderboard is enabled.
+
 Owner setup per server: create one permissionless, non-hoisted role per rank
 below the GamerHQ role, then `/server manage` → Skills → Progression →
 Rewards → New Level Role for each rank, review and enable.
@@ -331,4 +339,30 @@ source, XP and relative time, read through the actor-bound
 `progression.xp-history.v1` (empty payload, no member selector). The Skill
 journals awards from 0.5.0 on; earlier XP stays in the total but is not
 back-filled. The button is hidden when the installed package does not expose
-the contract.
+<<<<<<< HEAD
+the contract. For now it is shown to staff (Manage Server) only, until the
+history is reliable enough for members.
+=======
+the contract. Before 0.7.0 it is shown to staff (Manage Server) only.
+
+From Progression 0.7.0 the button opens **XP History**: every recorded award,
+ten per page, newest first, with date and time (`{"page": n}` on the same
+contract). **Older** / **Newer** appear only when there is such a page.
+Awards from before 0.5.0 are not listed; they stay in the total.
+
+## Dailies (Host, 2026-12-17)
+
+Four simple tasks per member and day, no quest system. Day = Europe/Berlin date.
+
+| Task | Counts when |
+| --- | --- |
+| React to a post | a reaction on someone else's message |
+| Write 10 messages | normal messages or replies (no bots/webhooks) |
+| Post in #hobbies | a new post or reply in the managed `hobbies` forum |
+| 30 minutes in voice | each minute the member is eligible for Voice XP (2+ humans, not AFK, not deafened if configured) |
+
+- XP source `dailies` (`{"enabled": true, "xp": 10, "dailyCap": 100}`), added once by Server Structure → Apply Template (`progression_structure.planned_policy`). The cap is twice the 50 XP per day because the Skill counts its cap per UTC day.
+- When a task completes, the Host records one unit (`dedupeKey dailies:<guild>:<member>:<day>:<task>`); after all four, one more unit as bonus (`…:bonus`). Failed deliveries are retried each minute.
+- State: `member_daily_tasks` (`services/progression_dailies.py`, `database/dailies.py`), pruned after 7 days. Disable by setting `xpSources.dailies.enabled` to false.
+- Members see their Dailies under **My Dailies** in `#xp-progression`. Recent XP shows Dailies as "Other" until the Skill lists the `dailies` history category.
+>>>>>>> fa4331e (Recent XP für alle: komplette XP-Historie mit Seiten (Progression 0.7.0) (#655))
