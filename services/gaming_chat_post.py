@@ -47,7 +47,7 @@ def content(guild):
     # the game role here (with game, mode, rank, time). The bot itself pings nobody.
     return ('🎮 **Looking for someone to play with?**\n'
             'Ping the game role here (for example @Valorant) and add a few details: '
-            'game, mode, rank and when you want to play. That way others can easily join you.\n'
+            'mode, rank and when you want to play.\n'
             f'-# Tip: pick your games in {_games_link(guild)} to get pinged when someone is looking. '
             'Please use pings with care.')
 
