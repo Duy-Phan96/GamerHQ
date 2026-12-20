@@ -42,6 +42,7 @@ LOUNGE_NAME = '💬・streamer-lounge'
 LOUNGE_TAGS = ('Setup', 'Tools', 'Growth', 'Collab')
 GUIDE_HEADER = '# 🎥 Streamer Guide'
 CARDS_HEADER = '# 🎙️ Our Streamers'
+LOUNGE_REACTION = '👍'
 LINK_HOSTS = ('twitch.tv', 'youtube.com', 'youtu.be', 'kick.com', 'tiktok.com')
 
 
@@ -225,6 +226,13 @@ async def _channel(guild, parent, name, streamer_role, changed):
     if found.overwrites != rights:
         from services.channel_change_service import edit
         await edit(found, overwrites=rights, reason='GamerHQ Streamer Hub access')
+    if getattr(found, 'default_reaction_emoji', None) is None:
+        # Discord's forum checklist: a default reaction for posts (owner feedback 2026-12-20).
+        try:
+            await found.edit(default_reaction_emoji=LOUNGE_REACTION, reason='GamerHQ Streamer Hub reaction')
+            changed.append('[STREAMERS] ✅ Default reaction 👍 for #streamer-lounge')
+        except discord.HTTPException:
+            pass
     return found
 
 
@@ -244,7 +252,7 @@ async def _lounge(guild, parent, streamer_role, changed):
                 LOUNGE_NAME, category=parent, overwrites=lounge_overwrites(guild, streamer_role, parent.overwrites),
                 topic='Streamers only: share your setup, tools and tips, and support each other.',
                 available_tags=[discord.ForumTag(name=tag) for tag in LOUNGE_TAGS],
-                reason='GamerHQ Streamer Hub')
+                default_reaction_emoji=LOUNGE_REACTION, reason='GamerHQ Streamer Hub')
             changed.append('[STREAMERS] ✅ Created forum #streamer-lounge')
         db.set_setting(channel_key(guild.id, LOUNGE), found.id)
     rights = lounge_overwrites(guild, streamer_role, found.overwrites)

@@ -30,7 +30,11 @@ def game_for_role(role_id):
     """The active library game whose role this is, else None."""
     if not role_id:
         return None
-    for game in db.get_all_games(active_only=True):
+    try:
+        games = db.get_all_games(active_only=True)
+    except sqlite3.Error:
+        return None
+    for game in games:
         if game.get("role_id") and int(game["role_id"]) == int(role_id):
             return game
     return None
@@ -47,7 +51,10 @@ def match_game(text):
     query = norm(text)
     if len(query) < 2:
         return None
-    games = [g for g in db.get_all_games(active_only=True) if g.get("role_id")]
+    try:
+        games = [g for g in db.get_all_games(active_only=True) if g.get("role_id")]
+    except sqlite3.Error:
+        return None  # no game library yet: the event simply has no game channel
     def names(game):
         try:
             aliases = json.loads(game.get("aliases_json") or "[]")

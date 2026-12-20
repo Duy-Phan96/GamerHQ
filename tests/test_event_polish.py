@@ -227,7 +227,8 @@ class PublicCardDetailsAndVoiceTests(unittest.IsolatedAsyncioTestCase):
             fields = {f.name: f.value for f in embed.fields}
             self.assertIn("<@30>", fields["Players (2/20)"])
             self.assertEqual(fields["Schedule"], "Every Monday at 19:00")
-            self.assertEqual(kwargs["view"] is not None, has_options)
+            self.assertEqual(fields["Type"], "📅 One-time event")
+            self.assertEqual(kwargs["view"].manage.disabled, not has_options)
 
 
 class GameLinkAndDmToggleTests(unittest.IsolatedAsyncioTestCase):

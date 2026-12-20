@@ -57,6 +57,16 @@ class StreamerAreaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(before, {channel.id for channel in self.guild.channels})
         self.assertFalse([note for note in changed if 'Created' in note])
 
+    async def test_streamer_role_passes_recruitment_inspection_with_lounge_grant(self):
+        """2026-12-20: /applications configure Streamer failed with an unexpected grant."""
+        from services import team_recruitment_roles as roles
+        await self.ensure()
+        role = area.role(self.guild)
+        self.assertEqual(area.forum(self.guild).default_reaction_emoji, area.LOUNGE_REACTION)
+        with patch('services.channel_inventory.fetch', AsyncMock(return_value=list(self.guild.channels))):
+            found, signature = await roles.inspect_role(self.guild, area.STREAMER, role.id)
+        self.assertEqual(found.id, role.id)
+
     async def test_channel_outside_area_is_reported_not_moved(self):
         other = self.guild.add_category('Elsewhere')
         self.guild.add_channel('streamer-cards', other)

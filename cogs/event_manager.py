@@ -135,9 +135,13 @@ async def public_card_voice(interaction, event_id, start_at):
 
 
 class EventDetailsView(discord.ui.View):
-    def __init__(self, cog, actor_id, event_id):
+    def __init__(self, cog, actor_id, event_id, *, joined=True):
         super().__init__(timeout=600)
         self.cog, self.actor_id, self.event_id = cog, actor_id, event_id
+        if not joined:
+            # Owner wish 2026-12-20: visible but greyed out until the member joins.
+            self.manage.disabled = True
+            self.manage.label = "My Options (join first)"
 
     async def interaction_check(self, interaction):
         return interaction.user.id == self.actor_id
@@ -162,6 +166,8 @@ def details_embed(guild, state, row, start_at, place=None):
     if config.get("game"):
         embed.add_field(name="Game", value=safe(config["game"], 100))
     embed.add_field(name="Next session", value=f"<t:{start_at}:F>\n<t:{start_at}:R> · your time zone", inline=False)
+    recurring = config.get("kind") == "recurring"
+    embed.add_field(name="Type", value="🔁 Recurring event" if recurring else "📅 One-time event")
     if state.get("summary"):
         embed.add_field(name="Schedule", value=safe(state["summary"], 300), inline=False)
     if place is not None:
@@ -171,7 +177,8 @@ def details_embed(guild, state, row, start_at, place=None):
     players = list((row or {}).get("participants", ()))
     shown = " ".join(f"<@{p}>" for p in players[:20] if str(p).isdecimal()) or "Nobody yet. Be the first!"
     embed.add_field(name=f"Players ({len(players)}/{config['maxPlayers']})", value=shown, inline=False)
-    embed.set_footer(text="Press Join on the card to take part. You get a reminder before it starts.")
+    embed.set_footer(text="Press Join on the card to take part. Players get a reminder before it starts "
+                          "and can use My Options.")
     return embed
 
 
@@ -185,7 +192,7 @@ async def send_event_details(cog, interaction, event_id, start_at):
     from services import event_voice_place
     place = event_voice_place.resolve(interaction.guild, event_id)
     member_of = _takes_part(interaction.user, state, row) or str(interaction.user.id) in state.get("members", ())
-    view = EventDetailsView(cog, interaction.user.id, event_id) if member_of else None
+    view = EventDetailsView(cog, interaction.user.id, event_id, joined=member_of)
     await interaction.followup.send(embed=details_embed(interaction.guild, state, row, start_at, place),
                                    view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
