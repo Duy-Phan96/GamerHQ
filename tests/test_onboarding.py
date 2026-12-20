@@ -129,6 +129,20 @@ class FakeForum(FakeChannel):
     async def delete(self, **kwargs):
         self.guild.forum_channels.remove(self)
 
+    async def create_thread(self, *, name, content, **kwargs):
+        self.guild.sequence += 1
+        thread = SimpleNamespace(id=self.guild.sequence, name=name, content=content, parent_id=self.id,
+                                 flags=SimpleNamespace(pinned=False))
+
+        async def edit(**changes):
+            thread.flags.pinned = changes.get('pinned', thread.flags.pinned)
+        thread.edit = edit
+        self.threads.append(thread)
+        return SimpleNamespace(thread=thread)
+
+    def thread(self, thread_id):
+        return next((t for t in self.threads if t.id == thread_id), None)
+
 
 class FakeCategory:
     __class__ = discord.CategoryChannel
@@ -171,6 +185,9 @@ class FakeGuild:
 
     async def fetch_roles(self):
         return list(self.roles)
+
+    def get_thread(self, thread_id):
+        return next((f.thread(thread_id) for f in self.forum_channels if f.thread(thread_id)), None)
 
     async def fetch_channel(self, channel_id):
         channel = self.get_channel(channel_id)

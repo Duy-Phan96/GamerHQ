@@ -1,5 +1,35 @@
 # Reviewed game catalog expansion
 
+## PatchBot catalog (2026-12-20)
+
+Owner rule: a game is in the library only if [PatchBot](https://patchbot.io/games)
+can post its news, and parts of one series count as one game. The seed
+(`data/games_seed.json`, 220 games) contains every title of PatchBot's
+*PC Games* list as of 2026-12-20. Series variants are aliases of one row
+(Battlefield, Minecraft, World of Warcraft, Diablo, Forza Horizon, EA SPORTS
+FC, Formula 1, Path of Exile, RuneScape, Elden Ring, Deep Rock Galactic,
+Subnautica, Hell Let Loose, Call of Duty). Age of Empires II and IV remain two
+seed rows so **Group Game Franchises** can merge them without changing IDs.
+PatchBot's *Game Development*, *Free Stuff*, *Drivers* and *AI* sections are
+not games; only Roblox is taken from them.
+
+Seed games without a PatchBot feed (mobile games, Party Animals, Dead by
+Daylight, Escape from Tarkov, Warcraft III, Street Fighter 6) stay in the seed
+so existing IDs, roles and channels are untouched. Owner decision 2026-12-20:
+hide them and keep their history; **Review Compact Catalog** proposes exactly
+these (plus the Age of Empires IV / CoD Mobile variants).
+
+New seed rows start hidden. Owner decision 2026-12-20: about 145 game chats.
+After **Review Compact Catalog** and **Cleanup Roles** (frees the roles of
+hidden games), **Initialize Default Games** gives the 144 curated PatchBot
+games their roles,
+**Split Games by Letter** prepares the categories A–D, E–L, M–R and S–Z
+(see `GAME_SYSTEM.md`), and **Initialize Missing Chats** creates the chats.
+The remaining library games can be shown any time with **Manage Visible Games**.
+To refresh the list, compare the PatchBot page with the seed and add missing
+titles (or aliases for series parts). A new title is a plain seed entry.
+
+
 The [manifest](../data/game_catalog_expansion.json) records the owner's
 70-title list. Existing titles and aliases are read from the target SQLite
 database. The repository seed provides a reproducible comparison baseline.

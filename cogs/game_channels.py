@@ -188,6 +188,7 @@ class GamesMenu(Menu):
             self.action('Initialize Missing Chats', self.missing_chats)
             self.action('Review Compact Catalog', self.compact_catalog)
             self.action('Compact Games Layout', self.compact_layout)
+            self.action('Split Games by Letter', self.split_layout)
             self.action('Group Game Franchises', self.group_franchises)
         self.action('Game System Migration', self.migration)
         for label, mode in [('Game Library', 'library'), ('Game Channels', 'channels'),
@@ -262,6 +263,20 @@ class GamesMenu(Menu):
             return await interaction.edit_original_response(content=str(exc) if isinstance(exc, ValueError)
                 else 'Could not verify the current layout. No changes made.', view=None)
         view = CompactLayoutConfirm(self.guild, self.admin_id, draft)
+        await interaction.edit_original_response(content=view.text(), view=view,
+            allowed_mentions=discord.AllowedMentions.none())
+
+    async def split_layout(self, interaction):
+        if not await self.interaction_check(interaction) or interaction.user.id != self.guild.owner_id:
+            return
+        await interaction.response.defer(ephemeral=True)
+        from services import game_visibility_service as visibility
+        try:
+            draft = await visibility.preview_split_layout(interaction.guild, interaction.user)
+        except (ValueError, discord.HTTPException, TimeoutError) as exc:
+            return await interaction.edit_original_response(content=str(exc) if isinstance(exc, ValueError)
+                else 'Could not verify the current layout. No changes made.', view=None)
+        view = SplitLayoutConfirm(self.guild, self.admin_id, draft)
         await interaction.edit_original_response(content=view.text(), view=view,
             allowed_mentions=discord.AllowedMentions.none())
 
@@ -359,6 +374,56 @@ class FranchiseConfirm(Menu):
             self.draft['used'] = True
             self.stop()
             view = FranchiseChoices(self.guild, self.admin_id)
+            await interaction.response.edit_message(content=view.text(), view=view)
+
+
+class SplitLayoutConfirm(Menu):
+    def __init__(self, guild, actor_id, draft, page=0):
+        super().__init__(guild, actor_id)
+        from services import game_visibility_service as visibility
+        self.draft, self.page = draft, page
+        if page > 0:
+            self.action('Previous', self.previous)
+        if (page + 1) * 15 < len(draft['moves']):
+            self.action('Next', self.next)
+        if visibility.split_layout_pending(draft):
+            self.action('Confirm Split', self.confirm)
+        self.action('Back to Games', self.back)
+
+    def text(self):
+        from services import game_visibility_service as visibility
+        rows = self.draft['moves']
+        paged = {**self.draft, 'moves': rows[self.page*15:(self.page+1)*15]}
+        return (visibility.split_layout_description(paged)
+                + f"\n{len(rows)} chats to move · Page {self.page+1}/{max(1,(len(rows)+14)//15)}")[:1990]
+
+    async def turn(self, interaction, page):
+        if await self.interaction_check(interaction):
+            view = SplitLayoutConfirm(self.guild, self.admin_id, self.draft, page)
+            await interaction.response.edit_message(content=view.text(), view=view,
+                allowed_mentions=discord.AllowedMentions.none())
+
+    async def previous(self, interaction):
+        await self.turn(interaction, self.page-1)
+
+    async def next(self, interaction):
+        await self.turn(interaction, self.page+1)
+
+    async def confirm(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.defer(ephemeral=True)
+        from services import game_visibility_service as visibility
+        try:
+            count = await visibility.apply_split_layout(interaction.guild, interaction.user, self.draft)
+            notice = f"Games are split by letter: {count} chats moved. History preserved; nothing deleted."
+        except (ValueError, discord.HTTPException, TimeoutError) as exc:
+            notice = str(exc) if isinstance(exc, ValueError) else 'Split not fully verified. Reopen the review; some steps may be complete.'
+        await interaction.edit_original_response(content=notice, view=None)
+
+    async def back(self, interaction):
+        if await self.interaction_check(interaction):
+            view = GamesMenu(self.guild, self.admin_id)
             await interaction.response.edit_message(content=view.text(), view=view)
 
 

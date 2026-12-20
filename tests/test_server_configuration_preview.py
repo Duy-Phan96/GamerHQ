@@ -37,7 +37,7 @@ class ConfigurationPreviewTests(unittest.IsolatedAsyncioTestCase):
         summary, rows = await configuration.preview(self.guild, self.owner, self.bot)
         self.assertEqual(await configuration.preview(self.guild, self.owner, self.bot), (summary, rows))
         self.assertTrue(any('0 active, 0 visible' in line for line in summary))
-        self.assertTrue(any('38 matches, 32 proposed additions' in line for line in summary))
+        self.assertTrue(any('70 matches, 0 proposed additions' in line for line in summary))
         self.assertIn(('category', 'events', 'Create', 'No matching resource'), rows)
         self.assertTrue(any(kind == 'onboarding' for kind, _, _, _ in rows))
         self.assertTrue(any(kind == 'message' for kind, _, _, _ in rows))
