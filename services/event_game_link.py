@@ -36,6 +36,33 @@ def game_for_role(role_id):
     return None
 
 
+def match_game(text):
+    """The library game named by the event's Game text (name or alias), if unambiguous.
+
+    Owner feedback 2026-12-20: Discord's role picker lists every role and only a few
+    at a time, so the game is matched from the Game field instead.
+    """
+    import re
+    norm = lambda value: re.sub(r"[^a-z0-9]+", "", str(value or "").lower())
+    query = norm(text)
+    if len(query) < 2:
+        return None
+    games = [g for g in db.get_all_games(active_only=True) if g.get("role_id")]
+    def names(game):
+        try:
+            aliases = json.loads(game.get("aliases_json") or "[]")
+        except ValueError:
+            aliases = []
+        return [norm(game["name"]), *(norm(a) for a in aliases if isinstance(a, str))]
+    exact = [g for g in games if query in names(g)]
+    if len(exact) == 1:
+        return exact[0]
+    if exact:
+        return None
+    partial = [g for g in games if len(query) >= 3 and any(query in n for n in names(g))]
+    return partial[0] if len(partial) == 1 else None
+
+
 def get(guild_id, event_id):
     tenants.require_guild(guild_id)
     try:
