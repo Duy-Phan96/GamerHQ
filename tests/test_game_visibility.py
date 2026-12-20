@@ -64,7 +64,7 @@ class VisibilityTests(unittest.IsolatedAsyncioTestCase):
     async def test_initialize_default_roles_preserves_hidden_games_and_creates_no_channels(self):
         db.seed_catalog()
         defaults = visibility.default_catalog_names()
-        self.assertEqual(len(defaults), 45)
+        self.assertEqual(len(defaults), 144)
         self.assertIn('Age of Empires II', defaults)
         self.assertNotIn('Age of Empires IV', defaults)
         self.assertIn('Call of Duty: Warzone', defaults)
@@ -567,7 +567,7 @@ class VisibilityTests(unittest.IsolatedAsyncioTestCase):
     async def test_compact_reserve_review_preserves_custom_games_and_full_library(self):
         db.seed_catalog()
         reserves = [g for g in db.get_all_games() if g['name'] in visibility.COMPACT_RESERVE_NAMES]
-        self.assertEqual(len(reserves), 15)
+        self.assertEqual(len(reserves), 13)
         for game in reserves:
             db.set_game_selectable(game['id'], True)
         custom = await self.make_game('Custom Community Game')
@@ -647,3 +647,84 @@ class VisibilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await visibility.apply_franchise(self.guild, self.actor, fresh), primary['id'])
         self.assertIn(8123, room.messages)
         self.assertEqual(room.name, channels.slug(mapping[1]))
+
+
+class SplitLayoutTests(VisibilityTests):
+    """Games split by letter: A–D, E–L, M–R, S–Z (owner wish 2026-12-20)."""
+
+    def split(self, slot):
+        return channels.split_category(self.guild, slot)
+
+    async def test_split_moves_chats_and_routes_new_chats(self):
+        first = await self.set_visible(True)  # Terraria -> S–Z
+        first.messages[9001] = SimpleNamespace(content='kept history')
+        ark = await self.make_game('Ark')
+        ark_room = await self.set_visible(True, ark)
+        mine = await self.make_game('Minecraft')
+        mine_room = await self.set_visible(True, mine)
+        utility = self.guild.add_channel('looking-for-group', self.gaming)
+        before = db.get_all_games()
+        draft = await visibility.preview_split_layout(self.guild, self.actor)
+        self.assertEqual(sorted(r['channel_id'] for r in draft['moves']), sorted([first.id, mine_room.id]))
+        self.assertEqual(draft['missing'], list(channels.SPLIT_SLOTS))
+        self.assertIn('Games M–R', visibility.split_layout_description(draft))
+        self.assertEqual(await visibility.apply_split_layout(self.guild, self.actor, draft), 2)
+        self.assertEqual(db.get_all_games(), before)
+        self.assertEqual([p.name for _, p in channels.split_categories(self.guild)],
+                         ['🎮 Games E–L', '🎮 Games M–R', '🎮 Games S–Z'])
+        self.assertEqual(self.gaming.name, '🎮 Games A–D')
+        self.assertEqual(first.category_id, self.split('s-z').id)
+        self.assertEqual(mine_room.category_id, self.split('m-r').id)
+        self.assertEqual(ark_room.category_id, self.gaming.id)
+        self.assertEqual(utility.category_id, self.gaming.id)
+        self.assertIn(9001, first.messages)
+        self.assertTrue(first.overwrites_for(self.guild.get_role(self.game['role_id'])).view_channel)
+        self.assertTrue(channels.split_active(self.guild))
+        self.assertFalse(visibility.split_layout_pending(await visibility.preview_split_layout(self.guild, self.actor)))
+        valheim = await self.make_game('Valheim')
+        plan = await visibility.preview(self.guild, self.actor, valheim['id'], True)
+        self.assertEqual(plan['parent_id'], self.split('s-z').id)
+        room = await visibility.apply(self.guild, self.actor, plan)
+        self.assertEqual(room.category_id, self.split('s-z').id)
+        elden = await self.make_game('Elden Ring')
+        self.assertEqual((await visibility.preview(self.guild, self.actor, elden['id'], True))['parent_id'],
+                         self.split('e-l').id)
+        dune = await self.make_game('Dune')
+        self.assertEqual((await visibility.preview(self.guild, self.actor, dune['id'], True))['parent_id'], self.gaming.id)
+        self.assertEqual(self.gaming.name, '🎮 Games A–D')
+        self.assertEqual(channels.category_for_game(self.guild, db.get_game_by_id(valheim['id'])).id, self.split('s-z').id)
+        with self.assertRaisesRegex(ValueError, 'split by letter'):
+            await visibility.preview_compact_layout(self.guild, self.actor)
+
+    async def test_split_rejects_stale_review_and_non_owner(self):
+        await self.set_visible(True)
+        draft = await visibility.preview_split_layout(self.guild, self.actor)
+        other = await self.make_game('Zomboid')
+        await self.set_visible(True, other)
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            await visibility.apply_split_layout(self.guild, self.actor, draft)
+        self.assertEqual(channels.split_categories(self.guild), [])
+        self.assertFalse(channels.split_active(self.guild))
+        self.guild.create_category.assert_not_awaited()
+        self.guild.owner_id = self.actor.id + 1
+        with self.assertRaisesRegex(ValueError, 'owner'):
+            await visibility.preview_split_layout(self.guild, self.actor)
+
+    def test_split_slot_by_channel_name(self):
+        self.assertIsNone(channels.split_slot('7 Days to Die'))
+        self.assertIsNone(channels.split_slot('Dota 2'))
+        self.assertEqual(channels.split_slot('Elden Ring'), 'e-l')
+        self.assertEqual(channels.split_slot('Lost Ark'), 'e-l')
+        self.assertEqual(channels.split_slot('Minecraft'), 'm-r')
+        self.assertEqual(channels.split_slot('R.E.P.O.'), 'm-r')
+        self.assertEqual(channels.split_slot('Zenless Zone Zero'), 's-z')
+
+    def test_defaults_fit_the_four_categories_and_reserves_are_non_patchbot(self):
+        db.seed_catalog()
+        defaults = visibility.default_catalog_names()
+        self.assertEqual(len(defaults), 144)
+        self.assertLessEqual(len(defaults), visibility.config.GAME_SELECTABLE_LIMIT)
+        for slot in (None, *channels.SPLIT_SLOTS):
+            self.assertLessEqual(sum(channels.split_slot(n) == slot for n in defaults), 48)
+        self.assertFalse(defaults & visibility.COMPACT_RESERVE_NAMES)
+        self.assertIn('Street Fighter 6', visibility.COMPACT_RESERVE_NAMES)

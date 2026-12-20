@@ -130,7 +130,7 @@ def _validate_access(guild, role, channel):
         raise ValueError('This chat has additional access grants. Review them before changing game visibility.')
 
 
-def _destination(guild, channel):
+def _destination(guild, channel, game_name=None):
     primary, action, mappings = _category_plan(guild)
     extra = channels.overflow_categories(guild)
     if primary and any(p.id == primary.id for _, p in extra):
@@ -140,6 +140,19 @@ def _destination(guild, channel):
     for number, parent in extra:
         if channel and channel.category_id == parent.id:
             return number, parent, 'keep', (db.get_setting(channels.overflow_key(guild, number)),)
+    splits = channels.split_categories(guild)
+    if primary and any(p.id == primary.id for _, p in splits):
+        raise ValueError('Games category mappings conflict.')
+    for slot, parent in splits:
+        if channel and channel.category_id == parent.id:
+            return slot, parent, 'keep', _slot_mappings(guild, slot)
+    # Alphabetical split: a chat that does not exist yet goes to its letter range.
+    slot = channels.split_slot(game_name) if channels.split_active(guild) and channel is None and game_name else None
+    if slot:
+        parent = dict(splits).get(slot)
+        if parent is None:
+            raise ValueError(f'The {channels.range_label(slot)} category is missing. Run Split Games by Letter again.')
+        return slot, parent, 'keep', _slot_mappings(guild, slot)
     return 1, primary, action, mappings
 
 
@@ -177,7 +190,7 @@ def _plan(guild, actor, game_id, visible, *, missing_chat_only=False):
                for c in guild.channels):
             raise ValueError('A matching chat name exists. Review its ownership individually.')
     _validate_access(guild, role, channel)
-    slot, parent, category_action, mappings = _destination(guild, channel) if visible else (1, None, 'keep', ())
+    slot, parent, category_action, mappings = _destination(guild, channel, game['name']) if visible else (1, None, 'keep', ())
     if visible and channel is None and db.get_setting(f'game_channel_removed:{guild.id}:{game_id}') == '1':
         raise ValueError('This game chat was deliberately removed. Review explicit recreation before showing it.')
     if visible and channel is None:
@@ -189,7 +202,7 @@ def _plan(guild, actor, game_id, visible, *, missing_chat_only=False):
         raise ValueError('A same-named channel is already present. Review its ownership before linking it.')
     entering = visible and (channel is None or parent is None or channel.category_id != parent.id)
     if entering and parent and channels.child_count(guild, parent) >= CATEGORY_LIMIT:
-        raise ValueError('Games already contains 50 channels, including hidden ones. Free space before continuing.')
+        raise ValueError('Games already contains 50 channels, including hidden ones. Free space or use Split Games by Letter.')
     if visible and channel is None and channel_inventory.total_count(guild) + int(category_action == 'create') >= SERVER_CHANNEL_LIMIT:
         raise ValueError('The server channel limit leaves no space for this game chat.')
     role_signature = (role.id, role.name, role.permissions.value, role.position) if role else None
@@ -197,7 +210,7 @@ def _plan(guild, actor, game_id, visible, *, missing_chat_only=False):
                 channel_id=channel.id if channel else None, channel_signature=_signature(channel),
                 hints=hints, parent_id=parent.id if parent else None, parent_signature=_signature(parent),
                 category_action=category_action, category_slot=slot, missing_chat_only=missing_chat_only,
-                parent_name=parent.name if parent else CATEGORY_NAME if slot == 1 else f'{CATEGORY_NAME} {slot}',
+                parent_name=parent.name if parent else _label(guild, slot),
                 mappings=mappings, role_action=role_action,
                 role_signature=role_signature, created=time.time(),
                 override=bool(visible and channel is None and
@@ -260,11 +273,27 @@ def _replace(guild, resource, *, role=False):
     return GuildSnapshot(guild.original, rooms, roles, opaque_ids=guild.opaque_channel_ids)
 
 
+def _label(guild, slot):
+    if slot in channels.SPLIT_SLOTS:
+        return channels.range_label(slot)
+    if slot == 1:
+        return channels.PRIMARY_SPLIT_LABEL if channels.split_active(guild) else CATEGORY_NAME
+    return f'{CATEGORY_NAME} {slot}'
+
+
+def _slot_mappings(guild, slot):
+    if slot == 1:
+        return tuple(db.get_setting(f'managed_category:{guild.id}:{k}') for k in ('games', 'gaming'))
+    if slot in channels.SPLIT_SLOTS:
+        return (db.get_setting(channels.split_key(guild, slot)),)
+    return (db.get_setting(channels.overflow_key(guild, slot)),)
+
+
 async def _ensure_parent(guild, plan):
     parent = guild.get_channel(plan['parent_id']) if plan['parent_id'] else None
     slot = plan.get('category_slot', 1)
     logical = 'games' if slot == 1 else f'games-{slot}'
-    label = CATEGORY_NAME if slot == 1 else f'{CATEGORY_NAME} {slot}'
+    label = _label(guild, slot)
     row = dict(key=f'managed_category:{guild.id}:{logical}', kind='category', name=logical,
                label=label, private=False, parent=None)
     if parent is None:
@@ -311,9 +340,7 @@ async def apply(guild, actor, plan, *, override=False, _batch_parent=None):
                 # Save the returned object, not a potentially stale Gateway cache.
                 _batch_parent.update(parent_id=parent.id, parent_signature=_signature(parent),
                     parent_name=parent.name, category_action='keep',
-                    mappings=(tuple(db.get_setting(f'managed_category:{guild.id}:{k}')
-                                    for k in ('games', 'gaming')) if plan['category_slot'] == 1
-                              else (db.get_setting(channels.overflow_key(guild, plan['category_slot'])),)))
+                    mappings=_slot_mappings(guild, plan['category_slot']))
             fresh = _replace(fresh, parent)
             if role is None:
                 game = plan['game']
@@ -441,7 +468,7 @@ async def preview_batch(guild, actor, requested, *, expected_games=None):
             role_adds = int(visible and plan['role_action'] == 'create')
             slot = plan['category_slot']
             if visible and (channels.child_count(fresh, parent) if parent else 0) + entering.get(slot, 0) + enters > CATEGORY_LIMIT:
-                raise ValueError('This batch would exceed the 50-channel Games category limit, including hidden chats.')
+                raise ValueError('This batch would exceed the 50-channel Games category limit, including hidden chats. Use Split Games by Letter.')
             creates_category = visible and plan['category_action'] == 'create'
             if visible and channel_inventory.total_count(fresh) + new_channels + adds + len(new_categories | ({slot} if creates_category else set())) > SERVER_CHANNEL_LIMIT:
                 raise ValueError('This batch would exceed the server channel limit.')
@@ -517,75 +544,174 @@ def default_role_only_key(guild, game_id):
     return f'game_default_role_only:{guild.id}:{game_id}'
 
 
-# Curated default selection; the full seed remains in the library. Existing
-# franchise representatives keep their IDs until the reviewed grouping migration.
+# Curated default selection: 144 PatchBot games (owner 2026-12-20: about
+# 145-150 game chats, series merged). The full seed remains in the library.
 DEFAULT_COMPACT_NAMES = frozenset((
+    "7 Days to Die",
     "Age of Empires II",
+    "Albion Online",
+    "American Truck Simulator",
     "Among Us",
     "Apex Legends",
+    "ARC Raiders",
     "ARK: Survival Ascended",
+    "Arma Reforger",
+    "ARMORED CORE VI: Fires of Rubicon",
+    "Astroneer",
+    "Baldur's Gate 3",
     "Battlefield",
-    "Brawl Stars",
+    "BeamNG.drive",
+    "Black Desert Online",
+    "Borderlands 4",
+    "Brawlhalla",
     "Call of Duty: Warzone",
     "Civilization VII",
+    "Conan Exiles",
     "Counter-Strike 2",
-    "Dead by Daylight",
+    "Crimson Desert",
+    "Cyberpunk 2077",
+    "DayZ",
+    "Deadlock",
+    "Deep Rock Galactic",
+    "Delta Force",
+    "Destiny 2",
     "Diablo IV",
+    "Don't Starve Together",
     "Dota 2",
+    "Dune: Awakening",
     "EA Sports FC",
-    "Escape from Tarkov",
+    "Elden Ring",
+    "Enshrouded",
+    "Euro Truck Simulator 2",
+    "EVE Online",
+    "Factorio",
+    "Fall Guys",
+    "Fallout 76",
+    "Farming Simulator 25",
     "Final Fantasy XIV",
+    "Formula 1",
     "Fortnite",
+    "Forza Horizon",
+    "Garry's Mod",
+    "Genshin Impact",
+    "Grounded 2",
     "GTA Online",
     "Guild Wars 2",
+    "Hades II",
     "Hearthstone",
+    "Hearts of Iron IV",
+    "Hell Let Loose",
     "Helldivers 2",
+    "Heroes of the Storm",
+    "Honkai: Star Rail",
     "Hunt: Showdown 1896",
+    "Hytale",
+    "ICARUS",
+    "iRacing",
+    "Kingdom Come: Deliverance II",
     "League of Legends",
     "Lethal Company",
+    "Lost Ark",
+    "Manor Lords",
+    "MapleStory",
+    "Marathon",
     "Marvel Rivals",
+    "Microsoft Flight Simulator",
     "Minecraft",
     "Monster Hunter Wilds",
+    "Mortal Kombat 1",
+    "Mount & Blade II: Bannerlord",
+    "NARAKA: BLADEPOINT",
+    "New World",
+    "No Man's Sky",
+    "osu!",
     "Overwatch 2",
     "Palworld",
     "Path of Exile 2",
+    "PAYDAY 3",
+    "PEAK",
     "Phasmophobia",
     "Project Zomboid",
     "PUBG: Battlegrounds",
+    "R.E.P.O.",
+    "Raft",
     "Rainbow Six Siege",
+    "Ready or Not",
+    "Red Dead Redemption 2",
+    "REMATCH",
+    "RimWorld",
+    "Risk of Rain 2",
+    "Roblox",
     "Rocket League",
+    "RuneScape",
     "Rust",
+    "S.T.A.L.K.E.R. 2: Heart of Chornobyl",
+    "Satisfactory",
+    "SCUM",
+    "Sea of Thieves",
+    "skate.",
+    "Slay the Spire 2",
+    "SMITE 2",
+    "Sons of the Forest",
+    "Space Engineers",
+    "Squad",
+    "Star Citizen",
+    "Star Wars: The Old Republic",
     "StarCraft II",
-    "Street Fighter 6",
+    "Stardew Valley",
+    "Starfield",
+    "Stellaris",
+    "Subnautica",
+    "Supermarket Simulator",
+    "Team Fortress 2",
     "Teamfight Tactics",
     "Tekken 8",
     "Terraria",
+    "The Division 2",
+    "The Elder Scrolls Online",
     "THE FINALS",
+    "The First Descendant",
+    "The Outlast Trials",
+    "The Sims 4",
+    "THRONE AND LIBERTY",
+    "Total War: Warhammer III",
+    "V Rising",
     "Valheim",
     "Valorant",
-    "Warcraft III",
+    "Vermintide 2",
+    "VRChat",
+    "War Thunder",
+    "Warframe",
+    "Warhammer 40,000: Darktide",
+    "Warhammer 40,000: Dawn of War IV",
+    "Warhammer 40,000: Space Marine 2",
+    "Where Winds Meet",
+    "World of Tanks",
     "World of Warcraft",
+    "World of Warships",
+    "Wuthering Waves",
+    "Zenless Zone Zero",
 ))
 
 
-# Only named reserve titles may be proposed for hiding; custom games are never
+# Games without PatchBot news plus the Age of Empires IV variant (owner
+# decision 2026-12-20: hide, keep history). Only named reserve titles may be
+# proposed for hiding; custom games are never
 # hidden merely because they are absent from the preset.
 COMPACT_RESERVE_NAMES = frozenset((
     "Age of Empires IV",
+    "Brawl Stars",
     "Call of Duty: Mobile",
-    "Brawlhalla",
     "Clash of Clans",
     "Clash Royale",
-    "Fall Guys",
-    "Formula 1",
-    "Forza Horizon",
-    "Heroes of the Storm",
+    "Dead by Daylight",
+    "Escape from Tarkov",
     "League of Legends: Wild Rift",
     "Mobile Legends: Bang Bang",
     "Party Animals",
     "Pokémon GO",
-    "SMITE 2",
-    "Wuthering Waves",
+    "Street Fighter 6",
+    "Warcraft III",
 ))
 
 
@@ -794,6 +920,8 @@ def _compact_layout(guild, actor):
         raise ValueError('Host channel and role permissions need review.')
     if _selection_count() > config.GAME_SELECTABLE_LIMIT:
         raise ValueError('Hide the games you no longer want first; reduce the selectable catalog to the configured limit.')
+    if channels.split_active(guild):
+        raise ValueError('Games are split by letter. The compact layout is for one Games category only.')
     primary, action, mappings = _category_plan(guild)
     if not primary or action != 'keep':
         raise ValueError('Link the existing primary Games category before compacting it.')
@@ -1091,3 +1219,147 @@ async def apply_franchise(guild, actor, draft):
             raise ValueError('Franchise grouping is incomplete. Reopen the review.')
         await channels.audit(guild, 'Game Franchise Grouped', current['name'])
         return final['game']['id']
+
+
+# Alphabetical split (owner wish 2026-12-20). The primary Games category
+# becomes "Games A–D"; "Games E–L", "Games M–R" and "Games S–Z" are created
+# once, placed right below it and explicitly mapped. Existing chats move with
+# history, role access and channel IDs intact. Nothing is deleted. Later chats
+# are routed by _destination.
+def _split_layout(guild, actor):
+    if not authorized(guild, actor) or actor.id != guild.owner_id:
+        raise ValueError('Only the server owner can split the Games categories.')
+    if not guild.me or not guild.me.guild_permissions.manage_channels:
+        raise ValueError('The bot needs Manage Channels to split the Games categories.')
+    primary, action, mappings = _category_plan(guild)
+    if not primary or action != 'keep':
+        raise ValueError('Link the existing primary Games category before splitting it.')
+    if channels.overflow_categories(guild):
+        raise ValueError('An older Games overflow category is still mapped. Review it with Compact Games Layout first.')
+    splits = dict(channels.split_categories(guild))
+    if any(p.id == primary.id for p in splits.values()) or len({p.id for p in splits.values()}) != len(splits):
+        raise ValueError('Games category mappings conflict.')
+    missing = [slot for slot in channels.SPLIT_SLOTS if slot not in splits]
+    mapped_ids = {p.id for p in splits.values()}
+    for slot in missing:
+        if any(c.id not in mapped_ids and alias(c.name) == alias(channels.range_label(slot)) for c in guild.categories):
+            raise ValueError(f'A {channels.range_label(slot)} category exists without a GamerHQ mapping. Review it first.')
+    if channel_inventory.total_count(guild) + len(missing) > SERVER_CHANNEL_LIMIT:
+        raise ValueError('The server channel limit leaves no space for the new Games categories.')
+    by_id = {primary.id: None, **{p.id: slot for slot, p in splits.items()}}
+    owners = {}
+    for game in db.get_all_games():
+        cid = game.get('channel_id')
+        if cid:
+            if cid in owners:
+                raise ValueError('A game chat has duplicate ownership.')
+            owners[cid] = game
+    counts = {None: channels.child_count(guild, primary),
+              **{slot: channels.child_count(guild, p) for slot, p in splits.items()}}
+    moves = []
+    for room in sorted((c for c in guild.channels if getattr(c, 'category_id', None) in by_id),
+                       key=lambda c: c.id):
+        game = owners.get(room.id)
+        if not game:
+            continue  # unrelated utility channels keep their place
+        if not isinstance(room, discord.TextChannel):
+            raise ValueError(f"{game['name']}: the mapped game chat is not a text channel.")
+        target, current = channels.split_slot(game['name']), by_id[room.category_id]
+        if current != target:
+            channels.dependencies(game['id'], room.id)
+            counts[current] -= 1
+            counts[target] = counts.get(target, 0) + 1
+            moves.append(dict(game=game, channel_id=room.id, signature=_signature(room), target=target))
+    for slot, count in counts.items():
+        if count > CATEGORY_LIMIT:
+            label = channels.range_label(slot) if slot else channels.PRIMARY_SPLIT_LABEL
+            raise ValueError(f'{label} would exceed 50 channels. Hide games first.')
+    moves.sort(key=lambda row: row['game']['name'].casefold())
+    return dict(guild_id=guild.id, actor_id=actor.id, primary_id=primary.id,
+                primary_signature=_signature(primary), mappings=mappings,
+                splits={slot: (p.id, _signature(p)) for slot, p in splits.items()},
+                missing=missing, moves=moves, active=channels.split_active(guild),
+                rename=primary.name != channels.PRIMARY_SPLIT_LABEL)
+
+
+async def preview_split_layout(guild, actor):
+    draft = _split_layout(await _snapshot(guild), actor)
+    return {**draft, 'created': time.time(), 'used': False}
+
+
+def _target_label(slot):
+    return channels.range_label(slot) if slot else channels.PRIMARY_SPLIT_LABEL
+
+
+def split_layout_description(draft):
+    lines = ['# Split Games by Letter',
+             'Discord allows 50 channels per category. The Games category becomes '
+             + channels.PRIMARY_SPLIT_LABEL + '; ' + ', '.join(map(channels.range_label, channels.SPLIT_SLOTS))
+             + ' follow right below it. New game chats are sorted in automatically.',
+             'Roles, access, messages and channel IDs stay intact. Nothing is deleted.']
+    for slot in draft['missing']:
+        lines.append('• Create category ' + channels.range_label(slot))
+    if draft['rename']:
+        lines.append('• Rename the Games category to ' + channels.PRIMARY_SPLIT_LABEL)
+    for row in draft['moves']:
+        lines.append('• ' + discord.utils.escape_markdown(row['game']['name']) + ' → ' + _target_label(row['target']))
+    if not split_layout_pending(draft):
+        lines.append('Everything is already split. Nothing to do.')
+    return '\n'.join(lines)
+
+
+def split_layout_pending(draft):
+    return bool(draft['moves'] or draft['rename'] or draft['missing'] or not draft['active'])
+
+
+async def apply_split_layout(guild, actor, draft):
+    if (guild.id != draft['guild_id'] or actor.id != draft['actor_id'] or draft['used']
+            or actor.id != guild.owner_id or not authorized(guild, actor)
+            or time.time() - draft['created'] > 240):
+        raise ValueError('This split review expired, was used, or owner access changed.')
+    draft['used'] = True
+    from services.channel_change_service import edit
+    async with managed.lock(f'operations:{guild.id}'), channels._guild_locks.setdefault(guild.id, asyncio.Lock()), AsyncExitStack() as locks:
+        for gid in sorted(row['game']['id'] for row in draft['moves']):
+            await locks.enter_async_context(area_lock(gid))
+        fresh = await _snapshot(guild)
+        current = _split_layout(fresh, actor)
+        for key in ('primary_id', 'primary_signature', 'mappings', 'splits', 'missing', 'moves'):
+            if current[key] != draft[key]:
+                raise ValueError('The Games layout changed. Open a fresh preview.')
+        primary = fresh.get_channel(current['primary_id'])
+        parents = {None: primary, **{slot: fresh.get_channel(cid) for slot, (cid, _) in current['splits'].items()}}
+        position = getattr(primary, 'position', 0)
+        for slot in channels.SPLIT_SLOTS:
+            position += 1
+            if slot in parents:
+                continue
+            created = await _reserved_create(fresh, f'games_category_creation:{guild.id}:{slot}',
+                lambda slot=slot, position=position: guild.create_category(
+                    channels.range_label(slot), overwrites=primary.overwrites, position=position,
+                    reason='GamerHQ confirmed Games split by letter'))
+            db.set_setting(channels.split_key(guild, slot), str(created.id))
+            runtime.save_runtime_state(guild, 'category', f'games-{slot}', runtime.snapshot_category(created))
+            parents[slot] = created
+            fresh = _replace(fresh, created)
+        db.set_setting(channels.split_active_key(guild), '1')
+        for row in current['moves']:
+            parent = parents[row['target']]
+            room = fresh.get_channel(row['channel_id'])
+            if room is None or _signature(room) != row['signature'] or channels.child_count(fresh, parent) >= CATEGORY_LIMIT:
+                raise ValueError('A reviewed chat or category changed. Some moves may be complete; reopen the preview.')
+            policy = dict(room.overwrites)
+            await edit(room, category=parent, sync_permissions=False, overwrites=policy,
+                       reason='GamerHQ confirmed Games split by letter')
+            observed = await guild.fetch_channel(room.id)
+            if observed.category_id != parent.id or observed.overwrites != policy:
+                raise ValueError('Discord did not verify the move. Reopen the preview; no channel was deleted.')
+            runtime.save_runtime_state(guild, 'channel', f"game:{row['game']['id']}", runtime.snapshot_channel(observed))
+            fresh = _replace(fresh, observed)
+        if primary.name != channels.PRIMARY_SPLIT_LABEL:
+            result = await edit(primary, name=channels.PRIMARY_SPLIT_LABEL, reason='GamerHQ confirmed Games split by letter')
+            primary = result or primary
+            runtime.save_runtime_state(guild, 'category', 'games', runtime.snapshot_category(primary))
+        await channels.sort_channels(await _snapshot(guild))
+        await channels.audit(guild, 'Split Games by Letter', f"{len(current['moves'])} chats moved; history preserved.")
+        return len(current['moves'])

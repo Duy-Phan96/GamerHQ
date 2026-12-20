@@ -14,11 +14,16 @@ PatchBot's *Game Development*, *Free Stuff*, *Drivers* and *AI* sections are
 not games; only Roblox is taken from them.
 
 Seed games without a PatchBot feed (mobile games, Party Animals, Dead by
-Daylight, Escape from Tarkov, Warcraft III) stay in the seed so existing IDs,
-roles and channels are untouched; hiding them is an owner decision.
+Daylight, Escape from Tarkov, Warcraft III, Street Fighter 6) stay in the seed
+so existing IDs, roles and channels are untouched. Owner decision 2026-12-20:
+hide them and keep their history; **Review Compact Catalog** proposes exactly
+these (plus the Age of Empires IV / CoD Mobile variants).
 
-New seed rows start hidden. Discord allows 50 channels per category, so only
-the games admins show with **Manage Visible Games** get a role and a channel.
+New seed rows start hidden. Owner decision 2026-12-20: about 145 game chats.
+**Initialize Default Games** gives the 144 curated PatchBot games their roles,
+**Split Games by Letter** prepares the categories A–D, E–L, M–R and S–Z
+(see `GAME_SYSTEM.md`), and **Initialize Missing Chats** creates the chats.
+The remaining library games can be shown any time with **Manage Visible Games**.
 To refresh the list, compare the PatchBot page with the seed and add missing
 titles (or aliases for series parts). A new title is a plain seed entry.
 
