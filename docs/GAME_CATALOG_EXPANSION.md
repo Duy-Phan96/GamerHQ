@@ -20,7 +20,9 @@ hide them and keep their history; **Review Compact Catalog** proposes exactly
 these (plus the Age of Empires IV / CoD Mobile variants).
 
 New seed rows start hidden. Owner decision 2026-12-20: about 145 game chats.
-**Initialize Default Games** gives the 144 curated PatchBot games their roles,
+After **Review Compact Catalog** and **Cleanup Roles** (frees the roles of
+hidden games), **Initialize Default Games** gives the 144 curated PatchBot
+games their roles,
 **Split Games by Letter** prepares the categories A–D, E–L, M–R and S–Z
 (see `GAME_SYSTEM.md`), and **Initialize Missing Chats** creates the chats.
 The remaining library games can be shown any time with **Manage Visible Games**.
