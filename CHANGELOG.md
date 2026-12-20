@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc38] - 2026-12-20
+
+Host-only release on the RC37 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Events V2, Streamer area, Dailies, more achievements. Release branch: guides `45-events.md` and `50-streamers.md`, announcement `1.0.0-beta.2-rc38.md`.
+
 - Staging feedback 2026-12-20 (2): `#streamer-lounge` tags get emojis (🎛️ Setup, 🛠️ Tools, 📈 Growth, 🤝 Collab), also added to an existing forum on **/lfg streamer-hub-setup**; the 👍 default reaction repair now really targets the forum (it ran on the text channels before). An **Applications** board registered before the Streamer role keeps its old buttons; opening **Managed Messages** now upgrades its stored defaults, so **Reset to Default** → **Confirm Reset** adds **Apply as Streamer** and the Streamer text.
 - New channels reach members (owner 2026-12-20): Discord never adds new channels to existing members' channel list (tested on Staging). **Server Structure → Apply Template** now adds new public Core channels, forums included, to Discord's onboarding default channels for members who join later (additive, only while onboarding is on). Forums are accepted as default channels in **Preview Native Setup**. Release announcements can list `new_channels:` for linked channels plus a **Show All Channels** hint, and `#guide` gets **👀 Missing a channel?**. See `docs/MEMBER_ONBOARDING.md`.
 - Staging feedback 2026-12-20: `/applications configure` Streamer no longer fails with *unexpected channel permission grant* (the reviewed `#streamer-lounge` / `#streamer-guide` grants are recognised before the permission mask check). `#streamer-lounge` gets 👍 as default reaction (new and on repair). Event **Details** adds the event type (recurring/one-time) and always shows **My Options**, greyed out as *My Options (join first)* until the member joins.
