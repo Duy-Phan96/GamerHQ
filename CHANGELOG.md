@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc39] - 2026-12-20
+
+Host-only fix release on the RC38 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13).
+
+- `#guide` cleanup (owner 2026-12-20): feature guides never show raw `{channel}` placeholders any more. A channel that does not exist yet reads as plain `#name`, and the guides are refreshed (edit only) when **/lfg streamer-hub-setup**, the first **Announce Event** or **Server Structure** creates the linked channels; before, they only synced on startup, so the Streamer guide showed `{streamer-calendar}` in Production. The main **📘 GamerHQ Guide** is now a short index (start steps, play together, XP, music bots, ideas, support) without the outdated `/lfg create` commands; feature guides are shorter and a new **❓ FAQ** message closes `#guide` (instead of a separate FAQ channel that existing members would not see). `#looking-for-group`, `#create-event` and `#community-events` texts explain that Event Managers run events and members suggest them.
+
 ## [1.0.0-beta.2-rc38] - 2026-12-20
 
 Host-only release on the RC37 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Events V2, Streamer area, Dailies, more achievements. Release branch: guides `45-events.md` and `50-streamers.md`, announcement `1.0.0-beta.2-rc38.md`.
