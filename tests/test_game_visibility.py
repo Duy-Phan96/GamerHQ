@@ -737,3 +737,27 @@ class SplitLayoutTests(VisibilityTests):
         self.assertEqual(review['roles_after'], review['roles_now'] + 2)
         self.assertIn('Role limit reached', text)
         self.assertIn(f"{review['roles_now']} now", text)
+
+    async def test_split_archives_hidden_chats_and_restores_them(self):
+        hidden_room = await self.set_visible(True)  # Terraria
+        hidden_room.messages[7001] = SimpleNamespace(content='kept history')
+        await self.set_visible(False)
+        brawl = await self.make_game('Brawl Stars')
+        await self.set_visible(True, brawl)
+        draft = await visibility.preview_split_layout(self.guild, self.actor)
+        self.assertTrue(draft['create_archive'])
+        self.assertIn('Game Archive', visibility.split_layout_description(draft))
+        await visibility.apply_split_layout(self.guild, self.actor, draft)
+        archive = channels.archive_category(self.guild)
+        self.assertEqual(archive.name, visibility.ARCHIVE_NAME)
+        self.assertFalse(archive.overwrites_for(self.guild.default_role).view_channel)
+        self.assertEqual(hidden_room.category_id, archive.id)
+        self.assertIn(7001, hidden_room.messages)
+        self.assertFalse(hidden_room.overwrites_for(self.guild.get_role(self.game['role_id'])).view_channel)
+        self.assertFalse(visibility.split_layout_pending(await visibility.preview_split_layout(self.guild, self.actor)))
+        # Showing the game again brings the chat back to its letter range.
+        plan = await visibility.preview(self.guild, self.actor, self.game['id'], True)
+        self.assertEqual(plan['parent_id'], self.split('s-z').id)
+        room = await visibility.apply(self.guild, self.actor, plan)
+        self.assertEqual(room.id, hidden_room.id)
+        self.assertEqual(room.category_id, self.split('s-z').id)
