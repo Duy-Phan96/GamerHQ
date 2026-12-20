@@ -316,8 +316,16 @@ async def sync(runtime, guild, *, only_event_id=None):
         channel = await destination(guild)
         if channel is None:
             raise PublicCardSyncBlocked("The managed Public Events board is missing. Ask the owner to review EVENTS setup.")
+        # Streamer Hub: streamer slots get their card in #streamer-events when
+        # that verified public board exists; otherwise they stay in Public Events.
+        from services import streamer_area
+        try:
+            streamer_board = await streamer_area.events_destination(guild)
+        except Exception:
+            streamer_board = None
         for event_id, card in desired.items():
-            await publish(guild, channel, card, known.get(event_id))
+            target = streamer_board if streamer_board and streamer_area.is_slot(guild, card) else channel
+            await publish(guild, target, card, known.get(event_id))
         return "PUBLISHED"
 
 
@@ -337,7 +345,8 @@ async def before_private_update(runtime, guild_id, payload):
 
 def resolve_control(guild, channel, message, token, start_at):
     if (not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id
-            or db.get_setting(f"managed_channel:{guild.id}:public-events") != str(channel.id)):
+            or str(channel.id) not in {db.get_setting(f"managed_channel:{guild.id}:public-events"),
+                                       db.get_setting(f"managed_channel:{guild.id}:streamer-events")}):
         return None
     for event_id, state in records(guild.id).items():
         if (card_token(guild.id, event_id) == token and state.get("channelId") == channel.id

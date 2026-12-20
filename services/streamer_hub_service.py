@@ -113,14 +113,18 @@ async def sync(guild):
         return
     async with _locks.setdefault(guild.id, asyncio.Lock()):
         streamer = await ensure_role(guild) if config.STREAMER_HUB_ENABLED or config.STREAMER_ROLE_SELECTION_ENABLED else role(guild)
-        resources = {name: await legacy_channel(guild, name) for name in NAMES}
+        from services import streamer_area
+        # The Streamer area (services/streamer_area.py) owns #streamer-guide once
+        # set up; this Twitch beta then leaves its access and pinned guide alone.
+        owned = {'streamer-guide'} if streamer_area.active(guild) else set()
+        resources = {name: await legacy_channel(guild, name) for name in NAMES if name not in owned}
         categories = [c for c in guild.categories if alias(c.name) in {'streamers', 'gamerhq-streamers'}]
         if len(categories) > 1:
             raise ServerMessageError('Ambiguous Streamer categories; owner review required.')
         category = categories[0] if categories else None
         # The old streamer cog created this three-channel bundle but stored only
         # guide/directory message IDs. Its owned guide provides migration evidence.
-        guide = resources['streamer-guide']
+        guide = resources.get('streamer-guide')
         if not resources['stream-updates'] and guide and guide.category == category:
             candidate = unique(category.text_channels, 'stream-updates')
             if candidate and candidate.overwrites_for(guild.default_role).view_channel is not False:
@@ -131,7 +135,7 @@ async def sync(guild):
             if not category:
                 category = await guild.create_category('🎥 STREAMERS', reason='GamerHQ streamer beta')
             for name in ('streamer-guide', 'stream-updates', 'streamer-commands'):
-                if resources[name]:
+                if name in owned or resources[name]:
                     continue
                 candidates = [c for c in category.text_channels if alias(c.name) == name]
                 if candidates:
@@ -151,7 +155,7 @@ async def sync(guild):
             if resource.overwrites != rights:
                 from services.channel_change_service import edit
                 await edit(resource, overwrites=rights, reason='GamerHQ hidden streamer beta access')
-        guide = resources['streamer-guide']
+        guide = resources.get('streamer-guide')
         if guide:
             content = guide_text(guild)
             await upsert_fixed_message(guide, setting_key='streamer_guide_message_id', content=content, pin=True,
