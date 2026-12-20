@@ -139,6 +139,14 @@ class DetailsModal(EventTitleModal):
         self.voice_place = discord.ui.Label(text="Voice channel (optional)", component=self.voice_select,
             description="Pick an existing voice channel, e.g. Chill Lounge. Empty = temporary event voice.")
         self.add_item(self.voice_place)
+        # Owner wish 2026-12-20: name co-hosts (e.g. a Meet & Greet with two hosts) on card and announcement.
+        hosts = list(getattr(builder, "cohosts", None) or ())
+        self.cohost_select = discord.ui.UserSelect(min_values=0, max_values=3, required=False,
+            placeholder="Only the organizer",
+            default_values=[discord.SelectDefaultValue(id=h, type=discord.SelectDefaultValueType.user) for h in hosts])
+        self.cohosts = discord.ui.Label(text="Co-hosts (optional)", component=self.cohost_select,
+            description="Shown with the organizer on the card and in Announce Event. No extra rights.")
+        self.add_item(self.cohosts)
 
     async def on_submit(self, interaction):
         if not await self.builder.interaction_check(interaction):
@@ -148,6 +156,7 @@ class DetailsModal(EventTitleModal):
         self.builder.draft.update(name=str(self.title_input).strip(), game=str(self.game), description=str(self.description))
         chosen = list(getattr(self.voice_select, "values", None) or ())
         self.builder.voice_place = chosen[0].id if chosen else None
+        self.builder.cohosts = [user.id for user in (getattr(self.cohost_select, "values", None) or ()) if not getattr(user, "bot", False)]
         from services.event_game_link import match_game
         game = match_game(str(self.game)) if str(self.game).strip() else None
         self.builder.game_role = int(game["role_id"]) if game else None
@@ -569,6 +578,11 @@ class SkillEventEditor(discord.ui.View):
             from services import event_voice_place
             self.voice_place = event_voice_place.get(guild_id, event_id)
         self.original_voice_place = self.voice_place
+        self.cohosts = []
+        if event_id and guild_id:
+            from services import event_cohosts
+            self.cohosts = event_cohosts.get(guild_id, event_id)
+        self.original_cohosts = list(self.cohosts)
         self.game_role = None
         if event_id and guild_id:
             from services import event_game_link
@@ -620,6 +634,10 @@ class SkillEventEditor(discord.ui.View):
             return f"<#{self.voice_place}> (existing channel)"
         return "On" if self.draft.get("voiceEnabled") else "Off"
 
+    def cohost_text(self):
+        hosts = list(getattr(self, "cohosts", None) or ())
+        return f"**👥 Co-hosts:** {', '.join(f'<@{h}>' for h in hosts)}\n" if hosts else ""
+
     def reminders_enabled(self):
         return self.draft.get("remindersEnabled", self.draft.get("voiceEnabled", False))
 
@@ -648,7 +666,7 @@ class SkillEventEditor(discord.ui.View):
             + (f"{safe(self.draft['description'], 180)}\n" if self.draft.get("description") else "")
             + f"**📅 Date:** {safe(date)}\n**🕐 Time:** {self._display_time()} · {safe(self.timezone_name)}\n"
             f"**👥 Players:** {self.max_players}\n**🔁 Repeat:** {self.recurrence_label()}\n"
-            f"**🔔 Reminder:** {lead}\n**🔊 Event voice:** {self.voice_text()}\n**👁️ Visibility:** {'🌐 Public' if self.draft.get('visibility') == 'public' else '🔒 Private · Invite only'}\n"
+            f"**🔔 Reminder:** {lead}\n**🔊 Event voice:** {self.voice_text()}\n{self.cohost_text()}**👁️ Visibility:** {'🌐 Public' if self.draft.get('visibility') == 'public' else '🔒 Private · Invite only'}\n"
             "Discord will display the final event in each member's local time.")
 
     async def interaction_check(self, interaction):
@@ -770,6 +788,9 @@ class SkillEventEditor(discord.ui.View):
                 if self.voice_place != self.original_voice_place and getattr(interaction, "guild", None) is not None:
                     from services import event_voice_place
                     event_voice_place.set_place(interaction.guild.id, event["id"], self.voice_place)
+                if self.cohosts != self.original_cohosts and getattr(interaction, "guild", None) is not None:
+                    from services import event_cohosts
+                    event_cohosts.set_hosts(interaction.guild.id, event["id"], self.cohosts)
                 if self.game_role != self.original_game_role and getattr(interaction, "guild", None) is not None:
                     from services import event_game_link
                     event_game_link.set_role(interaction.guild.id, event["id"], self.game_role)

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Owner feedback 2026-12-20 (after RC38): **Co-hosts** per event (Title & Details → *Co-hosts (optional)*, up to 3, Host-only `event_cohosts:<guild>:<event>`, no extra rights) are named with the organizer on the public card (**Hosts**), in **Details** and in **Announce Event**. Sent bot posts and event announcements keep an **Edit Posted Message** button in the Staff preview; the owner's edit changes the posted message in place (older sent previews get the button once on the next start). `@name` typed in the Edit form becomes a real member link when exactly one member matches (posts still never ping). Deleted old Twitch-beta channels (`#stream-updates`, `#streamer-commands`, `#choose-streamers`) are forgotten on start while the beta is off, so Server Check no longer reports them.
 ## [1.0.0-beta.2-rc38] - 2026-12-20
 
 Host-only release on the RC37 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Events V2, Streamer area, Dailies, more achievements. Release branch: guides `45-events.md` and `50-streamers.md`, announcement `1.0.0-beta.2-rc38.md`.

@@ -114,6 +114,7 @@ class PublicCardTests(unittest.IsolatedAsyncioTestCase):
         original_digest.pop("application_required")
         original_digest.pop("official")
         original_digest.pop("voice_channel_id")
+        original_digest.pop("cohost_ids")
         self.assertEqual(state["digest"], cards._digest(original_digest))
         mid = state["messageId"]
         snapshot["events"][0]["config"].update(participationMode="application_required",
