@@ -20,6 +20,18 @@ log = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[1] / 'data' / 'guides'
 NAME_PATTERN = re.compile(r'\d{2}-[a-z0-9-]{1,40}')
 MESSAGE_LIMIT = 1900
+PLACEHOLDER = re.compile(r'\{([a-z0-9-]{1,60})\}')
+
+
+def render(guild, text):
+    """Resolve channel links; a channel that does not exist yet reads as plain ``#name``.
+
+    Members must never see raw ``{placeholder}`` text (seen 2026-12-20 when the
+    Streamer channels were created after the startup sync). The hash then changes
+    once the channel exists, so the next sync turns it into a real link.
+    """
+    from services.bot_posts import resolve
+    return PLACEHOLDER.sub(lambda match: '#' + match.group(1), resolve(guild, text))
 
 
 def guides(*, root=None):
@@ -37,9 +49,12 @@ def _keys(guild, key):
     return f'feature_guide:{guild.id}:{key}', f'feature_guide_hash:{guild.id}:{key}'
 
 
-async def sync(guild, *, root=None):
-    """Create or update changed guides. Returns the keys that were written."""
-    from services.bot_posts import resolve
+async def sync(guild, *, root=None, create=True):
+    """Create or update changed guides. Returns the keys that were written.
+
+    ``create=False`` only edits guides that were already posted (used after
+    structure steps, so they never add messages outside the startup sync).
+    """
     from services.community_structure_service import core_channel
     from services.server_service import upsert_fixed_message
     try:
@@ -50,13 +65,15 @@ async def sync(guild, *, root=None):
         return []
     written = []
     for key, text in guides(root=root):
-        content = resolve(guild, text)
+        content = render(guild, text)
         setting_key, hash_key = _keys(guild, key)
         digest = hashlib.sha256(content.encode()).hexdigest()
         if db.get_setting(hash_key) == digest and db.get_setting(setting_key):
             continue
         title = text.splitlines()[0]
         stored = db.get_setting(setting_key)
+        if not create and not stored:
+            continue
 
         def match(message, title=title, stored=stored):
             return (stored is not None and str(message.id) == stored) or (message.content or '').startswith(title)
@@ -69,3 +86,12 @@ async def sync(guild, *, root=None):
         db.set_setting(hash_key, digest)
         written.append(key)
     return written
+
+
+async def refresh(guild):
+    """Best-effort re-sync after a step that creates channels the guides link to."""
+    try:
+        return await sync(guild, create=False)
+    except Exception:
+        log.warning('Feature guides could not be refreshed; they update on the next start.')
+        return []
