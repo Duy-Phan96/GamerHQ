@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC39 `1.0.0-beta.2-rc39` | 2026-12-20 | Tidy `#guide`: real channel links instead of `{placeholders}`, short main guide, ❓ FAQ; LFG/Create Event texts explain that Event Managers run events | Host-only fix on RC38; [snapshot](development/RC39_RELEASE_SNAPSHOT.md) |
 | RC38 `1.0.0-beta.2-rc38` | 2026-12-20 | Events run by the team (Suggest an Event), event cards in local time with description and informative Details, Join Voice for players, reminder DMs with on/off, voice channel per event, `#event-announcements`, event copy in the game channel; Streamer area (calendar, events, cards, lounge, Apply as Streamer); Dailies; more achievements | Host-only release on RC37; [snapshot](development/RC38_RELEASE_SNAPSHOT.md); [announcement](../data/release_announcements/1.0.0-beta.2-rc38.md) |
 | RC37 `1.0.0-beta.2-rc37` | 2026-12-18 | My Progression without grey buttons, complete Recent XP, `/profile member` shows the member card | Progression 0.7.0; [snapshot](development/RC37_RELEASE_SNAPSHOT.md) |
 | RC36 `1.0.0-beta.2-rc36` | 2026-12-17 | Member cards without footer, other bots grouped as 🛠️ Server Bots, one Moderator role, `#gaming-chat` reminder post, `#suggestions` in START HERE, distinct channel emojis; staff: Edit before Send for post previews (technical part staff-only), Progression board in private `#leaderboard` | Host-only release on RC35; [snapshot](development/RC36_RELEASE_SNAPSHOT.md); [announcement](../data/release_announcements/1.0.0-beta.2-rc36.md) (includes RC35 text) |
@@ -51,7 +52,6 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- `#guide` cleanup: no raw `{channel}` placeholders, short main guide, shorter feature guides, **❓ FAQ** message; LFG/Create Event/Community Events texts explain the Event Manager model (owner 2026-12-20).
 - Role cleanup (owner 2026-12-20): **Roles & Permissions → Cleanup Roles** also offers roles of hidden games and duplicate moderator roles such as *Community Mod* (merged into the mapped Moderator role). Preview, selection and confirmation as before.
 
 ### Shipped in RC38 (2026-12-20)
