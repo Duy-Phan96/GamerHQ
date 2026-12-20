@@ -308,7 +308,8 @@ async def hoist_team_roles(guild):
     return notes
 
 
-MODERATOR_NAMES = frozenset({'moderator', 'moderators', 'mod', 'mods', 'community-moderator'})
+MODERATOR_NAMES = frozenset({'moderator', 'moderators', 'mod', 'mods', 'community-moderator',
+                             'community-moderators', 'community-mod', 'community-mods'})
 
 
 def _moderator_role(guild):
@@ -338,9 +339,14 @@ def pending_moderator_merge(guild):
             f'the duplicate role is deleted, the role is named {duplicates[0].name})')
 
 
-async def merge_moderators(guild):
-    """Owner wish 2026-12-17: one Moderator role. Never widens permissions."""
+async def merge_moderators(guild, *, only=None):
+    """Owner wish 2026-12-17: one Moderator role. Never widens permissions.
+
+    ``only`` limits the merge to the role IDs the owner selected in Cleanup Roles.
+    """
     mapped, duplicates = moderator_duplicates(guild)
+    if only is not None:
+        duplicates = [r for r in duplicates if r.id in only]
     notes = []
     if not duplicates:
         return notes

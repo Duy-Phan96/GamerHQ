@@ -302,7 +302,9 @@ async def ensure(guild, changed, failed):
         parent = await _category(guild, changed)
         for name in CHANNELS:
             await _channel(guild, parent, name, streamer_role, changed)
-        await _lounge(guild, parent, streamer_role, changed)
+        lounge = await _lounge(guild, parent, streamer_role, changed)
+        from services.community_forums import ensure_starter
+        await ensure_starter(guild, LOUNGE, lounge, changed, failed)
         db.set_setting(area_key(guild.id), '1')
         await publish_guide(guild)
         await publish_cards_intro(guild)

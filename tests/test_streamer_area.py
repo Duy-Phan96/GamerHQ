@@ -72,6 +72,10 @@ class StreamerAreaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(failed, [])
         self.assertTrue(all(t.emoji is not None for t in lounge.available_tags))
         self.assertIn('[STREAMERS] ✅ Emojis for the #streamer-lounge tags', changed)
+        # One pinned welcome post (owner wish 2026-12-20), never duplicated on repair.
+        self.assertEqual(len(lounge.threads), 1)
+        self.assertTrue(lounge.threads[0].flags.pinned)
+        self.assertIn('Together we grow', lounge.threads[0].content)
         with patch('services.channel_inventory.fetch', AsyncMock(return_value=list(self.guild.channels))):
             found, signature = await roles.inspect_role(self.guild, area.STREAMER, role.id)
         self.assertEqual(found.id, role.id)
