@@ -82,6 +82,14 @@ WELCOME = {
                 "2. Show your hobbies as roles in the roles channel under **Interests & Notifications**.\n"
                 "3. React with 👍 to posts you like.\n\n"
                 "Be respectful and keep it friendly."),
+    # Owner wish 2026-12-20: a pinned starter post in the streamers-only forum, like #hobbies.
+    "streamer-lounge": ("👋 Welcome to the Streamer Lounge", "Collab",
+                        "This is your space as a GamerHQ streamer. Together we grow! 🌱\n"
+                        "1. Press **New Post** and pick a tag: **Setup**, **Tools**, **Growth** or **Collab**.\n"
+                        "2. Share your setup, overlays, tools and tips, ask for feedback on your stream.\n"
+                        "3. Find partners for collabs, raids and co-streams, and support each other's channels.\n"
+                        "4. React with 👍 to posts that helped you.\n\n"
+                        "Only streamers and staff see this forum. Be respectful and keep self-promotion for collabs."),
 }
 
 
