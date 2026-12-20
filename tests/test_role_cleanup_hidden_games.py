@@ -129,7 +129,7 @@ class ModeratorAliasTests(unittest.TestCase):
     def test_community_mod_counts_as_moderator_name(self):
         from services.bot_group_service import MODERATOR_NAMES
         from services.onboarding_service import alias
-        for name in ('Community Mod', '🛡️ Community Mods', 'Mod', 'Community Moderator'):
+        for name in ('Community Mod', '🛡️ Community Mods', 'Mod', 'Community Moderator', '⛏ Moderator', '⛏️ Moderator'):
             self.assertIn(alias(name), MODERATOR_NAMES, name)
 
 
