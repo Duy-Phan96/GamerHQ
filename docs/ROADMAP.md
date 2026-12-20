@@ -49,6 +49,10 @@ with others, events/LFG, first game, boosting).
 | Tooling | Feature self-test stage 2: active journeys for test accounts | — | Planned | After Events V2 |
 | UX | **Admin UX simplification** steps 2–4 ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | — | Step 1 live in RC35 | Status per area, "Update Server", wording |
 
+### In develop (next release)
+
+- `#guide` cleanup: no raw `{channel}` placeholders, short main guide, shorter feature guides, **❓ FAQ** message; LFG/Create Event/Community Events texts explain the Event Manager model (owner 2026-12-20).
+
 ### Shipped in RC38 (2026-12-20)
 
 Events V2, Events V2 polish, Streamer area, Dailies, more achievements, new channels as
@@ -71,6 +75,8 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Later | **Event calendar**: one calendar of all upcoming events (owner wish 2026-12-20), like `#streamer-calendar` for all events | — | Planned | Bigger patch after Events V2 |
+| Later | **Rules confirmation** (owner 2026-12-20): members confirm `#rules` (button) before the rest of the server opens, as many servers do | — | Planned | Fits "Onboarding like a game" (order 4); do not build before that is planned |
+| Later | **Tutorial tool** (owner 2026-12-20): guided first steps for new members | — | Idea | Together with order 4 and the rules confirmation |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
 ## Ideas (not scheduled)

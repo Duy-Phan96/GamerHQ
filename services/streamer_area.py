@@ -306,6 +306,8 @@ async def ensure(guild, changed, failed):
         db.set_setting(area_key(guild.id), '1')
         await publish_guide(guild)
         await publish_cards_intro(guild)
+        from services import feature_guides
+        await feature_guides.refresh(guild)
     except (ServerMessageError, discord.HTTPException, ValueError) as error:
         failed.append(f'[STREAMERS] {str(error)[:200]}')
         return False

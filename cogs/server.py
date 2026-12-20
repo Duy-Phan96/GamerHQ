@@ -30,17 +30,21 @@ def default_copy_for(channel: discord.TextChannel) -> str:
         from services.role_panel_service import INTRO
         return INTRO
     if _channel_alias(channel.name) == "create-event":
+        # Owner decision 2026-12-20: Event Managers run events, members suggest them.
         return ("# 📅 Create Event\n\n"
-                "Plan a one-time or recurring event, with or without a game.\n"
-                "**Public:** visible to the community. **Private:** invite only.\n"
-                "Use Create Event to start, or My Events to manage your events.\n"
-                "Find public events in {public-events}.")
+                "Events on GamerHQ are run by our Event Managers.\n"
+                "**Have an idea?** Press **Create Event** and fill in game, day, time and how often. "
+                "A private chat with an Event Manager opens and you plan it together. Weekly slots work best.\n"
+                "**Event team:** Create Event sets the event up directly.\n"
+                "**My Events** shows the events you are in, **Invitations** your private invites.\n"
+                "Upcoming events: {public-events}.")
     if _channel_alias(channel.name) == "looking-for-group":
         return ("# 🎯 Looking for Group\n\n"
-                "**Find Games. Find Mates. Play Together.**\n"
-                "Browse current public events in {public-events}, or use the controls below to find a session. "
-                "Private events are never included in this list.\n"
-                "To organize an event, visit {create-event}.")
+                "**Find people to play with.**\n"
+                "• **Right now:** write in {gaming-chat} and ping your game role.\n"
+                "• **Planned:** join an event in {public-events}. Press **Browse Public Events** below for a quick list.\n"
+                "• **Your idea:** our Event Managers run the events. Suggest one in {create-event} and plan it with them.\n"
+                "Private events are never listed here.")
     title = channel.name.replace("-", " ").title()
     return f"# 📌 {title}\n\nAdd the official GamerHQ channel information here."
 
