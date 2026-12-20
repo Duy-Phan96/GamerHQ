@@ -39,6 +39,7 @@ TEAM_APPLICATIONS = {
     'MODERATOR_APPLICATION': ('Moderator', 'How would you help or resolve a conflict?'),
     'EVENT_MANAGER_APPLICATION': ('Event Manager', 'What kind of events would you organize?'),
     'COMMENTATOR_APPLICATION': ('Commentator', 'Which games would you like to cast?'),
+    'STREAMER_APPLICATION': ('Streamer', 'Where do you stream (link) and what do you play with your community?'),
 }
 TICKET_TYPES.update({kind: label + ' Application' for kind, (label, _) in TEAM_APPLICATIONS.items()})
 EVENT_REQUEST = 'EVENT_REQUEST'
@@ -255,10 +256,10 @@ def event_request_data(description):
 
 
 def streamer_member(guild, member):
-    """Holder of the managed Streamer Hub role (by stored ID, never by name)."""
-    raw = db.get_setting(f'managed_role:{guild.id}:streamer')
-    return bool(raw and raw.isdigit() and member is not None
-                and any(role.id == int(raw) for role in getattr(member, 'roles', ())))
+    """Holder of the Streamer role (by stored ID, never by name)."""
+    from services.streamer_area import role_id
+    rid = role_id(guild)
+    return bool(rid and member is not None and any(role.id == rid for role in getattr(member, 'roles', ())))
 
 
 def event_request_member(guild, actor):

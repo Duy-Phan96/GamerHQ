@@ -7,31 +7,51 @@ GamerHQ community is one of the main reasons streamers and members join GamerHQ.
 Smaller streamers are approached with exactly this offer. Keep it working, simple
 and visible; treat regressions here like launch blockers.
 
-How it works (Host-only, Event Manager Skill unchanged):
+### The Streamer area (owner direction 2026-12-17, one release)
 
-1. **Streamer role.** `/lfg streamer-hub-setup` (Manage Server) creates or links the
-   permissionless **🎥 Streamer** role and the public read-only
-   `📅・stream-schedule` channel in EVENTS. Idempotent; an ambiguous or private
-   existing channel is reported, never overwritten. Staff give streamers the role.
-2. **Slot request.** Streamers do not create events themselves. **Create Event**
-   (or **Suggest an Event**) opens the request form; for Streamer role holders it is
-   titled *Request a Streamer Slot* and the request is marked as a streamer slot.
-   See [event requests](EVENT_REQUESTS.md).
-3. **Review and creation.** An Event Manager or admin reviews it in the private
-   request chat and presses **Create Event** there. The builder opens prefilled
-   (title, game, description with requested time and repeat, requester as event
-   member, *Official Event* type). The team picks weekday and time and creates it.
-4. **Hand-over.** An administrator opens the event and uses **Assign Organizer**
-   to make the streamer the organizer. The Host accepts Streamer role holders as
-   eligible official organizers (`hosts/gamerhq/management_actor_authority.py`), so
-   the streamer then manages the event under **My Events → Official Events**.
-5. **Schedule.** Every 30 s the Host projects public, official events whose
-   organizer holds the Streamer role into one pinned message in
-   `#stream-schedule` (`services/streamer_schedule.py`): weekday, time, streamer,
-   title, game, next date and a Join link to the public event card. Mentions are
-   suppressed; the message is only edited when its content changes.
-6. **Voice.** Unchanged Event Manager behavior: no voice channel while nobody is
-   there; the first join creates the temporary event voice.
+`/lfg streamer-hub-setup` (Manage Server) creates or repairs everything; it is
+idempotent and reuses stored IDs (`services/streamer_area.py`):
+
+| Resource | Who sees it | Purpose |
+| --- | --- | --- |
+| 🎥 **Streamer** role | — | Permissionless, below the bot. Also the reviewed role of **Apply as Streamer**. |
+| 🎥 STREAMERS category | everyone | Holds the boards below. |
+| `📖・streamer-guide` | streamers + staff (read-only) | Guide plus **Set up Streamer Card** and **Request a Streamer Slot**. |
+| `📅・streamer-calendar` | everyone (read-only) | Pinned weekly plan of all streamer slots with Join links. |
+| `🔴・streamer-events` | everyone (read-only) | Public event cards of streamer slots (instead of `#public-events`). |
+| `🎙️・streamer-cards` | everyone (read-only) | One card per streamer: link (Twitch, YouTube, Kick, TikTok), games, usual times, about. |
+| `💬・streamer-lounge` (forum) | streamers + staff | Exchange about setup, tools, growth, collabs (tags). |
+
+A channel with the same name outside the category, or several of them, is reported
+and never moved or duplicated. Once the area exists, the Twitch beta no longer
+manages `#streamer-guide`.
+
+### Flow
+
+1. **Apply as Streamer** on the applications board (START HERE). Staff accept the
+   application; the existing reviewed flow grants the Streamer role. Setup binds the
+   role for this position automatically (`/applications configure` can change it).
+2. In `#streamer-guide` the streamer presses **Set up Streamer Card** (modal; the
+   card is updated in place) and **Request a Streamer Slot** (same form as Suggest an
+   Event, titled *Request a Streamer Slot*: game, title, day/time/timezone, how
+   often, description). A private request chat with the event team opens. See
+   [event requests](EVENT_REQUESTS.md).
+3. An Event Manager or admin presses **Create Event** in that chat. The builder
+   opens prefilled (requester as member, *Official Event* type). The team sets
+   weekday and time and creates it.
+4. An administrator opens the event and uses **Assign Organizer** to hand it to the
+   streamer. Streamer role holders are eligible official organizers
+   (`hosts/gamerhq/management_actor_authority.py`); the streamer then manages the
+   event under **My Events → Official Events**. Streamers cannot create events
+   directly.
+5. Every 30 s the Host updates `#streamer-calendar` (`services/streamer_schedule.py`)
+   and moves the slot's public card to `#streamer-events`
+   (`services/public_event_cards.py`). Mentions are suppressed.
+6. Voice is unchanged: no voice channel while nobody is there; the first join
+   creates the temporary event voice.
+
+Not yet: running this setup from **Apply Template** (template follow-up) and a
+`#guide` entry; both come with the release of the whole Streamer area.
 
 Twitch live notices below remain a separate, optional beta.
 

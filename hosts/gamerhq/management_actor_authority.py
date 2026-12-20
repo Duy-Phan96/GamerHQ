@@ -46,11 +46,12 @@ class ManagementActorAuthority:
         lets the streamer organize official events an administrator assigned
         to them; creating events stays with the event team (Host gate).
         """
-        from database import db
-        raw = db.get_setting(f"managed_role:{self._guild.id}:streamer")
-        if not raw or not raw.isdecimal():
+        from services.streamer_area import role_id
+        rid = role_id(self._guild)
+        if rid is None:
             return False
-        role = self._guild.get_role(int(raw))
+        lookup = getattr(self._guild, "get_role", None)
+        role = lookup(rid) if lookup else None
         if role is None or role.permissions.value != 0 or role.managed:
             return False
         current = await self._member(member.id)

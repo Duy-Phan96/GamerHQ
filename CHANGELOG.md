@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Streamer area (owner 2026-12-17): `/lfg streamer-hub-setup` builds the 🎥 STREAMERS category with `#streamer-guide` (streamers only; **Set up Streamer Card**, **Request a Streamer Slot**), public `#streamer-calendar`, `#streamer-events` (streamer slot cards move here from Public Events) and `#streamer-cards`, plus the streamers-only forum `#streamer-lounge`. **Apply as Streamer** joins the applications board and grants the Streamer role on acceptance. The calendar replaces the earlier `#stream-schedule`; the streamer `#guide` entry waits for the full release. See `docs/STREAMER_HUB.md`.
 - **Recent XP** for every member with Progression 0.7.0: complete XP history, ten per page with date and time, **Older** / **Newer** only when there is such a page (owner wish 2026-12-17). Dailies awards show as 📅 Dailies.
 - GamerHQ Legend also needs Server Booster (owner 2026-12-17, one boost is enough): Progression 0.6.1 (shipped as part of 0.7.0); Apply Template updates an existing Legend.
 - My Progression is cleaned up for members: only **Refresh**, **My Achievements** and **Close**. The greyed-out **Leaderboard** / **Join Leaderboard** buttons and **Recent XP** are gone for members; staff (Manage Server) still see Recent XP, and the leaderboard buttons only while the leaderboard is enabled (owner fix 2026-12-17).

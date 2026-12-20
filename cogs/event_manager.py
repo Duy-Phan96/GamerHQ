@@ -1175,23 +1175,21 @@ class EventManager(commands.Cog):
         await interaction.response.defer(ephemeral=True)
         await self.navigate(interaction, "convert")
 
-    @lfg.command(name="streamer-hub-setup", description="Create the Streamer role and the public stream schedule channel.")
+    @lfg.command(name="streamer-hub-setup", description="Create or repair the Streamer area (role, guide, calendar, events, cards).")
     @app_commands.checks.has_permissions(manage_guild=True)
     async def streamer_hub_setup(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
-        from services import streamer_schedule
-        from services.server_service import ServerMessageError
-        try:
-            role, channel, created = await streamer_schedule.setup(interaction.guild)
-            await streamer_schedule.sync(self.bot.skill_runtime, interaction.guild)
-        except (ServerMessageError, discord.HTTPException, ValueError, PermissionError) as error:
-            return await interaction.followup.send(f"⚠️ {str(error)[:300]}", ephemeral=True)
-        await interaction.followup.send(
-            f"Streamer Hub ready. Role: {role.mention}. Schedule: {channel.mention}"
-            + (" (new channel)." if created else ".")
-            + "\nGive streamers the role. Their slot requests arrive as event requests; after you create "
-              "the event, an administrator uses **Assign Organizer** to hand it to the streamer.",
-            ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+        from services import streamer_area, streamer_schedule
+        changed, failed = [], []
+        ok = await streamer_area.ensure(interaction.guild, changed, failed)
+        if ok:
+            try:
+                await streamer_schedule.sync(self.bot.skill_runtime, interaction.guild)
+            except Exception as error:
+                failed.append(f"[STREAMERS] Calendar refresh pending: {type(error).__name__}")
+        lines = changed + failed or ["[STREAMERS] Everything is already set up."]
+        await interaction.followup.send("\n".join(lines)[:1900], ephemeral=True,
+                                        allowed_mentions=discord.AllowedMentions.none())
 
     @lfg.command(name="creation-policy", description="Choose who can create events: the event team or everyone.")
     @app_commands.checks.has_permissions(manage_guild=True)
@@ -1310,6 +1308,8 @@ async def setup(bot):
 
     add_shared_entry_view(bot, EventCreateEntry())
     add_shared_entry_view(bot, EventBrowseEntry())
+    from services.streamer_area import StreamerGuideView
+    add_shared_entry_view(bot, StreamerGuideView())
     # Native startup does not load the legacy LobbyAdmin cog. Restore the
     # existing managed moderator board without republishing it.
     add_shared_entry_view(bot, ModeratorEntry())

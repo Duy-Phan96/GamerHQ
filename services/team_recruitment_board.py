@@ -18,6 +18,9 @@ COPY = (
     '**🎙️ Commentator / Caster**\n'
     'Bring events to life with live commentary, explain the action, highlight great plays '
     'and keep the audience engaged. Help build excitement and support fair, friendly competition.\n\n'
+    '**🎥 Streamer**\n'
+    'Stream on Twitch, YouTube, Kick or TikTok? Get a fixed weekly slot in which you play with '
+    'the GamerHQ community, your own streamer card and a place in the streamer calendar.\n\n'
     "Interested? Choose a position below to check if applications are open. We'll review your "
     'application privately and get back to you. Your answers are visible to existing authorized '
     'support staff. Do not share sensitive information.'
@@ -26,11 +29,13 @@ ACTIONS = {
     'APPLY_MODERATOR': ('Apply as Moderator', 'gamerhq:recruitment:moderator'),
     'APPLY_EVENT_MANAGER': ('Apply as Event Manager', 'gamerhq:recruitment:event-manager'),
     'APPLY_COMMENTATOR': ('Apply as Commentator', 'gamerhq:recruitment:commentator'),
+    'APPLY_STREAMER': ('Apply as Streamer', 'gamerhq:recruitment:streamer'),
 }
 KINDS = {
     'MODERATOR_APPLICATION': 'APPLY_MODERATOR',
     'EVENT_MANAGER_APPLICATION': 'APPLY_EVENT_MANAGER',
     'COMMENTATOR_APPLICATION': 'APPLY_COMMENTATOR',
+    'STREAMER_APPLICATION': 'APPLY_STREAMER',
 }
 
 
