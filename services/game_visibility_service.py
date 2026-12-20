@@ -31,6 +31,7 @@ CATEGORY_NAME = '🎮 Games'
 CATEGORY_LIMIT = 50
 SERVER_CHANNEL_LIMIT = 500
 ROLE_LIMIT = 250
+ROLE_LIMIT_REASON = 'The server role limit would be exceeded.'
 
 
 def operation_key(guild, game_id):
@@ -761,14 +762,15 @@ def _default_role_plan(guild, actor):
             if name.casefold() in seen:
                 raise ValueError('Another game has the same role name.')
             if len(guild.roles) + creates + int(action == 'create') > ROLE_LIMIT:
-                raise ValueError('The server role limit would be exceeded.')
+                raise ValueError(ROLE_LIMIT_REASON)
             signature = (role.id, role.name, role.permissions.value, role.position) if role else None
             seen.add(name.casefold())
             creates += int(action == 'create')
             plans.append(dict(game=game, role_name=name, role_action=action, role_signature=signature))
         except ValueError as exc:
             blocked.append(dict(name=game['name'], reason=str(exc)))
-    return dict(guild_id=guild.id, actor_id=actor.id, plans=plans, blocked=blocked)
+    return dict(guild_id=guild.id, actor_id=actor.id, plans=plans, blocked=blocked,
+                roles_now=len(guild.roles), roles_after=len(guild.roles) + creates)
 
 
 async def preview_default_roles(guild, actor):
@@ -787,6 +789,12 @@ def default_roles_description(draft):
         'Text channels: 0. Existing member roles, chats and hidden games stay unchanged.',
         f'Curated default selection: maximum {config.GAME_SELECTABLE_LIMIT} selectable games.',
         'Only reviewed, untouched catalog entries are included.']
+    # Owner wish 2026-12-20: check Discord's role limit before creating anything.
+    if 'roles_now' in draft:
+        lines.append(f"Server roles: {draft['roles_now']} now → {draft['roles_after']} after (Discord limit {ROLE_LIMIT}).")
+    over = sum(row['reason'] == ROLE_LIMIT_REASON for row in draft['blocked'])
+    if over:
+        lines.append(f'⚠️ Role limit reached: {over} games get no role. Hide games or remove unused roles first.')
     for plan in [p for p in draft['plans'] if p['role_action'] == 'link'][:8]:
         lines.append('Link: ' + discord.utils.escape_markdown(plan['role_name'])[:100])
     if counts['link'] > 8:

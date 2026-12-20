@@ -297,4 +297,4 @@ history, IDs and access unchanged; unrelated channels stay. The setting
 Initialize Missing Chats) into its range. The action can be repeated; it only
 does what is still missing. Compact Games Layout is blocked while the split is
 active. The selectable limit is 150; the curated default selection has 144
-PatchBot games (at most 48 per range).
+PatchBot games (at most 48 per range). Its preview shows the server role count now and after (Discord limit 250) and warns when games would get no role.

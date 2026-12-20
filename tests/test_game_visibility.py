@@ -728,3 +728,12 @@ class SplitLayoutTests(VisibilityTests):
             self.assertLessEqual(sum(channels.split_slot(n) == slot for n in defaults), 48)
         self.assertFalse(defaults & visibility.COMPACT_RESERVE_NAMES)
         self.assertIn('Street Fighter 6', visibility.COMPACT_RESERVE_NAMES)
+
+    async def test_default_roles_preview_reports_role_limit(self):
+        db.seed_catalog()
+        with patch.object(visibility, 'ROLE_LIMIT', len(self.guild.roles) + 2):
+            review = await visibility.preview_default_roles(self.guild, self.actor)
+            text = visibility.default_roles_description(review)
+        self.assertEqual(review['roles_after'], review['roles_now'] + 2)
+        self.assertIn('Role limit reached', text)
+        self.assertIn(f"{review['roles_now']} now", text)
