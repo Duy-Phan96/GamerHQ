@@ -15,7 +15,7 @@ engine or resource creation handlers. Validation, recurrence, participants,
 persistence and lifecycle remain exclusively in the installed Skill's public APIs.
 
 Creation and editing share date, time, player limit and One-time / Recurring
-dropdowns; Title (including game and description), AM/PM, voice reminder,
+dropdowns; Title & Details (title, game, description and an optional voice channel), AM/PM, voice reminder,
 public/private and Preview buttons. Choosing Recurring again opens the seven
 weekday controls with the current selection. Apply updates the draft. Cancel
 keeps the previous draft. Preview validates all pending changes and Save Changes
@@ -40,6 +40,24 @@ edited. Imported schedules require the separate administrator-only
 sessions and retains chat and history. Turning Event Chat off makes a bound chat
 read-only for members while preserving its channel and messages. Temporary voice
 is configured separately from reminder preferences.
+
+**Voice channel per event (2026-12-20).** Title & Details can bind an existing voice
+channel (for example Chill Lounge). The binding is Host-only
+(`event_voice_place:<guild>:<event>`); the Skill event is unchanged. The public card
+shows it with a **Join Voice** link, **Join Event Voice** moves or links members there
+instead of creating a temporary voice, and reminder DMs carry **Join Voice**. Such a
+channel is not private; that is intended. Without a binding the temporary event voice
+works as before. Reminder DMs for public events without a private chat link the public
+card (**Open Event**). Cards show the start as `<t:…:F>` plus a countdown, which Discord
+renders in each member's own time zone.
+
+**Announce Event (2026-12-20).** For active public events the event team (owner,
+admins, Event Managers) finds **Announce Event** under **Organizer & Team**. The bot
+prepares the text (description, time, voice channel, host, link to the card) as a
+private preview in the Staff `server-log`; the server owner presses **Edit**, **Send**
+or **Skip** exactly like release announcements (`services/bot_posts.py`). Send posts to
+`#event-announcements`, a read-only channel in EVENTS that the bot creates on the first
+Announce Event (or adopts if one already exists there; stored as `managed_channel:<guild>:event-announcements`). One preview per event session.
 
 See the [staging handoff](skills/event-manager-v2.md) for release dependencies
 and manual acceptance. The sections below describe the retained V1 flow.

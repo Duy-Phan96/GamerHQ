@@ -1,0 +1,170 @@
+"""Events V2 polish: fixed voice place, reminder links, local time and event announcements."""
+from types import SimpleNamespace
+import unittest
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import discord
+
+from database import db
+from services import bot_posts, event_announcements, event_reminders, event_voice_place
+from services import public_event_cards as cards
+
+ITEM = {"eventId": "raid", "name": "Meet & Greet", "startAt": 2000000000, "voiceEnabled": False}
+
+
+def voice(ident=555, guild_id=1):
+    channel = MagicMock(spec=discord.VoiceChannel)
+    channel.id, channel.name, channel.guild = ident, "Chill Lounge", SimpleNamespace(id=guild_id)
+    return channel
+
+
+class VoicePlaceTests(unittest.TestCase):
+    def setUp(self):
+        db.init_db()
+        db.set_setting(event_voice_place.key(1, "raid"), "")
+
+    def test_round_trip_and_only_existing_voice_channels_resolve(self):
+        self.assertIsNone(event_voice_place.get(1, "raid"))
+        event_voice_place.set_place(1, "raid", 555)
+        self.assertEqual(event_voice_place.get(1, "raid"), 555)
+        place = voice()
+        guild = SimpleNamespace(id=1, get_channel=lambda ident: place if ident == 555 else None)
+        self.assertIs(event_voice_place.resolve(guild, "raid"), place)
+        text = MagicMock(spec=discord.TextChannel)
+        self.assertIsNone(event_voice_place.resolve(SimpleNamespace(id=1, get_channel=lambda _: text), "raid"))
+        event_voice_place.set_place(1, "raid", None)
+        self.assertIsNone(event_voice_place.resolve(guild, "raid"))
+
+
+class ReminderMessageTests(unittest.TestCase):
+    guild = SimpleNamespace(id=1)
+
+    def test_fixed_voice_place_adds_join_voice_link(self):
+        text, view = event_reminders.message_content(ITEM, self.guild, None, voice(), None)
+        self.assertIn("Chill Lounge", text)
+        self.assertIn("your local time", text)
+        self.assertEqual([(b.label, b.url) for b in view.children],
+                         [("Join Voice", "https://discord.com/channels/1/555")])
+
+    def test_public_event_without_private_chat_links_its_card(self):
+        url = "https://discord.com/channels/1/7/8"
+        text, view = event_reminders.message_content({**ITEM, "voiceEnabled": True}, self.guild, None, None, url)
+        self.assertIn("Join Event Voice", text)
+        self.assertEqual([(b.label, b.url) for b in view.children], [("Open Event", url)])
+
+    def test_without_any_destination_keeps_my_events_hint(self):
+        text, view = event_reminders.message_content(ITEM, self.guild, None)
+        self.assertIn("My Events", text)
+        self.assertIsNone(view)
+
+
+class PublicCardTests(unittest.TestCase):
+    def card(self, **extra):
+        return cards.PublicCard("raid", "Meet & Greet", "", "Chat and party games", "10", 2000000000, 0, 20,
+                                True, official=True, **extra)
+
+    def test_card_shows_description_relative_time_and_voice_place(self):
+        embed = cards.render(1, self.card(voice_channel_id=555))
+        self.assertEqual(embed.description, "Chat and party games")
+        fields = {field.name: field.value for field in embed.fields}
+        self.assertIn("<t:2000000000:R>", fields["Date"])
+        self.assertEqual(fields["Voice"], "🔊 <#555>")
+        view = cards.controls(1, self.card(voice_channel_id=555))
+        self.assertEqual(view.children[-1].url, "https://discord.com/channels/1/555")
+
+    def test_card_without_place_keeps_controls(self):
+        view = cards.controls(1, self.card())
+        self.assertEqual([item.label for item in view.children], ["Join", "Leave", "Details", "Share"])
+
+
+class AnnouncementTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        db.init_db()
+        self.state = {"id": "raid", "status": "active", "ownerId": "10", "nextSession": {"startAt": 2000000000},
+                      "config": {"name": "Meet & Greet", "visibility": "public", "kind": "recurring",
+                                 "description": "Get to know each other @everyone"}}
+        self.pid = event_announcements.post_id(1, "raid", 2000000000)
+        for key in (f"bot_post:1:{self.pid}", f"bot_post_event:1:{self.pid}", event_voice_place.key(1, "raid")):
+            db.set_setting(key, "")
+        with db.connect() as conn:
+            conn.execute("DELETE FROM settings WHERE key=?", (f"bot_post:1:{self.pid}",))
+
+    def test_text_parses_as_editable_post_for_community_events(self):
+        body = event_announcements.text(None, self.state, 2000000000, voice(), "https://discord.com/channels/1/7/8")
+        post = bot_posts.parse(body, self.pid)
+        self.assertEqual(post.channel, "event-announcements")
+        self.assertEqual(post.title, "📣 Meet & Greet")
+        self.assertIn("<t:2000000000:F>", post.community)
+        self.assertIn("<#555>", post.community)
+        self.assertIn("every week", post.community)
+        self.assertNotIn("@everyone", post.community)
+
+    async def test_announce_offers_one_owner_preview_and_send_uses_it(self):
+        guild = SimpleNamespace(id=1, owner_id=10, get_channel=lambda _: None, channels=[], text_channels=[])
+        log = SimpleNamespace(send=AsyncMock(return_value=SimpleNamespace(jump_url="https://discord.com/x")))
+        interaction = SimpleNamespace(guild=guild, followup=SimpleNamespace(send=AsyncMock()))
+        with patch("services.event_announcements.ensure_channel", AsyncMock()), \
+                patch("services.bot_posts.target_channel", return_value=object()), \
+                patch("services.server_log_service.channel", return_value=log), \
+                patch("services.event_reminders.public_card_url", return_value=None):
+            await event_announcements.announce(interaction, self.state)
+            await event_announcements.announce(interaction, self.state)
+        log.send.assert_awaited_once()
+        self.assertIsInstance(log.send.await_args.kwargs["view"], bot_posts.PostReviewView)
+        self.assertEqual(bot_posts.state(1, self.pid), "offered")
+        self.assertEqual(bot_posts.load_for(1, self.pid).title, "📣 Meet & Greet")
+        self.assertIn("already prepared", interaction.followup.send.await_args.args[0])
+
+    async def test_private_event_cannot_be_announced(self):
+        self.state["config"]["visibility"] = "private"
+        with self.assertRaisesRegex(ValueError, "public"):
+            await event_announcements.announce(SimpleNamespace(guild=SimpleNamespace(id=1)), self.state)
+
+
+
+class AnnouncementChannelTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        db.init_db()
+        db.set_setting(event_announcements.channel_key(7), "")
+        db.set_setting("managed_category:7:events", "300")
+        self.everyone, self.me = object(), object()
+        self.parent = MagicMock(spec=discord.CategoryChannel)
+        self.parent.id, self.parent.overwrites = 300, {}
+        created = MagicMock(spec=discord.TextChannel)
+        created.id, created.name, created.category_id = 401, "📣・event-announcements", 300
+        self.parent.create_text_channel = AsyncMock(return_value=created)
+        self.created = created
+        self.text = []
+        channels = {300: self.parent, 401: created}
+        self.guild = SimpleNamespace(id=7, default_role=self.everyone, me=self.me, text_channels=self.text,
+                                     get_channel=lambda ident: channels.get(ident) if ident in self.live() else None)
+
+    def live(self):
+        return {300} | {c.id for c in self.text}
+
+    async def test_creates_read_only_channel_once_then_reuses_stored_id(self):
+        found = await event_announcements.ensure_channel(self.guild)
+        self.assertIs(found, self.created)
+        args = self.parent.create_text_channel.await_args
+        rights = args.kwargs["overwrites"]
+        self.assertFalse(rights[self.everyone].send_messages)
+        self.assertTrue(rights[self.everyone].view_channel)
+        self.assertTrue(rights[self.me].send_messages)
+        self.text.append(self.created)
+        self.assertIs(await event_announcements.ensure_channel(self.guild), self.created)
+        self.parent.create_text_channel.assert_awaited_once()
+
+    async def test_adopts_existing_channel_in_events_and_refuses_duplicates(self):
+        existing = MagicMock(spec=discord.TextChannel)
+        existing.id, existing.name, existing.category_id = 402, "event-announcements", 300
+        self.text.append(existing)
+        self.assertIs(await event_announcements.ensure_channel(self.guild), existing)
+        self.parent.create_text_channel.assert_not_awaited()
+        db.set_setting(event_announcements.channel_key(7), "")
+        self.text.append(existing)
+        with self.assertRaisesRegex(ValueError, "Several"):
+            await event_announcements.ensure_channel(self.guild)
+
+
+if __name__ == "__main__":
+    unittest.main()

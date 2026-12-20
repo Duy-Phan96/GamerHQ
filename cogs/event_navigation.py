@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 import logging
+import sqlite3
 import time
 from zoneinfo import ZoneInfo
 
@@ -117,7 +118,7 @@ class EventPicker(EventView):
 EVENT_MENUS = (
     ("players", "Players & Invitations", ("players", "manage-applications", "leave-series")),
     ("settings", "Event Settings", ("edit",)),
-    ("organizer", "Organizer & Team", ("assign-organizer",)),
+    ("organizer", "Organizer & Team", ("assign-organizer", "announce")),
     ("attendance", "Attendance", ("attendance-plan", "confirm-attendance")),
     ("more", "More Actions", ("pause", "resume", "cancel-session", "sync", "delete",
                               "server-events", "cleanup-list")),
@@ -184,6 +185,14 @@ class EventActions(EventView):
             actions.append(("delete", "Delete Event"))
             if event.get("official") is True and event.get("canReassignOfficial") is True:
                 actions.append(("assign-organizer", "Assign Organizer"))
+            if event["status"] == "active" and event["config"].get("visibility") == "public":
+                from cogs.event_manager import can_create_events
+                try:
+                    team = can_create_events(interaction.user)
+                except sqlite3.Error:
+                    team = False
+                if team:
+                    actions.append(("announce", "Announce Event"))
         if manages and user == event.get("ownerId"):
             from services.progression_completion import supports_completion, cutover, eligible_rows
             if supports_completion(getattr(interaction, "client", None)) and eligible_rows(

@@ -79,6 +79,7 @@ class PublicCard:
     recurring: bool
     application_required: bool = False
     official: bool = False
+    voice_channel_id: int | None = None
 
 
 def project(snapshot, *, now=None):
@@ -132,6 +133,9 @@ def controls(guild_id, card):
         view.add_item(discord.ui.Button(label=label, style=style,
             custom_id=f"gamerhq:lfg-card:{action}:{token}:{card.start_at}",
             disabled=action in ("join", "apply") and card.registered >= card.capacity))
+    if card.voice_channel_id:
+        view.add_item(discord.ui.Button(label="Join Voice", emoji="🔊",
+            url=f"https://discord.com/channels/{guild_id}/{card.voice_channel_id}"))
     return view
 
 
@@ -147,7 +151,10 @@ def render(guild_id, card):
         embed.add_field(name="Game", value=_safe(card.game))
     if card.owner_id.isdecimal() and len(card.owner_id) <= 20:
         embed.add_field(name="Organizer", value=f"<@{card.owner_id}>")
-    embed.add_field(name="Date", value=f"<t:{card.start_at}:F>", inline=False)
+    embed.add_field(name="Date", value=f"<t:{card.start_at}:F> · <t:{card.start_at}:R>\n"
+                    "-# Shown in your own time zone.", inline=False)
+    if card.voice_channel_id:
+        embed.add_field(name="Voice", value=f"🔊 <#{card.voice_channel_id}>")
     embed.add_field(name="Players", value=f"{card.registered} / {card.capacity}")
     embed.add_field(name="Schedule", value="Recurring" if card.recurring else "One-time")
     if card.application_required:
@@ -250,6 +257,8 @@ async def publish(guild, channel, card, state=None):
         projection.pop("application_required")
     if not card.official:
         projection.pop("official")
+    if not card.voice_channel_id:
+        projection.pop("voice_channel_id")
     fingerprint = _digest(projection)
     if message is None:
         state.update(messageId=None, pending=True, digest=None)
@@ -263,6 +272,17 @@ async def publish(guild, channel, card, state=None):
                "pending": False, "digest": fingerprint, "startAt": card.start_at}
     if updated != state:
         save(guild.id, event_id, updated)
+
+
+def with_voice_places(guild, cards):
+    """Attach the Host-only fixed meeting place (an existing voice channel)."""
+    from dataclasses import replace
+    from services import event_voice_place
+    result = {}
+    for event_id, card in cards.items():
+        place = event_voice_place.resolve(guild, event_id)
+        result[event_id] = replace(card, voice_channel_id=place.id) if place else card
+    return result
 
 
 class PublicCardSyncBlocked(ValueError):
@@ -285,7 +305,7 @@ async def sync(runtime, guild, *, only_event_id=None):
             return
         snapshot = await runtime.call_management(guild_id=guild.id, skill_id=SKILL,
             contract_id="event-manager.list.v1", payload={})
-        desired = project(snapshot)
+        desired = with_voice_places(guild, project(snapshot))
         if only_event_id is not None:
             known = {key: value for key, value in known.items() if key == only_event_id}
             desired = {key: value for key, value in desired.items() if key == only_event_id}
