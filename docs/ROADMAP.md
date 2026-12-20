@@ -52,6 +52,7 @@ with others, events/LFG, first game, boosting).
 ### In develop (next release)
 
 - `#guide` cleanup: no raw `{channel}` placeholders, short main guide, shorter feature guides, **❓ FAQ** message; LFG/Create Event/Community Events texts explain the Event Manager model (owner 2026-12-20).
+- Role cleanup (owner 2026-12-20): **Roles & Permissions → Cleanup Roles** also offers roles of hidden games and duplicate moderator roles such as *Community Mod* (merged into the mapped Moderator role). Preview, selection and confirmation as before.
 
 ### Shipped in RC38 (2026-12-20)
 
