@@ -44,13 +44,13 @@ def test_catalog_preview_uses_newest_eligible_backup_and_redacts_database_detail
     assert report["titles"] == 70
     assert report["backupChecksum"] == report["backupIntegrity"] == "PASS"
     assert "Overwatch" in report["existingTitles"]
-    assert "Deadlock" in report["missingTitles"]
+    assert "Deadlock" in report["existingTitles"]
     assert report["ambiguousTitles"] == []
     assert "Private Fixture Label" not in json.dumps(report)
-    assert (report["existing"], report["proposedInserts"], report["ambiguous"]) == (38, 32, 0)
+    assert (report["existing"], report["proposedInserts"], report["ambiguous"]) == (70, 0, 0)
     assert (report["existingMappedRoles"], report["existingMappedChannels"]) == (1, 1)
     assert "role_id" not in report and "channel_id" not in report and "review_token" not in report
-    assert len(db.get_all_games()) == 60
+    assert len(db.get_all_games()) == 220
     with pytest.raises(Denied, match="CATALOG_VERIFIED_BACKUP_UNAVAILABLE"):
         catalog_preview.preview(profile, records=lambda _: records[1:], now=1010)
     with pytest.raises(Denied, match="CATALOG_STAGING_SOURCE_REJECTED"):

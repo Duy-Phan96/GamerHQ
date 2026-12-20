@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Game library follows PatchBot** (owner rule 2026-12-20: a game belongs in the library only if PatchBot can post its news). `data/games_seed.json` grows from 60 to 220 games: every game in PatchBot's *PC Games* list (snapshot 2026-12-20). Parts of one series count as one game; the other titles are aliases (e.g. Battlefield 6/2042 → Battlefield, Minecraft Java/Bedrock → Minecraft, WoW Classic/Forever → World of Warcraft, Diablo II/III → Diablo IV, Forza Horizon 5/6, EA SPORTS FC 26/27, Old School RuneScape/Dragonwilds → RuneScape, ELDEN RING NIGHTREIGN → Elden Ring). Aliases also improve the Game match for events. New games start hidden like every seed entry; admins show them with **Manage Visible Games**. The reviewed 70-title manifest now resolves completely to existing seed rows. See `docs/GAME_CATALOG_EXPANSION.md`.
+
 ## [1.0.0-beta.2-rc38] - 2026-12-20
 
 Host-only release on the RC37 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Events V2, Streamer area, Dailies, more achievements. Release branch: guides `45-events.md` and `50-streamers.md`, announcement `1.0.0-beta.2-rc38.md`.
