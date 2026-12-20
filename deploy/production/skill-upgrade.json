@@ -1,14 +1,14 @@
 {
   "release": "1.0.0-beta.2-dev",
   "upgrades": {
-    "gamerhq-skill-xp-progression": ["0.5.0", "0.6.0"]
+    "gamerhq-skill-xp-progression": ["0.5.0", "0.7.0"]
   },
   "wheels": [
     {
-      "file": "gamerhq_skill_xp_progression-0.6.0-py3-none-any.whl",
+      "file": "gamerhq_skill_xp_progression-0.7.0-py3-none-any.whl",
       "repository": "Duy-Phan96/gamerhq-skill-xp-progression",
-      "tag": "v0.6.0",
-      "sha256": "e920318fa241f38902f964bacf33e2e177784599b1f5c765079146d4af353f7e"
+      "tag": "v0.7.0",
+      "sha256": "384b7797e1b7a2871fd619b7ff23c100da1ecf77f29d8ed5bf5aacb02ced973d"
     }
   ]
 }

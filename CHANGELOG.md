@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 - Streamer area (owner 2026-12-17): `/lfg streamer-hub-setup` builds the 🎥 STREAMERS category with `#streamer-guide` (streamers only; **Set up Streamer Card**, **Request a Streamer Slot**), public `#streamer-calendar`, `#streamer-events` (streamer slot cards move here from Public Events) and `#streamer-cards`, plus the streamers-only forum `#streamer-lounge`. **Apply as Streamer** joins the applications board and grants the Streamer role on acceptance. The calendar replaces the earlier `#stream-schedule`; the streamer `#guide` entry waits for the full release. See `docs/STREAMER_HUB.md`.
+- **Recent XP** for every member with Progression 0.7.0: complete XP history, ten per page with date and time, **Older** / **Newer** only when there is such a page (owner wish 2026-12-17). Dailies awards show as 📅 Dailies.
+- GamerHQ Legend also needs Server Booster (owner 2026-12-17, one boost is enough): Progression 0.6.1 (shipped as part of 0.7.0); Apply Template updates an existing Legend.
 - My Progression is cleaned up for members: only **Refresh**, **My Achievements** and **Close**. The greyed-out **Leaderboard** / **Join Leaderboard** buttons and **Recent XP** are gone for members; staff (Manage Server) still see Recent XP, and the leaderboard buttons only while the leaderboard is enabled (owner fix 2026-12-17).
 - `/profile member:<name>` shows that member's card from `#membercards` privately, with a link to it. Members without a posted card still get the old profile view.
 - **Dailies** (owner wish 2026-12-17): four simple tasks per day, reset at midnight Berlin time: react to someone else's post, write 10 messages, post in the `#hobbies` forum, 30 minutes in voice with at least one other member (same rule as Voice XP). 10 XP per task plus 10 XP bonus for all four (owner decision, max 50 XP/day). Host-only: progress in the new table `member_daily_tasks` (created on first use, kept 7 days), XP through the new Progression source `dailies` via `progression.record-activity.v1` (one dedupe key per member, day and task). Server Structure → Apply Template adds the source once; later owner changes stay.
@@ -12,6 +14,10 @@
 - Posted announcements and bot posts no longer show the footer `GamerHQ post · …`; it stays only on the staff preview, where its buttons need it (owner wish 2026-12-17).
 
 - Events V2 + Streamer Hub (owner 2026-12-17): only the owner, administrators and Event Managers create events; everyone else gets **Suggest an Event** (Create Event redirect and Need Support). The private request form (Game, title, time, *How often* select with Weekly recommended, description) has no level gate; the level is shown to the team only. Event Managers press **Create Event** in the request chat for a prefilled builder with the requester as member. Streamer role holders send a *Streamer Slot* request, may be assigned as official organizers and appear in the new pinned `#stream-schedule` (`/lfg streamer-hub-setup`). `/lfg creation-policy` switches back to everyone. Based on #638 (E1); see `docs/EVENT_REQUESTS.md`, `docs/STREAMER_HUB.md`.
+
+## [1.0.0-beta.2-rc37] - 2026-12-18
+
+Fix release on RC36 with only #652 and #655 (Progression 0.5.0 → 0.7.0): My Progression without greyed-out buttons, complete Recent XP for every member, `/profile member` shows the member card. Entries are listed under Unreleased above.
 
 ## [1.0.0-beta.2-rc36] - 2026-12-17
 

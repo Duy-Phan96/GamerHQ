@@ -312,8 +312,10 @@ Ranks reuse the existing level-role rewards; no new Skill API or storage.
 ### My Progression buttons (owner fix 2026-12-17)
 
 - Members: **Refresh**, **My Achievements**, **Close**. No greyed-out buttons.
-- Staff (Manage Server) additionally: **Recent XP**, and **Leaderboard** /
-  **Join Leaderboard** only while the leaderboard is enabled.
+- With Progression 0.7.0+ every member also sees **Recent XP** (complete,
+  paged history). With older packages it stays staff-only (latest 10).
+- Staff (Manage Server) additionally: **Leaderboard** / **Join Leaderboard**,
+  only while the leaderboard is enabled.
 
 Owner setup per server: create one permissionless, non-hoisted role per rank
 below the GamerHQ role, then `/server manage` → Skills → Progression →
@@ -337,8 +339,12 @@ source, XP and relative time, read through the actor-bound
 `progression.xp-history.v1` (empty payload, no member selector). The Skill
 journals awards from 0.5.0 on; earlier XP stays in the total but is not
 back-filled. The button is hidden when the installed package does not expose
-the contract. For now it is shown to staff (Manage Server) only, until the
-history is reliable enough for members.
+the contract. Before 0.7.0 it is shown to staff (Manage Server) only.
+
+From Progression 0.7.0 the button opens **XP History**: every recorded award,
+ten per page, newest first, with date and time (`{"page": n}` on the same
+contract). **Older** / **Newer** appear only when there is such a page.
+Awards from before 0.5.0 are not listed; they stay in the total.
 
 ## Dailies (Host, 2026-12-17)
 

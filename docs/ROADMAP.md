@@ -44,16 +44,40 @@ with others, events/LFG, first game, boosting).
 
 | Package | Feature | Issue / PR | State | Next step |
 | --- | --- | --- | --- | --- |
+| XP | **Recent XP for everyone** (Progression 0.7.0): complete XP history, ten per page, Older/Newer; GamerHQ Legend also needs Server Booster (0.6.1) | #655 | In review | Staging test, then next release |
 | Fix patch | **My Progression cleanup**: members only see Refresh, My Achievements and Close (no grey Leaderboard / Join Leaderboard, Recent XP hidden until it works reliably); staff view stays separate. `/profile member` shows the member card of another member | #652 (merged) | In develop | Quick Staging check, fast fix release |
 | **Events V2** (high priority) | Create Event only for owner/admin/event manager; members get **Suggest an Event** (title, description, date/time, one-time or recurring) as a private request; prefilled Create Event for the event manager | #651 (merged, replaces #638), [event requests](EVENT_REQUESTS.md) | In develop | Staging test by 2026-12-20, rollback check, release before 2026-12-21; map Event Manager role in Production |
-| **Streamer Hub** (high priority, marketing) | Streamer area: STREAMERS category (streamer-guide for streamers with Set up Streamer Card and Request a Streamer Slot, public streamer-calendar, streamer-events, streamer-cards, forum streamer-lounge), **Apply as Streamer**; slot request → event team creates → **Assign Organizer** hands the event to the streamer | #651 (merged), Streamer area PR, [STREAMER_HUB.md](STREAMER_HUB.md) | In development | Staging test by 2026-12-20; then template follow-up and `#guide` entry with the release |
+| **Streamer Hub** (high priority, marketing) | Own **STREAMERS** category: `#streamer-guide` (streamers only; **Request a Streamer Slot** → handed to an event manager, **Set up Streamer Card**), public `#streamer-calendar` and `#streamer-events`, `#streamer-cards`, `#streamer-lounge` forum (setup, tools, support each other); **Apply as Streamer** outside the category, accepted applicants get the Streamer role. Streamers never create events directly: template → admin review → event manager creates → streamer owns the slot | #651 (merged), #656, [STREAMER_HUB.md](STREAMER_HUB.md) | In review | Merge #656, Staging test, ship in the big patch on 2026-12-20 |
 | Dailies | 4 daily tasks (react to a post, 10 messages, post in `#hobbies`, 30 min voice), 10 XP each + 10 XP bonus = max 50 XP/day, reset at midnight Berlin; **My Progression** and **My Dailies** buttons under the XP message | #649 (merged) | In develop | Staging test, then next release |
 | Achievements | Hidden fun achievements (Night Owl / Early Bird 100×, Leet Timing 13:37 and Blaze It 4:20/16:20 on 10 days, Marathon 24 h, Hello? Anyone? 24 h alone), holidays (New Year's Eve/New Year, Christmas, Halloween, Easter; repeat yearly), **GamerHQ Legend** for all achievements incl. hidden | #650 (merged), Progression v0.6.0 released | In develop | Staging test; must be in Production **before 2026-12-31** (New Year's Eve) |
 | Tooling | Feature self-test stage 2: active journeys for test accounts | — | Planned | After Events V2 |
 | UX | **Admin UX simplification** steps 2–4 ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | — | Step 1 live in RC35 | Status per area, "Update Server", wording |
 
+### Big patch on Sunday 2026-12-20 (owner 2026-12-17)
+
+The owner bundles Events V2, Streamer area, Dailies, Achievements, Recent XP and the
+My Progression fix into **one release on 2026-12-20**. Until then only the most
+important fixes ship. This release **needs a Skill update** (Progression 0.5.0 →
+0.7.0, reviewed from→to path), it is **not** a host-only release.
+
+Open Staging checks before that release:
+
+- Events V2: a member without event role (e.g. second test account) sees only
+  **Suggest an Event**; an account with the Event Manager role can still create
+  events (expected). Owner saw Create Event on Mavik because Mavik has the event role.
+- Streamer area (#656): category and channels created, guide only visible to
+  streamers, Request a Streamer Slot reaches an event manager, Apply as Streamer.
+- Dailies, new achievements (incl. hidden ones and GamerHQ Legend), Recent XP pages,
+  My Progression only Refresh / My Achievements / Close, `/profile member`.
+- Production: map the Event Manager role.
+
 Merged into develop, waiting for the next release: posted announcements without
 footer, release-tag workflow accepts `-rcNN` versions (#648).
+
+Also in this patch (owner 2026-12-18): `#support-gamerhq` is retired. The bot no
+longer creates it (legacy code only with `SUPPORT_BOARD_ENABLED=true`); the #guide
+Marketplace section now explains news, deals, free games and the affiliate commission.
+An existing channel is not deleted by the bot: the owner deletes it once in Discord.
 
 Everything that was listed here until 2026-12-16 (ranks, forums, hobbies, Say Thanks,
 Profile V2, XP history, self-test stage 1, admin menus step 1, texts, bot posts and
