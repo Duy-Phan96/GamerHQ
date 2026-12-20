@@ -280,3 +280,15 @@ field is introduced. If a Discord rename fails, reopen the exact reviewed
 franchise; the persisted canonical identity makes the remaining rename
 resumable. The shared seed file remains unchanged. These are explicit
 owner-reviewed operations, not automatic startup migrations.
+
+### Roles of hidden games (2026-12-20)
+
+Hiding a game keeps its role so it can be shown again quickly. To free role
+slots (Discord limit 250) and take the role away from members, use
+`/server manage` → **Server & Structure** → **Roles & Permissions** →
+**Cleanup Roles**. It offers the stored role of each game that is no longer
+selectable and whose chat is hidden (or gone). Deleting it clears the game's
+`role_id`; the hidden chat keeps its history, and **Manage Visible Games**
+creates a new role if the game is shown again. Recommended order after the
+PatchBot catalog change: **Review Compact Catalog** → **Cleanup Roles** →
+**Initialize Default Games**.

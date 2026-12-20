@@ -60,7 +60,7 @@ What each button does:
 | --- | --- | --- |
 | **Server Check** | owner/admin | Read-only health check (stored mappings, structure, access). Buttons: **Overview**, **Refresh**, **Technical Report**. |
 | **Server Structure** | owner/admin | Owner: *Server Templates* screen (see below). Admin: *Server Structure* review (= *Advanced Server Structure* without owner-only buttons). |
-| **Roles & Permissions** | owner/admin | **Sync Roles**, **Cleanup Roles**, **View Roles**, **Cancel**. Same as `/server roles`. |
+| **Roles & Permissions** | owner/admin | **Sync Roles**, **Cleanup Roles**, **View Roles**, **Cancel**. Same as `/server roles`. **Cleanup Roles** lists safe candidates (old GamerHQ duplicates, roles of hidden games, duplicate moderator roles); select in the dropdown → **Continue** → **Delete Selected Roles**. Moderator duplicates are merged into the Moderator role first. |
 | **Host Permission Check** | owner only | Read-only check of the bot's server-level permissions. **Review Discord Authorization** (only if missing), **Refresh Permissions**, **Back**. |
 | **Member Onboarding** | owner/admin | **Manage Questions**, **Preview Questions**, **Review Profile Repair**, **Discord Setup Guide**, **Preview Native Setup**, **Back to Management**. |
 | **Server Boosters** | owner/admin | **Review Setup / Repair** (booster role and perks), **Back to Management**. |

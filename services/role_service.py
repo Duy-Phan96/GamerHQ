@@ -481,22 +481,78 @@ def cleanup_candidates(guild: discord.Guild) -> list[tuple[discord.Role, str]]:
             if normalize_role_name(role.name) in terms:
                 candidates[role.id] = (role, f"legacy alias/duplicate of game {game['name']}")
 
+    # Roles of hidden games (owner wish 2026-12-20): the chat stays hidden with
+    # its history; only the member role goes and the game forgets its role_id.
+    for game, role in hidden_game_roles(guild):
+        candidates.setdefault(role.id, (role, f"role of hidden game {game['name']} (chat and history stay)"))
+
+    # A second moderator role is merged, not just deleted: members and channel
+    # access move to the mapped Moderator role first.
+    for role in _moderator_duplicates(guild)[1]:
+        if _safe_role(role, guild):
+            candidates[role.id] = (role, f"duplicate of {_moderator_duplicates(guild)[0].name}: "
+                                         "members and channel access move over first")
+
     return sorted(candidates.values(), key=lambda item: item[0].position, reverse=True)
+
+
+def _moderator_duplicates(guild):
+    from services import bot_group_service
+    try:
+        mapped, duplicates = bot_group_service.moderator_duplicates(guild)
+    except Exception:
+        return None, []
+    return mapped, duplicates
+
+
+def hidden_game_roles(guild: discord.Guild) -> list[tuple[dict, discord.Role]]:
+    """Mapped roles of games that are no longer selectable and whose chat is hidden or gone.
+
+    Only the stored role_id counts (names are no proof of ownership). Legacy game
+    areas, roles shared with another game or another managed feature are skipped.
+    """
+    from services.game_channel_service import hidden_key
+    games = db.get_all_games()
+    managed = {int(r['role_id']) for r in db.get_managed_roles()}
+    found = []
+    for game in games:
+        role_id = str(game.get('role_id') or '')
+        if not role_id.isdigit() or game.get('selectable') or game.get('area_enabled'):
+            continue
+        role = guild.get_role(int(role_id))
+        if role is None or not _safe_role(role, guild) or role.id in managed:
+            continue
+        if any(g['id'] != game['id'] and str(g.get('role_id') or '') == role_id for g in games):
+            continue
+        channel = guild.get_channel(int(game['channel_id'])) if game.get('channel_id') else None
+        if channel is not None and db.get_setting(hidden_key(guild, game['id'])) != '1':
+            continue
+        found.append((game, role))
+    return found
 
 
 async def delete_cleanup_candidates(guild: discord.Guild, role_ids: set[int]) -> tuple[list[str], list[str]]:
     deleted: list[str] = []
     failed: list[str] = []
     current = {role.id: (role, reason) for role, reason in cleanup_candidates(guild)}
+    games = {role.id: game for game, role in hidden_game_roles(guild)}
+    moderators = {role.id for role in _moderator_duplicates(guild)[1]}
     for role_id in role_ids:
         entry = current.get(role_id)
         if not entry:
             continue
         role, _ = entry
+        name = role.name
+        if role_id in moderators:
+            from services import bot_group_service
+            notes = await bot_group_service.merge_moderators(guild, only={role_id})
+            (deleted if notes and all(n.startswith('✅') for n in notes) else failed).append(name)
+            continue
         try:
-            name = role.name
             await role.delete(reason="GamerHQ confirmed managed role cleanup")
             db.delete_managed_role(role_id)
+            if role_id in games:
+                db.set_game_role(games[role_id]['id'], None)
             deleted.append(name)
         except (discord.Forbidden, discord.HTTPException):
             failed.append(role.name)
