@@ -60,6 +60,61 @@ def overflow_categories(guild):
     return result
 
 
+# Alphabetical split (owner wish 2026-12-20): one category cannot hold more
+# than 50 channels, so the ~145 game chats use four categories. The existing
+# primary category becomes "Games A–D"; the others have their own explicit
+# mappings, are never adopted by name and are not overflow or archive slots.
+# Each range starts with this letter (by channel name; digits stay in A–D).
+SPLIT_RANGES = (('a', 'd'), ('e', 'l'), ('m', 'r'), ('s', 'z'))
+SPLIT_SLOTS = tuple(f'{a}-{b}' for a, b in SPLIT_RANGES[1:])
+
+
+def range_label(slot):
+    first, last = slot.split('-')
+    return f'🎮 Games {first.upper()}–{last.upper()}'
+
+
+PRIMARY_SPLIT_LABEL = range_label('-'.join(SPLIT_RANGES[0]))
+
+
+def split_key(guild, slot):
+    return f'managed_category:{guild.id}:games-{slot}'
+
+
+def split_active_key(guild):
+    return f'games_alpha_split:{guild.id}'
+
+
+def split_active(guild):
+    return db.get_setting(split_active_key(guild)) == '1'
+
+
+def split_category(guild, slot):
+    raw = db.get_setting(split_key(guild, slot))
+    if not raw:
+        return None
+    parent = guild.get_channel(int(raw)) if str(raw).isdigit() else None
+    if not isinstance(parent, discord.CategoryChannel):
+        raise ValueError(f'The saved {range_label(slot)} category is unavailable. Review its mapping.')
+    return parent
+
+
+def split_categories(guild):
+    """Mapped split categories in alphabetical order, as (slot, category)."""
+    return [(slot, parent) for slot in SPLIT_SLOTS
+            if (parent := split_category(guild, slot)) is not None]
+
+
+def split_slot(name):
+    """The split slot of a game name, or None for the primary range (A–D)."""
+    first = slug(name)[:1]
+    found = None
+    for (start, _), slot in zip(SPLIT_RANGES[1:], SPLIT_SLOTS):
+        if first >= start:
+            found = slot
+    return found
+
+
 def archive_key(guild):
     return f'managed_category:{guild.id}:game-archive'
 
@@ -81,10 +136,11 @@ def archive_category(guild):
 
 def all_categories(guild):
     primary = category(guild)
-    extra = overflow_categories(guild)
-    if any(parent.id == primary.id for _, parent in extra):
+    extra = [parent for _, parent in split_categories(guild)]
+    extra += [parent for _, parent in overflow_categories(guild)]
+    if any(parent.id == primary.id for parent in extra) or len({p.id for p in extra}) != len(extra):
         raise ValueError('Games category mappings conflict.')
-    return [primary, *(parent for _, parent in extra)]
+    return [primary, *extra]
 
 
 def child_count(guild, parent):
@@ -101,9 +157,11 @@ def category_for_game(guild, game):
         if archive and room.category_id == archive.id and not game['selectable']:
             return archive
         return next((p for p in parents if p.id == room.category_id), parents[0])
-    # New chats belong to the primary Games category only. Existing overflow
-    # mappings remain readable until a reviewed consolidation.
-    return parents[0]
+    # New chats belong to the primary Games category, or to their letter range
+    # once the alphabetical split is active. Existing overflow stays readable.
+    slot = split_slot(game['name']) if split_active(guild) else None
+    split = split_category(guild, slot) if slot else None
+    return split if split is not None else parents[0]
 
 
 def log_channel(guild):
