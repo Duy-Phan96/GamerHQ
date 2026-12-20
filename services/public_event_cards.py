@@ -80,6 +80,7 @@ class PublicCard:
     application_required: bool = False
     official: bool = False
     voice_channel_id: int | None = None
+    cohost_ids: tuple = ()
 
 
 def project(snapshot, *, now=None):
@@ -150,8 +151,10 @@ def render(guild_id, card):
         embed.add_field(name="Event type", value="🏆 Official GamerHQ Event", inline=False)
     if card.game:
         embed.add_field(name="Game", value=_safe(card.game))
-    if card.owner_id.isdecimal() and len(card.owner_id) <= 20:
-        embed.add_field(name="Organizer", value=f"<@{card.owner_id}>")
+    from services.event_cohosts import mentions
+    hosts = mentions(card.owner_id, card.cohost_ids)
+    if hosts:
+        embed.add_field(name="Organizer" if len(hosts) == 1 else "Hosts", value=", ".join(hosts))
     embed.add_field(name="Date", value=f"<t:{card.start_at}:F> · <t:{card.start_at}:R>\n"
                     "-# Shown in your own time zone.", inline=False)
     if card.voice_channel_id:
@@ -263,6 +266,10 @@ async def publish(guild, channel, card, state=None):
         projection.pop("application_required")
     if not card.official:
         projection.pop("official")
+    if not card.cohost_ids:
+        projection.pop("cohost_ids")
+    else:
+        projection["cohost_ids"] = list(card.cohost_ids)
     if not card.voice_channel_id:
         projection.pop("voice_channel_id")
     else:
@@ -286,11 +293,13 @@ async def publish(guild, channel, card, state=None):
 def with_voice_places(guild, cards):
     """Attach the Host-only fixed meeting place (an existing voice channel)."""
     from dataclasses import replace
-    from services import event_voice_place
+    from services import event_voice_place, event_cohosts
     result = {}
     for event_id, card in cards.items():
         place = event_voice_place.resolve(guild, event_id)
-        result[event_id] = replace(card, voice_channel_id=place.id) if place else card
+        card = replace(card, voice_channel_id=place.id) if place else card
+        cohosts = tuple(event_cohosts.get(guild.id, event_id))
+        result[event_id] = replace(card, cohost_ids=cohosts) if cohosts else card
     return result
 
 
