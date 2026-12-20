@@ -119,7 +119,7 @@ EVENT_MENUS = (
     ("players", "Players & Invitations", ("players", "manage-applications", "leave-series")),
     ("settings", "Event Settings", ("edit",)),
     ("organizer", "Organizer & Team", ("assign-organizer", "announce")),
-    ("attendance", "Attendance", ("attendance-plan", "confirm-attendance")),
+    ("attendance", "Attendance", ("attendance-plan", "confirm-attendance", "dm-reminders")),
     ("more", "More Actions", ("pause", "resume", "cancel-session", "sync", "delete",
                               "server-events", "cleanup-list")),
 )
@@ -167,6 +167,10 @@ class EventActions(EventView):
             actions.append(("leave-series", "Leave Event Permanently"))
         if attendance:
             actions.append(("attendance-plan", "My Attendance"))
+        if attending or user in event["members"] or user == event.get("ownerId"):
+            from services.event_reminders import dm_enabled
+            actions.append(("dm-reminders", "🔔 DM Reminder: On" if dm_enabled(interaction.guild.id, user)
+                            else "🔕 DM Reminder: Off"))
         permissions = interaction.user.guild_permissions
         staff = manages or permissions.administrator or permissions.manage_guild
         if staff:
@@ -191,8 +195,8 @@ class EventActions(EventView):
                 from cogs.event_manager import can_create_events
                 try:
                     team = can_create_events(interaction.user)
-                except sqlite3.Error:
-                    team = False
+                except (sqlite3.Error, AttributeError):
+                    team = False  # no settings store or a partial member: no announce button
                 if team:
                     actions.append(("announce", "Announce Event"))
         if manages and user == event.get("ownerId"):

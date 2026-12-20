@@ -52,6 +52,14 @@ class ReminderMessageTests(unittest.TestCase):
         self.assertIn("Join Event Voice", text)
         self.assertEqual([(b.label, b.url) for b in view.children], [("Open Event", url)])
 
+    def test_personal_dm_says_how_to_turn_reminders_off(self):
+        url = "https://discord.com/channels/1/7/8"
+        text, _ = event_reminders.message_content(ITEM, self.guild, None, None, url, personal=True)
+        self.assertIn("DM Reminder", text)
+        self.assertIn("My Options", text)
+        chat, _ = event_reminders.message_content(ITEM, self.guild, None, None, url)
+        self.assertNotIn("DM Reminder", chat)
+
     def test_without_any_destination_keeps_my_events_hint(self):
         text, view = event_reminders.message_content(ITEM, self.guild, None)
         self.assertIn("My Events", text)
@@ -220,3 +228,58 @@ class PublicCardDetailsAndVoiceTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("<@30>", fields["Players (2/20)"])
             self.assertEqual(fields["Schedule"], "Every Monday at 19:00")
             self.assertEqual(kwargs["view"] is not None, has_options)
+
+
+class GameLinkAndDmToggleTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        db.init_db()
+        from services import event_game_link
+        self.link = event_game_link
+        for key in (event_game_link.key(1, "raid"), event_game_link.post_key(1, "raid"),
+                    event_reminders.dm_key(1, "10")):
+            db.set_setting(key, "")
+
+    def test_only_library_game_roles_are_accepted(self):
+        game = {"id": 5, "name": "Valorant", "role_id": 700, "channel_id": 800}
+        with patch("database.db.get_all_games", return_value=[game]):
+            self.assertEqual(self.link.game_for_role(700)["name"], "Valorant")
+            self.assertIsNone(self.link.game_for_role(701))
+
+    async def test_card_copy_in_game_channel_once_per_session_and_retired(self):
+        game = {"id": 5, "name": "Valorant", "role_id": 700, "channel_id": 800}
+        self.link.set_role(1, "raid", 700)
+        sent = SimpleNamespace(id=900, author=SimpleNamespace(id=999), delete=AsyncMock())
+        channel = MagicMock(spec=discord.TextChannel)
+        channel.id = 800
+        channel.send = AsyncMock(return_value=sent)
+        channel.fetch_message = AsyncMock(return_value=sent)
+        channel.permissions_for.return_value = discord.Permissions(view_channel=True, send_messages=True, embed_links=True)
+        guild = SimpleNamespace(id=1, me=SimpleNamespace(id=999), get_channel=lambda ident: channel if ident == 800 else None)
+        card = SimpleNamespace(event_id="raid", start_at=2000000000)
+        with patch("database.db.get_all_games", return_value=[game]):
+            await self.link.sync(guild, card, discord.Embed(title="x"), "https://discord.com/channels/1/2/3")
+            await self.link.sync(guild, card, discord.Embed(title="x"), "https://discord.com/channels/1/2/3")
+            channel.send.assert_awaited_once()
+            await self.link.retire(guild, "raid")
+        sent.delete.assert_awaited_once()
+
+    async def test_members_can_turn_reminder_dms_off(self):
+        self.assertTrue(event_reminders.dm_enabled(1, "10"))
+        event_reminders.set_dm_enabled(1, "10", False)
+        self.assertFalse(event_reminders.dm_enabled(1, "10"))
+        runtime = MagicMock()
+        runtime.call_management = AsyncMock(return_value={"reminders": [{**ITEM, "eventRevision": 1, "occurrenceRevision": 1,
+            "sendBefore": ITEM["startAt"], "card": None, "targets": ["10", "11"]}]})
+        runtime.registry.contains.return_value = True
+        runtime.state.is_enabled = AsyncMock(return_value=True)
+        runtime.manager.is_running.return_value = True
+        exposed = [SimpleNamespace(id=c) for c in event_reminders.CONTRACTS]
+        runtime.registry.get.return_value.manifest.management_apis.exposes = exposed
+        guild = SimpleNamespace(id=1, unavailable=False, get_channel=lambda _: None)
+        with patch.object(event_reminders, "owns_events", return_value=True), \
+                patch.object(event_reminders, "verified_card", AsyncMock(return_value=None)), \
+                patch.object(event_reminders, "dispatch", AsyncMock(return_value=True)) as dispatch, \
+                patch.object(event_reminders.time, "time", return_value=ITEM["startAt"] - 30):
+            await event_reminders.sync(runtime, guild)
+        self.assertEqual([call.args[3] for call in dispatch.await_args_list], ["11"])
+        event_reminders.set_dm_enabled(1, "10", True)

@@ -1049,6 +1049,13 @@ class EventManager(commands.Cog):
             return await show_review(self, interaction, event_id)
         if action in ("switch-event", "server-events"):
             return await self.navigate(interaction, "manage", ignore_channel=True, server=action == "server-events")
+        if action == "dm-reminders":
+            from services.event_reminders import dm_enabled, set_dm_enabled
+            enabled = not dm_enabled(interaction.guild.id, str(interaction.user.id))
+            set_dm_enabled(interaction.guild.id, str(interaction.user.id), enabled)
+            return await interaction.followup.send(
+                "🔔 You get a personal DM before your events start." if enabled else
+                "🔕 Personal reminder DMs are off. The event chat still gets its reminder.", ephemeral=True)
         if action == "attendance-plan":
             plan = await call(interaction, "attendance-plan", {"eventId": event_id, "days": 28})
             view = AttendanceView(self, interaction, event_id, plan)

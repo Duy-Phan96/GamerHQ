@@ -231,6 +231,11 @@ async def _message(guild, channel, event_id, state):
 async def retire(guild, event_id, state):
     """Remove only our verified card, never the event chat or member content."""
     try:
+        from services import event_game_link
+        await event_game_link.retire(guild, event_id)
+    except Exception:
+        pass  # the copy is cosmetic; the real card below is what matters
+    try:
         channel = await guild.fetch_channel(state["channelId"])
     except discord.NotFound:
         save(guild.id, event_id, None)
@@ -289,6 +294,21 @@ def with_voice_places(guild, cards):
     return result
 
 
+async def _game_copy(guild, card):
+    """Best effort: a copy of the card in the linked game's channel (never blocks the board)."""
+    from services import event_game_link
+    try:
+        state = load(guild.id, card.event_id)
+        if not state or not state.get("messageId"):
+            return
+        url = f"https://discord.com/channels/{guild.id}/{state['channelId']}/{state['messageId']}"
+        await event_game_link.sync(guild, card, render(guild.id, card), url)
+    except Exception as error:
+        import logging
+        logging.getLogger(__name__).warning("Game channel event copy pending guild=%s error=%s",
+                                            guild.id, type(error).__name__)
+
+
 class PublicCardSyncBlocked(ValueError):
     """Safe, actionable public projection failure."""
 
@@ -330,6 +350,7 @@ async def sync(runtime, guild, *, only_event_id=None):
         for event_id, card in desired.items():
             target = streamer_board if streamer_board and streamer_area.is_slot(guild, card) else channel
             await publish(guild, target, card, known.get(event_id))
+            await _game_copy(guild, card)
         return "PUBLISHED"
 
 

@@ -138,6 +138,13 @@ class DetailsModal(EventTitleModal):
         self.voice_place = discord.ui.Label(text="Voice channel (optional)", component=self.voice_select,
             description="Pick an existing voice channel, e.g. Chill Lounge. Empty = temporary event voice.")
         self.add_item(self.voice_place)
+        role = getattr(builder, "game_role", None)
+        self.game_role_select = discord.ui.RoleSelect(min_values=0, max_values=1, required=False,
+            placeholder="No game role",
+            default_values=[discord.SelectDefaultValue(id=role, type=discord.SelectDefaultValueType.role)] if role else [])
+        self.game_role = discord.ui.Label(text="Game role (optional)", component=self.game_role_select,
+            description="Pick the game's role: the event card also appears in that game's channel.")
+        self.add_item(self.game_role)
 
     async def on_submit(self, interaction):
         if not await self.builder.interaction_check(interaction):
@@ -147,6 +154,19 @@ class DetailsModal(EventTitleModal):
         self.builder.draft.update(name=str(self.title_input).strip(), game=str(self.game), description=str(self.description))
         chosen = list(getattr(self.voice_select, "values", None) or ())
         self.builder.voice_place = chosen[0].id if chosen else None
+        roles = list(getattr(self.game_role_select, "values", None) or ())
+        if roles:
+            from services.event_game_link import game_for_role
+            game = game_for_role(roles[0].id)
+            if game is None:
+                return await interaction.response.send_message(
+                    "That role is not a game role. Pick the role of a game from the library, or leave it empty.",
+                    ephemeral=True)
+            self.builder.game_role = roles[0].id
+            if not str(self.game).strip():
+                self.builder.draft["game"] = game["name"][:100]
+        else:
+            self.builder.game_role = None
         self.builder.rebuild()
         await interaction.response.edit_message(content=self.builder.content(), view=self.builder)
 
@@ -563,6 +583,11 @@ class SkillEventEditor(discord.ui.View):
             from services import event_voice_place
             self.voice_place = event_voice_place.get(guild_id, event_id)
         self.original_voice_place = self.voice_place
+        self.game_role = None
+        if event_id and guild_id:
+            from services import event_game_link
+            self.game_role = event_game_link.get(guild_id, event_id)
+        self.original_game_role = self.game_role
         self.rebuild()
 
     # Transient presentation properties expected by the existing builder controls.
@@ -749,6 +774,9 @@ class SkillEventEditor(discord.ui.View):
                 if self.voice_place != self.original_voice_place and getattr(interaction, "guild", None) is not None:
                     from services import event_voice_place
                     event_voice_place.set_place(interaction.guild.id, event["id"], self.voice_place)
+                if self.game_role != self.original_game_role and getattr(interaction, "guild", None) is not None:
+                    from services import event_game_link
+                    event_game_link.set_role(interaction.guild.id, event["id"], self.game_role)
                 synchronized = False
                 try:
                     synced = await api(interaction, "reconcile", {"eventId": event["id"]})
