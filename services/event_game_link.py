@@ -1,0 +1,106 @@
+"""Host-only link from an event to a game of the library (owner wish 2026-12-20).
+
+The event team picks the game role in Title & Details. The public event card
+then also appears as a copy in that game's channel, with a link to the real
+card (where Join, Details and Join Voice work). One copy per event; it follows
+the next session and disappears when the public card is retired.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import sqlite3
+
+import discord
+
+from database import db, tenants
+
+log = logging.getLogger(__name__)
+
+
+def key(guild_id, event_id):
+    return f"event_game:{guild_id}:{event_id}"
+
+
+def post_key(guild_id, event_id):
+    return f"event_game_post:{guild_id}:{event_id}"
+
+
+def game_for_role(role_id):
+    """The active library game whose role this is, else None."""
+    if not role_id:
+        return None
+    for game in db.get_all_games(active_only=True):
+        if game.get("role_id") and int(game["role_id"]) == int(role_id):
+            return game
+    return None
+
+
+def get(guild_id, event_id):
+    tenants.require_guild(guild_id)
+    try:
+        raw = db.get_setting(key(guild_id, event_id)) or ""
+    except sqlite3.Error:
+        return None
+    return int(raw) if raw.isdecimal() else None
+
+
+def set_role(guild_id, event_id, role_id):
+    tenants.require_guild(guild_id)
+    db.set_setting(key(guild_id, event_id), str(int(role_id)) if role_id else "")
+
+
+def channel(guild, event_id):
+    game = game_for_role(get(guild.id, event_id))
+    found = guild.get_channel(int(game["channel_id"])) if game and game.get("channel_id") else None
+    if not isinstance(found, discord.TextChannel) or guild.me is None:
+        return None
+    rights = found.permissions_for(guild.me)
+    return found if rights.view_channel and rights.send_messages and rights.embed_links else None
+
+
+def _state(guild_id, event_id):
+    try:
+        raw = db.get_setting(post_key(guild_id, event_id))
+        return json.loads(raw) if raw else None
+    except (sqlite3.Error, ValueError):
+        return None
+
+
+async def _delete(guild, state):
+    try:
+        old = guild.get_channel(int(state["channelId"]))
+        if isinstance(old, discord.TextChannel):
+            message = await old.fetch_message(int(state["messageId"]))
+            if guild.me is not None and message.author.id == guild.me.id:
+                await message.delete()
+    except (discord.HTTPException, KeyError, TypeError, ValueError):
+        pass
+
+
+async def retire(guild, event_id):
+    state = _state(guild.id, event_id)
+    if state:
+        await _delete(guild, state)
+        db.set_setting(post_key(guild.id, event_id), "")
+
+
+async def sync(guild, card, embed, card_url):
+    """Post/refresh the copy in the game channel; never posts twice for one session."""
+    target = channel(guild, card.event_id)
+    state = _state(guild.id, card.event_id)
+    if target is None:
+        if state:
+            await retire(guild, card.event_id)
+        return
+    if state and state.get("channelId") == target.id and state.get("startAt") == card.start_at \
+            and state.get("messageId"):
+        return
+    if state:
+        await _delete(guild, state)
+    view = discord.ui.View()
+    view.add_item(discord.ui.Button(label="Open Event to Join", url=card_url))
+    message = await target.send(content="📅 **New event for this game**", embed=embed, view=view,
+                                allowed_mentions=discord.AllowedMentions.none())
+    db.set_setting(post_key(guild.id, card.event_id), json.dumps(
+        {"channelId": target.id, "messageId": message.id, "startAt": card.start_at}))

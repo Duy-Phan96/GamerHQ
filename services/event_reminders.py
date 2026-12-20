@@ -6,7 +6,7 @@ import time
 
 import discord
 
-from database import tenants
+from database import db, tenants
 from hosts.gamerhq.event_cutover import owns_events
 from hosts.gamerhq.skill_resources import event_reminder_identity, event_invitation_identity, event_card_id
 from cogs.event_editor import safe
@@ -52,6 +52,23 @@ async def verified_card(guild, item):
         return None
 
 
+def dm_key(guild_id, member_id):
+    return f"event_dm_reminders_off:{guild_id}:{member_id}"
+
+
+def dm_enabled(guild_id, member_id):
+    """Members can turn personal reminder DMs off (owner wish 2026-12-20); default on."""
+    try:
+        return db.get_setting(dm_key(guild_id, member_id)) != "1"
+    except sqlite3.Error:
+        return True
+
+
+def set_dm_enabled(guild_id, member_id, enabled):
+    tenants.require_guild(guild_id)
+    db.set_setting(dm_key(guild_id, member_id), "" if enabled else "1")
+
+
 def public_card_url(guild, event_id):
     """Link to the verified public event card, the fallback for events without a private chat."""
     from services import public_event_cards
@@ -64,7 +81,7 @@ def public_card_url(guild, event_id):
     return f"https://discord.com/channels/{guild.id}/{state['channelId']}/{state['messageId']}"
 
 
-def message_content(item, guild, destination, place=None, public_url=None):
+def message_content(item, guild, destination, place=None, public_url=None, personal=False):
     verb = "Started" if time.time() >= item["startAt"] else "Starts"
     text = (f"**Event reminder: {safe(item['name'], 100)}**\n{verb} <t:{item['startAt']}:R> · <t:{item['startAt']}:F>"
             " (your local time).")
@@ -87,6 +104,11 @@ def message_content(item, guild, destination, place=None, public_url=None):
         view.add_item(discord.ui.Button(label="Open Event", url=public_url))
     elif place is None:
         text += "\nOpen **My Events** in the server to find your event."
+    if personal:
+        # Owner wish 2026-12-20: say how to stop these DMs, with the way there.
+        where = ("the event chat → **Manage**" if destination else
+                 "the event card → **Details** → **My Options**" if public_url else "**My Events**")
+        text += f"\n-# Don't want reminder DMs? Turn them off with **DM Reminder** in {where}."
     return text, (view if view.children else None)
 
 
@@ -126,7 +148,7 @@ async def dispatch(runtime, guild, item, target, destination, place=None, public
     if destination and target != "chat" and not event_invitation_identity(destination[0], recipient,
             guild_id=guild.id, event_id=item["eventId"]):
         destination = None
-    text, view = message_content(item, guild, destination, place, public_url)
+    text, view = message_content(item, guild, destination, place, public_url, personal=target != "chat")
     await recipient.send(text, view=view, allowed_mentions=discord.AllowedMentions.none())
     return True
 
@@ -160,6 +182,8 @@ async def sync(runtime, guild):
             if time.time() >= item["sendBefore"]:
                 break
             if target == "chat" and destination is None:
+                continue
+            if target != "chat" and not dm_enabled(guild.id, target):
                 continue
             remaining -= 1
             try:

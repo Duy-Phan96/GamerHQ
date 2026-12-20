@@ -119,7 +119,7 @@ EVENT_MENUS = (
     ("players", "Players & Invitations", ("players", "manage-applications", "leave-series")),
     ("settings", "Event Settings", ("edit",)),
     ("organizer", "Organizer & Team", ("assign-organizer", "announce")),
-    ("attendance", "Attendance", ("attendance-plan", "confirm-attendance")),
+    ("attendance", "Attendance", ("attendance-plan", "confirm-attendance", "dm-reminders")),
     ("more", "More Actions", ("pause", "resume", "cancel-session", "sync", "delete",
                               "server-events", "cleanup-list")),
 )
@@ -167,8 +167,14 @@ class EventActions(EventView):
             actions.append(("leave-series", "Leave Event Permanently"))
         if attendance:
             actions.append(("attendance-plan", "My Attendance"))
-        actions.append(("switch-event", "Switch Event"))
+        if attending or user in event["members"] or user == event.get("ownerId"):
+            from services.event_reminders import dm_enabled
+            actions.append(("dm-reminders", "🔔 DM Reminder: On" if dm_enabled(interaction.guild.id, user)
+                            else "🔕 DM Reminder: Off"))
         permissions = interaction.user.guild_permissions
+        staff = manages or permissions.administrator or permissions.manage_guild
+        if staff:
+            actions.append(("switch-event", "Switch Event"))
         if permissions.administrator or permissions.manage_guild:
             actions.append(("server-events", "All Server Events"))
             runtime = getattr(getattr(interaction, "client", None), "skill_runtime", None)
@@ -189,8 +195,8 @@ class EventActions(EventView):
                 from cogs.event_manager import can_create_events
                 try:
                     team = can_create_events(interaction.user)
-                except sqlite3.Error:
-                    team = False
+                except (sqlite3.Error, AttributeError):
+                    team = False  # no settings store or a partial member: no announce button
                 if team:
                     actions.append(("announce", "Announce Event"))
         if manages and user == event.get("ownerId"):
@@ -198,7 +204,11 @@ class EventActions(EventView):
             if supports_completion(getattr(interaction, "client", None)) and eligible_rows(
                     event, occurrences, interaction.user.id, not_before=cutover(interaction.guild.id), now=int(time.time())):
                 actions.append(("confirm-attendance", "Confirm Attendance"))
-        self.menu, visible_actions = event_menu(actions, menu)
+        if staff:
+            self.menu, visible_actions = event_menu(actions, menu)
+        else:
+            # Members see their few options directly, no submenus (owner wish 2026-12-20).
+            self.menu, visible_actions = "main", actions
         for index, (action, label) in enumerate(visible_actions):
             button = discord.ui.Button(label=label, row=index // 4,
                 style=discord.ButtonStyle.danger if action in ("delete", "cancel-session") else discord.ButtonStyle.secondary)
