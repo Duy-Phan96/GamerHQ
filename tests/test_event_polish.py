@@ -70,7 +70,8 @@ class PublicCardTests(unittest.TestCase):
         self.assertIn("<t:2000000000:R>", fields["Date"])
         self.assertEqual(fields["Voice"], "🔊 <#555>")
         view = cards.controls(1, self.card(voice_channel_id=555))
-        self.assertEqual(view.children[-1].url, "https://discord.com/channels/1/555")
+        self.assertIsNone(view.children[-1].url)  # player-only, checked on click
+        self.assertEqual(view.children[-1].custom_id, f"gamerhq:lfg-card:voice:{cards.card_token(1, 'raid')}:2000000000")
 
     def test_card_without_place_keeps_controls(self):
         view = cards.controls(1, self.card())
@@ -168,3 +169,54 @@ class AnnouncementChannelTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PublicCardDetailsAndVoiceTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        db.init_db()
+        db.set_setting(event_voice_place.key(1, "raid"), "")
+        self.state = {"id": "raid", "status": "active", "ownerId": "10", "members": ["10"], "summary": "Every Monday at 19:00",
+                      "config": {"name": "Meet & Greet", "visibility": "public", "maxPlayers": 20,
+                                 "description": "Chat and party games", "voiceEnabled": False}}
+        self.result = {"state": self.state, "history": {"occurrences": [
+            {"startAt": 2000000000, "participants": ["10", "30"], "status": "scheduled"}]}}
+
+    def interaction(self, user):
+        member = SimpleNamespace(id=user, guild_permissions=SimpleNamespace(administrator=False, manage_guild=False),
+                                 roles=[])
+        guild = SimpleNamespace(id=1, owner_id=1, get_channel=lambda _: None)
+        return SimpleNamespace(user=member, guild=guild, followup=SimpleNamespace(send=AsyncMock()))
+
+    async def test_join_voice_requires_joining_first(self):
+        from cogs import event_manager
+        interaction = self.interaction(99)
+        with patch("cogs.event_manager.call", AsyncMock(return_value=self.result)), \
+                patch("cogs.event_manager.can_manage", return_value=False), \
+                patch("cogs.event_manager.join_event_voice", AsyncMock()) as join:
+            await event_manager.public_card_voice(interaction, "raid", 2000000000)
+        self.assertIn("Join the event first", interaction.followup.send.await_args.args[0])
+        join.assert_not_awaited()
+
+    async def test_player_gets_the_voice(self):
+        from cogs import event_manager
+        interaction = self.interaction(30)
+        with patch("cogs.event_manager.call", AsyncMock(return_value=self.result)), \
+                patch("cogs.event_manager.can_manage", return_value=False), \
+                patch("cogs.event_manager.join_event_voice", AsyncMock()) as join:
+            await event_manager.public_card_voice(interaction, "raid", 2000000000)
+        join.assert_awaited_once()
+
+    async def test_details_tell_about_the_event_and_options_only_for_players(self):
+        from cogs import event_manager
+        for user, has_options in ((30, True), (99, False)):
+            interaction = self.interaction(user)
+            with patch("cogs.event_manager.call", AsyncMock(return_value=self.result)), \
+                    patch("cogs.event_manager.can_manage", return_value=False):
+                await event_manager.send_event_details(None, interaction, "raid", 2000000000)
+            kwargs = interaction.followup.send.await_args.kwargs
+            embed = kwargs["embed"]
+            self.assertEqual(embed.description, "Chat and party games")
+            fields = {f.name: f.value for f in embed.fields}
+            self.assertIn("<@30>", fields["Players (2/20)"])
+            self.assertEqual(fields["Schedule"], "Every Monday at 19:00")
+            self.assertEqual(kwargs["view"] is not None, has_options)

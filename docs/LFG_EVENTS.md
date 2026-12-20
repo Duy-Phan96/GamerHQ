@@ -45,7 +45,7 @@ is configured separately from reminder preferences.
 channel (for example Chill Lounge). The binding is Host-only
 (`event_voice_place:<guild>:<event>`); the Skill event is unchanged. The public card
 shows it with a **Join Voice** link, **Join Event Voice** moves or links members there
-instead of creating a temporary voice, and reminder DMs carry **Join Voice**. Such a
+instead of creating a temporary voice, and reminder DMs carry **Join Voice**. On the public card **Join Voice** only works for players of the session; others are told to press **Join** first. **Details** on the card shows the event (description, host, schedule, voice, players); players get **My Options** for their own actions. Such a
 channel is not private; that is intended. Without a binding the temporary event voice
 works as before. Reminder DMs for public events without a private chat link the public
 card (**Open Event**). Cards show the start as `<t:…:F>` plus a countdown, which Discord

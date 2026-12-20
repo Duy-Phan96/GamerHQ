@@ -167,8 +167,10 @@ class EventActions(EventView):
             actions.append(("leave-series", "Leave Event Permanently"))
         if attendance:
             actions.append(("attendance-plan", "My Attendance"))
-        actions.append(("switch-event", "Switch Event"))
         permissions = interaction.user.guild_permissions
+        staff = manages or permissions.administrator or permissions.manage_guild
+        if staff:
+            actions.append(("switch-event", "Switch Event"))
         if permissions.administrator or permissions.manage_guild:
             actions.append(("server-events", "All Server Events"))
             runtime = getattr(getattr(interaction, "client", None), "skill_runtime", None)
@@ -198,7 +200,11 @@ class EventActions(EventView):
             if supports_completion(getattr(interaction, "client", None)) and eligible_rows(
                     event, occurrences, interaction.user.id, not_before=cutover(interaction.guild.id), now=int(time.time())):
                 actions.append(("confirm-attendance", "Confirm Attendance"))
-        self.menu, visible_actions = event_menu(actions, menu)
+        if staff:
+            self.menu, visible_actions = event_menu(actions, menu)
+        else:
+            # Members see their few options directly, no submenus (owner wish 2026-12-20).
+            self.menu, visible_actions = "main", actions
         for index, (action, label) in enumerate(visible_actions):
             button = discord.ui.Button(label=label, row=index // 4,
                 style=discord.ButtonStyle.danger if action in ("delete", "cancel-session") else discord.ButtonStyle.secondary)

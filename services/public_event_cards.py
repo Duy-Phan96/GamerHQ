@@ -134,8 +134,9 @@ def controls(guild_id, card):
             custom_id=f"gamerhq:lfg-card:{action}:{token}:{card.start_at}",
             disabled=action in ("join", "apply") and card.registered >= card.capacity))
     if card.voice_channel_id:
-        view.add_item(discord.ui.Button(label="Join Voice", emoji="🔊",
-            url=f"https://discord.com/channels/{guild_id}/{card.voice_channel_id}"))
+        # Only players get the voice (checked on click), so no public link here.
+        view.add_item(discord.ui.Button(label="Join Voice", emoji="🔊", style=discord.ButtonStyle.secondary,
+            custom_id=f"gamerhq:lfg-card:voice:{token}:{card.start_at}"))
     return view
 
 
@@ -259,6 +260,9 @@ async def publish(guild, channel, card, state=None):
         projection.pop("official")
     if not card.voice_channel_id:
         projection.pop("voice_channel_id")
+    else:
+        projection["voice_controls"] = 2  # Join Voice became a player-only button
+
     fingerprint = _digest(projection)
     if message is None:
         state.update(messageId=None, pending=True, digest=None)

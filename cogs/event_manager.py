@@ -105,6 +105,91 @@ async def send_voice_place(interaction, member, place):
                                    allowed_mentions=discord.AllowedMentions.none())
 
 
+def _session_row(result, start_at):
+    return next((row for row in result.get("history", {}).get("occurrences", ())
+                 if row.get("startAt") == start_at), None)
+
+
+def _takes_part(member, state, row):
+    actor = str(member.id)
+    if actor in state.get("revokedAccess", ()):
+        return False
+    return (actor == state.get("ownerId") or can_manage(member, state)
+            or bool(row and actor in row.get("participants", ())))
+
+
+async def public_card_voice(interaction, event_id, start_at):
+    """Join Voice on the public card: only for players of this session (owner wish 2026-12-20)."""
+    result = await call(interaction, "get", {"eventId": event_id})
+    state = result["state"]
+    if not _takes_part(interaction.user, state, _session_row(result, start_at)):
+        return await interaction.followup.send(
+            "Join the event first with **Join** on the card, then you can enter its voice channel.",
+            ephemeral=True)
+    from services import event_voice_place
+    place = event_voice_place.resolve(interaction.guild, event_id)
+    if place is not None:
+        member = await interaction.guild.fetch_member(interaction.user.id)
+        return await send_voice_place(interaction, member, place)
+    await join_event_voice(interaction, event_id)
+
+
+class EventDetailsView(discord.ui.View):
+    def __init__(self, cog, actor_id, event_id):
+        super().__init__(timeout=600)
+        self.cog, self.actor_id, self.event_id = cog, actor_id, event_id
+
+    async def interaction_check(self, interaction):
+        return interaction.user.id == self.actor_id
+
+    @discord.ui.button(label="My Options", emoji="⚙️", style=discord.ButtonStyle.secondary)
+    async def manage(self, interaction, button):
+        await interaction.response.defer(ephemeral=True)
+        try:
+            await self.cog.action(interaction, self.event_id, "manage")
+        except (ValueError, PermissionError, ManagementConflictError) as error:
+            await interaction.followup.send(str(error)[:300], ephemeral=True)
+
+
+def details_embed(guild, state, row, start_at, place=None):
+    config = state["config"]
+    embed = discord.Embed(title=safe(config["name"], 200),
+                          description=safe(config.get("description") or "", 4000) or "No description yet.",
+                          colour=discord.Colour.blurple())
+    owner = str(state.get("ownerId") or "")
+    if owner.isdecimal():
+        embed.add_field(name="Host", value=f"<@{owner}>")
+    if config.get("game"):
+        embed.add_field(name="Game", value=safe(config["game"], 100))
+    embed.add_field(name="Next session", value=f"<t:{start_at}:F>\n<t:{start_at}:R> · your time zone", inline=False)
+    if state.get("summary"):
+        embed.add_field(name="Schedule", value=safe(state["summary"], 300), inline=False)
+    if place is not None:
+        embed.add_field(name="Voice", value=f"🔊 <#{place.id}>")
+    elif config.get("voiceEnabled"):
+        embed.add_field(name="Voice", value="A voice channel opens when the first player joins.")
+    players = list((row or {}).get("participants", ()))
+    shown = " ".join(f"<@{p}>" for p in players[:20] if str(p).isdecimal()) or "Nobody yet. Be the first!"
+    embed.add_field(name=f"Players ({len(players)}/{config['maxPlayers']})", value=shown, inline=False)
+    embed.set_footer(text="Press Join on the card to take part. You get a reminder before it starts.")
+    return embed
+
+
+async def send_event_details(cog, interaction, event_id, start_at):
+    """Details tells members about the event; options only for people who take part."""
+    result = await call(interaction, "get", {"eventId": event_id})
+    state = result["state"]
+    if state["status"] != "active" or state["config"]["visibility"] != "public":
+        raise ValueError("This event is no longer publicly available.")
+    row = _session_row(result, start_at)
+    from services import event_voice_place
+    place = event_voice_place.resolve(interaction.guild, event_id)
+    member_of = _takes_part(interaction.user, state, row) or str(interaction.user.id) in state.get("members", ())
+    view = EventDetailsView(cog, interaction.user.id, event_id) if member_of else None
+    await interaction.followup.send(embed=details_embed(interaction.guild, state, row, start_at, place),
+                                   view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
+
 async def join_event_voice(interaction, event_id):
     """A persistent card is only an entry point, not participation authority."""
     guild = interaction.guild
@@ -1248,7 +1333,7 @@ class EventManager(commands.Cog):
     async def on_interaction(self, interaction):
         data = interaction.data or {}
         custom_id = str(data.get("custom_id", ""))
-        public = re.fullmatch(r"gamerhq:lfg-card:(join|apply|leave|details|share):([0-9a-f]{32}):([0-9]{1,12})", custom_id)
+        public = re.fullmatch(r"gamerhq:lfg-card:(join|apply|leave|details|share|voice):([0-9a-f]{32}):([0-9]{1,12})", custom_id)
         if public and not interaction.response.is_done() and interaction.guild and interaction.message:
             await interaction.response.defer(ephemeral=True)
             try:
@@ -1274,14 +1359,19 @@ class EventManager(commands.Cog):
                             raise ValueError("This event changed. Use the updated public card.")
                         await open_application(self, interaction, event_id)
                     elif public[1] == "details":
-                        await self.action(interaction, event_id, "browse-public")
+                        await send_event_details(self, interaction, event_id, start_at)
+                    elif public[1] == "voice":
+                        await public_card_voice(interaction, event_id, start_at)
                     else:
                         url = public_share_link(interaction.guild, interaction.channel, interaction.message)
                         view = discord.ui.View()
                         view.add_item(discord.ui.Button(label="Open Event", url=url))
+                        # Discord has no copy-to-clipboard component; the bare link in a
+                        # code box is one tap/double-click to select (owner wish 2026-12-20).
                         await interaction.followup.send(
-                            "# Share Event\nCopy this link and send it to other server members:\n"
-                            + url + "\nThe link opens the public event card; it does not join the event.",
+                            "# Share Event\nCopy the link and send it to other server members:\n"
+                            f"```\n{url}\n```"
+                            "-# The link opens the event card; it does not join the event.",
                             view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
                 if member_message is not None:
                     await self.finish(interaction, event_id, member_message, after_member_change=True)

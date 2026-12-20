@@ -395,12 +395,16 @@ class EventExperienceNavigationTests(unittest.IsolatedAsyncioTestCase):
         event = {**STATE, "members": ["10", "20"], "config": {**STATE["config"], "visibility": "private",
                   "kind": "recurring"}}
         root = EventActions(manager, actor, event, [], False, attendance=True, applications=True)
-        group = button(root, "Players & Invitations")
+        # Members see their options directly (no submenus since 2026-12-20).
+        assert button(root, "Leave Event Permanently") and not any(
+            getattr(item, "label", "") == "Players & Invitations" for item in root.children)
+        group = button(root, "Leave Event Permanently")
         revoked = {**event, "members": ["10"], "revokedAccess": ["20"]}
         with patch("cogs.event_manager.call", AsyncMock(return_value={"state": revoked})):
             await group.callback(actor)
         actor.edit_original_response.assert_not_awaited()
-        assert "don't have access" in actor.followup.send.await_args.args[0]
+        sent = actor.followup.send.await_args
+        assert "Only a current event member" in (sent.args[0] if sent.args else sent.kwargs.get("content", ""))
 
 
 DIRECT_INVITE_CONTRACTS = frozenset(("event-manager.invite-notification-claim.v1",
