@@ -8,11 +8,11 @@ EVENT_ORDER_BOARDS = ('create-event', 'public-events', 'community-events', 'tour
 EVENT_BOARDS = (*EVENT_ORDER_BOARDS, 'looking-for-group')
 EVENTS_INTRO = (
     '# 🎉 Community Events\n\n'
-    'Join or create GamerHQ game nights, community sessions and casual events here. '
+    'GamerHQ game nights and community sessions, run by our Event Managers. '
     'Events can be tied to a game, but they do not have to be.\n\n'
-    '## 🚀 CREATE AN EVENT\n'
-    'Use **Create Event** below or `/lfg create`. You will use the same GamerHQ '
-    'event builder for title, date, time, player limit, visibility and voice reminder.\n\n'
+    '## 💡 Your idea\n'
+    'Press **Create Event** below. Members send an event suggestion and plan it '
+    'with an Event Manager in a private chat; the event team sets it up directly.\n\n'
     '🏆 Tournaments and 🎁 giveaways remain separate upcoming features.'
 )
 
@@ -109,34 +109,39 @@ def mention(guild, name):
 
 
 def guide_text(guild):
+    """Short start page of #guide; feature guides and the FAQ follow as own messages.
+
+    Owner wish 2026-12-20: #guide was overloaded and partly outdated (members no
+    longer create events themselves, Event Managers run them). Keep this an index.
+    """
     from services.support_service import guide_reference
     from services.ticket_service import guide_reference as ticket_reference
-    streamer = unique([c for c in guild.text_channels if c.category and alias(c.category.name) in {'streamers', 'gamerhq-streamers'}], 'streamer-guide')
-    streamer_link = streamer.mention if streamer else '#streamer-guide'
     from services.managed_message_service import temporary_voice_board
+
+    def link(name):
+        try:
+            return mention(guild, name)
+        except ServerMessageError:
+            return '#' + name
     voice_board = temporary_voice_board(guild)
-    voice_copy = (f'Join **➕ Create Voice** to create your own temporary room. '
-                  f'Open **{voice_board.mention}** to manage your room.\n\n' if voice_board else
-                  'Join **➕ Create Voice** for your own temporary room. Use `/voice manage` to manage it. Empty rooms are automatically removed.\n\n')
-    try:
-        progression = mention(guild, 'xp-progression')
-    except ServerMessageError:
-        progression = '#xp-progression'
+    voice_copy = (f'Join **➕ Create Voice** for your own room and manage it in **{voice_board.mention}**.' if voice_board else
+                  'Join **➕ Create Voice** for your own room. Use `/voice manage` to manage it.')
     return (
-        '# 📘 GamerHQ Guide\n\nEverything you need on GamerHQ, in short. Feature guides follow below.\n\n'
-        f'## 🎮 Games & Profile\nChoose games in **{mention(guild, "choose-your-games")}**. '
-        f'Use **Update Profile** in **{mention(guild, "choose-your-roles")}** for personal details; use the other panels for gaming preferences and notifications.\n'
+        '# 📘 GamerHQ Guide\n\nThe short version. Each feature has its own guide below, '
+        'common questions are in **❓ FAQ** at the end.\n\n'
+        f'## 🚀 Start\n1. Read **{link("rules")}**.\n'
+        f'2. Pick your games in **{link("choose-your-games")}**.\n'
+        f'3. Pick roles and press **Update Profile** in **{link("choose-your-roles")}** for personal details; '
+        'use the other panels for gaming preferences and notifications.\n'
+        f'4. Say hi in **{link("introductions")}**.\n\n'
+        f'## 🎮 Play together\nPlay now: **{link("gaming-chat")}**. Overview: **{link("looking-for-group")}**. '
+        f'Upcoming events: **{link("public-events")}**. Event idea? Suggest it in **{link("create-event")}**, '
+        'our Event Managers set it up with you.\n' + voice_copy + '\n\n'
+        f'## 🏆 XP & Ranks\nBeing active earns XP, levels and ranks from Bronze to Legend: **{link("xp-progression")}**.\n'
         '`/profile` — view your profile privately; open **My Progression** if shown.\n\n'
-        f'## 🏆 XP & Ranks\nBeing active earns XP, levels and ranks from Bronze to Legend. How it works: **{progression}**.\n\n'
-        f'## 🎯 Looking for Group\nFind teammates in **{mention(guild, "looking-for-group")}**. Create events in **{mention(guild, "create-event")}** and browse public events in **{mention(guild, "public-events")}**.\n'
-        '`/lfg create` — create a scheduled event\n`/lfg manage` — manage events you created\n`/lfg join-code` — join a private event\nEvents do not require a game selection; event posts include a Google Calendar link.\n\n'
-        f'## 🤖 Bot Commands\nUse **{mention(guild, "bot-commands")}** for bot commands.\n\n'
-        '## 🎵 Music Bots\n**Jockie Music** (Apple Music, `m!`) and **Pancake** (Spotify, `p!`). Join a voice channel, then:\n'
-        '`play <song/link>` · `skip` · `pause` / `resume` · `queue`\n'
-        'Example: `m!play <Apple Music link>` or `p!play <Spotify link>`. Disconnect: `m!leave` / `p!stop`. More: `m!help`, `p!help`.\n\n'
-        f'## 💡 Suggestions\nOpen **{mention(guild, "suggestions")}** → **Submit Suggestion**. Ideas go privately to the team for review.\n\n'
-        f'## 🏆 Events\nGame nights: **{mention(guild, "community-events")}**. Tournaments & giveaways: **Coming Soon**.\n\n'
-        '## 🔊 Temporary Voice\n' + voice_copy
+        '## 🎵 Music Bots\nJoin a voice channel, then **Jockie Music** `m!play <song/link>` (stop: `m!leave`) '
+        'or **Pancake** `p!play <song/link>` (stop: `p!stop`). More: `m!help`, `p!help`.\n\n'
+        f'## 💡 Ideas\nOpen **{link("suggestions")}** → **Submit Suggestion**. Bot commands go in **{link("bot-commands")}**.\n\n'
         + ticket_reference(guild) + '\n\n' + guide_reference(guild)
     )
 
@@ -167,6 +172,8 @@ async def refresh_boards(guild):
             view=build_lfg_hub_view(),
             recover_match=lambda m: (m.content or '').startswith('# 🎉 Community Events'),
         )
+    from services import feature_guides
+    await feature_guides.refresh(guild)
 
 
 async def migrate_boards(guild, changed, failed):

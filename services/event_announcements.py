@@ -57,6 +57,10 @@ async def ensure_channel(guild):
         found = await parent.create_text_channel(CHANNEL_NAME, overwrites=channel_overwrites(guild, parent.overwrites),
             topic="Upcoming community events. Join from the event card.", reason="GamerHQ event announcements")
     db.set_setting(channel_key(guild.id), str(found.id))
+    if raw != str(found.id):
+        # The #guide links this channel; refresh it once the channel is known.
+        from services import feature_guides
+        await feature_guides.refresh(guild)
     return found
 
 

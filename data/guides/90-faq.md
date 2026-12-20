@@ -1,0 +1,11 @@
+# ❓ FAQ
+
+**I can't see a channel.** Right-click the server name and turn on **Show All Channels** (see **👀 Missing a channel?** above).
+**How do I get pings for my games?** Pick them in {choose-your-games}.
+**How do I join an event?** Press **Join** on the card in {public-events}. You get a DM reminder before it starts.
+**Can I create my own event?** Our Event Managers run the events. Suggest yours with **Create Event** in {create-event}.
+**How do I earn XP?** Be active: voice with others, events, Dailies, Say Thanks. Everything in {xp-progression}.
+**How do I change my member card?** {choose-your-roles} → **Update Profile**.
+**I stream. Can I play with the community?** Press **Apply as Streamer** in {applications}.
+**Someone breaks the rules or something is broken?** Open a private ticket in {need-support}. Only you and the team see it.
+**I have an idea for GamerHQ.** {suggestions} → **Submit Suggestion**.
