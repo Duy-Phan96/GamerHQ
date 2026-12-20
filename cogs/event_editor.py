@@ -125,7 +125,8 @@ class DetailsModal(EventTitleModal):
         super().__init__(builder)
         self.title_input.max_length = 100
         self.title_input.default = builder.title
-        self.game = discord.ui.TextInput(label="Game", default=builder.draft.get("game", ""), required=False, max_length=100)
+        self.game = discord.ui.TextInput(label="Game", default=builder.draft.get("game", ""), required=False, max_length=100,
+            placeholder="e.g. Valorant: a library game also shows the card in its channel")
         self.description = discord.ui.TextInput(label="Description", default=builder.draft.get("description", ""),
             required=False, max_length=4000, style=discord.TextStyle.paragraph)
         self.add_item(self.game)
@@ -138,13 +139,6 @@ class DetailsModal(EventTitleModal):
         self.voice_place = discord.ui.Label(text="Voice channel (optional)", component=self.voice_select,
             description="Pick an existing voice channel, e.g. Chill Lounge. Empty = temporary event voice.")
         self.add_item(self.voice_place)
-        role = getattr(builder, "game_role", None)
-        self.game_role_select = discord.ui.RoleSelect(min_values=0, max_values=1, required=False,
-            placeholder="No game role",
-            default_values=[discord.SelectDefaultValue(id=role, type=discord.SelectDefaultValueType.role)] if role else [])
-        self.game_role = discord.ui.Label(text="Game role (optional)", component=self.game_role_select,
-            description="Pick the game's role: the event card also appears in that game's channel.")
-        self.add_item(self.game_role)
 
     async def on_submit(self, interaction):
         if not await self.builder.interaction_check(interaction):
@@ -154,19 +148,11 @@ class DetailsModal(EventTitleModal):
         self.builder.draft.update(name=str(self.title_input).strip(), game=str(self.game), description=str(self.description))
         chosen = list(getattr(self.voice_select, "values", None) or ())
         self.builder.voice_place = chosen[0].id if chosen else None
-        roles = list(getattr(self.game_role_select, "values", None) or ())
-        if roles:
-            from services.event_game_link import game_for_role
-            game = game_for_role(roles[0].id)
-            if game is None:
-                return await interaction.response.send_message(
-                    "That role is not a game role. Pick the role of a game from the library, or leave it empty.",
-                    ephemeral=True)
-            self.builder.game_role = roles[0].id
-            if not str(self.game).strip():
-                self.builder.draft["game"] = game["name"][:100]
-        else:
-            self.builder.game_role = None
+        from services.event_game_link import match_game
+        game = match_game(str(self.game)) if str(self.game).strip() else None
+        self.builder.game_role = int(game["role_id"]) if game else None
+        if game:
+            self.builder.draft["game"] = game["name"][:100]
         self.builder.rebuild()
         await interaction.response.edit_message(content=self.builder.content(), view=self.builder)
 
@@ -619,6 +605,16 @@ class SkillEventEditor(discord.ui.View):
         days = ", ".join(option.label for option in field.options if option.value in selected) if field else ""
         return f"Every {days}" if days else "Choose weekdays"
 
+    def game_channel_note(self):
+        if not getattr(self, "game_role", None):
+            return " · not a library game, no game channel"
+        from services.event_game_link import game_for_role
+        try:
+            game = game_for_role(self.game_role)
+        except Exception:
+            game = None
+        return f" · card also in <#{game['channel_id']}>" if game and game.get("channel_id") else ""
+
     def voice_text(self):
         if self.voice_place:
             return f"<#{self.voice_place}> (existing channel)"
@@ -648,7 +644,7 @@ class SkillEventEditor(discord.ui.View):
         return (f"# 📅 {'Edit' if self.event_id else 'Create'} GamerHQ Event\n\n"
             f"**📝 Title:** {safe(self.title, 100)}\n"
             + ("🏆 **Official GamerHQ Event**\n" if self.draft.get("official") is True else "")
-            + (f"**Game:** {safe(self.draft['game'], 100)}\n" if self.draft.get("game") else "")
+            + (f"**Game:** {safe(self.draft['game'], 100)}{self.game_channel_note()}\n" if self.draft.get("game") else "")
             + (f"{safe(self.draft['description'], 180)}\n" if self.draft.get("description") else "")
             + f"**📅 Date:** {safe(date)}\n**🕐 Time:** {self._display_time()} · {safe(self.timezone_name)}\n"
             f"**👥 Players:** {self.max_players}\n**🔁 Repeat:** {self.recurrence_label()}\n"

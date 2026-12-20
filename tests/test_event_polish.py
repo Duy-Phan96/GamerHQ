@@ -245,6 +245,19 @@ class GameLinkAndDmToggleTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.link.game_for_role(700)["name"], "Valorant")
             self.assertIsNone(self.link.game_for_role(701))
 
+    def test_game_text_matches_library_game_by_name_or_alias(self):
+        games = [{"id": 5, "name": "Valorant", "role_id": 700, "channel_id": 800, "aliases_json": '["valo"]'},
+                 {"id": 6, "name": "Age of Empires", "role_id": 701, "channel_id": 801, "aliases_json": "[]"},
+                 {"id": 7, "name": "Age of Wonders", "role_id": 702, "channel_id": 802, "aliases_json": "[]"},
+                 {"id": 8, "name": "No Role Game", "role_id": None, "channel_id": None, "aliases_json": "[]"}]
+        with patch("database.db.get_all_games", return_value=games):
+            self.assertEqual(self.link.match_game("valorant ")["id"], 5)
+            self.assertEqual(self.link.match_game("Valo")["id"], 5)
+            self.assertEqual(self.link.match_game("empires")["id"], 6)
+            self.assertIsNone(self.link.match_game("Age of"))  # ambiguous
+            self.assertIsNone(self.link.match_game("No Role Game"))
+            self.assertIsNone(self.link.match_game("Chess"))
+
     async def test_card_copy_in_game_channel_once_per_session_and_retired(self):
         game = {"id": 5, "name": "Valorant", "role_id": 700, "channel_id": 800}
         self.link.set_role(1, "raid", 700)
