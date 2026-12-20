@@ -51,6 +51,11 @@ KEEP_SNAPSHOTS = 5
 KEEP_IMAGES = 3
 IMAGE_REPOSITORY = 'gamerhq-staging-auto'
 BASE_TAG = 'gamerhq-staging-auto:base'
+FLAT_TAG = 'gamerhq-staging-auto:flat'
+# Every overlay stacks ~20 layers on the active image. Too many layers make
+# overlayfs fail ("mount options is too long", 2026-12-20), so a deep base is
+# flattened into one layer first (docker export | import, config kept).
+MAX_BASE_LAYERS = 40
 OVERLAY_DOCKERFILE = 'deploy/staging/Dockerfile.auto-overlay'
 PRIVATE_SKILLS = 'deploy/staging/private-skills.json'
 BASE_INPUTS = ('requirements.txt', 'requirements.lock')
@@ -314,6 +319,45 @@ def image_file(docker, image, path):
     return docker.out(*SAFE_RUN, '--entrypoint', 'cat', image, path, check=False)
 
 
+def layer_count(docker, image):
+    raw = docker.out('image', 'inspect', image, '--format', '{{len .RootFS.Layers}}', check=False)
+    return int(raw) if raw.isdigit() else 0
+
+
+def _quoted(value):
+    return '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+
+def flatten(docker, image, scratch):
+    """One-layer copy of ``image`` with its runtime config (env, workdir, user, cmd)."""
+    config = json.loads(docker.out('image', 'inspect', image, '--format', '{{json .Config}}'))
+    changes = []
+    for entry in config.get('Env') or ():
+        name, _, value = entry.partition('=')
+        if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', name):
+            changes += ['--change', 'ENV %s=%s' % (name, _quoted(value))]
+    if config.get('WorkingDir'):
+        changes += ['--change', 'WORKDIR ' + config['WorkingDir']]
+    if config.get('User'):
+        changes += ['--change', 'USER ' + config['User']]
+    for key in ('Entrypoint', 'Cmd'):
+        if config.get(key):
+            changes += ['--change', '%s %s' % (key.upper(), json.dumps(config[key]))]
+    container = docker.out('create', '--pull', 'never', '--network', 'none', image)
+    archive = scratch / 'rootfs.tar'
+    try:
+        docker('export', '--output', str(archive), container, timeout=1800)
+    finally:
+        docker('rm', '--force', container, check=False)
+    try:
+        flat = docker.out('import', *changes, str(archive), FLAT_TAG, timeout=1800)
+    finally:
+        archive.unlink(missing_ok=True)
+    if not IMAGE_ID.fullmatch(flat):
+        raise Stop('FLATTEN_FAILED')
+    return flat
+
+
 def image_inventory(docker, image):
     raw = docker.out(*SAFE_RUN, '--entrypoint', 'python', image, '-I', '-c', INVENTORY)
     return json.loads(raw)
@@ -548,7 +592,11 @@ class Updater:
             # The .dockerignore allowlist keeps everything else out of the context.
             with (source / '.dockerignore').open('a') as ignore:
                 ignore.write('\n!private-wheels/\n!private-wheels/*.whl\n')
-            self.docker('image', 'tag', facts['image'], BASE_TAG)
+            base = facts['image']
+            if layer_count(self.docker, base) > MAX_BASE_LAYERS:
+                self.log('flattening base %s' % base)
+                base = flatten(self.docker, base, Path(scratch))
+            self.docker('image', 'tag', base, BASE_TAG)
             tag = '%s:c-%s' % (IMAGE_REPOSITORY, head[:12])
             build = self.docker('build', '--pull=false', '--file', str(source / OVERLAY_DOCKERFILE),
                                 '--build-arg', 'BASE_IMAGE=' + BASE_TAG, '--build-arg', 'VCS_REF=' + head,
