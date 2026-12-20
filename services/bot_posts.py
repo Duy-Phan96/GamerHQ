@@ -36,7 +36,7 @@ COMMUNITY_LIMIT = 3500
 TECHNICAL_LIMIT = 1800
 MAX_PREVIEWS = 5
 # Public, managed channels a post may target. Never private or Staff channels.
-CHANNELS = frozenset({'announcements', 'general', 'guide', 'community-events'})
+CHANNELS = frozenset({'announcements', 'general', 'guide', 'community-events', 'event-announcements'})
 
 
 @dataclass(frozen=True)

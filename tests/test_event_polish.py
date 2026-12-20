@@ -92,7 +92,7 @@ class AnnouncementTests(unittest.IsolatedAsyncioTestCase):
     def test_text_parses_as_editable_post_for_community_events(self):
         body = event_announcements.text(None, self.state, 2000000000, voice(), "https://discord.com/channels/1/7/8")
         post = bot_posts.parse(body, self.pid)
-        self.assertEqual(post.channel, "community-events")
+        self.assertEqual(post.channel, "event-announcements")
         self.assertEqual(post.title, "📣 Meet & Greet")
         self.assertIn("<t:2000000000:F>", post.community)
         self.assertIn("<#555>", post.community)
@@ -103,7 +103,8 @@ class AnnouncementTests(unittest.IsolatedAsyncioTestCase):
         guild = SimpleNamespace(id=1, owner_id=10, get_channel=lambda _: None, channels=[], text_channels=[])
         log = SimpleNamespace(send=AsyncMock(return_value=SimpleNamespace(jump_url="https://discord.com/x")))
         interaction = SimpleNamespace(guild=guild, followup=SimpleNamespace(send=AsyncMock()))
-        with patch("services.bot_posts.target_channel", return_value=object()), \
+        with patch("services.event_announcements.ensure_channel", AsyncMock()), \
+                patch("services.bot_posts.target_channel", return_value=object()), \
                 patch("services.server_log_service.channel", return_value=log), \
                 patch("services.event_reminders.public_card_url", return_value=None):
             await event_announcements.announce(interaction, self.state)
@@ -118,6 +119,51 @@ class AnnouncementTests(unittest.IsolatedAsyncioTestCase):
         self.state["config"]["visibility"] = "private"
         with self.assertRaisesRegex(ValueError, "public"):
             await event_announcements.announce(SimpleNamespace(guild=SimpleNamespace(id=1)), self.state)
+
+
+
+class AnnouncementChannelTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        db.init_db()
+        db.set_setting(event_announcements.channel_key(7), "")
+        db.set_setting("managed_category:7:events", "300")
+        self.everyone, self.me = object(), object()
+        self.parent = MagicMock(spec=discord.CategoryChannel)
+        self.parent.id, self.parent.overwrites = 300, {}
+        created = MagicMock(spec=discord.TextChannel)
+        created.id, created.name, created.category_id = 401, "📣・event-announcements", 300
+        self.parent.create_text_channel = AsyncMock(return_value=created)
+        self.created = created
+        self.text = []
+        channels = {300: self.parent, 401: created}
+        self.guild = SimpleNamespace(id=7, default_role=self.everyone, me=self.me, text_channels=self.text,
+                                     get_channel=lambda ident: channels.get(ident) if ident in self.live() else None)
+
+    def live(self):
+        return {300} | {c.id for c in self.text}
+
+    async def test_creates_read_only_channel_once_then_reuses_stored_id(self):
+        found = await event_announcements.ensure_channel(self.guild)
+        self.assertIs(found, self.created)
+        args = self.parent.create_text_channel.await_args
+        rights = args.kwargs["overwrites"]
+        self.assertFalse(rights[self.everyone].send_messages)
+        self.assertTrue(rights[self.everyone].view_channel)
+        self.assertTrue(rights[self.me].send_messages)
+        self.text.append(self.created)
+        self.assertIs(await event_announcements.ensure_channel(self.guild), self.created)
+        self.parent.create_text_channel.assert_awaited_once()
+
+    async def test_adopts_existing_channel_in_events_and_refuses_duplicates(self):
+        existing = MagicMock(spec=discord.TextChannel)
+        existing.id, existing.name, existing.category_id = 402, "event-announcements", 300
+        self.text.append(existing)
+        self.assertIs(await event_announcements.ensure_channel(self.guild), existing)
+        self.parent.create_text_channel.assert_not_awaited()
+        db.set_setting(event_announcements.channel_key(7), "")
+        self.text.append(existing)
+        with self.assertRaisesRegex(ValueError, "Several"):
+            await event_announcements.ensure_channel(self.guild)
 
 
 if __name__ == "__main__":

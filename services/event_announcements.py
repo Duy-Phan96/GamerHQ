@@ -1,17 +1,63 @@
-"""Announce a public event in #community-events (separate from #announcements).
+"""Announce a public event in #event-announcements (separate from #announcements).
 
 The event team presses **Announce Event** in the event menu. The bot prepares
 the text and shows a private preview in the Staff ``server-log``; like release
 announcements, the server owner can **Edit**, **Send** or **Skip** it. Nothing
 is posted publicly without that Send. One preview per event session.
+
+The bot creates the read-only channel in the mapped EVENTS category on first use
+(owner wish 2026-12-20) and stores its ID; an existing channel of that name in
+EVENTS is adopted, never duplicated.
 """
 from __future__ import annotations
 
 import discord
 
-from database import tenants
+from database import db, tenants
 
-CHANNEL = "community-events"
+CHANNEL = "event-announcements"
+CHANNEL_NAME = "📣・event-announcements"
+
+
+def channel_key(guild_id):
+    return f"managed_channel:{guild_id}:{CHANNEL}"
+
+
+def channel_overwrites(guild, current):
+    """Members read and react; only the bot posts. Unrelated overwrites are kept."""
+    rights = dict(current)
+    everyone = rights.get(guild.default_role, discord.PermissionOverwrite())
+    everyone.update(view_channel=True, read_message_history=True, send_messages=False,
+                    create_public_threads=False, create_private_threads=False)
+    rights[guild.default_role] = everyone
+    bot = rights.get(guild.me, discord.PermissionOverwrite())
+    bot.update(view_channel=True, send_messages=True, embed_links=True, read_message_history=True)
+    rights[guild.me] = bot
+    return rights
+
+
+async def ensure_channel(guild):
+    from services.onboarding_service import alias
+    raw = db.get_setting(channel_key(guild.id)) or ""
+    found = guild.get_channel(int(raw)) if raw.isdecimal() else None
+    if isinstance(found, discord.TextChannel):
+        return found
+    events = db.get_setting(f"managed_category:{guild.id}:events") or ""
+    parent = guild.get_channel(int(events)) if events.isdecimal() else None
+    if not isinstance(parent, discord.CategoryChannel):
+        raise ValueError("The EVENTS category is not mapped. Ask the owner to review the server structure.")
+    named = [c for c in guild.text_channels if alias(c.name) == CHANNEL]
+    if len(named) > 1:
+        raise ValueError("Several #event-announcements channels exist; review manually. Nothing was created.")
+    if named:
+        if named[0].category_id != parent.id:
+            raise ValueError("#event-announcements exists outside EVENTS; move it there first.")
+        found = named[0]
+    else:
+        found = await parent.create_text_channel(CHANNEL_NAME, overwrites=channel_overwrites(guild, parent.overwrites),
+            topic="Upcoming community events. Join from the event card.", reason="GamerHQ event announcements")
+    db.set_setting(channel_key(guild.id), str(found.id))
+    return found
 
 
 def _safe(value, limit):
@@ -53,9 +99,9 @@ async def announce(interaction, state):
     start_at = (state.get("nextSession") or {}).get("startAt")
     if type(start_at) is not int:
         raise ValueError("This event has no upcoming session to announce.")
+    await ensure_channel(guild)
     if bot_posts.target_channel(guild, CHANNEL) is None:
-        raise ValueError("The community-events channel is missing or the bot can't post there. "
-                         "Ask the owner to review the server structure.")
+        raise ValueError("The bot can't post in #event-announcements. Ask the owner to review its permissions.")
     place = event_voice_place.resolve(guild, state["id"])
     body = text(guild, state, start_at, place, event_reminders.public_card_url(guild, state["id"]))
     preview = await bot_posts.offer_event(guild, post_id(guild.id, state["id"], start_at), body)

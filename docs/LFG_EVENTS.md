@@ -56,7 +56,8 @@ admins, Event Managers) finds **Announce Event** under **Organizer & Team**. The
 prepares the text (description, time, voice channel, host, link to the card) as a
 private preview in the Staff `server-log`; the server owner presses **Edit**, **Send**
 or **Skip** exactly like release announcements (`services/bot_posts.py`). Send posts to
-`#community-events`. One preview per event session.
+`#event-announcements`, a read-only channel in EVENTS that the bot creates on the first
+Announce Event (or adopts if one already exists there; stored as `managed_channel:<guild>:event-announcements`). One preview per event session.
 
 See the [staging handoff](skills/event-manager-v2.md) for release dependencies
 and manual acceptance. The sections below describe the retained V1 flow.
