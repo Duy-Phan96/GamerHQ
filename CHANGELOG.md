@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Event cards no longer show the technical footer `GamerHQ LFG • <id>` (owner wish 2026-12-20). The bot recognises its cards by their own button IDs; older cards keep working and lose the footer on their next update (every card is refreshed once).
+- Owner feedback 2026-12-20 (after RC38): **Co-hosts** per event (Title & Details → *Co-hosts (optional)*, up to 3, Host-only `event_cohosts:<guild>:<event>`, no extra rights) are named with the organizer on the public card (**Hosts**), in **Details** and in **Announce Event**. Sent bot posts and event announcements keep an **Edit Posted Message** button in the Staff preview; the owner's edit changes the posted message in place (older sent previews get the button once on the next start). `@name` typed in the Edit form becomes a real member link when exactly one member matches (posts still never ping). Deleted old Twitch-beta channels (`#stream-updates`, `#streamer-commands`, `#choose-streamers`) are forgotten on start while the beta is off, so Server Check no longer reports them.
+
 ## [1.0.0-beta.2-rc39] - 2026-12-20
 
 Host-only fix release on the RC38 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13).
