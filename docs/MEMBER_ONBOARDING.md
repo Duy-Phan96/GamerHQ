@@ -192,3 +192,21 @@ Every persistent onboarding/profile object should answer these questions:
 
 Member onboarding should remain short and understandable. More advanced
 personalization belongs in GamerHQ's post-join profile/game selectors.
+
+## Channel visibility and Discord's native onboarding (decision 2026-12-20)
+
+While Discord's native onboarding is enabled, existing members do **not** get
+new channels in their channel list automatically, even when the channel is
+added to the default channels. They only see it via *Browse Channels* or the
+client option *Show All Channels*. Bots cannot change a member's channel
+selection. In addition, GamerHQ's native setup only allows text channels as
+default channels, so forums such as `#discussions` never reach new members
+either.
+
+Owner decision (2026-12-20): Discord's native onboarding stays **disabled**
+on GamerHQ servers so every new public channel from a patch is visible to all
+members. Profile, game and interest choices run through GamerHQ's own role
+panels. Verify on Staging first, then on Production. Note that confirming
+**Preview Native Setup** under `/server manage` → **Members** →
+**Member Onboarding** re-enables Discord onboarding; do not use it while this
+decision stands.
