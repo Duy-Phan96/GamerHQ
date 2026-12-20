@@ -545,6 +545,10 @@ async def apply(guild, owner, draft, bot=None):
             await gaming_chat_post.ensure(guild, bot, owner.id, changed, failed)
         from services import channel_labels
         await channel_labels.ensure(guild, changed, failed)
+        # Owner wish 2026-12-20: new public channels become Discord default
+        # channels, so members who join later see them without Browse Channels.
+        from services.member_onboarding_service import add_new_default_channels
+        await add_new_default_channels(guild, changed, failed)
         from services.community_forums import TAGS, ensure_starters
         if names & set(TAGS):
             try:

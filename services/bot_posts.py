@@ -46,6 +46,8 @@ class Post:
     title: str
     community: str
     technical: str
+    # Logical names of channels this post introduces (front matter ``new_channels``).
+    new_channels: tuple = ()
 
 
 def _state_key(guild_id, post_id):
@@ -84,7 +86,26 @@ def parse(text, post_id, *, require_expiry=False, today=None):
     technical = '\n'.join(sections.get('technical', [])).strip()
     if not title or not community:
         return None
-    return Post(post_id, channel, title[:200], community[:COMMUNITY_LIMIT], technical[:TECHNICAL_LIMIT])
+    new_channels = tuple(name for name in (part.strip().lstrip('#') for part in
+                                           meta.get('new_channels', '').split(','))
+                         if NAME_PATTERN.fullmatch(name))[:10]
+    return Post(post_id, channel, title[:200], community[:COMMUNITY_LIMIT], technical[:TECHNICAL_LIMIT],
+                new_channels)
+
+
+# Owner wish 2026-12-20: Discord does not add new channels to existing members'
+# channel list while server onboarding is on. A post that introduces channels
+# links them and says once how to see every new channel automatically.
+NEW_CHANNELS_HINT = ('Not in your channel list yet? Click a link above, or open **Browse Channels** '
+                     'at the top of the channel list. Tip: right-click the server name and turn on '
+                     '**Show All Channels**, then new channels appear automatically.')
+
+
+def new_channels_text(post):
+    if not post.new_channels:
+        return ''
+    links = ' · '.join('{' + name + '}' for name in post.new_channels)
+    return f'\n\n🆕 **New channels:** {links}\n{NEW_CHANNELS_HINT}'
 
 
 def _read(path):
@@ -193,7 +214,7 @@ def embeds(guild, post, *, public=False):
     Owner wish 2026-12-17: normal members do not need technical details, so
     Send posts the community text alone and the technical part stays in server-log.
     """
-    result = [discord.Embed(title=post.title, description=resolve(guild, post.community),
+    result = [discord.Embed(title=post.title, description=resolve(guild, post.community + new_channels_text(post)),
                             colour=discord.Colour.blurple())]
     if post.technical and not public:
         result.append(discord.Embed(title='🔧 Technical details (staff only, not posted)',

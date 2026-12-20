@@ -193,20 +193,28 @@ Every persistent onboarding/profile object should answer these questions:
 Member onboarding should remain short and understandable. More advanced
 personalization belongs in GamerHQ's post-join profile/game selectors.
 
-## Channel visibility and Discord's native onboarding (decision 2026-12-20)
+## New channels and existing members (owner test 2026-12-20)
 
-While Discord's native onboarding is enabled, existing members do **not** get
-new channels in their channel list automatically, even when the channel is
-added to the default channels. They only see it via *Browse Channels* or the
-client option *Show All Channels*. Bots cannot change a member's channel
-selection. In addition, GamerHQ's native setup only allows text channels as
-default channels, so forums such as `#discussions` never reach new members
-either.
+Discord does **not** add new channels to existing members' channel list, and no
+bot or server setting can. Tested on Staging with a normal member account:
+turning Discord onboarding off did not help, and adding the new channels as
+default channels with onboarding on only shows them under **Recommended** and
+in **Browse Channels**. Bots cannot change a member's channel selection.
 
-Owner decision (2026-12-20): Discord's native onboarding stays **disabled**
-on GamerHQ servers so every new public channel from a patch is visible to all
-members. Profile, game and interest choices run through GamerHQ's own role
-panels. Verify on Staging first, then on Production. Note that confirming
-**Preview Native Setup** under `/server manage` → **Members** →
-**Member Onboarding** re-enables Discord onboarding; do not use it while this
-decision stands.
+What GamerHQ does instead:
+
+1. **Server Structure → Apply Template** adds new public Core boards (text
+   channels and forums such as `#discussions`, `#hobbies`) to Discord's
+   onboarding default channels, so members who join later get them
+   (`member_onboarding_service.add_new_default_channels`). Additive only: no
+   default channel is removed, questions, enabled state and mode stay
+   unchanged, nothing happens while onboarding is off or an owner publication
+   is unconfirmed. Forums are allowed as default channels and never count
+   toward Discord's 7 public / 5 writable text minimum.
+2. A release announcement can list its new channels with front matter
+   `new_channels: discussions, hobbies`. The post then links them and explains
+   **Browse Channels** and **Show All Channels**
+   (see `docs/development/RELEASE_ANNOUNCEMENTS.md`).
+3. The `#guide` entry **👀 Missing a channel?** (`data/guides/05-missing-channels.md`)
+   tells members once how to turn on **Show All Channels**; after that every
+   new channel appears automatically for them.
