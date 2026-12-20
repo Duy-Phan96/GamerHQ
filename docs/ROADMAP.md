@@ -52,6 +52,8 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- `#faq` as its own channel in START HERE, one-time `#guide` cleanup (old Temporary Voice, Streamer Hub and duplicate guide messages), main guide refreshed on start, `#looking-for-group` retired (owner 2026-12-20).
+
 - Role cleanup (owner 2026-12-20): **Roles & Permissions → Cleanup Roles** also offers roles of hidden games and duplicate moderator roles such as *Community Mod* (merged into the mapped Moderator role). Preview, selection and confirmation as before.
 
 ### Shipped in RC38 (2026-12-20)

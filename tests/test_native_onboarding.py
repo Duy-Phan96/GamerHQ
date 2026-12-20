@@ -208,7 +208,7 @@ class RecommendedOnboardingTests(unittest.IsolatedAsyncioTestCase):
         self.category.permissions_for.return_value = discord.Permissions(view_channel=True)
         self.channels[900] = self.category
         names = ("welcome", "rules", "announcements", "choose-your-games",
-                 "choose-your-roles", "guide", "looking-for-group")
+                 "choose-your-roles", "guide", "faq")
         self.mapping = {}
         for cid, name in zip(range(200, 207), names):
             self.channels[cid].category_id = 900

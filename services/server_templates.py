@@ -25,7 +25,7 @@ class ServerTemplate:
 
 
 GAMERHQ = ServerTemplate('gamerhq-gaming-community', 'GamerHQ Gaming Community', (
-    'welcome', 'rules', 'guide', 'choose-your-roles', 'choose-your-games', 'create-event', 'looking-for-group',
+    'welcome', 'rules', 'guide', 'choose-your-roles', 'choose-your-games', 'create-event',
     'community-events', 'suggestions', 'need-support', 'manage-voice', 'applications',
 ), staff_access=True, recommended_onboarding_categories=(
     'start-here', 'community', 'partners-benefits', 'events',
@@ -543,6 +543,8 @@ async def apply(guild, owner, draft, bot=None):
         if 'gaming-chat' in names:
             from services import gaming_chat_post
             await gaming_chat_post.ensure(guild, bot, owner.id, changed, failed)
+        from services import faq_channel
+        await faq_channel.ensure(guild, changed, failed)
         from services import channel_labels
         await channel_labels.ensure(guild, changed, failed)
         # Owner wish 2026-12-20: new public channels become Discord default
