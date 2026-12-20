@@ -79,8 +79,17 @@ async def startup(guild, bot):
         '\n\n**Status**\n✅ Startup successful\n✅ Database ready\n✅ Persistent views loaded')
     from services.feature_guides import sync as sync_guides
     await sync_guides(guild)
-    from services.bot_posts import offer
+    from services.bot_posts import offer, restore_sent_views
     await offer(guild, version)
+    try:
+        from services.streamer_hub_service import forget_deleted_channels
+        forget_deleted_channels(guild)
+    except Exception:
+        log.warning('Legacy streamer channel mappings were not reviewed; no retry needed.')
+    try:
+        await restore_sent_views(guild)
+    except Exception:
+        log.warning('Sent bot post previews were not refreshed; no retry needed.')
     from services.feature_selftest import after_deploy
     try:
         await after_deploy(guild, bot)
