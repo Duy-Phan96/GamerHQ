@@ -235,15 +235,24 @@ def render_cleanup_preview(selected) -> str:
         "The following roles will be permanently deleted:",
         "",
     ]
-    for role, reason in selected:
-        count = len(role.members)
-        lines.append(f"• **{role.name}** — 👥 {count} member{'s' if count != 1 else ''}")
-        lines.append(f"  ↳ {reason}")
-    lines.extend([
+    footer = [
         "",
         f"**{len(selected)} role(s)** selected • **{len(unique_members)} unique member(s)** affected",
         "Members using these roles will lose them.",
-    ])
+    ]
+    # Discord rejects messages over 2000 characters (RC40: Continue failed with
+    # many hidden-game roles). Keep one line per role and shorten the list.
+    budget = 1900 - len("\n".join(lines + footer))
+    for index, (role, reason) in enumerate(selected):
+        count = len(role.members)
+        line = f"• **{role.name}** — 👥 {count} · {reason}"[:180]
+        rest = len(selected) - index - 1
+        if len(line) + 1 + (len(f"… and {rest} more") + 1 if rest else 0) > budget:
+            lines.append(f"… and {len(selected) - index} more")
+            break
+        lines.append(line)
+        budget -= len(line) + 1
+    lines.extend(footer)
     return "\n".join(lines)
 
 

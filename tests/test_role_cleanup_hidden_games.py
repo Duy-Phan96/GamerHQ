@@ -135,3 +135,23 @@ class ModeratorAliasTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PreviewLengthTests(unittest.TestCase):
+    def test_preview_with_25_long_roles_fits_discord_limit(self):
+        from cogs.server import render_cleanup_preview
+        selected = []
+        for n in range(25):
+            role = Role(100 + n, f'🎮 League of Legends: Wild Rift Variant {n:02d}', n)
+            role.members = [SimpleNamespace(id=n)]
+            selected.append((role, f'role of hidden game League of Legends: Wild Rift Variant {n:02d} (chat and history stay)'))
+        text = render_cleanup_preview(selected)
+        self.assertLessEqual(len(text), 2000)
+        self.assertIn('25 role(s)', text)
+        self.assertIn('more', text)
+
+    def test_short_preview_lists_every_role(self):
+        from cogs.server import render_cleanup_preview
+        text = render_cleanup_preview([(Role(1, '⛏ Moderator', 1), 'duplicate')])
+        self.assertIn('⛏ Moderator', text)
+        self.assertNotIn('more', text)
