@@ -130,6 +130,14 @@ class DetailsModal(EventTitleModal):
             required=False, max_length=4000, style=discord.TextStyle.paragraph)
         self.add_item(self.game)
         self.add_item(self.description)
+        from services.event_voice_place import VOICE_TYPES
+        place = getattr(builder, "voice_place", None)
+        self.voice_select = discord.ui.ChannelSelect(channel_types=list(VOICE_TYPES), min_values=0, max_values=1,
+            required=False, placeholder="Temporary event voice (default)",
+            default_values=[discord.SelectDefaultValue(id=place, type=discord.SelectDefaultValueType.channel)] if place else [])
+        self.voice_place = discord.ui.Label(text="Voice channel (optional)", component=self.voice_select,
+            description="Pick an existing voice channel, e.g. Chill Lounge. Empty = temporary event voice.")
+        self.add_item(self.voice_place)
 
     async def on_submit(self, interaction):
         if not await self.builder.interaction_check(interaction):
@@ -137,6 +145,8 @@ class DetailsModal(EventTitleModal):
         if not str(self.title_input).strip():
             return await interaction.response.send_message("Please enter an event title.", ephemeral=True)
         self.builder.draft.update(name=str(self.title_input).strip(), game=str(self.game), description=str(self.description))
+        chosen = list(getattr(self.voice_select, "values", None) or ())
+        self.builder.voice_place = chosen[0].id if chosen else None
         self.builder.rebuild()
         await interaction.response.edit_message(content=self.builder.content(), view=self.builder)
 
@@ -548,6 +558,11 @@ class SkillEventEditor(discord.ui.View):
         self.recurring_days = list(draft.get("weekdays", []))
         self.request_id, self.reviewed = secrets.token_hex(16), None
         self.submitted, self.saving = False, asyncio.Lock()
+        self.voice_place = None
+        if event_id and guild_id:
+            from services import event_voice_place
+            self.voice_place = event_voice_place.get(guild_id, event_id)
+        self.original_voice_place = self.voice_place
         self.rebuild()
 
     # Transient presentation properties expected by the existing builder controls.
@@ -579,6 +594,11 @@ class SkillEventEditor(discord.ui.View):
         days = ", ".join(option.label for option in field.options if option.value in selected) if field else ""
         return f"Every {days}" if days else "Choose weekdays"
 
+    def voice_text(self):
+        if self.voice_place:
+            return f"<#{self.voice_place}> (existing channel)"
+        return "On" if self.draft.get("voiceEnabled") else "Off"
+
     def reminders_enabled(self):
         return self.draft.get("remindersEnabled", self.draft.get("voiceEnabled", False))
 
@@ -607,7 +627,7 @@ class SkillEventEditor(discord.ui.View):
             + (f"{safe(self.draft['description'], 180)}\n" if self.draft.get("description") else "")
             + f"**📅 Date:** {safe(date)}\n**🕐 Time:** {self._display_time()} · {safe(self.timezone_name)}\n"
             f"**👥 Players:** {self.max_players}\n**🔁 Repeat:** {self.recurrence_label()}\n"
-            f"**🔔 Reminder:** {lead}\n**🔊 Event voice:** {'On' if self.draft.get('voiceEnabled') else 'Off'}\n**👁️ Visibility:** {'🌐 Public' if self.draft.get('visibility') == 'public' else '🔒 Private · Invite only'}\n"
+            f"**🔔 Reminder:** {lead}\n**🔊 Event voice:** {self.voice_text()}\n**👁️ Visibility:** {'🌐 Public' if self.draft.get('visibility') == 'public' else '🔒 Private · Invite only'}\n"
             "Discord will display the final event in each member's local time.")
 
     async def interaction_check(self, interaction):
@@ -633,7 +653,7 @@ class SkillEventEditor(discord.ui.View):
         return {**self.draft, **({"eventId": self.event_id, "revision": self.revision} if self.event_id else
             {"requestId": self.request_id, "ownerId": str(self.actor_id)})}
 
-    @discord.ui.button(label="Title", emoji="✏️", style=discord.ButtonStyle.secondary, row=4)
+    @discord.ui.button(label="Title & Details", emoji="✏️", style=discord.ButtonStyle.secondary, row=4)
     async def edit_title(self, interaction, button):
         if await self.interaction_check(interaction):
             await interaction.response.send_modal(DetailsModal(self))
@@ -726,6 +746,9 @@ class SkillEventEditor(discord.ui.View):
                 result = await api(interaction, "update" if self.event_id else "create", self.payload())
                 self.submitted = True
                 event = result["event"]
+                if self.voice_place != self.original_voice_place and getattr(interaction, "guild", None) is not None:
+                    from services import event_voice_place
+                    event_voice_place.set_place(interaction.guild.id, event["id"], self.voice_place)
                 synchronized = False
                 try:
                     synced = await api(interaction, "reconcile", {"eventId": event["id"]})

@@ -82,6 +82,29 @@ def supports_event_scoped_voice(interaction):
         for api in registry.get(SKILL).manifest.management_apis.exposes))
 
 
+async def send_voice_place(interaction, member, place):
+    """Fixed meeting place: an existing (non-private) voice channel such as Chill Lounge."""
+    guild = interaction.guild
+    if not place.permissions_for(member).connect:
+        raise PermissionError("You can't join this event's voice channel. Ask a moderator.")
+    source = getattr(getattr(member, "voice", None), "channel", None)
+    if source is not None and source.id == place.id:
+        return await interaction.followup.send(f"You are already in <#{place.id}>.", ephemeral=True,
+                                               allowed_mentions=discord.AllowedMentions.none())
+    if (source is not None and source.guild.id == guild.id and guild.me is not None
+            and source.permissions_for(guild.me).move_members and place.permissions_for(guild.me).move_members):
+        try:
+            await member.move_to(place, reason="Participant requested Join Event Voice")
+            return await interaction.followup.send(f"You were moved to <#{place.id}>.", ephemeral=True,
+                                                   allowed_mentions=discord.AllowedMentions.none())
+        except (discord.HTTPException, TimeoutError, OSError):
+            pass
+    view = discord.ui.View()
+    view.add_item(discord.ui.Button(label="Join Voice", url=f"https://discord.com/channels/{guild.id}/{place.id}"))
+    await interaction.followup.send(f"This event meets in <#{place.id}>.", view=view, ephemeral=True,
+                                   allowed_mentions=discord.AllowedMentions.none())
+
+
 async def join_event_voice(interaction, event_id):
     """A persistent card is only an entry point, not participation authority."""
     guild = interaction.guild
@@ -96,6 +119,10 @@ async def join_event_voice(interaction, event_id):
     state = result["state"]
     if state.get("id") != event_id or state["status"] != "active":
         raise ValueError("This event is not active.")
+    from services import event_voice_place
+    place = event_voice_place.resolve(guild, event_id)
+    if place is not None:
+        return await send_voice_place(interaction, member, place)
     if state["config"].get("voiceEnabled") is not True:
         raise ValueError("Event voice is off. Ask the host to enable Temporary voice channel in Event Settings.")
     scoped = supports_event_scoped_voice(interaction)
@@ -981,6 +1008,11 @@ class EventManager(commands.Cog):
         if action == "confirm-attendance":
             from cogs.event_completion import open_completion
             return await open_completion(self, interaction, state, result.get("history", {}).get("occurrences", ()))
+        if action == "announce":
+            if not can_create_events(interaction.user):
+                raise PermissionError("Only the event team can announce events.")
+            from services import event_announcements
+            return await event_announcements.announce(interaction, state)
         if action == "assign-organizer":
             if state.get("official") is not True or state.get("canReassignOfficial") is not True:
                 raise PermissionError("Only a current administrator may assign an official organizer.")
