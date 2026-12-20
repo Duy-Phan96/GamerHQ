@@ -86,6 +86,10 @@ async def inspect_role(guild, kind, role_id):
     for channel in channels:
         overwrite = channel.overwrites_for(role)
         allow, _ = overwrite.pair()
+        if kind == STREAMER:
+            from services.streamer_area import is_guide_grant
+            if is_guide_grant(channel, role, overwrite):
+                continue  # Exact reviewed grant on #streamer-guide / #streamer-lounge (owner 2026-12-20).
         if allow.value & ~allowed_mask(kind, channel=True):
             raise ServerMessageError('The selected role has an unexpected channel permission grant.')
         if overwrite.view_channel is True:
