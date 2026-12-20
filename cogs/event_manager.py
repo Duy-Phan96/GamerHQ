@@ -82,6 +82,121 @@ def supports_event_scoped_voice(interaction):
         for api in registry.get(SKILL).manifest.management_apis.exposes))
 
 
+async def send_voice_place(interaction, member, place):
+    """Fixed meeting place: an existing (non-private) voice channel such as Chill Lounge."""
+    guild = interaction.guild
+    if not place.permissions_for(member).connect:
+        raise PermissionError("You can't join this event's voice channel. Ask a moderator.")
+    source = getattr(getattr(member, "voice", None), "channel", None)
+    if source is not None and source.id == place.id:
+        return await interaction.followup.send(f"You are already in <#{place.id}>.", ephemeral=True,
+                                               allowed_mentions=discord.AllowedMentions.none())
+    if (source is not None and source.guild.id == guild.id and guild.me is not None
+            and source.permissions_for(guild.me).move_members and place.permissions_for(guild.me).move_members):
+        try:
+            await member.move_to(place, reason="Participant requested Join Event Voice")
+            return await interaction.followup.send(f"You were moved to <#{place.id}>.", ephemeral=True,
+                                                   allowed_mentions=discord.AllowedMentions.none())
+        except (discord.HTTPException, TimeoutError, OSError):
+            pass
+    view = discord.ui.View()
+    view.add_item(discord.ui.Button(label="Join Voice", url=f"https://discord.com/channels/{guild.id}/{place.id}"))
+    await interaction.followup.send(f"This event meets in <#{place.id}>.", view=view, ephemeral=True,
+                                   allowed_mentions=discord.AllowedMentions.none())
+
+
+def _session_row(result, start_at):
+    return next((row for row in result.get("history", {}).get("occurrences", ())
+                 if row.get("startAt") == start_at), None)
+
+
+def _takes_part(member, state, row):
+    actor = str(member.id)
+    if actor in state.get("revokedAccess", ()):
+        return False
+    return (actor == state.get("ownerId") or can_manage(member, state)
+            or bool(row and actor in row.get("participants", ())))
+
+
+async def public_card_voice(interaction, event_id, start_at):
+    """Join Voice on the public card: only for players of this session (owner wish 2026-12-20)."""
+    result = await call(interaction, "get", {"eventId": event_id})
+    state = result["state"]
+    if not _takes_part(interaction.user, state, _session_row(result, start_at)):
+        return await interaction.followup.send(
+            "Join the event first with **Join** on the card, then you can enter its voice channel.",
+            ephemeral=True)
+    from services import event_voice_place
+    place = event_voice_place.resolve(interaction.guild, event_id)
+    if place is not None:
+        member = await interaction.guild.fetch_member(interaction.user.id)
+        return await send_voice_place(interaction, member, place)
+    await join_event_voice(interaction, event_id)
+
+
+class EventDetailsView(discord.ui.View):
+    def __init__(self, cog, actor_id, event_id, *, joined=True):
+        super().__init__(timeout=600)
+        self.cog, self.actor_id, self.event_id = cog, actor_id, event_id
+        if not joined:
+            # Owner wish 2026-12-20: visible but greyed out until the member joins.
+            self.manage.disabled = True
+            self.manage.label = "My Options (join first)"
+
+    async def interaction_check(self, interaction):
+        return interaction.user.id == self.actor_id
+
+    @discord.ui.button(label="My Options", emoji="⚙️", style=discord.ButtonStyle.secondary)
+    async def manage(self, interaction, button):
+        await interaction.response.defer(ephemeral=True)
+        try:
+            await self.cog.action(interaction, self.event_id, "manage")
+        except (ValueError, PermissionError, ManagementConflictError) as error:
+            await interaction.followup.send(str(error)[:300], ephemeral=True)
+
+
+def details_embed(guild, state, row, start_at, place=None):
+    config = state["config"]
+    embed = discord.Embed(title=safe(config["name"], 200),
+                          description=safe(config.get("description") or "", 4000) or "No description yet.",
+                          colour=discord.Colour.blurple())
+    owner = str(state.get("ownerId") or "")
+    if owner.isdecimal():
+        embed.add_field(name="Host", value=f"<@{owner}>")
+    if config.get("game"):
+        embed.add_field(name="Game", value=safe(config["game"], 100))
+    embed.add_field(name="Next session", value=f"<t:{start_at}:F>\n<t:{start_at}:R> · your time zone", inline=False)
+    recurring = config.get("kind") == "recurring"
+    embed.add_field(name="Type", value="🔁 Recurring event" if recurring else "📅 One-time event")
+    if state.get("summary"):
+        embed.add_field(name="Schedule", value=safe(state["summary"], 300), inline=False)
+    if place is not None:
+        embed.add_field(name="Voice", value=f"🔊 <#{place.id}>")
+    elif config.get("voiceEnabled"):
+        embed.add_field(name="Voice", value="A voice channel opens when the first player joins.")
+    players = list((row or {}).get("participants", ()))
+    shown = " ".join(f"<@{p}>" for p in players[:20] if str(p).isdecimal()) or "Nobody yet. Be the first!"
+    embed.add_field(name=f"Players ({len(players)}/{config['maxPlayers']})", value=shown, inline=False)
+    embed.set_footer(text="Press Join on the card to take part. Players get a reminder before it starts "
+                          "and can use My Options.")
+    return embed
+
+
+async def send_event_details(cog, interaction, event_id, start_at):
+    """Details tells members about the event; options only for people who take part."""
+    result = await call(interaction, "get", {"eventId": event_id})
+    state = result["state"]
+    if state["status"] != "active" or state["config"]["visibility"] != "public":
+        raise ValueError("This event is no longer publicly available.")
+    row = _session_row(result, start_at)
+    from services import event_voice_place
+    place = event_voice_place.resolve(interaction.guild, event_id)
+    member_of = _takes_part(interaction.user, state, row) or str(interaction.user.id) in state.get("members", ())
+    view = EventDetailsView(cog, interaction.user.id, event_id, joined=member_of)
+    await interaction.followup.send(embed=details_embed(interaction.guild, state, row, start_at, place),
+                                   view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
+
 async def join_event_voice(interaction, event_id):
     """A persistent card is only an entry point, not participation authority."""
     guild = interaction.guild
@@ -96,6 +211,10 @@ async def join_event_voice(interaction, event_id):
     state = result["state"]
     if state.get("id") != event_id or state["status"] != "active":
         raise ValueError("This event is not active.")
+    from services import event_voice_place
+    place = event_voice_place.resolve(guild, event_id)
+    if place is not None:
+        return await send_voice_place(interaction, member, place)
     if state["config"].get("voiceEnabled") is not True:
         raise ValueError("Event voice is off. Ask the host to enable Temporary voice channel in Event Settings.")
     scoped = supports_event_scoped_voice(interaction)
@@ -422,6 +541,8 @@ async def call(interaction, operation, payload, *, after_member_change=False, no
     runtime = interaction.client.skill_runtime
     if not runtime.registry.contains(SKILL):
         raise ValueError("The reviewed Event Manager package is unavailable in this Host.")
+    if operation == "create" and not can_create_events(interaction.user):
+        raise PermissionError("Events are set up by the event team. Use Suggest an Event instead.")
     if operation in {"cleanup-list", "cleanup-preview", "cleanup"}:
         rights = interaction.user.guild_permissions
         if not (rights.administrator or rights.manage_guild):
@@ -570,7 +691,73 @@ async def announce_host_transfer(interaction, event_id, result):
     )
 
 
-async def open_editor(interaction, event_id=None, *, players=False, convert=False):
+CREATION_POLICY_KEY = "event_creation_policy:{}"
+CREATION_POLICIES = ("team", "everyone")
+
+
+def creation_policy(guild_id):
+    value = db.get_setting(CREATION_POLICY_KEY.format(guild_id))
+    return value if value in CREATION_POLICIES else "team"
+
+
+def can_create_events(member):
+    """Events V2 (owner 2026-12-17): admins and Event Managers create events.
+
+    Members and streamers suggest an event instead; the event team sets it up.
+    The Event Manager role is the owner-reviewed recruitment mapping, by ID.
+    """
+    guild = getattr(member, "guild", None)
+    if guild is None or getattr(member, "bot", False):
+        return False
+    if creation_policy(guild.id) == "everyone":
+        return True
+    perms = member.guild_permissions
+    if member.id == guild.owner_id or perms.administrator or perms.manage_guild:
+        return True
+    from services import team_recruitment_roles as roles
+    bound = roles.mapping(guild, roles.EVENT)
+    return bool(isinstance(bound, dict) and type(bound.get("role_id")) is int
+                and roles.holds(member, bound["role_id"]))
+
+
+class SuggestEventRedirect(discord.ui.View):
+    """Private answer to Create Event for members outside the event team."""
+
+    def __init__(self, actor_id):
+        super().__init__(timeout=300)
+        self.actor_id = actor_id
+
+    @discord.ui.button(label="Suggest an Event", emoji="💡", style=discord.ButtonStyle.primary)
+    async def suggest(self, interaction, button):
+        from cogs.tickets import EventRequestModal
+        from services import ticket_service as tickets
+        if interaction.user.id != self.actor_id:
+            return await interaction.response.send_message("This button belongs to another member.", ephemeral=True)
+        if tickets.event_request_role(interaction.guild) is None:
+            return await interaction.response.send_message(
+                "Event suggestions open once the event team is set up. Until then, share your idea in suggestions.",
+                ephemeral=True)
+        await interaction.response.send_modal(EventRequestModal(interaction, bound_entry=False))
+
+
+async def redirect_to_suggestion(interaction):
+    from services import ticket_service as tickets
+    streamer = tickets.streamer_member(interaction.guild, interaction.user)
+    text = ("# 🎥 Your Streamer Slot\n"
+            "Stream events are set up by the event team. Fill in the short form with game, "
+            "day, time and how often you want to go live with the community. "
+            "After review you host the event yourself."
+            if streamer else
+            "# 💡 Suggest an Event\n"
+            "Events on this server are run by the event team. Have an idea for a game night? "
+            "Suggest it, ideally as a weekly event, and the team sets it up with you.")
+    await interaction.followup.send(text, view=SuggestEventRedirect(interaction.user.id), ephemeral=True,
+                                    allowed_mentions=discord.AllowedMentions.none())
+
+
+async def open_editor(interaction, event_id=None, *, players=False, convert=False, prefill=None):
+    if not event_id and not can_create_events(interaction.user):
+        return await redirect_to_suggestion(interaction)
     if event_id:
         result = await call(interaction, "get", {"eventId": event_id})
         if not can_manage(interaction.user, result["state"]):
@@ -588,6 +775,17 @@ async def open_editor(interaction, event_id=None, *, players=False, convert=Fals
         draft["members"] = str(interaction.user.id)
         title = db.get_setting(f"event_manager_default_title:{interaction.guild.id}")
         draft["name"] = title.strip() if isinstance(title, str) and 0 < len(title.strip()) <= 100 else "GamerHQ Event"
+        if prefill:
+            # Event request hand-off: start from the member's suggestion.
+            # The Skill still validates every field before Create Event.
+            if isinstance(prefill.get("name"), str) and 0 < len(prefill["name"].strip()) <= 100:
+                draft["name"] = prefill["name"].strip()
+            for key in ("description", "game"):
+                if key in draft and isinstance(prefill.get(key), str) and prefill[key].strip():
+                    draft[key] = prefill[key].strip()
+            extra = [str(int(user)) for user in prefill.get("members", ()) if str(user).isdecimal()]
+            if extra:
+                draft["members"] = ",".join(dict.fromkeys([str(interaction.user.id), *extra]))
         if "remindersEnabled" in draft:
             reminder = db.get_setting(f"event_manager_default_reminder:{interaction.guild.id}")
             if reminder not in ("off", "5", "15", "30", "45"):
@@ -598,13 +796,16 @@ async def open_editor(interaction, event_id=None, *, players=False, convert=Fals
     policy = None
     if supports_applications(interaction):
         policy = editor_policy(await call(interaction, "describe", {}) if event_id else result)
+    official = await official_policy(interaction, result) if not event_id else None
+    if official and prefill and prefill.get("official") is True:
+        draft["official"] = True
     schema = interaction.client.skill_runtime.management_ui_schema(SKILL)
     collection = next(field.collection for section in schema.sections for field in section.fields if field.collection)
     view = SkillEventEditor(interaction.user.id, collection.item_fields, draft, event_id=event_id, revision=revision,
         guild_id=interaction.guild.id, legacy_schedule=bool(event_id and result["state"].get("legacyRecurrence")),
         owner_id=result["state"].get("ownerId") if event_id else None, participation_policy=policy,
         application_native=not event_id or not any(key in result["state"] for key in ("legacy", "legacyEventIds", "legacyRecurrence")),
-        official_policy=await official_policy(interaction, result) if not event_id else None)
+        official_policy=official)
     if players:
         from cogs.event_editor import ParticipantsView
         view = ParticipantsView(view)
@@ -751,6 +952,13 @@ class EventManager(commands.Cog):
                     guild.id, type(error).__name__)
 
             try:
+                from services import streamer_schedule
+                await streamer_schedule.sync(self.bot.skill_runtime, guild)
+            except Exception as error:
+                logging.getLogger(__name__).warning("Stream schedule synchronization pending guild=%s error=%s",
+                    guild.id, type(error).__name__)
+
+            try:
                 from services import event_reminders
                 await event_reminders.sync(self.bot.skill_runtime, guild)
             except Exception as error:
@@ -848,6 +1056,13 @@ class EventManager(commands.Cog):
             return await show_review(self, interaction, event_id)
         if action in ("switch-event", "server-events"):
             return await self.navigate(interaction, "manage", ignore_channel=True, server=action == "server-events")
+        if action == "dm-reminders":
+            from services.event_reminders import dm_enabled, set_dm_enabled
+            enabled = not dm_enabled(interaction.guild.id, str(interaction.user.id))
+            set_dm_enabled(interaction.guild.id, str(interaction.user.id), enabled)
+            return await interaction.followup.send(
+                "🔔 You get a personal DM before your events start." if enabled else
+                "🔕 Personal reminder DMs are off. The event chat still gets its reminder.", ephemeral=True)
         if action == "attendance-plan":
             plan = await call(interaction, "attendance-plan", {"eventId": event_id, "days": 28})
             view = AttendanceView(self, interaction, event_id, plan)
@@ -892,6 +1107,11 @@ class EventManager(commands.Cog):
         if action == "confirm-attendance":
             from cogs.event_completion import open_completion
             return await open_completion(self, interaction, state, result.get("history", {}).get("occurrences", ()))
+        if action == "announce":
+            if not can_create_events(interaction.user):
+                raise PermissionError("Only the event team can announce events.")
+            from services import event_announcements
+            return await event_announcements.announce(interaction, state)
         if action == "assign-organizer":
             if state.get("official") is not True or state.get("canReassignOfficial") is not True:
                 raise PermissionError("Only a current administrator may assign an official organizer.")
@@ -1086,6 +1306,34 @@ class EventManager(commands.Cog):
         await interaction.response.defer(ephemeral=True)
         await self.navigate(interaction, "convert")
 
+    @lfg.command(name="streamer-hub-setup", description="Create or repair the Streamer area (role, guide, calendar, events, cards).")
+    @app_commands.checks.has_permissions(manage_guild=True)
+    async def streamer_hub_setup(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True)
+        from services import streamer_area, streamer_schedule
+        changed, failed = [], []
+        ok = await streamer_area.ensure(interaction.guild, changed, failed)
+        if ok:
+            try:
+                await streamer_schedule.sync(self.bot.skill_runtime, interaction.guild)
+            except Exception as error:
+                failed.append(f"[STREAMERS] Calendar refresh pending: {type(error).__name__}")
+        lines = changed + failed or ["[STREAMERS] Everything is already set up."]
+        await interaction.followup.send("\n".join(lines)[:1900], ephemeral=True,
+                                        allowed_mentions=discord.AllowedMentions.none())
+
+    @lfg.command(name="creation-policy", description="Choose who can create events: the event team or everyone.")
+    @app_commands.checks.has_permissions(manage_guild=True)
+    @app_commands.choices(policy=[app_commands.Choice(name="Event team only (members suggest)", value="team"),
+                                  app_commands.Choice(name="Everyone", value="everyone")])
+    async def creation_policy_command(self, interaction: discord.Interaction, policy: app_commands.Choice[str]):
+        if not interaction.guild or policy.value not in CREATION_POLICIES:
+            raise ValueError("Choose a policy in your server.")
+        db.set_setting(CREATION_POLICY_KEY.format(interaction.guild.id), policy.value)
+        await interaction.response.send_message(
+            "Event creation: event team only. Members and streamers use Suggest an Event."
+            if policy.value == "team" else "Event creation: everyone can create events.", ephemeral=True)
+
     @lfg.command(name="default-title", description="Set the default title for new events on this server.")
     @app_commands.checks.has_permissions(manage_guild=True)
     async def default_title(self, interaction: discord.Interaction, title: str):
@@ -1099,7 +1347,7 @@ class EventManager(commands.Cog):
     async def on_interaction(self, interaction):
         data = interaction.data or {}
         custom_id = str(data.get("custom_id", ""))
-        public = re.fullmatch(r"gamerhq:lfg-card:(join|apply|leave|details|share):([0-9a-f]{32}):([0-9]{1,12})", custom_id)
+        public = re.fullmatch(r"gamerhq:lfg-card:(join|apply|leave|details|share|voice):([0-9a-f]{32}):([0-9]{1,12})", custom_id)
         if public and not interaction.response.is_done() and interaction.guild and interaction.message:
             await interaction.response.defer(ephemeral=True)
             try:
@@ -1125,14 +1373,19 @@ class EventManager(commands.Cog):
                             raise ValueError("This event changed. Use the updated public card.")
                         await open_application(self, interaction, event_id)
                     elif public[1] == "details":
-                        await self.action(interaction, event_id, "browse-public")
+                        await send_event_details(self, interaction, event_id, start_at)
+                    elif public[1] == "voice":
+                        await public_card_voice(interaction, event_id, start_at)
                     else:
                         url = public_share_link(interaction.guild, interaction.channel, interaction.message)
                         view = discord.ui.View()
                         view.add_item(discord.ui.Button(label="Open Event", url=url))
+                        # Discord has no copy-to-clipboard component; the bare link in a
+                        # code box is one tap/double-click to select (owner wish 2026-12-20).
                         await interaction.followup.send(
-                            "# Share Event\nCopy this link and send it to other server members:\n"
-                            + url + "\nThe link opens the public event card; it does not join the event.",
+                            "# Share Event\nCopy the link and send it to other server members:\n"
+                            f"```\n{url}\n```"
+                            "-# The link opens the event card; it does not join the event.",
                             view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
                 if member_message is not None:
                     await self.finish(interaction, event_id, member_message, after_member_change=True)
@@ -1191,6 +1444,8 @@ async def setup(bot):
 
     add_shared_entry_view(bot, EventCreateEntry())
     add_shared_entry_view(bot, EventBrowseEntry())
+    from services.streamer_area import StreamerGuideView
+    add_shared_entry_view(bot, StreamerGuideView())
     # Native startup does not load the legacy LobbyAdmin cog. Restore the
     # existing managed moderator board without republishing it.
     add_shared_entry_view(bot, ModeratorEntry())

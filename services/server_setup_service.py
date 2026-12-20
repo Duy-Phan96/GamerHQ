@@ -39,7 +39,6 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
             ChannelSpec("💡・suggestions"),
             ChannelSpec("🎯・looking-for-group"),
             ChannelSpec("🆘・need-support"),
-            ChannelSpec("💜・support-gamerhq"),
         ),
     ),
     CategorySpec(

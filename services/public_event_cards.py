@@ -79,6 +79,7 @@ class PublicCard:
     recurring: bool
     application_required: bool = False
     official: bool = False
+    voice_channel_id: int | None = None
 
 
 def project(snapshot, *, now=None):
@@ -132,6 +133,10 @@ def controls(guild_id, card):
         view.add_item(discord.ui.Button(label=label, style=style,
             custom_id=f"gamerhq:lfg-card:{action}:{token}:{card.start_at}",
             disabled=action in ("join", "apply") and card.registered >= card.capacity))
+    if card.voice_channel_id:
+        # Only players get the voice (checked on click), so no public link here.
+        view.add_item(discord.ui.Button(label="Join Voice", emoji="🔊", style=discord.ButtonStyle.secondary,
+            custom_id=f"gamerhq:lfg-card:voice:{token}:{card.start_at}"))
     return view
 
 
@@ -147,7 +152,10 @@ def render(guild_id, card):
         embed.add_field(name="Game", value=_safe(card.game))
     if card.owner_id.isdecimal() and len(card.owner_id) <= 20:
         embed.add_field(name="Organizer", value=f"<@{card.owner_id}>")
-    embed.add_field(name="Date", value=f"<t:{card.start_at}:F>", inline=False)
+    embed.add_field(name="Date", value=f"<t:{card.start_at}:F> · <t:{card.start_at}:R>\n"
+                    "-# Shown in your own time zone.", inline=False)
+    if card.voice_channel_id:
+        embed.add_field(name="Voice", value=f"🔊 <#{card.voice_channel_id}>")
     embed.add_field(name="Players", value=f"{card.registered} / {card.capacity}")
     embed.add_field(name="Schedule", value="Recurring" if card.recurring else "One-time")
     if card.application_required:
@@ -223,6 +231,11 @@ async def _message(guild, channel, event_id, state):
 async def retire(guild, event_id, state):
     """Remove only our verified card, never the event chat or member content."""
     try:
+        from services import event_game_link
+        await event_game_link.retire(guild, event_id)
+    except Exception:
+        pass  # the copy is cosmetic; the real card below is what matters
+    try:
         channel = await guild.fetch_channel(state["channelId"])
     except discord.NotFound:
         save(guild.id, event_id, None)
@@ -250,6 +263,11 @@ async def publish(guild, channel, card, state=None):
         projection.pop("application_required")
     if not card.official:
         projection.pop("official")
+    if not card.voice_channel_id:
+        projection.pop("voice_channel_id")
+    else:
+        projection["voice_controls"] = 2  # Join Voice became a player-only button
+
     fingerprint = _digest(projection)
     if message is None:
         state.update(messageId=None, pending=True, digest=None)
@@ -263,6 +281,32 @@ async def publish(guild, channel, card, state=None):
                "pending": False, "digest": fingerprint, "startAt": card.start_at}
     if updated != state:
         save(guild.id, event_id, updated)
+
+
+def with_voice_places(guild, cards):
+    """Attach the Host-only fixed meeting place (an existing voice channel)."""
+    from dataclasses import replace
+    from services import event_voice_place
+    result = {}
+    for event_id, card in cards.items():
+        place = event_voice_place.resolve(guild, event_id)
+        result[event_id] = replace(card, voice_channel_id=place.id) if place else card
+    return result
+
+
+async def _game_copy(guild, card):
+    """Best effort: a copy of the card in the linked game's channel (never blocks the board)."""
+    from services import event_game_link
+    try:
+        state = load(guild.id, card.event_id)
+        if not state or not state.get("messageId"):
+            return
+        url = f"https://discord.com/channels/{guild.id}/{state['channelId']}/{state['messageId']}"
+        await event_game_link.sync(guild, card, render(guild.id, card), url)
+    except Exception as error:
+        import logging
+        logging.getLogger(__name__).warning("Game channel event copy pending guild=%s error=%s",
+                                            guild.id, type(error).__name__)
 
 
 class PublicCardSyncBlocked(ValueError):
@@ -285,7 +329,7 @@ async def sync(runtime, guild, *, only_event_id=None):
             return
         snapshot = await runtime.call_management(guild_id=guild.id, skill_id=SKILL,
             contract_id="event-manager.list.v1", payload={})
-        desired = project(snapshot)
+        desired = with_voice_places(guild, project(snapshot))
         if only_event_id is not None:
             known = {key: value for key, value in known.items() if key == only_event_id}
             desired = {key: value for key, value in desired.items() if key == only_event_id}
@@ -296,8 +340,17 @@ async def sync(runtime, guild, *, only_event_id=None):
         channel = await destination(guild)
         if channel is None:
             raise PublicCardSyncBlocked("The managed Public Events board is missing. Ask the owner to review EVENTS setup.")
+        # Streamer Hub: streamer slots get their card in #streamer-events when
+        # that verified public board exists; otherwise they stay in Public Events.
+        from services import streamer_area
+        try:
+            streamer_board = await streamer_area.events_destination(guild)
+        except Exception:
+            streamer_board = None
         for event_id, card in desired.items():
-            await publish(guild, channel, card, known.get(event_id))
+            target = streamer_board if streamer_board and streamer_area.is_slot(guild, card) else channel
+            await publish(guild, target, card, known.get(event_id))
+            await _game_copy(guild, card)
         return "PUBLISHED"
 
 
@@ -317,7 +370,8 @@ async def before_private_update(runtime, guild_id, payload):
 
 def resolve_control(guild, channel, message, token, start_at):
     if (not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id
-            or db.get_setting(f"managed_channel:{guild.id}:public-events") != str(channel.id)):
+            or str(channel.id) not in {db.get_setting(f"managed_channel:{guild.id}:public-events"),
+                                       db.get_setting(f"managed_channel:{guild.id}:streamer-events")}):
         return None
     for event_id, state in records(guild.id).items():
         if (card_token(guild.id, event_id) == token and state.get("channelId") == channel.id

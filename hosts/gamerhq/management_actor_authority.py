@@ -39,8 +39,28 @@ class ManagementActorAuthority:
     def _admin(self, member):
         return member.id == self._guild.owner_id or member.guild_permissions.administrator
 
+    async def _streamer(self, member):
+        """Streamer Hub (owner 2026-12-17): a streamer hosts their own slot event.
+
+        Only the stored managed Streamer role ID, permissionless, counts. It
+        lets the streamer organize official events an administrator assigned
+        to them; creating events stays with the event team (Host gate).
+        """
+        from services.streamer_area import role_id
+        rid = role_id(self._guild)
+        if rid is None:
+            return False
+        lookup = getattr(self._guild, "get_role", None)
+        role = lookup(rid) if lookup else None
+        if role is None or role.permissions.value != 0 or role.managed:
+            return False
+        current = await self._member(member.id)
+        return any(held.id == role.id for held in current.roles)
+
     async def _organizer(self, member):
         if self._admin(member):
+            return True
+        if await self._streamer(member):
             return True
         from services import team_recruitment_roles as roles
         bound = roles.mapping(self._guild, roles.EVENT)

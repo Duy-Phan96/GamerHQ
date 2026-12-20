@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-17 · Production `1.0.0-beta.2-rc36` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-20 · Production `1.0.0-beta.2-rc38` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,8 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC38 `1.0.0-beta.2-rc38` | 2026-12-20 | Events run by the team (Suggest an Event), event cards in local time with description and informative Details, Join Voice for players, reminder DMs with on/off, voice channel per event, `#event-announcements`, event copy in the game channel; Streamer area (calendar, events, cards, lounge, Apply as Streamer); Dailies; more achievements | Host-only release on RC37; [snapshot](development/RC38_RELEASE_SNAPSHOT.md); [announcement](../data/release_announcements/1.0.0-beta.2-rc38.md) |
+| RC37 `1.0.0-beta.2-rc37` | 2026-12-18 | My Progression without grey buttons, complete Recent XP, `/profile member` shows the member card | Progression 0.7.0; [snapshot](development/RC37_RELEASE_SNAPSHOT.md) |
 | RC36 `1.0.0-beta.2-rc36` | 2026-12-17 | Member cards without footer, other bots grouped as 🛠️ Server Bots, one Moderator role, `#gaming-chat` reminder post, `#suggestions` in START HERE, distinct channel emojis; staff: Edit before Send for post previews (technical part staff-only), Progression board in private `#leaderboard` | Host-only release on RC35; [snapshot](development/RC36_RELEASE_SNAPSHOT.md); [announcement](../data/release_announcements/1.0.0-beta.2-rc36.md) (includes RC35 text) |
 | RC35 `1.0.0-beta.2-rc35` | 2026-12-17 | XP for voice/chat/events, ranks Bronze … Legend for everyone, `#xp-progression`, My Progression (rank, XP by source, recent XP, achievements), Say Thanks, automatic member cards, hobby roles, forums `discussions`/`hobbies`, `#gaming-chat` with daily find-teammates post, grouped member list, clearer rules/welcome/guide texts | Progression 0.5.0, Event Manager 0.1.13 via reviewed Skill upgrade; [snapshot](development/RC35_RELEASE_SNAPSHOT.md); [announcement](../data/release_announcements/1.0.0-beta.2-rc35.md) |
 | RC34 `1.0.0-beta.2-rc34` | 2026-12-16 | Event deletion without 10003 error, Unicode game initials, clear invitation DM feedback, Server Health dashboard, Awin connect fix | Host-only release on RC33; [snapshot](development/RC34_RELEASE_SNAPSHOT.md); [announcement](../data/release_announcements/1.0.0-beta.2-rc34.md) |
@@ -27,25 +29,61 @@ Skill, temporary voice, onboarding, support tickets, marketplace, Applications,
 Official Events, Rules board, XP & Progression Skill 0.3.0 (enabled; XP for voice
 with others, events/LFG, first game, boosting).
 
+## Product focus (owner 2026-12-17)
+
+- **Events are run by the team.** Owner, admins and event managers create events.
+  Members no longer create public events themselves; they are nudged to **suggest**
+  an event (ideally a recurring one). No "unlock event creation by level".
+- **Streamer Hub is one of GamerHQ's main marketing points.** Every partner streamer
+  gets a recurring slot to play and talk with the community. Streamers do not create
+  events directly: they fill in a template, admins review it, an event manager
+  creates the event and the streamer then owns it. Event voice works as today: no
+  voice channel while nobody is there, a temporary voice on the first join.
+- **Target:** Events V2 + Streamer Hub finished and tested on Staging before
+  2026-12-21; the owner starts contacting smaller streamers that week.
+
 ## In progress
 
 | Package | Feature | Issue / PR | State | Next step |
 | --- | --- | --- | --- | --- |
-| Tooling | Feature self-test stage 2: active journeys for test accounts | — | Planned | After RC35 |
+| Tooling | Feature self-test stage 2: active journeys for test accounts | — | Planned | After Events V2 |
 | UX | **Admin UX simplification** steps 2–4 ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | — | Step 1 live in RC35 | Status per area, "Update Server", wording |
 
-Everything that was listed here until 2026-12-16 (ranks, forums, hobbies, Say Thanks,
-Profile V2, XP history, self-test stage 1, admin menus step 1, texts, bot posts and
-guides) shipped together in RC35.
+### Shipped in RC38 (2026-12-20)
+
+Events V2, Events V2 polish, Streamer area, Dailies, more achievements, new channels as
+onboarding defaults and `#support-gamerhq` retirement shipped in RC38 (Host-only on
+RC37, which already brought Progression 0.7.0, Recent XP and the My Progression fix).
+After activation the owner maps the Event Manager role, runs `/lfg streamer-hub-setup`,
+opens Streamer applications and resets the Applications board once (see the
+[RC38 snapshot](development/RC38_RELEASE_SNAPSHOT.md)). Reminder DMs are tested on
+Production with a private test event (the Staging pilot blocks all bot DMs).
 
 ## Next
 
-| Package | Feature | Issue | Depends on |
-| --- | --- | --- | --- |
-| RC39 | Event Membership V2: one roster, direct join/add/leave | #551, concept #608 | RC37 (both change Event Manager) |
-| Later | Recurring events, compact event builder | #152/#153, #172, #208 | #551 |
-| Next | Event Manager ideas (owner 2026-12-17): event limits for regular members, unlock/recurring events by level, streamer events, event descriptions | — | Discussion first |
-| Open | Version-independent Production activation for Skill changes (RC35 added a reviewed from→to path) | #528 | — |
+| Order | Feature | Issue / PR | State | Notes |
+| --- | --- | --- | --- | --- |
+| 1 (start 2026-12-18) | **Games library expansion**: every game PatchBot sends updates for, game channels split into two categories (**GAMES A–L**, **GAMES M–Z**). No duplicates: parts of one series count as one game (e.g. Age of Empires 2 and 4 = *Age of Empires*) | — | Planned | Builds on [GAME_CATALOG_EXPANSION.md](GAME_CATALOG_EXPANSION.md) |
+| 2 | **XP tuning**: balance sources and daily caps with Dailies and Achievements, review level curve (Legend 100) | — | Planned | Proposals from dev, owner decides |
+| 3 | **Private temp voice**: a temporary voice channel only invited members can see and join | — | Planned (next update) | Extends temporary voice |
+| 4 | **Onboarding like a game**: channels unlock step by step (introduce yourself → main chat → marketplace → gaming chat) plus a tutorial channel only new members see | — | Planned | After Events V2; texts/guides change too |
+| 5 | Event Membership V2: one roster, direct join/add/leave | #551, concept #608, #617 | Draft | Changes Event Manager like #651: after Events V2 |
+| Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
+| Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
+| Later | **Event calendar**: one calendar of all upcoming events (owner wish 2026-12-20), like `#streamer-calendar` for all events | — | Planned | Bigger patch after Events V2 |
+| Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
+
+## Ideas (not scheduled)
+
+- **Quests**: multi-step or weekly tasks on top of Dailies (needs a quest system).
+- Leaderboard and Recent XP for members again, once Recent XP works reliably
+  (removed from My Progression by #652).
+- More achievements after #650, based on what members actually do.
+- **Partner purchase achievements** (owner 2026-12-17): achievements for purchases
+  through partner links (Instant Gaming, Amazon), only when a purchase can be
+  matched to one member without doubt (e.g. a SubID per member). Check feasibility,
+  partner terms and data protection first.
+- Marketing dailies run in the separate marketing project, not in this repo.
 
 ## Admin UX simplification
 

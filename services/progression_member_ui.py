@@ -340,6 +340,81 @@ class HistoryView(OwnedView):
             self.stop()
 
 
+async def dailies_embed(interaction):
+    """The member's own Dailies for today; read-only, private."""
+    from services import progression_dailies
+    await member_call(interaction, STATUS)  # same membership/enabled checks as the rest
+    runtime = interaction.client.skill_runtime
+    config = await runtime.call_management(guild_id=interaction.guild.id, skill_id="progression",
+        contract_id=progression_ranks.GET_CONFIG_API, payload={})
+    embed = discord.Embed(title="📅 Dailies")
+    if not progression_dailies.enabled_in(dict((config or {}).get("config") or {})):
+        embed.description = "Dailies are not active on this server yet."
+        return embed
+    view = progression_dailies.member_view(interaction.guild.id, interaction.user.id)
+    embed.description = "\n".join(view["lines"])
+    embed.add_field(name="New tasks", value=f"<t:{view['resetAt']}:R> (midnight, Berlin time)", inline=False)
+    embed.set_footer(text="Voice time counts when at least one other member is in the channel.")
+    return embed
+
+
+class DailiesView(OwnedView):
+    @discord.ui.button(label="Refresh")
+    async def refresh(self, interaction, button):
+        if await self.interaction_check(interaction):
+            await interaction.response.defer()
+            await interaction.edit_original_response(embed=await dailies_embed(interaction), view=self,
+                allowed_mentions=discord.AllowedMentions.none())
+
+    @discord.ui.button(label="My Progression")
+    async def back(self, interaction, button):
+        if await self.interaction_check(interaction):
+            await interaction.response.defer()
+            status = await member_call(interaction, STATUS)
+            await interaction.edit_original_response(embed=progress_embed(status, await member_ladder(interaction)),
+                view=ProgressionView(interaction, status), allowed_mentions=discord.AllowedMentions.none())
+            self.stop()
+
+
+GUIDE_PROGRESSION_ID = "gamerhq:xp-guide:progression"
+GUIDE_DAILIES_ID = "gamerhq:xp-guide:dailies"
+
+
+class XpGuideEntry(discord.ui.View):
+    """Persistent buttons under the pinned #xp-progression guide; answers are private."""
+
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    async def _start(self, interaction):
+        if interaction.guild is None or not isinstance(interaction.user, discord.Member) or interaction.user.bot:
+            await interaction.response.send_message("Use this on the server.", ephemeral=True)
+            return False
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        return True
+
+    async def on_error(self, interaction, error, item):
+        message = str(error) if isinstance(error, (ValueError, PermissionError)) else "Progression is unavailable right now."
+        response = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
+        await response(message, ephemeral=True)
+
+    @discord.ui.button(label="My Progression", emoji="📈", style=discord.ButtonStyle.primary,
+                       custom_id=GUIDE_PROGRESSION_ID)
+    async def progression(self, interaction, _button):
+        if await self._start(interaction):
+            status = await member_call(interaction, STATUS)
+            await interaction.followup.send(embed=progress_embed(status, await member_ladder(interaction)),
+                view=ProgressionView(interaction, status), ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none())
+
+    @discord.ui.button(label="My Dailies", emoji="📅", style=discord.ButtonStyle.secondary,
+                       custom_id=GUIDE_DAILIES_ID)
+    async def dailies(self, interaction, _button):
+        if await self._start(interaction):
+            await interaction.followup.send(embed=await dailies_embed(interaction), view=DailiesView(interaction),
+                ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
+
 class LeaderboardView(OwnedView):
     @discord.ui.button(label="Refresh")
     async def refresh(self, interaction, button):

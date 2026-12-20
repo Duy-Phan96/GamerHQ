@@ -56,6 +56,7 @@ Release announcement or bot post:
 ---
 channel: announcements
 expires: 2027-01-31
+new_channels: discussions, hobbies
 ---
 # 🏆 New: <benefit in a few words>
 
@@ -102,3 +103,11 @@ One sentence what it is.
   it once by hand.
 - RC35 (`1.0.0-beta.2-rc35`) is a draft for the big update (XP and ranks, achievements and Say Thanks, member cards, hobbies and forums, member list); the release PR finalizes it and drops anything that does not ship.
 - Guides: `10-xp-and-ranks`. Forums and Say Thanks guides follow with their releases.
+
+## New channels in a release
+
+Discord does not add new channels to existing members' channel list. When a
+release adds channels, list them in the front matter as `new_channels:` (logical
+names, comma-separated, at most 10). The bot appends **🆕 New channels** with
+links and a short hint about **Browse Channels** and **Show All Channels** to the
+community text. Leave it out when a release adds no channels.

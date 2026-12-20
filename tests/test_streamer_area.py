@@ -1,0 +1,138 @@
+"""Streamer Hub area: idempotent setup, privacy and streamer cards (offline fakes)."""
+import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import discord
+
+from database import db
+from services import streamer_area as area
+from services.public_event_cards import PublicCard
+from tests import test_onboarding as fixtures
+
+
+class StreamerAreaTests(unittest.IsolatedAsyncioTestCase):
+    setUp = fixtures.OnboardingTests.setUp
+
+    async def ensure(self):
+        changed, failed = [], []
+        with patch('services.streamer_area.publish_guide', AsyncMock()), \
+             patch('services.streamer_area.publish_cards_intro', AsyncMock()), \
+             patch('services.channel_change_service.edit', AsyncMock(side_effect=self.apply_edit)):
+            ok = await area.ensure(self.guild, changed, failed)
+        return ok, changed, failed
+
+    async def apply_edit(self, resource, **kwargs):
+        if 'overwrites' in kwargs:
+            resource.overwrites = kwargs['overwrites']
+        return resource
+
+    async def test_setup_creates_area_once_with_private_guide_and_lounge(self):
+        self.assertTrue(area.pending(self.guild))
+        ok, changed, _ = await self.ensure()
+        self.assertTrue(ok)
+        self.assertTrue(area.active(self.guild))
+        role = area.role(self.guild)
+        self.assertIsNotNone(role)
+        self.assertEqual(role.permissions.value, 0)
+        parent = area.category(self.guild)
+        for name in area.CHANNELS:
+            channel = area.channel(self.guild, name)
+            self.assertEqual(channel.category_id, parent.id)
+            everyone = channel.overwrites_for(self.guild.default_role)
+            if name in area.PUBLIC:
+                self.assertIs(everyone.view_channel, True)
+                self.assertIs(everyone.send_messages, False)
+            else:
+                self.assertIs(everyone.view_channel, False)
+                self.assertEqual(channel.overwrites_for(role), area.streamer_guide_overwrite())
+        lounge = area.forum(self.guild)
+        self.assertIs(lounge.overwrites_for(self.guild.default_role).view_channel, False)
+        self.assertEqual(lounge.overwrites_for(role), area.lounge_overwrite())
+        self.assertEqual([tag.name for tag in lounge.available_tags], list(area.LOUNGE_TAGS))
+        self.assertEqual(area.pending(self.guild), [])
+        before = {channel.id for channel in self.guild.channels}
+        ok, changed, _ = await self.ensure()
+        self.assertTrue(ok)
+        self.assertEqual(before, {channel.id for channel in self.guild.channels})
+        self.assertFalse([note for note in changed if 'Created' in note])
+
+    async def test_streamer_role_passes_recruitment_inspection_with_lounge_grant(self):
+        """2026-12-20: /applications configure Streamer failed with an unexpected grant."""
+        from services import team_recruitment_roles as roles
+        await self.ensure()
+        role = area.role(self.guild)
+        lounge = area.forum(self.guild)
+        self.assertEqual(lounge.default_reaction_emoji, area.LOUNGE_REACTION)
+        self.assertEqual({t.name: str(t.emoji) for t in lounge.available_tags}, area.LOUNGE_TAG_EMOJIS)
+        # An older lounge without tag emojis gets them on repair.
+        for tag in lounge.available_tags:
+            tag.emoji = None
+        _, changed, failed = await self.ensure()
+        self.assertEqual(failed, [])
+        self.assertTrue(all(t.emoji is not None for t in lounge.available_tags))
+        self.assertIn('[STREAMERS] ✅ Emojis for the #streamer-lounge tags', changed)
+        with patch('services.channel_inventory.fetch', AsyncMock(return_value=list(self.guild.channels))):
+            found, signature = await roles.inspect_role(self.guild, area.STREAMER, role.id)
+        self.assertEqual(found.id, role.id)
+
+    async def test_channel_outside_area_is_reported_not_moved(self):
+        other = self.guild.add_category('Elsewhere')
+        self.guild.add_channel('streamer-cards', other)
+        ok, _, failed = await self.ensure()
+        self.assertFalse(ok)
+        self.assertIn('outside STREAMERS', failed[0])
+
+    def test_card_payload_accepts_only_stream_platform_links(self):
+        data = area.card_payload('https://www.twitch.tv/someone', 'Valorant', 'Wed 8 PM', 'Chill streams')
+        self.assertEqual(data['link'], 'https://www.twitch.tv/someone')
+        for link in ('http://twitch.tv/x', 'https://evil.example/twitch.tv', 'https://twitch.tv.evil.com/x'):
+            with self.assertRaises(Exception):
+                area.card_payload(link, 'Valorant', 'Wed', 'About')
+        with self.assertRaises(ValueError):
+            area.card_payload('https://kick.com/x', '', 'Wed', 'About')
+
+    def test_slot_requires_official_event_hosted_by_streamer(self):
+        db.set_setting('managed_role:1:streamer', '95')
+        streamer = SimpleNamespace(id=60, roles=[SimpleNamespace(id=95)])
+        member = SimpleNamespace(id=70, roles=[])
+        self.guild.members = [streamer, member]
+        def card(owner, official=True):
+            return PublicCard('e', 'T', 'G', '', str(owner), 100, 1, 5, True, official=official)
+        self.assertTrue(area.is_slot(self.guild, card(60)))
+        self.assertFalse(area.is_slot(self.guild, card(60, official=False)))
+        self.assertFalse(area.is_slot(self.guild, card(70)))
+
+    async def test_guide_buttons_refuse_non_streamers(self):
+        view = area.StreamerGuideView()
+        interaction = MagicMock()
+        interaction.guild = self.guild
+        interaction.user = SimpleNamespace(id=5, guild=self.guild, roles=[])
+        interaction.response.send_message = AsyncMock()
+        interaction.response.send_modal = AsyncMock()
+        await view.card.callback(interaction)
+        await view.slot.callback(interaction)
+        interaction.response.send_modal.assert_not_awaited()
+        self.assertEqual(interaction.response.send_message.await_count, 2)
+
+    async def test_save_card_requires_role_and_updates_in_place(self):
+        db.set_setting('managed_role:1:streamer', '95')
+        target = MagicMock(spec=discord.TextChannel)
+        message = MagicMock()
+        message.id, message.author.id = 555, self.guild.me.id
+        target.send = AsyncMock(return_value=message)
+        target.fetch_message = AsyncMock(return_value=message)
+        message.edit = AsyncMock()
+        data = area.card_payload('https://twitch.tv/x', 'Valorant', 'Wed', 'Hi @everyone')
+        outsider = SimpleNamespace(id=7, guild=self.guild, roles=[], display_name='X')
+        streamer = SimpleNamespace(id=8, guild=self.guild, roles=[SimpleNamespace(id=95)], display_name='S')
+        with patch.object(area, 'channel', return_value=target):
+            with self.assertRaises(PermissionError):
+                await area.save_card(self.guild, outsider, data)
+            await area.save_card(self.guild, streamer, data)
+            await area.save_card(self.guild, streamer, data)
+        target.send.assert_awaited_once()
+        message.edit.assert_awaited_once()
+        self.assertEqual(area.load_card(1, 8)['message_id'], 555)
+        embed, _ = area.render_card(streamer, data)
+        self.assertNotIn('@everyone', embed.description.replace('@\u200beveryone', ''))

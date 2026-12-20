@@ -108,17 +108,22 @@ class FakeForum(FakeChannel):
         self.overwrites = kwargs.get('overwrites', {})
         self.topic = kwargs.get('topic')
         self.available_tags = [SimpleNamespace(id=cid * 100 + i, name=tag.name,
-                                               moderated=tag.moderated)
+                                               moderated=tag.moderated, emoji=tag.emoji)
                                for i, tag in enumerate(kwargs.get('available_tags', ()), 1)]
         self.flags = SimpleNamespace(require_tag=False)
         self.default_layout = kwargs.get('default_layout', discord.ForumLayoutType.not_set)
         self.default_auto_archive_duration = kwargs.get('default_auto_archive_duration', 1440)
+        self.default_reaction_emoji = kwargs.get('default_reaction_emoji')
         self.threads = []
 
     async def edit(self, **kwargs):
         await super().edit(**kwargs)
         if 'require_tag' in kwargs:
             self.flags.require_tag = kwargs['require_tag']
+        if 'default_reaction_emoji' in kwargs:
+            self.default_reaction_emoji = kwargs['default_reaction_emoji']
+        if 'available_tags' in kwargs:
+            self.available_tags = list(kwargs['available_tags'])
         return self
 
     async def delete(self, **kwargs):

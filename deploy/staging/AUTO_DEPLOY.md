@@ -18,6 +18,11 @@ timer on the VPS does the work. It replaces the per-RC controller generations
      (`pip --no-deps`, URLs pinned by commit or `#sha256`);
    - `deploy/staging/private-skills.json` pins a version that is not installed:
      the wheel must match the pinned SHA-256 (see below).
+   Each build adds about 20 layers. When the active image has more than 40
+   layers it is first flattened into one layer (`docker export` → `docker
+   import`, Env/WorkingDir/User/Cmd kept, tag `gamerhq-staging-auto:flat`),
+   because too many stacked layers make overlayfs fail with `mount options is
+   too long` (2026-12-20). Rollback still uses the image that ran before.
    A change to `requirements.txt` or `requirements.lock` stops with
    `BASE_DEPENDENCIES_CHANGED`; that needs an owner-built base image.
 4. Probe offline (`--network none`): `BUILD_COMMIT`, `pip check`, all sources

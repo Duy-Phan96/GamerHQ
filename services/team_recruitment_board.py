@@ -18,6 +18,9 @@ COPY = (
     '**🎙️ Commentator / Caster**\n'
     'Bring events to life with live commentary, explain the action, highlight great plays '
     'and keep the audience engaged. Help build excitement and support fair, friendly competition.\n\n'
+    '**🎥 Streamer**\n'
+    'Stream on Twitch, YouTube, Kick or TikTok? Get a fixed weekly slot in which you play with '
+    'the GamerHQ community, your own streamer card and a place in the streamer calendar.\n\n'
     "Interested? Choose a position below to check if applications are open. We'll review your "
     'application privately and get back to you. Your answers are visible to existing authorized '
     'support staff. Do not share sensitive information.'
@@ -26,12 +29,38 @@ ACTIONS = {
     'APPLY_MODERATOR': ('Apply as Moderator', 'gamerhq:recruitment:moderator'),
     'APPLY_EVENT_MANAGER': ('Apply as Event Manager', 'gamerhq:recruitment:event-manager'),
     'APPLY_COMMENTATOR': ('Apply as Commentator', 'gamerhq:recruitment:commentator'),
+    'APPLY_STREAMER': ('Apply as Streamer', 'gamerhq:recruitment:streamer'),
 }
 KINDS = {
     'MODERATOR_APPLICATION': 'APPLY_MODERATOR',
     'EVENT_MANAGER_APPLICATION': 'APPLY_EVENT_MANAGER',
     'COMMENTATOR_APPLICATION': 'APPLY_COMMENTATOR',
+    'STREAMER_APPLICATION': 'APPLY_STREAMER',
 }
+
+
+STREAMER_EMOJI = '🎥'
+
+
+def upgrade_defaults(guild):
+    """Offer Apply as Streamer through the normal Reset to Default (owner feedback 2026-12-20).
+
+    Boards registered before the Streamer role keep their stored defaults. Only the
+    database defaults are upgraded; the live message changes when the owner confirms a reset.
+    """
+    from services import managed_message_service as managed
+    state = managed.load(key(guild))
+    if not isinstance(state, dict) or state.get('retired') or state.get('pending'):
+        return False
+    defaults = state.get('default_buttons') or []
+    if [b.get('target') for b in defaults] != [a for a in ACTIONS if a != 'APPLY_STREAMER']:
+        return False
+    state['default_buttons'] = [*defaults, dict(label=ACTIONS['APPLY_STREAMER'][0], emoji=STREAMER_EMOJI,
+                                                type='ACTION', target='APPLY_STREAMER', enabled=True)]
+    state['default_content'] = COPY
+    state['version'] = state.get('version', 0) + 1
+    managed.store(state)
+    return True
 
 
 def key(guild):

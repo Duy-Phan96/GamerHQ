@@ -6,7 +6,7 @@ Generated from current discord.py command group objects, without bot login or co
 
 - `/game select` — Add or remove one of your game roles.
 - `/game suggest` — Suggest a game that GamerHQ should add.
-- `/lfg create` — Create a scheduled GamerHQ event; no game selection is required.
+- `/lfg create` — Event team (owner, admins, Event Managers): create a scheduled event. Other members get **Suggest an Event** (private request to the event team).
 - `/lfg join-code` — Join a private GamerHQ event using its invite code.
 - `/lfg manage` — Manage or cancel only events you created.
 - `/voice manage` — Manage your own Create Voice room; staff may select a room.
@@ -23,6 +23,8 @@ contains owner-only technical tools. Legacy technical commands below remain for
 compatibility. See [operations](PRODUCTION_OPERATIONS.md).
 
 - `/server manage` — Owner/admin: five areas, Server & Structure, Members, Community Features, Logs and Help. Exact buttons: [ADMIN_MENUS.md](ADMIN_MENUS.md).
+- `/lfg creation-policy` — Manage Server: who creates events, *Event team only* (default, members suggest) or *Everyone*.
+- `/lfg streamer-hub-setup` — Manage Server: create or repair the Streamer area (🎥 Streamer role, STREAMERS category with guide, calendar, events, cards and the streamer lounge forum). See [Streamer Hub](STREAMER_HUB.md).
 - `/server dev` — Owner only: Self-Test, Health, Configuration Preview, Reconcile, Repair, Duplicate Scan, Legacy Game Migration and Production Doctor CLI guidance.
 - `/deals import-gocdkeys` — Owner/admin: choose promotion_type AUTO (default), DEAL or GIVEAWAY; paste 1–10 partner links into the modal, review paginated results, optionally Edit Titles/notes, then Post New Promotions or Cancel. URL duplicates and existing delivery claims are skipped. See [manual import](GOCDKEYS.md#manual-batch-import).
 

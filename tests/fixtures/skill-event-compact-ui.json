@@ -6,7 +6,7 @@
     [{"type": "select", "label": null, "placeholder": "👥 5 players", "choices": null}],
     [{"type": "select", "label": null, "placeholder": "Event type", "choices": ["One-time Event", "Recurring Event"]}],
     [
-      {"type": "button", "label": "Title", "placeholder": null, "choices": null},
+      {"type": "button", "label": "Title & Details", "placeholder": null, "choices": null},
       {"type": "button", "label": "PM", "placeholder": null, "choices": null},
       {"type": "button", "label": "Voice off", "placeholder": null, "choices": null},
       {"type": "button", "label": "Private", "placeholder": null, "choices": null},

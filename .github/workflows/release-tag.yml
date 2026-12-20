@@ -29,7 +29,7 @@ jobs:
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo 'Commit must be a full SHA.'; exit 1; }
           git merge-base --is-ancestor "$COMMIT" origin/main || { echo 'Commit is not on main.'; exit 1; }
           version="$(git show "$COMMIT:VERSION" | tr -d '[:space:]')"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ && "$version" != *-dev ]] || { echo "Invalid release VERSION: $version"; exit 1; }
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ && "$version" != *-dev ]] || { echo "Invalid release VERSION: $version"; exit 1; }
           tag="v$version"
           if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
             [[ "$(git rev-parse "$tag^{commit}")" == "$COMMIT" ]] && { echo "$tag already on $COMMIT"; exit 0; }

@@ -1,0 +1,490 @@
+"""Streamer Hub area: 🎥 STREAMERS category, streamer role, guide, calendar, events, cards.
+
+Owner decision 2026-12-17: streamers get their own area. A recurring slot in which a
+streamer plays with the community is one of GamerHQ's main selling points.
+
+- `#streamer-guide`: only streamers (and staff) see it. Guide text plus the
+  buttons **Set up Streamer Card** and **Request a Streamer Slot**.
+- `#streamer-calendar`: public, read-only weekly plan (services/streamer_schedule.py).
+- `#streamer-events`: public, read-only; public event cards of streamer slots.
+- `#streamer-cards`: public, read-only; one card per streamer.
+- `#streamer-lounge`: forum only for streamers, to exchange setup, tools and tips.
+- Outside the area, **Apply as Streamer** on the applications board grants the role
+  after an accepted application (existing reviewed recruitment flow).
+
+The Host owns setup, IDs and permissions. The Event Manager Skill is unchanged.
+"""
+from __future__ import annotations
+
+import json
+import logging
+
+import discord
+
+from database import db, tenants
+from services.server_service import ServerMessageError
+
+log = logging.getLogger(__name__)
+
+STREAMER = 'STREAMER_APPLICATION'
+CATEGORY = 'streamers'
+CATEGORY_NAME = '🎥 STREAMERS'
+CHANNELS = {
+    'streamer-guide': '📖・streamer-guide',
+    'streamer-calendar': '📅・streamer-calendar',
+    'streamer-events': '🔴・streamer-events',
+    'streamer-cards': '🎙️・streamer-cards',
+}
+PUBLIC = frozenset({'streamer-calendar', 'streamer-events', 'streamer-cards'})
+# Private forum where streamers help each other (setup, tools, growth).
+LOUNGE = 'streamer-lounge'
+LOUNGE_NAME = '💬・streamer-lounge'
+LOUNGE_TAGS = ('Setup', 'Tools', 'Growth', 'Collab')
+# Owner wish 2026-12-20: emojis in front of the lounge tags.
+LOUNGE_TAG_EMOJIS = {'Setup': '🎛️', 'Tools': '🛠️', 'Growth': '📈', 'Collab': '🤝'}
+GUIDE_HEADER = '# 🎥 Streamer Guide'
+CARDS_HEADER = '# 🎙️ Our Streamers'
+LOUNGE_REACTION = '👍'
+LINK_HOSTS = ('twitch.tv', 'youtube.com', 'youtu.be', 'kick.com', 'tiktok.com')
+
+
+def area_key(guild_id):
+    return f'streamer_area:{guild_id}'
+
+
+def channel_key(guild_id, name):
+    return f'managed_channel:{guild_id}:{name}'
+
+
+def category_key(guild_id):
+    return f'managed_category:{guild_id}:{CATEGORY}'
+
+
+def active(guild):
+    return db.get_setting(area_key(guild.id)) == '1'
+
+
+# ---------------------------------------------------------------- role
+
+def role_id(guild):
+    """The reviewed Streamer team role, else the managed Streamer role (by stored ID)."""
+    try:
+        from services import team_recruitment_roles as roles
+        bound = roles.mapping(guild, STREAMER)
+        if isinstance(bound, dict) and type(bound.get('role_id')) is int:
+            return bound['role_id']
+    except (ValueError, KeyError, TypeError):
+        pass
+    raw = db.get_setting(f'managed_role:{guild.id}:streamer')
+    return int(raw) if raw and raw.isdecimal() else None
+
+
+def role(guild):
+    rid = role_id(guild)
+    return guild.get_role(rid) if rid else None
+
+
+def is_streamer(member):
+    rid = role_id(member.guild) if getattr(member, 'guild', None) is not None else None
+    return bool(rid and any(held.id == rid for held in getattr(member, 'roles', ())))
+
+
+# ---------------------------------------------------------------- resources
+
+def channel(guild, name):
+    raw = db.get_setting(channel_key(guild.id, name))
+    found = guild.get_channel(int(raw)) if raw and raw.isdecimal() else None
+    return found if found is not None and found in guild.text_channels else None
+
+
+def forum(guild):
+    raw = db.get_setting(channel_key(guild.id, LOUNGE))
+    found = guild.get_channel(int(raw)) if raw and raw.isdecimal() else None
+    return found if isinstance(found, discord.ForumChannel) else None
+
+
+def category(guild):
+    raw = db.get_setting(category_key(guild.id))
+    found = guild.get_channel(int(raw)) if raw and raw.isdecimal() else None
+    return found if isinstance(found, discord.CategoryChannel) else None
+
+
+def _staff_roles(guild):
+    from services.onboarding_service import is_staff
+    return [r for r in guild.roles if is_staff(r)]
+
+
+def desired_overwrites(guild, name, streamer_role, current=None):
+    """Merge our targets into the existing overwrites; unrelated entries are kept."""
+    result = dict(current or {})
+    if name in PUBLIC:
+        result[guild.default_role] = discord.PermissionOverwrite(
+            view_channel=True, read_message_history=True, send_messages=False, add_reactions=True,
+            send_messages_in_threads=False, create_public_threads=False, create_private_threads=False)
+        if streamer_role is not None and streamer_role in result:
+            # A public read-only board never needs a streamer write grant.
+            result[streamer_role] = discord.PermissionOverwrite(send_messages=False)
+    else:
+        result[guild.default_role] = discord.PermissionOverwrite(view_channel=False, read_message_history=False)
+        if streamer_role is not None:
+            result[streamer_role] = streamer_guide_overwrite()
+    result[guild.me] = discord.PermissionOverwrite(
+        view_channel=True, read_message_history=True, send_messages=True, embed_links=True,
+        manage_messages=True)
+    for staff in _staff_roles(guild):
+        result[staff] = discord.PermissionOverwrite(view_channel=True, read_message_history=True, send_messages=True)
+    return result
+
+
+def lounge_overwrites(guild, streamer_role, current=None):
+    result = dict(current or {})
+    result[guild.default_role] = discord.PermissionOverwrite(view_channel=False, read_message_history=False)
+    if streamer_role is not None:
+        result[streamer_role] = lounge_overwrite()
+    result[guild.me] = discord.PermissionOverwrite(view_channel=True, read_message_history=True,
+        send_messages=True, send_messages_in_threads=True, manage_threads=True, embed_links=True)
+    for staff in _staff_roles(guild):
+        result[staff] = discord.PermissionOverwrite(view_channel=True, read_message_history=True,
+                                                    send_messages=True, send_messages_in_threads=True)
+    return result
+
+
+def lounge_overwrite():
+    return discord.PermissionOverwrite(view_channel=True, read_message_history=True, send_messages=True,
+                                       send_messages_in_threads=True, create_public_threads=True,
+                                       attach_files=True, embed_links=True, add_reactions=True)
+
+
+def streamer_guide_overwrite():
+    return discord.PermissionOverwrite(view_channel=True, read_message_history=True, send_messages=False,
+                                       send_messages_in_threads=False, create_public_threads=False,
+                                       create_private_threads=False)
+
+
+def is_guide_grant(channel_obj, role_obj, overwrite):
+    """Recognize only the exact streamer grant on the stored #streamer-guide."""
+    guild = channel_obj.guild
+    if role_obj.id != role_id(guild):
+        return False
+    guide, lounge = channel(guild, 'streamer-guide'), forum(guild)
+    return bool((guide is not None and guide.id == channel_obj.id and overwrite == streamer_guide_overwrite())
+                or (lounge is not None and lounge.id == channel_obj.id and overwrite == lounge_overwrite()))
+
+
+async def _map_role(guild, found, changed, failed):
+    """Bind the Streamer role for Apply as Streamer once, through the reviewed inspection."""
+    from services import team_recruitment_roles as roles
+    if roles.mapping(guild, STREAMER):
+        return
+    try:
+        _, signature = await roles.inspect_role(guild, STREAMER, found.id)
+    except (ServerMessageError, discord.HTTPException, ValueError) as error:
+        failed.append(f'[STREAMERS] Apply as Streamer role needs a check: {error}')
+        return
+    db.set_setting(roles.key(guild, STREAMER), json.dumps(signature))
+    changed.append(f'[STREAMERS] ✅ Apply as Streamer grants {found.name}')
+
+
+async def _category(guild, changed):
+    from services.onboarding_service import alias
+    found = category(guild)
+    if found is None:
+        named = [c for c in guild.categories if alias(c.name) in {'streamers', 'gamerhq-streamers'}]
+        if len(named) > 1:
+            raise ServerMessageError('Several STREAMERS categories exist; review manually.')
+        found = named[0] if named else None
+        if found is None:
+            found = await guild.create_category(CATEGORY_NAME, reason='GamerHQ Streamer Hub')
+            changed.append(f'[STREAMERS] ✅ Created category {CATEGORY_NAME}')
+        db.set_setting(category_key(guild.id), found.id)
+    if found.overwrites_for(guild.default_role).view_channel is False:
+        # Public boards live here; a private category would hide them.
+        from services.channel_change_service import edit
+        rights = dict(found.overwrites)
+        rights[guild.default_role] = discord.PermissionOverwrite(view_channel=True)
+        await edit(found, overwrites=rights, reason='GamerHQ Streamer Hub public boards')
+        changed.append('[STREAMERS] ✅ STREAMERS category made visible (boards stay read-only)')
+    return found
+
+
+async def _channel(guild, parent, name, streamer_role, changed):
+    from services.onboarding_service import alias
+    found = channel(guild, name)
+    if found is None:
+        named = [c for c in guild.text_channels if alias(c.name) == name]
+        if len(named) > 1:
+            raise ServerMessageError(f'Several #{name} channels exist; review manually.')
+        if named:
+            if named[0].category_id != parent.id:
+                raise ServerMessageError(f'#{name} exists outside STREAMERS; move it there or rename it.')
+            found = named[0]
+        else:
+            found = await parent.create_text_channel(
+                CHANNELS[name], overwrites=desired_overwrites(guild, name, streamer_role, parent.overwrites),
+                reason='GamerHQ Streamer Hub')
+            changed.append(f'[STREAMERS] ✅ Created #{name}')
+        db.set_setting(channel_key(guild.id, name), found.id)
+    rights = desired_overwrites(guild, name, streamer_role, found.overwrites)
+    if found.overwrites != rights:
+        from services.channel_change_service import edit
+        await edit(found, overwrites=rights, reason='GamerHQ Streamer Hub access')
+    return found
+
+
+async def _lounge(guild, parent, streamer_role, changed):
+    from services.onboarding_service import alias
+    found = forum(guild)
+    if found is None:
+        named = [c for c in guild.channels if isinstance(c, discord.ForumChannel) and alias(c.name) == LOUNGE]
+        if len(named) > 1:
+            raise ServerMessageError('Several #streamer-lounge forums exist; review manually.')
+        if named:
+            if named[0].category_id != parent.id:
+                raise ServerMessageError('#streamer-lounge exists outside STREAMERS; move it there or rename it.')
+            found = named[0]
+        else:
+            found = await guild.create_forum(
+                LOUNGE_NAME, category=parent, overwrites=lounge_overwrites(guild, streamer_role, parent.overwrites),
+                topic='Streamers only: share your setup, tools and tips, and support each other.',
+                available_tags=[discord.ForumTag(name=tag, emoji=LOUNGE_TAG_EMOJIS[tag]) for tag in LOUNGE_TAGS],
+                default_reaction_emoji=LOUNGE_REACTION, reason='GamerHQ Streamer Hub')
+            changed.append('[STREAMERS] ✅ Created forum #streamer-lounge')
+        db.set_setting(channel_key(guild.id, LOUNGE), found.id)
+    rights = lounge_overwrites(guild, streamer_role, found.overwrites)
+    if found.overwrites != rights:
+        from services.channel_change_service import edit
+        await edit(found, overwrites=rights, reason='GamerHQ Streamer Hub access')
+    tags = list(getattr(found, 'available_tags', None) or ())
+    missing = [tag for tag in tags if tag.name in LOUNGE_TAG_EMOJIS and getattr(tag, 'emoji', None) is None]
+    if missing:
+        for tag in missing:
+            tag.emoji = discord.PartialEmoji(name=LOUNGE_TAG_EMOJIS[tag.name])
+        try:
+            await found.edit(available_tags=tags, reason='GamerHQ Streamer Hub tag emojis')
+            changed.append('[STREAMERS] ✅ Emojis for the #streamer-lounge tags')
+        except discord.HTTPException:
+            pass
+    if getattr(found, 'default_reaction_emoji', None) is None:
+        # Discord's forum checklist: a default reaction for posts (owner feedback 2026-12-20).
+        try:
+            await found.edit(default_reaction_emoji=LOUNGE_REACTION, reason='GamerHQ Streamer Hub reaction')
+            changed.append('[STREAMERS] ✅ Default reaction 👍 for #streamer-lounge')
+        except discord.HTTPException:
+            pass
+    return found
+
+
+def guide_text(guild):
+    calendar = channel(guild, 'streamer-calendar')
+    cards = channel(guild, 'streamer-cards')
+    def at(target, fallback):
+        return target.mention if target else fallback
+    return (f'{GUIDE_HEADER}\n\n'
+            'Welcome to the GamerHQ streamer team. Here you play **with** the community: every streamer '
+            'gets a fixed, recurring slot that members can join.\n\n'
+            f'**Talk shop** with the other streamers in {at(forum(guild), "#streamer-lounge")}: setup, tools, growth.\n\n'
+            '**1. Set up your Streamer Card.** Stream link, games, when you are usually live and a few words about '
+            f'you. It appears in {at(cards, "#streamer-cards")}.\n'
+            '**2. Request your slot.** Game, day, time and how often. The event team reviews it in a private chat '
+            'and sets it up. Afterwards you host the event and manage it under **My Events → Official Events**.\n'
+            f'**3. Go live.** Your slot is listed in {at(calendar, "#streamer-calendar")}. Members get a reminder; '
+            'voice opens as soon as the first person joins.\n\n'
+            'Keep it friendly, play with your viewers and tell the event team if a date does not work.')
+
+
+async def ensure(guild, changed, failed):
+    """Idempotent setup used by Apply Template and /lfg streamer-hub-setup."""
+    tenants.require_guild(guild.id)
+    from services import streamer_hub_service as hub
+    try:
+        streamer_role = role(guild) or await hub.ensure_role(guild)
+        await _map_role(guild, streamer_role, changed, failed)
+        parent = await _category(guild, changed)
+        for name in CHANNELS:
+            await _channel(guild, parent, name, streamer_role, changed)
+        await _lounge(guild, parent, streamer_role, changed)
+        db.set_setting(area_key(guild.id), '1')
+        await publish_guide(guild)
+        await publish_cards_intro(guild)
+    except (ServerMessageError, discord.HTTPException, ValueError) as error:
+        failed.append(f'[STREAMERS] {str(error)[:200]}')
+        return False
+    return True
+
+
+def pending(guild):
+    missing = [name for name in CHANNELS if channel(guild, name) is None]
+    if forum(guild) is None:
+        missing.append(LOUNGE)
+    if not missing and role(guild) is not None and active(guild):
+        return []
+    return ['[STREAMERS] Create the Streamer area: role 🎥 Streamer, '
+            + ', '.join(f'#{name}' for name in (missing or [*CHANNELS, LOUNGE]))]
+
+
+async def publish_guide(guild):
+    from services.server_service import upsert_fixed_message
+    target = channel(guild, 'streamer-guide')
+    if target is None:
+        return None
+    return await upsert_fixed_message(target, setting_key=f'streamer_area_guide:{guild.id}',
+        content=guide_text(guild), pin=True, view=StreamerGuideView(),
+        recover_match=lambda message: (message.content or '').startswith(GUIDE_HEADER))
+
+
+async def publish_cards_intro(guild):
+    from services.server_service import upsert_fixed_message
+    target = channel(guild, 'streamer-cards')
+    if target is None:
+        return None
+    return await upsert_fixed_message(target, setting_key=f'streamer_area_cards_intro:{guild.id}',
+        content=(f'{CARDS_HEADER}\n\nMeet the streamers who play with the GamerHQ community. '
+                 'Join their slots in the streamer calendar.'), pin=True,
+        recover_match=lambda message: (message.content or '').startswith(CARDS_HEADER))
+
+
+# ---------------------------------------------------------------- streamer cards
+
+def card_key(guild_id, user_id):
+    return f'streamer_card:{guild_id}:{user_id}'
+
+
+def load_card(guild_id, user_id):
+    raw = db.get_setting(card_key(guild_id, user_id))
+    return json.loads(raw) if raw else None
+
+
+def validate_link(value):
+    from urllib.parse import urlsplit
+    from services.url_service import validate_url
+    value = value.strip()
+    validate_url(value)
+    host = (urlsplit(value).hostname or '').lower()
+    if not any(host == allowed or host.endswith('.' + allowed) for allowed in LINK_HOSTS):
+        raise ValueError('Use your Twitch, YouTube, Kick or TikTok channel link.')
+    return value
+
+
+def card_payload(link, games, when, about):
+    values = {'link': validate_link(link)}
+    for key, raw, maximum in (('games', games, 100), ('when', when, 100), ('about', about, 300)):
+        text = (raw or '').strip()
+        if not 1 <= len(text) <= maximum:
+            raise ValueError(f'Provide {key} (1–{maximum} characters).')
+        values[key] = text
+    return values
+
+
+def render_card(member, data):
+    def clean(value):
+        return discord.utils.escape_markdown(discord.utils.escape_mentions(value))
+    embed = discord.Embed(title=f'🎥 {clean(member.display_name)[:80]}', description=clean(data['about']),
+                          color=discord.Color.purple())
+    embed.add_field(name='Games', value=clean(data['games']), inline=False)
+    embed.add_field(name='Usually live', value=clean(data['when']), inline=False)
+    embed.set_footer(text=f'GamerHQ streamer card • {member.id}')
+    view = discord.ui.View(timeout=None)
+    view.add_item(discord.ui.Button(label='Watch', style=discord.ButtonStyle.link, url=data['link']))
+    return embed, view
+
+
+async def save_card(guild, member, data):
+    tenants.require_guild(guild.id)
+    if not is_streamer(member):
+        raise PermissionError('Streamer cards are for members with the Streamer role.')
+    target = channel(guild, 'streamer-cards')
+    if target is None:
+        raise ValueError('The streamer cards channel is not set up yet. Ask an admin.')
+    previous = load_card(guild.id, member.id) or {}
+    embed, view = render_card(member, data)
+    message = None
+    if previous.get('message_id'):
+        try:
+            message = await target.fetch_message(int(previous['message_id']))
+            if message.author.id != guild.me.id:
+                message = None
+        except discord.NotFound:
+            message = None
+    if message is None:
+        message = await target.send(embed=embed, view=view, allowed_mentions=discord.AllowedMentions.none())
+    else:
+        await message.edit(embed=embed, view=view, allowed_mentions=discord.AllowedMentions.none())
+    db.set_setting(card_key(guild.id, member.id), json.dumps({**data, 'message_id': message.id}))
+    return message
+
+
+class StreamerCardModal(discord.ui.Modal, title='Your Streamer Card'):
+    link = discord.ui.TextInput(label='Stream link', placeholder='https://twitch.tv/yourname', max_length=200)
+    games = discord.ui.TextInput(label='Games you stream', max_length=100)
+    when = discord.ui.TextInput(label='When are you usually live?', placeholder='Wed and Sun, 8 PM CET', max_length=100)
+    about = discord.ui.TextInput(label='About you', style=discord.TextStyle.paragraph, max_length=300)
+
+    def __init__(self, guild_id, actor_id, existing=None):
+        super().__init__(timeout=300)
+        self.guild_id, self.actor_id = guild_id, actor_id
+        for field in ('link', 'games', 'when', 'about'):
+            if existing and existing.get(field):
+                getattr(self, field).default = existing[field]
+
+    async def on_submit(self, interaction):
+        await interaction.response.defer(ephemeral=True)
+        try:
+            if interaction.guild_id != self.guild_id or interaction.user.id != self.actor_id:
+                raise PermissionError('This form belongs to another member.')
+            data = card_payload(str(self.link), str(self.games), str(self.when), str(self.about))
+            message = await save_card(interaction.guild, interaction.user, data)
+            await interaction.followup.send(f'✅ Your streamer card is live: {message.jump_url}', ephemeral=True)
+        except (ValueError, PermissionError, ServerMessageError, discord.HTTPException) as error:
+            await interaction.followup.send(f'⚠️ {str(error)[:300]}', ephemeral=True)
+
+
+class StreamerGuideView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label='Set up Streamer Card', emoji='🎙️', style=discord.ButtonStyle.primary,
+                       custom_id='gamerhq:streamer:card')
+    async def card(self, interaction, button):
+        if not interaction.guild or not is_streamer(interaction.user):
+            return await interaction.response.send_message(
+                'Streamer cards are for members with the Streamer role. Apply as Streamer first.', ephemeral=True)
+        await interaction.response.send_modal(StreamerCardModal(
+            interaction.guild.id, interaction.user.id, load_card(interaction.guild.id, interaction.user.id)))
+
+    @discord.ui.button(label='Request a Streamer Slot', emoji='📅', style=discord.ButtonStyle.success,
+                       custom_id='gamerhq:streamer:slot')
+    async def slot(self, interaction, button):
+        from services import ticket_service as tickets
+        if not interaction.guild or not is_streamer(interaction.user):
+            return await interaction.response.send_message(
+                'Slot requests are for members with the Streamer role.', ephemeral=True)
+        if tickets.event_request_role(interaction.guild) is None:
+            return await interaction.response.send_message(
+                'Slot requests open once the event team is set up. Please ask an admin.', ephemeral=True)
+        from cogs.tickets import EventRequestModal
+        await interaction.response.send_modal(EventRequestModal(interaction, bound_entry=False))
+
+
+# ---------------------------------------------------------------- streamer-events board
+
+async def events_destination(guild):
+    """Verified public #streamer-events, or None (cards then stay in #public-events)."""
+    target = channel(guild, 'streamer-events')
+    if target is None or not active(guild):
+        return None
+    parent = category(guild)
+    if parent is None or target.category_id != parent.id or target.nsfw:
+        return None
+    everyone, me = target.permissions_for(guild.default_role), target.permissions_for(guild.me)
+    if not (everyone.view_channel and everyone.read_message_history and me.send_messages and me.embed_links):
+        return None
+    return target
+
+
+def is_slot(guild, card):
+    """Official event whose organizer currently holds the Streamer role."""
+    if not card.official or not str(card.owner_id).isdecimal():
+        return False
+    rid = role_id(guild)
+    member = guild.get_member(int(card.owner_id))
+    return bool(rid and member is not None and any(held.id == rid for held in member.roles))

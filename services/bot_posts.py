@@ -29,14 +29,14 @@ log = logging.getLogger(__name__)
 DATA = Path(__file__).resolve().parents[1] / 'data'
 RELEASES = DATA / 'release_announcements'
 POSTS = DATA / 'bot_posts'
-ID_PATTERN = re.compile(r'(?:release|post)-[0-9A-Za-z.+_-]{1,80}')
+ID_PATTERN = re.compile(r'(?:release|post|event)-[0-9A-Za-z.+_-]{1,80}')
 NAME_PATTERN = re.compile(r'[0-9A-Za-z.+_-]{1,80}')
 FOOTER_PREFIX = 'GamerHQ post · '
 COMMUNITY_LIMIT = 3500
 TECHNICAL_LIMIT = 1800
 MAX_PREVIEWS = 5
 # Public, managed channels a post may target. Never private or Staff channels.
-CHANNELS = frozenset({'announcements', 'general', 'guide', 'community-events'})
+CHANNELS = frozenset({'announcements', 'general', 'guide', 'community-events', 'event-announcements'})
 
 
 @dataclass(frozen=True)
@@ -46,6 +46,8 @@ class Post:
     title: str
     community: str
     technical: str
+    # Logical names of channels this post introduces (front matter ``new_channels``).
+    new_channels: tuple = ()
 
 
 def _state_key(guild_id, post_id):
@@ -84,7 +86,26 @@ def parse(text, post_id, *, require_expiry=False, today=None):
     technical = '\n'.join(sections.get('technical', [])).strip()
     if not title or not community:
         return None
-    return Post(post_id, channel, title[:200], community[:COMMUNITY_LIMIT], technical[:TECHNICAL_LIMIT])
+    new_channels = tuple(name for name in (part.strip().lstrip('#') for part in
+                                           meta.get('new_channels', '').split(','))
+                         if NAME_PATTERN.fullmatch(name))[:10]
+    return Post(post_id, channel, title[:200], community[:COMMUNITY_LIMIT], technical[:TECHNICAL_LIMIT],
+                new_channels)
+
+
+# Owner wish 2026-12-20: Discord does not add new channels to existing members'
+# channel list while server onboarding is on. A post that introduces channels
+# links them and says once how to see every new channel automatically.
+NEW_CHANNELS_HINT = ('Not in your channel list yet? Click a link above, or open **Browse Channels** '
+                     'at the top of the channel list. Tip: right-click the server name and turn on '
+                     '**Show All Channels**, then new channels appear automatically.')
+
+
+def new_channels_text(post):
+    if not post.new_channels:
+        return ''
+    links = ' · '.join('{' + name + '}' for name in post.new_channels)
+    return f'\n\n🆕 **New channels:** {links}\n{NEW_CHANNELS_HINT}'
 
 
 def _read(path):
@@ -109,6 +130,39 @@ def load(post_id, *, releases=None, posts=None, today=None):
         return release_post(name, root=releases)
     text = _read((posts or POSTS) / f'{name}.md')
     return parse(text, post_id, require_expiry=True, today=today) if text else None
+
+
+def _event_key(guild_id, post_id):
+    return f'bot_post_event:{guild_id}:{post_id}'
+
+
+def load_for(guild_id, post_id):
+    """Repository posts, plus event announcements prepared in this server (Announce Event)."""
+    if (post_id or '').startswith('event-') and ID_PATTERN.fullmatch(post_id):
+        text = db.get_setting(_event_key(guild_id, post_id))
+        return parse(text, post_id) if text else None
+    return load(post_id)
+
+
+async def offer_event(guild, post_id, text):
+    """Private preview of an event announcement; the owner edits, sends or skips it as usual."""
+    from services import server_log_service
+    post = parse(text, post_id)
+    if post is None or not post_id.startswith('event-') or not ID_PATTERN.fullmatch(post_id):
+        raise ValueError('The event announcement could not be prepared.')
+    destination = server_log_service.channel(guild)
+    if destination is None:
+        raise ValueError('The Staff server-log is missing, so no preview can be shown. Nothing was posted.')
+    with db.connect() as connection:
+        cursor = connection.execute('INSERT OR IGNORE INTO settings(key,value) VALUES (?,?)',
+                                    (_state_key(guild.id, post_id), 'offered'))
+        if cursor.rowcount != 1:
+            return None
+    db.set_setting(_event_key(guild.id, post_id), text)
+    return await destination.send(
+        content=(f'📣 **Event announcement preview for #{post.channel}**: nothing has been posted yet. '
+                 'The server owner can **Edit**, **Send** or **Skip** it.'),
+        embeds=embeds(guild, post), view=PostReviewView(), allowed_mentions=discord.AllowedMentions.none())
 
 
 def _override_key(guild_id, post_id):
@@ -160,13 +214,16 @@ def embeds(guild, post, *, public=False):
     Owner wish 2026-12-17: normal members do not need technical details, so
     Send posts the community text alone and the technical part stays in server-log.
     """
-    result = [discord.Embed(title=post.title, description=resolve(guild, post.community),
+    result = [discord.Embed(title=post.title, description=resolve(guild, post.community + new_channels_text(post)),
                             colour=discord.Colour.blurple())]
     if post.technical and not public:
         result.append(discord.Embed(title='🔧 Technical details (staff only, not posted)',
                                     description=resolve(guild, post.technical),
                                     colour=discord.Colour.dark_grey()))
-    result[-1].set_footer(text=f'{FOOTER_PREFIX}{post.post_id}')
+    if not public:
+        # The footer identifies the preview for its buttons; members do not need it
+        # (owner wish 2026-12-17, like the member cards).
+        result[-1].set_footer(text=f'{FOOTER_PREFIX}{post.post_id}')
     return result
 
 
@@ -267,7 +324,7 @@ class PostReviewView(SafeView):
         if context is None:
             return
         guild, post_id = context
-        post = for_guild(guild.id, load(post_id))
+        post = for_guild(guild.id, load_for(guild.id, post_id))
         destination = target_channel(guild, post.channel) if post else None
         if destination is None:
             return await interaction.response.send_message(
@@ -293,7 +350,7 @@ class PostReviewView(SafeView):
         if context is None:
             return
         guild, post_id = context
-        post = for_guild(guild.id, load(post_id))
+        post = for_guild(guild.id, load_for(guild.id, post_id))
         if post is None:
             return await interaction.response.send_message('The post text is unavailable. Nothing changed.',
                                                            ephemeral=True)
@@ -335,5 +392,5 @@ class PostEditModal(discord.ui.Modal, title='Edit post before sending'):
                                                            ephemeral=True)
         save_override(guild.id, self.post_id, str(self.title_input.value).strip(),
                       str(self.community.value).strip(), str(self.technical.value).strip())
-        post = for_guild(guild.id, load(self.post_id))
+        post = for_guild(guild.id, load_for(guild.id, self.post_id))
         await interaction.response.edit_message(embeds=embeds(guild, post), view=PostReviewView())

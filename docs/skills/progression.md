@@ -339,10 +339,6 @@ source, XP and relative time, read through the actor-bound
 `progression.xp-history.v1` (empty payload, no member selector). The Skill
 journals awards from 0.5.0 on; earlier XP stays in the total but is not
 back-filled. The button is hidden when the installed package does not expose
-<<<<<<< HEAD
-the contract. For now it is shown to staff (Manage Server) only, until the
-history is reliable enough for members.
-=======
 the contract. Before 0.7.0 it is shown to staff (Manage Server) only.
 
 From Progression 0.7.0 the button opens **XP History**: every recorded award,
@@ -365,4 +361,3 @@ Four simple tasks per member and day, no quest system. Day = Europe/Berlin date.
 - When a task completes, the Host records one unit (`dedupeKey dailies:<guild>:<member>:<day>:<task>`); after all four, one more unit as bonus (`…:bonus`). Failed deliveries are retried each minute.
 - State: `member_daily_tasks` (`services/progression_dailies.py`, `database/dailies.py`), pruned after 7 days. Disable by setting `xpSources.dailies.enabled` to false.
 - Members see their Dailies under **My Dailies** in `#xp-progression`. Recent XP shows Dailies as "Other" until the Skill lists the `dailies` history category.
->>>>>>> fa4331e (Recent XP für alle: komplette XP-Historie mit Seiten (Progression 0.7.0) (#655))

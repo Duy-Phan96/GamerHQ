@@ -10,7 +10,7 @@ from discord.ext import commands, tasks
 from database import db
 from services.tenant_routing import tenant_cycle
 from services.progression_voice import VoiceWindowTracker
-from services import progression_ranks
+from services import progression_dailies, progression_fun, progression_ranks
 
 log = logging.getLogger(__name__)
 
@@ -76,6 +76,16 @@ CHAT_TYPES = (discord.MessageType.default, discord.MessageType.reply)
 BOOST_TYPES = tuple(getattr(discord.MessageType, name) for name in (
     "premium_guild_subscription", "premium_guild_tier_1", "premium_guild_tier_2", "premium_guild_tier_3")
     if hasattr(discord.MessageType, name))
+
+
+def is_hobbies_post(guild, message) -> bool:
+    """A new post or a reply inside the managed #hobbies forum."""
+    channel = getattr(message, "channel", None)
+    parent_id = getattr(channel, "parent_id", None)
+    if parent_id is None:
+        return False
+    raw = db.get_setting(f"managed_channel:{guild.id}:hobbies")
+    return bool(raw) and str(raw).isdigit() and int(raw) == int(parent_id)
 
 
 def boost_messages_enabled(guild) -> bool:
@@ -149,6 +159,10 @@ def progression_member_signals(before, after, *, now: int | None = None) -> tupl
     if game_role_ids:
         before_games = before_roles & game_role_ids
         after_games = after_roles & game_role_ids
+        collector = progression_fun.collector_signal(
+            guild.id, after.id, len(before_games), len(after_games), int(now if now is not None else time.time()))
+        if collector is not None:
+            signals.append(collector)
         if not before_games and after_games:
             occurred_at = int(now if now is not None else time.time())
             signals.append({
@@ -162,8 +176,40 @@ def progression_member_signals(before, after, *, now: int | None = None) -> tupl
     return tuple(signals)
 
 
+async def celebrate_unlocks(guild, payload: dict, response: dict) -> int:
+    """Celebrate hidden and special unlocks in #xp-progression, never the requirement.
+
+    The Skill reports each unlock exactly once (replays return no unlocks), so
+    this needs no own receipt. Best effort: a missing channel skips quietly.
+    """
+    achievements = [item for item in tuple(response.get("unlockedAchievements") or ())
+                    if item.get("kind") in ("hidden", "special")]
+    if not achievements or guild is None:
+        return 0
+    from services import progression_structure
+    try:
+        channel = progression_structure.find_channel(guild)
+    except ValueError:
+        channel = None
+    if channel is None:
+        return 0
+    member_id = int(payload.get("memberId") or response.get("memberId") or 0)
+    member = guild.get_member(member_id) if member_id else None
+    sent = 0
+    for achievement in achievements[:3]:
+        text = progression_fun.celebration_text(member, achievement)
+        if text:
+            await channel.send(text, allowed_mentions=discord.AllowedMentions.none())
+            sent += 1
+    return sent
+
+
 async def emit_progression_award_notice(guild, payload: dict, response: dict) -> bool:
     """Post human-readable achievement/reward evidence to the private Server Log."""
+    try:
+        await celebrate_unlocks(guild, payload, response)
+    except Exception:
+        log.warning("Progression celebration unavailable guild=%s", getattr(guild, "id", None))
     achievements = tuple(response.get("unlockedAchievements") or ())
     rewards = tuple(response.get("rewardEvents") or ())
     if not achievements and not rewards:
@@ -293,10 +339,14 @@ class ProgressionActivity(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
         self._voice_windows = VoiceWindowTracker()
+        self._fun_voice = progression_fun.FunVoiceTracker()
+        self._fun_sent = set()
         self._completion_cursors = {}
         self._chat_last = {}
         self._config_cache = {}
         self._rank_cursor = {}
+        from services.progression_member_ui import XpGuideEntry
+        bot.add_view(XpGuideEntry())
         self.voice_sampler.start()
         self.backfill_ranks.start()
 
@@ -382,7 +432,12 @@ class ProgressionActivity(commands.Cog):
             return
         if message.type not in CHAT_TYPES:
             return
+        await self._fun_message(guild, message)
         config = await self._cached_config(guild)
+        if progression_dailies.enabled_in(config) and not getattr(message, "webhook_id", None):
+            await self._daily(guild, message.author.id, "messages")
+            if is_hobbies_post(guild, message):
+                await self._daily(guild, message.author.id, "hobbies")
         source = dict(((config or {}).get("xpSources") or {}).get("chat") or {})
         if not source.get("enabled"):
             return
@@ -398,6 +453,51 @@ class ProgressionActivity(commands.Cog):
             await emit_progression_award_notice(guild, payload, dict(response or {}))
         except Exception:
             log.warning("Progression award notice unavailable guild=%s", guild.id)
+
+    async def _daily(self, guild, member_id, task, amount=1):
+        try:
+            await progression_dailies.progress(getattr(self.bot, "skill_runtime", None), guild, member_id, task, amount)
+        except Exception:
+            log.warning("Dailies progress unavailable guild=%s task=%s", guild.id, task, exc_info=True)
+
+    @commands.Cog.listener()
+    async def on_raw_reaction_add(self, payload):
+        """Dailies: a reaction on someone else's message."""
+        guild = self.bot.get_guild(payload.guild_id) if payload.guild_id else None
+        member = getattr(payload, "member", None)
+        if guild is None or member is None or member.bot:
+            return
+        author_id = getattr(payload, "message_author_id", None)
+        if author_id is not None and int(author_id) == member.id:
+            return
+        if progression_dailies.enabled_in(await self._cached_config(guild)):
+            await self._daily(guild, member.id, "react")
+
+    async def _fun_message(self, guild, message):
+        """13:37, 4:20 and holiday signals; at most one Skill call per member, day and kind."""
+        created = getattr(message, "created_at", None)
+        if created is None or getattr(message, "webhook_id", None):
+            return
+        for payload in progression_fun.message_signals(guild.id, message.author.id, created):
+            if payload["dedupeKey"] in self._fun_sent:
+                continue
+            if len(self._fun_sent) >= 50_000:
+                self._fun_sent.clear()
+            self._fun_sent.add(payload["dedupeKey"])
+            await emit_progression_signal(self.bot, guild.id, payload)
+
+    async def _fun_voice_sample(self, guild, minute):
+        afk = getattr(guild, "afk_channel", None)
+        present, alone = set(), set()
+        for channel in guild.voice_channels:
+            if afk is not None and getattr(afk, "id", None) == getattr(channel, "id", None):
+                continue
+            humans = [member.id for member in channel.members if not member.bot]
+            present.update(humans)
+            if len(humans) == 1:
+                alone.update(humans)
+        for payload in self._fun_voice.sample(guild.id, present, alone, minute):
+            await emit_progression_signal(self.bot, guild.id, payload)
 
     @commands.Cog.listener()
     async def on_member_update(self, before: discord.Member, after: discord.Member):
@@ -442,12 +542,21 @@ class ProgressionActivity(commands.Cog):
             except Exception as exc:
                 log.warning("Completion page unavailable guild=%s error=%s",guild.id,type(exc).__name__)
             config = await self._enabled_config(guild)
+            if config is None:
+                self._fun_voice.clear_guild(guild.id)
+            else:
+                try:
+                    await self._fun_voice_sample(guild, int(time.time()) // 60)
+                except Exception as exc:
+                    log.warning("Fun voice sample skipped guild=%s error=%s", guild.id, type(exc).__name__)
             source = dict(((config or {}).get("xpSources") or {}).get("voice") or {})
+            exclude_deafened = source.get("excludeDeafened") is True
+            if progression_dailies.enabled_in(config):
+                await self._sample_dailies(guild, exclude_deafened)
             if not source.get("enabled"):
                 self._voice_windows.clear_guild(guild.id)
                 continue
             window = max(1, int(source.get("windowMinutes", 10)))
-            exclude_deafened = source.get("excludeDeafened") is True
             minute = int(time.time()) // 60
             eligible = {member.id for channel in guild.voice_channels
                 for member in eligible_voice_members(guild, channel, exclude_deafened=exclude_deafened)}
@@ -466,6 +575,19 @@ class ProgressionActivity(commands.Cog):
                     await emit_progression_award_notice(guild, payload, dict(response or {}))
                 except Exception:
                     log.warning("Progression award notice unavailable guild=%s", guild.id)
+
+    async def _sample_dailies(self, guild, exclude_deafened):
+        """One Dailies voice minute per eligible member (same rule as Voice XP)."""
+        runtime = getattr(self.bot, "skill_runtime", None)
+        for channel in guild.voice_channels:
+            for member in eligible_voice_members(guild, channel, exclude_deafened=exclude_deafened):
+                await self._daily(guild, member.id, "voice")
+        try:
+            await progression_dailies.retry_pending(runtime, guild)
+            if int(time.time()) // 60 % 60 == 0:
+                progression_dailies.prune(guild.id)
+        except Exception:
+            log.warning("Dailies maintenance unavailable guild=%s", guild.id)
 
     @voice_sampler.before_loop
     async def before_voice_sampler(self):

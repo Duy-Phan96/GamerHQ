@@ -1,11 +1,12 @@
 """Dispatch due native reminders from the existing event projection loop."""
 import logging
 import re
+import sqlite3
 import time
 
 import discord
 
-from database import tenants
+from database import db, tenants
 from hosts.gamerhq.event_cutover import owns_events
 from hosts.gamerhq.skill_resources import event_reminder_identity, event_invitation_identity, event_card_id
 from cogs.event_editor import safe
@@ -51,21 +52,67 @@ async def verified_card(guild, item):
         return None
 
 
-def message_content(item, guild, destination):
+def dm_key(guild_id, member_id):
+    return f"event_dm_reminders_off:{guild_id}:{member_id}"
+
+
+def dm_enabled(guild_id, member_id):
+    """Members can turn personal reminder DMs off (owner wish 2026-12-20); default on."""
+    try:
+        return db.get_setting(dm_key(guild_id, member_id)) != "1"
+    except sqlite3.Error:
+        return True
+
+
+def set_dm_enabled(guild_id, member_id, enabled):
+    tenants.require_guild(guild_id)
+    db.set_setting(dm_key(guild_id, member_id), "" if enabled else "1")
+
+
+def public_card_url(guild, event_id):
+    """Link to the verified public event card, the fallback for events without a private chat."""
+    from services import public_event_cards
+    try:
+        state = public_event_cards.load(guild.id, event_id)
+    except (TypeError, ValueError, sqlite3.Error):
+        return None
+    if not state or state.get("pending") or not state.get("messageId") or not state.get("channelId"):
+        return None
+    return f"https://discord.com/channels/{guild.id}/{state['channelId']}/{state['messageId']}"
+
+
+def message_content(item, guild, destination, place=None, public_url=None, personal=False):
     verb = "Started" if time.time() >= item["startAt"] else "Starts"
-    text = f"**Event reminder: {safe(item['name'], 100)}**\n{verb} <t:{item['startAt']}:R> · <t:{item['startAt']}:F>."
+    text = (f"**Event reminder: {safe(item['name'], 100)}**\n{verb} <t:{item['startAt']}:R> · <t:{item['startAt']}:F>"
+            " (your local time).")
+    view = discord.ui.View()
+    if place is not None:
+        from services import event_voice_place
+        text += f"\nWe meet in the voice channel **{safe(place.name, 100)}**. Use **Join Voice** below."
+        view.add_item(discord.ui.Button(label="Join Voice", emoji="🔊", url=event_voice_place.url(guild.id, place.id)))
     if destination:
         channel, message = destination
         url = f"https://discord.com/channels/{guild.id}/{channel.id}/{message.id}"
-        text += ("\nOpen the event chat and choose **Join Event Voice** when you're ready."
-                 if item["voiceEnabled"] else "\nOpen the event chat for details.")
-        view = discord.ui.View()
+        if place is None:
+            text += ("\nOpen the event chat and choose **Join Event Voice** when you're ready."
+                     if item["voiceEnabled"] else "\nOpen the event chat for details.")
         view.add_item(discord.ui.Button(label="Open Event Chat", url=url))
-        return text, view
-    return text + "\nOpen **My Events** in the server to find your event.", None
+    elif public_url:
+        if place is None:
+            text += ("\nOpen the event and choose **Join Event Voice** when you're ready."
+                     if item["voiceEnabled"] else "\nOpen the event for details.")
+        view.add_item(discord.ui.Button(label="Open Event", url=public_url))
+    elif place is None:
+        text += "\nOpen **My Events** in the server to find your event."
+    if personal:
+        # Owner wish 2026-12-20: say how to stop these DMs, with the way there.
+        where = ("the event chat → **Manage**" if destination else
+                 "the event card → **Details** → **My Options**" if public_url else "**My Events**")
+        text += f"\n-# Don't want reminder DMs? Turn them off with **DM Reminder** in {where}."
+    return text, (view if view.children else None)
 
 
-async def dispatch(runtime, guild, item, target, destination):
+async def dispatch(runtime, guild, item, target, destination, place=None, public_url=None):
     if target == "chat":
         if destination is None:
             return False  # no reservation; try once the actual card is ready
@@ -101,7 +148,7 @@ async def dispatch(runtime, guild, item, target, destination):
     if destination and target != "chat" and not event_invitation_identity(destination[0], recipient,
             guild_id=guild.id, event_id=item["eventId"]):
         destination = None
-    text, view = message_content(item, guild, destination)
+    text, view = message_content(item, guild, destination, place, public_url, personal=target != "chat")
     await recipient.send(text, view=view, allowed_mentions=discord.AllowedMentions.none())
     return True
 
@@ -126,6 +173,9 @@ async def sync(runtime, guild):
         if type(item.get("sendBefore")) is not int or time.time() >= item["sendBefore"]:
             continue
         destination = await verified_card(guild, item)
+        from services import event_voice_place
+        place = event_voice_place.resolve(guild, item["eventId"])
+        public_url = public_card_url(guild, item["eventId"])
         for target in item["targets"]:
             if remaining <= 0 or time.monotonic() >= deadline:
                 return
@@ -133,8 +183,10 @@ async def sync(runtime, guild):
                 break
             if target == "chat" and destination is None:
                 continue
+            if target != "chat" and not dm_enabled(guild.id, target):
+                continue
             remaining -= 1
             try:
-                await dispatch(runtime, guild, item, target, destination)
+                await dispatch(runtime, guild, item, target, destination, place, public_url)
             except Exception as error:
                 log.warning("Event reminder dispatch unconfirmed guild=%s error=%s", guild.id, type(error).__name__)
