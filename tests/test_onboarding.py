@@ -108,7 +108,7 @@ class FakeForum(FakeChannel):
         self.overwrites = kwargs.get('overwrites', {})
         self.topic = kwargs.get('topic')
         self.available_tags = [SimpleNamespace(id=cid * 100 + i, name=tag.name,
-                                               moderated=tag.moderated)
+                                               moderated=tag.moderated, emoji=tag.emoji)
                                for i, tag in enumerate(kwargs.get('available_tags', ()), 1)]
         self.flags = SimpleNamespace(require_tag=False)
         self.default_layout = kwargs.get('default_layout', discord.ForumLayoutType.not_set)
@@ -122,6 +122,8 @@ class FakeForum(FakeChannel):
             self.flags.require_tag = kwargs['require_tag']
         if 'default_reaction_emoji' in kwargs:
             self.default_reaction_emoji = kwargs['default_reaction_emoji']
+        if 'available_tags' in kwargs:
+            self.available_tags = list(kwargs['available_tags'])
         return self
 
     async def delete(self, **kwargs):

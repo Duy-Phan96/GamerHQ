@@ -8,6 +8,7 @@ import copy
 import hashlib
 import json
 import re
+import sqlite3
 import time
 
 import discord
@@ -459,6 +460,11 @@ async def inspect(guild, state):
 
 async def available(guild):
     result = []
+    from services import team_recruitment_board as recruitment
+    try:
+        recruitment.upgrade_defaults(guild)
+    except (sqlite3.Error, KeyError, TypeError, ValueError):
+        pass
     for state in records(guild):
         try:
             validate(guild, state['key'], state['content'], state['buttons'])

@@ -380,6 +380,19 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({b['target'] for b in buttons}, set(board.ACTIONS))
         managed.validate(self.guild, board.key(self.guild), board.COPY, buttons)
         self.assertEqual(managed.render(buttons).to_components(), TeamRecruitmentBoard().to_components())
+        # A board registered before Apply as Streamer gets the new defaults for Reset to Default.
+        legacy = [b for b in buttons if b['target'] != 'APPLY_STREAMER']
+        managed.store(dict(key=board.key(self.guild), guild_id=self.guild.id, channel_id=channel.id,
+                           message_id=1, label='Applications', content='old', buttons=legacy,
+                           default_content='old', default_buttons=legacy, customized=False, version=1,
+                           content_hash=managed.digest('old'), pending=False))
+        self.assertTrue(board.upgrade_defaults(self.guild))
+        upgraded = managed.load(board.key(self.guild))
+        self.assertEqual(upgraded['default_buttons'], buttons)
+        self.assertEqual((upgraded['default_content'], upgraded['content'], upgraded['version']), (board.COPY, 'old', 2))
+        self.assertFalse(board.upgrade_defaults(self.guild))
+        with db.connect() as conn:
+            conn.execute('DELETE FROM managed_message_content WHERE setting_key=?', (board.key(self.guild),))
         self.assertIsNone(await board.history_problem(self.guild, channel))
         original = await channel.send(content='Existing manual copy')
         original.author.id = self.a.id

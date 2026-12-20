@@ -39,6 +39,30 @@ KINDS = {
 }
 
 
+STREAMER_EMOJI = '🎥'
+
+
+def upgrade_defaults(guild):
+    """Offer Apply as Streamer through the normal Reset to Default (owner feedback 2026-12-20).
+
+    Boards registered before the Streamer role keep their stored defaults. Only the
+    database defaults are upgraded; the live message changes when the owner confirms a reset.
+    """
+    from services import managed_message_service as managed
+    state = managed.load(key(guild))
+    if not isinstance(state, dict) or state.get('retired') or state.get('pending'):
+        return False
+    defaults = state.get('default_buttons') or []
+    if [b.get('target') for b in defaults] != [a for a in ACTIONS if a != 'APPLY_STREAMER']:
+        return False
+    state['default_buttons'] = [*defaults, dict(label=ACTIONS['APPLY_STREAMER'][0], emoji=STREAMER_EMOJI,
+                                                type='ACTION', target='APPLY_STREAMER', enabled=True)]
+    state['default_content'] = COPY
+    state['version'] = state.get('version', 0) + 1
+    managed.store(state)
+    return True
+
+
 def key(guild):
     return f'applications_board:{guild.id}'
 
