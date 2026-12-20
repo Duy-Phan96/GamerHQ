@@ -9,7 +9,12 @@
         "Survival"
       ],
       "aliases": [
-        "MC"
+        "MC",
+        "Minecraft Java Edition",
+        "Minecraft Bedrock Edition",
+        "Minecraft (Java)",
+        "Minecraft (Bedrock)",
+        "Minecraft Bedrock"
       ]
     },
     {
@@ -33,7 +38,11 @@
         "RPG"
       ],
       "aliases": [
-        "WoW"
+        "WoW",
+        "World of Warcraft: Classic",
+        "World of Warcraft Classic",
+        "WoW Classic",
+        "World of Warcraft: Forever"
       ]
     },
     {
@@ -73,7 +82,9 @@
         "Battle Royale",
         "Shooter"
       ],
-      "aliases": []
+      "aliases": [
+        "FN"
+      ]
     },
     {
       "name": "Rocket League",
@@ -189,7 +200,8 @@
         "Co-op"
       ],
       "aliases": [
-        "Helldivers"
+        "Helldivers",
+        "HELLDIVERS™ 2"
       ]
     },
     {
@@ -217,7 +229,12 @@
       "aliases": [
         "Warzone",
         "COD Warzone",
-        "Call of Duty"
+        "Call of Duty",
+        "Call of Duty BO7 + Warzone",
+        "Black Ops 7",
+        "BO7",
+        "Call of Duty: Modern Warfare 4",
+        "MW4"
       ]
     },
     {
@@ -346,7 +363,9 @@
       "tags": [
         "Party"
       ],
-      "aliases": []
+      "aliases": [
+        "Fall Guys: Ultimate Knockout"
+      ]
     },
     {
       "name": "Party Animals",
@@ -401,7 +420,11 @@
         "Shooter"
       ],
       "aliases": [
-        "BF"
+        "BF",
+        "Battlefield 6",
+        "Battlefield 2042",
+        "BF6",
+        "BF2042"
       ]
     },
     {
@@ -474,7 +497,12 @@
       ],
       "aliases": [
         "Diablo 4",
-        "D4"
+        "D4",
+        "Diablo",
+        "Diablo II: Resurrected",
+        "Diablo III",
+        "D2R",
+        "D3"
       ]
     },
     {
@@ -486,7 +514,9 @@
       ],
       "aliases": [
         "PoE2",
-        "POE 2"
+        "POE 2",
+        "Path of Exile",
+        "PoE"
       ]
     },
     {
@@ -576,7 +606,8 @@
       ],
       "aliases": [
         "Age of Empires 2",
-        "AoE2"
+        "AoE2",
+        "Age of Empires II: Definitive Edition"
       ]
     },
     {
@@ -602,7 +633,9 @@
       "aliases": [
         "Civilization 7",
         "Civ 7",
-        "Civ7"
+        "Civ7",
+        "Sid Meier's Civilization VII",
+        "Civ"
       ]
     },
     {
@@ -647,7 +680,11 @@
       ],
       "aliases": [
         "EA FC",
-        "FC"
+        "FC",
+        "EA SPORTS FC 26",
+        "EA SPORTS FC 27",
+        "FC 26",
+        "FC 27"
       ]
     },
     {
@@ -658,7 +695,11 @@
         "Racing"
       ],
       "aliases": [
-        "Forza"
+        "Forza",
+        "Forza Horizon 5",
+        "Forza Horizon 6",
+        "FH5",
+        "FH6"
       ]
     },
     {
@@ -669,7 +710,9 @@
         "Racing"
       ],
       "aliases": [
-        "Formula 1"
+        "Formula 1",
+        "F1 25",
+        "F1"
       ]
     },
     {
@@ -703,6 +746,1402 @@
         "Fighting"
       ],
       "aliases": []
+    },
+    {
+      "name": "7 Days to Die",
+      "emoji": "🧟",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": [
+        "7DTD",
+        "7 Days"
+      ]
+    },
+    {
+      "name": "Abiotic Factor",
+      "emoji": "🧪",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "AION 2",
+      "emoji": "🪽",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "Aion"
+      ]
+    },
+    {
+      "name": "Albion Online",
+      "emoji": "🏰",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "Albion"
+      ]
+    },
+    {
+      "name": "American Truck Simulator",
+      "emoji": "🚛",
+      "display_group": "⚽ Sports & Racing",
+      "tags": [],
+      "aliases": [
+        "ATS"
+      ]
+    },
+    {
+      "name": "Aniimo",
+      "emoji": "🦊",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "ARC Raiders",
+      "emoji": "🤖",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "ARC"
+      ]
+    },
+    {
+      "name": "Arena Breakout: Infinite",
+      "emoji": "🎒",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "Arena Breakout",
+        "ABI"
+      ]
+    },
+    {
+      "name": "Arma Reforger",
+      "emoji": "🪖",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "Arma"
+      ]
+    },
+    {
+      "name": "ARMORED CORE VI: Fires of Rubicon",
+      "emoji": "🦾",
+      "display_group": "🥊 Fighting",
+      "tags": [],
+      "aliases": [
+        "Armored Core 6",
+        "Armored Core",
+        "AC6",
+        "ARMORED CORE™ VI FIRES OF RUBICON™"
+      ]
+    },
+    {
+      "name": "Astroneer",
+      "emoji": "🚀",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Baldur's Gate 3",
+      "emoji": "🎲",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "BG3",
+        "Baldurs Gate 3"
+      ]
+    },
+    {
+      "name": "BattleBit Remastered",
+      "emoji": "🧱",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "BattleBit"
+      ]
+    },
+    {
+      "name": "BeamNG.drive",
+      "emoji": "🚙",
+      "display_group": "⚽ Sports & Racing",
+      "tags": [],
+      "aliases": [
+        "BeamNG"
+      ]
+    },
+    {
+      "name": "Bellwright",
+      "emoji": "🛡️",
+      "display_group": "⚔️ Strategy & Card",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Black Desert Online",
+      "emoji": "🗡️",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "Black Desert",
+        "BDO"
+      ]
+    },
+    {
+      "name": "Bodycam",
+      "emoji": "📹",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Borderlands 4",
+      "emoji": "🔫",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "Borderlands",
+        "BL4"
+      ]
+    },
+    {
+      "name": "Brighter Shores",
+      "emoji": "🌅",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Cities: Skylines II",
+      "emoji": "🏙️",
+      "display_group": "⚔️ Strategy & Card",
+      "tags": [],
+      "aliases": [
+        "Cities Skylines",
+        "Cities Skylines 2",
+        "CS:II"
+      ]
+    },
+    {
+      "name": "Company of Heroes 3",
+      "emoji": "🎖️",
+      "display_group": "⚔️ Strategy & Card",
+      "tags": [],
+      "aliases": [
+        "Company of Heroes",
+        "CoH3"
+      ]
+    },
+    {
+      "name": "Conan Exiles",
+      "emoji": "🪓",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": [
+        "Conan"
+      ]
+    },
+    {
+      "name": "Core Keeper",
+      "emoji": "💎",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Crimson Desert",
+      "emoji": "🏜️",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Crusader Kings III",
+      "emoji": "👑",
+      "display_group": "⚔️ Strategy & Card",
+      "tags": [],
+      "aliases": [
+        "Crusader Kings",
+        "CK3"
+      ]
+    },
+    {
+      "name": "Cyberpunk 2077",
+      "emoji": "🌃",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "Cyberpunk",
+        "CP2077"
+      ]
+    },
+    {
+      "name": "Dark and Darker",
+      "emoji": "🕯️",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "DaD"
+      ]
+    },
+    {
+      "name": "DayZ",
+      "emoji": "🧟",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Deadlock",
+      "emoji": "🔮",
+      "display_group": "🏆 MOBA",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Deep Rock Galactic",
+      "emoji": "⛏️",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "DRG",
+        "Deep Rock Galactic: Rogue Core",
+        "Deep Rock Galactic: Survivor",
+        "Rogue Core"
+      ]
+    },
+    {
+      "name": "Delta Force",
+      "emoji": "🪂",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Destiny 2",
+      "emoji": "🌌",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "Destiny"
+      ]
+    },
+    {
+      "name": "Don't Starve Together",
+      "emoji": "🕷️",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": [
+        "Don't Starve",
+        "DST",
+        "Dont Starve Together"
+      ]
+    },
+    {
+      "name": "Dune: Awakening",
+      "emoji": "🏜️",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "Dune"
+      ]
+    },
+    {
+      "name": "Elden Ring",
+      "emoji": "💍",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "ELDEN RING NIGHTREIGN",
+        "Nightreign"
+      ]
+    },
+    {
+      "name": "The Elder Scrolls Online",
+      "emoji": "📜",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "Elder Scrolls Online",
+        "ESO"
+      ]
+    },
+    {
+      "name": "Enlisted",
+      "emoji": "🎖️",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Enshrouded",
+      "emoji": "🔥",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Euro Truck Simulator 2",
+      "emoji": "🚚",
+      "display_group": "⚽ Sports & Racing",
+      "tags": [],
+      "aliases": [
+        "ETS2",
+        "Euro Truck Simulator"
+      ]
+    },
+    {
+      "name": "Europa Universalis V",
+      "emoji": "🗺️",
+      "display_group": "⚔️ Strategy & Card",
+      "tags": [],
+      "aliases": [
+        "Europa Universalis",
+        "EU5"
+      ]
+    },
+    {
+      "name": "EVE Online",
+      "emoji": "🛸",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "EVE"
+      ]
+    },
+    {
+      "name": "Factorio",
+      "emoji": "⚙️",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Fallout 76",
+      "emoji": "☢️",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "Fallout",
+        "FO76"
+      ]
+    },
+    {
+      "name": "FANTASY LIFE i: The Girl Who Steals Time",
+      "emoji": "🌈",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "Fantasy Life",
+        "Fantasy Life i"
+      ]
+    },
+    {
+      "name": "Far Far West",
+      "emoji": "🤠",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Farever",
+      "emoji": "🌄",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Farlight 84",
+      "emoji": "🛩️",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "Farlight"
+      ]
+    },
+    {
+      "name": "Farming Simulator 25",
+      "emoji": "🚜",
+      "display_group": "⚽ Sports & Racing",
+      "tags": [],
+      "aliases": [
+        "Farming Simulator",
+        "FS25",
+        "LS25",
+        "Landwirtschafts-Simulator"
+      ]
+    },
+    {
+      "name": "For Honor",
+      "emoji": "⚔️",
+      "display_group": "🥊 Fighting",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "FragPunk",
+      "emoji": "🃏",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Garry's Mod",
+      "emoji": "🔧",
+      "display_group": "🎉 Party & Social",
+      "tags": [],
+      "aliases": [
+        "GMod",
+        "Garrys Mod"
+      ]
+    },
+    {
+      "name": "Genshin Impact",
+      "emoji": "🌬️",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "Genshin"
+      ]
+    },
+    {
+      "name": "Gray Zone Warfare",
+      "emoji": "🌴",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "GZW"
+      ]
+    },
+    {
+      "name": "Grounded 2",
+      "emoji": "🐜",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": [
+        "Grounded"
+      ]
+    },
+    {
+      "name": "Hades II",
+      "emoji": "🔱",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "Hades",
+        "Hades 2"
+      ]
+    },
+    {
+      "name": "Halls of Torment",
+      "emoji": "🕸️",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Hearts of Iron IV",
+      "emoji": "🪖",
+      "display_group": "⚔️ Strategy & Card",
+      "tags": [],
+      "aliases": [
+        "Hearts of Iron",
+        "HOI4",
+        "Hearts of Iron 4"
+      ]
+    },
+    {
+      "name": "Hell Let Loose",
+      "emoji": "💂",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "HLL",
+        "Hell Let Loose: Vietnam"
+      ]
+    },
+    {
+      "name": "Heroes of Might and Magic: Olden Era",
+      "emoji": "🐉",
+      "display_group": "⚔️ Strategy & Card",
+      "tags": [],
+      "aliases": [
+        "Heroes of Might and Magic",
+        "HoMM",
+        "Olden Era"
+      ]
+    },
+    {
+      "name": "Honkai: Star Rail",
+      "emoji": "🚂",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "Star Rail",
+        "HSR",
+        "Honkai Star Rail"
+      ]
+    },
+    {
+      "name": "How to Fish",
+      "emoji": "🎣",
+      "display_group": "🎉 Party & Social",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Hytale",
+      "emoji": "🧊",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "ICARUS",
+      "emoji": "🪐",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": [
+        "Icarus"
+      ]
+    },
+    {
+      "name": "inZOI",
+      "emoji": "🏡",
+      "display_group": "🎉 Party & Social",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "iRacing",
+      "emoji": "🏎️",
+      "display_group": "⚽ Sports & Racing",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Kingdom Come: Deliverance II",
+      "emoji": "🏹",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "Kingdom Come",
+        "KCD2",
+        "Kingdom Come Deliverance 2"
+      ]
+    },
+    {
+      "name": "Last Epoch",
+      "emoji": "⏳",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Legends of Runeterra",
+      "emoji": "🃏",
+      "display_group": "⚔️ Strategy & Card",
+      "tags": [],
+      "aliases": [
+        "LoR",
+        "Runeterra"
+      ]
+    },
+    {
+      "name": "Lost Ark",
+      "emoji": "⛵",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Mage Arena",
+      "emoji": "🧙",
+      "display_group": "🎉 Party & Social",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Manor Lords",
+      "emoji": "🏘️",
+      "display_group": "⚔️ Strategy & Card",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "MapleStory",
+      "emoji": "🍁",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "Maple"
+      ]
+    },
+    {
+      "name": "Marathon",
+      "emoji": "🏃",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Mecha BREAK",
+      "emoji": "🤖",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "Mecha Break"
+      ]
+    },
+    {
+      "name": "Mechabellum",
+      "emoji": "⚙️",
+      "display_group": "⚔️ Strategy & Card",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Megabonk",
+      "emoji": "💥",
+      "display_group": "🎉 Party & Social",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Microsoft Flight Simulator",
+      "emoji": "✈️",
+      "display_group": "⚽ Sports & Racing",
+      "tags": [],
+      "aliases": [
+        "MSFS",
+        "Flight Simulator",
+        "Flight Sim"
+      ]
+    },
+    {
+      "name": "Minion Masters",
+      "emoji": "🧌",
+      "display_group": "⚔️ Strategy & Card",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Mistfall Hunter",
+      "emoji": "🌫️",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Mordhau",
+      "emoji": "🗡️",
+      "display_group": "🥊 Fighting",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Mortal Kombat 1",
+      "emoji": "🐉",
+      "display_group": "🥊 Fighting",
+      "tags": [],
+      "aliases": [
+        "Mortal Kombat",
+        "MK1"
+      ]
+    },
+    {
+      "name": "Mount & Blade II: Bannerlord",
+      "emoji": "🐴",
+      "display_group": "⚔️ Strategy & Card",
+      "tags": [],
+      "aliases": [
+        "Bannerlord",
+        "Mount and Blade",
+        "Mount & Blade"
+      ]
+    },
+    {
+      "name": "NARAKA: BLADEPOINT",
+      "emoji": "🪭",
+      "display_group": "🥊 Fighting",
+      "tags": [],
+      "aliases": [
+        "Naraka"
+      ]
+    },
+    {
+      "name": "New World",
+      "emoji": "🗺️",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "New World Aeternum"
+      ]
+    },
+    {
+      "name": "No Man's Sky",
+      "emoji": "🪐",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": [
+        "NMS",
+        "No Mans Sky"
+      ]
+    },
+    {
+      "name": "No More Room in Hell 2",
+      "emoji": "🧟",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "NMRiH2",
+        "NMRiH"
+      ]
+    },
+    {
+      "name": "Once Human",
+      "emoji": "☣️",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "osu!",
+      "emoji": "🎵",
+      "display_group": "🎉 Party & Social",
+      "tags": [],
+      "aliases": [
+        "osu"
+      ]
+    },
+    {
+      "name": "Paladins",
+      "emoji": "🛡️",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Palia",
+      "emoji": "🌻",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Paralives",
+      "emoji": "🏠",
+      "display_group": "🎉 Party & Social",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "PAYDAY 3",
+      "emoji": "💰",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "Payday",
+        "PD3"
+      ]
+    },
+    {
+      "name": "PEAK",
+      "emoji": "🏔️",
+      "display_group": "🎉 Party & Social",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Phantom Blade Zero",
+      "emoji": "🗡️",
+      "display_group": "🥊 Fighting",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "R.E.P.O.",
+      "emoji": "📦",
+      "display_group": "🎉 Party & Social",
+      "tags": [],
+      "aliases": [
+        "REPO"
+      ]
+    },
+    {
+      "name": "Raft",
+      "emoji": "🛶",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Ready or Not",
+      "emoji": "🚔",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "RoN"
+      ]
+    },
+    {
+      "name": "Red Dead Redemption 2",
+      "emoji": "🐎",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "RDR2",
+        "Red Dead Online",
+        "Red Dead"
+      ]
+    },
+    {
+      "name": "REMATCH",
+      "emoji": "⚽",
+      "display_group": "⚽ Sports & Racing",
+      "tags": [],
+      "aliases": [
+        "Rematch"
+      ]
+    },
+    {
+      "name": "RimWorld",
+      "emoji": "🛰️",
+      "display_group": "⚔️ Strategy & Card",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Risk of Rain 2",
+      "emoji": "🌧️",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "Risk of Rain",
+        "RoR2"
+      ]
+    },
+    {
+      "name": "RoadCraft",
+      "emoji": "🚧",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "ROB RUN",
+      "emoji": "🏃",
+      "display_group": "🎉 Party & Social",
+      "tags": [],
+      "aliases": [
+        "Rob Run"
+      ]
+    },
+    {
+      "name": "Roblox",
+      "emoji": "🧱",
+      "display_group": "🎉 Party & Social",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "RuneScape",
+      "emoji": "🪓",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "Old School RuneScape",
+        "RuneScape (Old School)",
+        "OSRS",
+        "RS3",
+        "RuneScape: Dragonwilds",
+        "Dragonwilds"
+      ]
+    },
+    {
+      "name": "S.T.A.L.K.E.R. 2: Heart of Chornobyl",
+      "emoji": "☢️",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "STALKER 2",
+        "Stalker",
+        "S.T.A.L.K.E.R. 2"
+      ]
+    },
+    {
+      "name": "SAND: Raiders of Sophie",
+      "emoji": "🏜️",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "SAND"
+      ]
+    },
+    {
+      "name": "Satisfactory",
+      "emoji": "🏭",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Schedule I",
+      "emoji": "💊",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": [
+        "Schedule 1"
+      ]
+    },
+    {
+      "name": "Scrap Mechanic",
+      "emoji": "🔩",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "SCUM",
+      "emoji": "⛓️",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Sea of Thieves",
+      "emoji": "🏴‍☠️",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": [
+        "SoT"
+      ]
+    },
+    {
+      "name": "Sins of a Solar Empire II",
+      "emoji": "🌠",
+      "display_group": "⚔️ Strategy & Card",
+      "tags": [],
+      "aliases": [
+        "Sins of a Solar Empire",
+        "Sins 2"
+      ]
+    },
+    {
+      "name": "skate.",
+      "emoji": "🛹",
+      "display_group": "⚽ Sports & Racing",
+      "tags": [],
+      "aliases": [
+        "Skate"
+      ]
+    },
+    {
+      "name": "Skull and Bones",
+      "emoji": "☠️",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Slay the Spire 2",
+      "emoji": "🗼",
+      "display_group": "⚔️ Strategy & Card",
+      "tags": [],
+      "aliases": [
+        "Slay the Spire",
+        "StS2"
+      ]
+    },
+    {
+      "name": "Sons of the Forest",
+      "emoji": "🌲",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": [
+        "SotF"
+      ]
+    },
+    {
+      "name": "Space Engineers",
+      "emoji": "🛰️",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Splitgate 2",
+      "emoji": "🌀",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "Splitgate"
+      ]
+    },
+    {
+      "name": "Squad",
+      "emoji": "🎯",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "STALZONE",
+      "emoji": "☢️",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Star Citizen",
+      "emoji": "🌠",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "SC"
+      ]
+    },
+    {
+      "name": "Star Trek Online",
+      "emoji": "🖖",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "STO"
+      ]
+    },
+    {
+      "name": "Star Wars: The Old Republic",
+      "emoji": "⚔️",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "SWTOR",
+        "The Old Republic",
+        "STAR WARS™: The Old Republic™"
+      ]
+    },
+    {
+      "name": "Stardew Valley",
+      "emoji": "🌾",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": [
+        "Stardew"
+      ]
+    },
+    {
+      "name": "Starfield",
+      "emoji": "🪐",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "StarRupture",
+      "emoji": "💫",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Starship Troopers: Extermination",
+      "emoji": "🪲",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "Starship Troopers"
+      ]
+    },
+    {
+      "name": "Stellaris",
+      "emoji": "✨",
+      "display_group": "⚔️ Strategy & Card",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Subnautica",
+      "emoji": "🐠",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": [
+        "Subnautica 2",
+        "Subnautica: Below Zero",
+        "Below Zero"
+      ]
+    },
+    {
+      "name": "Sunkenland",
+      "emoji": "🌊",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Supermarket Simulator",
+      "emoji": "🛒",
+      "display_group": "🎉 Party & Social",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "SUPERVIVE",
+      "emoji": "🦅",
+      "display_group": "🏆 MOBA",
+      "tags": [],
+      "aliases": [
+        "Supervive"
+      ]
+    },
+    {
+      "name": "Team Fortress 2",
+      "emoji": "🎩",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "TF2"
+      ]
+    },
+    {
+      "name": "The Blood of Dawnwalker",
+      "emoji": "🧛",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "Dawnwalker"
+      ]
+    },
+    {
+      "name": "The Division 2",
+      "emoji": "🧭",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "Division 2",
+        "Division",
+        "TD2"
+      ]
+    },
+    {
+      "name": "The First Descendant",
+      "emoji": "🦹",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "TFD"
+      ]
+    },
+    {
+      "name": "The Isle",
+      "emoji": "🦕",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "The Outlast Trials",
+      "emoji": "🩻",
+      "display_group": "🎉 Party & Social",
+      "tags": [],
+      "aliases": [
+        "Outlast Trials",
+        "Outlast"
+      ]
+    },
+    {
+      "name": "The Riftbreaker",
+      "emoji": "🔧",
+      "display_group": "⚔️ Strategy & Card",
+      "tags": [],
+      "aliases": [
+        "Riftbreaker"
+      ]
+    },
+    {
+      "name": "The Sims 4",
+      "emoji": "💎",
+      "display_group": "🎉 Party & Social",
+      "tags": [],
+      "aliases": [
+        "Sims 4",
+        "Sims",
+        "The Sims™ 4"
+      ]
+    },
+    {
+      "name": "THRONE AND LIBERTY",
+      "emoji": "🏯",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "Throne and Liberty",
+        "TL"
+      ]
+    },
+    {
+      "name": "Total War: Warhammer III",
+      "emoji": "🪓",
+      "display_group": "⚔️ Strategy & Card",
+      "tags": [],
+      "aliases": [
+        "Total War Warhammer",
+        "TWW3",
+        "Total War: Warhammer 3"
+      ]
+    },
+    {
+      "name": "Unturned",
+      "emoji": "🧟",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "V Rising",
+      "emoji": "🧛",
+      "display_group": "🏗️ Survival & Sandbox",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Vermintide 2",
+      "emoji": "🐀",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "Vermintide",
+        "Warhammer: Vermintide 2"
+      ]
+    },
+    {
+      "name": "Victoria 3",
+      "emoji": "🎩",
+      "display_group": "⚔️ Strategy & Card",
+      "tags": [],
+      "aliases": [
+        "Victoria"
+      ]
+    },
+    {
+      "name": "VRChat",
+      "emoji": "🥽",
+      "display_group": "🎉 Party & Social",
+      "tags": [],
+      "aliases": [
+        "VRC"
+      ]
+    },
+    {
+      "name": "War Thunder",
+      "emoji": "✈️",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "WT"
+      ]
+    },
+    {
+      "name": "WARDOGS",
+      "emoji": "🐕",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "Wardogs"
+      ]
+    },
+    {
+      "name": "Warframe",
+      "emoji": "🥷",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Warhammer 40,000: Darktide",
+      "emoji": "🔨",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "Darktide"
+      ]
+    },
+    {
+      "name": "Warhammer 40,000: Dawn of War IV",
+      "emoji": "🦅",
+      "display_group": "⚔️ Strategy & Card",
+      "tags": [],
+      "aliases": [
+        "Dawn of War",
+        "Dawn of War 4",
+        "DoW4"
+      ]
+    },
+    {
+      "name": "Warhammer 40,000: Space Marine 2",
+      "emoji": "💀",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "Space Marine 2",
+        "Space Marine"
+      ]
+    },
+    {
+      "name": "Where Winds Meet",
+      "emoji": "🍃",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "Windrose",
+      "emoji": "🌹",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": []
+    },
+    {
+      "name": "World of Tanks",
+      "emoji": "🪖",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "WoT"
+      ]
+    },
+    {
+      "name": "World of Warships",
+      "emoji": "🚢",
+      "display_group": "🔫 Shooter",
+      "tags": [],
+      "aliases": [
+        "WoWs"
+      ]
+    },
+    {
+      "name": "Yu-Gi-Oh! Master Duel",
+      "emoji": "🎴",
+      "display_group": "⚔️ Strategy & Card",
+      "tags": [],
+      "aliases": [
+        "Master Duel",
+        "Yu-Gi-Oh",
+        "Yugioh"
+      ]
+    },
+    {
+      "name": "Zenless Zone Zero",
+      "emoji": "📼",
+      "display_group": "🌍 MMO & RPG",
+      "tags": [],
+      "aliases": [
+        "ZZZ",
+        "Zenless"
+      ]
     }
   ]
 }

@@ -80,6 +80,7 @@ class PublicCard:
     application_required: bool = False
     official: bool = False
     voice_channel_id: int | None = None
+    cohost_ids: tuple = ()
 
 
 def project(snapshot, *, now=None):
@@ -150,8 +151,10 @@ def render(guild_id, card):
         embed.add_field(name="Event type", value="🏆 Official GamerHQ Event", inline=False)
     if card.game:
         embed.add_field(name="Game", value=_safe(card.game))
-    if card.owner_id.isdecimal() and len(card.owner_id) <= 20:
-        embed.add_field(name="Organizer", value=f"<@{card.owner_id}>")
+    from services.event_cohosts import mentions
+    hosts = mentions(card.owner_id, card.cohost_ids)
+    if hosts:
+        embed.add_field(name="Organizer" if len(hosts) == 1 else "Hosts", value=", ".join(hosts))
     embed.add_field(name="Date", value=f"<t:{card.start_at}:F> · <t:{card.start_at}:R>\n"
                     "-# Shown in your own time zone.", inline=False)
     if card.voice_channel_id:
@@ -160,14 +163,27 @@ def render(guild_id, card):
     embed.add_field(name="Schedule", value="Recurring" if card.recurring else "One-time")
     if card.application_required:
         embed.add_field(name="Participation", value="Application Required")
-    embed.set_footer(text=marker(guild_id, card.event_id))
+    # Owner wish 2026-12-20: no technical "GamerHQ LFG • <id>" footer for members.
+    # Ownership is proven by the card's own button IDs (see owned_message).
     return embed
 
 
+def _custom_ids(message):
+    for row in getattr(message, "components", None) or ():
+        for child in getattr(row, "children", None) or (row,):
+            value = getattr(child, "custom_id", None)
+            if isinstance(value, str):
+                yield value
+
+
 def owned_message(guild, message, event_id):
-    return (guild.me is not None and message.author.id == guild.me.id and
-            any(getattr(embed.footer, "text", None) == marker(guild.id, event_id)
-                for embed in message.embeds))
+    if guild.me is None or message.author.id != guild.me.id:
+        return False
+    if any(getattr(embed.footer, "text", None) == marker(guild.id, event_id) for embed in message.embeds):
+        return True  # cards posted before 2026-12-20 still carry the footer
+    token = card_token(guild.id, event_id)
+    return any(value.startswith("gamerhq:lfg-card:") and value.split(":")[3:4] == [token]
+               for value in _custom_ids(message))
 
 
 def public_allowed(guild_id):
@@ -263,6 +279,11 @@ async def publish(guild, channel, card, state=None):
         projection.pop("application_required")
     if not card.official:
         projection.pop("official")
+    projection["footer"] = 0  # cards without footer: every existing card is edited once
+    if not card.cohost_ids:
+        projection.pop("cohost_ids")
+    else:
+        projection["cohost_ids"] = list(card.cohost_ids)
     if not card.voice_channel_id:
         projection.pop("voice_channel_id")
     else:
@@ -286,11 +307,13 @@ async def publish(guild, channel, card, state=None):
 def with_voice_places(guild, cards):
     """Attach the Host-only fixed meeting place (an existing voice channel)."""
     from dataclasses import replace
-    from services import event_voice_place
+    from services import event_voice_place, event_cohosts
     result = {}
     for event_id, card in cards.items():
         place = event_voice_place.resolve(guild, event_id)
-        result[event_id] = replace(card, voice_channel_id=place.id) if place else card
+        card = replace(card, voice_channel_id=place.id) if place else card
+        cohosts = tuple(event_cohosts.get(guild.id, event_id))
+        result[event_id] = replace(card, cohost_ids=cohosts) if cohosts else card
     return result
 
 

@@ -200,3 +200,33 @@ async def toggle_role(guild, user_id):
         else:
             await member.remove_roles(target, reason='GamerHQ explicit Streamer opt-out')
         return enabled
+
+
+# Owner 2026-12-20: the old Twitch beta channels are deleted by hand on servers
+# that use the new Streamer area. While the beta is off, a deleted one is
+# forgotten so Server Check does not report it as missing.
+RETIRED_WHEN_DISABLED = ('stream-updates', 'streamer-commands', 'choose-streamers')
+
+
+def forget_deleted_channels(guild):
+    if config.STREAMER_HUB_ENABLED:
+        return []
+    from services import managed_message_service as managed
+    from services.command_guide_service import STREAMER_GUIDE_CHANNEL_KEY
+    forgotten = []
+    for name in RETIRED_WHEN_DISABLED:
+        keys = [f'managed_channel:{guild.id}:{name}']
+        if name == 'streamer-commands':
+            keys.append(STREAMER_GUIDE_CHANNEL_KEY)
+        for setting in keys:
+            raw = db.get_setting(setting)
+            if not (raw and str(raw).isdigit()) or guild.get_channel(int(raw)) is not None:
+                continue
+            db.set_setting(setting, '')
+            for state in managed.records(guild):
+                if state.get('channel_id') == int(raw):
+                    state['retired'] = True
+                    managed.store(state)
+            if name not in forgotten:
+                forgotten.append(name)
+    return forgotten

@@ -181,7 +181,9 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(create.category_id, structure.core_category(self.guild, 'events').id)
             self.assertTrue(structure.lfg_layout_migrated(self.guild, lfg))
             self.assertEqual(len(self.guild.forum_channels), 2)
-            self.assertTrue(all(c.flags.require_tag and c.threads == [] for c in self.guild.forum_channels))
+            # Each forum gets exactly one pinned bot welcome post (the fake forum can create threads now).
+            self.assertTrue(all(c.flags.require_tag and len(c.threads) == 1 and c.threads[0].flags.pinned
+                                for c in self.guild.forum_channels))
             before = ({resource.id for resource in self.guild.channels + self.guild.roles},
                       {message.id for channel in self.guild.text_channels for message in channel.messages.values()})
             repeat = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)

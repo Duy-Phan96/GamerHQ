@@ -37,10 +37,12 @@ class FakeChannel:
     async def send(self, *, embed, view, **kwargs):
         self.sends += 1
         mid = 100 + self.sends
-        msg = SimpleNamespace(id=mid, author=self.guild.me, embeds=[embed], view=view, edits=0)
+        rows = lambda v: [SimpleNamespace(children=v.children)] if v else []
+        msg = SimpleNamespace(id=mid, author=self.guild.me, embeds=[embed], view=view, edits=0,
+                              components=rows(view))
 
         async def edit(*, embed, view, **kwargs):
-            msg.embeds, msg.view = [embed], view
+            msg.embeds, msg.view, msg.components = [embed], view, rows(view)
             msg.edits += 1
 
         async def delete():
@@ -98,7 +100,7 @@ class PublicCardTests(unittest.IsolatedAsyncioTestCase):
     def test_public_render_controls_are_bounded_and_full_join_disabled(self):
         card = cards.project(self.snapshot(event("one", maxPlayers=1),
             rows=[occurrence("one", 11000)]), now=10000)["one"]
-        self.assertEqual(cards.render(10, card).footer.text, cards.marker(10, "one"))
+        self.assertIsNone(cards.render(10, card).footer.text)  # no technical footer (owner 2026-12-20)
         view = cards.controls(10, card)
         self.assertEqual([item.label for item in view.children], ["Join", "Leave", "Details", "Share"])
         self.assertTrue(view.children[0].disabled)
@@ -114,6 +116,8 @@ class PublicCardTests(unittest.IsolatedAsyncioTestCase):
         original_digest.pop("application_required")
         original_digest.pop("official")
         original_digest.pop("voice_channel_id")
+        original_digest.pop("cohost_ids")
+        original_digest["footer"] = 0
         self.assertEqual(state["digest"], cards._digest(original_digest))
         mid = state["messageId"]
         snapshot["events"][0]["config"].update(participationMode="application_required",

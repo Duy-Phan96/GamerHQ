@@ -156,13 +156,17 @@ def test_supplied_manifest_seed_baseline(catalog, monkeypatch):
     monkeypatch.setattr(db, "SEED_PATH", Path("data/games_seed.json"))
     db.seed_catalog()
     result = import_catalog(catalog, Path("data/game_catalog_expansion.json"))
-    assert len(result["existing"]) == 38
-    assert len(result["insert"]) == 32
+    # Since the PatchBot expansion (2026-12-20) the seed already contains every
+    # supplied title; series variants resolve to one game through aliases.
+    assert len(result["existing"]) == 70
+    assert result["insert"] == []
     assert result["ambiguous"] == []
     assert result["alias_updates"] == []
     gta = next(row for row in result["existing"] if row["title"] == "Grand Theft Auto V")
     assert gta["name"] == "GTA Online"
-    assert len(db.get_all_games()) == 60
+    bedrock = next(row for row in result["existing"] if row["title"] == "Minecraft (Bedrock)")
+    assert bedrock["name"] == "Minecraft"
+    assert len(db.get_all_games()) == 220
 
 
 def test_gta_alias_apply_preserves_id_resources_and_custom_alias(catalog, tmp_path):

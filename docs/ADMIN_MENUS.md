@@ -60,12 +60,12 @@ What each button does:
 | --- | --- | --- |
 | **Server Check** | owner/admin | Read-only health check (stored mappings, structure, access). Buttons: **Overview**, **Refresh**, **Technical Report**. |
 | **Server Structure** | owner/admin | Owner: *Server Templates* screen (see below). Admin: *Server Structure* review (= *Advanced Server Structure* without owner-only buttons). |
-| **Roles & Permissions** | owner/admin | **Sync Roles**, **Cleanup Roles**, **View Roles**, **Cancel**. Same as `/server roles`. |
+| **Roles & Permissions** | owner/admin | **Sync Roles**, **Cleanup Roles**, **View Roles**, **Cancel**. Same as `/server roles`. **Cleanup Roles** lists safe candidates (old GamerHQ duplicates, roles of hidden games, duplicate moderator roles); select in the dropdown → **Continue** → **Delete Selected Roles**. Moderator duplicates are merged into the Moderator role first. |
 | **Host Permission Check** | owner only | Read-only check of the bot's server-level permissions. **Review Discord Authorization** (only if missing), **Refresh Permissions**, **Back**. |
 | **Member Onboarding** | owner/admin | **Manage Questions**, **Preview Questions**, **Review Profile Repair**, **Discord Setup Guide**, **Preview Native Setup**, **Back to Management**. |
 | **Server Boosters** | owner/admin | **Review Setup / Repair** (booster role and perks), **Back to Management**. |
 | **Support & Requests** | owner only | Checks and repairs the Support entry (tickets). |
-| **Games** | owner/admin | *Game Management*: **Manage Visible Games**, **Set up Games Channels**, **Game System Migration**, **Game Library**, **Game Channels**, **Channel Candidates**, **Create Game Channel**, **Migrate Legacy Game Chats**, **Remove Game Channel**, **Suggested Games**, **Back**. Owner also: **Initialize Default Games**, **Initialize Missing Chats**, **Review Compact Catalog**, **Compact Games Layout**, **Group Game Franchises**. |
+| **Games** | owner/admin | *Game Management*: **Manage Visible Games**, **Set up Games Channels**, **Game System Migration**, **Game Library**, **Game Channels**, **Channel Candidates**, **Create Game Channel**, **Migrate Legacy Game Chats**, **Remove Game Channel**, **Suggested Games**, **Back**. Owner also: **Initialize Default Games**, **Initialize Missing Chats**, **Review Compact Catalog**, **Compact Games Layout**, **Split Games by Letter**, **Group Game Franchises**. |
 | **Skills** | owner/admin | Dropdown *Choose a Skill*, then Skill details: **Review Enable** / **Review Disable**, **Configure**, **Review Public Events** (Event Manager), **Back to Skills**. |
 | **Managed Messages** | owner/admin | Editor for GamerHQ pinned messages and buttons (same as `/server pinned-messages`). |
 | **Lobby Admin** | owner/admin | Lobby / temporary voice administration. |

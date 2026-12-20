@@ -84,9 +84,10 @@ def text(guild, state, start_at, place=None, card_url=None):
     lines.append("-# Shown in your own time zone.")
     if place is not None:
         lines.append(f"🔊 **Where:** <#{place.id}>")
-    owner = str(state.get("ownerId") or "")
-    if owner.isdecimal() and len(owner) <= 20:
-        lines.append(f"👤 **Host:** <@{owner}>")
+    from services import event_cohosts
+    hosts = event_cohosts.mentions(state.get("ownerId"), event_cohosts.get(guild.id, state["id"]) if guild is not None else ())
+    if hosts:
+        lines.append(f"👤 **{'Host' if len(hosts) == 1 else 'Hosts'}:** {', '.join(hosts)}")
     if config.get("game"):
         lines.append(f"🎮 **Game:** {_safe(config['game'], 100)}")
     if card_url:

@@ -342,7 +342,7 @@ class PostReviewView(SafeView):
                          'manually; the bot will not resend.'), view=None)
         _transition(guild.id, post_id, 'sending', f'sent:{sent.id}')
         await interaction.response.edit_message(content=f'✅ Posted in {destination.mention}: {sent.jump_url}',
-                                                view=None)
+                                                view=SentPostView())
 
     @discord.ui.button(label='Edit', style=discord.ButtonStyle.primary, custom_id='gamerhq:bot-post:edit')
     async def edit(self, interaction, button):
@@ -367,12 +367,17 @@ class PostReviewView(SafeView):
         await interaction.response.edit_message(content='Skipped. Nothing was posted.', view=None)
 
 
-class PostEditModal(discord.ui.Modal, title='Edit post before sending'):
-    """Owner wish 2026-12-17: adjust the wording; the preview shows the result, Send posts it."""
+class PostEditModal(discord.ui.Modal, title='Edit post'):
+    """Owner wish 2026-12-17: adjust the wording; the preview shows the result, Send posts it.
 
-    def __init__(self, post):
+    Owner wish 2026-12-20: a sent post can be edited too (the posted message is
+    edited in place), and ``@name`` becomes a real member mention.
+    """
+
+    def __init__(self, post, *, sent=False):
         super().__init__(timeout=900)
         self.post_id = post.post_id
+        self.sent = sent
         self.title_input = discord.ui.TextInput(label='Title', default=post.title[:256], max_length=256)
         self.community = discord.ui.TextInput(label='Community text', style=discord.TextStyle.paragraph,
                                               default=post.community[:4000], max_length=4000)
@@ -387,10 +392,101 @@ class PostEditModal(discord.ui.Modal, title='Edit post before sending'):
         if guild is None or interaction.user.id != guild.owner_id:
             return await interaction.response.send_message('Only the server owner can edit bot posts.',
                                                            ephemeral=True)
-        if state(guild.id, self.post_id) != 'offered':
+        current = state(guild.id, self.post_id) or ''
+        if current != ('offered' if not self.sent else current) or (self.sent and not sent_message_id(current)):
             return await interaction.response.send_message('This preview is no longer open. Nothing changed.',
                                                            ephemeral=True)
         save_override(guild.id, self.post_id, str(self.title_input.value).strip(),
-                      str(self.community.value).strip(), str(self.technical.value).strip())
+                      user_mentions(guild, str(self.community.value).strip()),
+                      user_mentions(guild, str(self.technical.value).strip()))
         post = for_guild(guild.id, load_for(guild.id, self.post_id))
-        await interaction.response.edit_message(embeds=embeds(guild, post), view=PostReviewView())
+        if not self.sent:
+            return await interaction.response.edit_message(embeds=embeds(guild, post), view=PostReviewView())
+        destination = target_channel(guild, post.channel) if post else None
+        try:
+            if destination is None:
+                raise LookupError
+            message = await destination.fetch_message(sent_message_id(current))
+            await message.edit(embeds=embeds(guild, post, public=True), allowed_mentions=discord.AllowedMentions.none())
+        except (LookupError, discord.HTTPException):
+            return await interaction.response.send_message(
+                'The posted message could not be found or edited. Your text is saved; nothing else changed.',
+                ephemeral=True)
+        await interaction.response.edit_message(
+            content=f'✅ Posted in {destination.mention} and edited: {message.jump_url}',
+            embeds=embeds(guild, post), view=SentPostView())
+
+
+def sent_message_id(value):
+    text = (value or '')[len('sent:'):] if (value or '').startswith('sent:') else ''
+    return int(text) if text.isdecimal() and 0 < int(text) < 2**64 else None
+
+
+MENTION_RE = re.compile(r'(?<![<\w@])@([A-Za-z0-9_.]{2,32})')
+
+
+def user_mentions(guild, text):
+    """``@name`` typed in a form becomes ``<@id>`` when exactly one member matches.
+
+    Owner feedback 2026-12-20: Discord forms do not offer the @ picker, so typed
+    names stayed plain text. Posts are sent without pings, so this only links.
+    """
+    if not text or '@' not in text:
+        return text
+    members = list(getattr(guild, 'members', None) or ())
+
+    def replace(match):
+        name = match.group(1).lower()
+        if name in {'everyone', 'here'}:
+            return match.group(0)
+        found = {m.id for m in members if not getattr(m, 'bot', False) and name in {
+            str(getattr(m, attr, '') or '').lower() for attr in ('name', 'global_name', 'display_name', 'nick')}}
+        return f'<@{found.pop()}>' if len(found) == 1 else match.group(0)
+
+    return MENTION_RE.sub(replace, text)
+
+
+class SentPostView(SafeView):
+    """Preview after Send: the owner can still correct the posted message (owner wish 2026-12-20)."""
+
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label='Edit Posted Message', style=discord.ButtonStyle.secondary,
+                       custom_id='gamerhq:bot-post:edit-sent')
+    async def edit_sent(self, interaction, button):
+        guild = interaction.guild
+        if guild is None or interaction.user.id != guild.owner_id:
+            return await interaction.response.send_message('Only the server owner can edit bot posts.',
+                                                           ephemeral=True)
+        message = interaction.message
+        post_id = _post_id_from(message) if message and message.author == guild.me else None
+        post = for_guild(guild.id, load_for(guild.id, post_id)) if post_id else None
+        if post is None or not sent_message_id(state(guild.id, post_id)):
+            return await interaction.response.send_message('This post was not sent or is unavailable.',
+                                                           ephemeral=True)
+        await interaction.response.send_modal(PostEditModal(post, sent=True))
+
+
+async def restore_sent_views(guild, *, limit=100):
+    """Once per guild: give previews sent before 2026-12-20 the Edit Posted Message button."""
+    from services import server_log_service
+    flag = f'bot_post_sent_views_v1:{guild.id}'
+    if db.get_setting(flag):
+        return 0
+    destination = server_log_service.channel(guild)
+    if destination is None:
+        return 0
+    restored = 0
+    async for message in destination.history(limit=limit):
+        if message.author != guild.me or getattr(message, 'components', None):
+            continue
+        post_id = _post_id_from(message)
+        if post_id and sent_message_id(state(guild.id, post_id)):
+            try:
+                await message.edit(view=SentPostView())
+                restored += 1
+            except discord.HTTPException:
+                pass
+    db.set_setting(flag, '1')
+    return restored

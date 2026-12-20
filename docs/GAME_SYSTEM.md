@@ -258,7 +258,9 @@ Staging deployment. Source and live acceptance must be recorded separately.
 ### Reviewed compact migration and franchises
 
 For the existing GamerHQ community, use **Review Compact Catalog** to review
-the 15 named reserve/secondary entries (not every game absent from the preset).
+the 13 named reserve entries: games without PatchBot news (owner decision
+2026-12-20) and the Age of Empires IV / Call of Duty: Mobile variants
+(not every game absent from the preset).
 The full catalog and existing member roles remain. Custom games are never
 hidden by omission. Then **Compact Games Layout** moves hidden mapped rooms to
 the existing verified overflow category, moves selected overflow rooms into
@@ -280,3 +282,31 @@ field is introduced. If a Discord rename fails, reopen the exact reviewed
 franchise; the persisted canonical identity makes the remaining rename
 resumable. The shared seed file remains unchanged. These are explicit
 owner-reviewed operations, not automatic startup migrations.
+
+### Games split by letter (2026-12-20)
+
+Discord allows 50 channels per category. With about 145 game chats the
+owner-only **Split Games by Letter** (Game Management) renames the primary
+category to **🎮 Games A–D** and creates **🎮 Games E–L**, **🎮 Games M–R**
+and **🎮 Games S–Z** right below it. Each new category gets the primary's
+permissions and its own mapping (`managed_category:<guild>:games-e-l` etc.);
+it is never adopted by name and is no overflow or archive slot. Existing game
+chats move to their letter range by channel name (digits stay in A–D) with
+history, IDs and access unchanged; unrelated channels stay. The setting
+`games_alpha_split:<guild>` routes every later chat (Manage Visible Games,
+Initialize Missing Chats) into its range. The action can be repeated; it only
+does what is still missing. Compact Games Layout is blocked while the split is
+active. The selectable limit is 150; the curated default selection has 144
+PatchBot games (at most 48 per range). Its preview shows the server role count now and after (Discord limit 250) and warns when games would get no role.
+
+### Roles of hidden games (2026-12-20)
+
+Hiding a game keeps its role so it can be shown again quickly. To free role
+slots (Discord limit 250) and take the role away from members, use
+`/server manage` → **Server & Structure** → **Roles & Permissions** →
+**Cleanup Roles**. It offers the stored role of each game that is no longer
+selectable and whose chat is hidden (or gone). Deleting it clears the game's
+`role_id`; the hidden chat keeps its history, and **Manage Visible Games**
+creates a new role if the game is shown again. Recommended order after the
+PatchBot catalog change: **Review Compact Catalog** → **Cleanup Roles** →
+**Initialize Default Games**.

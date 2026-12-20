@@ -160,9 +160,10 @@ def details_embed(guild, state, row, start_at, place=None):
     embed = discord.Embed(title=safe(config["name"], 200),
                           description=safe(config.get("description") or "", 4000) or "No description yet.",
                           colour=discord.Colour.blurple())
-    owner = str(state.get("ownerId") or "")
-    if owner.isdecimal():
-        embed.add_field(name="Host", value=f"<@{owner}>")
+    from services import event_cohosts
+    hosts = event_cohosts.mentions(state.get("ownerId"), event_cohosts.get(guild.id, state["id"]))
+    if hosts:
+        embed.add_field(name="Host" if len(hosts) == 1 else "Hosts", value=", ".join(hosts))
     if config.get("game"):
         embed.add_field(name="Game", value=safe(config["game"], 100))
     embed.add_field(name="Next session", value=f"<t:{start_at}:F>\n<t:{start_at}:R> · your time zone", inline=False)
