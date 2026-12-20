@@ -335,21 +335,26 @@ def _public_default_channels(guild, channel_ids):
             if not _static_voice_default(guild, channel):
                 raise ValueError("Default voice channels must be verified public permanent template rooms.")
         else:
-            if (not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id
-                    or channel.is_nsfw()
+            if (not isinstance(channel, (discord.TextChannel, discord.ForumChannel))
+                    or channel.guild.id != guild.id or channel.is_nsfw()
                     or not channel.permissions_for(guild.default_role).view_channel):
-                raise ValueError("Default channels must be existing public, non-age-restricted text channels.")
-            text_channels.append(channel)
+                raise ValueError("Default channels must be existing public, non-age-restricted text channels or forums.")
+            if isinstance(channel, discord.TextChannel):
+                text_channels.append(channel)
         channels.append(channel)
-    # Voice defaults never count toward the conservative text/writable minimum.
+    # Voice and forum defaults never count toward the conservative text/writable minimum.
     if len(text_channels) < 7 or sum(
             channel.permissions_for(guild.default_role).send_messages for channel in text_channels) < 5:
         raise ValueError("Select at least 7 public default text channels, including 5 writable by @everyone.")
     return channels
 
 
-def recommended_default_channels(guild):
-    """Use only uniquely mapped public Core boards, never name-only discovery."""
+def public_core_channels(guild, *, forums=True):
+    """Uniquely mapped public Core boards (text and, optionally, forums).
+
+    Only persisted IDs count, never name-only discovery. Shared by the
+    recommendation and the automatic default-channel addition.
+    """
     from services.server_setup_service import SERVER_BLUEPRINT, normalize_name
     from services import structure_adoption_service as structure
     from services.shared_event_category import owned_ids, is_skill_channel
@@ -359,14 +364,16 @@ def recommended_default_channels(guild):
     # currently offered. Other templates can declare their own defaults later.
     from services.server_templates import GAMERHQ
     allowed_categories = set(GAMERHQ.recommended_onboarding_categories)
+    kinds = {"text", "forum"} if forums else {"text"}
     board_names = set()
     for category in SERVER_BLUEPRINT:
         logical = normalize_name(category.name)
         logical = "partners-benefits" if logical == "marketplace" else logical
         if logical in allowed_categories and not category.private:
             board_names.update(normalize_name(spec.name) for spec in category.channels
-                               if spec.kind == "text")
+                               if spec.kind in kinds)
     owned = owned_ids(guild)
+    channel_types = (discord.TextChannel, discord.ForumChannel) if forums else (discord.TextChannel,)
     channels = []
     for name in sorted(board_names):
         if removed(guild, name):
@@ -375,7 +382,7 @@ def recommended_default_channels(guild):
         if not raw or not str(raw).isdecimal():
             continue
         channel = guild.get_channel(int(raw))
-        if (not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id
+        if (not isinstance(channel, channel_types) or channel.guild.id != guild.id
                 or channel.is_nsfw() or is_skill_channel(channel, owned)
                 or structure.channel_mapping(guild, channel.id) != name
                 or not channel.permissions_for(guild.default_role).view_channel):
@@ -386,9 +393,22 @@ def recommended_default_channels(guild):
                 or not parent.permissions_for(guild.default_role).view_channel):
             continue
         channels.append(channel)
-    writable = sum(channel.permissions_for(guild.default_role).send_messages for channel in channels)
-    if len(channels) < 7 or writable < 5:
-        raise ValueError(f"Recommended channels: {len(channels)} public, {writable} writable by @everyone. "
+    return channels
+
+
+def recommended_default_channels(guild):
+    """Use only uniquely mapped public Core boards, never name-only discovery."""
+    from services.shared_event_category import owned_ids
+    from services.server_templates import GAMERHQ
+
+    owned = owned_ids(guild)
+    channels = public_core_channels(guild)
+    # Forums are recommended too (owner wish 2026-12-20) but, like voice, never
+    # count toward Discord's text/writable minimum.
+    text = [channel for channel in channels if isinstance(channel, discord.TextChannel)]
+    writable = sum(channel.permissions_for(guild.default_role).send_messages for channel in text)
+    if len(text) < 7 or writable < 5:
+        raise ValueError(f"Recommended channels: {len(text)} public, {writable} writable by @everyone. "
                          "Discord requires at least 7 public and 5 writable. Review missing Core channels "
                          "or use manual defaults; no permissions were changed.")
     for name in GAMERHQ.recommended_onboarding_voice:
@@ -696,8 +716,8 @@ async def preview_native_undo(guild, actor_id):
     else:
         for cid in before["channels"]:
             channel = guild.get_channel(cid)
-            if (not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id
-                    or channel.is_nsfw()
+            if (not isinstance(channel, (discord.TextChannel, discord.ForumChannel))
+                    or channel.guild.id != guild.id or channel.is_nsfw()
                     or not channel.permissions_for(guild.default_role).view_channel):
                 raise ValueError("A previous default channel is no longer public and safe.")
     return {"guild": guild.id, "actor": actor_id, "record": record,
@@ -729,3 +749,46 @@ async def confirm_native_undo(guild, actor_id, reviewed):
             raise ValueError("Discord undo could not be verified. Use Review Recovery.")
         _restore_record(guild.id, pending["restore_record"])
         return "Previous native onboarding configuration restored and verified. Member selections may need review."
+
+
+async def add_new_default_channels(guild, changed, failed):
+    """Add new public Core boards (text and forums) to Discord's default channels.
+
+    Owner wish 2026-12-20: a patch's new channels should reach members without
+    manual onboarding work. Discord only gives default channels to members who
+    join later; existing members see them under "Recommended" and in Browse
+    Channels. Additive only: never removes a default channel, never changes
+    questions, the enabled state or the mode, never widens permissions. Skips
+    while onboarding is off or an owner publication is unresolved. Reports,
+    never raises.
+    """
+    try:
+        record = _native_record(guild.id)
+        if record and record.get("state") == "pending":
+            failed.append("[ONBOARDING] A native onboarding publication is unconfirmed; "
+                          "new channels were not added as default channels.")
+            return
+        current = await guild.onboarding()
+        if not current.enabled:
+            return
+        existing = set(current.default_channel_ids)
+        new = [channel for channel in public_core_channels(guild) if channel.id not in existing]
+        if not new:
+            return
+        before = [_prompt_content(prompt) for prompt in current.prompts]
+        await guild.edit_onboarding(
+            prompts=list(current.prompts),
+            default_channels=[discord.Object(id=cid) for cid in sorted(existing | {c.id for c in new})],
+            reason="GamerHQ: new public channels become default channels",
+        )
+        actual = await guild.onboarding()
+        if (not existing | {c.id for c in new} <= set(actual.default_channel_ids)
+                or [_prompt_content(prompt) for prompt in actual.prompts] != before):
+            failed.append("[ONBOARDING] Default channels could not be verified; review Onboarding in Server Settings.")
+            return
+        changed.append("[ONBOARDING] New default channels for new members: "
+                       + ", ".join("#" + channel.name for channel in new))
+    except discord.Forbidden:
+        failed.append("[ONBOARDING] Missing permission to edit Discord onboarding default channels.")
+    except Exception:
+        failed.append("[ONBOARDING] Default channels could not be updated; review Onboarding in Server Settings.")
