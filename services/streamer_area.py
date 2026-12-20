@@ -40,6 +40,8 @@ PUBLIC = frozenset({'streamer-calendar', 'streamer-events', 'streamer-cards'})
 LOUNGE = 'streamer-lounge'
 LOUNGE_NAME = '💬・streamer-lounge'
 LOUNGE_TAGS = ('Setup', 'Tools', 'Growth', 'Collab')
+# Owner wish 2026-12-20: emojis in front of the lounge tags.
+LOUNGE_TAG_EMOJIS = {'Setup': '🎛️', 'Tools': '🛠️', 'Growth': '📈', 'Collab': '🤝'}
 GUIDE_HEADER = '# 🎥 Streamer Guide'
 CARDS_HEADER = '# 🎙️ Our Streamers'
 LOUNGE_REACTION = '👍'
@@ -226,13 +228,6 @@ async def _channel(guild, parent, name, streamer_role, changed):
     if found.overwrites != rights:
         from services.channel_change_service import edit
         await edit(found, overwrites=rights, reason='GamerHQ Streamer Hub access')
-    if getattr(found, 'default_reaction_emoji', None) is None:
-        # Discord's forum checklist: a default reaction for posts (owner feedback 2026-12-20).
-        try:
-            await found.edit(default_reaction_emoji=LOUNGE_REACTION, reason='GamerHQ Streamer Hub reaction')
-            changed.append('[STREAMERS] ✅ Default reaction 👍 for #streamer-lounge')
-        except discord.HTTPException:
-            pass
     return found
 
 
@@ -251,7 +246,7 @@ async def _lounge(guild, parent, streamer_role, changed):
             found = await guild.create_forum(
                 LOUNGE_NAME, category=parent, overwrites=lounge_overwrites(guild, streamer_role, parent.overwrites),
                 topic='Streamers only: share your setup, tools and tips, and support each other.',
-                available_tags=[discord.ForumTag(name=tag) for tag in LOUNGE_TAGS],
+                available_tags=[discord.ForumTag(name=tag, emoji=LOUNGE_TAG_EMOJIS[tag]) for tag in LOUNGE_TAGS],
                 default_reaction_emoji=LOUNGE_REACTION, reason='GamerHQ Streamer Hub')
             changed.append('[STREAMERS] ✅ Created forum #streamer-lounge')
         db.set_setting(channel_key(guild.id, LOUNGE), found.id)
@@ -259,6 +254,23 @@ async def _lounge(guild, parent, streamer_role, changed):
     if found.overwrites != rights:
         from services.channel_change_service import edit
         await edit(found, overwrites=rights, reason='GamerHQ Streamer Hub access')
+    tags = list(getattr(found, 'available_tags', None) or ())
+    missing = [tag for tag in tags if tag.name in LOUNGE_TAG_EMOJIS and getattr(tag, 'emoji', None) is None]
+    if missing:
+        for tag in missing:
+            tag.emoji = discord.PartialEmoji(name=LOUNGE_TAG_EMOJIS[tag.name])
+        try:
+            await found.edit(available_tags=tags, reason='GamerHQ Streamer Hub tag emojis')
+            changed.append('[STREAMERS] ✅ Emojis for the #streamer-lounge tags')
+        except discord.HTTPException:
+            pass
+    if getattr(found, 'default_reaction_emoji', None) is None:
+        # Discord's forum checklist: a default reaction for posts (owner feedback 2026-12-20).
+        try:
+            await found.edit(default_reaction_emoji=LOUNGE_REACTION, reason='GamerHQ Streamer Hub reaction')
+            changed.append('[STREAMERS] ✅ Default reaction 👍 for #streamer-lounge')
+        except discord.HTTPException:
+            pass
     return found
 
 

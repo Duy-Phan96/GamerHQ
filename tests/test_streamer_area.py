@@ -62,7 +62,16 @@ class StreamerAreaTests(unittest.IsolatedAsyncioTestCase):
         from services import team_recruitment_roles as roles
         await self.ensure()
         role = area.role(self.guild)
-        self.assertEqual(area.forum(self.guild).default_reaction_emoji, area.LOUNGE_REACTION)
+        lounge = area.forum(self.guild)
+        self.assertEqual(lounge.default_reaction_emoji, area.LOUNGE_REACTION)
+        self.assertEqual({t.name: str(t.emoji) for t in lounge.available_tags}, area.LOUNGE_TAG_EMOJIS)
+        # An older lounge without tag emojis gets them on repair.
+        for tag in lounge.available_tags:
+            tag.emoji = None
+        _, changed, failed = await self.ensure()
+        self.assertEqual(failed, [])
+        self.assertTrue(all(t.emoji is not None for t in lounge.available_tags))
+        self.assertIn('[STREAMERS] ✅ Emojis for the #streamer-lounge tags', changed)
         with patch('services.channel_inventory.fetch', AsyncMock(return_value=list(self.guild.channels))):
             found, signature = await roles.inspect_role(self.guild, area.STREAMER, role.id)
         self.assertEqual(found.id, role.id)
