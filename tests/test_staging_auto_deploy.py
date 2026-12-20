@@ -16,6 +16,7 @@ OLD = 'a' * 40
 NEW = 'b' * 40
 OLD_IMAGE = 'sha256:' + '1' * 64
 NEW_IMAGE = 'sha256:' + '2' * 64
+FLAT_IMAGE = 'sha256:' + '3' * 64
 CHECKS = list(auto.DEFAULT_CHECKS)
 
 
@@ -75,6 +76,7 @@ class FakeDocker:
         self.skills = {OLD_IMAGE: skills or {'gamerhq-skill-event-manager': '0.1.12'}}
         self.restored = 0
         self.compose_files = []
+        self.layers = {OLD_IMAGE: 12}
 
     def result(self, stdout='', code=0):
         return subprocess.CompletedProcess([], code, stdout, '')
@@ -113,8 +115,22 @@ class FakeDocker:
             self.files[NEW_IMAGE] = {'/app/BUILD_COMMIT': NEW}
             self.skills[NEW_IMAGE] = dict(self.skills[OLD_IMAGE])
             return self.result()
+        if tuple(args[:2]) == ('image', 'inspect') and '{{len .RootFS.Layers}}' in args:
+            return self.result(str(self.layers.get(args[2], 1)))
+        if tuple(args[:2]) == ('image', 'inspect') and '{{json .Config}}' in args:
+            return self.result(json.dumps({'Env': ['PATH=/usr/local/bin:/usr/bin', 'NOTE=a "b" c'],
+                                           'WorkingDir': '/app', 'User': 'gamerhq', 'Cmd': ['python', 'bot.py']}))
         if args[:2] == ('image', 'inspect') or (args[0] == 'image' and args[1] == 'inspect'):
             return self.result(NEW_IMAGE)
+        if args[0] == 'create':
+            return self.result('d' * 64)
+        if args[0] == 'export':
+            Path(args[args.index('--output') + 1]).write_bytes(b'rootfs')
+            return self.result()
+        if args[0] == 'import':
+            self.files[FLAT_IMAGE] = dict(self.files[OLD_IMAGE])
+            self.skills[FLAT_IMAGE] = dict(self.skills[OLD_IMAGE])
+            return self.result(FLAT_IMAGE)
         if args[0] == 'stop':
             self.running = False
             return self.result()
@@ -201,6 +217,30 @@ def test_deploys_green_head_with_snapshot(tmp_path):
     assert 'INSTALL_SKILLS=0' in build and 'org.opencontainers.image.revision=' + NEW in build
     order = [call[0] for call in docker.calls if call[0] in ('build', 'stop', 'cp', 'compose')]
     assert order == ['build', 'stop', 'cp', 'compose']
+
+
+def test_deep_base_is_flattened_before_overlay_build(tmp_path):
+    """2026-12-20: stacked overlays hit "mount options is too long"."""
+    docker = FakeDocker()
+    docker.layers[OLD_IMAGE] = auto.MAX_BASE_LAYERS + 1
+    result, docker, state = execute(tmp_path, docker=docker)
+    assert result['state'] == 'DEPLOYED' and docker.image == NEW_IMAGE
+    names = [call[0] for call in docker.calls]
+    assert names.index('create') < names.index('export') < names.index('import') < names.index('build')
+    imported = next(call for call in docker.calls if call[0] == 'import')
+    assert 'WORKDIR /app' in imported and 'USER gamerhq' in imported and 'CMD ["python", "bot.py"]' in imported
+    assert 'ENV NOTE="a \\"b\\" c"' in imported
+    assert ['image', 'tag', FLAT_IMAGE, auto.BASE_TAG] in [list(call) for call in docker.calls]
+    assert any(tuple(call[:2]) == ('rm', '--force') for call in docker.calls)
+    assert not list(tmp_path.rglob('rootfs.tar'))
+    # Rollback still targets the image that actually ran before.
+    assert state['previousImage'] == OLD_IMAGE
+
+
+def test_shallow_base_is_not_flattened(tmp_path):
+    result, docker, _ = execute(tmp_path)
+    assert result['state'] == 'DEPLOYED'
+    assert not any(call[0] in ('create', 'export', 'import') for call in docker.calls)
 
 
 def test_changed_skill_lock_installs_skills(tmp_path):
