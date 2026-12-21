@@ -119,6 +119,7 @@ class RoleSettingsTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(db.get_lfg_event(event['id']))
 
     async def test_lfg_selection_is_independent_and_can_be_disabled(self):
+        await roles.ensure_lfg_roles(self.guild)  # retired from role sync; legacy helper
         game_role = self.guild.get_role(self.game['role_id'])
         lfg_role = roles.preference_role(self.guild, 'lfg', str(self.game['id']))
         session = GameSelectionSession(self.member, [self.game])
@@ -130,6 +131,7 @@ class RoleSettingsTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(game_role, self.member.roles)
 
     async def test_lfg_session_and_public_ping_target_correct_game_only(self):
+        await roles.ensure_lfg_roles(self.guild)  # retired from role sync; legacy helper
         session = NotificationSelectionSession(self.member, [self.game], notifications=True)
         session.pending_ids.add(self.game['id'])
         await session.confirm_selection(self.interaction())
@@ -226,6 +228,7 @@ class RoleSettingsTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(ids.count(entry), 1)
 
     async def test_game_rename_reuses_notification_role_and_other_game_is_independent(self):
+        await roles.ensure_lfg_roles(self.guild)  # retired from role sync; legacy helper
         role = roles.preference_role(self.guild, 'lfg', str(self.game['id']))
         with db.connect() as conn:
             conn.execute('UPDATE games SET name=? WHERE id=?', ('Renamed Game', self.game['id']))
