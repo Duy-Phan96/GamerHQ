@@ -73,6 +73,13 @@ class DailiesProgressTests(DailiesBase):
         self.assertFalse(await dailies.progress(None, self.guild, 7, "react", now=NOON))
 
 
+    def test_rapid_messages_count_as_one(self):
+        last = {}
+        counted = [dailies.message_counts(10, 7, at, last) for at in (100, 101, 114, 115, 120, 130)]
+        self.assertEqual(counted, [True, False, False, True, False, True])
+        self.assertTrue(dailies.message_counts(10, 8, 101, last))
+
+
 class DailiesAdapterTests(DailiesBase):
     def cog(self):
         cog = activity.ProgressionActivity.__new__(activity.ProgressionActivity)

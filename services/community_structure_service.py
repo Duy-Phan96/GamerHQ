@@ -151,7 +151,7 @@ def guide_text(guild):
         f'- **Your idea:** **Create Event** in **{link("create-event")}**. Our Event Managers set it up with you.\n'
         f'- **Voice:** join **➕ Create Voice** for your own room, {manage} (also **Make Private**).\n\n'
         '## 🏆 XP & Ranks\n'
-        'Voice, events, Dailies and Say Thanks earn XP and ranks from Bronze to Legend. '
+        'Voice, events, Dailies and Say Thanks earn XP and ranks from Bronze IV to Legend. '
         f'Progress and achievements: **{link("xp-progression")}**.\n\n'
         '## 🎥 Streamers\n'
         f'Schedule in **{link("streamer-calendar")}**. You stream? **Apply as Streamer** in **{link("applications")}**.\n\n'

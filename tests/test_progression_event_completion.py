@@ -41,6 +41,12 @@ class CompletedOccurrenceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([x["source"] for x in official],["communityEvent","eventHost","communityEvent"])
             self.assertEqual([x["dedupeKey"] for x in payloads],[x["dedupeKey"] for x in official])
 
+    async def test_event_alone_gives_no_xp_and_is_final(self):
+        result = await self.consume(replace(self.evidence, attendance=(7,)))
+        self.assertEqual((result["state"], result["pending"], result["skipped"], result["delivered"]),
+            ("processed", (), (7,), ()))
+        self.runtime.call_management.assert_not_awaited()
+
     async def test_reject_cross_tenant_cancelled_unconfirmed_host_and_pre_cutover(self):
         for evidence in (replace(self.evidence,guild_id=2),replace(self.evidence,status="cancelled"),
                 replace(self.evidence,confirmed_host_id=99),replace(self.evidence,completed_at=140),

@@ -60,6 +60,18 @@ class RankLadderTests(unittest.TestCase):
         self.assertEqual(ranks.rank_for_level(ladder, 100)[1], None)
         self.assertEqual(ranks.rank_for_level(ranks.rank_ladder({"rewards": [reward("Silver", 5, 1)]}), 3)[0], None)
 
+    def test_steps_are_grouped_into_one_row_per_rank(self):
+        from services.progression_structure import RANKS
+        cfg = {"rewards": [reward(r.name, r.level, 200 + i) for i, r in enumerate(RANKS)]}
+        ladder = ranks.rank_ladder(cfg)
+        rows = ranks.ladder_rows(ladder)
+        self.assertEqual(rows[:2], (("Bronze IV–I", "Level 1–4"), ("Silver IV–I", "Level 5–9")))
+        self.assertEqual(rows[-3:], (("Master", "Level 50–74"), ("Grandmaster", "Level 75–99"), ("Legend", "Level 100")))
+        headline, table = ui.rank_lines(13, ladder)
+        self.assertEqual(headline, "**Rank:** Gold III · next Gold II at Level 15")
+        self.assertEqual([line for line in table.splitlines() if line.startswith("▶")], ["▶ Gold IV–I — Level 10–19"])
+        self.assertEqual(ranks.ladder_rows(ranks.rank_ladder(config()))[0], ("Bronze", "Level 1–4"))
+
     def test_only_lower_held_rank_roles_are_superseded(self):
         ladder = ranks.rank_ladder(config())
         self.assertEqual(ranks.superseded_role_ids(ladder, {100, 101, 102, 999}), (100, 101))

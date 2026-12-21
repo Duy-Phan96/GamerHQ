@@ -63,6 +63,8 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **XP tuning + rank steps** (owner 2026-12-22): events worth more, lower voice/chat/thanks caps, a realistic curve to Legend, anti-spam for Dailies and solo events; ranks Bronze IV … Diamond I as real roles. Everything is written by **Update Server → Apply Template**; the steps wait until **Cleanup Roles** freed 15 role slots. [progression.md](skills/progression.md#xp-balance-on-gamerhq-2026-12-22). **Staging check open.**
+
 - **Role groups in the Discord profile** (owner 2026-12-21): Apply Template creates divider roles (Team, Rank, Profile, Platform, Games, Hobbies, Notifications; Team/Rank added 2026-12-21, Staging check open), sorts the roles under them (no group colours: they recoloured member names, removed again 2026-12-21); members automatically get the dividers of the groups they have roles in. [SERVER_STRUCTURE.md](SERVER_STRUCTURE.md#role-groups-in-the-member-profile-owner-2026-12-21). Next: Staging check of a profile.
 
 - **New members + private voice** (owner choice 2026-12-21, next bigger patch): rules gate with **Accept Rules**, `#tutorial` only new members see (step-by-step first steps, **Finish Tutorial**), private temporary voice (**Make Private** / **Make Public**). [NEWCOMER_GATE.md](NEWCOMER_GATE.md). **Frozen 2026-12-21 (owner):** the tutorial is redesigned (show what members can do, not a channel list); the rules gate has no menu entry and stays off. Private voice ships normally.
@@ -88,7 +90,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Order | Feature | Issue / PR | State | Notes |
 | --- | --- | --- | --- | --- |
 | 1 (start 2026-12-18) | **Games library expansion**: every game PatchBot sends updates for, game channels split into four categories (**Games A–D**, **E–L**, **M–R**, **S–Z**, owner 2026-12-20: about 145 chats). No duplicates: parts of one series count as one game (e.g. Age of Empires 2 and 4 = *Age of Empires*) | — | In progress (catalog PR 2026-12-20) | Builds on [GAME_CATALOG_EXPANSION.md](GAME_CATALOG_EXPANSION.md); catalog = PatchBot PC Games (220), 144 default chats in Games A–D / E–L / M–R / S–Z |
-| 2 | **XP tuning**: balance sources and daily caps with Dailies and Achievements, review level curve (Legend 100) | — | Planned | Proposals from dev, owner decides |
+| 2 | **XP tuning + rank steps**: balanced sources, caps and level curve; Bronze–Diamond in steps IV–I | — | In develop (2026-12-22) | [Values and reasons](skills/progression.md#xp-balance-on-gamerhq-2026-12-22). Staging check open; role cleanup must run before the steps |
 | 3 | **Private temp voice**: a temporary voice channel only invited members can see and join | — | In develop (2026-12-21) | Make Private / Make Public in the voice controls |
 | 4 | **Onboarding like a game**: rules first, then step-by-step first steps (introduce yourself → main chat → games → gaming chat → marketplace) in a tutorial channel only new members see | — | In develop (2026-12-21) | Rules gate unlocks the server; later steps are guided, not locked |
 | 5 | Event Membership V2: one roster, direct join/add/leave | #551, concept #608, #617 | Draft | Changes Event Manager like #651: after Events V2 |

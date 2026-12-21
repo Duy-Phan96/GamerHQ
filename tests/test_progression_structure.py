@@ -95,7 +95,7 @@ class Base(unittest.IsolatedAsyncioTestCase):
 
 
 class RoleTests(Base):
-    async def test_creates_eight_cosmetic_roles_once_and_orders_them_above_members(self):
+    async def test_creates_all_cosmetic_roles_once_and_orders_them_above_members(self):
         changed, failed = [], []
         roles = await structure.ensure_roles(self.guild, changed, failed)
         self.assertEqual(failed, [])
@@ -138,6 +138,91 @@ class RoleTests(Base):
         self.assertIs(roles['bronze'], existing)
         self.assertNotIn('silver', roles)
         self.assertTrue(any('Silver' in note for note in failed))
+
+
+class StepTests(Base):
+    """Owner 2026-12-22: Bronze IV … Diamond I as real roles, after the role cleanup."""
+
+    def add(self, role):
+        """Like Discord: a new role sits at the bottom and positions stay contiguous."""
+        for other in self.guild.roles:
+            if not other.is_default():
+                other.position += 1
+        self.guild.roles.append(role)
+
+    def old_server(self):
+        old = {}
+        for rank in structure.BASE_RANKS:
+            role = Role(self.guild.next_id + 1, rank.base_label, 1)
+            self.guild.next_id += 1
+            self.add(role)
+            db.set_setting(structure.role_key(self.guild, rank), role.id)
+            old[rank.key] = role
+        return old
+
+    async def test_old_rank_roles_become_step_iv_and_keep_their_members(self):
+        old = self.old_server()
+        before = len(self.guild.roles)
+        failed = []
+        roles = await structure.ensure_roles(self.guild, [], failed)
+        self.assertEqual(failed, [])
+        self.assertEqual(len(self.guild.roles), before + 15)
+        self.assertIs(roles['bronze'], old['bronze'])
+        self.assertEqual(roles['bronze'].name, '🥉 Bronze IV')
+        self.assertEqual(roles['diamond-i'].name, '💎 Diamond I')
+        self.assertEqual(roles['master'].name, '🔥 Master')
+        ladder = sorted(roles.values(), key=lambda role: role.position)
+        self.assertEqual([role.name for role in ladder], [rank.label for rank in structure.RANKS])
+
+    async def test_no_step_before_enough_old_roles_are_deleted(self):
+        old = self.old_server()
+        fill = structure.ROLE_LIMIT - len(self.guild.roles) - 14  # one slot short
+        for index in range(fill):
+            self.add(Role(5000 + index, f'Old {index}', 1))
+        count, failed = len(self.guild.roles), []
+        roles = await structure.ensure_roles(self.guild, [], failed)
+        self.assertEqual(len(self.guild.roles), count)
+        self.assertEqual(set(roles), set(old))
+        self.assertEqual(roles['bronze'].name, '🥉 Bronze')
+        self.assertTrue(any('Cleanup Roles' in line and '1 more free' in line for line in failed), failed)
+        rewards, _ = structure.planned_rewards(config(), roles)
+        self.assertEqual([r['name'] for r in rewards], [rank.base for rank in structure.BASE_RANKS])
+        self.assertEqual(structure.rank_role_status(self.guild)[0], 'PASS')
+        self.guild.roles.pop()
+        roles = await structure.ensure_roles(self.guild, [], [])
+        self.assertEqual(len(roles), len(structure.RANKS))
+        self.assertEqual(len(self.guild.roles), structure.ROLE_LIMIT)
+
+    async def test_roles_deleted_in_the_same_apply_free_slots_at_once(self):
+        self.old_server()
+        for index in range(structure.ROLE_LIMIT - len(self.guild.roles)):
+            self.add(Role(5000 + index, f'Old {index}', 1))
+        fresh = [role for role in self.guild.roles if role.id < 5000 or role.id >= 5015]
+        self.guild.fetch_roles = AsyncMock(return_value=fresh)
+        failed = []
+        roles = await structure.ensure_roles(self.guild, [], failed)
+        self.assertEqual((len(roles), failed), (len(structure.RANKS), []))
+
+    async def test_owner_renamed_rank_role_keeps_its_name(self):
+        old = self.old_server()
+        old['gold'].name = 'Goldjunge'
+        roles = await structure.ensure_roles(self.guild, [], [])
+        self.assertEqual(roles['gold'].name, 'Goldjunge')
+
+    async def test_roles_of_other_bots_are_never_sent_when_sorting(self):
+        self.old_server()
+        other_bot = Role(4000, 'MEE6', 1)
+        other_bot.managed = True
+        self.add(other_bot)
+        await structure.ensure_roles(self.guild, [], [])
+        sent = self.guild.edit_role_positions.await_args.kwargs['positions']
+        self.assertNotIn(4000, {role.id for role in sent})
+
+    def test_rank_levels_rise_and_owner_levels_stay(self):
+        levels = [rank.level for rank in structure.RANKS]
+        self.assertEqual(levels, sorted(set(levels)))
+        self.assertEqual([rank.level for rank in structure.BASE_RANKS], [1, 5, 10, 20, 35, 50, 75, 100])
+        self.assertEqual(len({rank.reward_id for rank in structure.RANKS}), 23)
 
 
 class HealthTests(Base):
@@ -214,7 +299,7 @@ class RewardTests(unittest.TestCase):
         bronze = next(r for r in rewards if r['id'] == 'rank-bronze')
         self.assertEqual((bronze['trigger'], bronze['grants'], bronze['enabled']),
                          ({'type': 'level', 'level': 1}, [{'type': 'role', 'roleId': 200}], True))
-        self.assertEqual(len(rewards), 9)
+        self.assertEqual(len(rewards), 24)
         again, _ = structure.planned_rewards(dict(config(), rewards=rewards), self.roles)
         self.assertEqual(again, rewards)
 
@@ -222,7 +307,7 @@ class RewardTests(unittest.TestCase):
         off = {'id': 'rank-gold', 'name': 'Gold', 'enabled': False, 'trigger': {'type': 'level', 'level': 10},
                'grants': [{'type': 'role', 'roleId': 1}]}
         foreign = {'id': 'mine', 'enabled': True, 'trigger': {'type': 'level', 'level': 3},
-                   'grants': [{'type': 'role', 'roleId': 201}]}
+                   'grants': [{'type': 'role', 'roleId': self.roles['silver'].id}]}
         rewards, notes = structure.planned_rewards(config([off, foreign]), self.roles)
         self.assertIn(off, rewards)
         self.assertFalse(any(r['id'] == 'rank-silver' for r in rewards))
@@ -245,7 +330,7 @@ class SyncRewardTests(Base):
         await structure.ensure_rewards(rt, self.guild, roles, changed, [])
         update = rt.call_management.await_args_list[-1].kwargs
         self.assertEqual((update['contract_id'], update['payload']['expectedRevision']), (structure.UPDATE_CONFIG_API, 3))
-        done = self.runtime(dict(config(), rewards=update['payload']['config']['rewards']))
+        done = self.runtime(update['payload']['config'])
         await structure.ensure_rewards(done, self.guild, roles, [], [])
         self.assertEqual(done.call_management.await_count, 1)
 
@@ -257,10 +342,10 @@ class SyncRewardTests(Base):
 
     async def test_rank_diagnosis_names_the_missing_link(self):
         text = await structure.rank_diagnosis(self.runtime(config()), self.guild)
-        self.assertIn('Bronze: no role', text)
+        self.assertIn('Bronze IV: no role', text)
         await structure.ensure_roles(self.guild, [], [])
         text = await structure.rank_diagnosis(self.runtime(config()), self.guild)
-        self.assertIn('Bronze: no reward rank-bronze', text)
+        self.assertIn('Bronze IV: no reward rank-bronze', text)
         self.assertNotIn('no role', text)
         self.assertIn('not enabled', await structure.rank_diagnosis(self.runtime(config(), enabled=False), self.guild))
 
@@ -333,9 +418,10 @@ class PolicyTests(unittest.TestCase):
         cfg['xpSources']['chat'] = {'enabled': True, 'xp': 3, 'cooldownMinutes': 5, 'dailyCap': 120}
         cfg['achievements'].append({'id': 'server-booster', 'repeatable': False})
         sources, achievements, notes = structure.planned_policy(cfg)
-        self.assertEqual(sources['chat'], {'enabled': True, 'xp': 2, 'cooldownMinutes': 10, 'dailyCap': 40})
+        self.assertEqual(sources['chat'], {'enabled': True, 'xp': 3, 'cooldownMinutes': 10, 'dailyCap': 30})
+        self.assertEqual(sources['voice']['dailyCap'], 120)
         self.assertTrue(achievements[-1]['repeatable'])
-        self.assertEqual(len(notes), 2)
+        self.assertEqual(len(notes), 3)
         self.assertEqual(cfg['xpSources']['chat']['xp'], 3)
         again = dict(cfg, xpSources=sources, achievements=achievements)
         self.assertEqual(structure.planned_policy(again)[2], [])
@@ -343,13 +429,33 @@ class PolicyTests(unittest.TestCase):
     def test_default_boost_xp_becomes_2500_once(self):
         cfg = config()
         cfg['achievements'].append({'id': 'server-booster', 'xp': 250, 'repeatable': True})
-        _, achievements, notes = structure.planned_policy(cfg)
+        sources, achievements, notes = structure.planned_policy(cfg)
         self.assertEqual(achievements[-1]['xp'], 2500)
         self.assertTrue(any('2,500 XP' in note for note in notes))
-        self.assertEqual(structure.planned_policy(dict(cfg, achievements=achievements))[2], [])
+        self.assertEqual(structure.planned_policy(dict(cfg, xpSources=sources, achievements=achievements))[2], [])
         tuned = config()
         tuned['achievements'].append({'id': 'server-booster', 'xp': 500, 'repeatable': True})
         self.assertEqual(structure.planned_policy(tuned)[1][-1]['xp'], 500)
+
+    def test_curve_and_thanks_are_balanced_once_and_owner_values_kept(self):
+        cfg = dict(config(), levelCurve=dict(structure.OLD_CURVE),
+                   appreciationXp={'enabled': True, 'epoch': 5, 'xp': 5, 'dailyCap': 100})
+        updates, notes = structure.planned_balance(cfg)
+        self.assertEqual(updates['levelCurve'], structure.NEW_CURVE)
+        self.assertEqual(updates['appreciationXp'], {'enabled': True, 'epoch': 5, 'xp': 5, 'dailyCap': 25})
+        self.assertEqual(len(notes), 2)
+        self.assertEqual(structure.planned_balance(dict(cfg, **updates)), ({}, []))
+        own = dict(cfg, levelCurve={'base': 50, 'linear': 20, 'quadratic': 2, 'maxLevel': 100},
+                   appreciationXp={'enabled': True, 'epoch': 5, 'xp': 10, 'dailyCap': 100})
+        self.assertEqual(structure.planned_balance(own), ({}, []))
+        self.assertEqual(structure.planned_balance({}), ({}, []))
+
+    def test_new_curve_never_costs_a_level(self):
+        def total(level, curve):
+            return sum(curve['base'] + curve['linear'] * n + curve['quadratic'] * n * n for n in range(1, level))
+        for level in range(1, 101):
+            self.assertLessEqual(total(level, structure.NEW_CURVE), total(level, structure.OLD_CURVE), level)
+        self.assertEqual((total(2, structure.NEW_CURVE), total(100, structure.NEW_CURVE)), (100, 131175))
 
     def test_owner_tuned_chat_is_kept(self):
         cfg = config()
