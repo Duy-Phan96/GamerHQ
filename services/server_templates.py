@@ -545,6 +545,8 @@ async def apply(guild, owner, draft, bot=None):
             await gaming_chat_post.ensure(guild, bot, owner.id, changed, failed)
         from services import faq_channel
         await faq_channel.ensure(guild, changed, failed)
+        from services import support_area
+        await support_area.ensure(guild, changed, failed)
         from services import channel_labels
         await channel_labels.ensure(guild, changed, failed)
         # Owner wish 2026-12-20: new public channels become Discord default

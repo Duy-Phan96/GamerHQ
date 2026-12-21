@@ -187,29 +187,41 @@ class RecruitmentConfirm(SafeView):
 
     @discord.ui.button(label='Confirm recruitment settings', style=discord.ButtonStyle.primary)
     async def confirm(self, interaction, button):
-        await interaction.response.defer(ephemeral=True)
+        if (self.used or interaction.guild_id != self.guild_id
+                or interaction.user.id != self.actor_id or interaction.guild is None):
+            return await interaction.response.send_message(
+                'This recruitment confirmation is no longer available. Run `/applications configure` again.',
+                ephemeral=True)
+        self.used = True
+        self.stop()
+        # Owner 2026-12-21: "nothing happens" after the click. Saving re-checks the
+        # role and refreshes event request access, which can take a while; show it.
+        await interaction.response.edit_message(
+            content='⏳ Saving recruitment settings… this can take up to a minute.', view=None)
         try:
-            if (self.used or interaction.guild_id != self.guild_id
-                    or interaction.user.id != self.actor_id or interaction.guild is None):
-                raise ValueError('This recruitment confirmation is no longer available.')
             if tickets.recruitment_enabled(interaction.guild, self.kind) != self.expected:
                 raise ValueError('Recruitment settings changed. Open a fresh preview.')
+            from services import team_recruitment_roles as roles
             if self.role_draft is not None:
-                from services import team_recruitment_roles as roles
                 await roles.confirm_mapping(interaction.guild, interaction.user, self.role_draft,
                                             enabled=self.enabled, expected=self.expected,
                                             runtime=getattr(getattr(interaction, 'client', None), 'skill_runtime', None))
             else:
                 tickets.set_recruitment(interaction.guild, interaction.user, self.kind,
                                         self.enabled, expected=self.expected, confirmed=True)
-            self.used = True
-            self.stop()
-            await interaction.followup.send(
-                'Recruitment settings saved. Event request access refresh requested; ticket history retained.'
-                if self.role_draft and self.kind == roles.EVENT else
-                'Recruitment settings saved. Existing tickets are unchanged.',
-                                            ephemeral=True)
+            label = tickets.TEAM_APPLICATIONS[self.kind][0]
+            role = (f" Role linked: {discord.utils.escape_markdown(self.role_draft['label'])}."
+                    if self.role_draft else '')
+            await interaction.edit_original_response(
+                content=f'✅ {label} recruitment saved: {"Open" if self.enabled else "Paused"}.{role}'
+                        + (' Event request access refreshed; ticket history retained.'
+                           if self.role_draft and self.kind == roles.EVENT else ' Existing tickets are unchanged.'))
         except Exception as error:
+            try:
+                await interaction.edit_original_response(
+                    content='❌ Recruitment settings were not saved. Run `/applications configure` again.')
+            except discord.HTTPException:
+                pass
             await reply_error(interaction, error)
 
     @discord.ui.button(label='Cancel', style=discord.ButtonStyle.secondary)

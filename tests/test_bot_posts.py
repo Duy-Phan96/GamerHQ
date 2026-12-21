@@ -239,11 +239,11 @@ class ShippedContentTests(unittest.TestCase):
         if path.exists():
             self.assertNotIn('Draft:', path.read_text(encoding='utf-8'))
 
-    def test_shipped_guides_fit_discord(self):
-        shipped = guides.guides()
-        self.assertTrue(shipped)
+    def test_no_separate_guide_posts_ship(self):
+        # Owner 2026-12-21: #guide is one bot message (guide_text), no feature guide files.
+        self.assertEqual(guides.guides(), [])
         files = [p for p in (ROOT / 'data' / 'guides').glob('*.md') if p.name != 'README.md']
-        self.assertEqual(len(shipped), len(files))
+        self.assertEqual(files, [])
 
     def test_content_ships_in_both_images(self):
         ignore = (ROOT / '.dockerignore').read_text()

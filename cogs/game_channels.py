@@ -346,7 +346,8 @@ class FranchiseConfirm(Menu):
 
     def text(self):
         d = self.draft
-        return (f"# {d['name']}\n{d['source']} + {d['secondary']} → {d['name']}\n"
+        variants = ' + '.join(db.franchise_variants(d['secondary']))
+        return (f"# {d['name']}\n{d['source']} + {variants} → {d['name']}\n"
                 f"Reuse canonical role and chat ID: <#{d['game']['channel_id']}>. "
                 f"Chat name: #{d['channel_name']}.\n"
                 'Existing game IDs, messages, roles and event references are preserved. '

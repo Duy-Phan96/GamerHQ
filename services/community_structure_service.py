@@ -109,10 +109,12 @@ def mention(guild, name):
 
 
 def guide_text(guild):
-    """Short start page of #guide; feature guides and the FAQ follow as own messages.
+    """The one bot message in #guide (owner 2026-12-21).
 
-    Owner wish 2026-12-20: #guide was overloaded and partly outdated (members no
-    longer create events themselves, Event Managers run them). Keep this an index.
+    The owner wants a single, tidy guide that the bot edits on every update
+    instead of many separate posts; details live in the feature channels and
+    common questions in #faq. Update this text in the same PR as any feature
+    change it mentions.
     """
     from services.support_service import guide_reference
     from services.ticket_service import guide_reference as ticket_reference
@@ -124,25 +126,29 @@ def guide_text(guild):
         except ServerMessageError:
             return '#' + name
     voice_board = temporary_voice_board(guild)
-    voice_copy = (f'Join **➕ Create Voice** for your own room and manage it in **{voice_board.mention}**.' if voice_board else
-                  'Join **➕ Create Voice** for your own room. Use `/voice manage` to manage it.')
+    manage = f'manage it in **{voice_board.mention}**' if voice_board else 'manage it with `/voice manage`'
     return (
-        '# 📘 GamerHQ Guide\n\nThe short version. Each feature has its own guide below, '
-        f'common questions are answered in **{link("faq")}**.\n\n'
-        f'## 🚀 Start\n1. Read **{link("rules")}**.\n'
-        f'2. Pick your games in **{link("choose-your-games")}**.\n'
-        f'3. Pick roles and press **Update Profile** in **{link("choose-your-roles")}** for personal details; '
-        'use the other panels for gaming preferences and notifications.\n'
+        '# 📘 GamerHQ Guide\n'
+        f'Everything in one place. Quick answers: **{link("faq")}**.\n\n'
+        '## 🚀 Get started\n'
+        f'1. Read **{link("rules")}**.\n'
+        f'2. Pick your games in **{link("choose-your-games")}** to see their channels.\n'
+        f'3. Press **Update Profile** in **{link("choose-your-roles")}** and pick your hobbies; your card appears in **{link("membercards")}**.\n'
         f'4. Say hi in **{link("introductions")}**.\n\n'
-        f'## 🎮 Play together\nPlay now: **{link("gaming-chat")}**. '
-        f'Upcoming events: **{link("public-events")}**. Event idea? Suggest it in **{link("create-event")}**, '
-        'our Event Managers set it up with you.\n' + voice_copy + '\n\n'
-        f'## 🏆 XP & Ranks\nBeing active earns XP, levels and ranks from Bronze to Legend: **{link("xp-progression")}**.\n'
-        '`/profile` — view your profile privately; open **My Progression** if shown.\n\n'
-        '## 🎵 Music Bots\nJoin a voice channel, then **Jockie Music** `m!play <song/link>` (stop: `m!leave`) '
-        'or **Pancake** `p!play <song/link>` (stop: `p!stop`). More: `m!help`, `p!help`.\n\n'
-        f'## 💡 Ideas\nOpen **{link("suggestions")}** → **Submit Suggestion**. Bot commands go in **{link("bot-commands")}**.\n\n'
-        + ticket_reference(guild) + '\n\n' + guide_reference(guild)
+        '## 🎮 Play together\n'
+        f'- **Right now:** post in **{link("gaming-chat")}** and ping the game role.\n'
+        f'- **Events:** press **Join** in **{link("public-events")}**; you get a DM reminder.\n'
+        f'- **Your idea:** **Create Event** in **{link("create-event")}**. Our Event Managers set it up with you.\n'
+        f'- **Voice:** join **➕ Create Voice** for your own room, {manage}.\n\n'
+        '## 🏆 XP & Ranks\n'
+        'Voice, events, Dailies and Say Thanks earn XP and ranks from Bronze to Legend. '
+        f'Progress and achievements: **{link("xp-progression")}**.\n\n'
+        '## 🎥 Streamers\n'
+        f'Schedule in **{link("streamer-calendar")}**. You stream? **Apply as Streamer** in **{link("applications")}**.\n\n'
+        '## 💜 Support GamerHQ\n'
+        f'Boost for **2,500 XP** and **VIP** in **{link("server-boosters")}**, vote in **{link("server-promotion")}**.\n\n'
+        + ticket_reference(guild) + '\n\n' + guide_reference(guild) + '\n\n'
+        f'💡 Ideas: **{link("suggestions")}** · 🎵 Music: `m!play` / `p!play` · 👀 Missing a channel? Right-click the server name → **Show All Channels**.'
     )
 
 

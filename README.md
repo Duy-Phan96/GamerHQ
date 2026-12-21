@@ -10,7 +10,7 @@ _Last updated: 2026-12-17. Kept current with every Production release (see [AGEN
 
 | | |
 | --- | --- |
-| **Production** | `1.0.0-beta.2-rc42` released 2026-12-21 (RC41 plus FAQ image fix; [snapshot](docs/development/RC42_RELEASE_SNAPSHOT.md)). RC41: own `#faq` channel, cleaner `#guide`, `#looking-for-group` retired, hidden game chats in a staff-only Game Archive, Event Managers manage all events but are not Staff; [snapshot](docs/development/RC41_RELEASE_SNAPSHOT.md)); previous `1.0.0-beta.2-rc40` (144 PatchBot games in 4 letter categories, event co-hosts, editable sent announcements; [snapshot](docs/development/RC40_RELEASE_SNAPSHOT.md)) |
+| **Production** | `1.0.0-beta.2-rc43` released 2026-12-21 (one-message `#guide`, 💜 SUPPORT GAMERHQ with booster rewards 2,500 XP + VIP, full achievement list in `#xp-progression`, Warhammer 40,000 as one game, clearer recruitment confirm; [snapshot](docs/development/RC43_RELEASE_SNAPSHOT.md)). RC42: RC41 plus FAQ image fix ([snapshot](docs/development/RC42_RELEASE_SNAPSHOT.md)). RC41: own `#faq` channel, cleaner `#guide`, `#looking-for-group` retired, hidden game chats in a staff-only Game Archive, Event Managers manage all events but are not Staff; [snapshot](docs/development/RC41_RELEASE_SNAPSHOT.md)); previous `1.0.0-beta.2-rc40` (144 PatchBot games in 4 letter categories, event co-hosts, editable sent announcements; [snapshot](docs/development/RC40_RELEASE_SNAPSHOT.md)) |
 | **In development** (`develop`) | Next: Event Manager ideas (event limits, streamer events, descriptions), Event Membership V2 (#551), Admin UX steps 2–4 |
 | **Roadmap and live status** | [docs/ROADMAP.md](docs/ROADMAP.md): what is live, what is being built, what comes next |
 | **Release path** | `feat/fix` → `develop` → `release/<version>-rcN` → `main` → owner-approved Production activation. See [release workflow](RELEASE_WORKFLOW.md) |
@@ -91,10 +91,16 @@ START HERE
 ├─ announcements
 ├─ choose-your-games
 ├─ choose-your-roles
-├─ looking-for-group
 ├─ guide
-├─ need-support
-└─ support-gamerhq
+├─ faq
+├─ xp-progression
+├─ suggestions
+└─ need-support
+
+💜 SUPPORT GAMERHQ
+├─ 💎・server-boosters
+├─ 📣・server-promotion
+└─ 💝・donations
 
 🛒 MARKETPLACE
 ├─ 📰・gaming-news

@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-21 · Production `1.0.0-beta.2-rc42` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-21 · Production `1.0.0-beta.2-rc43` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC43 `1.0.0-beta.2-rc43` | 2026-12-21 | `#guide` is one message; 💜 SUPPORT GAMERHQ (boosters, votes, donations later); boosters get 2,500 XP + VIP; all achievements in `#xp-progression`; Warhammer 40,000 grouped; recruitment confirm shows progress | Host-only on RC42; without #688; [snapshot](development/RC43_RELEASE_SNAPSHOT.md) |
 | RC42 `1.0.0-beta.2-rc42` | 2026-12-21 | Same as RC41; `#faq` gets its FAQ text (the RC41 image lacked it) | Host-only fix on RC41; [snapshot](development/RC42_RELEASE_SNAPSHOT.md) |
 | RC41 `1.0.0-beta.2-rc41` | 2026-12-21 | Own read-only `#faq` in START HERE, cleaner `#guide`, `#looking-for-group` retired (ask in `#gaming-chat`), Event Managers look after all events; staff: hidden game chats move to a staff-only 📁 Game Archive, Cleanup Roles preview fixed | Host-only on RC40; [snapshot](development/RC41_RELEASE_SNAPSHOT.md) |
 | RC40 `1.0.0-beta.2-rc40` | 2026-12-20 | 144 PatchBot games in 🎮 Games A–D / E–L / M–R / S–Z, event co-hosts, sent announcements editable with real @mentions, event cards without ID footer, `#streamer-lounge` welcome post; staff: Cleanup Roles for hidden games and duplicate moderator roles. Includes RC39 (`#guide` cleanup, FAQ) | Host-only release on RC38 (RC39 never activated); [snapshot](development/RC40_RELEASE_SNAPSHOT.md); [announcement](../data/release_announcements/1.0.0-beta.2-rc40.md) |
@@ -81,6 +82,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | **Event calendar**: one calendar of all upcoming events (owner wish 2026-12-20), like `#streamer-calendar` for all events | — | Planned | Bigger patch after Events V2 |
 | Later | **Rules confirmation** (owner 2026-12-20): members confirm `#rules` (button) before the rest of the server opens, as many servers do | — | Planned | Fits "Onboarding like a game" (order 4); do not build before that is planned |
 | Later | **Tutorial tool** (owner 2026-12-20): guided first steps for new members | — | Idea | Together with order 4 and the rules confirmation |
+| Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
 ## Ideas (not scheduled)
@@ -136,4 +138,4 @@ scheduled in the packages above.
 2. Work on a branch from `develop`, PR to `develop`, update the row in the same PR.
 3. On a Production release: move the rows to *Live*, update the header line, the
    README status table, add `data/release_announcements/<VERSION>.md` and a guide in
-   `data/guides/` for every new feature ([guide](development/RELEASE_ANNOUNCEMENTS.md)).
+   the single `#guide` message (`guide_text`) for every new feature ([guide](development/RELEASE_ANNOUNCEMENTS.md)).
