@@ -136,4 +136,4 @@ scheduled in the packages above.
 2. Work on a branch from `develop`, PR to `develop`, update the row in the same PR.
 3. On a Production release: move the rows to *Live*, update the header line, the
    README status table, add `data/release_announcements/<VERSION>.md` and a guide in
-   `data/guides/` for every new feature ([guide](development/RELEASE_ANNOUNCEMENTS.md)).
+   the single `#guide` message (`guide_text`) for every new feature ([guide](development/RELEASE_ANNOUNCEMENTS.md)).
