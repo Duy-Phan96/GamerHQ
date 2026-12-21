@@ -189,12 +189,20 @@ def wanted_dividers(member, groups, dividers):
             if key in dividers and any(r.id in held for r in roles)}
 
 
-def desired_positions(guild, groups, dividers):
-    """Grouped block at the bottom, in DIVIDERS order; None when already in place."""
+def desired_positions(guild, groups, dividers, roles=None):
+    """Grouped block at the bottom, in DIVIDERS order; None when already in place.
+
+    ``roles`` is a fresh list from Discord (``fetch_roles``). The gateway cache
+    misses just-created dividers and the shifted positions, so the first Apply
+    Template after creating dividers sorted without them (owner 2026-12-21:
+    "works only on the second Apply")."""
     me = getattr(guild, 'me', None)
     top = getattr(me, 'top_role', None)
     if top is None:
         return None
+    roles = list(guild.roles) if roles is None else list(roles)
+    by_id = {r.id: r for r in roles}
+    top = by_id.get(top.id, top)
     block = []
     for d in DIVIDERS:
         if d.key in dividers:  # empty groups too, so no divider floats elsewhere
@@ -202,8 +210,11 @@ def desired_positions(guild, groups, dividers):
             block.extend(groups.get(d.key, ()))
     if not block:
         return None
+    block = [by_id.get(r.id, r) for r in block]
+    if any(r.id not in by_id for r in block):
+        return None  # a grouped role is unknown to the hierarchy: never guess
     ids = {r.id for r in block}
-    below = [r for r in guild.roles if not r.is_default() and r < top]
+    below = [r for r in roles if not r.is_default() and r.position < top.position]
     if not all(isinstance(getattr(r, 'position', None), int) for r in below):
         return None  # Unverifiable hierarchy: never guess positions.
     # Discord breaks equal positions by ID (lower ID higher).
@@ -335,6 +346,18 @@ def start_backfill(guild, groups=None, dividers=None):
     return True
 
 
+async def _fresh_roles(guild):
+    """Current roles and positions straight from Discord; None falls back to the cache."""
+    fetch = getattr(guild, 'fetch_roles', None)
+    if fetch is None:
+        return None
+    try:
+        return await fetch()
+    except discord.HTTPException:
+        log.warning('Profile dividers: fetch_roles failed guild=%s', guild.id)
+        return None
+
+
 async def ensure(guild, changed, failed):
     """Apply Template step: dividers, remove old group colours, order, then member backfill."""
     try:
@@ -344,7 +367,8 @@ async def ensure(guild, changed, failed):
             return
         groups = grouped_roles(guild)
         await _uncolour_groups(guild, groups, changed, failed)
-        wanted = desired_positions(guild, groups, dividers)
+        fresh = await _fresh_roles(guild)
+        wanted = desired_positions(guild, groups, dividers, fresh)
         if wanted:
             try:
                 await guild.edit_role_positions(positions=wanted, reason=REASON)

@@ -236,6 +236,65 @@ class OtherGamesAndRetiredTests(DividerTests):
         self.assertTrue(any('remove 1 unused divider' in n for n in role_dividers.pending(self.guild)))
 
 
+class StaleCacheGuild(Guild):
+    """Like discord.py: create_role does not touch the cache; Discord puts the
+    new role at position 1 and shifts every other role up by one."""
+
+    def __init__(self):
+        super().__init__()
+        self.created = []
+
+    async def create_role(self, *, name, permissions, **_):
+        for role in self.roles + self.created:
+            if not role.is_default():
+                role.server_position = getattr(role, 'server_position', role.position) + 1
+        role = Role(100 + len(self.roles) + len(self.created), name, 1, perms=permissions.value)
+        role.server_position = 1
+        self.created.append(role)
+        return role
+
+    async def fetch_roles(self):
+        fresh = []
+        for role in self.roles + self.created:
+            copy = Role(role.id, role.name, getattr(role, 'server_position', role.position),
+                        perms=role.permissions.value, colour=role.colour.value)
+            copy.managed = role.managed
+            fresh.append(copy)
+        return fresh
+
+    async def edit_role_positions(self, *, positions, reason=None):
+        self.position_calls.append(positions)
+        known = {r.id: r for r in self.roles + self.created}
+        for role, pos in positions.items():
+            known[role.id].position = known[role.id].server_position = pos
+
+
+class FirstApplySortsTests(unittest.IsolatedAsyncioTestCase):
+    """Owner 2026-12-21: after new dividers the roles were only sorted on the 2nd Apply."""
+
+    def tearDown(self):
+        DividerTests.tearDown(self)
+
+    def setUp(self):
+        DividerTests.setUp(self)
+        old = self.guild
+        self.guild = StaleCacheGuild()
+        self.guild.roles = old.roles
+        self.guild.rank = old.rank
+        self.guild.bot_role, self.guild.staff = old.bot_role, old.staff
+        self.guild.me = old.me
+
+    async def test_first_apply_places_new_dividers(self):
+        await role_dividers.ensure(self.guild, [], [])
+        self.assertEqual(len(self.guild.position_calls), 1)
+        sent = {r.id for r in self.guild.position_calls[0]}
+        self.assertTrue({r.id for r in self.guild.created} <= sent)  # dividers are part of the sort
+        everyone = self.guild.roles + self.guild.created
+        order = [r.name for r in sorted(everyone, key=lambda r: r.position, reverse=True)]
+        self.assertEqual(order[order.index(N['platform']):order.index(N['platform']) + 2], [N['platform'], '🖥️ PC'])
+        self.assertEqual(order[order.index(N['games']):order.index(N['games']) + 2], [N['games'], 'Minecraft'])
+
+
 class DividerRoleLimitTests(DividerTests):
     """Owner 2026-12-21 (RC46): a full server showed only "check Manage Roles"."""
 
