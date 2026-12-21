@@ -74,9 +74,11 @@ def definitions(guild):
     result = []
     for category in SERVER_BLUEPRINT:
         name = alias(category.name)
-        name = 'partners-benefits' if name == 'marketplace' else name
+        name = {'marketplace': 'partners-benefits', 'support-gamerhq': 'support-area'}.get(name, name)
         parent = f'managed_category:{guild.id}:{name}'
         names = {name, 'marketplace', 'partner-benefits'} if name == 'partners-benefits' else {name}
+        if name == 'support-area':
+            names.add('support-gamerhq')
         row = dict(key=parent, kind='category', name=name, label=category.name,
                    aliases=names, private=category.private, parent=None)
         if name == 'games':

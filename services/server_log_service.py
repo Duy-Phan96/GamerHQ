@@ -84,6 +84,17 @@ async def startup(guild, bot):
     await refresh_guide(guild)
     from services import faq_channel
     await faq_channel.publish(guild)
+    # Owner rule 2026-12-21: channel texts follow XP/achievement changes on every release.
+    try:
+        from services.progression_structure import refresh_texts
+        await refresh_texts(guild, bot)
+    except Exception:
+        log.warning('#xp-progression text was not refreshed; Server Structure updates it.')
+    try:
+        from services import support_area
+        await support_area.refresh(guild)
+    except Exception:
+        log.warning('SUPPORT GAMERHQ texts or VIP roles were not refreshed; Server Structure updates them.')
     from services.bot_posts import offer, restore_sent_views
     await offer(guild, version)
     try:

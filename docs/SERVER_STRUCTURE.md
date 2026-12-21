@@ -178,3 +178,40 @@ membership.
 The Gaming Community template includes native `discussions` and `hobbies` forums under COMMUNITY. Existing matching forums can be linked through the reviewed setup; incompatible channel types, conflicting names and stale identities are held for review, not converted. New forums receive topic tags, posting guidance, list layout, a seven-day archive default and a required-tag flag. Existing posts and tag IDs are preserved. See [forum acceptance](development/COMMUNITY_FORUMS.md) for gates. No scheduled posts are activated by template setup.
 
 **Channel emojis (2026-12-17):** neighbouring COMMUNITY channels have distinct emojis: `🌱・newbies`, `👋・introductions`, `💬・general`, `🎮・gaming-chat`, `📇・membercards` (🪪 showed as an empty box on some clients). `#suggestions` sits in START HERE after `#xp-progression`. **Apply Template** renames a channel only while it still has the exact old default name (`services/channel_labels.py`); names chosen by hand stay.
+
+## 💜 SUPPORT GAMERHQ (owner 2026-12-21)
+
+Part of the server template (blueprint). **Apply Template** creates the category
+`💜 SUPPORT GAMERHQ` (logical key `support-area`, stored as
+`managed_category:<guild>:support-area`, so it never mixes with the retired
+`#support-gamerhq` board settings) and three public, read-only channels. Details:
+[SUPPORT_AREA.md](SUPPORT_AREA.md).
+
+| Channel | Content (one bot message, `services/support_area.py`) |
+| --- | --- |
+| `💎・server-boosters` | Live boost count, "help us hit 14 boosts" (Level 3 = custom invite link), rewards: 2,500 XP per boost, VIP role while boosting, achievement |
+| `📣・server-promotion` | Vote for GamerHQ on server lists; link buttons from `data/support/links.json` (`promotion`) |
+| `💝・donations` | Donation buttons from `data/support/links.json` (`donations`); says "not open yet" while empty |
+
+**VIP role:** Apply Template adopts a unique permissionless `VIP` role or creates
+one (stored `managed_role:<guild>:vip`). Members get it when they start boosting
+and lose it when the boost ends (listener + start-up sync). Only VIP grants made by
+the bot are taken back; a VIP role staff gave by hand stays. The bot role must be
+above VIP.
+
+## Feature and channel text
+
+Owner rule 2026-12-21 ([AGENTS.md](../AGENTS.md#documentation-and-release-communication)):
+change the channel text in the same PR as the feature. Where each text lives:
+
+| Channel | Text source | Refreshed |
+| --- | --- | --- |
+| `#xp-progression` | `services/progression_structure.py` (`info_text`, `achievements_text`), rendered from the live Progression config | Every start + Server Structure / Apply Template |
+| `#guide` | `services/community_structure_service.guide_text` (one message) | Every start |
+| `#faq` | `data/faq/faq.md` | Every start |
+| `#rules` | `services/managed_rules.py` | Apply Template / Rules editor |
+| `#welcome` | `services/onboarding_service.py` | Apply Template |
+| `#choose-your-roles` | `services/role_panel_service.py` (`ROLE_GROUPS` in `services/role_service.py`) | Apply Template |
+| `#applications` | `services/team_recruitment_board.py` | `/applications configure` |
+| `#streamer-guide` and STREAMERS | `services/streamer_area.py` | Streamer setup |
+| `#server-boosters`, `#server-promotion`, `#donations` | `services/support_area.py`, `data/support/links.json` | Every start, on boost changes, Apply Template |

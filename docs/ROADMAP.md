@@ -81,6 +81,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | **Event calendar**: one calendar of all upcoming events (owner wish 2026-12-20), like `#streamer-calendar` for all events | — | Planned | Bigger patch after Events V2 |
 | Later | **Rules confirmation** (owner 2026-12-20): members confirm `#rules` (button) before the rest of the server opens, as many servers do | — | Planned | Fits "Onboarding like a game" (order 4); do not build before that is planned |
 | Later | **Tutorial tool** (owner 2026-12-20): guided first steps for new members | — | Idea | Together with order 4 and the rules confirmation |
+| Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
 ## Ideas (not scheduled)

@@ -1,0 +1,359 @@
+"""💜 SUPPORT GAMERHQ: Server Boosters, Server Promotion and Donations (owner wish 2026-12-21).
+
+The old single ``#support-gamerhq`` board was retired on 2026-12-18 (#663). The
+owner now wants a category of its own with three public, read-only channels:
+
+- ``#server-boosters``: why boosting helps ("help us hit 14 boosts" for a custom
+  invite link), live boost count and the rewards (2,500 XP per boost, VIP role).
+- ``#server-promotion``: vote for GamerHQ on server lists (link buttons).
+- ``#donations``: donation buttons. Payment (PayPal, card) is not set up yet; the
+  channel says so until links exist in ``data/support/links.json``.
+
+The server template creates the category and channels (blueprint, logical
+category key ``support-area`` so it never collides with the retired board's
+``support-gamerhq`` settings). This module adopts them, keeps one bot message per
+channel current and owns the **VIP** role: members get it while they boost.
+Only VIP grants made here are taken back; a VIP role staff gave by hand stays.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+from pathlib import Path
+
+import discord
+
+from database import db
+from services.onboarding_service import alias
+
+log = logging.getLogger(__name__)
+
+CATEGORY = 'support-area'
+CATEGORY_LABEL = '💜 SUPPORT GAMERHQ'
+CHANNELS = {
+    'server-boosters': '💎・server-boosters',
+    'server-promotion': '📣・server-promotion',
+    'donations': '💝・donations',
+}
+HEADERS = {
+    'server-boosters': '# 💎 Server Boosters',
+    'server-promotion': '# 📣 Server Promotion',
+    'donations': '# 💝 Donations',
+}
+LINKS = Path(__file__).resolve().parents[1] / 'data' / 'support' / 'links.json'
+# Discord: Level 3 (14 boosts) unlocks a custom invite link (vanity URL).
+VANITY_GOAL = 14
+VIP_NAME = 'VIP'
+VIP_COLOUR = 0xF47FFF
+REASON = 'GamerHQ SUPPORT GAMERHQ: VIP while boosting'
+
+
+# ---------------------------------------------------------------- resources
+
+def channel_key(guild, name):
+    return f'managed_channel:{guild.id}:{name}'
+
+
+def message_key(guild, name):
+    return f'support_area_message:{guild.id}:{name}'
+
+
+def hash_key(guild, name):
+    return f'support_area_hash:{guild.id}:{name}'
+
+
+def vip_key(guild):
+    return f'managed_role:{guild.id}:vip'
+
+
+def granted_key(guild):
+    return f'vip_granted:{guild.id}'
+
+
+def category(guild):
+    raw = db.get_setting(f'managed_category:{guild.id}:{CATEGORY}') or ''
+    found = guild.get_channel(int(raw)) if raw.isdecimal() else None
+    return found if isinstance(found, discord.CategoryChannel) else None
+
+
+def channel(guild, name):
+    """Stored identity first; a unique same-name channel in the category is adopted."""
+    from services.channel_change_service import removed
+    if removed(guild, name):
+        return None
+    raw = db.get_setting(channel_key(guild, name)) or ''
+    stored = guild.get_channel(int(raw)) if raw.isdecimal() else None
+    if isinstance(stored, discord.TextChannel):
+        return stored
+    parent = category(guild)
+    if parent is None:
+        return None
+    matches = [c for c in parent.text_channels if alias(c.name) == name]
+    if len(matches) > 1:
+        raise ValueError(f'MANUAL_REVIEW: several #{name} channels exist. No duplicate was created.')
+    if matches:
+        db.set_setting(channel_key(guild, name), matches[0].id)
+        return matches[0]
+    return None
+
+
+def links(section):
+    """Owner-maintained link buttons; a missing or broken file means no buttons."""
+    try:
+        raw = json.loads(LINKS.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        log.warning('Support links unavailable: %s', LINKS)
+        return []
+    result = []
+    for item in (raw.get(section) or []) if isinstance(raw, dict) else []:
+        url = str((item or {}).get('url') or '')
+        label = str((item or {}).get('label') or '')[:80]
+        if url.startswith('https://') and label:
+            result.append({'label': label, 'url': url, 'emoji': (item.get('emoji') or None)})
+    return result[:5]
+
+
+def link_view(section):
+    items = links(section)
+    if not items:
+        return None
+    view = discord.ui.View(timeout=None)
+    for item in items:
+        view.add_item(discord.ui.Button(label=item['label'], url=item['url'], emoji=item['emoji']))
+    return view
+
+
+# ---------------------------------------------------------------- texts
+
+def progress_bar(count, goal=VANITY_GOAL, width=14):
+    filled = max(0, min(width, round(width * min(count, goal) / goal)))
+    return '▰' * filled + '▱' * (width - filled)
+
+
+def boosters_text(guild):
+    from services.progression_structure import BOOST_XP
+    count = int(getattr(guild, 'premium_subscription_count', 0) or 0)
+    if count >= VANITY_GOAL:
+        goal = (f'We reached **{VANITY_GOAL} boosts**. Thank you! Every further boost keeps '
+                'Level 3 and our custom invite link safe.')
+    else:
+        goal = (f'Help us hit **{VANITY_GOAL} boosts**. With Server Level 3 GamerHQ can get its own '
+                'custom invite link instead of a random one, easy to remember and share.')
+    lines = [HEADERS['server-boosters'], 'Boosting helps GamerHQ grow. ' + goal, '',
+             f'**Boosts:** {count} / {VANITY_GOAL}', progress_bar(count), '',
+             '## 🎁 What you get',
+             f'• **{BOOST_XP:,} XP** for every boost, see {{xp-progression}}',
+             f'• The **{VIP_NAME}** role for as long as you boost',
+             '• The **Server Booster** achievement']
+    lines += ['', '## 💜 How to boost',
+              'Click the server name at the top left → **Server Boost** → **Boost This Server**.',
+              '-# Thank you to everyone who boosts GamerHQ!']
+    return '\n'.join(lines)
+
+
+def promotion_text():
+    lines = [HEADERS['server-promotion'],
+             'Help more gamers find GamerHQ. It takes one minute:', '',
+             '• **Vote** for GamerHQ on the server lists below. Votes push us up, so new players find us.',
+             '• **Leave a short review** there and say what you like here.',
+             '• **Invite your friends** who are looking for people to play with.']
+    if not links('promotion'):
+        lines += ['', '-# Vote links follow soon.']
+    else:
+        lines += ['', '-# Most lists let you vote again every 12 to 24 hours.']
+    return '\n'.join(lines)
+
+
+def donations_text():
+    lines = [HEADERS['donations'],
+             'GamerHQ is free and stays free. The bot, the server and our tools cost money every month. '
+             'If you want to help, you can donate here. Every bit helps, and nobody has to.']
+    if not links('donations'):
+        lines += ['', '-# Donations are not open yet. We are setting up PayPal and card payments.']
+    else:
+        lines += ['', '-# Donations are voluntary and give no advantage on the server.']
+    return '\n'.join(lines)
+
+
+def text(guild, name):
+    if name == 'server-boosters':
+        return boosters_text(guild)
+    if name == 'server-promotion':
+        return promotion_text()
+    return donations_text()
+
+
+def section(name):
+    return {'server-promotion': 'promotion', 'donations': 'donations'}.get(name)
+
+
+# ---------------------------------------------------------------- publish
+
+async def publish(guild, name, *, force=False):
+    """Create or edit the one bot message of a channel; unchanged text costs no call."""
+    from services.feature_guides import render
+    from services.server_service import upsert_fixed_message
+    target = channel(guild, name)
+    if target is None:
+        return False
+    content = render(guild, text(guild, name))
+    buttons = links(section(name)) if section(name) else []
+    digest = hashlib.sha256((content + json.dumps(buttons, sort_keys=True)).encode()).hexdigest()
+    if not force and db.get_setting(hash_key(guild, name)) == digest and db.get_setting(message_key(guild, name)):
+        return False
+    header = HEADERS[name]
+    await upsert_fixed_message(target, setting_key=message_key(guild, name), content=content, pin=False,
+                               view=link_view(section(name)) if section(name) else None,
+                               recover_match=lambda m: (m.content or '').startswith(header),
+                               allowed_mentions=discord.AllowedMentions.none())
+    db.set_setting(hash_key(guild, name), digest)
+    return True
+
+
+# ---------------------------------------------------------------- VIP role
+
+def vip_role(guild):
+    raw = db.get_setting(vip_key(guild)) or ''
+    role = guild.get_role(int(raw)) if raw.isdecimal() else None
+    return role
+
+
+def _granted(guild):
+    try:
+        value = json.loads(db.get_setting(granted_key(guild)) or '[]')
+        return {int(item) for item in value if str(item).isdecimal()}
+    except (TypeError, ValueError):
+        return set()
+
+
+def _save_granted(guild, ids):
+    db.set_setting(granted_key(guild), json.dumps(sorted(ids)))
+
+
+async def ensure_vip_role(guild):
+    """Adopt a unique permissionless "VIP" role or create one. Returns (role, created)."""
+    role = vip_role(guild)
+    if role is not None:
+        return role, False
+    matches = [r for r in guild.roles if alias(r.name) == alias(VIP_NAME)]
+    if len(matches) > 1:
+        raise ValueError('MANUAL_REVIEW: several VIP roles exist. Keep one and run Server Structure again.')
+    if matches:
+        role = matches[0]
+        if role.managed or role.permissions.value:
+            raise ValueError('MANUAL_REVIEW: the existing VIP role has permissions; review it manually.')
+        created = False
+    else:
+        role = await guild.create_role(name=VIP_NAME, colour=discord.Colour(VIP_COLOUR),
+                                       permissions=discord.Permissions.none(), hoist=False,
+                                       mentionable=False, reason=REASON)
+        created = True
+    db.set_setting(vip_key(guild), str(role.id))
+    return role, created
+
+
+def is_boosting(member):
+    return getattr(member, 'premium_since', None) is not None
+
+
+def _assignable(guild, role):
+    me = getattr(guild, 'me', None)
+    return bool(me and role < me.top_role and not role.managed)
+
+
+async def sync_member(member):
+    """VIP for as long as the member boosts. Returns 'added', 'removed' or None."""
+    guild = member.guild
+    role = vip_role(guild)
+    if role is None or getattr(member, 'bot', False) or not _assignable(guild, role):
+        return None
+    granted = _granted(guild)
+    has = any(held.id == role.id for held in member.roles)
+    if is_boosting(member) and not has:
+        await member.add_roles(role, reason=REASON)
+        granted.add(member.id)
+        _save_granted(guild, granted)
+        return 'added'
+    if not is_boosting(member) and has and member.id in granted:
+        await member.remove_roles(role, reason='GamerHQ: boost ended, VIP removed')
+        granted.discard(member.id)
+        _save_granted(guild, granted)
+        return 'removed'
+    if not has and member.id in granted:
+        granted.discard(member.id)  # Staff took it away by hand; forget the grant.
+        _save_granted(guild, granted)
+    return None
+
+
+async def sync_vip(guild):
+    """All current boosters get VIP; grants of members who stopped boosting end."""
+    role = vip_role(guild)
+    if role is None or not _assignable(guild, role):
+        return 0, 0
+    added = removed = 0
+    members = {m.id: m for m in getattr(guild, 'premium_subscribers', ()) or ()}
+    for member_id in _granted(guild):
+        member = guild.get_member(member_id)
+        if member is not None:
+            members.setdefault(member.id, member)
+    for member in members.values():
+        try:
+            result = await sync_member(member)
+        except discord.HTTPException:
+            log.warning('VIP role sync failed guild=%s member=%s', guild.id, member.id)
+            continue
+        added += result == 'added'
+        removed += result == 'removed'
+    # Members who left the server: forget their grant.
+    granted = _granted(guild)
+    gone = {mid for mid in granted if guild.get_member(mid) is None}
+    if gone:
+        _save_granted(guild, granted - gone)
+    return added, removed
+
+
+# ---------------------------------------------------------------- entry points
+
+async def ensure(guild, changed, failed):
+    """Apply Template step: adopt the channels, make them read-only, VIP role, texts."""
+    from services.onboarding_service import set_read_only
+    try:
+        if category(guild) is None:
+            return
+        for name in CHANNELS:
+            target = channel(guild, name)
+            if target is None:
+                continue
+            await set_read_only(target)
+            if await publish(guild, name):
+                changed.append(f'[SUPPORT] Updated the text in #{name}')
+        role, created = await ensure_vip_role(guild)
+        if created:
+            changed.append('[SUPPORT] Created the VIP role for Server Boosters')
+        if not _assignable(guild, role):
+            failed.append('[SUPPORT] Move the GamerHQ bot role above VIP so boosters get it.')
+            return
+        added, removed = await sync_vip(guild)
+        if added or removed:
+            changed.append(f'[SUPPORT] VIP role: {added} booster(s) added, {removed} removed')
+    except ValueError as error:
+        failed.append(f'[SUPPORT] {str(error)[:200]}')
+    except discord.HTTPException:
+        failed.append('[SUPPORT] Discord refused a SUPPORT GAMERHQ change. Check GamerHQ permissions.')
+
+
+async def refresh(guild):
+    """Start-up step: texts follow each release; VIP follows boosts missed while offline."""
+    for name in CHANNELS:
+        try:
+            await publish(guild, name)
+        except Exception:
+            log.warning('Support text not refreshed guild=%s channel=%s', guild.id, name)
+    await sync_vip(guild)
+
+
+async def on_boost_change(member):
+    """Listener step: VIP role and the boost counter follow a boost start or end."""
+    await sync_member(member)
+    await publish(member.guild, 'server-boosters')
