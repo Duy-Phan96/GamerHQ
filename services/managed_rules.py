@@ -90,6 +90,26 @@ def default_copy(guild):
     return DEFAULT_COPY.replace('contact a staff member', f'contact a staff member in {support.mention}')
 
 
+def upgrade_defaults(guild):
+    """Reset to Default must offer the current rules (owner 2026-12-21, RC44).
+
+    The rules board stores its default text when it is registered, so a board from
+    before #704 still reset to the old seven rules. Only the stored default changes;
+    the live message changes when the owner confirms Reset to Default.
+    """
+    from services import managed_message_service as managed
+    state = managed.load(key(guild))
+    if not isinstance(state, dict) or state.get('retired') or state.get('pending'):
+        return False
+    current = default_copy(guild)
+    if state.get('default_content') == current:
+        return False
+    state['default_content'] = current
+    state['version'] = state.get('version', 0) + 1
+    managed.store(state)
+    return True
+
+
 def plain(message):
     return (message.type == discord.MessageType.default and bool(message.content.strip())
             and not message.embeds and not getattr(message, 'attachments', [])

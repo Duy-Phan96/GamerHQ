@@ -466,6 +466,11 @@ async def available(guild):
         recruitment.upgrade_defaults(guild)
     except (sqlite3.Error, KeyError, TypeError, ValueError):
         pass
+    from services import managed_rules as rules
+    try:
+        rules.upgrade_defaults(guild)
+    except (sqlite3.Error, KeyError, TypeError, ValueError, ServerMessageError):
+        pass
     for state in records(guild):
         try:
             validate(guild, state['key'], state['content'], state['buttons'])

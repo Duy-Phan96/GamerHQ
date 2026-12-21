@@ -126,6 +126,19 @@ class ManagedRulesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.channel.sends, 0)
         self.assertEqual((await self.preview())['action'], 'REGISTERED')
 
+    async def test_reset_to_default_offers_current_rules_for_adopted_board(self):
+        # RC44 Production: the adopted 11.12. rules stored their own text as default,
+        # so Reset to Default brought back the old seven rules.
+        original = self.add_message(self.channel, '# 📜 GamerHQ Rules\n\nOld seven rules.', pinned=True)
+        await self.confirm(await self.preview())
+        self.assertTrue(rules.upgrade_defaults(self.guild))
+        self.assertFalse(rules.upgrade_defaults(self.guild))
+        state = managed.load(self.key)
+        self.assertEqual(state['default_content'], rules.default_copy(self.guild))
+        self.assertEqual(original.content, '# 📜 GamerHQ Rules\n\nOld seven rules.')
+        await managed.save(self.guild, self.owner, state, reset=True, confirmed=True)
+        self.assertEqual(original.content, rules.default_copy(self.guild))
+
     async def test_generic_reconcile_cannot_bypass_owner_review(self):
         pin = self.add_message(self.channel, rules.DEFAULT_COPY, pinned=True)
         for actor in (self.admin, self.owner):
