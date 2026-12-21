@@ -117,9 +117,12 @@ class TextTests(unittest.TestCase):
         self.assertIn('We reached', support_area.boosters_text(SimpleNamespace(premium_subscription_count=15)))
 
     def test_links_only_https_and_empty_means_coming_soon(self):
-        self.assertIn('not open yet', support_area.donations_text())
-        self.assertIn('follow soon', support_area.promotion_text())
         with tempfile.TemporaryDirectory() as tmp:
+            empty = Path(tmp) / 'empty.json'
+            empty.write_text(json.dumps({'promotion': [], 'donations': []}))
+            with patch.object(support_area, 'LINKS', empty):
+                self.assertIn('not open yet', support_area.donations_text())
+                self.assertIn('follow soon', support_area.promotion_text())
             path = Path(tmp) / 'links.json'
             path.write_text(json.dumps({'promotion': [
                 {'label': 'Top.gg', 'url': 'https://top.gg/x'}, {'label': 'Bad', 'url': 'http://x'}]}))
@@ -130,8 +133,9 @@ class TextTests(unittest.TestCase):
 
     def test_shipped_links_file_is_valid(self):
         raw = json.loads(support_area.LINKS.read_text(encoding='utf-8'))
-        self.assertIn('promotion', raw)
         self.assertIn('donations', raw)
+        self.assertTrue(all(item['url'].startswith('https://') for item in raw['promotion']))
+        self.assertEqual(len(support_area.links('promotion')), len(raw['promotion']))
 
 
 class BlueprintTests(unittest.TestCase):
