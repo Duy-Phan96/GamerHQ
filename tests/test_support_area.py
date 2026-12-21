@@ -157,3 +157,80 @@ class BlueprintTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FakeChannel:
+    def __init__(self, guild, ident, name, category, position):
+        self.guild, self.id, self.name, self.category, self.position = guild, ident, name, category, position
+        self.category_id = category.id if category else None
+        self.overwrites = {}
+
+    async def edit(self, position=None, **_):
+        if position is not None:
+            self.position = position
+        return self
+
+    def overwrites_for(self, target):
+        return discord.PermissionOverwrite()
+
+
+class FakeCategory:
+    def __init__(self, guild, ident, name):
+        self.guild, self.id, self.name = guild, ident, name
+
+    @property
+    def text_channels(self):
+        return [c for c in self.guild.text_channels if c.category_id == self.id]
+
+    async def create_text_channel(self, name, overwrites=None, reason=None):
+        created = FakeChannel(self.guild, 900 + len(self.guild.text_channels), name, self,
+                              10 + len(self.guild.text_channels))
+        self.guild.text_channels.append(created)
+        return created
+
+
+class MissingChannelTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.guild.text_channels = []
+        self.area = FakeCategory(self.guild, 70, support_area.CATEGORY_LABEL)
+        self.guild.get_channel = lambda ident: next(
+            (c for c in [self.area, *self.guild.text_channels] if c.id == ident), None)
+        db.set_setting(f'managed_category:{self.guild.id}:{support_area.CATEGORY}', self.area.id)
+        # Fakes are not discord.CategoryChannel; resolve the stored category directly.
+        self.category_patch = patch.object(support_area, 'category', return_value=self.area)
+        self.category_patch.start()
+
+        async def bulk(guild_id, payload, **_):
+            for entry in payload:
+                self.guild.get_channel(entry['id']).position = entry['position']
+        self.guild._state = SimpleNamespace(http=SimpleNamespace(bulk_channel_update=bulk))
+        self.addCleanup(self.category_patch.stop)
+
+    async def test_missing_channel_is_created_in_the_category(self):
+        changed, failed = [], []
+        with patch('services.onboarding_service.guide_overwrites', return_value={}):
+            created = await support_area.create_missing(self.guild, 'server-promotion', changed, failed)
+        self.assertEqual(created.name, '📣・server-promotion')
+        self.assertEqual(created.category_id, self.area.id)
+        self.assertEqual(support_area.channel(self.guild, 'server-promotion'), created)
+        self.assertFalse(failed)
+
+    async def test_same_name_elsewhere_is_reported_not_duplicated(self):
+        other = FakeCategory(self.guild, 71, '💬 COMMUNITY')
+        self.guild.text_channels.append(FakeChannel(self.guild, 5, 'server-promotion', other, 1))
+        changed, failed = [], []
+        created = await support_area.create_missing(self.guild, 'server-promotion', changed, failed)
+        self.assertIsNone(created)
+        self.assertIn('COMMUNITY', failed[0])
+        self.assertEqual(len(self.guild.text_channels), 1)
+
+    async def test_channels_are_ordered_boosters_promotion_donations(self):
+        for ident, name, position in ((1, 'donations', 0), (2, 'server-boosters', 1), (3, 'server-promotion', 2)):
+            self.guild.text_channels.append(FakeChannel(self.guild, ident, name, self.area, position))
+            db.set_setting(support_area.channel_key(self.guild, name), ident)
+        changed = []
+        await support_area.order_channels(self.guild, changed)
+        order = [c.name for c in sorted(self.guild.text_channels, key=lambda c: c.position)]
+        self.assertEqual(order, ['server-boosters', 'server-promotion', 'donations'])
+        self.assertTrue(changed)

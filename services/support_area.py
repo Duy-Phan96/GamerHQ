@@ -98,6 +98,58 @@ def channel(guild, name):
     return None
 
 
+def elsewhere(guild, name):
+    """A same-name text channel outside 💜 SUPPORT GAMERHQ (blocks template creation)."""
+    parent = category(guild)
+    return [c for c in guild.text_channels
+            if alias(c.name) == name and (parent is None or c.category_id != parent.id)]
+
+
+async def create_missing(guild, name, changed, failed):
+    """Apply Template step (RC43 fix): the template skipped a channel; create it here.
+
+    Only when no channel with that name exists anywhere and the owner did not
+    delete it on purpose. A same-name channel elsewhere is reported, never moved.
+    """
+    from types import SimpleNamespace
+    from services.channel_change_service import removed
+    from services.onboarding_service import guide_overwrites
+    parent = category(guild)
+    if parent is None or removed(guild, name):
+        return None
+    found = elsewhere(guild, name)
+    if found:
+        where = found[0].category.name if found[0].category else 'no category'
+        failed.append(f'[SUPPORT] #{found[0].name} exists in {where}. Move it into {CATEGORY_LABEL} '
+                      'or delete it, then run Apply Template again.')
+        return None
+    blank = SimpleNamespace(guild=guild, name=name, id=0, overwrites={},
+                            overwrites_for=lambda _target: discord.PermissionOverwrite())
+    created = await parent.create_text_channel(CHANNELS[name], overwrites=guide_overwrites(blank),
+                                               reason='GamerHQ SUPPORT GAMERHQ channel')
+    db.set_setting(channel_key(guild, name), created.id)
+    changed.append(f'[SUPPORT] Created #{CHANNELS[name]} in {CATEGORY_LABEL}')
+    return created
+
+
+async def order_channels(guild, changed):
+    """Boosters, Promotion, Donations in this order (the template creates them by key)."""
+    parent = category(guild)
+    if parent is None:
+        return
+    wanted = [c for c in (channel(guild, name) for name in CHANNELS) if c is not None and c.category_id == parent.id]
+    current = sorted(wanted, key=lambda c: (c.position, c.id))
+    if [c.id for c in current] == [c.id for c in wanted] or len(wanted) < 2:
+        return
+    from services.channel_change_service import bulk_positions
+    slots = sorted(c.position for c in wanted)
+    if len(set(slots)) < len(slots):
+        slots = list(range(slots[0], slots[0] + len(slots)))
+    await bulk_positions(guild, [{'id': c.id, 'position': p} for c, p in zip(wanted, slots)],
+                         reason='GamerHQ SUPPORT GAMERHQ order')
+    changed.append('[SUPPORT] Sorted the SUPPORT GAMERHQ channels')
+
+
 def links(section):
     """Owner-maintained link buttons; a missing or broken file means no buttons."""
     try:
@@ -324,10 +376,13 @@ async def ensure(guild, changed, failed):
         for name in CHANNELS:
             target = channel(guild, name)
             if target is None:
+                target = await create_missing(guild, name, changed, failed)
+            if target is None:
                 continue
             await set_read_only(target)
             if await publish(guild, name):
                 changed.append(f'[SUPPORT] Updated the text in #{name}')
+        await order_channels(guild, changed)
         role, created = await ensure_vip_role(guild)
         if created:
             changed.append('[SUPPORT] Created the VIP role for Server Boosters')
