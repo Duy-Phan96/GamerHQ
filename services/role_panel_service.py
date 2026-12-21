@@ -84,9 +84,10 @@ async def refresh(guild, *, section=None):
 
 
 async def sync(guild, *, repair=False):
-    from services.role_service import ensure_base_roles, ensure_lfg_roles
+    from services.role_service import ensure_base_roles
     await ensure_base_roles(guild)
-    await ensure_lfg_roles(guild)
+    # Per-game LFG ping roles are retired (LFG removed in RC41; owner 2026-12-21):
+    # never created again, Cleanup Roles offers the old ones.
     if repair:
         await retire_obsolete(guild)
     await refresh(guild)
@@ -174,17 +175,6 @@ async def diagnostics(guild, *, messages=False):
                 except ValueError:
                     detail = 'Duplicate role detected; MANUAL_REVIEW'
                 issues.append(f'{detail}: {option.label}')
-    for game in db.get_selectable_games():
-        try:
-            role = preference_role(guild, 'lfg', str(game['id']))
-            if role.id in seen:
-                issues.append(f'Duplicate LFG mapping: {game["name"]}')
-            seen.add(role.id)
-        except ValueError:
-            issues.append(f'Missing/unsafe LFG mapping: {game["name"]}')
-    for row in db.get_managed_roles('lfg'):
-        if not str(row['role_key']).isdigit() or db.get_game_by_id(int(row['role_key'])) is None:
-            issues.append(f'Orphan LFG role mapping: {row["role_key"]}; owner review required.')
     board = channel(guild)
     if not board:
         return issues + ['Profile settings channel missing or ambiguous.']

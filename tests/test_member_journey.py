@@ -56,6 +56,7 @@ class MemberJourneyTests(unittest.IsolatedAsyncioTestCase):
         game_name = self.game["name"]
 
         await roles.toggle_preference(first, "base", "pc", desired_enabled=True)
+        await roles.ensure_lfg_roles(self.guild)  # retired from role sync; legacy helper
         await roles.toggle_preference(first, "lfg", str(game_id), desired_enabled=True)
         platform = roles.preference_role(self.guild, "base", "pc")
         notification = roles.preference_role(self.guild, "lfg", str(game_id))

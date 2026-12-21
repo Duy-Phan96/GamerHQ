@@ -114,7 +114,7 @@ class DividerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(order[5:], ['♂️ Male', '━━ 🖥️ Platform ━━', '🖥️ PC', '━━ 🎮 Games ━━',
                                      'Minecraft', '━━ 🎨 Hobbies ━━', '━━ 🔔 Notifications ━━',
                                      '🏆 Community Events', '@everyone'])
-        self.assertEqual(self.pc.colour.value, 0x3498DB)
+        self.assertEqual(self.pc.colour.value, 0)  # no group colours (they recoloured names)
         self.assertEqual(self.minecraft.colour.value, 0x123456)  # owner colour kept
         names = {r.name for r in member.roles}
         self.assertIn('━━ 🖥️ Platform ━━', names)
@@ -126,6 +126,40 @@ class DividerTests(unittest.IsolatedAsyncioTestCase):
         await role_dividers.ensure(self.guild, [], [])
         self.assertEqual(len(self.guild.roles), count)
         self.assertEqual(len(self.guild.position_calls), calls)
+
+    async def test_group_colour_from_first_version_is_removed(self):
+        # Owner 2026-12-21 (RC46): member names turned green/purple.
+        self.pc.colour = discord.Colour(0x3498DB)
+        self.male.colour = discord.Colour(0x9B59B6)
+        changed, failed = [], []
+        await role_dividers.ensure(self.guild, changed, failed)
+        self.assertEqual((self.pc.colour.value, self.male.colour.value), (0, 0))
+        self.assertEqual(self.minecraft.colour.value, 0x123456)
+        self.assertEqual(self.guild.rank.colour.value, 0xCD7F32)
+        self.assertTrue(any('Removed the group colour from 2' in line for line in changed), changed)
+
+    async def test_other_bots_roles_are_never_sent_and_keep_their_slot(self):
+        # RC46 Production: Discord refused the reorder that included DISBOARD etc.
+        disboard = Role(15, 'DISBOARD.org', 3)
+        disboard.managed = True
+        self.guild.roles.append(disboard)
+        changed, failed = [], []
+        await role_dividers.ensure(self.guild, changed, failed)
+        self.assertEqual(failed, [])
+        sent = self.guild.position_calls[-1]
+        self.assertNotIn(disboard, sent)
+        # Exactly one slot is left free for it; everything else moves around it.
+        count = len(sent) + 1
+        self.assertEqual(len(set(range(1, count + 1)) - set(sent.values())), 1)
+
+    async def test_sort_refusal_names_discords_reason(self):
+        async def refuse(**_):
+            raise discord.HTTPException(SimpleNamespace(status=403, reason='Forbidden'),
+                                        {'code': 50013, 'message': 'Missing Permissions'})
+        self.guild.edit_role_positions = refuse
+        changed, failed = [], []
+        await role_dividers.ensure(self.guild, changed, failed)
+        self.assertTrue(any('403/50013' in line and 'Missing Permissions' in line for line in failed), failed)
 
     async def test_member_sync_adds_and_removes(self):
         await role_dividers.ensure(self.guild, [], [])
@@ -142,3 +176,29 @@ class DividerTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await role_dividers.sync_member(member))
         self.assertEqual(member.roles, [self.pc])
         self.assertEqual(len(role_dividers.pending(self.guild)), 1)
+
+
+class DividerRoleLimitTests(DividerTests):
+    """Owner 2026-12-21 (RC46): a full server showed only "check Manage Roles"."""
+
+    async def test_full_server_names_the_role_limit_and_creates_nothing(self):
+        self.guild.roles += [Role(1000 + i, f'Filler {i}', 0) for i in range(250 - len(self.guild.roles))]
+        before = len(self.guild.roles)
+        changed, failed = [], []
+        await role_dividers.ensure(self.guild, changed, failed)
+        self.assertEqual(len(self.guild.roles), before)
+        self.assertTrue(any('role limit (250)' in line and 'Cleanup Roles' in line for line in failed), failed)
+        self.assertFalse(any('Manage Roles' in line for line in failed), failed)
+
+    async def test_discord_limit_error_is_reported_once(self):
+        async def refuse(**_):
+            import discord
+            response = SimpleNamespace(status=400, reason='Bad Request')
+            raise discord.HTTPException(response, {'code': 30005, 'message': 'Maximum number of guild roles reached'})
+
+        self.guild.create_role = refuse
+        changed, failed = [], []
+        await role_dividers.ensure(self.guild, changed, failed)
+        notes = [line for line in failed if 'role limit' in line]
+        self.assertEqual(len(notes), 1, failed)
+        self.assertIn('5 profile divider', notes[0])
