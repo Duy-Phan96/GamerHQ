@@ -91,10 +91,16 @@ START HERE
 ├─ announcements
 ├─ choose-your-games
 ├─ choose-your-roles
-├─ looking-for-group
 ├─ guide
-├─ need-support
-└─ support-gamerhq
+├─ faq
+├─ xp-progression
+├─ suggestions
+└─ need-support
+
+💜 SUPPORT GAMERHQ
+├─ 💎・server-boosters
+├─ 📣・server-promotion
+└─ 💝・donations
 
 🛒 MARKETPLACE
 ├─ 📰・gaming-news

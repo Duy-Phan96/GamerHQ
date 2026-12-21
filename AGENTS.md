@@ -39,6 +39,8 @@ Treat these as **distinct workstreams with separate backlogs, release gates and 
 - **Announcements only after acceptance** (owner 2026-12-21): a release announcement describes only what the owner accepted as working, never repeats an earlier announcement, and may follow later for the previous release. Fix releases get none of their own; until acceptance the owner skips the preview.
 - To publish through the bot, add a file (`data/bot_posts/`); never ask for or use a bot token. The bot only previews posts in the Staff `server-log`; the owner decides with Send or Skip. Never post to a public channel without that owner action. See [announcements, bot posts and guides](docs/development/RELEASE_ANNOUNCEMENTS.md).
 
+- Where each channel text lives (and when the bot refreshes it): table in [SERVER_STRUCTURE.md](docs/SERVER_STRUCTURE.md#feature-and-channel-text). Texts rendered from live configuration (e.g. `#xp-progression`, `#server-boosters`) must still be checked for length and wording.
+
 ## Invariants
 
 - GamerHQ acceptance uses repository tools, Discord/Host APIs and protected VPS workflows. Do not use Computer Use or control the owner's desktop unless the owner explicitly requests it.

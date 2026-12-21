@@ -57,6 +57,8 @@ with others, events/LFG, first game, boosting).
 
 - **New members + private voice** (owner choice 2026-12-21, next bigger patch): rules gate with **Accept Rules**, `#tutorial` only new members see (step-by-step first steps, **Finish Tutorial**), private temporary voice (**Make Private** / **Make Public**). [NEWCOMER_GATE.md](NEWCOMER_GATE.md). Next: Staging test, then owner turns the gate on with **Rules Gate & Tutorial**.
 
+- **💜 SUPPORT GAMERHQ + booster rewards** (owner 2026-12-21): new category with read-only `#server-boosters` (live count, "help us hit 14 boosts" for a custom invite link), `#server-promotion` (vote buttons) and `#donations`. Boosting gives **2,500 XP** per boost and the **VIP** role while boosting. `#xp-progression` lists all achievements in a second message and refreshes on every start. [SUPPORT_AREA.md](SUPPORT_AREA.md). Next: owner sends vote-list links; Staging test.
+
 ### Shipped in RC38 (2026-12-20)
 
 Events V2, Events V2 polish, Streamer area, Dailies, more achievements, new channels as
@@ -81,6 +83,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | **Event calendar**: one calendar of all upcoming events (owner wish 2026-12-20), like `#streamer-calendar` for all events | — | Planned | Bigger patch after Events V2 |
 | 4 | **Rules confirmation** (owner 2026-12-20): members confirm the rules (button) before the rest of the server opens | — | In develop (2026-12-21) | **Accept Rules** in `#tutorial` |
 | 4 | **Tutorial tool** (owner 2026-12-20): guided first steps for new members | — | In develop (2026-12-21) | Panel + existing Get Started tour |
+| Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
 ## Ideas (not scheduled)

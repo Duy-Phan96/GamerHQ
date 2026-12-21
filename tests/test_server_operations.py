@@ -132,7 +132,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             install.pin_messages = True
             first = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertEqual(templates.counts(first), {
-                'Already configured': 0, 'Will reuse': 0, 'Will create': 59, 'Needs review': 2,
+                'Already configured': 0, 'Will reuse': 0, 'Will create': 63, 'Needs review': 2,  # +💜 SUPPORT GAMERHQ (1 category, 3 channels)
                 'Blocked': 8, 'Optional/Skipped': 0, 'Optional modules': 14, 'Skill-owned': 0,
             })
             self.assertIn('create-event', first['new_boards'])
@@ -142,11 +142,11 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             optional = [row for row in first['structure']['rows']
                         if templates.template_decision(row, first['choices']) == 'optional']
             result, counts, remaining = await templates.apply(self.guild, owner, first, self.bot)
-            self.assertEqual((counts['Already configured'], remaining), (72, 10))  # LFG entry message retired 2026-12-20
+            self.assertEqual((counts['Already configured'], remaining), (76, 10))  # LFG entry message retired 2026-12-20; +4 SUPPORT GAMERHQ 2026-12-21
             self.assertFalse(result['failed'])
             resumed = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             result, counts, remaining = await templates.apply(self.guild, owner, resumed, self.bot)
-            self.assertEqual(counts['Already configured'], 82)  # LFG entry message retired 2026-12-20
+            self.assertEqual(counts['Already configured'], 86)  # LFG entry message retired 2026-12-20; +4 SUPPORT GAMERHQ
             self.assertEqual(len(result['created']), 10)
             game_draft = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertTrue(templates.can_apply(game_draft))

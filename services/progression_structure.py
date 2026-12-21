@@ -387,12 +387,16 @@ def planned_rewards(config, roles):
 
 OLD_CHAT = {'xp': 3, 'cooldownMinutes': 5, 'dailyCap': 120}
 NEW_CHAT = {'xp': 2, 'cooldownMinutes': 10, 'dailyCap': 40}
+# Owner wish 2026-12-21: boosting is rewarded much more (Skill default 250 XP).
+OLD_BOOST_XP = 250
+BOOST_XP = 2500
 
 
 def planned_policy(config):
     """Owner decisions (Duy, 2026-12-16), applied only over untouched Skill defaults.
 
-    Chat: a little XP at most every 10 minutes. Boosting: XP for every boost.
+    Chat: a little XP at most every 10 minutes. Boosting: XP for every boost,
+    2,500 XP instead of the Skill default 250 (owner wish 2026-12-21).
     Dailies (2026-12-17): the ``dailies`` source is added once, then left alone.
     Returns (xpSources, achievements, notes); unchanged parts are returned as-is.
     """
@@ -412,6 +416,9 @@ def planned_policy(config):
         if item.get('id') == 'server-booster' and item.get('repeatable') is False:
             item['repeatable'] = True
             notes.append('[XP] Server Booster now gives XP for every boost')
+        if item.get('id') == 'server-booster' and item.get('xp') == OLD_BOOST_XP:
+            item['xp'] = BOOST_XP
+            notes.append(f'[XP] Server Booster now gives {BOOST_XP:,} XP per boost')
     return sources, achievements, notes
 
 
@@ -549,16 +556,68 @@ def hidden_note(config):
     return LEGEND_NOTE if legend else HIDDEN_NOTE
 
 
+ACHIEVEMENTS_KEY = 'xp_progression_achievements:{guild_id}'
+ACHIEVEMENTS_HEADER = '# 🎖️ Achievements'
+# Owner wish 2026-12-21: the catalogue grew (Progression 0.6.0+), so all visible
+# achievements get their own message, grouped like the Skill's collection.
+ACHIEVEMENT_GROUPS = (
+    ('general', '🌟 General'),
+    ('events', '📅 Events'),
+    ('voice', '🎧 Voice'),
+    ('community', '💬 Community'),
+)
+
+
+METRIC_GROUPS = {'voiceMinutes': 'voice', 'lfgParticipations': 'events', 'eventsHosted': 'events',
+                 'chatMessages': 'community'}
+
+
+def achievement_group(item):
+    """Catalogue category, else derived from the metric (older default achievements)."""
+    category = item.get('collectionCategory')
+    if category in {key for key, _ in ACHIEVEMENT_GROUPS}:
+        return category
+    return METRIC_GROUPS.get((item.get('condition') or {}).get('metric'), 'general')
+
+
+def count_label(count):
+    return f'{count} achievement' + ('' if count == 1 else 's')
+
+
+def visible_achievements(config):
+    return [item for item in (config or {}).get('achievements') or ()
+            if item.get('enabled') is True and item.get('collectionKind') != 'hidden']
+
+
+def achievement_line(item):
+    xp = int(item.get('xp') or 0)
+    reward = f' · +{xp:,} XP' if xp else ''
+    return (f"{item.get('emoji') or '🏅'} **{_safe(item.get('name'), 60)}**: "
+            f"{_safe(item.get('description'), 90)}{reward}")
+
+
 def achievement_lines(config):
-    lines = []
-    for item in (config or {}).get('achievements') or ():
-        if item.get('enabled') is not True or item.get('collectionKind') == 'hidden':
+    return [achievement_line(item) for item in visible_achievements(config)]
+
+
+def achievements_text(config):
+    """Second message in #xp-progression: every visible achievement, grouped."""
+    items = visible_achievements(config)
+    if not items:
+        return None
+    parts = [ACHIEVEMENTS_HEADER, f'**{count_label(len(items))}** to unlock. Each one gives extra XP.']
+    for key, title in ACHIEVEMENT_GROUPS:
+        group = [item for item in items if achievement_group(item) == key]
+        if group:
+            parts += ['', f'## {title}'] + [achievement_line(item) for item in group]
+    footer = ['', hidden_note(config)]
+    text = '\n'.join(parts + footer)
+    while len(text) > LIMIT and len(parts) > 2:
+        parts.pop()
+        if parts[-1] == '' or parts[-1].startswith('## '):
             continue
-        xp = int(item.get('xp') or 0)
-        reward = f' · +{xp} XP' if xp else ''
-        lines.append(f"{item.get('emoji') or '🏅'} **{_safe(item.get('name'), 60)}**: "
-                     f"{_safe(item.get('description'), 90)}{reward}")
-    return lines
+        text = '\n'.join(parts + footer)
+    return text[:LIMIT]
 
 
 def signal_lines(config):
@@ -569,7 +628,8 @@ def signal_lines(config):
         if (item.get('enabled') is True and condition.get('signal') == 'server_boosted'
                 and int(item.get('xp') or 0) > 0):
             often = 'for every boost' if item.get('repeatable') else 'once'
-            lines.append(f"• 💜 **Boosting the server**: +{int(item['xp'])} XP {often}")
+            lines.append(f"• 💜 **Boosting the server**: +{int(item['xp']):,} XP {often} "
+                         'and the **VIP** role while you boost')
     if any(item.get('enabled') is True and int(item.get('xp') or 0) > 0
            for item in (config or {}).get('achievements') or ()):
         lines.append('• 🎖️ **Unlocking achievements**: extra XP, see below')
@@ -602,32 +662,67 @@ def info_text(config, *, say_thanks=True):
         parts += [f'• {task.emoji} {task.label}' for task in progression_dailies.TASKS]
         parts += [f'Each gives **{progression_dailies.TASK_XP} XP**, all four together give '
                   f'**{progression_dailies.TASK_XP * progression_dailies.BONUS_UNITS} XP** bonus.']
-    achievements = achievement_lines(config)
+    achievements = visible_achievements(config)
     if achievements:
-        parts += ['', '## 🎖️ Achievements'] + achievements + [hidden_note(config)]
+        parts += ['', '## 🎖️ Achievements',
+                  f'**{count_label(len(achievements))}** give extra XP. The full list is in the next message.']
     parts += ['', '## 📈 Your progress',
               'Use the buttons below or `/profile` → **My Progression**: level, XP, rank, next rank '
               'and achievements; **My Dailies** shows today\'s tasks. Only you can see it. '
               'There you can also join the leaderboard (opt-in).']
-    text = '\n'.join(parts)
-    while len(text) > LIMIT and achievements:
-        achievements.pop()
-        index = parts.index('## 🎖️ Achievements')
-        parts = parts[:index + 1] + achievements + [hidden_note(config)] + parts[parts.index('## 📈 Your progress') - 1:]
-        text = '\n'.join(parts)
-    return text[:LIMIT]
+    return '\n'.join(parts)[:LIMIT]
 
 
-async def publish(guild, channel, runtime, config, actor_id, changed):
+async def publish_texts(guild, channel, config, changed):
+    """The pinned explainer plus the achievement list, both from the live config."""
     from cogs.server import resolve_channel_placeholders
     from services.server_service import upsert_fixed_message
-    say_thanks = True
-    content = resolve_channel_placeholders(guild, info_text(config, say_thanks=say_thanks))
+    content = resolve_channel_placeholders(guild, info_text(config, say_thanks=True))
     from services.progression_member_ui import XpGuideEntry
     await upsert_fixed_message(channel, setting_key=INFO_KEY.format(guild_id=guild.id), content=content, pin=True,
         view=XpGuideEntry(), recover_match=lambda m: (m.content or '').startswith(INFO_HEADER),
         allowed_mentions=discord.AllowedMentions.none())
     changed.append('[XP] Updated pinned XP guide in #xp-progression')
+    listing = achievements_text(config)
+    if listing:
+        await upsert_fixed_message(channel, setting_key=ACHIEVEMENTS_KEY.format(guild_id=guild.id),
+            content=resolve_channel_placeholders(guild, listing), pin=False,
+            recover_match=lambda m: (m.content or '').startswith(ACHIEVEMENTS_HEADER),
+            allowed_mentions=discord.AllowedMentions.none())
+        changed.append('[XP] Updated the achievement list in #xp-progression')
+
+
+async def refresh_texts(guild, bot):
+    """Start-up step (owner rule 2026-12-21): #xp-progression follows every release.
+
+    Only edits the two bot messages in an existing, stored #xp-progression; never
+    creates channels or roles and never writes the Progression configuration.
+    Skips the Discord calls when the rendered text did not change.
+    """
+    import hashlib
+    from services.channel_change_service import removed
+    runtime = getattr(bot, 'skill_runtime', None)
+    raw = db.get_setting(channel_key(guild)) or ''
+    channel = guild.get_channel(int(raw)) if raw.isdecimal() else None
+    if runtime is None or removed(guild, CHANNEL) or not isinstance(channel, discord.TextChannel):
+        return False
+    status = await runtime.status(guild_id=guild.id, skill_id='progression')
+    if not (getattr(status, 'installed', False) and getattr(status, 'enabled', False)):
+        return False
+    response = await runtime.call_management(guild_id=guild.id, skill_id='progression',
+                                             contract_id=progression_ranks.GET_CONFIG_API, payload={})
+    config = dict((response or {}).get('config') or {})
+    digest = hashlib.sha256((info_text(config) + (achievements_text(config) or '')).encode()).hexdigest()
+    hash_key = f'xp_progression_text_hash:{guild.id}'
+    if db.get_setting(hash_key) == digest and db.get_setting(INFO_KEY.format(guild_id=guild.id)):
+        return False
+    await publish_texts(guild, channel, config, [])
+    db.set_setting(hash_key, digest)
+    return True
+
+
+async def publish(guild, channel, runtime, config, actor_id, changed):
+    await publish_texts(guild, channel, config, changed)
     target = await ensure_leaderboard(guild, changed)
     if target is None:
         return  # No verified STAFF category: leave the board where it is.
