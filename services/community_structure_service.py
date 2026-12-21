@@ -108,6 +108,20 @@ def mention(guild, name):
     return channel.mention if channel else '#' + name
 
 
+def channel_link(guild, name):
+    """Mention for a guide: core channel first, else the one channel of that name
+    anywhere (SUPPORT GAMERHQ, MARKETPLACE, STREAMERS). Plain #name if missing or ambiguous.
+    Owner 2026-12-21: #server-boosters and the marketplace showed as plain text."""
+    for find in (lambda: core_channel(guild, name), lambda: unique(guild.text_channels, name)):
+        try:
+            channel = find()
+        except ServerMessageError:
+            channel = None
+        if channel:
+            return channel.mention
+    return '#' + name
+
+
 def guide_text(guild):
     """The one bot message in #guide (owner 2026-12-21).
 
@@ -120,11 +134,7 @@ def guide_text(guild):
     from services.ticket_service import guide_reference as ticket_reference
     from services.managed_message_service import temporary_voice_board
 
-    def link(name):
-        try:
-            return mention(guild, name)
-        except ServerMessageError:
-            return '#' + name
+    link = lambda name: channel_link(guild, name)
     voice_board = temporary_voice_board(guild)
     manage = f'manage it in **{voice_board.mention}**' if voice_board else 'manage it with `/voice manage`'
     return (
@@ -148,7 +158,10 @@ def guide_text(guild):
         '## 💜 Support GamerHQ\n'
         f'Boost for **2,500 XP** and **VIP** in **{link("server-boosters")}**, vote in **{link("server-promotion")}**.\n\n'
         + ticket_reference(guild) + '\n\n' + guide_reference(guild) + '\n\n'
-        f'💡 Ideas: **{link("suggestions")}** · 🎵 Music: `m!play` / `p!play` · 👀 Missing a channel? Right-click the server name → **Show All Channels**.'
+        '## 💡 More\n'
+        f'- **Ideas?** Post them in **{link("suggestions")}**.\n'
+        '- **Music:** `m!play` or `p!play` while you are in a voice channel.\n'
+        '- **Missing a channel?** Right-click the server name → **Show All Channels**.'
     )
 
 

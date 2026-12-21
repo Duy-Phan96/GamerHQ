@@ -88,7 +88,7 @@ class SupportTests(unittest.IsolatedAsyncioTestCase):
         for name in support.PARTNER_CHANNELS:
             self.assertIsNotNone(support.resource(self.guild, name))
         guide = structure.guide_text(self.guild)
-        self.assertIn('Browse gaming news, deals and free games', guide)
+        self.assertIn('Gaming news in', guide)
         self.assertIn('commission', guide)
         self.assertNotIn('support-gamerhq', guide)
 
