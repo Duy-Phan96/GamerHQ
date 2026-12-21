@@ -300,14 +300,7 @@ async def ensure_roles(guild, changed, failed):
             except discord.HTTPException:
                 failed.append(f'[XP] {rank.name} could not be updated; GamerHQ must stay above it.')
         result[rank.key] = role
-    ordered = [result[r.key] for r in RANKS if r.key in result]
-    # Owner 2026-12-21: the "🏅 Rank" profile divider heads the ranks (above Legend),
-    # so both orderings agree and Apply Template never moves it back and forth.
-    from services import role_dividers
-    divider = role_dividers.rank_divider(guild)
-    if divider is not None and ordered:
-        ordered.append(divider)
-    await order_roles(guild, ordered, changed, failed)
+    await order_roles(guild, [result[r.key] for r in RANKS if r.key in result], changed, failed)
     return result
 
 

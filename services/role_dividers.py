@@ -40,23 +40,14 @@ class Divider:
 # profile row, so it starts its own line and reads like a heading. Staging
 # check first (owner); the old names are adopted and renamed.
 LINE = '━'
-RANK = 'rank'
-TEAM = 'team'
-# Heading dividers: their roles stay where they are (team roles carry
-# permissions, ranks are hoisted under Staff); only the divider moves, directly
-# above the highest role of its group.
-HEADINGS = (TEAM, RANK)
 
 
 def _label(text):
     return f'{LINE * 6} {text} {LINE * 24}'
 
 
-# Top to bottom, as shown in the profile. "team" and "rank" head the team roles
-# and the XP ranks (owner 2026-12-21 after RC49); colour 0 = never had a group colour.
+# Top to bottom, as shown in the profile.
 DIVIDERS = (
-    Divider('team', _label('🛡️ Team'), 0),
-    Divider('rank', _label('🏅 Rank'), 0),
     Divider('profile', _label('👤 Profile'), 0x9B59B6),
     Divider('platform', _label('🖥️ Platform'), 0x3498DB),
     Divider('games', _label('🎮 Games'), 0x2ECC71),
@@ -127,46 +118,35 @@ def _plain(name):
     return text.strip().casefold()
 
 
-def _rank_roles(guild):
-    """XP rank roles, highest (Legend) first; only the ones Apply Template stored."""
-    from services import progression_structure as ranks
-    found = [_role(guild, db.get_setting(ranks.role_key(guild, rank))) for rank in reversed(ranks.RANKS)]
-    return [role for role in found if role is not None]
+# Owner 2026-12-21 (RC50 → removed the same night): "Team" and "Rank" headings
+# were unnecessary; the rank stays on top without a heading. Apply Template
+# deletes these two divider roles again.
+RETIRED = {'team': '🛡️ Team', 'rank': '🏅 Rank'}
 
 
-def _team_roles(guild):
-    """Staff plus the reviewed team roles (Moderator, Event Manager, Commentator,
-    Streamer), by stored mapping only; never guessed by name."""
+def _retired_key(guild, key):
+    return f'role_divider:{guild.id}:{key}'
+
+
+def retired_dividers(guild):
+    """[(key, role)] of retired divider roles still on the server (by stored ID only)."""
     found = []
-    try:
-        from services import staff_access
-        found.append(staff_access.mapped_role(guild))
-    except Exception:
-        log.debug('Staff role unavailable guild=%s', guild.id, exc_info=True)
-    try:
-        from services import team_recruitment_roles as team
-        for kind in team.tickets.TEAM_APPLICATIONS:
-            mapping = team.mapping(guild, kind)
-            if isinstance(mapping, dict):
-                found.append(_role(guild, mapping.get('role_id')))
-    except Exception:
-        log.debug('Team roles unavailable guild=%s', guild.id, exc_info=True)
-    try:
-        from services import streamer_area
-        found.append(streamer_area.role(guild))
-    except Exception:
-        log.debug('Streamer role unavailable guild=%s', guild.id, exc_info=True)
-    result, seen = [], set()
-    for role in found:
-        if role is not None and role.id not in seen and not role.is_default():
-            seen.add(role.id)
-            result.append(role)
-    return result
+    for key in RETIRED:
+        role = _role(guild, db.get_setting(_retired_key(guild, key)))
+        if role is not None and _movable(role, guild):
+            found.append((key, role))
+    return found
 
 
-def rank_divider(guild):
-    """The rank divider role, if Apply Template created it (used by rank ordering)."""
-    return divider_roles(guild).get('rank')
+async def _remove_retired(guild, changed, failed):
+    for key, role in retired_dividers(guild):
+        try:
+            await role.delete(reason=REASON)
+        except discord.HTTPException:
+            failed.append(f'[ROLES] Retired divider {role.name} could not be deleted; delete it by hand.')
+            continue
+        db.set_setting(_retired_key(guild, key), '')
+        changed.append(f'[ROLES] Removed the {RETIRED[key]} divider')
 
 
 def grouped_roles(guild):
@@ -197,13 +177,6 @@ def grouped_roles(guild):
     for role in guild.roles:
         if _plain(role.name) == 'other games':
             add('games', role)
-    for role in _rank_roles(guild):
-        add('rank', role)
-    for role in _team_roles(guild):
-        # Team roles may carry permissions: they are never moved, only headed.
-        if role.id not in seen and not getattr(role, 'managed', False):
-            seen.add(role.id)
-            groups[TEAM].append(role)
     lfg = [_role(guild, row['role_id']) for row in db.get_managed_roles('lfg')]
     for role in sorted((r for r in lfg if r is not None), key=lambda r: r.name.casefold()):
         add('notifications', role)
@@ -224,15 +197,12 @@ def desired_positions(guild, groups, dividers):
         return None
     block = []
     for d in DIVIDERS:
-        if d.key in HEADINGS:
-            continue  # these roles stay in place; their divider is placed below
         if d.key in dividers:  # empty groups too, so no divider floats elsewhere
             block.append(dividers[d.key])
             block.extend(groups.get(d.key, ()))
     if not block:
         return None
-    headings = [(dividers[k], {r.id for r in groups.get(k, ())}) for k in HEADINGS if k in dividers]
-    ids = {r.id for r in block} | {div.id for div, _ in headings}
+    ids = {r.id for r in block}
     below = [r for r in guild.roles if not r.is_default() and r < top]
     if not all(isinstance(getattr(r, 'position', None), int) for r in below):
         return None  # Unverifiable hierarchy: never guess positions.
@@ -243,13 +213,6 @@ def desired_positions(guild, groups, dividers):
     # every other role fills the remaining slots in the wanted order.
     fixed = {r.id for r in below if getattr(r, 'managed', False) and r.id not in ids}
     others = [r for r in current if r.id not in ids and r.id not in fixed]
-    placed = set()
-    # Rank first, then Team; each directly above the highest role of its group
-    # below GamerHQ. A Team divider without such roles sits right above Rank.
-    for div, members in reversed(headings):
-        first = next((r for r in others if r.id in members or r.id in placed), None)
-        others.insert(others.index(first) if first is not None else len(others), div)
-        placed.add(div.id)
     wanted = iter(others + block)
     top_to_bottom = [r if r.id in fixed else next(wanted) for r in current]
     if [r.id for r in current] == [r.id for r in top_to_bottom]:
@@ -314,8 +277,6 @@ async def _uncolour_groups(guild, groups, changed, failed):
     the group colours GamerHQ set; owner-chosen colours stay."""
     count = 0
     for d in DIVIDERS:
-        if not d.colour:
-            continue
         for role in groups.get(d.key, ()):
             colour = getattr(role, 'colour', None)
             if colour is None or getattr(colour, 'value', 0) != d.colour:
@@ -377,6 +338,7 @@ def start_backfill(guild, groups=None, dividers=None):
 async def ensure(guild, changed, failed):
     """Apply Template step: dividers, remove old group colours, order, then member backfill."""
     try:
+        await _remove_retired(guild, changed, failed)
         dividers = await _ensure_dividers(guild, changed, failed)
         if not dividers:
             return
@@ -408,12 +370,16 @@ def pending(guild):
     # Owner 2026-12-21 (RC47): with all dividers present the preview found nothing
     # to do, so Apply Template stayed grey although colours and order were wrong.
     notes = []
+    retired = retired_dividers(guild)
+    if retired:
+        notes.append(f'Profile: remove {len(retired)} unused divider role(s) '
+                     f'({", ".join(RETIRED[k] for k, _ in retired)})')
     dividers = divider_roles(guild)
     renamed = sum(1 for d in DIVIDERS if d.key in dividers and dividers[d.key].name != d.name)
     if renamed:
         notes.append(f'Profile: give {renamed} divider role(s) the longer heading style')
     groups = grouped_roles(guild)
-    coloured = sum(1 for d in DIVIDERS if d.colour for role in groups.get(d.key, ())
+    coloured = sum(1 for d in DIVIDERS for role in groups.get(d.key, ())
                    if getattr(getattr(role, 'colour', None), 'value', 0) == d.colour)
     if coloured:
         notes.append(f'Profile: remove the group colour from {coloured} role(s) (member names keep their rank colour)')
