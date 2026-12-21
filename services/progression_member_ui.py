@@ -79,13 +79,14 @@ def rank_lines(level, ladder):
     headline = f"**Rank:** {safe(current.name, 80)}" if current else "**Rank:** none yet"
     if upcoming:
         headline += f" · next {safe(upcoming.name, 80)} at Level {upcoming.level}"
-    table = "\n".join(("▶ " if rank == current else "• ") + f"{safe(rank.name, 80)} — Level {rank.level}"
-                      for rank in ladder[:12])
+    here = progression_ranks.family(current.name) if current else None
+    table = "\n".join(("▶ " if progression_ranks.family(name.split("–")[0]) == here else "• ")
+                      + f"{safe(name, 80)} — {levels}" for name, levels in progression_ranks.ladder_rows(ladder)[:12])
     return headline, table
 
 
 SOURCE_LABELS = {
-    "voice": "🎙️ Voice", "lfgParticipation": "🎮 LFG sessions", "eventHost": "📣 Hosting events",
+    "voice": "🎙️ Voice", "lfgParticipation": "🎮 Events", "eventHost": "📣 Hosting events",
     "communityEvent": "🏆 Official events", "achievement": "🏅 Achievements", "reward": "🎁 Rewards",
     "chat": "💬 Chat", "tournamentParticipation": "⚔️ Tournaments", "tournamentWin": "🥇 Tournament wins",
     "sayThanks": "🙏 Say Thanks", "dailies": "📅 Dailies", "other": "✨ Other",
