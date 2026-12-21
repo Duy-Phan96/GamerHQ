@@ -78,9 +78,10 @@ def information_boards(guild):
     from services.server_operations import private
     from services.channel_change_service import removed
     from cogs.server import setting_key_for
-    lfg_id = db.get_setting(f'managed_channel:{guild.id}:looking-for-group')
-    lfg = guild.get_channel(int(lfg_id)) if lfg_id and lfg_id.isdigit() else None
-    lfg_mention = lfg.mention if lfg in guild.text_channels and not private(lfg) else '#looking-for-group'
+    # Owner 2026-12-20: #looking-for-group is retired; people meet in #gaming-chat.
+    chat_id = db.get_setting(f'managed_channel:{guild.id}:gaming-chat')
+    chat = guild.get_channel(int(chat_id)) if chat_id and chat_id.isdigit() else None
+    lfg_mention = chat.mention if chat in guild.text_channels and not private(chat) else '#gaming-chat'
     copies = (
         ('announcements', 'Announcements',
          "# 📢 GamerHQ Announcements\n\nThis is where you'll find **important GamerHQ news, updates and community information.**\n\n"

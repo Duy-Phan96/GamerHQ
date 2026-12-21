@@ -42,10 +42,10 @@ STEPS = (
     {
         "title": "🎯 Find people to play with",
         "body": (
-            "Looking for Group is the central place for gaming sessions. You can create or join "
-            "scheduled sessions, and Community Events is used for broader GamerHQ game nights."
+            "Play right now? Write in Gaming Chat and ping your game. Planned events are in "
+            "Public Events; our Event Managers run them and you can suggest your own."
         ),
-        "channels": (("looking-for-group", "Open LFG"), ("community-events", "Open Events")),
+        "channels": (("gaming-chat", "Open Gaming Chat"), ("public-events", "Open Events")),
     },
     {
         "title": "🔊 Voice rooms",

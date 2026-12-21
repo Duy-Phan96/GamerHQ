@@ -3,7 +3,7 @@
 New members get two roles when the gate is enabled:
 
 * ``📜 Rules Pending`` is denied every channel that @everyone can see, except the
-  rules, welcome, guide and tutorial channels. **Accept Rules** removes it, which
+  rules, welcome, guide, faq and tutorial channels. **Accept Rules** removes it, which
   opens the server.
 * ``🌱 New Member`` is the only role that sees ``#tutorial`` (besides staff and the
   bot). **Finish Tutorial** removes it, so the channel disappears again.
@@ -30,7 +30,7 @@ NEWCOMER_KEY, NEWCOMER_NAME = 'new-member', '🌱 New Member'
 TUTORIAL_KEY, TUTORIAL_NAME = 'tutorial', '🎓・tutorial'
 TUTORIAL_TOPIC = 'Your first steps on the server. Only new members see this channel.'
 # Channels a member who has not accepted the rules can still read.
-OPEN_CHANNELS = ('rules', 'welcome', 'guide', TUTORIAL_KEY)
+OPEN_CHANNELS = ('rules', 'welcome', 'guide', 'faq', TUTORIAL_KEY)
 REASON = 'GamerHQ rules gate for new members'
 
 ACCEPT_ID = 'gamerhq:newcomer:accept'
@@ -161,7 +161,7 @@ def status_text(guild):
     lines = [
         '# 📜 Rules Gate & Tutorial',
         f'**Status:** {state}',
-        'New members first see only rules, welcome, guide and #tutorial. **Accept Rules** opens '
+        'New members first see only rules, welcome, guide, FAQ and #tutorial. **Accept Rules** opens '
         'the server; **Finish Tutorial** hides #tutorial again. Existing members are not affected.',
         '',
         f"• Rules Pending role: {s['pending'].mention if s['pending'] else 'will be created'}"

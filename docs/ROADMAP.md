@@ -54,6 +54,7 @@ with others, events/LFG, first game, boosting).
 ### In develop (next release)
 
 - **New members + private voice** (owner choice 2026-12-21, next bigger patch): rules gate with **Accept Rules**, `#tutorial` only new members see (step-by-step first steps, **Finish Tutorial**), private temporary voice (**Make Private** / **Make Public**). [NEWCOMER_GATE.md](NEWCOMER_GATE.md). Next: Staging test, then owner turns the gate on with **Rules Gate & Tutorial**.
+- `#faq` as its own channel in START HERE, one-time `#guide` cleanup (old Temporary Voice, Streamer Hub and duplicate guide messages), main guide refreshed on start, `#looking-for-group` retired (owner 2026-12-20).
 
 - Role cleanup (owner 2026-12-20): **Roles & Permissions → Cleanup Roles** also offers roles of hidden games and duplicate moderator roles such as *Community Mod* (merged into the mapped Moderator role). Preview, selection and confirmation as before.
 

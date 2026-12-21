@@ -16,7 +16,7 @@ WELCOME_COPY = (
     "🎮 Choose the games you play in {choose-your-games}, they unlock your game channels\n"
     "👤 Optional profile, platforms and hobbies: {choose-your-roles}\n"
     "👋 Say hi in {introductions}\n"
-    "📅 Find or plan a session in {looking-for-group}\n\n"
+    "📅 Join events in {public-events}, play now in {gaming-chat}\n\n"
     "🏆 Being active earns XP, ranks and achievements: {xp-progression}\n"
     "📘 Everything explained step by step: {guide}\n"
     "🤖 Bot commands go in {bot-commands}\n\n"
@@ -107,7 +107,7 @@ INTERACTIVE_BOARDS = frozenset({
     'looking-for-group', 'create-event', 'public-events', 'support-gamerhq', 'need-support', 'gaming-deals',
     'amazon', 'ai-tools', 'electricity', 'community-events', 'manage-voice', 'applications',
 })
-STATIC_BOARDS = frozenset({'rules', 'announcements', 'guide', 'gaming-news', 'free-games', 'membercards', 'xp-progression'})
+STATIC_BOARDS = frozenset({'rules', 'announcements', 'guide', 'faq', 'gaming-news', 'free-games', 'membercards', 'xp-progression'})
 
 
 def read_only_mode(channel):

@@ -128,13 +128,13 @@ def guide_text(guild):
                   'Join **➕ Create Voice** for your own room. Use `/voice manage` to manage it.')
     return (
         '# 📘 GamerHQ Guide\n\nThe short version. Each feature has its own guide below, '
-        'common questions are in **❓ FAQ** at the end.\n\n'
+        f'common questions are answered in **{link("faq")}**.\n\n'
         f'## 🚀 Start\n1. Read **{link("rules")}**.\n'
         f'2. Pick your games in **{link("choose-your-games")}**.\n'
         f'3. Pick roles and press **Update Profile** in **{link("choose-your-roles")}** for personal details; '
         'use the other panels for gaming preferences and notifications.\n'
         f'4. Say hi in **{link("introductions")}**.\n\n'
-        f'## 🎮 Play together\nPlay now: **{link("gaming-chat")}**. Overview: **{link("looking-for-group")}**. '
+        f'## 🎮 Play together\nPlay now: **{link("gaming-chat")}**. '
         f'Upcoming events: **{link("public-events")}**. Event idea? Suggest it in **{link("create-event")}**, '
         'our Event Managers set it up with you.\n' + voice_copy + '\n\n'
         f'## 🏆 XP & Ranks\nBeing active earns XP, levels and ranks from Bronze to Legend: **{link("xp-progression")}**.\n'
@@ -144,6 +144,20 @@ def guide_text(guild):
         f'## 💡 Ideas\nOpen **{link("suggestions")}** → **Submit Suggestion**. Bot commands go in **{link("bot-commands")}**.\n\n'
         + ticket_reference(guild) + '\n\n' + guide_reference(guild)
     )
+
+
+async def refresh_guide(guild):
+    """Startup: keep an already posted main guide current (never posts a new one)."""
+    if not db.get_setting(f'central_guide:{guild.id}'):
+        return None
+    try:
+        guide = core_channel(guild, 'guide')
+        if guide is None:
+            return None
+        return await upsert_fixed_message(guide, setting_key=f'central_guide:{guild.id}', content=guide_text(guild),
+            pin=True, recover_match=lambda m: (m.content or '').startswith('# 📘 GamerHQ Guide'))
+    except Exception:
+        return None
 
 
 async def refresh_boards(guild):

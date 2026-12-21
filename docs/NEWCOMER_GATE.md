@@ -10,7 +10,7 @@ Code: `services/newcomer_gate.py`, `cogs/newcomer.py`, admin view `RulesGateView
 
 | Piece | What it does |
 | --- | --- |
-| Role **📜 Rules Pending** (`managed_role:<guild>:rules-pending`) | No permissions. Denied `View Channel` on every channel that @everyone can see, except rules, welcome, guide and `#tutorial`. |
+| Role **📜 Rules Pending** (`managed_role:<guild>:rules-pending`) | No permissions. Denied `View Channel` on every channel that @everyone can see, except rules, welcome, guide, faq and `#tutorial`. |
 | Role **🌱 New Member** (`managed_role:<guild>:new-member`) | No permissions. The only member role that sees `#tutorial`. |
 | Channel **#🎓・tutorial** in START HERE (`managed_channel:<guild>:tutorial`) | Read-only. Hidden for @everyone; New Member, staff and the bot see it. Pinned panel (`newcomer_panel:<guild>`). |
 | Panel buttons (persistent) | **Accept Rules** removes Rules Pending (server opens). **Take the Tour** opens the existing Get Started tour. **Finish Tutorial** removes both roles (channel disappears). |
