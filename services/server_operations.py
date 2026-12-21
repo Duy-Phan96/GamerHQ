@@ -681,7 +681,7 @@ def verify_bulk_private_policy(guild, row, policy, *, existing=False):
         from services.instant_gaming_service import configured_bot
         publisher = configured_bot(guild)
         if publisher is None:
-            raise BulkPolicyError('Verify the installed Instant Gaming bot in Server Management → Integrations')
+            raise BulkPolicyError('Verify the installed Instant Gaming bot in /server manage → Community Features → Integrations')
         permitted.add(publisher.id)
     if allowed - permitted:
         raise BulkPolicyError('Private policy grants access to an unverified principal')

@@ -120,16 +120,16 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         view = interaction.response.send_message.call_args.kwargs['view']
         self.assertIsInstance(view, ServerTemplatesView)
         self.assertEqual([child.label for child in view.children],
-                         ['Use Template', 'Advanced Settings', 'Optional Modules', 'Manage Skills', 'Host Permission Check', 'Review System Messages'])
+                         ['Use Template', 'Advanced Settings', 'Optional Modules', 'Skills', 'Host Permission Check', 'Review System Messages', 'Back to Management'])
         with patch('cogs.server_management.open_skills', new_callable=AsyncMock) as skills:
-            await next(child for child in view.children if child.label == 'Manage Skills').callback(interaction)
+            await next(child for child in view.children if child.label == 'Skills').callback(interaction)
             skills.assert_awaited_once_with(interaction, self.guild, owner.id)
         db.set_setting(setup_key(self.guild), '1')
         db.set_setting(templates.progress_key(self.guild, templates.GAMERHQ), '{"state":"applying"}')
         await open_setup(interaction)
         view = interaction.response.send_message.call_args.kwargs['view']
         self.assertEqual([child.label for child in view.children],
-                         ['Resume Setup', 'Advanced Settings', 'Optional Modules', 'Manage Skills', 'Host Permission Check', 'Review System Messages'])
+                         ['Resume Setup', 'Advanced Settings', 'Optional Modules', 'Skills', 'Host Permission Check', 'Review System Messages', 'Back to Management'])
         ordinary = self.interaction(self.actor(43, False))
         await open_manage(ordinary)
         self.assertNotIn('view', ordinary.response.send_message.call_args.kwargs)
@@ -265,7 +265,7 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
 
         view = MemberOnboardingView(self.guild, owner.id)
         actions = [child.label for child in view.children if isinstance(child, discord.ui.Button)]
-        self.assertEqual(actions, ['Manage Questions', 'Preview Questions', 'Review Profile Repair', 'Discord Setup Guide', 'Preview Native Setup', 'Back to Management'])
+        self.assertEqual(actions, ['Manage Questions', 'Preview Questions', 'Preview Profile Repair', 'Discord Setup Guide', 'Preview Native Setup', 'Back to Management'])
         nonowner = MemberOnboardingView(self.guild, owner.id + 1)
         self.assertNotIn('Preview Native Setup', [child.label for child in nonowner.children if isinstance(child, discord.ui.Button)])
 
@@ -310,7 +310,7 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         landing_labels = [child.label for child in landing.children if isinstance(child, discord.ui.Button)]
         self.assertEqual(
             landing_labels,
-            ['Manage Questions', 'Preview Questions', 'Review Profile Repair', 'Discord Setup Guide', 'Preview Native Setup', 'Back to Management'],
+            ['Manage Questions', 'Preview Questions', 'Preview Profile Repair', 'Discord Setup Guide', 'Preview Native Setup', 'Back to Management'],
         )
 
     async def test_server_boosters_are_in_main_admin_flow_and_require_native_role(self):
@@ -339,7 +339,7 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
 
         view = ServerBoostersView(self.guild, owner.id)
         actions = [child.label for child in view.children if isinstance(child, discord.ui.Button)]
-        self.assertEqual(actions, ['Review Setup / Repair', 'Back to Management'])
+        self.assertEqual(actions, ['Preview Booster Setup', 'Back to Management'])
 
         self.guild.premium_subscriber_role = None
         unavailable = _server_booster_text(self.guild)

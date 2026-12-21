@@ -280,7 +280,7 @@ Discord after startup:
 /server manage
 ```
 
-Review Structure before Fix Common Issues; use advanced diagnostics when required.
+Review Structure before Preview Fixes; use advanced diagnostics when required.
 Verify Select Games, saved roles and private channels before allowing normal use.
 For duplicates use the separate confirmed review above. Production becomes the sole
 live source; retain the former local DB only as a private archive or sanitized fixture.
