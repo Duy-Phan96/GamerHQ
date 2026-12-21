@@ -20,6 +20,14 @@ log = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[1] / 'data' / 'guides'
 NAME_PATTERN = re.compile(r'\d{2}-[a-z0-9-]{1,40}')
 MESSAGE_LIMIT = 1900
+# Guides that were removed from data/guides; their bot message is deleted once.
+RETIRED = ('streamer-hub', 'faq')
+# Old bot-owned messages that no longer belong in #guide (owner 2026-12-20):
+# Temporary Voice lives in #manage-voice, the FAQ in #faq, the Streamer Hub
+# guide was replaced by Streamers on GamerHQ.
+LEGACY_TITLES = ('# 🔊 Temporary Voice', '# 🎥 Streamer Hub', '# ❓ FAQ')
+MAIN_TITLE = '# 📘 GamerHQ Guide'
+CLEANUP_KEY = 'guide_cleanup:{guild}:v1'
 PLACEHOLDER = re.compile(r'\{([a-z0-9-]{1,60})\}')
 
 
@@ -63,6 +71,8 @@ async def sync(guild, *, root=None, create=True):
         return []
     if channel is None:
         return []
+    if create:
+        await retire_legacy(guild, channel)
     written = []
     for key, text in guides(root=root):
         content = render(guild, text)
@@ -95,3 +105,47 @@ async def refresh(guild):
     except Exception:
         log.warning('Feature guides could not be refreshed; they update on the next start.')
         return []
+
+
+async def retire_legacy(guild, channel):
+    """Delete retired bot guide messages in #guide once per cleanup version.
+
+    Only messages written by this bot with a known retired title are removed;
+    the stored main guide and every member message stay.
+    """
+    marker = CLEANUP_KEY.format(guild=guild.id)
+    if db.get_setting(marker) == '1':
+        return []
+    me = getattr(guild, 'me', None)
+    if me is None:
+        return []
+    keep = str(db.get_setting(f'central_guide:{guild.id}') or '')
+    current = {str(db.get_setting(_keys(guild, key)[0]) or '') for key, _ in guides()}
+    removed = []
+    try:
+        mains = []
+        async for message in channel.history(limit=100):
+            if getattr(message.author, 'id', None) != me.id or str(message.id) in current:
+                continue
+            title = (message.content or '').split('\n', 1)[0].strip()
+            if title.startswith(LEGACY_TITLES):
+                await message.delete()
+                removed.append(title)
+            elif title == MAIN_TITLE:
+                mains.append(message)
+        # More than one main guide: keep the stored one (or the newest) only.
+        if len(mains) > 1:
+            stay = next((m for m in mains if str(m.id) == keep), mains[0])
+            for message in mains:
+                if message is not stay:
+                    await message.delete()
+                    removed.append(MAIN_TITLE)
+    except (discord.HTTPException, AttributeError):
+        log.warning('Old #guide messages could not be cleaned up; review #guide.')
+        return removed
+    for key in RETIRED:
+        for setting in _keys(guild, key):
+            if db.get_setting(setting):
+                db.set_setting(setting, '')
+    db.set_setting(marker, '1')
+    return removed

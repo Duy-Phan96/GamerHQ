@@ -1,6 +1,6 @@
 # ❓ FAQ
 
-**I can't see a channel.** Right-click the server name and turn on **Show All Channels** (see **👀 Missing a channel?** above).
+**I can't see a channel.** Right-click the server name and turn on **Show All Channels** (more in {guide}).
 **How do I get pings for my games?** Pick them in {choose-your-games}.
 **How do I join an event?** Press **Join** on the card in {public-events}. You get a DM reminder before it starts.
 **Can I create my own event?** Our Event Managers run the events. Suggest yours with **Create Event** in {create-event}.
