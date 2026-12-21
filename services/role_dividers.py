@@ -35,14 +35,32 @@ class Divider:
     colour: int  # group colour from the first RC46 run; only used to remove it again
 
 
+# Owner 2026-12-21 (RC48): "━━ 🎮 Games ━━" was too short and flowed inline
+# between the role pills. Longer lines on both sides make each divider fill a
+# profile row, so it starts its own line and reads like a heading. Staging
+# check first (owner); the old names are adopted and renamed.
+LINE = '━'
+
+
+def _label(text):
+    return f'{LINE * 6} {text} {LINE * 24}'
+
+
 # Top to bottom, as shown in the profile.
 DIVIDERS = (
-    Divider('profile', '━━ 👤 Profile ━━', 0x9B59B6),
-    Divider('platform', '━━ 🖥️ Platform ━━', 0x3498DB),
-    Divider('games', '━━ 🎮 Games ━━', 0x2ECC71),
-    Divider('hobbies', '━━ 🎨 Hobbies ━━', 0xE91E8C),
-    Divider('notifications', '━━ 🔔 Notifications ━━', 0xE67E22),
+    Divider('profile', _label('👤 Profile'), 0x9B59B6),
+    Divider('platform', _label('🖥️ Platform'), 0x3498DB),
+    Divider('games', _label('🎮 Games'), 0x2ECC71),
+    Divider('hobbies', _label('🎨 Hobbies'), 0xE91E8C),
+    Divider('notifications', _label('🔔 Notifications'), 0xE67E22),
 )
+LEGACY_NAMES = {
+    'profile': '━━ 👤 Profile ━━',
+    'platform': '━━ 🖥️ Platform ━━',
+    'games': '━━ 🎮 Games ━━',
+    'hobbies': '━━ 🎨 Hobbies ━━',
+    'notifications': '━━ 🔔 Notifications ━━',
+}
 
 # ROLE_GROUPS group -> divider key
 BASE_GROUPS = {
@@ -73,7 +91,8 @@ def divider_role(guild, divider):
     role = _role(guild, db.get_setting(setting_key(guild, divider)))
     if role is not None:
         return role
-    matches = [r for r in guild.roles if r.name == divider.name]
+    names = {divider.name, LEGACY_NAMES.get(divider.key)}
+    matches = [r for r in guild.roles if r.name in names]
     return matches[0] if len(matches) == 1 else None
 
 
@@ -192,8 +211,8 @@ async def _ensure_dividers(guild, changed, failed):
             if not _movable(role, guild):
                 failed.append(f'[ROLES] {d.name} has permissions or is above GamerHQ; not used.')
                 continue
-            if role.hoist or role.mentionable:
-                await role.edit(hoist=False, mentionable=False, reason=REASON)
+            if role.hoist or role.mentionable or role.name != d.name:
+                await role.edit(name=d.name, hoist=False, mentionable=False, reason=REASON)
         except discord.HTTPException as exc:
             log.warning('Profile divider %s failed guild=%s code=%s status=%s', d.key, guild.id,
                         getattr(exc, 'code', None), getattr(exc, 'status', None))
@@ -308,6 +327,9 @@ def pending(guild):
     # to do, so Apply Template stayed grey although colours and order were wrong.
     notes = []
     dividers = divider_roles(guild)
+    renamed = sum(1 for d in DIVIDERS if d.key in dividers and dividers[d.key].name != d.name)
+    if renamed:
+        notes.append(f'Profile: give {renamed} divider role(s) the longer heading style')
     groups = grouped_roles(guild)
     coloured = sum(1 for d in DIVIDERS for role in groups.get(d.key, ())
                    if getattr(getattr(role, 'colour', None), 'value', 0) == d.colour)
