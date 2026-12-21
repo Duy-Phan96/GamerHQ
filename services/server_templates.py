@@ -219,6 +219,12 @@ async def preview(guild, owner, template, bot=None):
         draft['follow_up'] += channel_labels.pending(guild)
     except Exception:
         log.debug('Channel label preview unavailable guild=%s', guild.id, exc_info=True)
+    from services import role_dividers
+    try:
+        if any(row['name'] == 'choose-your-roles' for row in structure['rows']):
+            draft['follow_up'] += role_dividers.pending(guild)
+    except Exception:
+        log.debug('Profile divider preview unavailable guild=%s', guild.id, exc_info=True)
     # Game roles can change the role inventory used to confirm Core structure.
     # Review them only after Core has converged, under the same template flow.
     if not core_remaining(draft):
@@ -452,6 +458,10 @@ async def apply(guild, owner, draft, bot=None):
                         result['created' if plan['role_action'] == 'create' else 'reused'].append(label)
                     else:
                         result['failed'].append(label + ' · creation or mapping could not be verified')
+            # New game roles join the 🎮 Games profile group right away.
+            if any(row['name'] == 'choose-your-roles' for row in structure['rows']):
+                from services import role_dividers
+                await role_dividers.ensure(guild, result['created'], result['failed'])
             with apply_stage(guild, template, 'verifying game initialization'):
                 refreshed = await preview(guild, owner, template, bot)
                 final = counts(refreshed)
@@ -549,6 +559,10 @@ async def apply(guild, owner, draft, bot=None):
         await support_area.ensure(guild, changed, failed)
         from services import channel_labels
         await channel_labels.ensure(guild, changed, failed)
+        # Owner wish 2026-12-21: roles grouped under divider roles in the Discord profile.
+        if 'choose-your-roles' in names:
+            from services import role_dividers
+            await role_dividers.ensure(guild, changed, failed)
         # Owner wish 2026-12-20: new public channels become Discord default
         # channels, so members who join later see them without Browse Channels.
         from services.member_onboarding_service import add_new_default_channels
