@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc42] - 2026-12-21
+
+Host-only fix release on the RC41 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Release branch: announcement `1.0.0-beta.2-rc42.md` (RC41 text; skip the RC41 preview), snapshot.
+
+- Images ship `data/faq/` (RC41 Production: **Apply Template** stopped with `FileNotFoundError: /app/data/faq/faq.md`, `#faq` stayed empty). All four Dockerfiles and `.dockerignore` copy it; a test now checks that every `data/` folder ships in every image. A missing FAQ text is logged and skipped instead of breaking Apply Template.
+
 ## [1.0.0-beta.2-rc41] - 2026-12-21
 
 Host-only release on the RC40 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Release branch: announcement `1.0.0-beta.2-rc41.md`, snapshot.

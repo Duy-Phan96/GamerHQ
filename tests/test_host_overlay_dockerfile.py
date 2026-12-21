@@ -47,3 +47,15 @@ def test_skill_overlay_matches_host_overlay_plus_wheels_only():
     body = skill.split("FROM", 1)[1]
     assert body.count("requirements") == 1 and "COPY requirements-skills.lock ./" in body
     assert "--requirement" not in body
+
+
+def test_every_data_folder_ships_in_every_image():
+    # RC41: data/faq was missing from the images, Apply Template failed in Production.
+    folders = sorted(p.name for p in (ROOT / "data").iterdir() if p.is_dir())
+    ignore = (ROOT / ".dockerignore").read_text().splitlines()
+    for name in folders:
+        assert f"!data/{name}/" in ignore, name
+        for path in ("Dockerfile", "deploy/production/Dockerfile.host-overlay",
+                     "deploy/production/Dockerfile.skill-overlay", "deploy/staging/Dockerfile.auto-overlay"):
+            text = (ROOT / path).read_text()
+            assert f"COPY --chown=gamerhq:gamerhq data/{name}/ ./data/{name}/" in text, (path, name)
