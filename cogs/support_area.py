@@ -19,8 +19,27 @@ class SupportArea(commands.Cog):
             return
         try:
             await support_area.on_boost_change(after)
+            from cogs.progression_activity import boost_messages_enabled
+            started = getattr(after, 'premium_since', None)
+            # Without Discord boost messages, the boost start is the only signal.
+            if getattr(before, 'premium_since', None) is None and started and not boost_messages_enabled(after.guild):
+                await support_area.thank_booster(after, f'start:{after.id}:{int(started.timestamp())}')
         except (discord.HTTPException, ValueError):
             log.warning('VIP/boost update failed guild=%s member=%s', after.guild.id, after.id)
+
+    @commands.Cog.listener()
+    async def on_message(self, message):
+        """Discord posts one system message per boost, repeated boosts included."""
+        from cogs.progression_activity import BOOST_TYPES
+        if message.guild is None or message.type not in BOOST_TYPES:
+            return
+        member = message.author if isinstance(message.author, discord.Member) else message.guild.get_member(message.author.id)
+        if member is None:
+            return
+        try:
+            await support_area.thank_booster(member, f'message:{message.id}')
+        except (discord.HTTPException, ValueError):
+            log.warning('Boost thank-you failed guild=%s member=%s', message.guild.id, member.id)
 
     @commands.Cog.listener()
     async def on_guild_update(self, before, after):

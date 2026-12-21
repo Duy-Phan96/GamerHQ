@@ -249,3 +249,26 @@ class MissingChannelTests(Base):
         order = [c.name for c in sorted(self.guild.text_channels, key=lambda c: c.position)]
         self.assertEqual(order, ['server-boosters', 'server-promotion', 'donations'])
         self.assertTrue(changed)
+
+
+class ThanksTests(Base):
+    async def test_each_boost_is_thanked_once_with_mention(self):
+        sent = []
+        board = SimpleNamespace(send=AsyncMock(side_effect=lambda text, **kw: sent.append((text, kw))))
+        member = Member(self.guild, 1, True)
+        member.mention = '<@1>'
+        with patch.object(support_area, 'channel', return_value=board):
+            await support_area.thank_booster(member, 'message:10')
+            await support_area.thank_booster(member, 'message:10')
+            await support_area.thank_booster(member, 'message:11')
+        self.assertEqual(len(sent), 2)
+        text, kwargs = sent[0]
+        self.assertIn('<@1>', text)
+        self.assertIn('**2,500 XP**', text)
+        self.assertIn('3 / 14', text)
+        self.assertFalse(kwargs['allowed_mentions'].everyone)
+
+    async def test_no_channel_no_message(self):
+        member = Member(self.guild, 1, True)
+        with patch.object(support_area, 'channel', return_value=None):
+            self.assertIsNone(await support_area.thank_booster(member, 'message:12'))

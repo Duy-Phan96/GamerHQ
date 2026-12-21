@@ -211,7 +211,7 @@ def boosters_text(guild):
              '• The **Server Booster** achievement']
     lines += ['', '## 💜 How to boost',
               'Click the server name at the top left → **Server Boost** → **Boost This Server**.',
-              '-# Thank you to everyone who boosts GamerHQ!']
+              '-# Thank you to everyone who boosts GamerHQ! Every boost gets a thank-you below.']
     return '\n'.join(lines)
 
 
@@ -417,6 +417,36 @@ async def refresh(guild):
         except Exception:
             log.warning('Support text not refreshed guild=%s channel=%s', guild.id, name)
     await sync_vip(guild)
+
+
+def thanks_text(member, count):
+    from services.progression_structure import BOOST_XP
+    return (f'💎 Thank you {member.mention} for boosting GamerHQ! '
+            f'You get **{BOOST_XP:,} XP** and the **{VIP_NAME}** role while you boost.\n'
+            f'-# Boosts: {count} / {VANITY_GOAL} · {progress_bar(count)}')
+
+
+async def thank_booster(member, dedupe):
+    """Owner wish 2026-12-21: every boost gets a thank-you in #server-boosters.
+
+    ``dedupe`` names the boost (Discord's boost message ID, or the boost start
+    time when Discord posts no boost messages); each boost is thanked once.
+    """
+    guild = member.guild
+    if getattr(member, 'bot', False):
+        return None
+    target = channel(guild, 'server-boosters')
+    key = f'boost_thanks:{guild.id}:{dedupe}'
+    if target is None or db.get_setting(key):
+        return None
+    db.set_setting(key, '1')
+    count = int(getattr(guild, 'premium_subscription_count', 0) or 0)
+    try:
+        return await target.send(thanks_text(member, count),
+                                 allowed_mentions=discord.AllowedMentions(users=[member], roles=False, everyone=False))
+    except discord.HTTPException:
+        db.set_setting(key, '')
+        raise
 
 
 async def on_boost_change(member):
