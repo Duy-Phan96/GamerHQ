@@ -6,9 +6,14 @@
 - **Booster rewards**: Server Booster gives **2,500 XP** per boost (Apply Template raises the untouched Skill default 250) and the **VIP** role while boosting (created/adopted by Apply Template; removed when the boost ends, only if the bot gave it).
 - **`#xp-progression`**: the explainer was cutting off most achievements (2000-character limit). All visible achievements now have their own message, grouped (General, Events, Voice, Community), and both messages refresh on every start.
 - AGENTS.md rule: a feature change updates its Discord channel text in the same PR; table of text sources in `docs/SERVER_STRUCTURE.md`.
-- Images ship `data/faq/` (RC41 Production: **Apply Template** stopped with `FileNotFoundError: /app/data/faq/faq.md`, `#faq` stayed empty). All four Dockerfiles and `.dockerignore` copy it; a test now checks that every `data/` folder ships in every image. A missing FAQ text is logged and skipped instead of breaking Apply Template.
 - **Rules gate and tutorial for new members** (owner decision 2026-12-21). Owner-only `/server manage` → **Members** → **Rules Gate & Tutorial** → **Preview Enable** → **Confirm Enable** creates the roles *📜 Rules Pending* and *🌱 New Member* (no permissions) and `#🎓・tutorial` in START HERE with a pinned panel (**Accept Rules**, **Take the Tour**, **Finish Tutorial**). While the gate is on, new members first see only rules, welcome, guide and the tutorial; **Accept Rules** opens the server, **Finish Tutorial** hides the tutorial again. Existing members are not affected; **Turn Off** releases everyone. New public channels are hidden for Rules Pending automatically. See `docs/NEWCOMER_GATE.md`.
 - **Private temporary voice**: the voice controls (`/voice manage`, **Manage Voice**) get **Make Private** / **Make Public**. A private room is hidden for everyone except the owner, people inside, staff and invited players; **Invite a player** gives access in a private room. Make Public restores the saved permissions. Guide `35-private-voice.md`.
+
+## [1.0.0-beta.2-rc42] - 2026-12-21
+
+Host-only fix release on the RC41 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Release branch: announcement `1.0.0-beta.2-rc42.md` (RC41 text; skip the RC41 preview), snapshot.
+
+- Images ship `data/faq/` (RC41 Production: **Apply Template** stopped with `FileNotFoundError: /app/data/faq/faq.md`, `#faq` stayed empty). All four Dockerfiles and `.dockerignore` copy it; a test now checks that every `data/` folder ships in every image. A missing FAQ text is logged and skipped instead of breaking Apply Template.
 
 ## [1.0.0-beta.2-rc41] - 2026-12-21
 
