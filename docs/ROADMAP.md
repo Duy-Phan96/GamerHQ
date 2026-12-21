@@ -54,7 +54,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- Nothing yet (RC41 shipped everything from develop).
+- **New members + private voice** (owner choice 2026-12-21, next bigger patch): rules gate with **Accept Rules**, `#tutorial` only new members see (step-by-step first steps, **Finish Tutorial**), private temporary voice (**Make Private** / **Make Public**). [NEWCOMER_GATE.md](NEWCOMER_GATE.md). Next: Staging test, then owner turns the gate on with **Rules Gate & Tutorial**.
 
 ### Shipped in RC38 (2026-12-20)
 
@@ -72,14 +72,14 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | --- | --- | --- | --- | --- |
 | 1 (start 2026-12-18) | **Games library expansion**: every game PatchBot sends updates for, game channels split into four categories (**Games A–D**, **E–L**, **M–R**, **S–Z**, owner 2026-12-20: about 145 chats). No duplicates: parts of one series count as one game (e.g. Age of Empires 2 and 4 = *Age of Empires*) | — | In progress (catalog PR 2026-12-20) | Builds on [GAME_CATALOG_EXPANSION.md](GAME_CATALOG_EXPANSION.md); catalog = PatchBot PC Games (220), 144 default chats in Games A–D / E–L / M–R / S–Z |
 | 2 | **XP tuning**: balance sources and daily caps with Dailies and Achievements, review level curve (Legend 100) | — | Planned | Proposals from dev, owner decides |
-| 3 | **Private temp voice**: a temporary voice channel only invited members can see and join | — | Planned (next update) | Extends temporary voice |
-| 4 | **Onboarding like a game**: channels unlock step by step (introduce yourself → main chat → marketplace → gaming chat) plus a tutorial channel only new members see | — | Planned | After Events V2; texts/guides change too |
+| 3 | **Private temp voice**: a temporary voice channel only invited members can see and join | — | In develop (2026-12-21) | Make Private / Make Public in the voice controls |
+| 4 | **Onboarding like a game**: rules first, then step-by-step first steps (introduce yourself → main chat → games → gaming chat → marketplace) in a tutorial channel only new members see | — | In develop (2026-12-21) | Rules gate unlocks the server; later steps are guided, not locked |
 | 5 | Event Membership V2: one roster, direct join/add/leave | #551, concept #608, #617 | Draft | Changes Event Manager like #651: after Events V2 |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Later | **Event calendar**: one calendar of all upcoming events (owner wish 2026-12-20), like `#streamer-calendar` for all events | — | Planned | Bigger patch after Events V2 |
-| Later | **Rules confirmation** (owner 2026-12-20): members confirm `#rules` (button) before the rest of the server opens, as many servers do | — | Planned | Fits "Onboarding like a game" (order 4); do not build before that is planned |
-| Later | **Tutorial tool** (owner 2026-12-20): guided first steps for new members | — | Idea | Together with order 4 and the rules confirmation |
+| 4 | **Rules confirmation** (owner 2026-12-20): members confirm the rules (button) before the rest of the server opens | — | In develop (2026-12-21) | **Accept Rules** in `#tutorial` |
+| 4 | **Tutorial tool** (owner 2026-12-20): guided first steps for new members | — | In develop (2026-12-21) | Panel + existing Get Started tour |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
 ## Ideas (not scheduled)
