@@ -196,7 +196,8 @@ def follow_up(guild):
     missing, style = [], []
     steps, needed = missing_steps(guild)
     if needed:
-        notes.append('XP & Progression: ' + _slots_note(steps, needed))
+        # Apply Template deletes the retired LFG roles first, which can be enough.
+        notes.append(f'XP & Progression: create {len(steps)} rank roles (steps IV–I) once {needed} more role slots are free')
     for rank in BASE_RANKS if needed else RANKS:
         try:
             role = find_role(guild, rank)
@@ -292,7 +293,7 @@ def find_role(guild, rank):
     return matches[0] if matches else None
 
 
-def missing_steps(guild):
+def missing_steps(guild, total=None):
     """(rank steps without a role, role slots still needed for them)."""
     missing = []
     for rank in RANKS:
@@ -301,7 +302,7 @@ def missing_steps(guild):
                 missing.append(rank)
         except ValueError:
             continue  # Reported by ensure_roles; no new role is created for it.
-    return missing, max(0, len(guild.roles) + len(missing) - ROLE_LIMIT)
+    return missing, max(0, (len(guild.roles) if total is None else total) + len(missing) - ROLE_LIMIT)
 
 
 def _slots_note(missing, needed):
@@ -319,6 +320,13 @@ async def ensure_roles(guild, changed, failed):
     from services.progression_role_policy import require_cosmetic_role
     result = {}
     missing, needed = missing_steps(guild)
+    if needed and hasattr(guild, 'fetch_roles'):
+        # Roles deleted a moment ago in the same Apply (retired LFG roles) can still
+        # be in the cache; count what Discord really has.
+        try:
+            missing, needed = missing_steps(guild, len(await guild.fetch_roles()))
+        except discord.HTTPException:
+            log.warning('XP ranks: fetch_roles failed guild=%s', guild.id)
     if needed:
         failed.append('[XP] ' + _slots_note(missing, needed) + '. The current ranks stay as they are.')
     for rank in BASE_RANKS if needed else RANKS:

@@ -193,6 +193,16 @@ class StepTests(Base):
         self.assertEqual(len(roles), len(structure.RANKS))
         self.assertEqual(len(self.guild.roles), structure.ROLE_LIMIT)
 
+    async def test_roles_deleted_in_the_same_apply_free_slots_at_once(self):
+        self.old_server()
+        for index in range(structure.ROLE_LIMIT - len(self.guild.roles)):
+            self.add(Role(5000 + index, f'Old {index}', 1))
+        fresh = [role for role in self.guild.roles if role.id < 5000 or role.id >= 5015]
+        self.guild.fetch_roles = AsyncMock(return_value=fresh)
+        failed = []
+        roles = await structure.ensure_roles(self.guild, [], failed)
+        self.assertEqual((len(roles), failed), (len(structure.RANKS), []))
+
     async def test_owner_renamed_rank_role_keeps_its_name(self):
         old = self.old_server()
         old['gold'].name = 'Goldjunge'
