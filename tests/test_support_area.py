@@ -175,8 +175,11 @@ class FakeChannel:
 
 
 class FakeCategory:
-    def __init__(self, guild, ident, name):
-        self.guild, self.id, self.name = guild, ident, name
+    def __init__(self, guild, ident, name, private=False):
+        self.guild, self.id, self.name, self.private = guild, ident, name, private
+
+    def overwrites_for(self, target):
+        return discord.PermissionOverwrite(view_channel=False if self.private else None)
 
     @property
     def text_channels(self):
@@ -193,6 +196,7 @@ class MissingChannelTests(Base):
     def setUp(self):
         super().setUp()
         self.guild.text_channels = []
+        self.guild.default_role = object()
         self.area = FakeCategory(self.guild, 70, support_area.CATEGORY_LABEL)
         self.guild.get_channel = lambda ident: next(
             (c for c in [self.area, *self.guild.text_channels] if c.id == ident), None)
@@ -224,6 +228,17 @@ class MissingChannelTests(Base):
         self.assertIsNone(created)
         self.assertIn('COMMUNITY', failed[0])
         self.assertEqual(len(self.guild.text_channels), 1)
+
+    async def test_private_staff_channel_with_same_name_is_ignored(self):
+        staff = FakeCategory(self.guild, 72, '🔒 STAFF', private=True)
+        staff_channel = FakeChannel(self.guild, 6, 'server-promotion', staff, 1)
+        self.guild.text_channels.append(staff_channel)
+        changed, failed = [], []
+        with patch('services.onboarding_service.guide_overwrites', return_value={}):
+            created = await support_area.create_missing(self.guild, 'server-promotion', changed, failed)
+        self.assertEqual(created.category_id, self.area.id)
+        self.assertEqual(staff_channel.category_id, staff.id)
+        self.assertFalse(failed)
 
     async def test_channels_are_ordered_boosters_promotion_donations(self):
         for ident, name, position in ((1, 'donations', 0), (2, 'server-boosters', 1), (3, 'server-promotion', 2)):

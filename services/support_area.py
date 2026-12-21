@@ -98,11 +98,22 @@ def channel(guild, name):
     return None
 
 
+def _private(channel):
+    everyone = channel.guild.default_role
+    parent = getattr(channel, 'category', None)
+    return (channel.overwrites_for(everyone).view_channel is False
+            or (parent is not None and parent.overwrites_for(everyone).view_channel is False))
+
+
 def elsewhere(guild, name):
-    """A same-name text channel outside 💜 SUPPORT GAMERHQ (blocks template creation)."""
+    """A public same-name text channel outside 💜 SUPPORT GAMERHQ.
+
+    Private channels (e.g. a staff-only #server-promotion in STAFF, owner
+    2026-12-21) have another purpose: they are ignored, never adopted or moved.
+    """
     parent = category(guild)
     return [c for c in guild.text_channels
-            if alias(c.name) == name and (parent is None or c.category_id != parent.id)]
+            if alias(c.name) == name and (parent is None or c.category_id != parent.id) and not _private(c)]
 
 
 async def create_missing(guild, name, changed, failed):
