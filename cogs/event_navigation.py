@@ -226,7 +226,7 @@ class EventActions(EventView):
         if event.get("official") is True:
             lines.insert(1, "🏆 Official GamerHQ Event")
             if self.manages and event.get("canReassignOfficial") is not True:
-                lines.append("Only a server administrator can assign an official organizer.")
+                lines.append("Only an administrator or Event Manager can assign an official organizer.")
         elif self.manages:
             lines.insert(1, "Member Event")
             lines.append("Official organizer assignment is only available for official events. Normal host succession is unchanged.")

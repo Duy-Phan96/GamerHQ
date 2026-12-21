@@ -47,10 +47,27 @@ def public_share_link(guild, channel, message):
 
 
 def can_manage(member, event):
+    """Owner, admins and the event team manage events (owner 2026-12-21).
+
+    Official events use the Event Manager skill's actor-scoped answer, which
+    the Host authority grants to the same event team.
+    """
     if event.get("official") is True:
         return event.get("canManageOfficial") is True
     rights = member.guild_permissions
-    return bool(rights.administrator or rights.manage_guild or str(member.id) == event.get("ownerId"))
+    return bool(rights.administrator or rights.manage_guild or str(member.id) == event.get("ownerId")
+                or is_event_manager(member))
+
+
+def is_event_manager(member):
+    """Holds the owner-reviewed Event Manager role (by ID). Never Staff."""
+    guild = getattr(member, "guild", None)
+    if guild is None or getattr(member, "bot", False):
+        return False
+    from services import team_recruitment_roles as roles
+    bound = roles.mapping(guild, roles.EVENT)
+    return bool(isinstance(bound, dict) and type(bound.get("role_id")) is int
+                and roles.holds(member, bound["role_id"]))
 
 
 def can_view(member, event):
@@ -715,10 +732,7 @@ def can_create_events(member):
     perms = member.guild_permissions
     if member.id == guild.owner_id or perms.administrator or perms.manage_guild:
         return True
-    from services import team_recruitment_roles as roles
-    bound = roles.mapping(guild, roles.EVENT)
-    return bool(isinstance(bound, dict) and type(bound.get("role_id")) is int
-                and roles.holds(member, bound["role_id"]))
+    return is_event_manager(member)
 
 
 class SuggestEventRedirect(discord.ui.View):
@@ -1115,7 +1129,7 @@ class EventManager(commands.Cog):
             return await event_announcements.announce(interaction, state)
         if action == "assign-organizer":
             if state.get("official") is not True or state.get("canReassignOfficial") is not True:
-                raise PermissionError("Only a current administrator may assign an official organizer.")
+                raise PermissionError("Only an administrator or Event Manager may assign an official organizer.")
             from cogs.event_official import OrganizerPicker
             view = OrganizerPicker(self, interaction, state)
             return await interaction.followup.send(view.content(), view=view, ephemeral=True,

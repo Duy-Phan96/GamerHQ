@@ -39,6 +39,10 @@ class ManagementActorAuthority:
     def _admin(self, member):
         return member.id == self._guild.owner_id or member.guild_permissions.administrator
 
+    async def _event_admin(self, member):
+        """Manage every event: server administrators and the event team."""
+        return self._admin(member) or await self._event_team(member)
+
     async def _streamer(self, member):
         """Streamer Hub (owner 2026-12-17): a streamer hosts their own slot event.
 
@@ -62,6 +66,14 @@ class ManagementActorAuthority:
             return True
         if await self._streamer(member):
             return True
+        return await self._event_team(member)
+
+    async def _event_team(self, member):
+        """Event team (owner 2026-12-21): Event Managers create and manage all
+        events, including official ones, but are never Staff or moderators.
+
+        Only the reviewed, permissionless Event Manager mapping counts.
+        """
         from services import team_recruitment_roles as roles
         bound = roles.mapping(self._guild, roles.EVENT)
         if not bound:
@@ -100,14 +112,14 @@ class ManagementActorAuthority:
             actor = await self._member(call.actor_id)
             if subject_id is not None:
                 if (policy != ORGANIZE or type(subject_id) is not int
-                        or not 0 < subject_id < 2**64 or not self._admin(actor)):
+                        or not 0 < subject_id < 2**64 or not await self._event_admin(actor)):
                     return False
                 target = await self._member(subject_id)
                 result = await self._organizer(target)
                 actor = await self._member(call.actor_id)
-                result = result and self._admin(actor)
+                result = result and await self._event_admin(actor)
             elif policy == ADMINISTER:
-                result = self._admin(actor)
+                result = await self._event_admin(actor)
             elif policy == MODERATE:
                 result = await self._moderator(actor)
             else:

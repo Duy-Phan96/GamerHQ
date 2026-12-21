@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Event Manager vs Staff** (owner 2026-12-21): the mapped Event Manager role now manages **all** events, not only its own: edit, delete, sessions and attendance of member events, and (through the Host actor authority) every official event including **Assign Organizer**. Event Managers are still never Staff: the role must keep no Discord permissions and no access to Staff, Mod or support channels (unchanged check when the role is linked). Deleted-event cleanup stays with administrators. `/applications configure` explains each position in one line (Moderator = Staff; Event Manager, Commentator, Streamer = not Staff) and says that confirming only links the role; members get it when their application is accepted.
+
 ## [1.0.0-beta.2-rc40] - 2026-12-20
 
 Host-only release on the RC38 image (RC39 was prepared but never activated; its `#guide` cleanup ships here). Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Release branch: announcement `1.0.0-beta.2-rc40.md` (includes the RC39 text), snapshot.
