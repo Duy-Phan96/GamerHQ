@@ -26,10 +26,10 @@ class AdminMenusDocTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_manage_dev_and_structure_buttons_are_documented(self):
         from cogs.server_management import (
-            MANAGE_AREAS, DeveloperView, ManageAreaView, ManagementView, StructureView)
+            MANAGE_AREAS, DeveloperView, ManageAreaView, ManagementView, ServerTemplatesView, StructureView)
         owner = self.owner()
         views = [ManagementView(self.guild, owner.id), DeveloperView(self.guild, owner.id),
-                 StructureView(self.guild, owner.id)]
+                 StructureView(self.guild, owner.id), ServerTemplatesView(self.guild, owner.id)]
         views += [ManageAreaView(self.guild, owner.id, area) for area in MANAGE_AREAS]
         for view in views:
             self.assert_documented(view)
@@ -38,7 +38,9 @@ class AdminMenusDocTests(unittest.IsolatedAsyncioTestCase):
         from cogs.server_management import MANAGE_AREAS, ManageAreaView, ManagementView
         owner = self.owner()
         labels = [b.label for b in ManagementView(self.guild, owner.id).children]
-        self.assertEqual(labels, ['Server & Structure', 'Members', 'Community Features', 'Logs', 'Help'])
+        self.assertEqual(labels, ['Update Server', 'Server & Structure', 'Members', 'Community Features', 'Logs', 'Help'])
+        admin = [b.label for b in ManagementView(self.guild, owner.id + 1).children]
+        self.assertEqual(admin, ['Server & Structure', 'Members', 'Community Features', 'Logs', 'Help'])
         for area in MANAGE_AREAS:
             admin_labels = [b.label for b in ManageAreaView(self.guild, owner.id + 1, area).children]
             for label, _method, owner_only in area[2]:
@@ -51,3 +53,21 @@ class AdminMenusDocTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class UpdateServerTests(unittest.IsolatedAsyncioTestCase):
+    setUp = test_onboarding.OnboardingTests.setUp
+    owner = AdminMenusDocTests.owner
+    async def test_update_server_is_owner_only_and_opens_template_preview(self):
+        from unittest.mock import AsyncMock, patch
+        from cogs.server_management import ManagementView, ServerTemplatesView
+        owner = self.owner()
+        admin = SimpleNamespace(id=43, guild_permissions=discord.Permissions(administrator=True))
+        reply = SimpleNamespace(send_message=AsyncMock())
+        await ManagementView(self.guild, admin.id).update_server(SimpleNamespace(user=admin, response=reply))
+        self.assertIn('Only the server owner', reply.send_message.call_args.args[0])
+        with patch.object(ServerTemplatesView, 'preview', AsyncMock()) as preview:
+            interaction = SimpleNamespace(user=owner)
+            await ManagementView(self.guild, owner.id).update_server(interaction)
+        preview.assert_awaited_once()
+        self.assertIs(preview.call_args.args[0], interaction)
