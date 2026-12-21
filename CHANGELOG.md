@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Profile role groups: when the server is at Discord's role limit (250), **Apply Template** now says so and points to **Cleanup Roles** instead of "check Manage Roles" (RC46 Production: all five divider roles failed this way). The Discord error code is logged.
 - **Rules gate and tutorial for new members** (owner decision 2026-12-21; **frozen the same day**: no menu entry, gate stays off, redesign follows). Owner-only `/server manage` → **Members** → **Rules Gate & Tutorial** → **Preview Enable** → **Confirm Enable** creates the roles *📜 Rules Pending* and *🌱 New Member* (no permissions) and `#🎓・tutorial` in START HERE with a pinned panel (**Accept Rules**, **Take the Tour**, **Finish Tutorial**). While the gate is on, new members first see only rules, welcome, guide and the tutorial; **Accept Rules** opens the server, **Finish Tutorial** hides the tutorial again. Existing members are not affected; **Turn Off** releases everyone. New public channels are hidden for Rules Pending automatically. See `docs/NEWCOMER_GATE.md`.
 - **Private temporary voice**: the voice controls (`/voice manage`, **Manage Voice**) get **Make Private** / **Make Public**. A private room is hidden for everyone except the owner, people inside, staff and invited players; **Invite a player** gives access in a private room. Make Public restores the saved permissions. Guide `35-private-voice.md`.
 

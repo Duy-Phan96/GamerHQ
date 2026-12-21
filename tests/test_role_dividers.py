@@ -142,3 +142,29 @@ class DividerTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await role_dividers.sync_member(member))
         self.assertEqual(member.roles, [self.pc])
         self.assertEqual(len(role_dividers.pending(self.guild)), 1)
+
+
+class DividerRoleLimitTests(DividerTests):
+    """Owner 2026-12-21 (RC46): a full server showed only "check Manage Roles"."""
+
+    async def test_full_server_names_the_role_limit_and_creates_nothing(self):
+        self.guild.roles += [Role(1000 + i, f'Filler {i}', 0) for i in range(250 - len(self.guild.roles))]
+        before = len(self.guild.roles)
+        changed, failed = [], []
+        await role_dividers.ensure(self.guild, changed, failed)
+        self.assertEqual(len(self.guild.roles), before)
+        self.assertTrue(any('role limit (250)' in line and 'Cleanup Roles' in line for line in failed), failed)
+        self.assertFalse(any('Manage Roles' in line for line in failed), failed)
+
+    async def test_discord_limit_error_is_reported_once(self):
+        async def refuse(**_):
+            import discord
+            response = SimpleNamespace(status=400, reason='Bad Request')
+            raise discord.HTTPException(response, {'code': 30005, 'message': 'Maximum number of guild roles reached'})
+
+        self.guild.create_role = refuse
+        changed, failed = [], []
+        await role_dividers.ensure(self.guild, changed, failed)
+        notes = [line for line in failed if 'role limit' in line]
+        self.assertEqual(len(notes), 1, failed)
+        self.assertIn('5 profile divider', notes[0])

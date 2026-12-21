@@ -154,9 +154,30 @@ def desired_positions(guild, groups, dividers):
     return {role: count - index for index, role in enumerate(top_to_bottom)}
 
 
+ROLE_LIMIT = 250  # Discord's role limit per server
+ROLE_LIMIT_CODE = 30005  # "Maximum number of guild roles reached"
+
+
+def _limit_note(missing):
+    return (f'[ROLES] Discord role limit ({ROLE_LIMIT}) reached: {missing} profile divider role(s) need free '
+            'slots. Free them with Server & Structure → Roles & Permissions → Cleanup Roles, '
+            'then run Apply Template again.')
+
+
 async def _ensure_dividers(guild, changed, failed):
     result = {}
+    missing = [d for d in DIVIDERS if divider_role(guild, d) is None]
+    roles = getattr(guild, 'roles', None)
+    if missing and isinstance(roles, list) and len(roles) + len(missing) > ROLE_LIMIT:
+        # Owner 2026-12-21 (RC46): every create failed as "check Manage Roles" because
+        # the server was full. Say the real cause and create nothing half-way.
+        failed.append(_limit_note(len(missing)))
+        missing = set(d.key for d in missing)
+    else:
+        missing = set()
     for d in DIVIDERS:
+        if d.key in missing:
+            continue
         role = divider_role(guild, d)
         try:
             if role is None:
@@ -168,8 +189,15 @@ async def _ensure_dividers(guild, changed, failed):
                 continue
             if role.hoist or role.mentionable:
                 await role.edit(hoist=False, mentionable=False, reason=REASON)
-        except discord.HTTPException:
-            failed.append(f'[ROLES] {d.name} could not be created; check Manage Roles.')
+        except discord.HTTPException as exc:
+            log.warning('Profile divider %s failed guild=%s code=%s status=%s', d.key, guild.id,
+                        getattr(exc, 'code', None), getattr(exc, 'status', None))
+            if getattr(exc, 'code', None) == ROLE_LIMIT_CODE:
+                failed.append(_limit_note(sum(1 for x in DIVIDERS[DIVIDERS.index(d):]
+                                                if divider_role(guild, x) is None)))
+                break
+            failed.append(f'[ROLES] {d.name} could not be created (Discord error '
+                          f'{getattr(exc, "code", None) or getattr(exc, "status", "?")}); check Manage Roles.')
             continue
         db.set_setting(setting_key(guild, d), str(role.id))
         result[d.key] = role
