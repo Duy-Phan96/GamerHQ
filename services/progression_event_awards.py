@@ -82,6 +82,11 @@ async def award_confirmed_occurrence(bot, guild, evidence, *, not_before, now=No
     if not (status.installed and status.enabled and status.running):
         return {"state": "disabled", "pending": (), "skipped": ()}
 
+    if len(set(evidence.attendance)) < 2:
+        # Anti-spam 2026-12-22: an event alone is no event. Final, so the receipt
+        # is acknowledged and never retried.
+        return {"state": "processed", "pending": (), "skipped": tuple(evidence.attendance), "delivered": ()}
+
     pending, skipped, delivered = [], [], []
     for member_id in sorted(set(evidence.attendance)):
         try:

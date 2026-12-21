@@ -9,6 +9,7 @@ changes XP and fails closed when a role is not a verified cosmetic role.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -60,6 +61,34 @@ def rank_for_level(ladder, level: int):
         elif next_rank is None:
             next_rank = rank
     return current, next_rank
+
+
+# Owner 2026-12-22: Bronze … Diamond climb in steps IV … I like in games. Every
+# step is its own rank (own role); texts group the steps of one rank in one row.
+STEP_NAME = re.compile(r"^(.+) (IV|III|II|I)$")
+
+
+def family(name: str) -> str:
+    """"Gold III" belongs to "Gold"; ranks without steps are their own family."""
+    match = STEP_NAME.match(name)
+    return match.group(1) if match else name
+
+
+def ladder_rows(ladder) -> tuple[tuple[str, str], ...]:
+    """One row per rank: ("Bronze IV–I", "Level 1–4"), ("Legend", "Level 100")."""
+    groups = []
+    for rank in ladder:
+        if groups and family(groups[-1][-1].name) == family(rank.name) != rank.name:
+            groups[-1].append(rank)
+        else:
+            groups.append([rank])
+    rows = []
+    for index, group in enumerate(groups):
+        first, last = group[0], group[-1]
+        end = groups[index + 1][0].level - 1 if index + 1 < len(groups) else last.level
+        name = first.name if len(group) == 1 else f"{first.name}–{STEP_NAME.match(last.name).group(2)}"
+        rows.append((name, f"Level {first.level}" + (f"–{end}" if end > first.level else "")))
+    return tuple(rows)
 
 
 def superseded_role_ids(ladder, member_role_ids) -> tuple[int, ...]:

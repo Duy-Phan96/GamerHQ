@@ -59,7 +59,7 @@ Marketplace messages are English. Electricity is a Germany-only electricity tari
 
 ### Progression and Server Health
 
-- **XP & Progression** (Skill, enabled in Production): members earn XP for voice time with others, completed events and LFG sessions, their first game choice and boosting. **My Progression** shows level and XP privately.
+- **XP & Progression** (Skill, enabled in Production): members earn XP for voice time with others, chatting, completed events, Dailies, Say Thanks, achievements and boosting. Ranks run from Bronze IV to Legend. **My Progression** shows level and XP privately.
 - **Server Health** (`/server health`): an actionable read-only dashboard with a verdict, up to three prioritized actions and separate technical detail.
 - Coming next (see [roadmap](docs/ROADMAP.md)): Community Ranks Bronze to Legend, a public Progression board, Community forums, Say Thanks with achievements and a recent XP history.
 

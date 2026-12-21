@@ -24,9 +24,9 @@ LIMIT = 2000
 SOURCES = (
     ("voice", "Voice chat with other members"),
     ("chat", "Writing in text channels"),
-    ("lfgParticipation", "Completing an LFG session"),
-    ("eventHost", "Hosting a completed event"),
-    ("communityEvent", "Completing an official community event"),
+    ("lfgParticipation", "Taking part in a completed event"),
+    ("eventHost", "Hosting a completed event (on top)"),
+    ("communityEvent", "Taking part in an official GamerHQ event"),
 )
 
 
