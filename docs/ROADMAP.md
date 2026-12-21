@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-21 · Production `1.0.0-beta.2-rc44` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-21 · Production `1.0.0-beta.2-rc45` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC45 `1.0.0-beta.2-rc45` | 2026-12-21 | `#📅・event-calendar` and public events in Discord's event list; roles grouped under divider roles in the profile; Rules **Reset to Default** brings the new rules | Host-only on RC44; [snapshot](development/RC45_RELEASE_SNAPSHOT.md) |
 | RC44 `1.0.0-beta.2-rc44` | 2026-12-21 | `#guide` links to SUPPORT/Marketplace channels; `#server-promotion` created; thank-you post for every boost; friendlier default rules | Host-only on RC43; [snapshot](development/RC44_RELEASE_SNAPSHOT.md) |
 | RC43 `1.0.0-beta.2-rc43` | 2026-12-21 | `#guide` is one message; 💜 SUPPORT GAMERHQ (boosters, votes, donations later); boosters get 2,500 XP + VIP; all achievements in `#xp-progression`; Warhammer 40,000 grouped; recruitment confirm shows progress | Host-only on RC42; without #688; [snapshot](development/RC43_RELEASE_SNAPSHOT.md) |
 | RC42 `1.0.0-beta.2-rc42` | 2026-12-21 | Same as RC41; `#faq` gets its FAQ text (the RC41 image lacked it) | Host-only fix on RC41; [snapshot](development/RC42_RELEASE_SNAPSHOT.md) |
@@ -58,6 +59,8 @@ with others, events/LFG, first game, boosting).
 ### In develop (next release)
 
 - Nothing yet (RC41 shipped everything from develop).
+
+- **📅 Event calendar** (owner 2026-12-21): read-only `#📅・event-calendar` in EVENTS (next to `#public-events`). The bot creates it on its own and keeps one pinned message with every public event session of the next 14 days, grouped by day, times in each member's own time zone, 🏆 official / 🎥 streamer / 🔁 weekly, host, players and a **Join** link to the event card. `#streamer-calendar` stays. Public events also appear in Discord's own **Events** list (needs **Manage Events** for the bot). [LFG_EVENTS.md](LFG_EVENTS.md#event-calendar). Next: Staging check ("Do you see #event-calendar?").
 
 ### Shipped in RC38 (2026-12-20)
 

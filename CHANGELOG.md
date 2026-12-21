@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc45] - 2026-12-21
+
+Host-only release on the RC44 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Cherry-picks #705, #707, #709, #710 on RC44; still without the rules gate / tutorial (#688, frozen). Optional new bot permission **Manage Events** for the Discord event list (owner granted it 2026-12-21). The release brings the bot post for RC41–RC44 instead of an own announcement.
+
+- Bot post `2026-12-server-update-rc44.md`: member announcement for what the owner accepted in RC41–RC44 (one guide, `#faq`, events, SUPPORT GAMERHQ, achievements); previewed after the next deploy, owner presses Send.
+- **Rules → Reset to Default** brings the current rules (RC44 Production: the rules board adopted on 11.12. stored its own old text as default, so the reset showed the old seven rules). Opening Managed Messages upgrades the stored default; the live message changes only after **Confirm Reset**.
+- **Role groups in the profile** (owner 2026-12-21: roles were "lying around wildly"): **Apply Template** creates the divider roles `━━ 👤 Profile ━━`, `━━ 🖥️ Platform ━━`, `━━ 🎮 Games ━━`, `━━ 🎨 Hobbies ━━` and `━━ 🔔 Notifications ━━` (no permissions), sorts gender/age, platforms, game roles, hobbies and pings under them and gives each group one colour (only roles without a colour). Members get exactly the dividers of the groups they have roles in, kept current on every role change. See `docs/SERVER_STRUCTURE.md`.
+- **📅 Event calendar** (owner 2026-12-21): new read-only `#📅・event-calendar` in EVENTS, right after `#public-events`. The bot creates (or adopts) it on its own once the Event Manager runs and keeps one pinned message current: every public event session of the next 14 days, grouped by day (server time), each time in the member's own time zone, marked 🏆 official / 🎥 streamer / 🔁 weekly, with host, players and a **Join** link to the event card. Updates only when something changes. `#guide` and FAQ point to it. `services/event_calendar.py`. **Discord server events** (owner choice 2026-12-21): every public event also appears in Discord's own **Events** list (top of the channel list, **Interested** button, Discord notifications) at its next session; the bot moves it to the following session afterwards, edits it when the event changes and deletes it when the event ends, is paused or made private. Voice events point to their voice channel, others link the event card. Needs the optional **Manage Events** permission (now requested by the invite link, never required); only Discord events the bot created are touched. `services/discord_scheduled_events.py`.
+
 ## [1.0.0-beta.2-rc44] - 2026-12-21
 
 Host-only release on the RC43 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Cherry-picks #703, #702, #704 on RC43; still without the rules gate / tutorial (#688, frozen). No announcement file (acceptance first).

@@ -83,7 +83,7 @@ What each button does:
 
 | Button | What it does |
 | --- | --- |
-| **Use Template** / **Resume Setup** / **Preview Setup** | One button, label depends on progress (not started / partly applied / complete). Builds a preview of the *GamerHQ Gaming Community* template: categories, channels, roles, boards and pins; after apply it also runs the follow-up for `#xp-progression`, rank roles and forum starter posts (#622). Then **Apply Template** (confirm), **Full Report**, **Copy Report**, **Review Pin Permissions**, **Cancel**. After apply: **Back to Templates**. |
+| **Use Template** / **Resume Setup** / **Preview Setup** | One button, label depends on progress (not started / partly applied / complete). Builds a preview of the *GamerHQ Gaming Community* template: categories, channels, roles, boards and pins; after apply it also runs the follow-up for `#xp-progression`, rank roles, forum starter posts (#622) and the profile role groups (divider roles, sorting, colours). Then **Apply Template** (confirm), **Full Report**, **Copy Report**, **Review Pin Permissions**, **Cancel**. After apply: **Back to Templates**. |
 | **Advanced Settings** | Opens *Advanced Server Structure* (table below). |
 | **Optional Modules** | **Preview Marketplace**, **Preview Affiliate Stats**. |
 | **Manage Skills** | Same as **Skills** in `/server manage`. |

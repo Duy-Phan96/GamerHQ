@@ -43,7 +43,9 @@ def test_core_install_url_requests_core_and_recommended_mask():
     assert granted.manage_threads and 'manage_threads' not in access.CORE_INSTALL
     assert granted.manage_guild and granted.move_members and granted.connect and granted.speak
     assert granted.create_instant_invite
-    assert not (granted.administrator or granted.create_events or granted.manage_events)
+    assert not (granted.administrator or granted.create_events)
+    # Owner choice 2026-12-21: Discord server events are requested, never required.
+    assert granted.manage_events and 'manage_events' not in access.CORE_INSTALL
     assert all(set(flags) <= set(access.CORE_INSTALL) for flags in access.CORE_FEATURE_PERMISSIONS.values())
 
 
@@ -142,8 +144,10 @@ def test_missing_recommended_permission_never_gates_core():
     async def check():
         guild, host = guild_permissions_fixture(**dict.fromkeys(access.CORE_INSTALL, True))
         host.permissions.manage_threads = False
+        host.permissions.manage_events = False
         report = await access.core_permission_report(guild)
         assert report['state'] == 'PASS' and report['missing'] == ()
-        assert dict(report['recommended']) == {'Community forums (pin welcome posts)': ('manage_threads',)}
+        assert dict(report['recommended']) == {'Community forums (pin welcome posts)': ('manage_threads',),
+                                               'Discord server events (event list)': ('manage_events',)}
         assert await access.installation_issues(guild, access.CORE_INSTALL) == ''
     asyncio.run(check())

@@ -1,0 +1,266 @@
+"""Grouped roles in the Discord profile (owner wish 2026-12-21).
+
+Discord lists a member's roles by hierarchy position. Without help the
+profile mixes games, platforms, pings and age. Other communities fix that with
+permissionless "divider" roles such as ``━━ 👤 Profile ━━``. A divider only
+shows in a profile when the member holds it, so GamerHQ gives each member
+exactly the dividers of the groups they have roles in, and takes a divider
+away again once its group is empty.
+
+Apply Template (``ensure``) creates/adopts the dividers, gives the grouped
+roles one colour per group (only roles that still have no colour) and moves
+the grouped block to the bottom of the hierarchy in a fixed order. Everything
+else (Staff, ranks, VIP, other bots' roles) keeps its relative order above.
+Member sync runs in the background; ``on_member_update`` keeps it current.
+
+Membercards read an allowlist, so dividers never show there.
+"""
+import asyncio
+import logging
+from dataclasses import dataclass
+
+import discord
+
+from database import db
+
+log = logging.getLogger(__name__)
+
+REASON = 'GamerHQ grouped roles in member profiles'
+
+
+@dataclass(frozen=True)
+class Divider:
+    key: str
+    name: str
+    colour: int  # colour for the grouped roles (dividers stay grey)
+
+
+# Top to bottom, as shown in the profile.
+DIVIDERS = (
+    Divider('profile', '━━ 👤 Profile ━━', 0x9B59B6),
+    Divider('platform', '━━ 🖥️ Platform ━━', 0x3498DB),
+    Divider('games', '━━ 🎮 Games ━━', 0x2ECC71),
+    Divider('hobbies', '━━ 🎨 Hobbies ━━', 0xE91E8C),
+    Divider('notifications', '━━ 🔔 Notifications ━━', 0xE67E22),
+)
+
+# ROLE_GROUPS group -> divider key
+BASE_GROUPS = {
+    'Gender': 'profile',
+    'Age group': 'profile',
+    '🖥️ Platform': 'platform',
+    '🎨 Hobbies': 'hobbies',
+    '🔔 Notifications': 'notifications',
+    '📰 Gaming Content': 'notifications',
+}
+
+_locks: dict = {}
+_backfills: dict = {}
+
+
+def setting_key(guild, divider):
+    return f'role_divider:{guild.id}:{divider.key}'
+
+
+def _role(guild, raw):
+    try:
+        return guild.get_role(int(raw)) if raw else None
+    except (TypeError, ValueError):
+        return None
+
+
+def divider_role(guild, divider):
+    role = _role(guild, db.get_setting(setting_key(guild, divider)))
+    if role is not None:
+        return role
+    matches = [r for r in guild.roles if r.name == divider.name]
+    return matches[0] if len(matches) == 1 else None
+
+
+def divider_roles(guild):
+    """{key: role} for dividers that exist; empty until Apply Template ran."""
+    if not any(db.get_setting(setting_key(guild, d)) for d in DIVIDERS):
+        return {}
+    return {d.key: role for d in DIVIDERS if (role := divider_role(guild, d)) is not None}
+
+
+def _movable(role, guild):
+    me = getattr(guild, 'me', None)
+    top = getattr(me, 'top_role', None)
+    return (not role.is_default() and not role.managed and role.permissions.value == 0
+            and (top is None or role < top))
+
+
+def grouped_roles(guild):
+    """{divider key: [roles top to bottom]}; only permissionless roles below GamerHQ."""
+    from services.role_service import ROLE_GROUPS
+    groups = {d.key: [] for d in DIVIDERS}
+    seen = set()
+
+    def add(key, role):
+        if role is not None and role.id not in seen and _movable(role, guild):
+            seen.add(role.id)
+            groups[key].append(role)
+
+    base = {row['role_key']: row for row in db.get_managed_roles('base')}
+    for group, options in ROLE_GROUPS.items():
+        key = BASE_GROUPS.get(group)
+        if key is None:
+            continue
+        for option in options:
+            row = base.get(option.key)
+            if row:
+                add(key, _role(guild, row['role_id']))
+    games = sorted((g for g in db.get_all_games() if g.get('role_id')),
+                   key=lambda g: str(g.get('name') or '').casefold())
+    for game in games:
+        add('games', _role(guild, game['role_id']))
+    lfg = [_role(guild, row['role_id']) for row in db.get_managed_roles('lfg')]
+    for role in sorted((r for r in lfg if r is not None), key=lambda r: r.name.casefold()):
+        add('notifications', role)
+    return groups
+
+
+def wanted_dividers(member, groups, dividers):
+    held = {r.id for r in getattr(member, 'roles', ())}
+    return {dividers[key] for key, roles in groups.items()
+            if key in dividers and any(r.id in held for r in roles)}
+
+
+def desired_positions(guild, groups, dividers):
+    """Grouped block at the bottom, in DIVIDERS order; None when already in place."""
+    me = getattr(guild, 'me', None)
+    top = getattr(me, 'top_role', None)
+    if top is None:
+        return None
+    block = []
+    for d in DIVIDERS:
+        if d.key in dividers:  # empty groups too, so no divider floats elsewhere
+            block.append(dividers[d.key])
+            block.extend(groups.get(d.key, ()))
+    if not block:
+        return None
+    ids = {r.id for r in block}
+    below = [r for r in guild.roles if not r.is_default() and r < top]
+    if not all(isinstance(getattr(r, 'position', None), int) for r in below):
+        return None  # Unverifiable hierarchy: never guess positions.
+    others = sorted((r for r in below if r.id not in ids), key=lambda r: r.position, reverse=True)
+    top_to_bottom = others + block
+    # Discord breaks equal positions by ID (lower ID higher).
+    current = sorted(below, key=lambda r: (-r.position, r.id))
+    if [r.id for r in current] == [r.id for r in top_to_bottom]:
+        return None  # already in this order; never rewrite equal hierarchies
+    count = len(top_to_bottom)
+    return {role: count - index for index, role in enumerate(top_to_bottom)}
+
+
+async def _ensure_dividers(guild, changed, failed):
+    result = {}
+    for d in DIVIDERS:
+        role = divider_role(guild, d)
+        try:
+            if role is None:
+                role = await guild.create_role(name=d.name, permissions=discord.Permissions.none(),
+                                               hoist=False, mentionable=False, reason=REASON)
+                changed.append(f'[ROLES] Created profile divider {d.name}')
+            if not _movable(role, guild):
+                failed.append(f'[ROLES] {d.name} has permissions or is above GamerHQ; not used.')
+                continue
+            if role.hoist or role.mentionable:
+                await role.edit(hoist=False, mentionable=False, reason=REASON)
+        except discord.HTTPException:
+            failed.append(f'[ROLES] {d.name} could not be created; check Manage Roles.')
+            continue
+        db.set_setting(setting_key(guild, d), str(role.id))
+        result[d.key] = role
+    return result
+
+
+async def _colour_groups(guild, groups, changed, failed):
+    count = 0
+    for d in DIVIDERS:
+        for role in groups.get(d.key, ()):
+            colour = getattr(role, 'colour', None)
+            if colour is None or getattr(colour, 'value', 1) != 0:
+                continue  # an owner-chosen colour is kept
+            try:
+                await role.edit(colour=discord.Colour(d.colour), reason=REASON)
+                count += 1
+            except discord.HTTPException:
+                failed.append(f'[ROLES] Colour for {role.name} could not be set.')
+    if count:
+        changed.append(f'[ROLES] Gave {count} grouped role(s) their group colour')
+
+
+async def sync_member(member, groups=None, dividers=None):
+    """Add/remove dividers so they match the member's grouped roles. Returns True if changed."""
+    if getattr(member, 'bot', False):
+        return False
+    guild = member.guild
+    dividers = divider_roles(guild) if dividers is None else dividers
+    if not dividers:
+        return False
+    groups = grouped_roles(guild) if groups is None else groups
+    async with _locks.setdefault((guild.id, member.id), asyncio.Lock()):
+        wanted = wanted_dividers(member, groups, dividers)
+        held = {r for r in member.roles if r in set(dividers.values())}
+        add = [r for r in wanted if r not in held]
+        remove = [r for r in held if r not in wanted]
+        if add:
+            await member.add_roles(*add, reason=REASON)
+        if remove:
+            await member.remove_roles(*remove, reason=REASON)
+        return bool(add or remove)
+
+
+async def sync_all(guild, groups=None, dividers=None):
+    dividers = divider_roles(guild) if dividers is None else dividers
+    groups = grouped_roles(guild) if groups is None else groups
+    done = 0
+    for member in list(getattr(guild, 'members', ())):
+        try:
+            if await sync_member(member, groups, dividers):
+                done += 1
+        except Exception:  # background task: one member never stops the rest
+            log.warning('Profile divider sync failed guild=%s member=%s', guild.id, getattr(member, 'id', None))
+    return done
+
+
+def start_backfill(guild, groups=None, dividers=None):
+    task = _backfills.get(guild.id)
+    if task is not None and not task.done():
+        return False
+    # Resolve now, inside the caller's tenant scope.
+    dividers = divider_roles(guild) if dividers is None else dividers
+    groups = grouped_roles(guild) if groups is None else groups
+    _backfills[guild.id] = asyncio.create_task(sync_all(guild, groups, dividers))
+    return True
+
+
+async def ensure(guild, changed, failed):
+    """Apply Template step: dividers, group colours, order, then member backfill."""
+    try:
+        dividers = await _ensure_dividers(guild, changed, failed)
+        if not dividers:
+            return
+        groups = grouped_roles(guild)
+        await _colour_groups(guild, groups, changed, failed)
+        wanted = desired_positions(guild, groups, dividers)
+        if wanted:
+            try:
+                await guild.edit_role_positions(positions=wanted, reason=REASON)
+                changed.append('[ROLES] Sorted roles into profile groups')
+            except discord.HTTPException:
+                failed.append('[ROLES] Roles could not be sorted. Move GamerHQ higher and run Apply Template again.')
+        start_backfill(guild, groups, dividers)  # quiet: runs on every apply
+    except Exception:
+        log.exception('Profile dividers failed guild=%s', getattr(guild, 'id', None))
+        failed.append('[ROLES] Profile role groups could not be checked; run Apply Template again.')
+
+
+def pending(guild):
+    """Read-only preview note for Apply Template."""
+    missing = [d.name for d in DIVIDERS if divider_role(guild, d) is None]
+    if missing:
+        return [f'Profile: group roles under {len(missing)} divider role(s) ({", ".join(missing)})']
+    return []
