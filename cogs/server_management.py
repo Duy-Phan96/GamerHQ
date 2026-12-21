@@ -23,9 +23,12 @@ MANAGE_AREAS = (
     ('Server & Structure', 'Check the server, set up or repair channels and roles, review permissions.', (
         ('Server Check', 'server_check', False), ('Server Structure', 'structure', False),
         ('Roles & Permissions', 'roles', False), ('Host Permission Check', 'host_permissions', True))),
-    ('Members', 'Member onboarding, rules gate and tutorial for new members, booster perks and the Support entry.', (
+    ('Members', 'Member onboarding, booster perks and the Support entry.', (
         ('Member Onboarding', 'member_onboarding', False), ('Server Boosters', 'server_boosters', False),
-        ('Support & Requests', 'support_entries', True), ('Rules Gate & Tutorial', 'rules_gate', True))),
+        ('Support & Requests', 'support_entries', True)),
+        # 'Rules Gate & Tutorial' (rules_gate) frozen by the owner 2026-12-21: the
+        # tutorial is being redesigned; the gate stays off and has no menu entry.
+        ),
     ('Community Features', 'Games, Skills such as XP & Progression and Events, pinned messages, lobbies and external bots.', (
         ('Games', 'games', False), ('Skills', 'skills', False), ('Managed Messages', 'messages', False),
         ('Lobby Admin', 'lobby_admin', False), ('Integrations', 'integrations', False))),
