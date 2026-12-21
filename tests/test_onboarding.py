@@ -449,7 +449,7 @@ class OnboardingTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('/help', text)
         self.assertNotIn('/lobby', text)
         self.assertNotIn('/game suggest', text)
-        self.assertIn('`m!play` / `p!play`', text)
+        self.assertIn('`m!play` or `p!play`', text)
         self.assertNotIn('p!leave', text)
         self.assertLess(len(text), 2000)
         self.groups.clear()
@@ -466,7 +466,7 @@ class OnboardingTests(unittest.IsolatedAsyncioTestCase):
         mention = '<#18446744073709551615>'
         channel = SimpleNamespace(mention=mention)
         with (
-            patch('services.community_structure_service.mention', return_value=mention),
+            patch('services.community_structure_service.channel_link', return_value=mention),
             patch('services.ticket_service.mapped', return_value=channel),
             patch('services.support_service.resolve', return_value=channel),
         ):
@@ -479,6 +479,18 @@ class OnboardingTests(unittest.IsolatedAsyncioTestCase):
                     self.assertLessEqual(len(text.encode('utf-16-le')) // 2, 2000)
                     self.assertEqual('/voice manage' in text, voice_board is None)
                     self.assertIn('## 🏆 XP & Ranks', text)
+                    self.assertIn('## 💡 More', text)
+
+    def test_guide_links_channels_outside_core_categories(self):
+        # Owner 2026-12-21: #server-boosters and the marketplace were plain text.
+        from types import SimpleNamespace as NS
+        from services.community_structure_service import guide_text
+        extra = [NS(name=n, mention=f'<#{900 + i}>', category=None)
+                 for i, n in enumerate(('💎・server-boosters', '📰・gaming-news', '🔥・gaming-deals', '🎁・free-games'))]
+        self.guild.text_channels.extend(extra)
+        text = guide_text(self.guild)
+        for channel in extra:
+            self.assertIn(channel.mention, text)
 
 
 if __name__ == '__main__': unittest.main()
