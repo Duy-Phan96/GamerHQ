@@ -43,6 +43,21 @@ class EventCreationPolicyTests(unittest.IsolatedAsyncioTestCase):
         db.set_setting('team_recruitment_role:4242:EVENT_MANAGER_APPLICATION', '')
         self.assertFalse(event_manager.can_create_events(member(4, guild=self.guild, roles=(700,))))
 
+    def test_event_manager_manages_all_member_events(self):
+        # Owner 2026-12-21: the event team manages other people's events too.
+        event = {"ownerId": "9", "official": False}
+        self.assertTrue(event_manager.can_manage(member(4, guild=self.guild, roles=(700,)), event))
+        self.assertTrue(event_manager.can_manage(member(9, guild=self.guild), event))
+        self.assertFalse(event_manager.can_manage(member(5, guild=self.guild), event))
+        self.assertFalse(event_manager.can_manage(member(6, guild=self.guild, roles=(800,)), event))
+        # Official events follow the skill's actor-scoped answer.
+        official = {"ownerId": "9", "official": True}
+        self.assertFalse(event_manager.can_manage(member(4, guild=self.guild, roles=(700,)), official))
+        self.assertTrue(event_manager.can_manage(member(4, guild=self.guild, roles=(700,)),
+                                                 {**official, "canManageOfficial": True}))
+        db.set_setting('team_recruitment_role:4242:EVENT_MANAGER_APPLICATION', '')
+        self.assertFalse(event_manager.can_manage(member(4, guild=self.guild, roles=(700,)), event))
+
     def interaction(self, user):
         interaction = MagicMock()
         interaction.guild, interaction.user = self.guild, user
@@ -83,3 +98,10 @@ class EventCreationPolicyTests(unittest.IsolatedAsyncioTestCase):
         other.response.send_modal = AsyncMock()
         await view.suggest.callback(other)
         other.response.send_modal.assert_not_awaited()
+
+
+def test_configure_dialog_separates_event_team_from_staff():
+    from cogs.tickets import ROLE_SCOPE
+    text = ROLE_SCOPE['EVENT_MANAGER_APPLICATION']
+    assert 'manages all events' in text and 'Not Staff' in text
+    assert 'counts as Staff' in ROLE_SCOPE['MODERATOR_APPLICATION']
