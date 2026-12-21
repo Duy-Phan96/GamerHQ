@@ -12,6 +12,7 @@ from cogs.report_views import ReportErrors
 from skill_runtime.contracts.schedule import DailySchedule, IntervalSchedule, WeeklySchedule, schedule_from_dict
 
 TITLE = ('# ⚙️ GamerHQ Server Management\nChoose an area. Every change shows a preview first.\n'
+         '• **Update Server** (owner) — one preview of everything the template sets up, then **Apply Template**\n'
          '• **Server & Structure** — check, set up or repair channels, roles and permissions\n'
          '• **Members** — onboarding, boosters and support\n'
          '• **Community Features** — games, Skills (XP, events), pinned messages, lobbies, bots\n'
@@ -55,7 +56,7 @@ def friendly_plan(view):
     from services.server_operations import PHASE_TITLES, needs_repair
     mode = view.draft['mode']
     scope = view.draft.get('scope')
-    title = PHASE_TITLES.get(scope) or {'setup': 'Add Missing Resources', 'repair': 'Fix Common Issues', 'reconcile': 'Review Structure'}[mode]
+    title = PHASE_TITLES.get(scope) or {'setup': 'Add Missing Resources', 'repair': 'Preview Fixes', 'reconcile': 'Review Structure'}[mode]
     if scope == 'messages' and mode == 'reconcile':
         title = 'Review Existing Managed Messages'
     lines = ['# ' + title, 'Review every page. Changes require confirmation; resources that change during review are skipped.']
@@ -215,12 +216,22 @@ class HostPermissionView(Menu):
 class ManagementView(Menu):
     def __init__(self, guild, actor_id):
         super().__init__(guild, actor_id)
+        if actor_id == guild.owner_id:
+            self.action('Update Server', self.update_server, style=discord.ButtonStyle.success)
         for area in MANAGE_AREAS:
             async def open_area(interaction, selected=area):
                 view = ManageAreaView(self.guild, self.admin_id, selected)
                 await interaction.response.edit_message(content=view.text(), view=view)
             self.action(area[0], open_area, style=discord.ButtonStyle.primary)
         self.action('Help', self.features)
+
+    async def update_server(self, interaction):
+        """Owner shortcut: the full template preview; nothing changes before Apply Template."""
+        if interaction.user.id != self.guild.owner_id:
+            return await interaction.response.send_message(
+                'Only the server owner can update the server structure.', ephemeral=True)
+        from services.server_templates import GAMERHQ
+        await ServerTemplatesView(self.guild, self.admin_id).preview(interaction, GAMERHQ)
 
     async def server_check(self, interaction):
         from cogs.health import open_server_check
@@ -282,7 +293,8 @@ class ManagementView(Menu):
     async def features(self, interaction):
         import config
         await interaction.response.edit_message(content='# ❓ Help\n'
-            '• Create or repair channels, roles, `#xp-progression`: **Server & Structure → Server Structure**\n'
+            '• Create or repair channels, roles, `#xp-progression` (owner): **Update Server** → **Apply Template**\n'
+            '• Partial previews and repairs: **Server & Structure → Server Structure → Advanced Settings**\n'
             '• Something looks wrong: **Server & Structure → Server Check**\n'
             '• XP, ranks, Say Thanks, Public Board: **Community Features → Skills → XP & Progression → Configure**\n'
             '• Games and game channels: **Community Features → Games**, or `/game-admin set-visible`\n'
@@ -389,7 +401,7 @@ class MemberOnboardingView(Menu):
         super().__init__(guild, actor_id)
         self.action("Manage Questions", self.manage_questions)
         self.action("Preview Questions", self.preview_questions)
-        self.action("Review Profile Repair", self.review_repair)
+        self.action("Preview Profile Repair", self.review_repair)
         self.action("Discord Setup Guide", self.discord_guide)
         if actor_id == guild.owner_id:
             self.action("Preview Native Setup", self.native_setup)
@@ -1158,7 +1170,7 @@ async def open_server_boosters(interaction, guild, actor_id):
 class ServerBoostersView(Menu):
     def __init__(self, guild, actor_id):
         super().__init__(guild, actor_id)
-        self.action("Review Setup / Repair", self.review)
+        self.action("Preview Booster Setup", self.review)
         self.action("Back to Management", self.back)
 
     async def review(self, interaction):
@@ -2710,9 +2722,13 @@ class ServerTemplatesView(Menu):
             self.action(label, use, style=discord.ButtonStyle.primary)
         self.action('Advanced Settings', self.advanced)
         self.action('Optional Modules', self.optional_modules)
-        self.action('Manage Skills', self.skills)
+        self.action('Skills', self.skills)
         self.action('Host Permission Check', self.host_permissions)
         self.action('Review System Messages', self.system_messages, row=1)
+        self.action('Back to Management', self.back_to_management, row=1)
+
+    async def back_to_management(self, interaction):
+        await interaction.response.edit_message(content=TITLE, view=ManagementView(self.guild, self.admin_id))
 
     async def system_messages(self, interaction):
         if not await self.interaction_check(interaction):
@@ -2844,6 +2860,11 @@ class TemplateModulesView(Menu):
                 view = OperationsView(self.guild, draft, interaction.client, friendly=True)
                 await interaction.edit_original_response(**view.preview_message(include_report=True))
             self.action('Preview ' + section, review)
+        self.action('Back', self.back)
+
+    async def back(self, interaction):
+        view = ServerTemplatesView(self.guild, self.admin_id)
+        await interaction.response.edit_message(content=view.text(), view=view)
 
     async def interaction_check(self, interaction):
         return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id
@@ -2985,7 +3006,7 @@ class StructureView(Menu):
     def __init__(self, guild, actor_id):
         super().__init__(guild, actor_id)
         from services.server_operations import PHASE_TITLES
-        entries = [('Review Structure', 'reconcile', 'structure'), ('Fix Common Issues', 'repair', None)]
+        entries = [('Review Structure', 'reconcile', 'structure'), ('Preview Fixes', 'repair', None)]
         if actor_id == guild.owner_id:
             entries.insert(0, (PHASE_TITLES['bulk'], 'setup', 'bulk'))
             entries.extend((PHASE_TITLES[scope], mode, scope) for mode, scope in (
@@ -2999,7 +3020,7 @@ class StructureView(Menu):
         if actor_id == guild.owner_id:
             self.action('Removed Resources', self.removed_resources)
             self.action('Setup Wizard', self.wizard)
-        self.action('Review Duplicate Messages', self.duplicates)
+        self.action('Preview Duplicate Cleanup', self.duplicates)
         self.action('Back to Management', self.back)
 
     async def removed_resources(self, interaction):
@@ -3043,6 +3064,10 @@ class IntegrationsView(Menu):
                 await interaction.response.edit_message(content='Select the installed bot member for this integration.',
                     view=SelectBotView(self.guild, self.admin_id, selected))
             self.action(label, select)
+        self.action('Back to Management', self.back, row=4)
+
+    async def back(self, interaction):
+        await interaction.response.edit_message(content=TITLE, view=ManagementView(self.guild, self.admin_id))
 
 
 class BotPicker(discord.ui.UserSelect):
@@ -3099,7 +3124,7 @@ class ConfirmBotView(Menu):
             from services.bot_group_service import LABELS
             await emit(self.guild, 'integration:' + uuid.uuid4().hex, '🔌 Integration Updated',
                 LABELS[self.integration] + ' bot assignment saved. Review permissions in `/server manage`.')
-        await interaction.edit_original_response(content='Bot assignment saved. Review Structure / Fix Common Issues to preview permissions.', view=StructureView(self.guild, self.admin_id))
+        await interaction.edit_original_response(content='Bot assignment saved. Review Structure / Preview Fixes to preview permissions.', view=StructureView(self.guild, self.admin_id))
 
 
 class SetupCompleteView(Menu):

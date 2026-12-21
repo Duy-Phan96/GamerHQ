@@ -172,7 +172,7 @@ def status_text(guild):
         f"• Public channels still to hide for Rules Pending: {len(s['restrict'])}",
     ]
     if s['start_here'] is None and s['tutorial'] is None:
-        lines.append('⚠️ START HERE category not found. Run Server Structure first.')
+        lines.append('⚠️ START HERE category not found. Run Update Server in /server manage first.')
     return '\n'.join(lines)[:1950]
 
 
@@ -227,7 +227,7 @@ async def _ensure_tutorial(guild, newcomer, pending):
         return channel, False
     category = core_category(guild, 'start-here')
     if category is None:
-        raise ServerMessageError('START HERE category not found. Run Server Structure first.')
+        raise ServerMessageError('START HERE category not found. Run Update Server in /server manage first.')
     matches = [c for c in category.text_channels if alias(c.name) == TUTORIAL_KEY]
     if len(matches) > 1:
         raise ServerMessageError('Multiple #tutorial channels exist; review them manually.')

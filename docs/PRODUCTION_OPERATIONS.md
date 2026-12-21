@@ -19,9 +19,9 @@ Integrations, Managed Messages, Features and Server Log. The landing panel does
 not scan Discord messages. Structure uses the gateway cache and read-only SQLite.
 
 **Review Structure** links existing resources after preview/confirmation. Ambiguous
-matches show readable channel/category choices. **Fix Common Issues** previews
+matches show readable channel/category choices. **Preview Fixes** previews
 placement, scoped permissions and managed-message repairs. The owner can separately
-preview missing resources. **Review Duplicate Messages** runs the existing bounded
+preview missing resources. **Preview Duplicate Cleanup** runs the existing bounded
 scan and explicit pair-by-pair keep/remove confirmation; there is no bulk deletion.
 After linking channels, review again to discover their messages. Normal views hide
 internal statuses, mapping keys and fingerprints. Features routes to existing
@@ -127,8 +127,8 @@ container health and private process logs remain necessary. No role/LFG join spa
 2. Deploy reviewed code using the update script and inspect container health.
 3. Open `/server manage` → Server Structure → Review Structure.
 4. Review candidates, resolve ambiguity and confirm the chosen mappings. Rescan after linking structural resources.
-5. Use **Review Duplicate Messages**; other structure warnings do not block unrelated duplicate groups. **Review Structure** returns to mapping review.
-6. Use **Fix Common Issues**, review the plan and confirm. Owners can separately **Preview Missing Resources**, then rescan.
+5. Use **Preview Duplicate Cleanup**; other structure warnings do not block unrelated duplicate groups. **Review Structure** returns to mapping review.
+6. Use **Preview Fixes**, review the plan and confirm. Owners can separately **Preview Missing Resources**, then rescan.
 7. Verify ordinary-member/private-channel access. For unresolved issues use `/server dev` → Health. Review findings are not permission to delete or recreate resources.
 
 ## Backups

@@ -1,6 +1,6 @@
 # Admin menus: `/server manage` and `/server dev`
 
-_Verified against code on 2026-12-16 (`develop` 71a0865 + area menus)._
+_Verified against code on 2026-12-21 (`develop` dfcc2a0 + Admin UX step 2)._
 
 **Binding reference for every person and AI agent.** Before you send the owner a
 click-by-click guide, check the button names here **and** in the code listed below.
@@ -23,28 +23,35 @@ Source of truth in code:
 
 ## Known pitfalls
 
-- **There is no "Update/Repair" button.** The old *Repair / Setup* panel
+- **There is no "Update/Repair" button** (the owner shortcut is called **Update Server**). The old *Repair / Setup* panel
   (`ServerSetupView` in `cogs/server.py`) is not opened by any command. Code that runs
   in `services/server_setup_service.repair_server` is therefore **not** reachable from
   Discord directly; since #622, **Apply Template** runs the same follow-up (XP channel,
-  rank roles, forum starter posts). Owner path to create or repair structure: `/server manage` → **Server &
-  Structure** → **Server Structure** → **Use Template** / **Resume Setup** / **Preview Setup** → **Apply
-  Template**.
+  rank roles, forum starter posts). Owner path to create or repair structure: `/server manage` → **Update Server** →
+  **Apply Template**.
 - *Server Structure* looks different for owner and admins: the owner gets the
   template screen, admins get the *Server Structure* review screen.
 - `/server repair` and `/server reconcile` are separate slash commands that open the
   same previews as **Repair** and **Reconcile** in `/server dev`.
+- **Button wording (since 2026-12-21):** *Review …* = read-only look, *Preview …* = shows
+  planned changes, nothing changed yet, *Apply …* / *Confirm …* / *Delete …* = changes
+  Discord. Sub-screens have **Back** or **Back to Management**.
 - Every change is a preview first. Nothing changes until a confirm button
   (for example **Apply Template**, **Confirm …**) is pressed.
 
 ## `/server manage`
 
-Owner or admin. Opens *GamerHQ Server Management* with **five area buttons**
-(grouped since 2026-12-16, see *Admin UX simplification* in the roadmap). Each area
-opens a sub-menu with **Back to Management**.
+Owner or admin. Opens *GamerHQ Server Management*. The owner sees **Update Server**
+first, then **five area buttons** (grouped since 2026-12-16, see *Admin UX
+simplification* in the roadmap). Each area opens a sub-menu with **Back to Management**.
 
-Example path for the owner: `/server manage` → **Server & Structure** →
-**Server Structure** → **Use Template** / **Resume Setup** / **Preview Setup** → **Apply Template**.
+Fastest owner path to create or repair everything: `/server manage` → **Update Server**
+→ check the preview → **Apply Template**. (Longer path, same result: **Server &
+Structure** → **Server Structure** → **Use Template** / **Resume Setup** / **Preview Setup**.)
+
+| Start button | Who | What it does |
+| --- | --- | --- |
+| **Update Server** | owner only | Opens the full template preview directly (same as **Use Template** / **Resume Setup** / **Preview Setup**). Nothing changes until **Apply Template**. |
 
 | Area button | Buttons inside |
 | --- | --- |
@@ -62,14 +69,14 @@ What each button does:
 | **Server Structure** | owner/admin | Owner: *Server Templates* screen (see below). Admin: *Server Structure* review (= *Advanced Server Structure* without owner-only buttons). |
 | **Roles & Permissions** | owner/admin | **Sync Roles**, **Cleanup Roles**, **View Roles**, **Cancel**. Same as `/server roles`. **Cleanup Roles** lists safe candidates (old GamerHQ duplicates, roles of hidden games, duplicate moderator roles); select in the dropdown → **Continue** → **Delete Selected Roles**. Moderator duplicates are merged into the Moderator role first. |
 | **Host Permission Check** | owner only | Read-only check of the bot's server-level permissions. **Review Discord Authorization** (only if missing), **Refresh Permissions**, **Back**. |
-| **Member Onboarding** | owner/admin | **Manage Questions**, **Preview Questions**, **Review Profile Repair**, **Discord Setup Guide**, **Preview Native Setup**, **Back to Management**. |
-| **Server Boosters** | owner/admin | **Review Setup / Repair** (booster role and perks), **Back to Management**. |
+| **Member Onboarding** | owner/admin | **Manage Questions**, **Preview Questions**, **Preview Profile Repair**, **Discord Setup Guide**, **Preview Native Setup**, **Back to Management**. |
+| **Server Boosters** | owner/admin | **Preview Booster Setup** (booster role and perks), **Back to Management**. |
 | **Support & Requests** | owner only | Checks and repairs the Support entry (tickets). |
 | **Games** | owner/admin | *Game Management*: **Manage Visible Games**, **Set up Games Channels**, **Game System Migration**, **Game Library**, **Game Channels**, **Channel Candidates**, **Create Game Channel**, **Migrate Legacy Game Chats**, **Remove Game Channel**, **Suggested Games**, **Back**. Owner also: **Initialize Default Games**, **Initialize Missing Chats**, **Review Compact Catalog**, **Compact Games Layout**, **Split Games by Letter**, **Group Game Franchises**. |
 | **Skills** | owner/admin | Dropdown *Choose a Skill*, then Skill details: **Review Enable** / **Review Disable**, **Configure**, **Review Public Events** (Event Manager), **Back to Skills**. |
 | **Managed Messages** | owner/admin | Editor for GamerHQ pinned messages and buttons (same as `/server pinned-messages`). |
 | **Lobby Admin** | owner/admin | Lobby / temporary voice administration. |
-| **Integrations** | owner/admin | One button per external bot type (for example Music Bots); select the bot, then **Confirm Bot**. |
+| **Integrations** | owner/admin | One button per external bot type (for example Music Bots); select the bot, then **Confirm Bot**; **Back to Management**. |
 | **Server Log** | owner/admin | Shows the private STAFF log channel; opens the *Server Structure* review if it needs attention. |
 | **Owner Change Log** | owner only | Owner change log management. |
 
@@ -85,10 +92,11 @@ What each button does:
 | --- | --- |
 | **Use Template** / **Resume Setup** / **Preview Setup** | One button, label depends on progress (not started / partly applied / complete). Builds a preview of the *GamerHQ Gaming Community* template: categories, channels, roles, boards and pins; after apply it also runs the follow-up for `#xp-progression`, rank roles, forum starter posts (#622) and the profile role groups (divider roles, sorting, colours). Then **Apply Template** (confirm), **Full Report**, **Copy Report**, **Review Pin Permissions**, **Cancel**. After apply: **Back to Templates**. |
 | **Advanced Settings** | Opens *Advanced Server Structure* (table below). |
-| **Optional Modules** | **Preview Marketplace**, **Preview Affiliate Stats**. |
-| **Manage Skills** | Same as **Skills** in `/server manage`. |
+| **Optional Modules** | **Preview Marketplace**, **Preview Affiliate Stats**, **Back**. |
+| **Skills** | Same as **Skills** in `/server manage`. |
 | **Host Permission Check** | Same as in `/server manage`. |
 | **Review System Messages** | Recommended Discord system message channel; **Confirm System Messages**, **Back**. |
+| **Back to Management** | Back to `/server manage`. |
 
 ### Advanced Server Structure / admin *Server Structure*
 
@@ -96,7 +104,7 @@ What each button does:
 | --- | --- | --- |
 | **Setup All Missing** | owner | Preview creating every missing managed resource. |
 | **Review Structure** | owner/admin | Reconcile preview: link existing channels/roles, no create or delete. |
-| **Fix Common Issues** | owner/admin | Repair preview for already linked resources. |
+| **Preview Fixes** | owner/admin | Repair preview for already linked resources. |
 | **Preview Missing Categories & Roles** | owner | Setup preview, foundations only. |
 | **Preview Missing Channels** | owner | Setup preview, channels only. |
 | **Preview Reused Channel Placement** | owner | Repair preview, channel placement only. |
@@ -104,7 +112,7 @@ What each button does:
 | **Review Existing Managed Messages** | owner | Reconcile preview for managed messages. |
 | **Removed Resources** | owner | Restore preview for intentionally removed channels. |
 | **Setup Wizard** | owner | Step-by-step guide (**Open Section**, **Next**, **Back**, **Finish Setup**). |
-| **Review Duplicate Messages** | owner/admin | Scan for duplicate managed messages, cleanup after confirm. |
+| **Preview Duplicate Cleanup** | owner/admin | Scan for duplicate managed messages, cleanup after confirm. |
 | **Back to Management** | owner/admin | Back to `/server manage`. |
 
 ## `/server dev`
