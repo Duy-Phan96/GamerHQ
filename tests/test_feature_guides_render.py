@@ -71,3 +71,21 @@ class LegacyCleanupTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('faq', [key for key, _ in feature_guides.guides()])
         self.assertTrue(faq_channel.text().startswith(faq_channel.TITLE))
         self.assertLess(len(faq_channel.text()), feature_guides.MESSAGE_LIMIT)
+
+
+class FaqMissingFileTests(unittest.IsolatedAsyncioTestCase):
+    async def test_missing_faq_text_never_breaks_apply_template(self):
+        # RC41 Production: data/faq was not in the image (FileNotFoundError).
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest import mock
+        import discord
+        from database import db
+        from services import faq_channel
+        db.init_db()
+        channel = mock.MagicMock(spec=discord.TextChannel)
+        guild = SimpleNamespace(id=777, get_channel=lambda _id: channel)
+        db.set_setting(faq_channel.channel_key(guild), '123')
+        with mock.patch.object(faq_channel, 'SOURCE', Path('/nonexistent/faq.md')), \
+             mock.patch('services.channel_change_service.removed', return_value=False):
+            self.assertIsNone(await faq_channel.publish(guild))
