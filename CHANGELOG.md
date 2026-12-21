@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Rules layout (owner 2026-12-21 after RC45): rule titles are small headings like in `#guide`; the bold titles showed an empty line before their text in Discord. Same wording. Owner: **Rules → Reset to Default → Confirm Reset** once after the release.
 - Admin UX step 2 (owner choice 2026-12-21): `/server manage` starts with **Update Server** for the owner (full template preview in one click, nothing changes before **Apply Template**); Server Templates, Integrations and Optional Modules get a Back button; button words follow one rule (*Review* = read-only, *Preview* = planned changes): **Preview Fixes**, **Preview Duplicate Cleanup**, **Preview Booster Setup**, **Preview Profile Repair**, **Skills**. Bot hints name the new menu paths. `docs/ADMIN_MENUS.md` updated.
 
 ## [1.0.0-beta.2-rc45] - 2026-12-21
