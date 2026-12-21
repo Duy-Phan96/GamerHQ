@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc44] - 2026-12-21
+
+Host-only release on the RC43 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Cherry-picks #703, #702, #704 on RC43; still without the rules gate / tutorial (#688, frozen). No announcement file (acceptance first).
+
+- **Friendlier default Rules** (owner request 2026-12-21): same 8 topics in a more relaxed tone. Rule 2 now says GamerHQ is international, public chats stay in English, a few words in another language are fine in moderation. Servers with customized Rules keep their text; to adopt it use **Managed Messages** → Rules → **Reset to Default**.
+- **Boost thank-you** (owner 2026-12-21): every boost (repeated ones too) posts a thank-you in `#server-boosters` that mentions the booster, with 2,500 XP, the VIP role and the boost count. Each boost is thanked once.
+- **SUPPORT GAMERHQ fix** (RC43 Production: `#server-promotion` was not created by Apply Template): Apply Template now creates a missing support channel itself inside 💜 SUPPORT GAMERHQ, or says which public same-name channel elsewhere blocks it (never moves it); a private same-name channel such as a staff-only `#server-promotion` in STAFF is ignored. The three channels are sorted Boosters, Promotion, Donations.
+- `#guide` polish (owner 2026-12-21 after RC43): links to channels outside START HERE/COMMUNITY now work (`#server-boosters`, `#server-promotion`, marketplace `#gaming-news` / `#gaming-deals` / `#free-games` were plain text), the cramped last line became a short **💡 More** list, and **Apply Template** refreshes the guide after it creates SUPPORT GAMERHQ (the guide was refreshed on start, before those channels existed).
+
 ## [1.0.0-beta.2-rc43] - 2026-12-21
 
 Host-only release on the RC42 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Cherry-picks #694, #696, #695, #697 on RC42; the rules gate / tutorial / private voice (#688) are not included (Staging test open). No release announcement file: owner rule 2026-12-21, announce only after acceptance via `data/bot_posts/`.
