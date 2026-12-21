@@ -147,8 +147,11 @@ def _destination(guild, channel, game_name=None):
     for slot, parent in splits:
         if channel and channel.category_id == parent.id:
             return slot, parent, 'keep', _slot_mappings(guild, slot)
-    # Alphabetical split: a chat that does not exist yet goes to its letter range.
-    slot = channels.split_slot(game_name) if channels.split_active(guild) and channel is None and game_name else None
+    # Alphabetical split: a chat that does not exist yet, or that comes back
+    # from the staff-only Game Archive, goes to its letter range.
+    archive = channels.archive_category(guild) if channel is not None else None
+    returning = channel is None or (archive is not None and channel.category_id == archive.id)
+    slot = channels.split_slot(game_name) if channels.split_active(guild) and returning and game_name else None
     if slot:
         parent = dict(splits).get(slot)
         if parent is None:
@@ -1255,6 +1258,15 @@ def _split_layout(guild, actor):
     if channel_inventory.total_count(guild) + len(missing) > SERVER_CHANNEL_LIMIT:
         raise ValueError('The server channel limit leaves no space for the new Games categories.')
     by_id = {primary.id: None, **{p.id: slot for slot, p in splits.items()}}
+    # Hidden game chats go to the staff-only Game Archive (owner 2026-12-20);
+    # shown games whose chat is still archived come back to their range.
+    archive = channels.archive_category(guild)
+    if archive is not None:
+        if archive.id in by_id:
+            raise ValueError('Games category mappings conflict.')
+        by_id[archive.id] = ARCHIVE
+    elif any(alias(c.name) == alias(ARCHIVE_NAME) for c in guild.categories):
+        raise ValueError('A Game Archive category exists without a GamerHQ mapping. Review it first.')
     owners = {}
     for game in db.get_all_games():
         cid = game.get('channel_id')
@@ -1263,7 +1275,8 @@ def _split_layout(guild, actor):
                 raise ValueError('A game chat has duplicate ownership.')
             owners[cid] = game
     counts = {None: channels.child_count(guild, primary),
-              **{slot: channels.child_count(guild, p) for slot, p in splits.items()}}
+              **{slot: channels.child_count(guild, p) for slot, p in splits.items()},
+              **({ARCHIVE: channels.child_count(guild, archive)} if archive else {})}
     moves = []
     for room in sorted((c for c in guild.channels if getattr(c, 'category_id', None) in by_id),
                        key=lambda c: c.id):
@@ -1272,7 +1285,11 @@ def _split_layout(guild, actor):
             continue  # unrelated utility channels keep their place
         if not isinstance(room, discord.TextChannel):
             raise ValueError(f"{game['name']}: the mapped game chat is not a text channel.")
-        target, current = channels.split_slot(game['name']), by_id[room.category_id]
+        current = by_id[room.category_id]
+        hidden = not _selected(game) and db.get_setting(channels.hidden_key(guild, game['id'])) == '1'
+        if current == ARCHIVE and not hidden and not _selected(game):
+            continue  # neither shown nor confirmed hidden: leave it for review
+        target = ARCHIVE if hidden else channels.split_slot(game['name'])
         if current != target:
             channels.dependencies(game['id'], room.id)
             counts[current] -= 1
@@ -1280,13 +1297,14 @@ def _split_layout(guild, actor):
             moves.append(dict(game=game, channel_id=room.id, signature=_signature(room), target=target))
     for slot, count in counts.items():
         if count > CATEGORY_LIMIT:
-            label = channels.range_label(slot) if slot else channels.PRIMARY_SPLIT_LABEL
-            raise ValueError(f'{label} would exceed 50 channels. Hide games first.')
+            raise ValueError(f'{_target_label(slot)} would exceed 50 channels. Hide games first.')
     moves.sort(key=lambda row: row['game']['name'].casefold())
     return dict(guild_id=guild.id, actor_id=actor.id, primary_id=primary.id,
                 primary_signature=_signature(primary), mappings=mappings,
                 splits={slot: (p.id, _signature(p)) for slot, p in splits.items()},
                 missing=missing, moves=moves, active=channels.split_active(guild),
+                archive_id=archive.id if archive else None,
+                create_archive=archive is None and any(r['target'] == ARCHIVE for r in moves),
                 rename=primary.name != channels.PRIMARY_SPLIT_LABEL)
 
 
@@ -1296,6 +1314,8 @@ async def preview_split_layout(guild, actor):
 
 
 def _target_label(slot):
+    if slot == ARCHIVE:
+        return ARCHIVE_NAME + ' (staff only)'
     return channels.range_label(slot) if slot else channels.PRIMARY_SPLIT_LABEL
 
 
@@ -1307,6 +1327,8 @@ def split_layout_description(draft):
              'Roles, access, messages and channel IDs stay intact. Nothing is deleted.']
     for slot in draft['missing']:
         lines.append('• Create category ' + channels.range_label(slot))
+    if draft.get('create_archive'):
+        lines.append('• Create the staff-only category ' + ARCHIVE_NAME + ' for hidden games')
     if draft['rename']:
         lines.append('• Rename the Games category to ' + channels.PRIMARY_SPLIT_LABEL)
     for row in draft['moves']:
@@ -1318,6 +1340,10 @@ def split_layout_description(draft):
 
 def split_layout_pending(draft):
     return bool(draft['moves'] or draft['rename'] or draft['missing'] or not draft['active'])
+
+
+ARCHIVE = 'archive'
+
 
 
 async def apply_split_layout(guild, actor, draft):
@@ -1332,7 +1358,8 @@ async def apply_split_layout(guild, actor, draft):
             await locks.enter_async_context(area_lock(gid))
         fresh = await _snapshot(guild)
         current = _split_layout(fresh, actor)
-        for key in ('primary_id', 'primary_signature', 'mappings', 'splits', 'missing', 'moves'):
+        for key in ('primary_id', 'primary_signature', 'mappings', 'splits', 'missing', 'moves',
+                    'archive_id', 'create_archive'):
             if current[key] != draft[key]:
                 raise ValueError('The Games layout changed. Open a fresh preview.')
         primary = fresh.get_channel(current['primary_id'])
@@ -1349,6 +1376,17 @@ async def apply_split_layout(guild, actor, draft):
             db.set_setting(channels.split_key(guild, slot), str(created.id))
             runtime.save_runtime_state(guild, 'category', f'games-{slot}', runtime.snapshot_category(created))
             parents[slot] = created
+            fresh = _replace(fresh, created)
+        if current['archive_id']:
+            parents[ARCHIVE] = fresh.get_channel(current['archive_id'])
+        elif current['create_archive']:
+            policy = channels.overwrites(fresh, None, None, visible=False)
+            created = await _reserved_create(fresh, f'games_category_creation:{guild.id}:archive',
+                lambda: guild.create_category(ARCHIVE_NAME, overwrites=policy, position=position + 1,
+                                              reason='GamerHQ confirmed private game archive'))
+            db.set_setting(channels.archive_key(guild), str(created.id))
+            runtime.save_runtime_state(guild, 'category', 'game-archive', runtime.snapshot_category(created))
+            parents[ARCHIVE] = created
             fresh = _replace(fresh, created)
         db.set_setting(channels.split_active_key(guild), '1')
         for row in current['moves']:

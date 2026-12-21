@@ -4,6 +4,7 @@
 
 - **Rules gate and tutorial for new members** (owner decision 2026-12-21). Owner-only `/server manage` → **Members** → **Rules Gate & Tutorial** → **Preview Enable** → **Confirm Enable** creates the roles *📜 Rules Pending* and *🌱 New Member* (no permissions) and `#🎓・tutorial` in START HERE with a pinned panel (**Accept Rules**, **Take the Tour**, **Finish Tutorial**). While the gate is on, new members first see only rules, welcome, guide and the tutorial; **Accept Rules** opens the server, **Finish Tutorial** hides the tutorial again. Existing members are not affected; **Turn Off** releases everyone. New public channels are hidden for Rules Pending automatically. See `docs/NEWCOMER_GATE.md`.
 - **Private temporary voice**: the voice controls (`/voice manage`, **Manage Voice**) get **Make Private** / **Make Public**. A private room is hidden for everyone except the owner, people inside, staff and invited players; **Invite a player** gives access in a private room. Make Public restores the saved permissions. Guide `35-private-voice.md`.
+- **Split Games by Letter** also moves the chats of hidden games (e.g. Brawl Stars) into a staff-only **📁 Game Archive** category, created on first use; history and IDs stay, and showing a game again brings its chat back to its letter range (owner 2026-12-20).
 
 ## [1.0.0-beta.2-rc40] - 2026-12-20
 
