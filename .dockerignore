@@ -32,6 +32,8 @@
 !data/bot_posts/*.md
 !data/guides/
 !data/guides/*.md
+!data/faq/
+!data/faq/*.md
 **/.env*
 !.env.example
 **/*.db*

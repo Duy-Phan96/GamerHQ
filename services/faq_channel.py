@@ -84,7 +84,13 @@ async def publish(guild):
     channel = guild.get_channel(int(raw)) if raw.isdecimal() else None
     if not isinstance(channel, discord.TextChannel):
         return None
-    content = render(guild, text())
+    try:
+        source = text()
+    except OSError:
+        # RC41: the image lacked data/faq; never break Apply Template or start.
+        log.warning('FAQ text missing: %s', SOURCE)
+        return None
+    content = render(guild, source)
     hash_key = f'faq_hash:{guild.id}'
     digest = hashlib.sha256(content.encode()).hexdigest()
     if db.get_setting(hash_key) == digest and db.get_setting(message_key(guild)):
