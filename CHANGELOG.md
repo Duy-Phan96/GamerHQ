@@ -2,10 +2,16 @@
 
 ## [Unreleased]
 
-- Rules layout (owner 2026-12-21 after RC45): rule titles are small headings like in `#guide`; the bold titles showed an empty line before their text in Discord. Same wording. Owner: **Rules → Reset to Default → Confirm Reset** once after the release.
-- Admin UX step 2 (owner choice 2026-12-21): `/server manage` starts with **Update Server** for the owner (full template preview in one click, nothing changes before **Apply Template**); Server Templates, Integrations and Optional Modules get a Back button; button words follow one rule (*Review* = read-only, *Preview* = planned changes): **Preview Fixes**, **Preview Duplicate Cleanup**, **Preview Booster Setup**, **Preview Profile Repair**, **Skills**. Bot hints name the new menu paths. `docs/ADMIN_MENUS.md` updated.
 - **Rules gate and tutorial for new members** (owner decision 2026-12-21; **frozen the same day**: no menu entry, gate stays off, redesign follows). Owner-only `/server manage` → **Members** → **Rules Gate & Tutorial** → **Preview Enable** → **Confirm Enable** creates the roles *📜 Rules Pending* and *🌱 New Member* (no permissions) and `#🎓・tutorial` in START HERE with a pinned panel (**Accept Rules**, **Take the Tour**, **Finish Tutorial**). While the gate is on, new members first see only rules, welcome, guide and the tutorial; **Accept Rules** opens the server, **Finish Tutorial** hides the tutorial again. Existing members are not affected; **Turn Off** releases everyone. New public channels are hidden for Rules Pending automatically. See `docs/NEWCOMER_GATE.md`.
 - **Private temporary voice**: the voice controls (`/voice manage`, **Manage Voice**) get **Make Private** / **Make Public**. A private room is hidden for everyone except the owner, people inside, staff and invited players; **Invite a player** gives access in a private room. Make Public restores the saved permissions. Guide `35-private-voice.md`.
+
+## [1.0.0-beta.2-rc46] - 2026-12-21
+
+Host-only release on the RC45 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Cherry-picks #715, #711, #714 on RC45; still without the rules gate / tutorial (#688, frozen; #711's change to `services/newcomer_gate.py` is not part of it). Bot post `2026-12-calendar-rules-rc46.md` for the accepted RC45 member features plus the new rules.
+
+- Bot post `2026-12-calendar-rules-rc46.md`: event calendar, profile role groups, new rules (checked against the announcements already posted).
+- Rules layout (owner 2026-12-21 after RC45): rule titles are small headings like in `#guide`; the bold titles showed an empty line before their text in Discord. Same wording. Owner: **Rules → Reset to Default → Confirm Reset** once after the release.
+- Admin UX step 2 (owner choice 2026-12-21): `/server manage` starts with **Update Server** for the owner (full template preview in one click, nothing changes before **Apply Template**); Server Templates, Integrations and Optional Modules get a Back button; button words follow one rule (*Review* = read-only, *Preview* = planned changes): **Preview Fixes**, **Preview Duplicate Cleanup**, **Preview Booster Setup**, **Preview Profile Repair**, **Skills**. Bot hints name the new menu paths. `docs/ADMIN_MENUS.md` updated.
 
 ## [1.0.0-beta.2-rc45] - 2026-12-21
 
