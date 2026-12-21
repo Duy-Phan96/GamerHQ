@@ -974,6 +974,13 @@ class EventManager(commands.Cog):
                     guild.id, type(error).__name__)
 
             try:
+                from services import event_calendar
+                await event_calendar.sync(self.bot.skill_runtime, guild)
+            except Exception as error:
+                logging.getLogger(__name__).warning("Event calendar synchronization pending guild=%s error=%s",
+                    guild.id, type(error).__name__)
+
+            try:
                 from services import event_reminders
                 await event_reminders.sync(self.bot.skill_runtime, guild)
             except Exception as error:
