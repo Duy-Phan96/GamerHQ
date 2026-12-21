@@ -323,4 +323,18 @@ def pending(guild):
     missing = [d.name for d in DIVIDERS if divider_role(guild, d) is None]
     if missing:
         return [f'Profile: group roles under {len(missing)} divider role(s) ({", ".join(missing)})']
-    return []
+    # Owner 2026-12-21 (RC47): with all dividers present the preview found nothing
+    # to do, so Apply Template stayed grey although colours and order were wrong.
+    notes = []
+    dividers = divider_roles(guild)
+    renamed = sum(1 for d in DIVIDERS if d.key in dividers and dividers[d.key].name != d.name)
+    if renamed:
+        notes.append(f'Profile: give {renamed} divider role(s) the longer heading style')
+    groups = grouped_roles(guild)
+    coloured = sum(1 for d in DIVIDERS for role in groups.get(d.key, ())
+                   if getattr(getattr(role, 'colour', None), 'value', 0) == d.colour)
+    if coloured:
+        notes.append(f'Profile: remove the group colour from {coloured} role(s) (member names keep their rank colour)')
+    if dividers and desired_positions(guild, groups, dividers):
+        notes.append('Profile: sort grouped roles under their divider roles')
+    return notes
