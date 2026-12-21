@@ -288,7 +288,11 @@ class TextTests(unittest.TestCase):
         self.assertIn('3 XP at most every 10 minutes', text)
         self.assertIn('Unlocking achievements', text)
         self.assertNotIn('First game:', text)
-        self.assertIn('hidden achievements', text)
+        self.assertIn('**1 achievement**', text)
+        listing = structure.achievements_text(cfg)
+        self.assertIn('**First Game**', listing)
+        self.assertIn('hidden achievements', listing)
+        self.assertNotIn('Unsung Hero', listing)
         self.assertIn('**Bronze** · Level 1', text)
         self.assertIn('Say Thanks', text)
         self.assertNotIn('Unsung Hero', text)
@@ -300,6 +304,27 @@ class TextTests(unittest.TestCase):
                                     'repeatable': True, 'condition': {'type': 'external_signal',
                                     'provider': 'discord', 'signal': 'server_boosted'}})
         self.assertIn('+250 XP for every boost', structure.info_text(cfg))
+
+    def test_all_achievements_listed_grouped_within_limit(self):
+        cfg = config()
+        cfg['achievements'] += [
+            {'id': 'voice-rookie', 'name': 'Voice Rookie', 'emoji': '🎙️', 'description': 'Voice.', 'xp': 100,
+             'enabled': True, 'condition': {'type': 'metric_at_least', 'metric': 'voiceMinutes', 'threshold': 300}},
+            {'id': 'party-starter', 'name': 'Party Starter', 'emoji': '🎉', 'description': 'Host.', 'xp': 50,
+             'enabled': True, 'collectionCategory': 'events', 'condition': {}},
+            {'id': 'gamerhq-legend', 'name': 'GamerHQ Legend', 'emoji': '🏅', 'description': 'All.', 'xp': 1000,
+             'enabled': True, 'collectionKind': 'special', 'condition': {'type': 'collection_complete'}}]
+        listing = structure.achievements_text(cfg)
+        self.assertTrue(listing.startswith(structure.ACHIEVEMENTS_HEADER))
+        self.assertLess(listing.index('## 📅 Events'), listing.index('Party Starter'))
+        self.assertLess(listing.index('## 🎧 Voice'), listing.index('Voice Rookie'))
+        self.assertIn('+1,000 XP', listing)
+        self.assertIn('GamerHQ Legend', structure.hidden_note(cfg))
+        many = config()
+        many['achievements'] = [{'id': f'a{i}', 'name': 'N' * 60, 'description': 'D' * 90, 'xp': 10,
+                                 'enabled': True} for i in range(40)]
+        self.assertLessEqual(len(structure.achievements_text(many)), 2000)
+        self.assertIsNone(structure.achievements_text({'achievements': []}))
 
 
 class PolicyTests(unittest.TestCase):
@@ -314,6 +339,17 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(cfg['xpSources']['chat']['xp'], 3)
         again = dict(cfg, xpSources=sources, achievements=achievements)
         self.assertEqual(structure.planned_policy(again)[2], [])
+
+    def test_default_boost_xp_becomes_2500_once(self):
+        cfg = config()
+        cfg['achievements'].append({'id': 'server-booster', 'xp': 250, 'repeatable': True})
+        _, achievements, notes = structure.planned_policy(cfg)
+        self.assertEqual(achievements[-1]['xp'], 2500)
+        self.assertTrue(any('2,500 XP' in note for note in notes))
+        self.assertEqual(structure.planned_policy(dict(cfg, achievements=achievements))[2], [])
+        tuned = config()
+        tuned['achievements'].append({'id': 'server-booster', 'xp': 500, 'repeatable': True})
+        self.assertEqual(structure.planned_policy(tuned)[1][-1]['xp'], 500)
 
     def test_owner_tuned_chat_is_kept(self):
         cfg = config()

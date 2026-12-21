@@ -38,6 +38,8 @@ Treat these as **distinct workstreams with separate backlogs, release gates and 
 - **Every member-facing feature** gets a guide in `data/guides/` in the same release; the bot keeps `#guide` in sync without duplicates.
 - To publish through the bot, add a file (`data/bot_posts/`); never ask for or use a bot token. The bot only previews posts in the Staff `server-log`; the owner decides with Send or Skip. Never post to a public channel without that owner action. See [announcements, bot posts and guides](docs/development/RELEASE_ANNOUNCEMENTS.md).
 
+- **Channel texts change with their feature (owner rule 2026-12-21).** A PR that changes XP, achievements, ranks, Dailies, Applications, the guide, Choose-your-roles/games, boosting rewards or another member-facing feature must, in the same PR, check and update the Discord channel text that explains it (for example `#xp-progression`, `#applications`, `#guide`/`data/guides/`, `#faq`, `#choose-your-roles`, `#server-boosters`). Texts that the bot renders from live configuration must still be checked for length and wording. Never leave the channel text for a later fix. See the table in [SERVER_STRUCTURE.md](docs/SERVER_STRUCTURE.md#feature-and-channel-text).
+
 ## Invariants
 
 - GamerHQ acceptance uses repository tools, Discord/Host APIs and protected VPS workflows. Do not use Computer Use or control the owner's desktop unless the owner explicitly requests it.

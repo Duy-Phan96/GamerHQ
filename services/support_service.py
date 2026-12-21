@@ -189,7 +189,10 @@ def matches_section(message, content):
 
 async def remove_empty_legacy_category(guild):
     # Fetch all channel types, not just cached text channels. Never delete children.
-    categories = [c for c in guild.categories if alias(c.name) == 'support-gamerhq']
+    # Owner 2026-12-21: the new 💜 SUPPORT GAMERHQ category (services/support_area.py)
+    # has the same alias; never treat it as the retired legacy category.
+    current_area = db.get_setting(f'managed_category:{guild.id}:support-area')
+    categories = [c for c in guild.categories if alias(c.name) == 'support-gamerhq' and str(c.id) != current_area]
     if not categories:
         return []
     channels = await guild.fetch_channels()

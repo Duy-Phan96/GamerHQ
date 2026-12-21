@@ -34,6 +34,8 @@
 !data/guides/*.md
 !data/faq/
 !data/faq/*.md
+!data/support/
+!data/support/*.json
 **/.env*
 !.env.example
 **/*.db*

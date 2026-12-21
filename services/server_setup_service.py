@@ -60,6 +60,9 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
     CategorySpec("🛒 MARKETPLACE", (ChannelSpec("📰・gaming-news"), ChannelSpec("🔥・gaming-deals"), ChannelSpec("🎁・free-games"), ChannelSpec("🛒・amazon"), ChannelSpec("🤖・ai-tools"), ChannelSpec("🇩🇪・electricity"))),
     CategorySpec("🔒 AFFILIATE STATS", (ChannelSpec("💸・purchases"), ChannelSpec("🏆・buyer-ranking")), private=True),
     CategorySpec("🎫 SUPPORT TICKETS", (), private=True),
+    # Owner wish 2026-12-21: own support category (logical key support-area; the
+    # retired #support-gamerhq board keeps its old settings). See services/support_area.py.
+    CategorySpec("💜 SUPPORT GAMERHQ", (ChannelSpec("💎・server-boosters"), ChannelSpec("📣・server-promotion"), ChannelSpec("💝・donations"))),
     CategorySpec("🏆 EVENTS", (ChannelSpec("📅・create-event"), ChannelSpec("🌐・public-events"), ChannelSpec("🎉・community-events"), ChannelSpec("🏆・tournaments"), ChannelSpec("🎁・giveaways"))),
     CategorySpec(
         "🔊 VOICE CHANNELS",
@@ -96,7 +99,7 @@ def normalize_name(name: str) -> str:
 def _find_category(guild: discord.Guild, spec: CategorySpec) -> discord.CategoryChannel | None:
     wanted = normalize_name(spec.name)
     from database import db
-    logical = 'partners-benefits' if wanted == 'marketplace' else wanted
+    logical = {'marketplace': 'partners-benefits', 'support-gamerhq': 'support-area'}.get(wanted, wanted)
     raw = db.get_setting(f'managed_category:{guild.id}:{logical}')
     mapped = guild.get_channel(int(raw)) if raw and str(raw).isdigit() else None
     if isinstance(mapped, discord.CategoryChannel):
