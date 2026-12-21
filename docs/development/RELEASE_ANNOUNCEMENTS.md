@@ -110,3 +110,7 @@ release adds channels, list them in the front matter as `new_channels:` (logical
 names, comma-separated, at most 10). The bot appends **🆕 New channels** with
 links and a short hint about **Browse Channels** and **Show All Channels** to the
 community text. Leave it out when a release adds no channels.
+
+## No repeats (owner 2026-12-21)
+
+Before writing an announcement, get a screenshot of the latest posts in `#announcements` from the owner and remove every point that was already announced. A posted message can be corrected in place with **Edit Posted Message** in the Staff preview.
