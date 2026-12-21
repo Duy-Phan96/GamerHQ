@@ -9,15 +9,14 @@ reviewed file in this repository; the bot does the posting.
 | --- | --- | --- | --- |
 | Release announcement | `data/release_announcements/<VERSION>.md` | `#announcements` | Preview in `server-log`, **Send** or **Skip** |
 | One-off post (feature launch, event, notice) | `data/bot_posts/<name>.md` with `channel` and `expires` | `#announcements`, `#general`, `#guide` or `#community-events` | Preview in `server-log`, **Send** or **Skip** |
-| Feature guide | `data/guides/NN-key.md` | `#guide`, one message per feature | None: synchronized on every start |
+| Guide | `services/community_structure_service.guide_text` | `#guide`, **one** message the bot edits (owner 2026-12-21) | None: refreshed on every start |
 
 ## How it works
 
 1. A PR adds or changes the file. It ships with the next image (Staging updates from
    `develop`, Production with the next release).
 2. On start the bot
-   - creates missing feature guides in `#guide` and edits changed ones in place
-     (never a duplicate; unchanged guides are not touched),
+   - edits the single `#guide` message in place (no separate feature guide posts since 2026-12-21),
    - posts a private **preview** for the release announcement and every unexpired,
      not yet handled bot post to the Staff `server-log`.
 3. Only the **server owner** can press **Send** or **Skip**. Send posts once to the
@@ -39,11 +38,11 @@ Write for members, not for developers. Lead with what they can **do now** and
 
 - One headline about the benefit, then 2–4 short blocks with an emoji each.
 - Always point to a channel or guide (`{channel-name}` becomes a link,
-  `{progression-board}` the Progression board). Every new feature gets a guide in
-  `data/guides/` in the same release.
+  `{progression-board}` the Progression board). Every new feature updates the `#guide`
+  message, `#faq` and its own channel text in the same release.
 - Say whether members need to do anything. No issue numbers, no internals in the
   Community part; those go in the short Technical part.
-- English (the server language). Only what is live in this release.
+- English (the server language). Only what the owner accepted as working; never repeat an earlier announcement. Announce after acceptance (owner 2026-12-21).
 - No private data, member names, Discord IDs or security details.
 - A release text marked `Draft:` fails the tests once `VERSION` reaches that
   release, so finalize it in the release PR.
