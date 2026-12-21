@@ -25,6 +25,9 @@ class Role:
     def __lt__(self, other):
         return self.position < other.position
 
+    def __ge__(self, other):
+        return self.position >= other.position
+
     def __hash__(self):
         return self.id
 
@@ -256,6 +259,29 @@ class RankAndOtherGamesTests(DividerTests):
         self.assertEqual(order[:7], ['Staff', 'GamerHQ', N['team'], 'Event Manager', '⛏ Moderator',
                                      N['rank'], '🥉 Bronze'])
         self.assertEqual({r.name for r in member.roles} >= {N['team'], N['rank']}, True)
+
+
+class RetiredLfgTests(DividerTests):
+    """Owner 2026-12-21: delete the old 🔔 LFG roles without Cleanup Roles passes."""
+
+    async def test_apply_deletes_retired_lfg_roles_and_preview_lists_them(self):
+        deleted = []
+        lfg = Role(30, '🔔 Testcraft LFG', 3)
+
+        async def delete(reason=None):
+            deleted.append(lfg)
+            self.guild.roles.remove(lfg)
+        lfg.delete = delete
+        self.guild.roles.append(lfg)
+        db.upsert_managed_role(role_id=30, role_kind='lfg', role_key='lfg-testcraft', role_group='LFG')
+        self.assertIn('Roles: delete 1 retired LFG ping role(s)', role_dividers.pending(self.guild))
+        changed, failed = [], []
+        await role_dividers.ensure(self.guild, changed, failed)
+        self.assertEqual(failed, [])
+        self.assertEqual(deleted, [lfg])
+        self.assertIn('[ROLES] Deleted 1 retired LFG ping role(s)', changed)
+        self.assertEqual(db.get_managed_roles('lfg'), [])
+        self.assertFalse(any('LFG' in n for n in role_dividers.pending(self.guild)))
 
 
 class StaleCacheGuild(Guild):

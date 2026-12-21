@@ -204,9 +204,6 @@ def grouped_roles(guild):
         if role.id not in seen and not getattr(role, 'managed', False):
             seen.add(role.id)
             groups[TEAM].append(role)
-    lfg = [_role(guild, row['role_id']) for row in db.get_managed_roles('lfg')]
-    for role in sorted((r for r in lfg if r is not None), key=lambda r: r.name.casefold()):
-        add('notifications', role)
     return groups
 
 
@@ -240,12 +237,11 @@ def desired_positions(guild, groups, dividers, roles=None):
             block.extend(groups.get(d.key, ()))
     if not block:
         return None
-    block = [by_id.get(r.id, r) for r in block]
-    if any(r.id not in by_id for r in block):
-        return None  # a grouped role is unknown to the hierarchy: never guess
+    # Roles Discord no longer lists (e.g. just deleted) are left out.
+    block = [by_id[r.id] for r in block if r.id in by_id]
     headings = [(dividers[k], {r.id for r in groups.get(k, ())}) for k in HEADINGS if k in dividers]
     ids = {r.id for r in block} | {div.id for div, _ in headings}
-    below = [r for r in roles if not r.is_default() and r.position < top.position]
+    below = [r for r in roles if not r.is_default() and r < top]
     if not all(isinstance(getattr(r, 'position', None), int) for r in below):
         return None  # Unverifiable hierarchy: never guess positions.
     # Discord breaks equal positions by ID (lower ID higher).
@@ -386,6 +382,28 @@ def start_backfill(guild, groups=None, dividers=None):
     return True
 
 
+def _retired_lfg(guild):
+    """Old per-game 🔔 LFG ping roles (LFG removed in RC41), permissionless only."""
+    from services.role_service import retired_lfg_roles
+    return [r for r in retired_lfg_roles(guild) if r.permissions.value == 0]
+
+
+async def _remove_retired_lfg(guild, changed, failed):
+    """Owner 2026-12-21: delete the old LFG ping roles without manual Cleanup Roles
+    passes (frees role slots before dividers are created)."""
+    roles = _retired_lfg(guild)
+    count = 0
+    for role in roles:
+        try:
+            await role.delete(reason='GamerHQ removed retired LFG ping role')
+            db.delete_managed_role(role.id)
+            count += 1
+        except discord.HTTPException:
+            failed.append(f'[ROLES] Retired LFG role {role.name} could not be deleted.')
+    if count:
+        changed.append(f'[ROLES] Deleted {count} retired LFG ping role(s)')
+
+
 async def _fresh_roles(guild):
     """Current roles and positions straight from Discord; None falls back to the cache."""
     fetch = getattr(guild, 'fetch_roles', None)
@@ -401,6 +419,7 @@ async def _fresh_roles(guild):
 async def ensure(guild, changed, failed):
     """Apply Template step: dividers, remove old group colours, order, then member backfill."""
     try:
+        await _remove_retired_lfg(guild, changed, failed)
         dividers = await _ensure_dividers(guild, changed, failed)
         if not dividers:
             return
@@ -427,6 +446,12 @@ async def ensure(guild, changed, failed):
 
 def pending(guild):
     """Read-only preview note for Apply Template."""
+    lfg = len(_retired_lfg(guild))
+    lfg_note = [f'Roles: delete {lfg} retired LFG ping role(s)'] if lfg else []
+    return lfg_note + _divider_notes(guild)
+
+
+def _divider_notes(guild):
     missing = [d.name for d in DIVIDERS if divider_role(guild, d) is None]
     if missing:
         return [f'Profile: group roles under {len(missing)} divider role(s) ({", ".join(missing)})']
