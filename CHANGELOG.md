@@ -3,9 +3,15 @@
 ## [Unreleased]
 
 - **`#guide` is one message** (owner 2026-12-21: "everything mixed up, several messages", the old main guide from September was still shown). The bot keeps a single **📘 GamerHQ Guide** (get started, play together, XP, streamers, support) and edits it on every start; the separate feature guide posts (`data/guides/*.md`) are gone and the bot deletes its other old messages in `#guide` once (member messages stay). An old editor customization of the main guide is dropped once so the current text applies. FAQ topics stay in `#faq`. AGENTS.md: every feature change updates the guide, FAQ and its own channel text; announcements only after acceptance.
-- Images ship `data/faq/` (RC41 Production: **Apply Template** stopped with `FileNotFoundError: /app/data/faq/faq.md`, `#faq` stayed empty). All four Dockerfiles and `.dockerignore` copy it; a test now checks that every `data/` folder ships in every image. A missing FAQ text is logged and skipped instead of breaking Apply Template.
+- `/applications configure`: **Confirm recruitment settings** answers at once with *⏳ Saving…* and ends with *✅ … saved* (owner 2026-12-21: "nothing happens" while the role check and event request access refresh ran for up to ~30 s).
 - **Rules gate and tutorial for new members** (owner decision 2026-12-21). Owner-only `/server manage` → **Members** → **Rules Gate & Tutorial** → **Preview Enable** → **Confirm Enable** creates the roles *📜 Rules Pending* and *🌱 New Member* (no permissions) and `#🎓・tutorial` in START HERE with a pinned panel (**Accept Rules**, **Take the Tour**, **Finish Tutorial**). While the gate is on, new members first see only rules, welcome, guide and the tutorial; **Accept Rules** opens the server, **Finish Tutorial** hides the tutorial again. Existing members are not affected; **Turn Off** releases everyone. New public channels are hidden for Rules Pending automatically. See `docs/NEWCOMER_GATE.md`.
 - **Private temporary voice**: the voice controls (`/voice manage`, **Manage Voice**) get **Make Private** / **Make Public**. A private room is hidden for everyone except the owner, people inside, staff and invited players; **Invite a player** gives access in a private room. Make Public restores the saved permissions. Guide `35-private-voice.md`.
+
+## [1.0.0-beta.2-rc42] - 2026-12-21
+
+Host-only fix release on the RC41 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Release branch: announcement `1.0.0-beta.2-rc42.md` (RC41 text; skip the RC41 preview), snapshot.
+
+- Images ship `data/faq/` (RC41 Production: **Apply Template** stopped with `FileNotFoundError: /app/data/faq/faq.md`, `#faq` stayed empty). All four Dockerfiles and `.dockerignore` copy it; a test now checks that every `data/` folder ships in every image. A missing FAQ text is logged and skipped instead of breaking Apply Template.
 
 ## [1.0.0-beta.2-rc41] - 2026-12-21
 

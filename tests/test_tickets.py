@@ -341,11 +341,18 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         interaction.followup.send.assert_awaited_once()
         self.assertIn('another member or server', interaction.followup.send.await_args.args[0])
         confirm = RecruitmentConfirm(self.guild.id, self.mod.id, kind, True, False)
+        interaction.edit_original_response = AsyncMock()
         await confirm.confirm.callback(interaction)
         self.assertFalse(tickets.recruitment_enabled(self.guild, kind))
+        interaction.response.edit_message.assert_not_awaited()
         interaction.user = self.mod
         await confirm.confirm.callback(interaction)
         self.assertTrue(tickets.recruitment_enabled(self.guild, kind))
+        # Owner 2026-12-21: the click shows progress at once, then the result.
+        self.assertIn('Saving', interaction.response.edit_message.await_args.kwargs['content'])
+        self.assertIn('✅', interaction.edit_original_response.await_args.kwargs['content'])
+        await confirm.confirm.callback(interaction)
+        self.assertEqual(interaction.response.edit_message.await_count, 1)
         interaction.user = self.a
         interaction.message = None
         interaction.channel_id = 123
