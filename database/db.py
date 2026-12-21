@@ -606,7 +606,16 @@ def init_db():
 GAME_FRANCHISES = (
     ('Age of Empires II', 'Age of Empires', 'Age of Empires IV', ('AoE', 'AoE II', 'AoE IV', 'Age of Empires 2', 'Age of Empires 4')),
     ('Call of Duty: Warzone', 'Call of Duty', 'Call of Duty: Mobile', ('CoD', 'Warzone', 'COD Mobile')),
+    # Owner 2026-12-21: one Warhammer 40,000 game instead of three version chats.
+    ('Warhammer 40,000: Dawn of War IV', 'Warhammer 40,000',
+     ('Warhammer 40,000: Darktide', 'Warhammer 40,000: Space Marine 2'),
+     ('Warhammer 40k', 'WH40K', '40k', 'Dawn of War', 'Darktide', 'Space Marine 2')),
 )
+
+
+def franchise_variants(secondary):
+    """A franchise has one secondary name or a tuple of them."""
+    return (secondary,) if isinstance(secondary, str) else tuple(secondary)
 
 
 def franchise_key(source):
@@ -629,11 +638,13 @@ def rename_franchise(game, source, name, secondary, aliases):
             raise ValueError('The reviewed game changed.')
         if conn.execute('SELECT 1 FROM games WHERE lower(name)=lower(?) AND id!=?', (name, game['id'])).fetchone():
             raise ValueError('The franchise name already exists.')
-        if conn.execute('SELECT 1 FROM games WHERE lower(name)=lower(?) AND selectable=1', (secondary,)).fetchone():
+        if any(conn.execute('SELECT 1 FROM games WHERE lower(name)=lower(?) AND selectable=1', (variant,)).fetchone()
+               for variant in franchise_variants(secondary)):
             raise ValueError('Hide the secondary variant before grouping.')
         if conn.execute('SELECT 1 FROM settings WHERE key=?', (franchise_key(source),)).fetchone():
             raise ValueError('The franchise source mapping needs review.')
-        values = list(dict.fromkeys([*json.loads(game['aliases_json'] or '[]'), source, secondary, *aliases]))
+        values = list(dict.fromkeys([*json.loads(game['aliases_json'] or '[]'), source,
+                                     *franchise_variants(secondary), *aliases]))
         conn.execute('UPDATE games SET name=?, aliases_json=? WHERE id=?',
                      (name, json.dumps(values, ensure_ascii=False), game['id']))
         conn.execute('INSERT INTO settings(key,value) VALUES(?,?)', (franchise_key(source), str(game['id'])))

@@ -269,8 +269,10 @@ Game Archive. No new category or chat deletion. Unknown ownership, extra
 grants, dependencies, insufficient physical capacity or multiple overflow
 categories require individual review.
 
-**Group Game Franchises** reviews Age of Empires II → Age of Empires and
-Call of Duty: Warzone → Call of Duty. Hide the secondary variants (IV/Mobile)
+**Group Game Franchises** reviews Age of Empires II → Age of Empires,
+Call of Duty: Warzone → Call of Duty and (owner 2026-12-21) Warhammer 40,000:
+Dawn of War IV → Warhammer 40,000, whose variants Darktide and Space Marine 2
+must both be hidden first (a franchise may list several variants). Hide the secondary variants (IV/Mobile)
 first. The canonical game row, role and chat IDs stay unchanged; the canonical
 label and search aliases become franchise-wide. The tenant-local settings
 mapping suppresses reseeding/recreating the old canonical source name.
@@ -299,7 +301,7 @@ does what is still missing. It also moves the chats of hidden games (not
 selectable, confirmed hidden) into the staff-only **📁 Game Archive** (created
 on first use, mapped as `game-archive`) and brings a chat back to its range
 when the game is shown again (owner 2026-12-20). Compact Games Layout is blocked while the split is
-active. The selectable limit is 150; the curated default selection has 144
+active. The selectable limit is 150; the curated default selection has 142
 PatchBot games (at most 48 per range). Its preview shows the server role count now and after (Discord limit 250) and warns when games would get no role.
 
 ### Roles of hidden games (2026-12-20)
