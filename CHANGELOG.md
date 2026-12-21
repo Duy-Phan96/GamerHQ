@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Split Games by Letter** also moves the chats of hidden games (e.g. Brawl Stars) into a staff-only **📁 Game Archive** category, created on first use; history and IDs stay, and showing a game again brings its chat back to its letter range (owner 2026-12-20).
+
 ## [1.0.0-beta.2-rc40] - 2026-12-20
 
 Host-only release on the RC38 image (RC39 was prepared but never activated; its `#guide` cleanup ships here). Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Release branch: announcement `1.0.0-beta.2-rc40.md` (includes the RC39 text), snapshot.
