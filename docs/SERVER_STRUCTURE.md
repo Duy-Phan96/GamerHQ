@@ -213,5 +213,6 @@ change the channel text in the same PR as the feature. Where each text lives:
 | `#welcome` | `services/onboarding_service.py` | Apply Template |
 | `#choose-your-roles` | `services/role_panel_service.py` (`ROLE_GROUPS` in `services/role_service.py`) | Apply Template |
 | `#applications` | `services/team_recruitment_board.py` | `/applications configure` |
+| `#event-calendar` | `services/event_calendar.py` (`render`), from the live Event Manager list | Every 30 s when events change; channel created on first sync |
 | `#streamer-guide` and STREAMERS | `services/streamer_area.py` | Streamer setup |
 | `#server-boosters`, `#server-promotion`, `#donations` | `services/support_area.py`, `data/support/links.json` | Every start, on boost changes, Apply Template |
