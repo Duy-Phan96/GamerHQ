@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-21 · Production `1.0.0-beta.2-rc48` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-21 · Production `1.0.0-beta.2-rc49` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC49 `1.0.0-beta.2-rc49` | 2026-12-21 | Longer profile dividers (one row each) | Host-only on RC48; [snapshot](development/RC49_RELEASE_SNAPSHOT.md) |
 | RC48 `1.0.0-beta.2-rc48` | 2026-12-21 | Apply Template clickable for profile role colours/order | Host-only on RC47; [snapshot](development/RC48_RELEASE_SNAPSHOT.md) |
 | RC47 `1.0.0-beta.2-rc47` | 2026-12-21 | Profile role groups fixed (no group colours, dividers sorted), Cleanup Roles for old LFG and archived-game roles | Host-only on RC46; [snapshot](development/RC47_RELEASE_SNAPSHOT.md) |
 | RC46 `1.0.0-beta.2-rc46` | 2026-12-21 | Rules with small headings (no gap); owner: **Update Server** shortcut, Back buttons, consistent button words | Host-only on RC45; [snapshot](development/RC46_RELEASE_SNAPSHOT.md) |
