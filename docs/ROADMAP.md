@@ -56,7 +56,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **New members + private voice** (owner choice 2026-12-21, next bigger patch): rules gate with **Accept Rules**, `#tutorial` only new members see (step-by-step first steps, **Finish Tutorial**), private temporary voice (**Make Private** / **Make Public**). [NEWCOMER_GATE.md](NEWCOMER_GATE.md). Next: Staging test, then owner turns the gate on with **Rules Gate & Tutorial**.
+- **New members + private voice** (owner choice 2026-12-21, next bigger patch): rules gate with **Accept Rules**, `#tutorial` only new members see (step-by-step first steps, **Finish Tutorial**), private temporary voice (**Make Private** / **Make Public**). [NEWCOMER_GATE.md](NEWCOMER_GATE.md). **Frozen 2026-12-21 (owner):** the tutorial is redesigned (show what members can do, not a channel list); the rules gate has no menu entry and stays off. Private voice ships normally.
 
 - **💜 SUPPORT GAMERHQ + booster rewards** (owner 2026-12-21): new category with read-only `#server-boosters` (live count, "help us hit 14 boosts" for a custom invite link), `#server-promotion` (vote buttons) and `#donations`. Boosting gives **2,500 XP** per boost and the **VIP** role while boosting. `#xp-progression` lists all achievements in a second message and refreshes on every start. [SUPPORT_AREA.md](SUPPORT_AREA.md). Next: owner sends vote-list links; Staging test.
 
