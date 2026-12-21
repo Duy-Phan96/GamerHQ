@@ -8,7 +8,8 @@ that was retired on 2026-12-18 (#663) with a category of its own.
 - **`#server-boosters`**: why boosting helps, the live number of boosts and the goal
   **14 boosts** (Server Level 3 unlocks a custom invite link such as
   `discord.gg/gamerhq`). Rewards: **2,500 XP for every boost**, the **VIP** role while
-  boosting, the Server Booster achievement. How to boost in one line.
+  boosting, the Server Booster achievement. How to boost in one line. Every boost
+  gets its own thank-you message there with a mention (owner 2026-12-21).
 - **`#server-promotion`**: vote for GamerHQ on server lists, leave a review, invite
   friends. Link buttons per list.
 - **`#donations`**: donation buttons. Until payment is set up the channel says
