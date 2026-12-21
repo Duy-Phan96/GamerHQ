@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-21 · Production `1.0.0-beta.2-rc43` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-21 · Production `1.0.0-beta.2-rc44` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC44 `1.0.0-beta.2-rc44` | 2026-12-21 | `#guide` links to SUPPORT/Marketplace channels; `#server-promotion` created; thank-you post for every boost; friendlier default rules | Host-only on RC43; [snapshot](development/RC44_RELEASE_SNAPSHOT.md) |
 | RC43 `1.0.0-beta.2-rc43` | 2026-12-21 | `#guide` is one message; 💜 SUPPORT GAMERHQ (boosters, votes, donations later); boosters get 2,500 XP + VIP; all achievements in `#xp-progression`; Warhammer 40,000 grouped; recruitment confirm shows progress | Host-only on RC42; without #688; [snapshot](development/RC43_RELEASE_SNAPSHOT.md) |
 | RC42 `1.0.0-beta.2-rc42` | 2026-12-21 | Same as RC41; `#faq` gets its FAQ text (the RC41 image lacked it) | Host-only fix on RC41; [snapshot](development/RC42_RELEASE_SNAPSHOT.md) |
 | RC41 `1.0.0-beta.2-rc41` | 2026-12-21 | Own read-only `#faq` in START HERE, cleaner `#guide`, `#looking-for-group` retired (ask in `#gaming-chat`), Event Managers look after all events; staff: hidden game chats move to a staff-only 📁 Game Archive, Cleanup Roles preview fixed | Host-only on RC40; [snapshot](development/RC41_RELEASE_SNAPSHOT.md) |

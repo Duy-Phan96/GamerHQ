@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc44] - 2026-12-21
+
+Host-only release on the RC43 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Cherry-picks #703, #702, #704 on RC43; still without the rules gate / tutorial (#688, frozen). No announcement file (acceptance first).
+
 - **Friendlier default Rules** (owner request 2026-12-21): same 8 topics in a more relaxed tone. Rule 2 now says GamerHQ is international, public chats stay in English, a few words in another language are fine in moderation. Servers with customized Rules keep their text; to adopt it use **Managed Messages** → Rules → **Reset to Default**.
 - **Boost thank-you** (owner 2026-12-21): every boost (repeated ones too) posts a thank-you in `#server-boosters` that mentions the booster, with 2,500 XP, the VIP role and the boost count. Each boost is thanked once.
 - **SUPPORT GAMERHQ fix** (RC43 Production: `#server-promotion` was not created by Apply Template): Apply Template now creates a missing support channel itself inside 💜 SUPPORT GAMERHQ, or says which public same-name channel elsewhere blocks it (never moves it); a private same-name channel such as a staff-only `#server-promotion` in STAFF is ignored. The three channels are sorted Boosters, Promotion, Donations.
