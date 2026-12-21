@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc48] - 2026-12-21
+
+Fix release, host-only on the RC47 image; Skills unchanged. Code of #721 on RC47. No bot post.
+
+- Profile role groups: the **Update Server** preview also lists group colours to remove and roles out of order, so **Apply Template** stays clickable (RC47 Production: it was grey once all dividers existed).
+
 ## [1.0.0-beta.2-rc47] - 2026-12-21
 
 Fix release, host-only on the RC46 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Code of #718 on RC46; still without the rules gate / tutorial (#688, frozen). No bot post.
