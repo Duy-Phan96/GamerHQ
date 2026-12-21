@@ -71,7 +71,7 @@ def diagnostics(guild):
         return ('Amazon bot #amazon access', 'MANUAL_REVIEW', str(exc))
     if not bot:
         return ('Amazon bot #amazon access', 'WARN',
-                'Select the installed Amazon bot in /server manage → Integrations, then run Fix Common Issues.')
+                'Select the installed Amazon bot in /server manage → Community Features → Integrations, then run Preview Fixes.')
     if not channel:
         return ('Amazon bot #amazon access', 'WARN', 'Managed #amazon channel is unavailable; review Marketplace first.')
     explicit = all(getattr(channel.overwrites_for(bot), bit) is True for bit in BOT_RIGHTS)
@@ -80,4 +80,4 @@ def diagnostics(guild):
     category_ok = bool(channel.category and channel.category.overwrites_for(bot).view_channel is not False)
     return ('Amazon bot #amazon access', 'PASS' if explicit and effective and safe and category_ok else 'REPAIRABLE',
             'Verified bot has posting/embed access only on the managed Amazon board.' if explicit and effective and safe and category_ok
-            else 'Amazon publisher permissions drifted; Fix Common Issues can restore the scoped overwrite.')
+            else 'Amazon publisher permissions drifted; Preview Fixes can restore the scoped overwrite.')

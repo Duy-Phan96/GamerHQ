@@ -24,7 +24,7 @@ geschlossen. Die öffentlichen Feeds erlauben keine Mitgliederposts oder Threads
    das installierte Bot-Mitglied bestätigen. Die gespeicherte SQLite-Zuordnung
    hat Vorrang. `INSTANT_GAMING_BOT_ID` bleibt als Bootstrap-Fallback erhalten;
    `0` bedeutet ohne gespeicherte Zuordnung unkonfiguriert.
-3. Über Server Structure bestehende Zuordnungen prüfen und Fix Common Issues
+3. Über Server Structure bestehende Zuordnungen prüfen und Preview Fixes
    bestätigen. `/server instant-gaming` bleibt als spezialisierter Sync verfügbar;
    technische Diagnose liegt unter `/server dev`.
 4. Mit einem normalen Mitglied und Staff Sichtbarkeit und mit dem externen Bot

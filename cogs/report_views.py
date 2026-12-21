@@ -106,7 +106,7 @@ def repair_preview_report(guild, draft):
                         decision, reason = 'Skip', 'No eligible repair under the reviewed policy'
             decisions.append((decision, label, kind, status, reason))
     lines = [
-        'GamerHQ Fix Common Issues — read-only repair preview',
+        'GamerHQ Preview Fixes — read-only repair preview',
         f"Scope: {scope or 'all managed resources'}",
         'Repair candidates are selected for fresh validation, not guaranteed changes. Changed or unsafe resources are skipped.',
         ' · '.join(f'{name}: {sum(item[0] == name for item in decisions)}'

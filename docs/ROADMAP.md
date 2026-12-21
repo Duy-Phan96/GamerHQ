@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-21 · Production `1.0.0-beta.2-rc45` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-21 · Production `1.0.0-beta.2-rc46` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC46 `1.0.0-beta.2-rc46` | 2026-12-21 | Rules with small headings (no gap); owner: **Update Server** shortcut, Back buttons, consistent button words | Host-only on RC45; [snapshot](development/RC46_RELEASE_SNAPSHOT.md) |
 | RC45 `1.0.0-beta.2-rc45` | 2026-12-21 | `#📅・event-calendar` and public events in Discord's event list; roles grouped under divider roles in the profile; Rules **Reset to Default** brings the new rules | Host-only on RC44; [snapshot](development/RC45_RELEASE_SNAPSHOT.md) |
 | RC44 `1.0.0-beta.2-rc44` | 2026-12-21 | `#guide` links to SUPPORT/Marketplace channels; `#server-promotion` created; thank-you post for every boost; friendlier default rules | Host-only on RC43; [snapshot](development/RC44_RELEASE_SNAPSHOT.md) |
 | RC43 `1.0.0-beta.2-rc43` | 2026-12-21 | `#guide` is one message; 💜 SUPPORT GAMERHQ (boosters, votes, donations later); boosters get 2,500 XP + VIP; all achievements in `#xp-progression`; Warhammer 40,000 grouped; recruitment confirm shows progress | Host-only on RC42; without #688; [snapshot](development/RC43_RELEASE_SNAPSHOT.md) |
@@ -54,7 +55,7 @@ with others, events/LFG, first game, boosting).
 | Package | Feature | Issue / PR | State | Next step |
 | --- | --- | --- | --- | --- |
 | Tooling | Feature self-test stage 2: active journeys for test accounts | — | Planned | After Events V2 |
-| UX | **Admin UX simplification** steps 2–4 ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | — | Step 1 live in RC35 | Status per area, "Update Server", wording |
+| UX | **Admin UX simplification** step 2 (owner choice 2026-12-21): **Update Server** for the owner, Back on every sub-screen, consistent button words ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | this PR | In develop | Short Staging look; then status per area and dead paths |
 
 ### In develop (next release)
 
@@ -117,13 +118,16 @@ services stay unchanged):
    `/server dev` keeps only technical tools: Self-Test, Health, Configuration
    Preview, Reconcile, Repair, Duplicate Scan, Legacy Game Migration, Production
    Doctor (*Raw Diagnostics* and *Resource Mappings* were duplicates).
-2. **Next:** one status line per area (✅ / ⚠️ from the Server Check); one clear
-   *Update Server* entry for the owner (template preview → apply) with partial
-   previews (*Preview Missing Channels* …) only under *Advanced*. Builds on #622
-   (template follow-up, merged).
-3. **Consistent wording**: *Review* = read-only, *Preview* = planned changes,
-   *Apply/Confirm* = changes Discord; *Back* on every sub-screen; owner-only
-   buttons marked.
+2. **Done in step 2 (owner choice 2026-12-21):** owner button **Update Server** on
+   the `/server manage` start screen opens the full template preview (1 click
+   instead of 4; partial previews stay under *Advanced Settings*). **Back** on every
+   sub-screen (Server Templates, Integrations, Optional Modules). Consistent words:
+   *Review* = read-only, *Preview* = planned changes, *Apply/Confirm/Delete* =
+   changes Discord (*Fix Common Issues* → **Preview Fixes**, *Review Duplicate
+   Messages* → **Preview Duplicate Cleanup**, *Review Setup / Repair* → **Preview
+   Booster Setup**, *Review Profile Repair* → **Preview Profile Repair**, *Manage
+   Skills* → **Skills**). Hints in bot messages name the new paths.
+3. **Next:** one status line per area (✅ / ⚠️ from the Server Check).
 4. **Remove dead paths**: the unreachable *Repair / Setup* panel
    (`ServerSetupView`) and remaining duplicate buttons; same owner vs admin
    screen for *Server Structure* where possible.
