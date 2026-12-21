@@ -89,6 +89,8 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 
 ## Ideas (not scheduled)
 
+- **"What can you do here?" showcase** (replacement idea for the frozen tutorial, owner 2026-12-21: not now): one post with feature cards (games, events, own voice room, XP and ranks, Say Thanks, deals, streamers), each with a button that does the thing directly.
+
 - **Quests**: multi-step or weekly tasks on top of Dailies (needs a quest system).
 - Leaderboard and Recent XP for members again, once Recent XP works reliably
   (removed from My Progression by #652).
