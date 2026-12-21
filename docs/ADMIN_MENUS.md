@@ -49,7 +49,7 @@ Example path for the owner: `/server manage` → **Server & Structure** →
 | Area button | Buttons inside |
 | --- | --- |
 | **Server & Structure** | **Server Check**, **Server Structure**, **Roles & Permissions**, **Host Permission Check** (owner) |
-| **Members** | **Member Onboarding**, **Server Boosters**, **Support & Requests** (owner) |
+| **Members** | **Member Onboarding**, **Server Boosters**, **Support & Requests** (owner), **Rules Gate & Tutorial** (owner) |
 | **Community Features** | **Games**, **Skills**, **Managed Messages**, **Lobby Admin**, **Integrations** |
 | **Logs** | **Server Log**, **Owner Change Log** (owner) |
 | **Help** | Text only: "what do I click for …" list, Streamer Hub status. No actions. |
@@ -65,6 +65,7 @@ What each button does:
 | **Member Onboarding** | owner/admin | **Manage Questions**, **Preview Questions**, **Review Profile Repair**, **Discord Setup Guide**, **Preview Native Setup**, **Back to Management**. |
 | **Server Boosters** | owner/admin | **Review Setup / Repair** (booster role and perks), **Back to Management**. |
 | **Support & Requests** | owner only | Checks and repairs the Support entry (tickets). |
+| **Rules Gate & Tutorial** | owner only | Status of the rules gate for new members. Off: **Preview Enable** → **Confirm Enable** (creates roles *📜 Rules Pending* and *🌱 New Member*, `#🎓・tutorial` in START HERE with the panel **Accept Rules** / **Take the Tour** / **Finish Tutorial**, hides public channels for Rules Pending). On: **Refresh Tutorial** (same preview, also hides new public channels), **Turn Off** → **Confirm Turn Off** (removes both roles from everyone). **Back to Management**. See [NEWCOMER_GATE.md](NEWCOMER_GATE.md). |
 | **Games** | owner/admin | *Game Management*: **Manage Visible Games**, **Set up Games Channels**, **Game System Migration**, **Game Library**, **Game Channels**, **Channel Candidates**, **Create Game Channel**, **Migrate Legacy Game Chats**, **Remove Game Channel**, **Suggested Games**, **Back**. Owner also: **Initialize Default Games**, **Initialize Missing Chats**, **Review Compact Catalog**, **Compact Games Layout**, **Split Games by Letter**, **Group Game Franchises**. |
 | **Skills** | owner/admin | Dropdown *Choose a Skill*, then Skill details: **Review Enable** / **Review Disable**, **Configure**, **Review Public Events** (Event Manager), **Back to Skills**. |
 | **Managed Messages** | owner/admin | Editor for GamerHQ pinned messages and buttons (same as `/server pinned-messages`). |
