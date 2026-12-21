@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-20 · Production `1.0.0-beta.2-rc38` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-20 (evening) · Production `1.0.0-beta.2-rc40` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,7 +17,8 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
-| RC39 `1.0.0-beta.2-rc39` | 2026-12-20 | Tidy `#guide`: real channel links instead of `{placeholders}`, short main guide, ❓ FAQ; LFG/Create Event texts explain that Event Managers run events | Host-only fix on RC38; [snapshot](development/RC39_RELEASE_SNAPSHOT.md) |
+| RC40 `1.0.0-beta.2-rc40` | 2026-12-20 | 144 PatchBot games in 🎮 Games A–D / E–L / M–R / S–Z, event co-hosts, sent announcements editable with real @mentions, event cards without ID footer, `#streamer-lounge` welcome post; staff: Cleanup Roles for hidden games and duplicate moderator roles. Includes RC39 (`#guide` cleanup, FAQ) | Host-only release on RC38 (RC39 never activated); [snapshot](development/RC40_RELEASE_SNAPSHOT.md); [announcement](../data/release_announcements/1.0.0-beta.2-rc40.md) |
+| RC39 `1.0.0-beta.2-rc39` | 2026-12-20 | Tidy `#guide`: real channel links instead of `{placeholders}`, short main guide, ❓ FAQ; LFG/Create Event texts explain that Event Managers run events | Prepared, never activated; shipped in RC40; [snapshot](development/RC39_RELEASE_SNAPSHOT.md) |
 | RC38 `1.0.0-beta.2-rc38` | 2026-12-20 | Events run by the team (Suggest an Event), event cards in local time with description and informative Details, Join Voice for players, reminder DMs with on/off, voice channel per event, `#event-announcements`, event copy in the game channel; Streamer area (calendar, events, cards, lounge, Apply as Streamer); Dailies; more achievements | Host-only release on RC37; [snapshot](development/RC38_RELEASE_SNAPSHOT.md); [announcement](../data/release_announcements/1.0.0-beta.2-rc38.md) |
 | RC37 `1.0.0-beta.2-rc37` | 2026-12-18 | My Progression without grey buttons, complete Recent XP, `/profile member` shows the member card | Progression 0.7.0; [snapshot](development/RC37_RELEASE_SNAPSHOT.md) |
 | RC36 `1.0.0-beta.2-rc36` | 2026-12-17 | Member cards without footer, other bots grouped as 🛠️ Server Bots, one Moderator role, `#gaming-chat` reminder post, `#suggestions` in START HERE, distinct channel emojis; staff: Edit before Send for post previews (technical part staff-only), Progression board in private `#leaderboard` | Host-only release on RC35; [snapshot](development/RC36_RELEASE_SNAPSHOT.md); [announcement](../data/release_announcements/1.0.0-beta.2-rc36.md) (includes RC35 text) |
