@@ -388,7 +388,7 @@ def _retired_lfg(guild):
     return [r for r in retired_lfg_roles(guild) if r.permissions.value == 0]
 
 
-async def _remove_retired_lfg(guild, changed, failed):
+async def remove_retired_lfg(guild, changed, failed):
     """Owner 2026-12-21: delete the old LFG ping roles without manual Cleanup Roles
     passes (frees role slots before dividers are created)."""
     roles = _retired_lfg(guild)
@@ -419,7 +419,7 @@ async def _fresh_roles(guild):
 async def ensure(guild, changed, failed):
     """Apply Template step: dividers, remove old group colours, order, then member backfill."""
     try:
-        await _remove_retired_lfg(guild, changed, failed)
+        await remove_retired_lfg(guild, changed, failed)
         dividers = await _ensure_dividers(guild, changed, failed)
         if not dividers:
             return

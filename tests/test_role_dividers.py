@@ -283,6 +283,12 @@ class RetiredLfgTests(DividerTests):
         self.assertEqual(db.get_managed_roles('lfg'), [])
         self.assertFalse(any('LFG' in n for n in role_dividers.pending(self.guild)))
 
+    def test_apply_template_deletes_lfg_before_rank_roles(self):
+        import inspect
+        from services import server_templates
+        src = inspect.getsource(server_templates)
+        self.assertLess(src.index('remove_retired_lfg(guild'), src.index('await sync_progression('))
+
 
 class StaleCacheGuild(Guild):
     """Like discord.py: create_role does not touch the cache; Discord puts the
