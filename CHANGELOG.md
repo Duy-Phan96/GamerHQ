@@ -3,12 +3,22 @@
 ## [Unreleased]
 
 - Profile role groups (owner 2026-12-21, **Staging check first**): divider roles get longer `━` lines on both sides so each fills a profile row like a heading, instead of short inline `━━ … ━━` pills; Apply Template renames the old dividers.
-- Profile role groups (owner 2026-12-21, RC47): the **Update Server** preview also lists group colours to remove and roles out of order, so **Apply Template** stays clickable (it was grey once all dividers existed).
-- Profile role groups (owner 2026-12-21 after RC46): **no group colours any more**. Discord colours a member's name by the highest coloured role, so the coloured game/platform/profile roles turned many names green or purple. **Apply Template** removes exactly those group colours again; owner colours, ranks, Staff and VIP keep theirs.
-- **Cleanup Roles** (owner 2026-12-21, server at 249/250 roles) also offers unlinked roles named like an archived game and the retired per-game `🔔 … LFG` ping roles. Role sync no longer creates LFG ping roles (the LFG system was removed in RC41); the role-panel health check no longer asks for them.
-- Profile role groups: when the server is at Discord's role limit (250), **Apply Template** now says so and points to **Cleanup Roles** instead of "check Manage Roles" (RC46 Production: all five divider roles failed this way). The Discord error code is logged.
 - **Rules gate and tutorial for new members** (owner decision 2026-12-21; **frozen the same day**: no menu entry, gate stays off, redesign follows). Owner-only `/server manage` → **Members** → **Rules Gate & Tutorial** → **Preview Enable** → **Confirm Enable** creates the roles *📜 Rules Pending* and *🌱 New Member* (no permissions) and `#🎓・tutorial` in START HERE with a pinned panel (**Accept Rules**, **Take the Tour**, **Finish Tutorial**). While the gate is on, new members first see only rules, welcome, guide and the tutorial; **Accept Rules** opens the server, **Finish Tutorial** hides the tutorial again. Existing members are not affected; **Turn Off** releases everyone. New public channels are hidden for Rules Pending automatically. See `docs/NEWCOMER_GATE.md`.
 - **Private temporary voice**: the voice controls (`/voice manage`, **Manage Voice**) get **Make Private** / **Make Public**. A private room is hidden for everyone except the owner, people inside, staff and invited players; **Invite a player** gives access in a private room. Make Public restores the saved permissions. Guide `35-private-voice.md`.
+
+## [1.0.0-beta.2-rc48] - 2026-12-21
+
+Fix release, host-only on the RC47 image; Skills unchanged. Code of #721 on RC47. No bot post.
+
+- Profile role groups: the **Update Server** preview also lists group colours to remove and roles out of order, so **Apply Template** stays clickable (RC47 Production: it was grey once all dividers existed).
+
+## [1.0.0-beta.2-rc47] - 2026-12-21
+
+Fix release, host-only on the RC46 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Code of #718 on RC46; still without the rules gate / tutorial (#688, frozen). No bot post.
+
+- Profile role groups (owner 2026-12-21 after RC46): **no group colours any more**. Discord colours a member's name by the highest coloured role, so the coloured game/platform/profile roles turned many names green or purple. **Apply Template** removes exactly those group colours again; owner colours, ranks, Staff and VIP keep theirs.
+- Sorting the dividers leaves roles of other bots/integrations where they are (Discord refused the full reorder); a refusal names Discord's status, code and text. The divider step checks Discord's role limit (250) first and says so instead of "check Manage Roles".
+- **Cleanup Roles** (server at 249/250 roles) also offers unlinked roles named like an archived game and the retired per-game `🔔 … LFG` ping roles. Role sync no longer creates LFG ping roles (the LFG system was removed in RC41).
 
 ## [1.0.0-beta.2-rc46] - 2026-12-21
 
