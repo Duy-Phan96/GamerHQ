@@ -177,7 +177,9 @@ def resolve(guild, kind):
 
 
 def guide_reference(guild):
-    return ('## 🛒 Marketplace\nBrowse gaming news, deals and free games in **🛒 MARKETPLACE**. '
+    from services.community_structure_service import channel_link
+    news, deals, free = (channel_link(guild, n) for n in ('gaming-news', 'gaming-deals', 'free-games'))
+    return (f'## 🛒 Marketplace\nGaming news in **{news}**, deals in **{deals}**, free games in **{free}**. '
             "We may earn a small commission, but we find the deals for you, so we think that's fair.")
 
 

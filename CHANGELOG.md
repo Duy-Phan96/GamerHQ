@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `#guide` polish (owner 2026-12-21 after RC43): links to channels outside START HERE/COMMUNITY now work (`#server-boosters`, `#server-promotion`, marketplace `#gaming-news` / `#gaming-deals` / `#free-games` were plain text), the cramped last line became a short **💡 More** list, and **Apply Template** refreshes the guide after it creates SUPPORT GAMERHQ (the guide was refreshed on start, before those channels existed).
+
 ## [1.0.0-beta.2-rc43] - 2026-12-21
 
 Host-only release on the RC42 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Cherry-picks #694, #696, #695, #697 on RC42; the rules gate / tutorial / private voice (#688) are not included (Staging test open). No release announcement file: owner rule 2026-12-21, announce only after acceptance via `data/bot_posts/`.
