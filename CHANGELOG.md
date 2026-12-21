@@ -5,6 +5,8 @@
 - **Rules gate and tutorial for new members** (owner decision 2026-12-21; **frozen the same day**: no menu entry, gate stays off, redesign follows). Owner-only `/server manage` → **Members** → **Rules Gate & Tutorial** → **Preview Enable** → **Confirm Enable** creates the roles *📜 Rules Pending* and *🌱 New Member* (no permissions) and `#🎓・tutorial` in START HERE with a pinned panel (**Accept Rules**, **Take the Tour**, **Finish Tutorial**). While the gate is on, new members first see only rules, welcome, guide and the tutorial; **Accept Rules** opens the server, **Finish Tutorial** hides the tutorial again. Existing members are not affected; **Turn Off** releases everyone. New public channels are hidden for Rules Pending automatically. See `docs/NEWCOMER_GATE.md`.
 - **Private temporary voice**: the voice controls (`/voice manage`, **Manage Voice**) get **Make Private** / **Make Public**. A private room is hidden for everyone except the owner, people inside, staff and invited players; **Invite a player** gives access in a private room. Make Public restores the saved permissions. Guide `35-private-voice.md`.
 
+- **Profile role groups: Team and Rank headings** (owner 2026-12-21 after RC49, Staging check first): two more dividers, `🛡️ Team` above the team roles (Staff, Moderator, Event Manager, Commentator, Streamer) and `🏅 Rank` above the XP rank roles. These roles stay where they are (permissions, hoisted ranks); only the divider is placed. A hand-made `Other Games` role now sits at the end of the Games group.
+
 ## [1.0.0-beta.2-rc49] - 2026-12-21
 
 Fix release, host-only on the RC48 image; Skills unchanged. Code of #724 on RC48 (owner: this once directly in Production, next time Staging first). No bot post.

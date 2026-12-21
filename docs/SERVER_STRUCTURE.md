@@ -153,9 +153,11 @@ hierarchy. Staff, ranks, VIP and every other role keep their relative order abov
 
 | Divider (shown as a full-width heading) | Roles below it |
 | --- | --- |
+| `🛡️ Team` | Staff and the reviewed team roles (Moderator, Event Manager, Commentator, Streamer); the roles stay where they are, only the divider sits directly above the highest one |
+| `🏅 Rank` | XP rank roles Bronze–Legend; they stay hoisted under Staff, the divider sits directly above them (XP ordering keeps it there) |
 | `👤 Profile` | Gender, age group |
 | `🖥️ Platform` | PC, PlayStation, Xbox, Nintendo, Mobile |
-| `🎮 Games` | Game roles from the Game Library (A–Z) |
+| `🎮 Games` | Game roles from the Game Library (A–Z), then a hand-made `Other Games` role |
 | `🎨 Hobbies` | Hobby roles |
 | `🔔 Notifications` | Community/Public Events, Giveaways, Gaming News/Deals |
 
