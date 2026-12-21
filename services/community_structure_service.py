@@ -145,6 +145,8 @@ def guide_text(guild):
         f'Progress and achievements: **{link("xp-progression")}**.\n\n'
         '## 🎥 Streamers\n'
         f'Schedule in **{link("streamer-calendar")}**. You stream? **Apply as Streamer** in **{link("applications")}**.\n\n'
+        '## 💜 Support GamerHQ\n'
+        f'Boost for **2,500 XP** and **VIP** in **{link("server-boosters")}**, vote in **{link("server-promotion")}**.\n\n'
         + ticket_reference(guild) + '\n\n' + guide_reference(guild) + '\n\n'
         f'💡 Ideas: **{link("suggestions")}** · 🎵 Music: `m!play` / `p!play` · 👀 Missing a channel? Right-click the server name → **Show All Channels**.'
     )

@@ -207,7 +207,7 @@ change the channel text in the same PR as the feature. Where each text lives:
 | Channel | Text source | Refreshed |
 | --- | --- | --- |
 | `#xp-progression` | `services/progression_structure.py` (`info_text`, `achievements_text`), rendered from the live Progression config | Every start + Server Structure / Apply Template |
-| `#guide` | `services/community_structure_service.py` (main guide) + `data/guides/*.md` | Every start |
+| `#guide` | `services/community_structure_service.guide_text` (one message) | Every start |
 | `#faq` | `data/faq/faq.md` | Every start |
 | `#rules` | `services/managed_rules.py` | Apply Template / Rules editor |
 | `#welcome` | `services/onboarding_service.py` | Apply Template |
