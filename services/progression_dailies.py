@@ -29,6 +29,9 @@ BONUS_UNITS = 1
 # midnight. Double room keeps one Berlin day from clipping the next one.
 SOURCE_POLICY = {"enabled": True, "xp": TASK_XP, "dailyCap": 2 * TASK_XP * 5}
 BONUS = "bonus"
+# Anti-spam: ten one-word messages in a row are not ten messages. The bot has no
+# message content intent, so only the time between messages can be checked.
+MESSAGE_GAP_SECONDS = 15
 KEEP_DAYS = 7
 
 
@@ -120,6 +123,17 @@ async def retry_pending(runtime, guild, *, now: float | None = None) -> int:
 def prune(guild_id: int, *, now: float | None = None) -> None:
     moment = now if now is not None else time.time()
     store.prune(guild_id, today(moment - KEEP_DAYS * 86400))
+
+
+def message_counts(guild_id: int, member_id: int, at: int, last: dict) -> bool:
+    """True when this message may count for the daily; ``last`` keeps the last counted one."""
+    key = (guild_id, member_id)
+    if at < last.get(key, 0) + MESSAGE_GAP_SECONDS:
+        return False
+    if len(last) >= 10_000:
+        last.clear()
+    last[key] = at
+    return True
 
 
 def lines(state: dict) -> list[str]:
