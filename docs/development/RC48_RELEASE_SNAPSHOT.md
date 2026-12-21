@@ -53,7 +53,7 @@ BUILD="$(mktemp -d /root/rc48-build.XXXXXX)"
 runuser -u gamerhq -- git -C /opt/gamerhq/app archive "$TARGET" | tar -x -C "$BUILD"
 docker image tag "$BASE" gamerhq-bot:release-base
 docker build --pull=false -f "$BUILD/deploy/production/Dockerfile.host-overlay" --build-arg VCS_REF="$TARGET" -t gamerhq-bot:rc48 "$BUILD"
-IMAGE="$(docker image inspect gamerhq-bot:rc47 --format '{{.Id}}')"; echo "IMAGE=$IMAGE"
+IMAGE="$(docker image inspect gamerhq-bot:rc48 --format '{{.Id}}')"; echo "IMAGE=$IMAGE"
 umask 077
 runuser -u gamerhq -- git -C /opt/gamerhq/app show "$TARGET:scripts/update-reviewed-image.sh" > /root/update-reviewed-image.sh
 bash /root/update-reviewed-image.sh "$TARGET" "$IMAGE"
