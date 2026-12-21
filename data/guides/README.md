@@ -1,14 +1,14 @@
-# Feature guides
+# #guide content
 
-Each `NN-key.md` file here is one bot-owned message in the public `#guide` channel
-(after the main GamerHQ Guide). On every start the bot creates missing guides and
-edits changed ones in place; it never posts a duplicate. See
-[release announcements and guides](../../docs/development/RELEASE_ANNOUNCEMENTS.md).
+Since 2026-12-21 (owner decision) `#guide` holds **one** bot message: the main
+**📘 GamerHQ Guide** from `services/community_structure_service.guide_text`. The bot
+edits it in place on every start; it never posts feature guides as separate messages.
 
-- The first line `# <emoji> <Title>` identifies the message: keep it stable.
-- At most 1,900 characters (Discord limit is 2,000).
-- `{channel-name}` becomes a channel link, `{progression-board}` the Progression board. A channel that does not exist yet shows as plain `#channel-name`; the guides refresh when the channel is created.
+- Update `guide_text` in the same PR as any feature change it mentions (and the
+  feature's own channel text, e.g. `#xp-progression`, `#applications`, `#choose-your-roles`).
+- Keep it short (under 1,800 characters with full channel mentions). Details belong in
+  the feature channel; common questions in `#faq` (`data/faq/faq.md`).
 - English, member language, no internals. Only features that are live in the release.
 
-The FAQ is not a guide: it lives in its own `#faq` channel (`data/faq/faq.md`, owner 2026-12-20).
-Retired guide keys are listed in `services/feature_guides.py` (`RETIRED`); their old message is deleted once.
+`*.md` files placed here would again become separate `#guide` messages: do not add any.
+Retired keys are listed in `services/feature_guides.py` (`RETIRED`).
