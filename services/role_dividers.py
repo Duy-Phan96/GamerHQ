@@ -35,15 +35,15 @@ class Divider:
     colour: int  # group colour from the first RC46 run; only used to remove it again
 
 
-# Owner 2026-12-21 (RC48): "━━ 🎮 Games ━━" flowed inline between the role pills
-# and looked messy. A divider padded with Braille blanks (U+2800, not trimmed by
-# Discord) is as wide as the profile, so it always starts its own row and reads
-# like a heading. Staging check first (owner); the old names are adopted.
-PAD = '\u2800'
+# Owner 2026-12-21 (RC48): "━━ 🎮 Games ━━" was too short and flowed inline
+# between the role pills. Longer lines on both sides make each divider fill a
+# profile row, so it starts its own line and reads like a heading. Staging
+# check first (owner); the old names are adopted and renamed.
+LINE = '━'
 
 
 def _label(text):
-    return f'{PAD * 2}{text}{PAD * 40}'
+    return f'{LINE * 6} {text} {LINE * 24}'
 
 
 # Top to bottom, as shown in the profile.

@@ -171,7 +171,7 @@ hierarchy. Staff, ranks, VIP and every other role keep their relative order abov
 - Per-game LFG ping roles (`🔔 … LFG`) are retired: the LFG system was removed in RC41,
   role sync no longer creates them and **Cleanup Roles** offers the old ones, together with
   unlinked roles named like an archived game.
-- **Full-width headings** (owner 2026-12-21, Staging check pending): the old `━━ Games ━━` pills flowed inline between the role pills. Divider names are now padded with Braille blanks (U+2800, Discord does not trim them), so each divider fills a profile row and starts a new line. Apply Template renames the old dividers.
+- **Full-width headings** (owner 2026-12-21, Staging check pending): the old `━━ Games ━━` pills flowed inline between the role pills. Divider names now carry longer `━` lines on both sides (`━━━━━━ 🎮 Games ━━━━…`), so each divider fills a profile row and starts a new line. Apply Template renames the old dividers.
 - Role icons need Boost level 2, so emojis stay in the role names.
 - Member cards read an allowlist, so dividers never appear there.
 

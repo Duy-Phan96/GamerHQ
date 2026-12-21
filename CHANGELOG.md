@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Profile role groups (owner 2026-12-21, **Staging check first**): divider roles become full-width headings (name padded with Braille blanks) instead of inline `━━ … ━━` pills; Apply Template renames the old dividers.
+- Profile role groups (owner 2026-12-21, **Staging check first**): divider roles get longer `━` lines on both sides so each fills a profile row like a heading, instead of short inline `━━ … ━━` pills; Apply Template renames the old dividers.
 - Profile role groups (owner 2026-12-21 after RC46): **no group colours any more**. Discord colours a member's name by the highest coloured role, so the coloured game/platform/profile roles turned many names green or purple. **Apply Template** removes exactly those group colours again; owner colours, ranks, Staff and VIP keep theirs.
 - **Cleanup Roles** (owner 2026-12-21, server at 249/250 roles) also offers unlinked roles named like an archived game and the retired per-game `🔔 … LFG` ping roles. Role sync no longer creates LFG ping roles (the LFG system was removed in RC41); the role-panel health check no longer asks for them.
 - Profile role groups: when the server is at Discord's role limit (250), **Apply Template** now says so and points to **Cleanup Roles** instead of "check Manage Roles" (RC46 Production: all five divider roles failed this way). The Discord error code is logged.

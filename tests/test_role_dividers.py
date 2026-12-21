@@ -169,7 +169,7 @@ class DividerTests(unittest.IsolatedAsyncioTestCase):
         self.guild.roles.append(old)
         await role_dividers.ensure(self.guild, [], [])
         self.assertEqual(old.name, N['games'])
-        self.assertTrue(old.name.endswith(role_dividers.PAD * 40))
+        self.assertTrue(old.name.endswith(role_dividers.LINE * 24))
         self.assertLessEqual(max(len(n) for n in N.values()), 100)  # Discord role name limit
         self.assertEqual(sum(r.name == N['games'] for r in self.guild.roles), 1)
 
