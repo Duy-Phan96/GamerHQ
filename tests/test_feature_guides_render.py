@@ -45,26 +45,38 @@ class _Channel:
 
 
 class LegacyCleanupTests(unittest.IsolatedAsyncioTestCase):
-    async def test_only_retired_bot_messages_are_deleted_once(self):
+    async def test_only_the_main_guide_stays_once(self):
+        # Owner 2026-12-21: #guide is one bot message; every other bot post goes once.
         from database import db
-        settings = {'central_guide:1': '11'}
+        settings = {'central_guide:1': '11', 'feature_guide:1:hobbies': '15'}
         guild = SimpleNamespace(id=1, me=SimpleNamespace(id=99))
         new_main = _Message(11, 99, '# 📘 GamerHQ Guide\nnew')
         old_main = _Message(10, 99, "# 📘 GamerHQ Guide\nHere's an overview")
         voice = _Message(12, 99, '# 🔊 Temporary Voice\nold')
         hub = _Message(13, 99, '# 🎥 Streamer Hub\n{stream-schedule}')
         member = _Message(14, 5, '# 🔊 Temporary Voice\nby a member')
-        current = _Message(15, 99, '# 🏆 XP & Ranks\n')
-        channel = _Channel([current, hub, voice, new_main, old_main, member])
+        feature = _Message(15, 99, '# 🎨 Hobbies\n')
+        channel = _Channel([feature, hub, voice, new_main, old_main, member])
         with patch.object(db, 'get_setting', side_effect=lambda key: settings.get(key)), \
-                patch.object(db, 'set_setting', side_effect=lambda key, value: settings.__setitem__(key, value)):
+                patch.object(db, 'set_setting', side_effect=lambda key, value: settings.__setitem__(key, value)), \
+                patch('services.managed_message_service.load', return_value=None):
             await feature_guides.retire_legacy(guild, channel)
-            self.assertTrue(old_main.deleted and voice.deleted and hub.deleted)
-            self.assertFalse(new_main.deleted or member.deleted or current.deleted)
-            old_main.deleted = False
+            self.assertTrue(old_main.deleted and voice.deleted and hub.deleted and feature.deleted)
+            self.assertFalse(new_main.deleted or member.deleted)
+            self.assertEqual(settings['feature_guide:1:hobbies'], '')
             channel.messages.append(_Message(16, 99, '# ❓ FAQ'))
             await feature_guides.retire_legacy(guild, channel)
             self.assertFalse(channel.messages[-1].deleted)
+        self.assertEqual(feature_guides.guides(), [])
+
+    async def test_old_customized_main_guide_returns_to_default_once(self):
+        from services import managed_message_service as managed
+        state = {'key': 'central_guide:1', 'guild_id': 1, 'customized': True, 'content': 'old',
+                 'default_content': 'new', 'version': 3}
+        with patch.object(managed, 'load', return_value=state), patch.object(managed, 'store') as store:
+            feature_guides._reset_main_guide(SimpleNamespace(id=1))
+        saved = store.call_args.args[0]
+        self.assertEqual((saved['customized'], saved['content'], saved['version']), (False, 'new', 4))
 
     def test_faq_lives_in_its_own_file_not_in_guide(self):
         from services import faq_channel
