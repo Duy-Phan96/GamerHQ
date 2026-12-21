@@ -441,7 +441,7 @@ class OnboardingTests(unittest.IsolatedAsyncioTestCase):
         for command in ('/lfg create', '/lfg manage', '/lfg join-code'):
             self.assertNotIn(command, text)
         self.assertIn('Event Managers', text)
-        self.assertIn('**❓ FAQ**', text)
+        self.assertIn('common questions are answered in', text)
         self.assertIn('**Update Profile**', text)
         self.assertIn('for personal details; use the other panels for gaming preferences and notifications.', text)
         self.assertIn('`/profile` — view your profile privately', text)

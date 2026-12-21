@@ -919,6 +919,18 @@ class TicketRecoveryConfirmView(SafeView):
         self.stop()
 
 
+# What each team role may do, shown before the owner links a role.
+ROLE_SCOPE = {
+    'MODERATOR_APPLICATION': ('\n**Moderator:** counts as Staff and handles support tickets. '
+                              'The role needs Manage Messages and no Administrator.'),
+    'EVENT_MANAGER_APPLICATION': ('\n**Event Manager:** creates events and manages all events and event requests. '
+                                  'Not Staff: no Staff, Mod or support channels. The role itself needs no permissions. '
+                                  'If an Event Manager still sees Staff channels, another role of theirs grants it.'),
+    'COMMENTATOR_APPLICATION': '\n**Commentator:** not Staff. No Staff, Mod or support channels.',
+    'STREAMER_APPLICATION': ('\n**Streamer:** not Staff. Sees the streamer area and hosts assigned events.'),
+}
+
+
 class Tickets(commands.Cog):
     ticket_tools = app_commands.Group(name='tickets', description='Support ticket tools for GamerHQ staff.')
     applications = app_commands.Group(name='applications', description='Owner setup for community team recruitment.',
@@ -948,9 +960,9 @@ class Tickets(commands.Cog):
             await interaction.followup.send(
                 f'{label} recruitment: {"Open" if expected else "Paused"} → '
                 f'{"Open" if enabled else "Paused"}.\nRole: {role_label}.\n'
-                'The existing private support-ticket access policy applies. Moderator roles with Manage Messages '
-                'are treated as Staff. Event Manager and Commentator do not receive Staff access. Confirm the role only after '
-                'reviewing the permissions. No role is granted by setup.'
+                + ROLE_SCOPE.get(position, '')
+                + '\nConfirming only links this role to the position. Nobody receives a role now; '
+                'the role is given when you accept an application.'
                 + ('\nChanging the Event Manager role first revokes the previous role’s request access. Ticket history is retained.'
                    if position == roles.EVENT and role_draft else ''),
                 view=RecruitmentConfirm(interaction.guild_id, interaction.user.id, position, enabled, expected, role_draft),

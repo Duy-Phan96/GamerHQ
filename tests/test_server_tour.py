@@ -91,11 +91,13 @@ class ServerTourTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(str(general.id), links['Open General'])
         self.assertIn('Open Introductions', links)
 
-        # Community Events is intentionally absent in this fixture; the LFG step
-        # must not promise a broken destination.
+        # Public Events is intentionally absent in this fixture; the play step
+        # must not promise a broken destination (#looking-for-group is retired).
+        self.guild.add_channel('🎮・gaming-chat', self.community)
         view = ServerTour(self.guild, member.id, step=3)
         labels = [c.label for c in view.children if isinstance(c, discord.ui.Button)]
-        self.assertIn('Open LFG', labels)
+        self.assertIn('Open Gaming Chat', labels)
+        self.assertNotIn('Open LFG', labels)
         self.assertNotIn('Open Events', labels)
 
     async def test_other_member_and_expired_session_are_denied(self):

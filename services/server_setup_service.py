@@ -34,10 +34,11 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
             ChannelSpec("🎮・choose-your-games"),
             ChannelSpec("👤・choose-your-roles"),
             ChannelSpec("📘・guide"),
+            # Owner 2026-12-20: own FAQ channel; replaces #looking-for-group in START HERE.
+            ChannelSpec("❓・faq"),
             ChannelSpec("🏆・xp-progression"),
             # Owner wish 2026-12-17: #suggestions lives in START HERE.
             ChannelSpec("💡・suggestions"),
-            ChannelSpec("🎯・looking-for-group"),
             ChannelSpec("🆘・need-support"),
         ),
     ),

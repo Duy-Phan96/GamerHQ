@@ -25,3 +25,49 @@ class GuideRenderTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class _Message:
+    def __init__(self, mid, author, content):
+        self.id, self.author, self.content, self.deleted = mid, SimpleNamespace(id=author), content, False
+
+    async def delete(self):
+        self.deleted = True
+
+
+class _Channel:
+    def __init__(self, messages):
+        self.messages = messages
+
+    async def history(self, limit=100):
+        for message in self.messages[:limit]:
+            yield message
+
+
+class LegacyCleanupTests(unittest.IsolatedAsyncioTestCase):
+    async def test_only_retired_bot_messages_are_deleted_once(self):
+        from database import db
+        settings = {'central_guide:1': '11'}
+        guild = SimpleNamespace(id=1, me=SimpleNamespace(id=99))
+        new_main = _Message(11, 99, '# 📘 GamerHQ Guide\nnew')
+        old_main = _Message(10, 99, "# 📘 GamerHQ Guide\nHere's an overview")
+        voice = _Message(12, 99, '# 🔊 Temporary Voice\nold')
+        hub = _Message(13, 99, '# 🎥 Streamer Hub\n{stream-schedule}')
+        member = _Message(14, 5, '# 🔊 Temporary Voice\nby a member')
+        current = _Message(15, 99, '# 🏆 XP & Ranks\n')
+        channel = _Channel([current, hub, voice, new_main, old_main, member])
+        with patch.object(db, 'get_setting', side_effect=lambda key: settings.get(key)), \
+                patch.object(db, 'set_setting', side_effect=lambda key, value: settings.__setitem__(key, value)):
+            await feature_guides.retire_legacy(guild, channel)
+            self.assertTrue(old_main.deleted and voice.deleted and hub.deleted)
+            self.assertFalse(new_main.deleted or member.deleted or current.deleted)
+            old_main.deleted = False
+            channel.messages.append(_Message(16, 99, '# ❓ FAQ'))
+            await feature_guides.retire_legacy(guild, channel)
+            self.assertFalse(channel.messages[-1].deleted)
+
+    def test_faq_lives_in_its_own_file_not_in_guide(self):
+        from services import faq_channel
+        self.assertNotIn('faq', [key for key, _ in feature_guides.guides()])
+        self.assertTrue(faq_channel.text().startswith(faq_channel.TITLE))
+        self.assertLess(len(faq_channel.text()), feature_guides.MESSAGE_LIMIT)

@@ -118,7 +118,8 @@ class StructureAdoptionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(channel.category, self.community)
         from services import health_service
         findings = await health_service.scan(self.guild, messages=False)
-        self.assertEqual(next(f.state for f in findings if f.name == 'looking-for-group'), 'PASS')
+        # #looking-for-group is no longer a required START HERE board (owner 2026-12-20).
+        self.assertFalse(any(f.name == 'looking-for-group' and f.state != 'PASS' for f in findings))
         change = runtime.recent_changes(self.guild, 1)[0]
         await runtime.undo_change(self.guild, self.owner, change['id'])
         await setup.repair_server(self.guild, self.bot)

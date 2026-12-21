@@ -142,11 +142,11 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             optional = [row for row in first['structure']['rows']
                         if templates.template_decision(row, first['choices']) == 'optional']
             result, counts, remaining = await templates.apply(self.guild, owner, first, self.bot)
-            self.assertEqual((counts['Already configured'], remaining), (73, 10))
+            self.assertEqual((counts['Already configured'], remaining), (72, 10))  # LFG entry message retired 2026-12-20
             self.assertFalse(result['failed'])
             resumed = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             result, counts, remaining = await templates.apply(self.guild, owner, resumed, self.bot)
-            self.assertEqual(counts['Already configured'], 83)
+            self.assertEqual(counts['Already configured'], 82)  # LFG entry message retired 2026-12-20
             self.assertEqual(len(result['created']), 10)
             game_draft = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertTrue(templates.can_apply(game_draft))
@@ -169,17 +169,18 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIs(channel.overwrites_for(self.guild.me).view_channel, True)
             from services import community_structure_service as structure
             create = structure.core_channel(self.guild, 'create-event')
-            lfg = structure.core_channel(self.guild, 'looking-for-group')
+            # Owner 2026-12-20: the template creates #faq instead of #looking-for-group.
+            self.assertIsNone(structure.core_channel(self.guild, 'looking-for-group'))
+            faq = structure.core_channel(self.guild, 'faq')
             self.assertIsNotNone(create)
-            self.assertIsNotNone(lfg)
+            self.assertIsNotNone(faq)
             public = structure.core_channel(self.guild, 'public-events')
             self.assertIsNotNone(public)
             self.assertEqual(public.category_id, create.category_id)
             self.assertIs(public.overwrites_for(self.guild.default_role).send_messages, False)
-            self.assertEqual(lfg.category_id, structure.core_category(self.guild, 'start-here').id)
-            self.assertNotEqual(create.category_id, lfg.category_id)
+            self.assertEqual(faq.category_id, structure.core_category(self.guild, 'start-here').id)
+            self.assertNotEqual(create.category_id, faq.category_id)
             self.assertEqual(create.category_id, structure.core_category(self.guild, 'events').id)
-            self.assertTrue(structure.lfg_layout_migrated(self.guild, lfg))
             self.assertEqual(len(self.guild.forum_channels), 2)
             # Each forum gets exactly one pinned bot welcome post (the fake forum can create threads now).
             self.assertTrue(all(c.flags.require_tag and len(c.threads) == 1 and c.threads[0].flags.pinned
@@ -188,7 +189,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
                       {message.id for channel in self.guild.text_channels for message in channel.messages.values()})
             repeat = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             from services import managed_message_service as managed
-            self.assertEqual(len(repeat['boards']['rows']), 14)
+            self.assertEqual(len(repeat['boards']['rows']), 13)  # LFG entry board retired 2026-12-20
             from services import managed_rules as rules
             rules_channel = structure.core_channel(self.guild, 'rules')
             rules_rows = [row for row in repeat['boards']['rows'] if row['key'] == rules.key(self.guild)]
@@ -1368,8 +1369,10 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
         actor = self.owner()
         before = {c.id for c in self.guild.channels}
         draft = await ops.preview(self.guild, actor, 'reconcile', self.bot)
-        row = next(r for r in draft['rows'] if r['name'] == 'looking-for-group')
-        self.assertEqual(row['status'], 'AMBIGUOUS')  # Existing LFG is in COMMUNITY, not START HERE.
+        # #looking-for-group is retired (owner 2026-12-20); another ambiguous board keeps the case.
+        self.assertFalse(any(r['name'] == 'looking-for-group' for r in draft['rows']))
+        row = next(r for r in draft['rows'] if r['name'] == 'tournaments')
+        self.assertEqual(row['status'], 'AMBIGUOUS')
         channel = row['candidates'][0]
         done, _ = await ops.apply(self.guild, actor, draft, self.bot, confirmed=True, choices={row['key']: channel.id})
         self.assertTrue(done)
