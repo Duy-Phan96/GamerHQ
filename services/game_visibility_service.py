@@ -176,7 +176,7 @@ def _plan(guild, actor, game_id, visible, *, missing_chat_only=False):
         raise ValueError('This game is no longer in the library.')
     if not guild.me or not guild.me.guild_permissions.manage_channels or not guild.me.guild_permissions.manage_roles:
         raise ValueError('The bot needs Manage Channels and Manage Roles for game-channel visibility.')
-    if visible and any(game['name'] == secondary and db.franchise_source_id(source)
+    if visible and any(game['name'] in db.franchise_variants(secondary) and db.franchise_source_id(source)
                        for source, _, secondary, _ in db.GAME_FRANCHISES):
         raise ValueError('This variant belongs to the grouped franchise. Use the shared game instead.')
     if visible and not _selected(game) and _selection_count() >= config.GAME_SELECTABLE_LIMIT:
@@ -548,7 +548,7 @@ def default_role_only_key(guild, game_id):
     return f'game_default_role_only:{guild.id}:{game_id}'
 
 
-# Curated default selection: 144 PatchBot games (owner 2026-12-20: about
+# Curated default selection: 142 PatchBot games (Warhammer 40,000 grouped 2026-12-21) (owner 2026-12-20: about
 # 145-150 game chats, series merged). The full seed remains in the library.
 DEFAULT_COMPACT_NAMES = frozenset((
     "7 Days to Die",
@@ -686,9 +686,7 @@ DEFAULT_COMPACT_NAMES = frozenset((
     "VRChat",
     "War Thunder",
     "Warframe",
-    "Warhammer 40,000: Darktide",
     "Warhammer 40,000: Dawn of War IV",
-    "Warhammer 40,000: Space Marine 2",
     "Where Winds Meet",
     "World of Tanks",
     "World of Warcraft",
@@ -716,6 +714,8 @@ COMPACT_RESERVE_NAMES = frozenset((
     "Pokémon GO",
     "Street Fighter 6",
     "Warcraft III",
+    "Warhammer 40,000: Darktide",
+    "Warhammer 40,000: Space Marine 2",
 ))
 
 
@@ -1137,16 +1137,18 @@ def _franchise_plan(guild, actor, source):
         raise ValueError('A separate franchise library entry already exists; review it individually.')
     if saved_id and db.get_game_by_name(source):
         raise ValueError('The original game name was recreated. Review the duplicate.')
-    variant = db.get_game_by_name(secondary)
-    if variant and variant['selectable']:
-        raise ValueError('Hide the secondary variant using Review Compact Catalog first.')
-    if variant and variant.get('channel_id'):
-        secondary_chat, _ = _channel(guild, variant)
-        secondary_role, _ = _role(guild, variant, False)
-        _validate_access(guild, secondary_role, secondary_chat)
-        if (db.get_setting(channels.hidden_key(guild, variant['id'])) != '1'
-                or secondary_chat.overwrites != channels.overwrites(guild, secondary_role, secondary_chat, visible=False)):
-            raise ValueError('Verify the secondary variant is hidden before grouping.')
+    variants = [v for v in map(db.get_game_by_name, db.franchise_variants(secondary)) if v]
+    for variant in variants:
+        if variant['selectable']:
+            raise ValueError('Hide the secondary variant using Review Compact Catalog first.')
+        if variant.get('channel_id'):
+            secondary_chat, _ = _channel(guild, variant)
+            secondary_role, _ = _role(guild, variant, False)
+            _validate_access(guild, secondary_role, secondary_chat)
+            if (db.get_setting(channels.hidden_key(guild, variant['id'])) != '1'
+                    or secondary_chat.overwrites != channels.overwrites(guild, secondary_role, secondary_chat, visible=False)):
+                raise ValueError('Verify the secondary variant is hidden before grouping.')
+    variant = variants[0] if variants else None
     if not guild.me or not guild.me.guild_permissions.manage_roles or not guild.me.guild_permissions.manage_channels:
         raise ValueError('Host channel and role permissions need review.')
     role, mode = _role(guild, game, True)
@@ -1169,7 +1171,7 @@ def _franchise_plan(guild, actor, source):
     if any(c.id != room.id and c.name == expected_channel for c in guild.channels):
         raise ValueError('Another Discord channel already uses the franchise name.')
     return dict(guild_id=guild.id, actor_id=actor.id, source=source, name=name,
-                secondary=secondary, aliases=aliases, game=game, variant=variant,
+                secondary=secondary, aliases=aliases, game=game, variant=variant, variants=variants,
                 saved_id=saved_id, role_signature=(role.id, role.name, role.permissions.value, role.position),
                 channel_signature=_signature(room), role_name=expected_role, channel_name=expected_channel,
                 complete=bool(saved_id and role.name == expected_role and room.name == expected_channel))
@@ -1185,9 +1187,7 @@ async def apply_franchise(guild, actor, draft):
         raise ValueError('This franchise review expired, was used, or owner access changed.')
     draft['used'] = True
     async with managed.lock(f'operations:{guild.id}'), channels._guild_locks.setdefault(guild.id, asyncio.Lock()), AsyncExitStack() as locks:
-        gids = {draft['game']['id']}
-        if draft['variant']:
-            gids.add(draft['variant']['id'])
+        gids = {draft['game']['id'], *(v['id'] for v in draft.get('variants', []))}
         for gid in sorted(gids):
             await locks.enter_async_context(area_lock(gid))
         fresh = await _snapshot(guild)

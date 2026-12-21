@@ -64,7 +64,7 @@ class VisibilityTests(unittest.IsolatedAsyncioTestCase):
     async def test_initialize_default_roles_preserves_hidden_games_and_creates_no_channels(self):
         db.seed_catalog()
         defaults = visibility.default_catalog_names()
-        self.assertEqual(len(defaults), 144)
+        self.assertEqual(len(defaults), 142)
         self.assertIn('Age of Empires II', defaults)
         self.assertNotIn('Age of Empires IV', defaults)
         self.assertIn('Call of Duty: Warzone', defaults)
@@ -567,7 +567,7 @@ class VisibilityTests(unittest.IsolatedAsyncioTestCase):
     async def test_compact_reserve_review_preserves_custom_games_and_full_library(self):
         db.seed_catalog()
         reserves = [g for g in db.get_all_games() if g['name'] in visibility.COMPACT_RESERVE_NAMES]
-        self.assertEqual(len(reserves), 13)
+        self.assertEqual(len(reserves), 15)
         for game in reserves:
             db.set_game_selectable(game['id'], True)
         custom = await self.make_game('Custom Community Game')
@@ -589,17 +589,22 @@ class VisibilityTests(unittest.IsolatedAsyncioTestCase):
     async def franchise_fixture(self, source='Age of Empires II'):
         mapping = next(row for row in db.GAME_FRANCHISES if row[0] == source)
         primary = await self.make_game(source)
-        secondary = await self.make_game(mapping[2])
+        variants = [await self.make_game(name) for name in db.franchise_variants(mapping[2])]
+        secondary = variants[0]
         room = await self.set_visible(True, primary)
         old_room = await self.set_visible(True, secondary)
         room.messages[8123] = SimpleNamespace(content='canonical history')
         old_room.messages[8124] = SimpleNamespace(content='variant history')
-        await self.set_visible(False, secondary)
+        for variant in variants:
+            if variant is not secondary:
+                await self.set_visible(True, variant)
+            await self.set_visible(False, variant)
         return mapping, db.get_game_by_id(primary['id']), db.get_game_by_id(secondary['id']), room, old_room
 
     async def test_franchise_group_preserves_ids_aliases_and_history_after_seed(self):
         from services.game_service import search_games
-        for source, name, secondary, _ in db.GAME_FRANCHISES:
+        for source, name, secondaries, _ in db.GAME_FRANCHISES:
+            secondary = db.franchise_variants(secondaries)[0]
             mapping, primary, variant, room, old_room = await self.franchise_fixture(source)
             draft = await visibility.preview_franchise(self.guild, self.actor, source)
             self.assertFalse(draft['complete'])
@@ -722,7 +727,7 @@ class SplitLayoutTests(VisibilityTests):
     def test_defaults_fit_the_four_categories_and_reserves_are_non_patchbot(self):
         db.seed_catalog()
         defaults = visibility.default_catalog_names()
-        self.assertEqual(len(defaults), 144)
+        self.assertEqual(len(defaults), 142)
         self.assertLessEqual(len(defaults), visibility.config.GAME_SELECTABLE_LIMIT)
         for slot in (None, *channels.SPLIT_SLOTS):
             self.assertLessEqual(sum(channels.split_slot(n) == slot for n in defaults), 48)
@@ -761,3 +766,23 @@ class SplitLayoutTests(VisibilityTests):
         room = await visibility.apply(self.guild, self.actor, plan)
         self.assertEqual(room.id, hidden_room.id)
         self.assertEqual(room.category_id, self.split('s-z').id)
+
+    async def test_warhammer_franchise_needs_every_variant_hidden(self):
+        source = 'Warhammer 40,000: Dawn of War IV'
+        mapping, primary, variant, room, old_room = await self.franchise_fixture(source)
+        marine = db.get_game_by_name('Warhammer 40,000: Space Marine 2')
+        await self.set_visible(True, marine)
+        with self.assertRaisesRegex(ValueError, 'Hide the secondary'):
+            await visibility.preview_franchise(self.guild, self.actor, source)
+        await self.set_visible(False, marine)
+        draft = await visibility.preview_franchise(self.guild, self.actor, source)
+        self.assertEqual(len(draft['variants']), 2)
+        await visibility.apply_franchise(self.guild, self.actor, draft)
+        grouped = db.get_game_by_id(primary['id'])
+        self.assertEqual(grouped['name'], 'Warhammer 40,000')
+        self.assertEqual(room.name, 'warhammer-40-000')
+        aliases = json.loads(grouped['aliases_json'])
+        self.assertIn('Warhammer 40,000: Space Marine 2', aliases)
+        self.assertIn('Warhammer 40k', aliases)
+        with self.assertRaisesRegex(ValueError, 'grouped franchise'):
+            await visibility.preview(self.guild, self.actor, marine['id'], True)
