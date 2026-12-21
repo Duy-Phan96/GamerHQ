@@ -7,8 +7,8 @@ shows in a profile when the member holds it, so GamerHQ gives each member
 exactly the dividers of the groups they have roles in, and takes a divider
 away again once its group is empty.
 
-Apply Template (``ensure``) creates/adopts the dividers, gives the grouped
-roles one colour per group (only roles that still have no colour) and moves
+Apply Template (``ensure``) creates/adopts the dividers, removes the group
+colours the first version set (they recoloured member names) and moves
 the grouped block to the bottom of the hierarchy in a fixed order. Everything
 else (Staff, ranks, VIP, other bots' roles) keeps its relative order above.
 Member sync runs in the background; ``on_member_update`` keeps it current.
@@ -32,7 +32,7 @@ REASON = 'GamerHQ grouped roles in member profiles'
 class Divider:
     key: str
     name: str
-    colour: int  # colour for the grouped roles (dividers stay grey)
+    colour: int  # group colour from the first RC46 run; only used to remove it again
 
 
 # Top to bottom, as shown in the profile.
@@ -144,19 +144,45 @@ def desired_positions(guild, groups, dividers):
     below = [r for r in guild.roles if not r.is_default() and r < top]
     if not all(isinstance(getattr(r, 'position', None), int) for r in below):
         return None  # Unverifiable hierarchy: never guess positions.
-    others = sorted((r for r in below if r.id not in ids), key=lambda r: r.position, reverse=True)
-    top_to_bottom = others + block
     # Discord breaks equal positions by ID (lower ID higher).
     current = sorted(below, key=lambda r: (-r.position, r.id))
+    # Roles of other bots/integrations and the Booster role are never sent
+    # (RC46 Production: Discord refused the full reorder). They keep their slot;
+    # every other role fills the remaining slots in the wanted order.
+    fixed = {r.id for r in below if getattr(r, 'managed', False) and r.id not in ids}
+    others = [r for r in current if r.id not in ids and r.id not in fixed]
+    wanted = iter(others + block)
+    top_to_bottom = [r if r.id in fixed else next(wanted) for r in current]
     if [r.id for r in current] == [r.id for r in top_to_bottom]:
         return None  # already in this order; never rewrite equal hierarchies
     count = len(top_to_bottom)
-    return {role: count - index for index, role in enumerate(top_to_bottom)}
+    return {role: count - index for index, role in enumerate(top_to_bottom) if role.id not in fixed}
+
+
+ROLE_LIMIT = 250  # Discord's role limit per server
+ROLE_LIMIT_CODE = 30005  # "Maximum number of guild roles reached"
+
+
+def _limit_note(missing):
+    return (f'[ROLES] Discord role limit ({ROLE_LIMIT}) reached: {missing} profile divider role(s) need free '
+            'slots. Free them with Server & Structure → Roles & Permissions → Cleanup Roles, '
+            'then run Apply Template again.')
 
 
 async def _ensure_dividers(guild, changed, failed):
     result = {}
+    missing = [d for d in DIVIDERS if divider_role(guild, d) is None]
+    roles = getattr(guild, 'roles', None)
+    if missing and isinstance(roles, list) and len(roles) + len(missing) > ROLE_LIMIT:
+        # Owner 2026-12-21 (RC46): every create failed as "check Manage Roles" because
+        # the server was full. Say the real cause and create nothing half-way.
+        failed.append(_limit_note(len(missing)))
+        missing = set(d.key for d in missing)
+    else:
+        missing = set()
     for d in DIVIDERS:
+        if d.key in missing:
+            continue
         role = divider_role(guild, d)
         try:
             if role is None:
@@ -168,28 +194,38 @@ async def _ensure_dividers(guild, changed, failed):
                 continue
             if role.hoist or role.mentionable:
                 await role.edit(hoist=False, mentionable=False, reason=REASON)
-        except discord.HTTPException:
-            failed.append(f'[ROLES] {d.name} could not be created; check Manage Roles.')
+        except discord.HTTPException as exc:
+            log.warning('Profile divider %s failed guild=%s code=%s status=%s', d.key, guild.id,
+                        getattr(exc, 'code', None), getattr(exc, 'status', None))
+            if getattr(exc, 'code', None) == ROLE_LIMIT_CODE:
+                failed.append(_limit_note(sum(1 for x in DIVIDERS[DIVIDERS.index(d):]
+                                                if divider_role(guild, x) is None)))
+                break
+            failed.append(f'[ROLES] {d.name} could not be created (Discord error '
+                          f'{getattr(exc, "code", None) or getattr(exc, "status", "?")}); check Manage Roles.')
             continue
         db.set_setting(setting_key(guild, d), str(role.id))
         result[d.key] = role
     return result
 
 
-async def _colour_groups(guild, groups, changed, failed):
+async def _uncolour_groups(guild, groups, changed, failed):
+    """Owner 2026-12-21 (RC46): group colours turned member names green/purple,
+    because Discord colours a name by its highest coloured role. Remove exactly
+    the group colours GamerHQ set; owner-chosen colours stay."""
     count = 0
     for d in DIVIDERS:
         for role in groups.get(d.key, ()):
             colour = getattr(role, 'colour', None)
-            if colour is None or getattr(colour, 'value', 1) != 0:
-                continue  # an owner-chosen colour is kept
+            if colour is None or getattr(colour, 'value', 0) != d.colour:
+                continue
             try:
-                await role.edit(colour=discord.Colour(d.colour), reason=REASON)
+                await role.edit(colour=discord.Colour.default(), reason=REASON)
                 count += 1
             except discord.HTTPException:
-                failed.append(f'[ROLES] Colour for {role.name} could not be set.')
+                failed.append(f'[ROLES] Colour of {role.name} could not be removed.')
     if count:
-        changed.append(f'[ROLES] Gave {count} grouped role(s) their group colour')
+        changed.append(f'[ROLES] Removed the group colour from {count} role(s); member names keep their rank colour')
 
 
 async def sync_member(member, groups=None, dividers=None):
@@ -238,20 +274,25 @@ def start_backfill(guild, groups=None, dividers=None):
 
 
 async def ensure(guild, changed, failed):
-    """Apply Template step: dividers, group colours, order, then member backfill."""
+    """Apply Template step: dividers, remove old group colours, order, then member backfill."""
     try:
         dividers = await _ensure_dividers(guild, changed, failed)
         if not dividers:
             return
         groups = grouped_roles(guild)
-        await _colour_groups(guild, groups, changed, failed)
+        await _uncolour_groups(guild, groups, changed, failed)
         wanted = desired_positions(guild, groups, dividers)
         if wanted:
             try:
                 await guild.edit_role_positions(positions=wanted, reason=REASON)
                 changed.append('[ROLES] Sorted roles into profile groups')
-            except discord.HTTPException:
-                failed.append('[ROLES] Roles could not be sorted. Move GamerHQ higher and run Apply Template again.')
+            except discord.HTTPException as exc:
+                log.warning('Profile divider sort failed guild=%s status=%s code=%s text=%s', guild.id,
+                            getattr(exc, 'status', None), getattr(exc, 'code', None), getattr(exc, 'text', None))
+                failed.append('[ROLES] Roles could not be sorted (Discord: '
+                              f'{getattr(exc, "status", "?")}/{getattr(exc, "code", "?")} '
+                              f'{str(getattr(exc, "text", "") or "")[:120]}). '
+                              'Check that GamerHQ is above all member roles and run Apply Template again.')
         start_backfill(guild, groups, dividers)  # quiet: runs on every apply
     except Exception:
         log.exception('Profile dividers failed guild=%s', getattr(guild, 'id', None))

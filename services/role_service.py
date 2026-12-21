@@ -486,6 +486,14 @@ def cleanup_candidates(guild: discord.Guild) -> list[tuple[discord.Role, str]]:
     for game, role in hidden_game_roles(guild):
         candidates.setdefault(role.id, (role, f"role of hidden game {game['name']} (chat and history stay)"))
 
+    # Owner 2026-12-21 (RC46, server at 249/250 roles): leftovers the bot no
+    # longer knows. Archived games keep no role_id, so their old roles stayed.
+    for game, role in orphan_game_roles(guild):
+        candidates.setdefault(role.id, (role, f"leftover role of archived game {game['name']}"))
+    # The LFG system is gone (RC41); its per-game ping roles are no longer created.
+    for role in retired_lfg_roles(guild):
+        candidates.setdefault(role.id, (role, "retired LFG ping role (the LFG system was removed)"))
+
     # A second moderator role is merged, not just deleted: members and channel
     # access move to the mapped Moderator role first.
     for role in _moderator_duplicates(guild)[1]:
@@ -528,6 +536,41 @@ def hidden_game_roles(guild: discord.Guild) -> list[tuple[dict, discord.Role]]:
         if channel is not None and db.get_setting(hidden_key(guild, game['id'])) != '1':
             continue
         found.append((game, role))
+    return found
+
+
+def orphan_game_roles(guild: discord.Guild) -> list[tuple[dict, discord.Role]]:
+    """Unlinked roles named like an archived game (not selectable, no role_id, no legacy area).
+
+    A name that also matches a selectable game, or a role any game or managed
+    feature still uses, is never offered.
+    """
+    games = db.get_all_games()
+    linked = {int(g['role_id']) for g in games if str(g.get('role_id') or '').isdigit()}
+    linked |= {int(r['role_id']) for r in db.get_managed_roles()}
+    live_terms = set().union(*(_game_alias_terms(g) for g in games if g.get('selectable'))) if games else set()
+    archived = {}
+    for game in games:
+        if game.get('selectable') or game.get('area_enabled') or game.get('role_id'):
+            continue
+        for term in _game_alias_terms(game) - live_terms:
+            archived.setdefault(term, game)
+    found = []
+    for role in guild.roles:
+        game = archived.get(normalize_role_name(role.name))
+        if game and role.id not in linked and _safe_role(role, guild):
+            found.append((game, role))
+    return found
+
+
+def retired_lfg_roles(guild: discord.Guild) -> list[discord.Role]:
+    """Registered per-game LFG ping roles; the LFG system was removed in RC41."""
+    found = []
+    games = {int(g['role_id']) for g in db.get_all_games() if str(g.get('role_id') or '').isdigit()}
+    for row in db.get_managed_roles('lfg'):
+        role = guild.get_role(int(row['role_id']))
+        if role is not None and role.id not in games and _safe_role(role, guild):
+            found.append(role)
     return found
 
 

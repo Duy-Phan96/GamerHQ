@@ -125,6 +125,48 @@ class CleanupTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(deleted, ['Community Mod'])
 
 
+class LeftoverRoleTests(CleanupTests):
+    """Owner 2026-12-21 (RC46, 249/250 roles): archived-game and old LFG roles."""
+
+    def test_unlinked_role_of_archived_game_is_offered(self):
+        archived = db.upsert_custom_game('THE FINALS', '💥', 'Test')['id']
+        with db.connect() as conn:
+            conn.execute('UPDATE games SET selectable=0, role_id=NULL WHERE id=?', (archived,))
+        leftover = Role(40, '💥 THE FINALS', 4)
+        self.roles.append(leftover)
+        self.assertIn('archived game THE FINALS', self.candidates()[40])
+
+    def test_name_of_selectable_game_or_managed_role_is_never_offered(self):
+        archived = db.upsert_custom_game('Old Minecraft', '🎮', 'Test')['id']
+        with db.connect() as conn:
+            conn.execute("UPDATE games SET selectable=0, role_id=NULL, aliases_json='[\"Minecraft\"]' WHERE id=?",
+                         (archived,))
+        twin = Role(41, 'Minecraft', 3)
+        managed = Role(42, 'Old Minecraft', 2)
+        self.roles += [twin, managed]
+        db.upsert_managed_role(role_id=42, role_kind='custom', role_key='x', role_group='Test')
+        found = self.candidates()
+        self.assertNotIn('archived', found.get(41, ''))  # the existing alias rule may still list it
+        self.assertNotIn(42, found)
+
+    async def test_retired_lfg_role_is_offered_and_unregistered(self):
+        lfg = Role(43, '🔔 Minecraft LFG', 3)
+        self.roles.append(lfg)
+        db.upsert_managed_role(role_id=43, role_kind='lfg', role_key=str(self.visible), role_group='Game LFG')
+        self.assertIn('retired LFG ping role', self.candidates()[43])
+        deleted, failed = await role_service.delete_cleanup_candidates(self.guild, {43})
+        self.assertEqual((deleted, failed), (['🔔 Minecraft LFG'], []))
+        self.assertEqual(db.get_managed_roles('lfg'), [])
+
+    async def test_role_sync_no_longer_creates_lfg_roles(self):
+        from services import role_panel_service
+        with patch('services.role_service.ensure_base_roles', AsyncMock()), \
+                patch('services.role_service.ensure_lfg_roles', AsyncMock()) as lfg, \
+                patch.object(role_panel_service, 'refresh', AsyncMock()):
+            await role_panel_service.sync(self.guild)
+        lfg.assert_not_awaited()
+
+
 class ModeratorAliasTests(unittest.TestCase):
     def test_community_mod_counts_as_moderator_name(self):
         from services.bot_group_service import MODERATOR_NAMES

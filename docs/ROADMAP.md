@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-21 · Production `1.0.0-beta.2-rc46` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-21 · Production `1.0.0-beta.2-rc47` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC47 `1.0.0-beta.2-rc47` | 2026-12-21 | Profile role groups fixed (no group colours, dividers sorted), Cleanup Roles for old LFG and archived-game roles | Host-only on RC46; [snapshot](development/RC47_RELEASE_SNAPSHOT.md) |
 | RC46 `1.0.0-beta.2-rc46` | 2026-12-21 | Rules with small headings (no gap); owner: **Update Server** shortcut, Back buttons, consistent button words | Host-only on RC45; [snapshot](development/RC46_RELEASE_SNAPSHOT.md) |
 | RC45 `1.0.0-beta.2-rc45` | 2026-12-21 | `#📅・event-calendar` and public events in Discord's event list; roles grouped under divider roles in the profile; Rules **Reset to Default** brings the new rules | Host-only on RC44; [snapshot](development/RC45_RELEASE_SNAPSHOT.md) |
 | RC44 `1.0.0-beta.2-rc44` | 2026-12-21 | `#guide` links to SUPPORT/Marketplace channels; `#server-promotion` created; thank-you post for every boost; friendlier default rules | Host-only on RC43; [snapshot](development/RC44_RELEASE_SNAPSHOT.md) |
