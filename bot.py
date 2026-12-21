@@ -229,6 +229,7 @@ class GamerHQBot(commands.Bot):
         await self.load_extension("cogs.progression_activity")
         await self.load_extension("cogs.progression_appreciation")
         await self.load_extension("cogs.support_area")
+        await self.load_extension("cogs.role_dividers")
         await self.load_extension("cogs.suggestions")
         await self.load_extension("cogs.tickets")
         # Event Manager adapters are selected by the installed public Skill,
