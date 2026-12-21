@@ -5,6 +5,8 @@ new members see, step-by-step first steps) + private temporary voice._
 
 ## Rules gate and tutorial
 
+> **Frozen 2026-12-21 (owner):** the tutorial does not fit; a new concept will show what members can do on the server instead of listing channels. The menu entry is removed, the gate stays off (no new member gets the roles). Code stays for the redesign.
+
 Code: `services/newcomer_gate.py`, `cogs/newcomer.py`, admin view `RulesGateView` in
 `cogs/server_management.py`. Tests: `tests/test_newcomer_gate.py`.
 
