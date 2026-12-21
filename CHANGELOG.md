@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc50] - 2026-12-21
+
+Fix release, host-only on the RC49 image; Skills unchanged. Code of #727 on RC49, Staging-checked by the owner (profile of a team member, 2026-12-21). No bot post.
+
+- Profile role groups: two more headings, `🛡️ Team` above the team roles (Staff, Moderator, Event Manager, Commentator, Streamer) and `🏅 Rank` above the XP rank roles. These roles stay where they are; only the divider is placed. A hand-made `Other Games` role sits at the end of the Games group.
+
 ## [1.0.0-beta.2-rc49] - 2026-12-21
 
 Fix release, host-only on the RC48 image; Skills unchanged. Code of #724 on RC48 (owner: this once directly in Production, next time Staging first). No bot post.

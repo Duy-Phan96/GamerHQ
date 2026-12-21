@@ -95,6 +95,8 @@ class DividerTests(unittest.IsolatedAsyncioTestCase):
         game = db.upsert_custom_game('Testcraft Unique', '⛏️', 'Other')
         game_id = game['id'] if isinstance(game, dict) else game
         db.set_game_role(game_id, 13)
+        from services import progression_structure
+        db.set_setting(progression_structure.role_key(g, progression_structure.RANKS[0]), str(g.rank.id))
 
     def tearDown(self):
         self.patch.stop()
@@ -112,8 +114,9 @@ class DividerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(failed, [])
         order = self.order()
         # Staff/bot/rank/unrelated stay above, block below in fixed order.
-        self.assertEqual(order[:5], ['Staff', 'GamerHQ', '🥉 Bronze', 'Muted', N['profile']])
-        self.assertEqual(order[5:], ['♂️ Male', N['platform'], '🖥️ PC', N['games'],
+        self.assertEqual(order[:7], ['Staff', 'GamerHQ', N['team'], N['rank'], '🥉 Bronze', 'Muted',
+                                     N['profile']])
+        self.assertEqual(order[7:], ['♂️ Male', N['platform'], '🖥️ PC', N['games'],
                                      'Minecraft', N['hobbies'], N['notifications'],
                                      '🏆 Community Events', '@everyone'])
         self.assertEqual(self.pc.colour.value, 0)  # no group colours (they recoloured names)
@@ -123,6 +126,7 @@ class DividerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(N['games'], names)
         self.assertNotIn(N['profile'], names)
         self.assertNotIn(N['hobbies'], names)
+        self.assertIn(N['rank'], names)  # holds Bronze
         count = len(self.guild.roles)
         calls = len(self.guild.position_calls)
         await role_dividers.ensure(self.guild, [], [])
@@ -202,6 +206,58 @@ class DividerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(role_dividers.pending(self.guild)), 1)
 
 
+class RankAndOtherGamesTests(DividerTests):
+    """Owner 2026-12-21 after RC49: "Other Games" under Games, a Rank heading over Bronze."""
+
+    async def test_other_games_joins_games_last_and_rank_divider_heads_ranks(self):
+        other = Role(15, '🎮 Other Games', 12)
+        self.guild.roles.append(other)
+        member = Member(self.guild, 51, [other])
+        self.guild.members = [member]
+        changed, failed = [], []
+        await role_dividers.ensure(self.guild, changed, failed)
+        await role_dividers._backfills[self.guild.id]
+        self.assertEqual(failed, [])
+        order = self.order()
+        games = order.index(N['games'])
+        self.assertEqual(order[games:games + 3], [N['games'], 'Minecraft', '🎮 Other Games'])
+        self.assertEqual(order.index(N['rank']) + 1, order.index('🥉 Bronze'))
+        self.assertEqual({r.name for r in member.roles}, {'🎮 Other Games', N['games']})
+
+    async def test_xp_rank_ordering_keeps_the_rank_divider_on_top(self):
+        from services import progression_structure
+        await role_dividers.ensure(self.guild, [], [])
+        divider = role_dividers.rank_divider(self.guild)
+        self.assertIsNotNone(divider)
+        with patch.object(progression_structure, '_anchor', return_value=self.guild.bot_role):
+            wanted = progression_structure.desired_positions(self.guild, [self.guild.rank, divider])
+        if wanted:
+            self.assertGreater(wanted[divider], wanted[self.guild.rank])
+        # And the profile sort agrees: nothing left to move.
+        groups = role_dividers.grouped_roles(self.guild)
+        self.assertIsNone(role_dividers.desired_positions(self.guild, groups, role_dividers.divider_roles(self.guild)))
+
+
+    async def test_team_divider_heads_team_roles_without_moving_them(self):
+        import json
+        mod = Role(16, '⛏ Moderator', 15, perms=0x2000)  # Manage Messages
+        events = Role(17, 'Event Manager', 16)
+        self.guild.roles += [mod, events]
+        db.set_setting(f'team_recruitment_role:{self.guild.id}:MODERATOR_APPLICATION', json.dumps({'role_id': 16}))
+        db.set_setting(f'team_recruitment_role:{self.guild.id}:EVENT_MANAGER_APPLICATION',
+                       json.dumps({'role_id': 17}))
+        member = Member(self.guild, 52, [mod, self.guild.rank])
+        self.guild.members = [member]
+        changed, failed = [], []
+        await role_dividers.ensure(self.guild, changed, failed)
+        await role_dividers._backfills[self.guild.id]
+        self.assertEqual(failed, [])
+        order = self.order()
+        self.assertEqual(order[:7], ['Staff', 'GamerHQ', N['team'], 'Event Manager', '⛏ Moderator',
+                                     N['rank'], '🥉 Bronze'])
+        self.assertEqual({r.name for r in member.roles} >= {N['team'], N['rank']}, True)
+
+
 class DividerRoleLimitTests(DividerTests):
     """Owner 2026-12-21 (RC46): a full server showed only "check Manage Roles"."""
 
@@ -225,4 +281,4 @@ class DividerRoleLimitTests(DividerTests):
         await role_dividers.ensure(self.guild, changed, failed)
         notes = [line for line in failed if 'role limit' in line]
         self.assertEqual(len(notes), 1, failed)
-        self.assertIn('5 profile divider', notes[0])
+        self.assertIn('7 profile divider', notes[0])
