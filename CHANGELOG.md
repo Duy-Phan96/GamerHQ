@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Admin UX step 2 (owner choice 2026-12-21): `/server manage` starts with **Update Server** for the owner (full template preview in one click, nothing changes before **Apply Template**); Server Templates, Integrations and Optional Modules get a Back button; button words follow one rule (*Review* = read-only, *Preview* = planned changes): **Preview Fixes**, **Preview Duplicate Cleanup**, **Preview Booster Setup**, **Preview Profile Repair**, **Skills**. Bot hints name the new menu paths. `docs/ADMIN_MENUS.md` updated.
+
 ## [1.0.0-beta.2-rc45] - 2026-12-21
 
 Host-only release on the RC44 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Cherry-picks #705, #707, #709, #710 on RC44; still without the rules gate / tutorial (#688, frozen). Optional new bot permission **Manage Events** for the Discord event list (owner granted it 2026-12-21). The release brings the bot post for RC41–RC44 instead of an own announcement.

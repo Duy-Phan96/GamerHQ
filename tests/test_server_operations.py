@@ -634,7 +634,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             reply = interaction.response.send_message.await_args.kwargs
             self.assertIs(reply['ephemeral'], True)
             self.assertNotIn('file', reply)
-            self.assertNotIn('GamerHQ Fix Common Issues', reply.get('content', ''))
+            self.assertNotIn('GamerHQ Preview Fixes', reply.get('content', ''))
 
         with patch.object(server, 'check_admin', AsyncMock(return_value=True)):
             await denied(view, admin, self.guild)

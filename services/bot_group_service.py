@@ -267,7 +267,7 @@ def diagnostics(guild):
     amazon = member(guild, 'amazon')
     rows.append(('Amazon Affiliate → Marketplace', 'PASS' if amazon else 'WARN',
                  'Exact user-ID assignment checked; posting rights are scoped to #amazon.'
-                 if amazon else 'Optional bot absent or unconfigured; select it in /server manage → Integrations.'))
+                 if amazon else 'Optional bot absent or unconfigured; select it in /server manage → Community Features → Integrations.'))
     # A display-name match is only a recommendation, never identity/permission authority.
     if any(getattr(m, 'bot', False) and alias(m.name) in {'carl-bot', 'carlbot'} for m in getattr(guild, 'members', [])):
         rows.append(('Carl-bot', 'WARN', 'Carl-bot still installed; no code dependency found. Review live use, then remove manually.'))

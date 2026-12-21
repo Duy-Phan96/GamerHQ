@@ -8,7 +8,7 @@ uses the server where you open its commands. You do not need to copy a server
 ID, create a bot token, or configure a database.
 
 1. Open **`/server setup`** in the server you selected. The setup panel shows
-   the available template and a separate **Manage Skills** action.
+   the available template and a separate **Skills** action.
 2. For the **Gaming Community** starter layout, choose **Use Template** or
    **Resume Setup**. Check the preview and Full Report, then choose **Apply
    Template** to approve the listed changes. The completion summary shows
@@ -18,7 +18,7 @@ ID, create a bot token, or configure a database.
    the current destination. Confirm to change only that native Discord setting;
    notification flags, Community rules/updates and existing messages are preserved.
 3. To keep your existing layout or start with an individual Skill, choose
-   **Manage Skills** instead. Select an available Skill, review its status and
+   **Skills** instead. Select an available Skill, review its status and
    choose **Review Enable**. Confirm to enable it for this server. Some Skills
    need additional permissions or configuration before they can run.
 4. Return to **`/server manage`** for ongoing changes. **Optional Modules** has
