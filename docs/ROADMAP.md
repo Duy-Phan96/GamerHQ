@@ -62,6 +62,8 @@ with others, events/LFG, first game, boosting).
 
 - **💜 SUPPORT GAMERHQ + booster rewards** (owner 2026-12-21): new category with read-only `#server-boosters` (live count, "help us hit 14 boosts" for a custom invite link), `#server-promotion` (vote buttons) and `#donations`. Boosting gives **2,500 XP** per boost and the **VIP** role while boosting. `#xp-progression` lists all achievements in a second message and refreshes on every start. [SUPPORT_AREA.md](SUPPORT_AREA.md). Next: owner sends vote-list links; Staging test.
 
+- **📅 Event calendar** (owner 2026-12-21): read-only `#📅・event-calendar` in EVENTS (next to `#public-events`). The bot creates it on its own and keeps one pinned message with every public event session of the next 14 days, grouped by day, times in each member's own time zone, 🏆 official / 🎥 streamer / 🔁 weekly, host, players and a **Join** link to the event card. `#streamer-calendar` stays. Public events also appear in Discord's own **Events** list (needs **Manage Events** for the bot). [LFG_EVENTS.md](LFG_EVENTS.md#event-calendar). Next: Staging check ("Do you see #event-calendar?").
+
 ### Shipped in RC38 (2026-12-20)
 
 Events V2, Events V2 polish, Streamer area, Dailies, more achievements, new channels as
@@ -83,7 +85,6 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | 5 | Event Membership V2: one roster, direct join/add/leave | #551, concept #608, #617 | Draft | Changes Event Manager like #651: after Events V2 |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
-| Later | **Event calendar**: one calendar of all upcoming events (owner wish 2026-12-20), like `#streamer-calendar` for all events | — | Planned | Bigger patch after Events V2 |
 | 4 | **Rules confirmation** (owner 2026-12-20): members confirm the rules (button) before the rest of the server opens | — | In develop (2026-12-21) | **Accept Rules** in `#tutorial` |
 | 4 | **Tutorial tool** (owner 2026-12-20): guided first steps for new members | — | In develop (2026-12-21) | Panel + existing Get Started tour |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
