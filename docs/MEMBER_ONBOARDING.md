@@ -215,6 +215,6 @@ What GamerHQ does instead:
    `new_channels: discussions, hobbies`. The post then links them and explains
    **Browse Channels** and **Show All Channels**
    (see `docs/development/RELEASE_ANNOUNCEMENTS.md`).
-3. The `#guide` entry **👀 Missing a channel?** (`data/guides/05-missing-channels.md`)
+3. The *Missing a channel?* line in the `#guide` message and `#faq`
    tells members once how to turn on **Show All Channels**; after that every
    new channel appears automatically for them.

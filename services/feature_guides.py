@@ -1,5 +1,8 @@
 """Feature guides in the public guide channel, synchronized from reviewed files.
 
+Since 2026-12-21 (owner) #guide holds only the main guide; ``data/guides`` has no
+guide files and ``retire_legacy`` removes the old separate messages once.
+
 Each ``data/guides/<NN>-<key>.md`` is one bot-owned message in the managed guide
 channel. On startup the bot creates a missing guide, edits a changed one in place
 and leaves unchanged ones alone, so a release never adds duplicates. The first line
@@ -21,13 +24,14 @@ ROOT = Path(__file__).resolve().parents[1] / 'data' / 'guides'
 NAME_PATTERN = re.compile(r'\d{2}-[a-z0-9-]{1,40}')
 MESSAGE_LIMIT = 1900
 # Guides that were removed from data/guides; their bot message is deleted once.
-RETIRED = ('streamer-hub', 'faq')
+RETIRED = ('streamer-hub', 'faq', 'missing-channels', 'xp-and-ranks', 'hobbies', 'member-cards',
+           'gaming-chat', 'private-voice', 'event-requests', 'events', 'streamers')
 # Old bot-owned messages that no longer belong in #guide (owner 2026-12-20):
 # Temporary Voice lives in #manage-voice, the FAQ in #faq, the Streamer Hub
 # guide was replaced by Streamers on GamerHQ.
 LEGACY_TITLES = ('# 🔊 Temporary Voice', '# 🎥 Streamer Hub', '# ❓ FAQ')
 MAIN_TITLE = '# 📘 GamerHQ Guide'
-CLEANUP_KEY = 'guide_cleanup:{guild}:v1'
+CLEANUP_KEY = 'guide_cleanup:{guild}:v2'
 PLACEHOLDER = re.compile(r'\{([a-z0-9-]{1,60})\}')
 
 
@@ -108,10 +112,12 @@ async def refresh(guild):
 
 
 async def retire_legacy(guild, channel):
-    """Delete retired bot guide messages in #guide once per cleanup version.
+    """Leave exactly one bot message in #guide: the main GamerHQ Guide (owner 2026-12-21).
 
-    Only messages written by this bot with a known retired title are removed;
-    the stored main guide and every member message stay.
+    Runs once per cleanup version. Every other message written by this bot in
+    #guide (old feature guides, FAQ, Temporary Voice, duplicate main guides) is
+    deleted; member messages stay. The main guide's old editor customization is
+    dropped once so the bot keeps it current from now on.
     """
     marker = CLEANUP_KEY.format(guild=guild.id)
     if db.get_setting(marker) == '1':
@@ -120,26 +126,21 @@ async def retire_legacy(guild, channel):
     if me is None:
         return []
     keep = str(db.get_setting(f'central_guide:{guild.id}') or '')
-    current = {str(db.get_setting(_keys(guild, key)[0]) or '') for key, _ in guides()}
     removed = []
     try:
-        mains = []
-        async for message in channel.history(limit=100):
-            if getattr(message.author, 'id', None) != me.id or str(message.id) in current:
+        mine = [message async for message in channel.history(limit=100)
+                if getattr(message.author, 'id', None) == me.id]
+        if not any(str(message.id) == keep for message in mine):
+            # No stored main guide here: keep the newest bot main guide, if any.
+            keep = next((str(m.id) for m in mine
+                         if (m.content or '').split('\n', 1)[0].strip() == MAIN_TITLE), keep)
+            if keep:
+                db.set_setting(f'central_guide:{guild.id}', keep)
+        for message in mine:
+            if str(message.id) == keep:
                 continue
-            title = (message.content or '').split('\n', 1)[0].strip()
-            if title.startswith(LEGACY_TITLES):
-                await message.delete()
-                removed.append(title)
-            elif title == MAIN_TITLE:
-                mains.append(message)
-        # More than one main guide: keep the stored one (or the newest) only.
-        if len(mains) > 1:
-            stay = next((m for m in mains if str(m.id) == keep), mains[0])
-            for message in mains:
-                if message is not stay:
-                    await message.delete()
-                    removed.append(MAIN_TITLE)
+            await message.delete()
+            removed.append((message.content or '').split('\n', 1)[0].strip()[:80])
     except (discord.HTTPException, AttributeError):
         log.warning('Old #guide messages could not be cleaned up; review #guide.')
         return removed
@@ -147,5 +148,19 @@ async def retire_legacy(guild, channel):
         for setting in _keys(guild, key):
             if db.get_setting(setting):
                 db.set_setting(setting, '')
+    _reset_main_guide(guild)
     db.set_setting(marker, '1')
     return removed
+
+
+def _reset_main_guide(guild):
+    """Drop an old editor customization of the main guide once; the default applies again."""
+    from services import managed_message_service as managed
+    key = f'central_guide:{guild.id}'
+    try:
+        state = managed.load(key)
+    except Exception:
+        return
+    if state and state.get('customized'):
+        managed.store({**state, 'customized': False, 'content': state.get('default_content', state['content']),
+                       'version': state.get('version', 0) + 1})
