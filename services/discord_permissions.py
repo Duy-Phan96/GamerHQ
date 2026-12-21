@@ -17,7 +17,7 @@ TICKET_WRITE = (*BOARD_PUBLISH, 'manage_channels', 'manage_roles', 'manage_messa
 NATIVE_ONBOARDING = ('manage_guild', 'manage_roles')
 GAMES_SETUP = ('manage_channels', 'manage_roles', 'view_channel', 'send_messages', 'read_message_history')
 # GamerHQ's built-in LFG uses private text chats and optional voice rooms.
-# Native Discord Scheduled Events are a separate Skill capability.
+# Discord scheduled events are an optional Host projection (see RECOMMENDED_FEATURE_PERMISSIONS).
 LFG_WRITE = (*TICKET_WRITE, *VOICE_CREATE, 'create_instant_invite')
 
 CORE_FEATURE_PERMISSIONS = {
@@ -36,6 +36,8 @@ CORE_INSTALL = tuple(dict.fromkeys(flag for required in CORE_FEATURE_PERMISSIONS
 # Owner wish 2026-12-17: the bot pins its forum welcome posts itself.
 RECOMMENDED_FEATURE_PERMISSIONS = {
     'Community forums (pin welcome posts)': ('manage_threads',),
+    # Owner choice 2026-12-21: public events also appear in Discord's own event list.
+    'Discord server events (event list)': ('manage_events',),
 }
 RECOMMENDED_INSTALL = tuple(dict.fromkeys(flag for required in RECOMMENDED_FEATURE_PERMISSIONS.values()
                                           for flag in required if flag not in CORE_INSTALL))

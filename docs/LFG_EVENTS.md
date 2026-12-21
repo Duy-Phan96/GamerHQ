@@ -59,6 +59,30 @@ or **Skip** exactly like release announcements (`services/bot_posts.py`). Send p
 `#event-announcements`, a read-only channel in EVENTS that the bot creates on the first
 Announce Event (or adopts if one already exists there; stored as `managed_channel:<guild>:event-announcements`). One preview per event session.
 
+### Event calendar
+
+**Event calendar (2026-12-21).** `services/event_calendar.py` keeps one pinned message in
+the read-only `#📅・event-calendar` (EVENTS, placed after `#public-events`). On its first
+sync with a running Event Manager the bot creates the channel in the mapped EVENTS
+category, or adopts one of that name there (stored as `managed_channel:<guild>:event-calendar`;
+two channels or one outside EVENTS stop with a manual-review reason, nothing is created).
+The message lists every scheduled/active session of active public events for the next
+14 days, grouped by day in server time; each line shows the start as `<t:…:t>` (member's
+own time zone), 🏆 official / 🎥 streamer slot / 🔁 recurring, host, players and a
+**Join** link to the public card. It syncs in the 30-second card loop and only edits the
+message when the text changed (digest `event_calendar_digest:<guild>`). Mentions never ping.
+`#streamer-calendar` stays the weekly streamer view.
+
+**Discord server events (2026-12-21).** `services/discord_scheduled_events.py` mirrors every
+active public event into Discord's own event list (guild-only scheduled event) at its next
+session, in the same 30-second loop. Voice place set → voice entity in that channel; otherwise
+an external event whose location is the public card link. The description carries game,
+description and the card link. Sessions in progress or starting within 60 s are left alone;
+afterwards the entry is edited to the next session (deleted and recreated if Discord refuses).
+Ended, paused, private or deleted events lose their entry. Only IDs stored in
+`discord_scheduled_event:<guild>:<token>` are edited or deleted; at most 5 writes per cycle.
+Requires the optional **Manage Events** permission; without it nothing happens.
+
 See the [staging handoff](skills/event-manager-v2.md) for release dependencies
 and manual acceptance. The sections below describe the retained V1 flow.
 

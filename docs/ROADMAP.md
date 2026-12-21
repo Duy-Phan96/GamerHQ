@@ -59,6 +59,8 @@ with others, events/LFG, first game, boosting).
 
 - Nothing yet (RC41 shipped everything from develop).
 
+- **📅 Event calendar** (owner 2026-12-21): read-only `#📅・event-calendar` in EVENTS (next to `#public-events`). The bot creates it on its own and keeps one pinned message with every public event session of the next 14 days, grouped by day, times in each member's own time zone, 🏆 official / 🎥 streamer / 🔁 weekly, host, players and a **Join** link to the event card. `#streamer-calendar` stays. Public events also appear in Discord's own **Events** list (needs **Manage Events** for the bot). [LFG_EVENTS.md](LFG_EVENTS.md#event-calendar). Next: Staging check ("Do you see #event-calendar?").
+
 ### Shipped in RC38 (2026-12-20)
 
 Events V2, Events V2 polish, Streamer area, Dailies, more achievements, new channels as

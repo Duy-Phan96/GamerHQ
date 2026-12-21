@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **📅 Event calendar** (owner 2026-12-21): new read-only `#📅・event-calendar` in EVENTS, right after `#public-events`. The bot creates (or adopts) it on its own once the Event Manager runs and keeps one pinned message current: every public event session of the next 14 days, grouped by day (server time), each time in the member's own time zone, marked 🏆 official / 🎥 streamer / 🔁 weekly, with host, players and a **Join** link to the event card. Updates only when something changes. `#guide` and FAQ point to it. `services/event_calendar.py`. **Discord server events** (owner choice 2026-12-21): every public event also appears in Discord's own **Events** list (top of the channel list, **Interested** button, Discord notifications) at its next session; the bot moves it to the following session afterwards, edits it when the event changes and deletes it when the event ends, is paused or made private. Voice events point to their voice channel, others link the event card. Needs the optional **Manage Events** permission (now requested by the invite link, never required); only Discord events the bot created are touched. `services/discord_scheduled_events.py`.
+
 ## [1.0.0-beta.2-rc44] - 2026-12-21
 
 Host-only release on the RC43 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Cherry-picks #703, #702, #704 on RC43; still without the rules gate / tutorial (#688, frozen). No announcement file (acceptance first).
