@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc47] - 2026-12-21
+
+Fix release, host-only on the RC46 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Code of #718 on RC46; still without the rules gate / tutorial (#688, frozen). No bot post.
+
+- Profile role groups (owner 2026-12-21 after RC46): **no group colours any more**. Discord colours a member's name by the highest coloured role, so the coloured game/platform/profile roles turned many names green or purple. **Apply Template** removes exactly those group colours again; owner colours, ranks, Staff and VIP keep theirs.
+- Sorting the dividers leaves roles of other bots/integrations where they are (Discord refused the full reorder); a refusal names Discord's status, code and text. The divider step checks Discord's role limit (250) first and says so instead of "check Manage Roles".
+- **Cleanup Roles** (server at 249/250 roles) also offers unlinked roles named like an archived game and the retired per-game `🔔 … LFG` ping roles. Role sync no longer creates LFG ping roles (the LFG system was removed in RC41).
+
 ## [1.0.0-beta.2-rc46] - 2026-12-21
 
 Host-only release on the RC45 image; Skills unchanged (Progression 0.7.0, Event Manager 0.1.13). Cherry-picks #715, #711, #714 on RC45; still without the rules gate / tutorial (#688, frozen; #711's change to `services/newcomer_gate.py` is not part of it). Bot post `2026-12-calendar-rules-rc46.md` for the accepted RC45 member features plus the new rules.

@@ -151,20 +151,26 @@ permissionless, non-hoisted divider roles (`services/role_dividers.py`, IDs in s
 `role_divider:<guild>:<key>`) and sorts the grouped roles under them, at the bottom of the
 hierarchy. Staff, ranks, VIP and every other role keep their relative order above.
 
-| Divider | Roles below it | Colour of the grouped roles |
-| --- | --- | --- |
-| `━━ 👤 Profile ━━` | Gender, age group | `0x9B59B6` |
-| `━━ 🖥️ Platform ━━` | PC, PlayStation, Xbox, Nintendo, Mobile | `0x3498DB` |
-| `━━ 🎮 Games ━━` | Game roles from the Game Library (A–Z) | `0x2ECC71` |
-| `━━ 🎨 Hobbies ━━` | Hobby roles | `0xE91E8C` |
-| `━━ 🔔 Notifications ━━` | Community/Public Events, Giveaways, Gaming News/Deals, per-game LFG pings | `0xE67E22` |
+| Divider | Roles below it |
+| --- | --- |
+| `━━ 👤 Profile ━━` | Gender, age group |
+| `━━ 🖥️ Platform ━━` | PC, PlayStation, Xbox, Nintendo, Mobile |
+| `━━ 🎮 Games ━━` | Game roles from the Game Library (A–Z) |
+| `━━ 🎨 Hobbies ━━` | Hobby roles |
+| `━━ 🔔 Notifications ━━` | Community/Public Events, Giveaways, Gaming News/Deals |
 
 - A divider only shows in a profile when the member holds it. The bot gives each member
   exactly the dividers of the groups they have roles in and removes them when the group is
   empty: once in the background after Apply Template, then on every role change
   (`cogs/role_dividers.py`). Nothing happens before Apply Template created the dividers.
-- Colours are only filled in for roles without a colour; an owner-chosen colour stays.
-  Name colours do not change in practice: every member holds a coloured rank role higher up.
+- **No group colours** (owner 2026-12-21, RC46 Production): the first version coloured the
+  grouped roles, and Discord colours a member's name by the highest coloured role, so many
+  names turned green or purple. Apply Template now removes exactly those group colours
+  (`0x9B59B6`, `0x3498DB`, `0x2ECC71`, `0xE91E8C`, `0xE67E22` on grouped roles);
+  owner-chosen colours, ranks, Staff and VIP keep theirs.
+- Per-game LFG ping roles (`🔔 … LFG`) are retired: the LFG system was removed in RC41,
+  role sync no longer creates them and **Cleanup Roles** offers the old ones, together with
+  unlinked roles named like an archived game.
 - Role icons need Boost level 2, so emojis stay in the role names.
 - Member cards read an allowlist, so dividers never appear there.
 

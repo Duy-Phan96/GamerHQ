@@ -326,9 +326,7 @@ class ConfirmRoleSyncView(RoleAdminSession):
             return
         try:
             resolved, created = await ensure_base_roles(self.guild)
-            from services.role_service import ensure_lfg_roles
             from services.role_panel_service import refresh
-            await ensure_lfg_roles(self.guild)
             await refresh(self.guild)
         except (discord.HTTPException, ServerMessageError, ValueError) as exc:
             await interaction.edit_original_response(content=f"❌ Role sync failed.\n`{exc}`", view=None)
