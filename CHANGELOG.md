@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Friendlier default Rules** (owner request 2026-12-21): same 8 topics in a more relaxed tone. Rule 2 now says GamerHQ is international, public chats stay in English, a few words in another language are fine in moderation. Servers with customized Rules keep their text; to adopt it use **Managed Messages** → Rules → **Reset to Default**.
 - **Rules gate and tutorial for new members** (owner decision 2026-12-21). Owner-only `/server manage` → **Members** → **Rules Gate & Tutorial** → **Preview Enable** → **Confirm Enable** creates the roles *📜 Rules Pending* and *🌱 New Member* (no permissions) and `#🎓・tutorial` in START HERE with a pinned panel (**Accept Rules**, **Take the Tour**, **Finish Tutorial**). While the gate is on, new members first see only rules, welcome, guide and the tutorial; **Accept Rules** opens the server, **Finish Tutorial** hides the tutorial again. Existing members are not affected; **Turn Off** releases everyone. New public channels are hidden for Rules Pending automatically. See `docs/NEWCOMER_GATE.md`.
 - **Private temporary voice**: the voice controls (`/voice manage`, **Manage Voice**) get **Make Private** / **Make Public**. A private room is hidden for everyone except the owner, people inside, staff and invited players; **Invite a player** gives access in a private room. Make Public restores the saved permissions. Guide `35-private-voice.md`.
 
