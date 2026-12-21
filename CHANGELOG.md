@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc49] - 2026-12-21
+
+Fix release, host-only on the RC48 image; Skills unchanged. Code of #724 on RC48 (owner: this once directly in Production, next time Staging first). No bot post.
+
+- Profile role groups: divider roles get longer `━` lines on both sides so each fills a profile row like a heading, instead of short inline `━━ … ━━` pills. **Apply Template** renames the old dividers; the **Update Server** preview lists them.
+
 ## [1.0.0-beta.2-rc48] - 2026-12-21
 
 Fix release, host-only on the RC47 image; Skills unchanged. Code of #721 on RC47. No bot post.

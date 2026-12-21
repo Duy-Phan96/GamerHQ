@@ -9,6 +9,8 @@ import discord
 from database import db
 from services import role_dividers
 
+N = {d.key: d.name for d in role_dividers.DIVIDERS}
+
 
 class Role:
     def __init__(self, ident, name, position, perms=0, colour=0):
@@ -110,17 +112,17 @@ class DividerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(failed, [])
         order = self.order()
         # Staff/bot/rank/unrelated stay above, block below in fixed order.
-        self.assertEqual(order[:5], ['Staff', 'GamerHQ', '🥉 Bronze', 'Muted', '━━ 👤 Profile ━━'])
-        self.assertEqual(order[5:], ['♂️ Male', '━━ 🖥️ Platform ━━', '🖥️ PC', '━━ 🎮 Games ━━',
-                                     'Minecraft', '━━ 🎨 Hobbies ━━', '━━ 🔔 Notifications ━━',
+        self.assertEqual(order[:5], ['Staff', 'GamerHQ', '🥉 Bronze', 'Muted', N['profile']])
+        self.assertEqual(order[5:], ['♂️ Male', N['platform'], '🖥️ PC', N['games'],
+                                     'Minecraft', N['hobbies'], N['notifications'],
                                      '🏆 Community Events', '@everyone'])
         self.assertEqual(self.pc.colour.value, 0)  # no group colours (they recoloured names)
         self.assertEqual(self.minecraft.colour.value, 0x123456)  # owner colour kept
         names = {r.name for r in member.roles}
-        self.assertIn('━━ 🖥️ Platform ━━', names)
-        self.assertIn('━━ 🎮 Games ━━', names)
-        self.assertNotIn('━━ 👤 Profile ━━', names)
-        self.assertNotIn('━━ 🎨 Hobbies ━━', names)
+        self.assertIn(N['platform'], names)
+        self.assertIn(N['games'], names)
+        self.assertNotIn(N['profile'], names)
+        self.assertNotIn(N['hobbies'], names)
         count = len(self.guild.roles)
         calls = len(self.guild.position_calls)
         await role_dividers.ensure(self.guild, [], [])
@@ -161,6 +163,18 @@ class DividerTests(unittest.IsolatedAsyncioTestCase):
         await role_dividers.ensure(self.guild, changed, failed)
         self.assertTrue(any('403/50013' in line and 'Missing Permissions' in line for line in failed), failed)
 
+    async def test_old_divider_is_adopted_and_renamed_to_full_width(self):
+        # Owner 2026-12-21 (RC48): inline "━━ … ━━" pills looked messy.
+        old = Role(60, '━━ 🎮 Games ━━', 2)
+        self.guild.roles.append(old)
+        await role_dividers.ensure(self.guild, [], [])
+        self.assertEqual(old.name, N['games'])
+        self.assertTrue(old.name.endswith(role_dividers.LINE * 24))
+        self.assertLessEqual(max(len(n) for n in N.values()), 100)  # Discord role name limit
+        self.assertEqual(sum(r.name == N['games'] for r in self.guild.roles), 1)
+        old.name = '━━ 🎮 Games ━━'
+        self.assertIn('longer heading style', ' '.join(role_dividers.pending(self.guild)))
+
     async def test_preview_keeps_apply_active_for_colours_and_order(self):
         # Owner 2026-12-21 (RC47): all dividers existed, so Apply Template was grey.
         await role_dividers.ensure(self.guild, [], [])
@@ -175,7 +189,7 @@ class DividerTests(unittest.IsolatedAsyncioTestCase):
         await role_dividers.ensure(self.guild, [], [])
         member = Member(self.guild, 51, [self.male])
         self.assertTrue(await role_dividers.sync_member(member))
-        self.assertIn('━━ 👤 Profile ━━', [r.name for r in member.roles])
+        self.assertIn(N['profile'], [r.name for r in member.roles])
         member.roles.remove(self.male)
         self.assertTrue(await role_dividers.sync_member(member))
         self.assertEqual(member.roles, [])
