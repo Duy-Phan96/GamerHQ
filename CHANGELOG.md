@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - **Event Manager vs Staff** (owner 2026-12-21): the mapped Event Manager role now manages **all** events, not only its own: edit, delete, sessions and attendance of member events, and (through the Host actor authority) every official event including **Assign Organizer**. Event Managers are still never Staff: the role must keep no Discord permissions and no access to Staff, Mod or support channels (unchanged check when the role is linked). Deleted-event cleanup stays with administrators. `/applications configure` explains each position in one line (Moderator = Staff; Event Manager, Commentator, Streamer = not Staff) and says that confirming only links the role; members get it when their application is accepted.
+- **Split Games by Letter** also moves the chats of hidden games (e.g. Brawl Stars) into a staff-only **📁 Game Archive** category, created on first use; history and IDs stay, and showing a game again brings its chat back to its letter range (owner 2026-12-20).
 
 ## [1.0.0-beta.2-rc40] - 2026-12-20
 

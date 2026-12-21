@@ -295,7 +295,10 @@ chats move to their letter range by channel name (digits stay in A–D) with
 history, IDs and access unchanged; unrelated channels stay. The setting
 `games_alpha_split:<guild>` routes every later chat (Manage Visible Games,
 Initialize Missing Chats) into its range. The action can be repeated; it only
-does what is still missing. Compact Games Layout is blocked while the split is
+does what is still missing. It also moves the chats of hidden games (not
+selectable, confirmed hidden) into the staff-only **📁 Game Archive** (created
+on first use, mapped as `game-archive`) and brings a chat back to its range
+when the game is shown again (owner 2026-12-20). Compact Games Layout is blocked while the split is
 active. The selectable limit is 150; the curated default selection has 144
 PatchBot games (at most 48 per range). Its preview shows the server role count now and after (Discord limit 250) and warns when games would get no role.
 
