@@ -161,6 +161,16 @@ class DividerTests(unittest.IsolatedAsyncioTestCase):
         await role_dividers.ensure(self.guild, changed, failed)
         self.assertTrue(any('403/50013' in line and 'Missing Permissions' in line for line in failed), failed)
 
+    async def test_preview_keeps_apply_active_for_colours_and_order(self):
+        # Owner 2026-12-21 (RC47): all dividers existed, so Apply Template was grey.
+        await role_dividers.ensure(self.guild, [], [])
+        self.assertEqual(role_dividers.pending(self.guild), [])
+        self.pc.colour = discord.Colour(0x3498DB)
+        self.assertIn('remove the group colour from 1', ' '.join(role_dividers.pending(self.guild)))
+        self.pc.colour = discord.Colour(0)
+        self.pc.position, self.male.position = self.male.position, self.pc.position  # out of order
+        self.assertIn('sort grouped roles', ' '.join(role_dividers.pending(self.guild)))
+
     async def test_member_sync_adds_and_removes(self):
         await role_dividers.ensure(self.guild, [], [])
         member = Member(self.guild, 51, [self.male])
