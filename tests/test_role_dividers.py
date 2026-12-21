@@ -1,0 +1,144 @@
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import discord
+
+from database import db
+from services import role_dividers
+
+
+class Role:
+    def __init__(self, ident, name, position, perms=0, colour=0):
+        self.id, self.name, self.position = ident, name, position
+        self.permissions = discord.Permissions(perms)
+        self.managed, self.hoist, self.mentionable = False, False, False
+        self.colour = discord.Colour(colour)
+
+    def is_default(self):
+        return self.position == 0
+
+    def __lt__(self, other):
+        return self.position < other.position
+
+    def __hash__(self):
+        return self.id
+
+    def __eq__(self, other):
+        return getattr(other, 'id', None) == self.id
+
+    async def edit(self, **kw):
+        for key, value in kw.items():
+            setattr(self, key, value)
+
+
+class Member:
+    def __init__(self, guild, ident, roles=()):
+        self.guild, self.id, self.bot = guild, ident, False
+        self.roles = list(roles)
+
+    async def add_roles(self, *roles, reason=None):
+        self.roles.extend(roles)
+
+    async def remove_roles(self, *roles, reason=None):
+        for role in roles:
+            self.roles.remove(role)
+
+
+class Guild:
+    def __init__(self):
+        self.id = 7
+        self.everyone = Role(7, '@everyone', 0)
+        self.bot_role = Role(1, 'GamerHQ', 20, perms=8)
+        self.staff = Role(2, 'Staff', 21, perms=8)
+        self.rank = Role(3, '🥉 Bronze', 9, colour=0xCD7F32)
+        self.roles = [self.everyone, self.bot_role, self.staff, self.rank]
+        self.me = SimpleNamespace(top_role=self.bot_role)
+        self.members = []
+        self.position_calls = []
+
+    def get_role(self, ident):
+        return next((r for r in self.roles if r.id == ident), None)
+
+    async def create_role(self, *, name, permissions, **_):
+        role = Role(100 + len(self.roles), name, 1, perms=permissions.value)
+        self.roles.append(role)
+        return role
+
+    async def edit_role_positions(self, *, positions, reason=None):
+        self.position_calls.append(positions)
+        for role, pos in positions.items():
+            role.position = pos
+
+
+class DividerTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.patch = patch.object(db, 'DB_PATH', Path(self.tmp.name) / 't.db')
+        self.patch.start()
+        db.init_db()
+        self.guild = g = Guild()
+        self.pc = Role(10, '🖥️ PC', 5)
+        self.male = Role(11, '♂️ Male', 8)
+        self.events = Role(12, '🏆 Community Events', 7)
+        self.minecraft = Role(13, 'Minecraft', 6, colour=0x123456)
+        self.unrelated = Role(14, 'Muted', 4)
+        g.roles += [self.pc, self.male, self.events, self.minecraft, self.unrelated]
+        db.upsert_managed_role(role_id=10, role_kind='base', role_key='pc', role_group='🖥️ Platform')
+        db.upsert_managed_role(role_id=11, role_kind='base', role_key='gender-male', role_group='Gender')
+        db.upsert_managed_role(role_id=12, role_kind='base', role_key='community-events',
+                               role_group='🔔 Notifications')
+        game = db.upsert_custom_game('Testcraft Unique', '⛏️', 'Other')
+        game_id = game['id'] if isinstance(game, dict) else game
+        db.set_game_role(game_id, 13)
+
+    def tearDown(self):
+        self.patch.stop()
+        self.tmp.cleanup()
+
+    def order(self):
+        return [r.name for r in sorted(self.guild.roles, key=lambda r: r.position, reverse=True)]
+
+    async def test_ensure_creates_sorts_colours_and_is_idempotent(self):
+        member = Member(self.guild, 50, [self.pc, self.minecraft, self.guild.rank])
+        self.guild.members = [member]
+        changed, failed = [], []
+        await role_dividers.ensure(self.guild, changed, failed)
+        await role_dividers._backfills[self.guild.id]
+        self.assertEqual(failed, [])
+        order = self.order()
+        # Staff/bot/rank/unrelated stay above, block below in fixed order.
+        self.assertEqual(order[:5], ['Staff', 'GamerHQ', '🥉 Bronze', 'Muted', '━━ 👤 Profile ━━'])
+        self.assertEqual(order[5:], ['♂️ Male', '━━ 🖥️ Platform ━━', '🖥️ PC', '━━ 🎮 Games ━━',
+                                     'Minecraft', '━━ 🎨 Hobbies ━━', '━━ 🔔 Notifications ━━',
+                                     '🏆 Community Events', '@everyone'])
+        self.assertEqual(self.pc.colour.value, 0x3498DB)
+        self.assertEqual(self.minecraft.colour.value, 0x123456)  # owner colour kept
+        names = {r.name for r in member.roles}
+        self.assertIn('━━ 🖥️ Platform ━━', names)
+        self.assertIn('━━ 🎮 Games ━━', names)
+        self.assertNotIn('━━ 👤 Profile ━━', names)
+        self.assertNotIn('━━ 🎨 Hobbies ━━', names)
+        count = len(self.guild.roles)
+        calls = len(self.guild.position_calls)
+        await role_dividers.ensure(self.guild, [], [])
+        self.assertEqual(len(self.guild.roles), count)
+        self.assertEqual(len(self.guild.position_calls), calls)
+
+    async def test_member_sync_adds_and_removes(self):
+        await role_dividers.ensure(self.guild, [], [])
+        member = Member(self.guild, 51, [self.male])
+        self.assertTrue(await role_dividers.sync_member(member))
+        self.assertIn('━━ 👤 Profile ━━', [r.name for r in member.roles])
+        member.roles.remove(self.male)
+        self.assertTrue(await role_dividers.sync_member(member))
+        self.assertEqual(member.roles, [])
+        self.assertFalse(await role_dividers.sync_member(member))
+
+    async def test_no_dividers_before_apply_template(self):
+        member = Member(self.guild, 52, [self.pc])
+        self.assertFalse(await role_dividers.sync_member(member))
+        self.assertEqual(member.roles, [self.pc])
+        self.assertEqual(len(role_dividers.pending(self.guild)), 1)
