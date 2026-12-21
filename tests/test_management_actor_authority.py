@@ -49,8 +49,11 @@ def test_actor_policy_fresh_roles_owner_admin_and_subject_denial():
             assert await port(20).allows(ADMINISTER)
             organizer = port(30)
             assert await organizer.allows(ORGANIZE)
-            assert not await organizer.allows(ADMINISTER)
-            assert not await organizer.allows(ORGANIZE, subject_id=10)
+            # Event team (owner 2026-12-21): manages every event, official included.
+            assert await organizer.allows(ADMINISTER)
+            assert not await organizer.allows(ORGANIZE, subject_id=40)
+            assert await organizer.allows(ORGANIZE, subject_id=30)
+            assert not await port(40).allows(ADMINISTER)
             assert await port(20).allows(ORGANIZE, subject_id=30)
             assert not await port(20).allows(ORGANIZE, subject_id=40)
             assert not await port(40).allows(ORGANIZE)
@@ -60,6 +63,7 @@ def test_actor_policy_fresh_roles_owner_admin_and_subject_denial():
             assert not await organizer.allows("forged")
             members[30].roles.clear()
             assert not await organizer.allows(ORGANIZE)
+            assert not await organizer.allows(ADMINISTER)
             assert not await port(20).allows(ORGANIZE, subject_id=30)
 
     asyncio.run(scenario())

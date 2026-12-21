@@ -728,7 +728,7 @@ class OrganizerDiscoverabilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Organizer & Team", [item.label for item in member_view.children])
         official = {**event, "official": True, "canManageOfficial": True, "canReassignOfficial": False}
         organizer_view = EventActions(None, interaction, official, [], True)
-        self.assertIn("Only a server administrator", organizer_view.content())
+        self.assertIn("Only an administrator or Event Manager", organizer_view.content())
         self.assertNotIn("Organizer & Team", [item.label for item in organizer_view.children])
         administrator = EventActions(None, interaction, {**official, "canReassignOfficial": True}, [], True)
         self.assertIn("Organizer & Team", [item.label for item in administrator.children])
