@@ -98,6 +98,69 @@ def channel(guild, name):
     return None
 
 
+def _private(channel):
+    everyone = channel.guild.default_role
+    parent = getattr(channel, 'category', None)
+    return (channel.overwrites_for(everyone).view_channel is False
+            or (parent is not None and parent.overwrites_for(everyone).view_channel is False))
+
+
+def elsewhere(guild, name):
+    """A public same-name text channel outside 💜 SUPPORT GAMERHQ.
+
+    Private channels (e.g. a staff-only #server-promotion in STAFF, owner
+    2026-12-21) have another purpose: they are ignored, never adopted or moved.
+    """
+    parent = category(guild)
+    return [c for c in guild.text_channels
+            if alias(c.name) == name and (parent is None or c.category_id != parent.id) and not _private(c)]
+
+
+async def create_missing(guild, name, changed, failed):
+    """Apply Template step (RC43 fix): the template skipped a channel; create it here.
+
+    Only when no channel with that name exists anywhere and the owner did not
+    delete it on purpose. A same-name channel elsewhere is reported, never moved.
+    """
+    from types import SimpleNamespace
+    from services.channel_change_service import removed
+    from services.onboarding_service import guide_overwrites
+    parent = category(guild)
+    if parent is None or removed(guild, name):
+        return None
+    found = elsewhere(guild, name)
+    if found:
+        where = found[0].category.name if found[0].category else 'no category'
+        failed.append(f'[SUPPORT] #{found[0].name} exists in {where}. Move it into {CATEGORY_LABEL} '
+                      'or delete it, then run Apply Template again.')
+        return None
+    blank = SimpleNamespace(guild=guild, name=name, id=0, overwrites={},
+                            overwrites_for=lambda _target: discord.PermissionOverwrite())
+    created = await parent.create_text_channel(CHANNELS[name], overwrites=guide_overwrites(blank),
+                                               reason='GamerHQ SUPPORT GAMERHQ channel')
+    db.set_setting(channel_key(guild, name), created.id)
+    changed.append(f'[SUPPORT] Created #{CHANNELS[name]} in {CATEGORY_LABEL}')
+    return created
+
+
+async def order_channels(guild, changed):
+    """Boosters, Promotion, Donations in this order (the template creates them by key)."""
+    parent = category(guild)
+    if parent is None:
+        return
+    wanted = [c for c in (channel(guild, name) for name in CHANNELS) if c is not None and c.category_id == parent.id]
+    current = sorted(wanted, key=lambda c: (c.position, c.id))
+    if [c.id for c in current] == [c.id for c in wanted] or len(wanted) < 2:
+        return
+    from services.channel_change_service import bulk_positions
+    slots = sorted(c.position for c in wanted)
+    if len(set(slots)) < len(slots):
+        slots = list(range(slots[0], slots[0] + len(slots)))
+    await bulk_positions(guild, [{'id': c.id, 'position': p} for c, p in zip(wanted, slots)],
+                         reason='GamerHQ SUPPORT GAMERHQ order')
+    changed.append('[SUPPORT] Sorted the SUPPORT GAMERHQ channels')
+
+
 def links(section):
     """Owner-maintained link buttons; a missing or broken file means no buttons."""
     try:
@@ -148,7 +211,7 @@ def boosters_text(guild):
              '• The **Server Booster** achievement']
     lines += ['', '## 💜 How to boost',
               'Click the server name at the top left → **Server Boost** → **Boost This Server**.',
-              '-# Thank you to everyone who boosts GamerHQ!']
+              '-# Thank you to everyone who boosts GamerHQ! Every boost gets a thank-you below.']
     return '\n'.join(lines)
 
 
@@ -324,10 +387,13 @@ async def ensure(guild, changed, failed):
         for name in CHANNELS:
             target = channel(guild, name)
             if target is None:
+                target = await create_missing(guild, name, changed, failed)
+            if target is None:
                 continue
             await set_read_only(target)
             if await publish(guild, name):
                 changed.append(f'[SUPPORT] Updated the text in #{name}')
+        await order_channels(guild, changed)
         role, created = await ensure_vip_role(guild)
         if created:
             changed.append('[SUPPORT] Created the VIP role for Server Boosters')
@@ -351,6 +417,36 @@ async def refresh(guild):
         except Exception:
             log.warning('Support text not refreshed guild=%s channel=%s', guild.id, name)
     await sync_vip(guild)
+
+
+def thanks_text(member, count):
+    from services.progression_structure import BOOST_XP
+    return (f'💎 Thank you {member.mention} for boosting GamerHQ! '
+            f'You get **{BOOST_XP:,} XP** and the **{VIP_NAME}** role while you boost.\n'
+            f'-# Boosts: {count} / {VANITY_GOAL} · {progress_bar(count)}')
+
+
+async def thank_booster(member, dedupe):
+    """Owner wish 2026-12-21: every boost gets a thank-you in #server-boosters.
+
+    ``dedupe`` names the boost (Discord's boost message ID, or the boost start
+    time when Discord posts no boost messages); each boost is thanked once.
+    """
+    guild = member.guild
+    if getattr(member, 'bot', False):
+        return None
+    target = channel(guild, 'server-boosters')
+    key = f'boost_thanks:{guild.id}:{dedupe}'
+    if target is None or db.get_setting(key):
+        return None
+    db.set_setting(key, '1')
+    count = int(getattr(guild, 'premium_subscription_count', 0) or 0)
+    try:
+        return await target.send(thanks_text(member, count),
+                                 allowed_mentions=discord.AllowedMentions(users=[member], roles=False, everyone=False))
+    except discord.HTTPException:
+        db.set_setting(key, '')
+        raise
 
 
 async def on_boost_change(member):
