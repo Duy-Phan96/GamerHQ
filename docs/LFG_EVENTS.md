@@ -73,6 +73,16 @@ own time zone), 🏆 official / 🎥 streamer slot / 🔁 recurring, host, playe
 message when the text changed (digest `event_calendar_digest:<guild>`). Mentions never ping.
 `#streamer-calendar` stays the weekly streamer view.
 
+**Discord server events (2026-12-21).** `services/discord_scheduled_events.py` mirrors every
+active public event into Discord's own event list (guild-only scheduled event) at its next
+session, in the same 30-second loop. Voice place set → voice entity in that channel; otherwise
+an external event whose location is the public card link. The description carries game,
+description and the card link. Sessions in progress or starting within 60 s are left alone;
+afterwards the entry is edited to the next session (deleted and recreated if Discord refuses).
+Ended, paused, private or deleted events lose their entry. Only IDs stored in
+`discord_scheduled_event:<guild>:<token>` are edited or deleted; at most 5 writes per cycle.
+Requires the optional **Manage Events** permission; without it nothing happens.
+
 See the [staging handoff](skills/event-manager-v2.md) for release dependencies
 and manual acceptance. The sections below describe the retained V1 flow.
 

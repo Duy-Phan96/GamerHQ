@@ -981,6 +981,13 @@ class EventManager(commands.Cog):
                     guild.id, type(error).__name__)
 
             try:
+                from services import discord_scheduled_events
+                await discord_scheduled_events.sync(self.bot.skill_runtime, guild)
+            except Exception as error:
+                logging.getLogger(__name__).warning("Discord scheduled event synchronization pending guild=%s error=%s",
+                    guild.id, type(error).__name__)
+
+            try:
                 from services import event_reminders
                 await event_reminders.sync(self.bot.skill_runtime, guild)
             except Exception as error:
