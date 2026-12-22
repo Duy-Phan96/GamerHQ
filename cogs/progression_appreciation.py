@@ -1,4 +1,4 @@
-"""Say Thanks in event voice chats (#511 R3/R4).
+"""Say Thanks in event voice chats, fixed meeting places and event chats (#511 R3/R4).
 
 One persistent entry message per event voice channel; the flow is private
 (ephemeral) for the member who presses it. No public thank-you posts.
@@ -15,9 +15,15 @@ log = logging.getLogger(__name__)
 
 
 def _event_for(interaction):
+    """Temporary event voice by channel; fixed places and event chats by entry message."""
     from hosts.gamerhq.skill_resources import event_voice_departure_identity
     identity = event_voice_departure_identity(interaction.channel, guild_id=interaction.guild.id)
-    return identity[0] if identity else None
+    if identity:
+        return identity[0]
+    message = getattr(interaction, "message", None)
+    if message is None or getattr(getattr(message, "author", None), "id", None) != interaction.client.user.id:
+        return None
+    return bridge.entry_event(interaction.guild.id, message.id)
 
 
 def _minutes(seconds):
@@ -86,7 +92,7 @@ class SayThanksEntry(discord.ui.View):
             return
         event_id = _event_for(interaction)
         if event_id is None:
-            await interaction.response.send_message("This channel is not an active event voice channel.",
+            await interaction.response.send_message("This channel is not an active event channel.",
                                                     ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
@@ -178,8 +184,8 @@ async def setup(bot):
 def admin_text(state):
     lines = ["# 🙏 Say Thanks",
              "Members thank each other after playing at least 60 minutes together in an event voice "
-             "channel. The button appears in each event voice chat. Thanks stay private: members see "
-             "them in My Progress, nobody gets a public post."]
+             "channel or meeting place. The button appears in the event voice chat and in the event "
+             "chat. Thanks stay private: members see them in My Progress, nobody gets a public post."]
     if not state.get("supported"):
         lines.append("\n**Not available:** this server needs Event Manager 0.1.13 and Progression 0.4.0 "
                      "enabled.")

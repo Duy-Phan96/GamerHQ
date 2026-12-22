@@ -63,6 +63,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Say Thanks in fixed meeting places + event chat** (owner 2026-12-22): voice time and the 🙏 button in places like Chill Lounge, button also in the event chat (Event Manager 0.1.15). Staging check, then together with 0.1.14 as one Skill-upgrade release.
 - **Join once for recurring events** (owner 2026-12-22): Join on a public recurring event = all sessions (Event Manager 0.1.14). Staging check, then a Skill-upgrade release.
 - **XP tuning + rank steps** (owner 2026-12-22): events worth more, lower voice/chat/thanks caps, a realistic curve to Legend, anti-spam for Dailies and solo events; steps Bronze IV … Diamond I as real roles for the profile, while the member list shows only the rank. Everything is written by **Update Server → Apply Template**; the steps wait until **Cleanup Roles** freed 20 role slots. [progression.md](skills/progression.md#xp-balance-on-gamerhq-2026-12-22). **Staging check open.**
 
