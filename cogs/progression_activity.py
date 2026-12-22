@@ -10,7 +10,7 @@ from discord.ext import commands, tasks
 from database import db
 from services.tenant_routing import tenant_cycle
 from services.progression_voice import VoiceWindowTracker
-from services import progression_dailies, progression_fun, progression_ranks, website_leaderboard
+from services import progression_dailies, progression_fun, progression_ranks, website_consent
 
 log = logging.getLogger(__name__)
 
@@ -505,7 +505,7 @@ class ProgressionActivity(commands.Cog):
 
     @commands.Cog.listener()
     async def on_raw_member_remove(self, payload):
-        website_leaderboard.forget(payload.guild_id, payload.user.id)
+        website_consent.forget(payload.guild_id, payload.user.id)
 
     @commands.Cog.listener()
     async def on_member_update(self, before: discord.Member, after: discord.Member):

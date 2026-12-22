@@ -8,7 +8,7 @@ import discord
 
 import config
 from hosts.gamerhq import public_api
-from services import progression_member_ui as ui, website_leaderboard as board
+from services import progression_member_ui as ui, website_consent as consent, website_leaderboard as board
 
 GUILD = 4242
 JOINED = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -22,8 +22,8 @@ def build(case):
         patcher = patch.object(target, name, value)
         patcher.start()
         case.addCleanup(patcher.stop)
-    replace(board.db, "get_setting", settings.get)
-    replace(board.db, "set_setting", settings.__setitem__)
+    replace(consent.db, "get_setting", settings.get)
+    replace(consent.db, "set_setting", settings.__setitem__)
     replace(board.progression_ranks, "load_ladder", AsyncMock(return_value=()))
     replace(config, "GAMERHQ_PUBLIC_API_ENABLED", True)
     replace(config, "GUILD_ID", GUILD)
@@ -68,7 +68,7 @@ class WebsiteLeaderboardTests(unittest.IsolatedAsyncioTestCase):
     async def test_consenting_members_are_sorted_without_ids(self):
         server = self.server
         for ident in (1, 2):
-            board.set_consent(server.members[ident], True)
+            consent.set_consent(consent.LEADERBOARD, server.members[ident], True)
         body = await public_api.leaderboard(server.runtime, server.guild)
         self.assertEqual(body, {"entries": [
             {"name": "Player 2", "level": 3, "rank": None, "totalXp": 900},
@@ -77,19 +77,19 @@ class WebsiteLeaderboardTests(unittest.IsolatedAsyncioTestCase):
     async def test_withdrawing_and_leaving_end_the_consent(self):
         server = self.server
         for ident in XP:
-            board.set_consent(server.members[ident], True)
-        board.set_consent(server.members[1], False)
+            consent.set_consent(consent.LEADERBOARD, server.members[ident], True)
+        consent.set_consent(consent.LEADERBOARD, server.members[1], False)
         del server.members[2]
         self.assertEqual(await names(server), ["Player 3"])
-        board.forget(GUILD, 3)
+        consent.forget(GUILD, 3)
         self.assertEqual(await names(server), [])
 
     async def test_a_rejoin_needs_new_consent(self):
         server = self.server
         member = server.members[1]
-        board.set_consent(member, True)
+        consent.set_consent(consent.LEADERBOARD, member, True)
         member.joined_at = datetime(2026, 6, 1, tzinfo=timezone.utc)
-        self.assertFalse(board.consented(member))
+        self.assertFalse(consent.given(consent.LEADERBOARD, member))
         self.assertEqual(await names(server), [])
 
     async def test_disabled_progression_is_an_error_not_an_empty_board(self):
@@ -106,9 +106,9 @@ class WebsiteLeaderboardTests(unittest.IsolatedAsyncioTestCase):
         await view.website.callback(actor)
         sent = actor.edit_original_response.await_args.kwargs
         self.assertIn("Everyone on the internet", sent["embed"].description)
-        self.assertFalse(board.consented(actor.user))
+        self.assertFalse(consent.given(consent.LEADERBOARD, actor.user))
         await sent["view"].confirm.callback(actor)
-        self.assertTrue(board.consented(actor.user))
+        self.assertTrue(consent.given(consent.LEADERBOARD, actor.user))
         called = {call.kwargs["contract_id"] for call in server.runtime.call_management.await_args_list}
         self.assertNotIn(ui.VISIBILITY, called, "the Discord leaderboard is a separate choice")
         self.assertEqual(actor.edit_original_response.await_args.kwargs["view"].website.label, "Hide Me from the Website")

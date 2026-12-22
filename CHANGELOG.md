@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Streamer cards on the website, opt-in** (owner 2026-12-22): `#streamer-guide` gets **Card on Website** while the public API is on. Only streamers who confirm appear, with the content of their card; hiding, losing the role or leaving the server removes it. No database migration. See `docs/public-api.md`.
 - **Website leaderboard, opt-in** (owner 2026-12-22): My Progression gets **Show Me on the Website** while the public API is on. Only members who confirm appear, with server name, rank, level and total XP; hiding or leaving the server removes them. No database migration. See `docs/public-api.md`.
 - **Own progress on the website** (owner 2026-12-22): the public API can answer a member who signed in with Discord with their own level, rank, XP sources and achievements. Off unless `GAMERHQ_PUBLIC_API_CLIENT_ID` is set. Nobody can read another member. See `docs/public-api.md`.
 - **Read-only API for the public website** (owner 2026-12-22): a separate, disabled-by-default listener with public events (player counts only) and the selectable games. Own port and secret, GET only, no member names or Discord IDs. Nothing changes in Discord. See `docs/public-api.md`.

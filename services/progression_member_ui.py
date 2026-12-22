@@ -226,9 +226,9 @@ class ProgressionView(OwnedView):
         if not (staff and enabled):
             self.remove_item(self.leaderboard)
             self.remove_item(self.visibility)
-        from services import website_leaderboard
-        if website_leaderboard.offered(interaction.guild):
-            self.website.label = ("Hide Me from the Website" if website_leaderboard.consented(interaction.user)
+        from services import website_consent
+        if website_consent.offered(interaction.guild):
+            self.website.label = ("Hide Me from the Website" if website_consent.given(website_consent.LEADERBOARD, interaction.user)
                                   else "Show Me on the Website")
         else:
             self.remove_item(self.website)
@@ -299,8 +299,8 @@ class ProgressionView(OwnedView):
         if not await self.interaction_check(interaction):
             return
         await interaction.response.defer()
-        from services import website_leaderboard
-        desired = not website_leaderboard.consented(interaction.user)
+        from services import website_consent
+        desired = not website_consent.given(website_consent.LEADERBOARD, interaction.user)
         message = ("Everyone on the internet will be able to see your server name, rank, level and total XP on the "
                    "GamerHQ website leaderboard. You can hide yourself here at any time."
                    if desired else "Remove yourself from the website leaderboard? This can take a few minutes. "
@@ -489,5 +489,5 @@ class WebsiteConfirm(VisibilityConfirm):
     """Consent for the public website; independent of the leaderboard in Discord."""
 
     async def apply(self, interaction):
-        from services import website_leaderboard
-        website_leaderboard.set_consent(interaction.user, self.desired)
+        from services import website_consent
+        website_consent.set_consent(website_consent.LEADERBOARD, interaction.user, self.desired)

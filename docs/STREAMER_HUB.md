@@ -16,7 +16,7 @@ idempotent and reuses stored IDs (`services/streamer_area.py`):
 | --- | --- | --- |
 | 🎥 **Streamer** role | — | Permissionless, below the bot. Also the reviewed role of **Apply as Streamer**. |
 | 🎥 STREAMERS category | everyone | Holds the boards below. |
-| `📖・streamer-guide` | streamers + staff (read-only) | Guide plus **Set up Streamer Card** and **Request a Streamer Slot**. |
+| `📖・streamer-guide` | streamers + staff (read-only) | Guide plus **Set up Streamer Card** and **Request a Streamer Slot**. While the public website API is on also **Card on Website**: the streamer's own consent to show the card on the website, off by default ([public-api.md](public-api.md)). |
 | `📅・streamer-calendar` | everyone (read-only) | Pinned weekly plan of all streamer slots with Join links. |
 | `🔴・streamer-events` | everyone (read-only) | Public event cards of streamer slots (instead of `#public-events`). |
 | `🎙️・streamer-cards` | everyone (read-only) | One card per streamer: link (Twitch, YouTube, Kick, TikTok), games, usual times, about. |

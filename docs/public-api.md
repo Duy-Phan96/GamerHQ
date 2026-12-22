@@ -90,6 +90,13 @@ members who chose **My Progression → Show Me on the Website** and confirmed.
 {"entries": [{"name": "Example", "level": 13, "rank": "Gold III", "totalXp": 9200}]}
 ```
 
+`GET /public/v1/streamers`: streamer cards, sorted by name. Only current members with the
+Streamer role who pressed **Card on Website** in `#streamer-guide` and confirmed.
+
+```json
+{"streamers": [{"name": "Example", "link": "https://twitch.tv/example", "games": "Rocket League", "when": "Wed, 8 PM CET", "about": "Relaxed ranked games."}]}
+```
+
 Errors use `{"code", "message"}`: `401 unauthorized` (website secret),
 `403 sign_in_required` (member token), `503 unavailable`.
 
@@ -99,8 +106,11 @@ Add a field only if every visitor of the website may see it. Member IDs,
 Discord channel, message and event IDs, private events and the names of participants or
 hosts stay out. `/public/v1/me` is the exception: it answers only the member it is about.
 
-Member names appear only on the leaderboard and only with consent for the website
-(owner 2026-12-22). This consent is separate from the leaderboard inside Discord. It is
-stored in the setting `website_leaderboard_consent:<guild>` as member ID and join time,
-so it ends when the member leaves, also after a rejoin. Streamer cards follow the same
-rule and are not included yet.
+Member names appear only on the leaderboard and on streamer cards, and only with the
+member's own consent for the website (owner 2026-12-22). Each of the two is a separate
+choice, and both are separate from what is visible inside Discord. Consent is stored in the
+settings `website_consent:leaderboard:<guild>` and `website_consent:streamer:<guild>` as
+member ID and join time, so it ends when the member leaves, also after a rejoin.
+
+The **Card on Website** button appears in `#streamer-guide` once the guide is refreshed with
+**Apply Template** while the public API is on.

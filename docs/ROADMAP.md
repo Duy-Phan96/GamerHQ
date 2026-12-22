@@ -64,7 +64,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **Read-only API for the public website** (owner 2026-12-22): events and games for the site in `gamerhq-web`, off by default. [public-api.md](public-api.md). Members can also read their own progress after signing in with Discord (own switch). Next: website pages that use it, then the private connection on the VPS (#166). The website leaderboard shows only members who agreed in My Progression (owner 2026-12-22). Streamer cards need the same consent next.
+- **Read-only API for the public website** (owner 2026-12-22): events and games for the site in `gamerhq-web`, off by default. [public-api.md](public-api.md). Members can also read their own progress after signing in with Discord (own switch). Next: website pages that use it, then the private connection on the VPS (#166). The website leaderboard and streamer cards show only members who agreed themselves (owner 2026-12-22).
 - **Say Thanks in fixed meeting places + event chat** (owner 2026-12-22): voice time and the 🙏 button in places like Chill Lounge, button also in the event chat (Event Manager 0.1.15). Staging check, then together with 0.1.14 as one Skill-upgrade release.
 - **Join once for recurring events** (owner 2026-12-22): Join on a public recurring event = all sessions (Event Manager 0.1.14). Staging check, then a Skill-upgrade release.
 
