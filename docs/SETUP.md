@@ -61,7 +61,7 @@ Before core repair, reconcile existing core categories/channels; owner setup can
 
 ## Partner navigation verification
 
-After owner setup, START HERE / support-gamerhq should have six clickable list entries pointing to the read-only MARKETPLACE channels: gaming-news, gaming-deals, free-games, amazon, ai-tools and electricity. There is no separate mention footer. `/server sync-support` refreshes adopted messages; missing/deleted channel mappings are omitted from navigation and reported by `/server health`. Use owner `/server reconcile`, then `/server repair` (preview and confirm) to restore the structure/mappings, then verify the list again. Existing canonical message IDs and unrelated pins are preserved.
+After owner setup, START HERE / support-gamerhq should have six clickable list entries pointing to the read-only DEALS & SHOPPING channels: gaming-news, gaming-deals, free-games, amazon, ai-tools and electricity. There is no separate mention footer. `/server sync-support` refreshes adopted messages; missing/deleted channel mappings are omitted from navigation and reported by `/server health`. Use owner `/server reconcile`, then `/server repair` (preview and confirm) to restore the structure/mappings, then verify the list again. Existing canonical message IDs and unrelated pins are preserved.
 
 ## Managed message editor upgrade
 

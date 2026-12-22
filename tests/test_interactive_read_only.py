@@ -70,7 +70,7 @@ class InteractiveBoardTests(unittest.IsolatedAsyncioTestCase):
         public = structure.core_channel(self.guild, 'public-events')
         self.assert_interactive(public)
         self.assertIs(lfg.category, self.start)
-        self.assertEqual([c.id for c in ordered], [create.id, public.id, event.id, tournament.id, giveaway.id])
+        self.assertEqual([c.id for c in ordered], [public.id, create.id, event.id, tournament.id, giveaway.id])
         self.assertEqual(tournament.overwrites, {self.guild.custom: custom})
         self.assertFalse(history.deleted)
         self.assertEqual(event.sends, 1)

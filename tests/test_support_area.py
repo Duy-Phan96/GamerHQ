@@ -215,7 +215,7 @@ class MissingChannelTests(Base):
         changed, failed = [], []
         with patch('services.onboarding_service.guide_overwrites', return_value={}):
             created = await support_area.create_missing(self.guild, 'server-promotion', changed, failed)
-        self.assertEqual(created.name, '📣・server-promotion')
+        self.assertEqual(created.name, '🗳️・vote-for-gamerhq')
         self.assertEqual(created.category_id, self.area.id)
         self.assertEqual(support_area.channel(self.guild, 'server-promotion'), created)
         self.assertFalse(failed)

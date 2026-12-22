@@ -182,8 +182,8 @@ class StepTests(Base):
         third.hoist, third.colour = True, discord.Colour(0xCD7F32)
         self.add(third)
         db.set_setting(f'progression_rank_role:{self.guild.id}:bronze-iii', 700)
-        with patch.object(structure, 'find_channel', return_value=SimpleNamespace(category_id=None)), \
-                patch.object(structure, '_start_here', return_value=None):
+        with patch.object(structure, 'find_channel', return_value=SimpleNamespace(category_id=None, category=None)), \
+                patch.object(structure, '_home', return_value=None):
             notes = structure.follow_up(self.guild)
         self.assertTrue(any('Bronze, ' in note or 'Bronze III' in note for note in notes), notes)
         roles = await structure.ensure_roles(self.guild, [], [])
@@ -330,7 +330,7 @@ class PlacementTests(Base):
         self.assertEqual(xp.category_id, start.id)
         self.assertEqual(xp.edits[0]['position'], 4)
         self.assertFalse(xp.edits[0]['sync_permissions'])
-        self.assertIn('[XP] Moved #xp-progression to START HERE (after #guide)', changed)
+        self.assertIn('[XP] Moved #xp-progression to 👋 START HERE', changed)
         await structure.ensure_roles(self.guild, [], [])
         self.assertEqual(structure.follow_up(self.guild), [])
 

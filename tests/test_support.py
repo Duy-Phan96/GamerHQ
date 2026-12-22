@@ -101,7 +101,7 @@ class SupportTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(f'- {emoji} {mention} — {label}', lines)
             self.assertEqual(text.count(mention), 1)
         self.assertTrue(all(line.startswith('- ') for line in lines if '<#' in line))
-        self.assertIn('**🛒 MARKETPLACE**', text)
+        self.assertIn('**🛍️ DEALS & SHOPPING**', text)
         self.assertTrue(text.endswith(support.DISCLOSURE))
         self.assertLess(len(text), 1000)
 
@@ -151,7 +151,7 @@ class SupportTests(unittest.IsolatedAsyncioTestCase):
         from pathlib import Path
         text = (Path(__file__).resolve().parents[1] / 'README.md').read_text(encoding='utf-8-sig')
         structure_block = text.split('```text', 1)[1].split('```', 1)[0]
-        self.assertIn('MARKETPLACE', structure_block)
+        self.assertIn('DEALS & SHOPPING', structure_block)
         for name in support.PARTNER_CHANNELS:self.assertIn(name, structure_block)
 
     async def test_structure_repeated_setup_preserves_ids_and_read_only(self):
