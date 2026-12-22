@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-22 · Production `1.0.0-beta.2-rc50` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-22 · Production `1.0.0-beta.2-rc51` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC51 `1.0.0-beta.2-rc51` | 2026-12-22 | XP tuning, rank steps IV–I, role sorting fixed, old LFG roles removed | Host-only on RC50; [snapshot](development/RC51_RELEASE_SNAPSHOT.md) |
 | RC50 `1.0.0-beta.2-rc50` | 2026-12-21 | Team and Rank headings in the profile, Other Games under Games | Host-only on RC49; [snapshot](development/RC50_RELEASE_SNAPSHOT.md) |
 | RC49 `1.0.0-beta.2-rc49` | 2026-12-21 | Longer profile dividers (one row each) | Host-only on RC48; [snapshot](development/RC49_RELEASE_SNAPSHOT.md) |
 | RC48 `1.0.0-beta.2-rc48` | 2026-12-21 | Apply Template clickable for profile role colours/order | Host-only on RC47; [snapshot](development/RC48_RELEASE_SNAPSHOT.md) |
@@ -65,17 +66,12 @@ with others, events/LFG, first game, boosting).
 
 - **Say Thanks in fixed meeting places + event chat** (owner 2026-12-22): voice time and the 🙏 button in places like Chill Lounge, button also in the event chat (Event Manager 0.1.15). Staging check, then together with 0.1.14 as one Skill-upgrade release.
 - **Join once for recurring events** (owner 2026-12-22): Join on a public recurring event = all sessions (Event Manager 0.1.14). Staging check, then a Skill-upgrade release.
-- **XP tuning + rank steps** (owner 2026-12-22): events worth more, lower voice/chat/thanks caps, a realistic curve to Legend, anti-spam for Dailies and solo events; steps Bronze IV … Diamond I as real roles for the profile, while the member list shows only the rank. Everything is written by **Update Server → Apply Template**; the steps wait until **Cleanup Roles** freed 20 role slots. [progression.md](skills/progression.md#xp-balance-on-gamerhq-2026-12-22). **Staging check open.**
 
-- **Role groups in the Discord profile** (owner 2026-12-21): Apply Template creates divider roles (Team, Rank, Profile, Platform, Games, Hobbies, Notifications; Team/Rank added 2026-12-21, Staging check open), sorts the roles under them (no group colours: they recoloured member names, removed again 2026-12-21); members automatically get the dividers of the groups they have roles in. [SERVER_STRUCTURE.md](SERVER_STRUCTURE.md#role-groups-in-the-member-profile-owner-2026-12-21). Next: Staging check of a profile.
+- **Clearer channel layout, part 1 of 3** (owner 2026-12-22, #737): renames, START HERE split, fixed order. [Target layout](#channel-layout-cleanup). **Staging check open.**
 
-- **New members + private voice** (owner choice 2026-12-21, next bigger patch): rules gate with **Accept Rules**, `#tutorial` only new members see (step-by-step first steps, **Finish Tutorial**), private temporary voice (**Make Private** / **Make Public**). [NEWCOMER_GATE.md](NEWCOMER_GATE.md). **Frozen 2026-12-21 (owner):** the tutorial is redesigned (show what members can do, not a channel list); the rules gate has no menu entry and stays off. Private voice ships normally.
+- **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** in the voice controls. Ships with the next release.
 
-- **💜 SUPPORT GAMERHQ + booster rewards** (owner 2026-12-21): new category with read-only `#server-boosters` (live count, "help us hit 14 boosts" for a custom invite link), `#server-promotion` (vote buttons) and `#donations`. Boosting gives **2,500 XP** per boost and the **VIP** role while boosting. `#xp-progression` lists all achievements in a second message and refreshes on every start. [SUPPORT_AREA.md](SUPPORT_AREA.md). Next: owner sends vote-list links; Staging test.
-
-- **📅 Event calendar** (owner 2026-12-21): read-only `#📅・event-calendar` in EVENTS (next to `#public-events`). The bot creates it on its own and keeps one pinned message with every public event session of the next 14 days, grouped by day, times in each member's own time zone, 🏆 official / 🎥 streamer / 🔁 weekly, host, players and a **Join** link to the event card. `#streamer-calendar` stays. Public events also appear in Discord's own **Events** list (needs **Manage Events** for the bot). [LFG_EVENTS.md](LFG_EVENTS.md#event-calendar). Next: Staging check ("Do you see #event-calendar?").
-
-- **📅 Event calendar** (owner 2026-12-21): read-only `#📅・event-calendar` in EVENTS (next to `#public-events`). The bot creates it on its own and keeps one pinned message with every public event session of the next 14 days, grouped by day, times in each member's own time zone, 🏆 official / 🎥 streamer / 🔁 weekly, host, players and a **Join** link to the event card. `#streamer-calendar` stays. Public events also appear in Discord's own **Events** list (needs **Manage Events** for the bot). [LFG_EVENTS.md](LFG_EVENTS.md#event-calendar). Next: Staging check ("Do you see #event-calendar?").
+- **Rules gate and tutorial: frozen** (owner 2026-12-21, #700): no menu entry, stays off, must not ship. [NEWCOMER_GATE.md](NEWCOMER_GATE.md). For accepting the rules, Discord's own Rules Screening is recommended.
 
 ### Shipped in RC38 (2026-12-20)
 
@@ -91,16 +87,12 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 
 | Order | Feature | Issue / PR | State | Notes |
 | --- | --- | --- | --- | --- |
-| 1 (start 2026-12-18) | **Games library expansion**: every game PatchBot sends updates for, game channels split into four categories (**Games A–D**, **E–L**, **M–R**, **S–Z**, owner 2026-12-20: about 145 chats). No duplicates: parts of one series count as one game (e.g. Age of Empires 2 and 4 = *Age of Empires*) | — | In progress (catalog PR 2026-12-20) | Builds on [GAME_CATALOG_EXPANSION.md](GAME_CATALOG_EXPANSION.md); catalog = PatchBot PC Games (220), 144 default chats in Games A–D / E–L / M–R / S–Z |
-| 2 | **XP tuning + rank steps**: balanced sources, caps and level curve; Bronze–Diamond in steps IV–I | — | In develop (2026-12-22) | [Values and reasons](skills/progression.md#xp-balance-on-gamerhq-2026-12-22). Staging check open; role cleanup must run before the steps |
-| 3 | **Channel layout cleanup** (owner decision 2026-12-22): START HERE split into START HERE / SET UP YOUR PROFILE / HELP & FEEDBACK, one `#events` channel, one `#streamer-schedule`, clearer names and order | — | Part 1 of 3 in develop, Staging check open | [Target layout and rules](#channel-layout-cleanup) |
-| 3 | **Private temp voice**: a temporary voice channel only invited members can see and join | — | In develop (2026-12-21) | Make Private / Make Public in the voice controls |
-| 4 | **Onboarding like a game**: rules first, then step-by-step first steps (introduce yourself → main chat → games → gaming chat → marketplace) in a tutorial channel only new members see | — | In develop (2026-12-21) | Rules gate unlocks the server; later steps are guided, not locked |
-| 5 | Event Membership V2: one roster, direct join/add/leave | #551, concept #608, #617 | Draft | Changes Event Manager like #651: after Events V2 |
+| 1 | **Channel layout cleanup** (owner decision 2026-12-22): START HERE split into START HERE / SET UP YOUR PROFILE / HELP & FEEDBACK, one `#events` channel, one `#streamer-schedule`, clearer names and order | — | Part 1 of 3 in develop, Staging check open | [Target layout and rules](#channel-layout-cleanup) |
+| 2 | **Say Thanks** in fixed meeting places and the event chat (Event Manager 0.1.15) | #738 | In review | Staging check, then a Skill-upgrade release together with Join once |
+| 3 | Event Membership V2: one roster, direct join/add/leave | #551, concept #608, #617 | Draft | Changes Event Manager like #651: after Events V2 |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
-| 4 | **Rules confirmation** (owner 2026-12-20): members confirm the rules (button) before the rest of the server opens | — | In develop (2026-12-21) | **Accept Rules** in `#tutorial` |
-| 4 | **Tutorial tool** (owner 2026-12-20): guided first steps for new members | — | In develop (2026-12-21) | Panel + existing Get Started tour |
+| Frozen | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Built, frozen | Redesign first: show what members can do, not a channel list (see *Ideas*) |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
@@ -178,9 +170,13 @@ services stay unchanged):
 
 ## Later / separate tracks
 
-AI server builder (#387), VPS migration (#446, #449), web API for gamerhq-web (#166),
-Awin (#151, #157), license decision (#136), TikTok growth, website and app. Not
+AI server builder (#387), VPS migration (#446, #449), private Host Web API connection for a website (#166),
+Awin (#151, #157), license decision (#136), TikTok growth. Not
 scheduled in the packages above.
+
+**Website and app** (owner 2026-12-22): start as two separate projects with their own
+repositories. Entry point for both: [PLATFORM_OVERVIEW.md](PLATFORM_OVERVIEW.md). Host
+changes they need arrive as `[HANDOFF QUEUE]` issues.
 
 ## How to use this file (for people and AI agents)
 
