@@ -16,11 +16,12 @@ idempotent and reuses stored IDs (`services/streamer_area.py`):
 | --- | --- | --- |
 | 🎥 **Streamer** role | — | Permissionless, below the bot. Also the reviewed role of **Apply as Streamer**. |
 | 🎥 STREAMERS category | everyone | Holds the boards below. |
-| `📖・streamer-guide` | streamers + staff (read-only) | Guide plus **Set up Streamer Card** and **Request a Streamer Slot**. |
-| `📅・streamer-calendar` | everyone (read-only) | Pinned weekly plan of all streamer slots with Join links. |
-| `🔴・streamer-events` | everyone (read-only) | Public event cards of streamer slots (instead of `#public-events`). |
+| `📅・streamer-schedule` (key `streamer-calendar`) | everyone (read-only) | Pinned weekly plan of all streamer slots with Join links. |
 | `🎙️・streamer-cards` | everyone (read-only) | One card per streamer: link (Twitch, YouTube, Kick, TikTok), games, usual times, about. |
-| `💬・streamer-lounge` (forum) | streamers + staff | Exchange about setup, tools, growth, collabs (tags). |
+| `💬・streamer-lounge` (forum) | streamers + staff | Pinned post: guide plus **Set up Streamer Card** and **Request a Streamer Slot**. Exchange about setup, tools, growth, collabs (tags). |
+
+`#streamer-guide` and `#streamer-events` were merged on 2026-12-22 (guide into the lounge, cards into
+`#events`). They are never created again; existing ones stay until the owner uses **Archive Merged Channels**.
 
 A channel with the same name outside the category, or several of them, is reported
 and never moved or duplicated. Once the area exists, the Twitch beta no longer
@@ -31,7 +32,7 @@ manages `#streamer-guide`.
 1. **Apply as Streamer** on the applications board (HELP & FEEDBACK). Staff accept the
    application; the existing reviewed flow grants the Streamer role. Setup binds the
    role for this position automatically (`/applications configure` can change it).
-2. In `#streamer-guide` the streamer presses **Set up Streamer Card** (modal; the
+2. In the pinned post of `#streamer-lounge` the streamer presses **Set up Streamer Card** (modal; the
    card is updated in place) and **Request a Streamer Slot** (same form as Suggest an
    Event, titled *Request a Streamer Slot*: game, title, day/time/timezone, how
    often, description). A private request chat with the event team opens. See
@@ -44,8 +45,8 @@ manages `#streamer-guide`.
    (`hosts/gamerhq/management_actor_authority.py`); the streamer then manages the
    event under **My Events → Official Events**. Streamers cannot create events
    directly.
-5. Every 30 s the Host updates `#streamer-calendar` (`services/streamer_schedule.py`)
-   and moves the slot's public card to `#streamer-events`
+5. Every 30 s the Host updates `#streamer-schedule` (`services/streamer_schedule.py`)
+   and keeps the slot's public card in `#events`, like every other event card
    (`services/public_event_cards.py`). Mentions are suppressed.
 6. Voice is unchanged: no voice channel while nobody is there; the first join
    creates the temporary event voice.

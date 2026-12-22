@@ -168,6 +168,7 @@ class StructureTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(cards.overwrites[self.guild.me].send_messages)
 
     async def test_community_events_reuses_lfg_builder_and_refresh_is_idempotent(self):
+        self.guild.add_channel('🎉・community-events', self.start)  # Existing channel, merged 2026-12-22.
         await setup.repair_server(self.guild, self.bot)
         events = structure.core_channel(self.guild, 'community-events')
         self.assertIsNotNone(events)

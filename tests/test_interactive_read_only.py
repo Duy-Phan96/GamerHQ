@@ -52,6 +52,7 @@ class InteractiveBoardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(board.overwrites_for(self.guild.default_role).use_external_emojis)
 
     async def test_event_creation_order_history_pins_and_repeat_repair(self):
+        self.guild.add_channel('🎉・community-events', self.start)  # Existing channel, merged 2026-12-22.
         tournament = structure.core_channel(self.guild, 'tournaments')
         giveaway = structure.core_channel(self.guild, 'giveaways')
         custom = discord.PermissionOverwrite(attach_files=True, view_channel=False)
@@ -70,7 +71,7 @@ class InteractiveBoardTests(unittest.IsolatedAsyncioTestCase):
         public = structure.core_channel(self.guild, 'public-events')
         self.assert_interactive(public)
         self.assertIs(lfg.category, self.start)
-        self.assertEqual([c.id for c in ordered], [public.id, create.id, event.id, tournament.id, giveaway.id])
+        self.assertEqual([c.id for c in ordered], [public.id, create.id, tournament.id, giveaway.id, event.id])
         self.assertEqual(tournament.overwrites, {self.guild.custom: custom})
         self.assertFalse(history.deleted)
         self.assertEqual(event.sends, 1)
@@ -134,14 +135,15 @@ class InteractiveBoardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ids, [c.id for c in self.guild.channels])
 
     async def test_health_detects_reaction_drift_readonly_then_repair_fixes_it(self):
+        self.guild.add_channel('🎉・community-events', self.start)  # Existing channel, merged 2026-12-22.
         await setup.repair_server(self.guild, self.bot)
-        boards = [structure.core_channel(self.guild, name) for name in ('choose-your-games', 'choose-your-roles', 'community-events')]
+        boards = [structure.core_channel(self.guild, name) for name in ('choose-your-games', 'choose-your-roles', 'public-events')]
         for board in boards:
             board.overwrites[self.guild.default_role].add_reactions = False
         with db.connect() as conn:
             before = list(map(tuple, conn.execute('SELECT * FROM settings')))
         findings = await health.scan(self.guild, messages=False)
-        for name in ('choose-your-games', 'choose-your-roles', 'community-events'):
+        for name in ('choose-your-games', 'choose-your-roles', 'public-events'):
             finding = next(f for f in findings if f.name == name + ' read-only')
             self.assertEqual(finding.state, 'REPAIRABLE')
             self.assertIn('add_reactions', finding.detail)
@@ -149,10 +151,11 @@ class InteractiveBoardTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(before, list(map(tuple, conn.execute('SELECT * FROM settings'))))
         await setup.repair_server(self.guild, self.bot)
         findings = await health.scan(self.guild, messages=False)
-        for name in ('choose-your-games', 'choose-your-roles', 'community-events'):
+        for name in ('choose-your-games', 'choose-your-roles', 'public-events'):
             self.assertEqual(next(f.state for f in findings if f.name == name + ' read-only'), 'PASS')
 
     async def test_event_order_keeps_unknown_channels_relative_order(self):
+        self.guild.add_channel('🎉・community-events', self.start)  # Existing channel, merged 2026-12-22.
         await setup.repair_server(self.guild, self.bot)
         event = structure.core_channel(self.guild, 'community-events')
         extra1 = self.guild.add_channel('custom-one', event.category)
@@ -164,6 +167,7 @@ class InteractiveBoardTests(unittest.IsolatedAsyncioTestCase):
                          [structure.core_channel(self.guild, n).id for n in structure.EVENT_ORDER_BOARDS])
 
     async def test_event_order_leaves_custom_lfg_slot_untouched(self):
+        self.guild.add_channel('🎉・community-events', self.start)  # Existing channel, merged 2026-12-22.
         await setup.repair_server(self.guild, self.bot)
         lfg = structure.core_channel(self.guild, 'looking-for-group')
         event = structure.core_channel(self.guild, 'community-events')

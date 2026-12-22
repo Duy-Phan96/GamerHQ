@@ -22,7 +22,9 @@ from services.onboarding_service import alias, slug
 
 log = logging.getLogger(__name__)
 
-VERSION = '1'
+# 2: #public-events became #events and leads EVENTS together with the calendar.
+# 3: #streamer-calendar became #streamer-schedule; STREAMERS has a fixed order.
+VERSION = '3'
 ACTION = 'layout_update'
 REASON = 'GamerHQ channel layout 2026-12-22'
 
@@ -35,8 +37,13 @@ CHANNEL_ORDER = {
     'set-up-your-profile': ('choose-your-games', 'choose-your-roles', 'xp-progression'),
     'community': ('general', 'gaming-chat', 'introductions', 'membercards', 'discussions', 'hobbies',
                   'bot-commands'),
-    'events': ('event-calendar', 'public-events', 'create-event', 'community-events',
-               'event-announcements', 'tournaments', 'giveaways'),
+    # #community-events and #event-announcements were merged into #events; they follow
+    # at the end until the owner archives them.
+    'events': ('event-calendar', 'public-events', 'create-event', 'tournaments', 'giveaways',
+               'community-events', 'event-announcements'),
+    # #streamer-guide and #streamer-events were merged; last until the owner archives them.
+    'streamers': ('stream-updates', 'streamer-calendar', 'streamer-cards', 'streamer-lounge',
+                  'streamer-guide', 'streamer-events'),
     'support-area': ('server-boosters', 'server-promotion', 'donations'),
     'help-feedback': ('faq', 'need-support', 'suggestions', 'applications'),
 }
@@ -45,7 +52,9 @@ MOVED_TO = ('set-up-your-profile', 'help-feedback')
 LABELS = {'set-up-your-profile': 'SET UP YOUR PROFILE', 'help-feedback': 'HELP & FEEDBACK'}
 # logical key -> (old default without emoji, new name)
 CHANNEL_NAMES = {
+    'public-events': ('public-events', '🎉・events'),
     'create-event': ('create-event', '✨・suggest-event'),
+    'streamer-calendar': ('streamer-calendar', '📅・streamer-schedule'),
     'server-promotion': ('server-promotion', '🗳️・vote-for-gamerhq'),
 }
 CATEGORY_NAMES = {'partners-benefits': ('marketplace', '🛍️ DEALS & SHOPPING')}
