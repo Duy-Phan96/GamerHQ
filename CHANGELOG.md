@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc51] - 2026-12-22
+
+Host-only on the RC50 image; Skills unchanged. Code of #732, #731, #734 and #733 on RC50, Staging-checked by the owner 2026-12-22 (Bronze IV shown). No bot post yet (announce after acceptance).
+
+- XP tuning: new values for voice, chat, events, hosts, official events and Say Thanks, flatter level curve. Apply Template writes them once, only over unchanged old values.
+- Rank steps IV–I for Bronze to Diamond as profile roles (not hoisted); the hoisted rank role stays for the member list. Master, Grandmaster and Legend stay single.
+- Profile role groups sort on the first Apply Template, and never ask Discord for a position at or above the GamerHQ role (fixed 400/50013 Missing Permissions).
+- Apply Template deletes the retired 🔔 LFG ping roles before creating the rank roles (250-role limit).
+
 ## [1.0.0-beta.2-rc50] - 2026-12-21
 
 Fix release, host-only on the RC49 image; Skills unchanged. Code of #727 on RC49, Staging-checked by the owner (profile of a team member, 2026-12-21). No bot post.
