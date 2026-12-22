@@ -1,20 +1,21 @@
 # 🎮 GamerHQ
 
-GamerHQ is a Discord-based gaming community hub for finding players, organizing gaming sessions, managing temporary voice channels and experimenting with community features.
+GamerHQ is a gaming community on Discord, run by its own bot: choose your games, find people to play with, join events, open your own voice room, and collect XP and ranks. The promise is **Find Games. Find Mates. Play Together.**
 
 > GamerHQ is an actively developed personal/community project. Features and server structure may continue to evolve.
 
 ## Current status
 
-_Last updated: 2026-12-17. Kept current with every Production release (see [AGENTS.md](AGENTS.md#documentation-and-release-communication))._
+_Last updated: 2026-12-22. Kept current with every Production release (see [AGENTS.md](AGENTS.md#documentation-and-release-communication))._
 
 | | |
 | --- | --- |
-| **Production** | `1.0.0-beta.2-rc50` released 2026-12-21 (Team and Rank headings in the profile; [snapshot](docs/development/RC50_RELEASE_SNAPSHOT.md)). RC49: (longer profile dividers; [snapshot](docs/development/RC49_RELEASE_SNAPSHOT.md)). RC48: (Apply Template clickable again for the profile role groups; [snapshot](docs/development/RC48_RELEASE_SNAPSHOT.md)). RC47: (profile role groups fixed: no group colours, dividers sorted, Cleanup Roles removes old LFG and archived-game roles; [snapshot](docs/development/RC47_RELEASE_SNAPSHOT.md)). RC46: (**Update Server** shortcut and consistent admin buttons, rules with small headings; [snapshot](docs/development/RC46_RELEASE_SNAPSHOT.md)). RC45: (`#event-calendar` + Discord event list, role groups in the profile, Rules Reset to Default fixed; [snapshot](docs/development/RC45_RELEASE_SNAPSHOT.md)). RC44: (`#guide` links fixed, `#server-promotion` created, boost thank-you in `#server-boosters`, friendlier default rules; [snapshot](docs/development/RC44_RELEASE_SNAPSHOT.md)). RC43: (one-message `#guide`, 💜 SUPPORT GAMERHQ with booster rewards 2,500 XP + VIP, full achievement list in `#xp-progression`, Warhammer 40,000 as one game, clearer recruitment confirm; [snapshot](docs/development/RC43_RELEASE_SNAPSHOT.md)). RC42: RC41 plus FAQ image fix ([snapshot](docs/development/RC42_RELEASE_SNAPSHOT.md)). RC41: own `#faq` channel, cleaner `#guide`, `#looking-for-group` retired, hidden game chats in a staff-only Game Archive, Event Managers manage all events but are not Staff; [snapshot](docs/development/RC41_RELEASE_SNAPSHOT.md)); previous `1.0.0-beta.2-rc40` (144 PatchBot games in 4 letter categories, event co-hosts, editable sent announcements; [snapshot](docs/development/RC40_RELEASE_SNAPSHOT.md)) |
-| **In development** (`develop`) | Next: Event Manager ideas (event limits, streamer events, descriptions), Event Membership V2 (#551), Admin UX steps 2–4 |
+| **Production** | `1.0.0-beta.2-rc51`, released 2026-12-22: XP tuning, rank steps IV–I, role sorting fixed ([snapshot](docs/development/RC51_RELEASE_SNAPSHOT.md)). Skills: XP & Progression 0.7.0, Event Manager 0.1.13. Earlier releases: [roadmap](docs/ROADMAP.md#live-in-production), [changelog](CHANGELOG.md) |
+| **In development** (`develop`) | Clearer channel layout (part 1 of 3), join once for recurring events (Event Manager 0.1.14), private temporary voice. Open Staging checks: see the roadmap |
+| **Building a website or app?** | Start with the [platform overview](docs/PLATFORM_OVERVIEW.md): product, data model, existing Web API and what is missing |
 | **Roadmap and live status** | [docs/ROADMAP.md](docs/ROADMAP.md): what is live, what is being built, what comes next |
 | **Release path** | `feat/fix` → `develop` → `release/<version>-rcN` → `main` → owner-approved Production activation. See [release workflow](RELEASE_WORKFLOW.md) |
-| **Announcements and guides** | Every Production release gets an owner-approved post in `#announcements`; every feature has a guide in `#guide`. See [announcements, posts and guides](docs/development/RELEASE_ANNOUNCEMENTS.md) |
+| **Announcements and guides** | Every Production release gets an owner-approved post in `#announcements`; member texts (`#guide`, `#faq`, channel posts) are updated with the feature. See [announcements, posts and guides](docs/development/RELEASE_ANNOUNCEMENTS.md) |
 
 Three Discord environments: **GamerHQ Production** (the live community), **GamerHQ Staging** (production-like functional acceptance) and **Servertest** (fresh-install and template acceptance). Merging code never deploys it; Production changes only through owner-approved releases.
 
@@ -32,13 +33,13 @@ The GamerHQ Production community comes first. Portable Skills, server templates,
 
 ## Features
 
-### Gaming & LFG
+### Games and events
 
 - **Choose Your Games** manages games. **Profile Settings / Choose Your Roles** offers Gender/Age corrections plus quick Gaming Setup and Interests & Notifications. Initial onboarding and Update Profile use Gender → Age → Review → Save. GamerHQ is English; language selection is not offered. See [profile settings](docs/ROLE_SETTINGS.md).
-- Create public or private Looking for Group sessions, invite players and join private sessions with access codes.
-- Manage active lobbies: hosts can edit details, manage participants, review proposed times and close or cancel sessions.
+- Join public events run by the event team, or suggest one. Event cards show local time, players, host and voice channel; Join, Leave, Details, reminder DMs and a temporary event voice are built in. The event team can also create private, recurring and official events. See [events](docs/LFG_EVENTS.md) and [event requests](docs/EVENT_REQUESTS.md).
+- `#event-calendar` lists all public events of the next 14 days; public events also appear in Discord's own event list.
 - Choose games in a personal panel with dynamic Popular Top 25 and complete A–Z browsing. Each choice immediately adds/removes your game role; it never enables notification pings.
-- Games may have one optional role-gated text channel under **🎮 GAMING**. Roles work without channels; LFG and temporary voice remain centralized. See [the game system](docs/GAME_SYSTEM.md).
+- The library has 220 games; about 144 have their own role-gated chat in the categories Games A–D, E–L, M–R and S–Z. Roles work without channels; events and temporary voice remain centralized. See [the game system](docs/GAME_SYSTEM.md).
 
 ### Voice
 
@@ -53,15 +54,16 @@ The GamerHQ Production community comes first. Portable Skills, server templates,
 - Open a private support chat without a required form. Staff can take tickets, mark them waiting and use `/tickets overview`; the creator or Staff can confirm closure. Closed tickets retain readable history.
 - Use managed welcome, rules, guide and role-selection channels.
 - Use the DEALS & SHOPPING category to open the read-only partner channels through clickable list entries. Need Support remains the separate private help-ticket entry.
-- Provide community-events, tournaments and giveaways boards; community activities have their own space.
+- Every member has a card in `#membercards` (about me, interests, games, platforms). See [member profiles](docs/MEMBER_PROFILE.md).
+- Forums `#discussions` and `#hobbies`, plus boards for tournaments and giveaways.
+- **Support GamerHQ**: boosters get 2,500 XP and the VIP role; vote links help the server grow. Donations are not open yet.
 
 Marketplace messages are English. Electricity is a Germany-only electricity tariff comparison/request service. Gaming Deals highlights current deals, promotions and releases.
 
 ### Progression and Server Health
 
-- **XP & Progression** (Skill, enabled in Production): members earn XP for voice time with others, chatting, completed events, Dailies, Say Thanks, achievements and boosting. Ranks run from Bronze IV to Legend. **My Progression** shows level and XP privately.
+- **XP & Progression** (Skill, enabled in Production): members earn XP for voice time with others, chatting, events, Dailies, Say Thanks, achievements and boosting. Levels run from 1 to 100, ranks from Bronze to Legend; Bronze to Diamond have steps IV–I. **My Progression** privately shows level, rank, XP by source, the full XP history and achievements. Values: [progression](docs/skills/progression.md#xp-balance-on-gamerhq-2026-12-22).
 - **Server Health** (`/server health`): an actionable read-only dashboard with a verdict, up to three prioritized actions and separate technical detail.
-- Coming next (see [roadmap](docs/ROADMAP.md)): Community Ranks Bronze to Legend, a public Progression board, Community forums, Say Thanks with achievements and a recent XP history.
 
 ### Administration
 
@@ -74,7 +76,11 @@ Marketplace messages are English. Electricity is a Germany-only electricity tari
 - Manage game-library entries, managed roles, information messages and Music Bots role configuration.
 - Edit GamerHQ-managed pinned messages with `/server pinned-messages` (owner/admin): Markdown, configurable link/action buttons, Preview → Save, and independent selection of multiple messages in a channel. Customizations survive restart and repair; confirmed Reset to Default restores generated content. See the [editor guide](docs/MANAGED_MESSAGES.md).
 
-### Streamer Hub — hidden beta
+### Streamers
+
+- **Apply as Streamer**, then set up a streamer card and request a recurring slot. The event team creates it; `#streamer-calendar` and `#events` show it to everyone.
+
+**Twitch live notices — hidden beta**
 
 - Approved streamers can connect Twitch; EventSub posts title/category and a Watch on Twitch button in stream-updates when enabled.
 - Both beta and role self-selection default to **false**. choose-streamers, public profiles, following and custom live messages are inactive.
@@ -82,7 +88,7 @@ Marketplace messages are English. Electricity is a Germany-only electricity tari
 
 ## Discord server structure
 
-An example of the current managed layout, with decorative channel prefixes omitted for readability:
+The managed layout in `develop` (2026-12-22), with decorative channel prefixes omitted for readability. Production RC51 still has the previous layout (MARKETPLACE, and profile and help channels inside START HERE) until the next release:
 
 ```text
 👋 START HERE
@@ -258,7 +264,8 @@ These commands are defined in the extensions loaded by `bot.py`. The [full comma
 | Commands | Purpose |
 | --- | --- |
 | `/game select`, `/game suggest` | Choose game roles or suggest a game |
-| `/lfg create`, `/lfg manage`, `/lfg join-code` | Create/manage scheduled events and join private events |
+| `/lfg create`, `/lfg manage`, `/lfg join`, `/lfg attendance` | Events: creation is for the event team by default, members get **Suggest an Event** |
+| `/profile` | Private profile view with **My Progression** (XP, rank, history, achievements) |
 | `/voice manage` | Manage your own temporary room; Staff may select a managed room |
 | `/streamer setup`, `/streamer profile` | Legacy staff entry points to the enabled Twitch beta; profiles/following are inactive |
 | `/streamer area`, `/streamer channels`, `/streamer voice` | Retained legacy staff-only area tools |
@@ -285,7 +292,7 @@ These commands are defined in the extensions loaded by `bot.py`. The [full comma
 | `/game-admin recover-existing`, `/game-admin set-visible` | Recover existing mappings or change selection visibility |
 | `/game-admin overview`, `/game-admin status`, `/game-admin database` | Refresh the selector or inspect game/database state |
 
-Staff review suggestions and take/mark waiting/close tickets through private buttons. `/tickets overview` opens a read-only ephemeral staff dashboard with active counts, current assignment and links to existing private ticket channels. Ticket creation and role-selection hubs also use components; they are not additional slash commands. Event management remains creator-only; participants can join, leave and use shared event links.
+Staff review suggestions and take/mark waiting/close tickets through private buttons. `/tickets overview` opens a read-only ephemeral staff dashboard with active counts, current assignment and links to existing private ticket channels. Ticket creation and role-selection hubs also use components; they are not additional slash commands. Events are managed by their creator, co-hosts and the event team; participants can join, leave and open event details.
 
 ## Server operations
 
@@ -309,11 +316,12 @@ The GitHub Actions workflow runs offline tests on Python 3.12/3.14, repository a
 
 ## Planned work and current limits
 
-- **Events:** community-events hosts game nights and community activities, alongside separate tournaments/giveaways boards; a full event platform is not implemented.
-- **Streamer Hub:** hidden beta implemented but disabled by default; live Twitch acceptance must be performed separately on a Dev server.
+- **Events:** creation is reserved for the event team by default; members suggest events. Tournament and giveaway channels are boards, not full engines.
+- **Twitch live notices:** implemented but disabled by default; live Twitch acceptance must be performed separately on a Dev server.
 - **Potential experiments:** participant availability feedback, post-session feedback and simpler game-role selection remain ideas under evaluation, not shipped features or delivery commitments.
+- **Website and app:** separate projects. The Host only has an internal, disabled-by-default Web API; a public or member API does not exist yet ([platform overview](docs/PLATFORM_OVERVIEW.md#what-is-missing-for-a-member-website-or-app)).
 - **Tickets:** closed history stays in private Discord channels. Automatic transcript export, retention/deletion, reopening, Staff Notes and Add User are not implemented.
-- **XP, levels and achievements:** provided by the independently versioned XP & Progression Skill; it is not a built-in Host reward system. Ranks, the public board, Say Thanks and achievements are in development (see [roadmap](docs/ROADMAP.md)).
+- **XP, levels and achievements:** provided by the independently versioned XP & Progression Skill; it is not a built-in Host reward system.
 
 ## Security and privacy
 
@@ -327,6 +335,7 @@ Do not include real ticket text, private invite codes or unredacted user data in
 - [Release workflow](RELEASE_WORKFLOW.md) and [announcements, posts and guides](docs/development/RELEASE_ANNOUNCEMENTS.md).
 - [Repository instructions](AGENTS.md), [development workflow](docs/DEVELOPMENT_WORKFLOW.md), and [SDLC](docs/development/SDLC.md): selective context, validation, AI-assisted development and Definition of Done.
 
+- [Platform overview](docs/PLATFORM_OVERVIEW.md): product, data and interfaces for website and app projects.
 - [Architecture](docs/ARCHITECTURE.md): interaction layer, services, persistence and managed Discord resources.
 - Production uses Docker Compose on AlmaLinux, external private configuration/data, a non-root container, daily verified backups (14 daily snapshots), log rotation and owner-run updates from `main`.
 - [Deployment](DEPLOY.md) and [rollback](ROLLBACK.md): owner-controlled operations with separate runtime storage.
