@@ -86,7 +86,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 
 | Order | Feature | Issue / PR | State | Notes |
 | --- | --- | --- | --- | --- |
-| 1 | **Channel layout cleanup** (owner decision 2026-12-22): START HERE split into START HERE / SET UP YOUR PROFILE / HELP & FEEDBACK, one `#events` channel, one `#streamer-schedule`, clearer names and order | — | Parts 1 to 3 in develop, Staging check open | [Target layout and rules](#channel-layout-cleanup) |
+| 1 | **Channel layout cleanup** (owner decision 2026-12-22): START HERE split into START HERE / SET UP YOUR PROFILE / HELP & FEEDBACK, one `#events` channel, one `#streamer-schedule`, clearer names and order | — | All 3 parts in develop, Staging check open | [Target layout and rules](#channel-layout-cleanup) |
 | 2 | **Say Thanks** in fixed meeting places and the event chat (Event Manager 0.1.15) | #738 | In review | Staging check, then a Skill-upgrade release together with Join once |
 | 3 | Event Membership V2: one roster, direct join/add/leave | #551, concept #608, #617 | Draft | Changes Event Manager like #651: after Events V2 |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
@@ -133,7 +133,7 @@ Owner decision 2026-12-22 ([concept](https://claude.ai/artifact/5fP8HG5AYo2WYdja
   Merged channels are archived only after owner review, never deleted.
 - Old names stay recognised as aliases; Health and Repair accept the new layout.
 - Unchanged: bot-commands, membercards, manage-voice, tournaments, giveaways, donations, discussions, hobbies. No special-events channel.
-- PRs: (1) renames, START HERE split, order (`services/channel_layout.py`, 2026-12-22); (2) events; (3) streamers. Staging first, Production only after owner approval with preview and confirm.
+- PRs: (1) #737 renames, START HERE split, order (`services/channel_layout.py`); (2)+(3) #743 events, streamers, owner step **Archive Merged Channels** (`services/channel_archive.py`). Staging first, Production only after owner approval with preview and confirm.
 
 ## Admin UX simplification
 
