@@ -245,7 +245,7 @@ async def _members(bot, guild, add, ladder):
             continue
         current, _ = progression_ranks.rank_for_level(ladder, level)
         held = {rank.role_id for rank in ladder} & {role.id for role in member.roles}
-        wanted = {current.role_id} if current else set()
+        wanted = {rank.role_id for rank in progression_ranks.ranks_for_member(ladder, level)}
         if held == wanted:
             add("Test accounts", label, PASS, detail + (f" · rank {current.name} correct" if current else " · no rank yet"))
         else:
