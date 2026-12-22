@@ -33,7 +33,7 @@ class WebsiteServerTests(unittest.TestCase):
 
     def test_github_key_can_only_ask_for_three_operations(self):
         program = (FOLDER / "gamerhq-web-release.sh").read_text()
-        pattern = re.search(r'"\$2" =~ (\^.*\$) \]\]', program)[1].replace("\\ ", " ")
+        pattern = re.search(r'"\$2" =~ (\^\(status.*\$) \]\]', program)[1].replace("\\ ", " ")
         commit, digest = "a" * 40, "b" * 64
         for allowed in ("status", "rollback", f"deploy {commit} {digest}"):
             self.assertRegex(allowed, pattern)
