@@ -1,9 +1,9 @@
 [
   {
     "distribution": "gamerhq-skill-event-manager",
-    "version": "0.1.14",
+    "version": "0.1.15",
     "repository": "Duy-Phan96/gamerhq-skill-event-manager",
-    "tag": "v0.1.14",
-    "sha256": "61400bdd5d8d0650d2b90e73ff314b457ffe8493e2b1a1c52497a5c6de035ecc"
+    "tag": "v0.1.15",
+    "sha256": "75d1f3a1890f3aefce4a06e0eff5e7a3783abfa6dbeef5fd5d502c2b8a5a859f"
   }
 ]
