@@ -63,6 +63,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Read-only API for the public website** (owner 2026-12-22): events and games for the site in `gamerhq-web`, off by default. [public-api.md](public-api.md). Next: website pages that use it, then the private connection on the VPS (#166). Streamer cards and the leaderboard need the members' consent for the web first.
 - **Join once for recurring events** (owner 2026-12-22): Join on a public recurring event = all sessions (Event Manager 0.1.14). Staging check, then a Skill-upgrade release.
 - **XP tuning + rank steps** (owner 2026-12-22): events worth more, lower voice/chat/thanks caps, a realistic curve to Legend, anti-spam for Dailies and solo events; steps Bronze IV … Diamond I as real roles for the profile, while the member list shows only the rank. Everything is written by **Update Server → Apply Template**; the steps wait until **Cleanup Roles** freed 20 role slots. [progression.md](skills/progression.md#xp-balance-on-gamerhq-2026-12-22). **Staging check open.**
 

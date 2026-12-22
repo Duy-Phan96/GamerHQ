@@ -4,6 +4,8 @@ The Host Web API is a thin authenticated transport over
 `GamerHQWebPlatformService`. It does not own Skill state, configuration, or a
 second database.
 
+The public website uses a different, read-only listener: [public-api.md](public-api.md).
+
 ## Boundary
 
 ```text

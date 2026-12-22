@@ -132,7 +132,7 @@ def _safe(value, limit):
     return discord.utils.escape_markdown(discord.utils.escape_mentions(value)).replace("\n", " ")[:limit]
 
 
-def _is_streamer(guild, session):
+def is_streamer_session(guild, session):
     from services.streamer_area import is_slot
     try:
         return is_slot(guild, session)
@@ -149,7 +149,7 @@ def day_label(start_at, now):
 
 
 def line(guild, session, links):
-    marks = ("🎥 " if _is_streamer(guild, session) else "🏆 " if session.official else "")
+    marks = ("🎥 " if is_streamer_session(guild, session) else "🏆 " if session.official else "")
     text = f"**<t:{session.start_at}:t>** · {marks}{_safe(session.title, 80)}"
     if session.game:
         text += f" ({_safe(session.game, 50)})"
@@ -191,19 +191,26 @@ def render(guild, items, *, links=None, now=None, board=None, create=None):
     return "\n".join(head + body + foot)[:LIMIT]
 
 
-async def sync(runtime, guild):
-    """Refresh the calendar post when its content changed; create the channel once."""
+async def read_snapshot(runtime, guild):
+    """The Event Manager's own list, or None while it does not run this server's events."""
     tenants.require_guild(guild.id)
     from hosts.gamerhq.event_cutover import owns_events
     if not (runtime.registry.contains(SKILL) and owns_events(guild.id)
             and await runtime.state.is_enabled(guild_id=guild.id, skill_id=SKILL)
             and runtime.manager.is_running(guild_id=guild.id, skill_id=SKILL)):
         return None
+    return await runtime.call_management(guild_id=guild.id, skill_id=SKILL,
+                                         contract_id="event-manager.list.v1", payload={})
+
+
+async def sync(runtime, guild):
+    """Refresh the calendar post when its content changed; create the channel once."""
+    snapshot = await read_snapshot(runtime, guild)
+    if snapshot is None:
+        return None
     target = await ensure_channel(guild)
     if target is None:
         return None
-    snapshot = await runtime.call_management(guild_id=guild.id, skill_id=SKILL,
-                                             contract_id="event-manager.list.v1", payload={})
     from services.streamer_schedule import card_links
     try:
         links = card_links(guild)

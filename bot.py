@@ -155,6 +155,7 @@ class GamerHQBot(commands.Bot):
         self.operational_log_started = set()
         self.skill_runtime = None
         self.web_api_server = None
+        self.public_api_server = None
 
     async def setup_hook(self):
         routes = getattr(self, "guild_routes", None)
@@ -214,6 +215,19 @@ class GamerHQBot(commands.Bot):
                 f"[GamerHQ] Internal Web API listening on "
                 f"{GAMERHQ_WEB_API_HOST}:{GAMERHQ_WEB_API_PORT}"
             )
+
+        import config
+        if config.GAMERHQ_PUBLIC_API_ENABLED:
+            from hosts.gamerhq.public_api import GamerHQPublicApiServer
+            self.public_api_server = GamerHQPublicApiServer(
+                bot=self,
+                skill_runtime=self.skill_runtime,
+                guild_id=GUILD_ID,
+                secret=config.GAMERHQ_PUBLIC_API_SECRET,
+                host=config.GAMERHQ_PUBLIC_API_HOST,
+                port=config.GAMERHQ_PUBLIC_API_PORT,
+            )
+            await self.public_api_server.start()
 
         await self.load_extension("cogs.games")
         await self.load_extension("cogs.voice")
@@ -281,9 +295,14 @@ class GamerHQBot(commands.Bot):
                     await self.twitch_hub.close()
         finally:
             try:
-                web_api_server = getattr(self, "web_api_server", None)
-                if web_api_server is not None:
-                    await web_api_server.close()
+                try:
+                    public_api_server = getattr(self, "public_api_server", None)
+                    if public_api_server is not None:
+                        await public_api_server.close()
+                finally:
+                    web_api_server = getattr(self, "web_api_server", None)
+                    if web_api_server is not None:
+                        await web_api_server.close()
             finally:
                 try:
                     skill_runtime = getattr(self, 'skill_runtime', None)

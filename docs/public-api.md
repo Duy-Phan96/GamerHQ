@@ -1,0 +1,69 @@
+# Read-only API for the public website
+
+`hosts/gamerhq/public_api.py` serves the public website (`gamerhq-web`). It is a
+separate listener from the [Host Web API](web-api.md), which is administrative and can
+write. The two share no port, secret or route.
+
+```text
+Browser → gamerhq-web server → private network → GamerHQ public API
+```
+
+The browser never calls this API. The website server holds the secret and caches answers.
+
+## Configuration
+
+Disabled by default. Restart the bot after a change.
+
+| Variable | Meaning |
+| --- | --- |
+| `GAMERHQ_PUBLIC_API_ENABLED` | `true` starts the listener |
+| `GAMERHQ_PUBLIC_API_HOST` | Bind address, default `127.0.0.1` |
+| `GAMERHQ_PUBLIC_API_PORT` | Port, default `8081` |
+| `GAMERHQ_PUBLIC_API_SECRET` | 32+ random characters, different from `GAMERHQ_WEB_API_SECRET` |
+
+Do not publish the port to the internet. In a container, loopback is only reachable from
+inside that container, so the website needs the reviewed private network from #166.
+
+## Routes
+
+Every request needs `Authorization: Bearer <GAMERHQ_PUBLIC_API_SECRET>`. Only GET and
+HEAD exist. All data belongs to the server in `GUILD_ID`. Answers are cached for 30 seconds.
+
+`GET /public/v1/events`: public sessions of the next 14 days, the same list as
+`#event-calendar`. `available` is `false` while the Event Manager is not running events.
+
+```json
+{
+  "available": true,
+  "days": 14,
+  "events": [
+    {
+      "title": "Friday Night",
+      "game": "Rocket League",
+      "startsAt": "2027-01-08T19:00:00Z",
+      "players": 5,
+      "capacity": 8,
+      "recurring": true,
+      "official": true,
+      "streamer": false
+    }
+  ]
+}
+```
+
+`game` and `capacity` can be `null`.
+
+`GET /public/v1/games`: games members can currently choose, sorted by name.
+
+```json
+{"games": [{"name": "Minecraft", "tags": ["Sandbox", "Survival"]}]}
+```
+
+Errors use `{"code", "message"}`: `401 unauthorized`, `503 unavailable`.
+
+## Privacy rule
+
+Add a field only if every visitor of the website may see it. Member names, member IDs,
+Discord channel, message and event IDs, private events and the names of participants or
+hosts stay out. Streamer cards and the leaderboard are not included: members agreed to
+show them inside the Discord server, so the website needs its own consent first.
