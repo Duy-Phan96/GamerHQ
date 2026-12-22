@@ -1,0 +1,107 @@
+name: Production release
+# Every new release on main waits here for the owner: Review deployments →
+# Approve and deploy. Then the VPS builds, backs up, switches and checks itself
+# (docs/PRODUCTION_RELEASE_BUTTON.md). Nothing reaches the server without approval.
+run-name: >-
+  Production - ${{ github.event_name == 'workflow_dispatch' && inputs.operation || github.event.workflow_run.display_title }}
+on:
+  workflow_run:
+    workflows: [Offline tests]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: deploy = current main, rollback = previous version, status = only look
+        type: choice
+        options: [status, deploy, rollback]
+        required: true
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      request: ${{ steps.plan.outputs.request }}
+      commit: ${{ steps.plan.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Decide what waits for approval
+        id: plan
+        env:
+          OPERATION: ${{ github.event_name == 'workflow_dispatch' && inputs.operation || 'deploy' }}
+          TESTED: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          commit="$(git rev-parse HEAD)"
+          version="$(tr -d '[:space:]' < VERSION)"
+          id="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          if [[ "$OPERATION" != deploy ]]; then
+            echo "request=$OPERATION $id" >> "$GITHUB_OUTPUT"
+            echo "## Production $OPERATION" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [[ "$version" != *-dev ]] || { echo 'main has a -dev version.'; exit 1; }
+          if [[ -n "$TESTED" ]]; then
+            [[ "$TESTED" == "$commit" ]] || { echo 'main moved on; the newer commit gets its own run.'; exit 0; }
+            if [[ "$(git show HEAD^:VERSION | tr -d '[:space:]')" == "$version" ]]; then
+              echo "VERSION unchanged ($version), nothing to release."; exit 0
+            fi
+          else
+            green="$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit/check-runs?per_page=100&filter=latest" \
+              --jq '[.check_runs[] | select(.conclusion == "success") | .name] | unique | .[]')"
+            for check in staging-web staging-access staging-rhel 'test (3.12)' 'test (3.14)'; do
+              grep -Fxq "$check" <<< "$green" || { echo "Check not green: $check"; exit 1; }
+            done
+          fi
+          echo "request=deploy $id $commit" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Release $version"
+            echo "Commit \`$commit\`, tests green. Approve only what you accepted on Staging."
+            snapshot="docs/development/$(sed -n 's/.*-rc\([0-9]*\)$/RC\1/p' <<< "$version")_RELEASE_SNAPSHOT.md"
+            if [[ -f "$snapshot" ]]; then
+              sed -n '/^## Integrated scope/,/^## /{/^## /!p}' "$snapshot"
+              echo "[Release notes](https://github.com/$GITHUB_REPOSITORY/blob/$commit/$snapshot)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+  production:
+    needs: plan
+    if: needs.plan.outputs.request != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: production
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Confirm the owner approval
+        # Fails closed if the environment has no required reviewer or was bypassed.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" \
+            | jq -e --arg owner "$GITHUB_REPOSITORY_OWNER" 'any(.[]; .state == "approved"
+                and .user.login == $owner and any(.environments[]; .name == "production"))' >/dev/null \
+            || { echo 'OWNER_APPROVAL_MISSING: set the owner as required reviewer of the production environment.'; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+      - name: Run on the server
+        env:
+          REQUEST: ${{ needs.plan.outputs.request }}
+          RELEASE_ACCESS: ${{ secrets.GAMERHQ_PRODUCTION_RELEASE_ACCESS }}
+        run: bash scripts/production-release-client.sh "$REQUEST"
