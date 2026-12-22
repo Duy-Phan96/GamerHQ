@@ -290,6 +290,19 @@ class RetiredLfgTests(DividerTests):
         self.assertLess(src.index('remove_retired_lfg(guild'), src.index('await sync_progression('))
 
 
+class EqualPositionTests(DividerTests):
+    async def test_never_sends_a_position_at_or_above_gamerhq(self):
+        # Staging 2026-12-22: fresh roles shared positions; the sort was refused (50013).
+        g = self.guild
+        g.bot_role.position, g.staff.position = 6, 7
+        for role in (g.rank, self.pc, self.male, self.events, self.minecraft, self.unrelated):
+            role.position = 3
+        await role_dividers.ensure(self.guild, [], [])
+        self.assertTrue(self.guild.position_calls)
+        for call in self.guild.position_calls:
+            self.assertTrue(all(1 <= pos < self.guild.bot_role.position for pos in call.values()), call)
+
+
 class StaleCacheGuild(Guild):
     """Like discord.py: create_role does not touch the cache; Discord puts the
     new role at position 1 and shifts every other role up by one."""
