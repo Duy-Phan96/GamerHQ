@@ -16,6 +16,7 @@ from services import game_visibility_service as visibility
 from services.authorization_service import authorized
 from services.game_audit_context import snapshot
 from tools.game_catalog_import import name_key
+from services.guild_channels import fetch_channels as _fetch_guild_channels
 
 
 def acl(resource, application_id):
@@ -119,7 +120,7 @@ async def collect(guild, actor, *, environment, guild_id, application_id, legacy
             else:
                 phase('GAMES_CHANNELS_FETCH')
                 try:
-                    fresh_channels = await guild.fetch_channels()
+                    fresh_channels = await _fetch_guild_channels(guild)
                 except Exception as error:
                     # Fixed type labels only; no exception text or resource IDs.
                     if diagnostic is not None:

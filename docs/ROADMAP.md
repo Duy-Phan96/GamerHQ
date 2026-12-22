@@ -65,10 +65,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **Say Thanks in fixed meeting places + event chat** (owner 2026-12-22): voice time and the 🙏 button in places like Chill Lounge, button also in the event chat (Event Manager 0.1.15). Staging check, then together with 0.1.14 as one Skill-upgrade release.
-- **Join once for recurring events** (owner 2026-12-22): Join on a public recurring event = all sessions (Event Manager 0.1.14). Staging check, then a Skill-upgrade release.
-
-- **Clearer channel layout, part 1 of 3** (owner 2026-12-22, #737): renames, START HERE split, fixed order. [Target layout](#channel-layout-cleanup). **Staging check open.**
+- **Event cards and channel checks with Discord's new channel types** (fix 2026-12-22, first release on the new server): Discord added a hidden channel type (20, "server-hub") that discord.py 2.7.1 cannot read, so every full channel list failed (Review System Messages, My Events, event card actions). Unknown types are now skipped. A failing Join/Share/Details on a public event card now shows and logs the real reason. Small, no database migration.
 
 - **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** in the voice controls. Ships with the next release.
 

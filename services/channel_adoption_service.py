@@ -5,6 +5,7 @@ import json
 from database import db
 from services.server_service import ServerMessageError
 from services.onboarding_service import alias, START_AREA, unique
+from services.guild_channels import fetch_channels as _fetch_guild_channels
 
 PROPERTIES = ('name', 'category', 'position')
 _locks = {}
@@ -66,7 +67,7 @@ def placement(guild, name, display, category):
 
 async def apply_layout(guild):
     """Explicit sync only: reconcile existing public board IDs, without permissions."""
-    snapshot = await guild.fetch_channels()
+    snapshot = await _fetch_guild_channels(guild)
     for name in supported():
         raw = db.get_setting(f'managed_channel:{guild.id}:{name}')
         channel = next((c for c in snapshot if str(c.id) == raw), None)
@@ -108,7 +109,7 @@ def children(snapshot, category_id):
 
 
 async def actual(guild, channel_id):
-    snapshot = await guild.fetch_channels()
+    snapshot = await _fetch_guild_channels(guild)
     channel = next((c for c in snapshot if c.id == channel_id and hasattr(c, 'category_id')), None)
     if channel is None:
         raise ServerMessageError('Managed channel no longer exists; preview again after repair.')
@@ -236,7 +237,7 @@ def order_plans(guild, snapshot):
 
 
 async def apply_order(guild):
-    for current, ordered in order_plans(guild, await guild.fetch_channels()):
+    for current, ordered in order_plans(guild, await _fetch_guild_channels(guild)):
         if [c.id for c in current] != [c.id for c in ordered]:
             from services.channel_change_service import bulk_positions
             await bulk_positions(guild,
