@@ -60,10 +60,27 @@ class RankLadderTests(unittest.TestCase):
         self.assertEqual(ranks.rank_for_level(ladder, 100)[1], None)
         self.assertEqual(ranks.rank_for_level(ranks.rank_ladder({"rewards": [reward("Silver", 5, 1)]}), 3)[0], None)
 
-    def test_steps_are_grouped_into_one_row_per_rank(self):
+    @staticmethod
+    def steps():
         from services.progression_structure import RANKS
-        cfg = {"rewards": [reward(r.name, r.level, 200 + i) for i, r in enumerate(RANKS)]}
-        ladder = ranks.rank_ladder(cfg)
+        return ranks.rank_ladder({"rewards": [dict(reward(r.name, r.level, 200 + i), id=r.reward_id)
+                                              for i, r in enumerate(RANKS)]})
+
+    def test_member_holds_the_rank_and_one_step(self):
+        ladder = self.steps()
+        ids = {rank.name: rank.role_id for rank in ladder}
+        self.assertEqual(len(ladder), 28)
+        self.assertEqual([[r.name for r in ranks.ranks_for_member(ladder, level)] for level in (1, 13, 49, 50, 100)],
+                         [["Bronze", "Bronze IV"], ["Gold", "Gold III"], ["Diamond", "Diamond I"], ["Master"], ["Legend"]])
+        gone = lambda *names: {rank.name for rank in ladder
+                               if rank.role_id in ranks.superseded_role_ids(ladder, {ids[n] for n in names})}
+        self.assertEqual(gone("Bronze", "Bronze IV"), set())
+        self.assertEqual(gone("Bronze", "Bronze IV", "Bronze III"), {"Bronze IV"})
+        self.assertEqual(gone("Bronze", "Silver", "Bronze I", "Silver IV"), {"Bronze", "Bronze I"})
+        self.assertEqual(gone("Diamond", "Diamond I", "Master"), {"Diamond", "Diamond I"})
+
+    def test_steps_are_grouped_into_one_row_per_rank(self):
+        ladder = self.steps()
         rows = ranks.ladder_rows(ladder)
         self.assertEqual(rows[:2], (("Bronze IV–I", "Level 1–4"), ("Silver IV–I", "Level 5–9")))
         self.assertEqual(rows[-3:], (("Master", "Level 50–74"), ("Grandmaster", "Level 75–99"), ("Legend", "Level 100")))
@@ -149,7 +166,7 @@ class BackfillTests(unittest.IsolatedAsyncioTestCase):
     async def test_level_one_member_gets_bronze_read_only(self):
         rt, target = self.status(1), self.target(555)
         with patch.object(ranks, "require_cosmetic_role", side_effect=lambda g, rid: role(rid)):
-            self.assertEqual(await ranks.backfill_member_rank(rt, self.guild, target, self.ladder), 100)
+            self.assertEqual(await ranks.backfill_member_rank(rt, self.guild, target, self.ladder), (100,))
         self.assertEqual(target.add_roles.await_args.args[0].id, 100)
         call = rt.call_management.await_args.kwargs
         self.assertEqual((call["contract_id"], call["actor_id"]), (ranks.MEMBER_STATUS_API, 7))
@@ -158,19 +175,31 @@ class BackfillTests(unittest.IsolatedAsyncioTestCase):
     async def test_level_twelve_with_bronze_gets_gold(self):
         target = self.target(100)
         with patch.object(ranks, "require_cosmetic_role", side_effect=lambda g, rid: role(rid)):
-            self.assertEqual(await ranks.backfill_member_rank(self.status(12), self.guild, target, self.ladder), 102)
+            self.assertEqual(await ranks.backfill_member_rank(self.status(12), self.guild, target, self.ladder), (102,))
+
+    async def test_rank_and_step_come_together(self):
+        ladder = RankLadderTests.steps()
+        ids = {rank.name: rank.role_id for rank in ladder}
+        with patch.object(ranks, "require_cosmetic_role", side_effect=lambda g, rid: role(rid)):
+            self.assertEqual(await ranks.backfill_member_rank(self.status(13), self.guild, self.target(), ladder),
+                             (ids["Gold"], ids["Gold III"]))
+            only_step = self.target(ids["Gold"], ids["Gold IV"])
+            self.assertEqual(await ranks.backfill_member_rank(self.status(13), self.guild, only_step, ladder),
+                             (ids["Gold III"],))
+            higher = self.target(ids["Master"])
+            self.assertEqual(await ranks.backfill_member_rank(self.status(13), self.guild, higher, ladder), ())
 
     async def test_current_or_higher_rank_bots_and_unverified_roles_are_left_alone(self):
         for target in (self.target(102), self.target(105), self.target(bot=True)):
-            self.assertIsNone(await ranks.backfill_member_rank(self.status(12), self.guild, target, self.ladder))
+            self.assertFalse(await ranks.backfill_member_rank(self.status(12), self.guild, target, self.ladder))
             target.add_roles.assert_not_awaited()
         target = self.target()
         with patch.object(ranks, "require_cosmetic_role", side_effect=ValueError("not cosmetic")):
             with self.assertRaises(ValueError):
                 await ranks.backfill_member_rank(self.status(1), self.guild, target, self.ladder)
         target.add_roles.assert_not_awaited()
-        self.assertIsNone(await ranks.backfill_member_rank(None, self.guild, target, self.ladder))
-        self.assertIsNone(await ranks.backfill_member_rank(self.status(1), self.guild, target, ()))
+        self.assertFalse(await ranks.backfill_member_rank(None, self.guild, target, self.ladder))
+        self.assertFalse(await ranks.backfill_member_rank(self.status(1), self.guild, target, ()))
 
 
 class CogHookTests(unittest.IsolatedAsyncioTestCase):
