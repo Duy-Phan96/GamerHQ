@@ -50,6 +50,10 @@ class StreamerAreaTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(lounge.overwrites_for(self.guild.default_role).view_channel, False)
         self.assertEqual(lounge.overwrites_for(role), area.lounge_overwrite())
         self.assertEqual([tag.name for tag in lounge.available_tags], list(area.LOUNGE_TAGS))
+        self.assertEqual({c.name.split('・')[-1] for c in self.guild.text_channels if c.category_id == parent.id
+                          and c.name != 'streamer-commands'}, {'streamer-schedule', 'streamer-cards'})
+        self.assertIn('pinned post of #streamer-lounge', area.pending(self.guild)[0])
+        db.set_setting('streamer_lounge_guide:1', db.get_setting('forum_welcome:1:streamer-lounge'))
         self.assertEqual(area.pending(self.guild), [])
         before = {channel.id for channel in self.guild.channels}
         ok, changed, _ = await self.ensure()

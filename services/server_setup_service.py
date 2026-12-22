@@ -59,7 +59,7 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
             ChannelSpec("🤖・bot-commands"),
         ),
     ),
-    CategorySpec("🏆 EVENTS", (ChannelSpec("🌐・public-events"), ChannelSpec("✨・suggest-event"), ChannelSpec("🎉・community-events"), ChannelSpec("🏆・tournaments"), ChannelSpec("🎁・giveaways"))),
+    CategorySpec("🏆 EVENTS", (ChannelSpec("🎉・events"), ChannelSpec("✨・suggest-event"), ChannelSpec("🏆・tournaments"), ChannelSpec("🎁・giveaways"))),
     CategorySpec(
         "🔊 VOICE CHANNELS",
         (
@@ -102,10 +102,10 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
 
 
 def normalize_name(name: str) -> str:
-    from services.onboarding_service import RENAMED
+    from services.onboarding_service import canonical
     value = name.casefold().replace("・", "-")
     value = re.sub(r"[^a-z0-9]+", "-", value).strip("-")
-    return RENAMED.get(value, value)
+    return canonical(name, value)
 
 
 def _find_category(guild: discord.Guild, spec: CategorySpec) -> discord.CategoryChannel | None:

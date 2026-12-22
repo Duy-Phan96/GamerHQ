@@ -701,9 +701,11 @@ def canonical_boards(guild, bot=None, *, warnings=None, defaults=False):
     result = {}
     for name, content in future_community_copies().items():
         result[f'server_future_{name}_message_id'] = (core_channel(guild, name), content)
-    for name, key, content in [('guide', f'central_guide:{guild.id}', guide_text(guild)),
-                               ('community-events', f'community_events:{guild.id}', EVENTS_INTRO)]:
-        result[key] = (core_channel(guild, name), content)
+    result[f'central_guide:{guild.id}'] = (core_channel(guild, 'guide'), guide_text(guild))
+    # Merged into #events (2026-12-22): only an existing #community-events keeps its intro.
+    community_events = core_channel(guild, 'community-events')
+    if community_events:
+        result[f'community_events:{guild.id}'] = (community_events, EVENTS_INTRO)
     for section, content, _ in support_sections():
         if section == 'intro':
             content = support_text({name: target for name in ['support-gamerhq', *PARTNER_CHANNELS]

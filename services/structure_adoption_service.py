@@ -584,6 +584,9 @@ async def undo_change(guild, owner, change_id: int):
         elif change["action"] == "layout_update":
             from services.channel_layout import undo
             await undo(guild, change)
+        elif change["action"] == "channels_archive":
+            from services.channel_archive import undo
+            await undo(guild, change)
         else:
             raise ValueError("This change requires explicit restore rather than Undo.")
 
