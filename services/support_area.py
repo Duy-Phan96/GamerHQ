@@ -5,7 +5,7 @@ owner now wants a category of its own with three public, read-only channels:
 
 - ``#server-boosters``: why boosting helps ("help us hit 14 boosts" for a custom
   invite link), live boost count and the rewards (2,500 XP per boost, VIP role).
-- ``#server-promotion``: vote for GamerHQ on server lists (link buttons).
+- ``#vote-for-gamerhq`` (key ``server-promotion``): vote for GamerHQ on server lists (link buttons).
 - ``#donations``: donation buttons. Payment (PayPal, card) is not set up yet; the
   channel says so until links exist in ``data/support/links.json``.
 
@@ -33,7 +33,7 @@ CATEGORY = 'support-area'
 CATEGORY_LABEL = '💜 SUPPORT GAMERHQ'
 CHANNELS = {
     'server-boosters': '💎・server-boosters',
-    'server-promotion': '📣・server-promotion',
+    'server-promotion': '🗳️・vote-for-gamerhq',
     'donations': '💝・donations',
 }
 HEADERS = {

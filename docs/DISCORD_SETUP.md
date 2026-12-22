@@ -14,7 +14,7 @@ ID, create a bot token, or configure a database.
    Template** to approve the listed changes. The completion summary shows
    progress and any items that need review. Reopen the preview to continue.
    After Core setup, choose **Review System Messages** in Server Templates.
-   GamerHQ recommends the mapped public COMMUNITY/newbies channel and shows
+   GamerHQ recommends the mapped public COMMUNITY/introductions channel and shows
    the current destination. Confirm to change only that native Discord setting;
    notification flags, Community rules/updates and existing messages are preserved.
 3. To keep your existing layout or start with an individual Skill, choose
@@ -60,7 +60,7 @@ See [Member Onboarding](MEMBER_ONBOARDING.md) for manual fallback and recovery.
 5. Set `DISCORD_TOKEN`, positive `GUILD_ID`, `CHOOSE_GAMES_CHANNEL_ID` and a separate `GAMERHQ_DB_PATH`. IDs are configuration, not example content; no live IDs are included in these docs.
 6. Follow [local setup](SETUP.md). Starting `bot.py` is a real connection and command/resource reconciliation, not a dry run. Never run two copies against the same guild/database.
 7. Run `/server health` and inspect missing resources. Reconcile existing resources first; owner setup creates only missing blueprint resources, and repair fixes known resources. See [production operations](PRODUCTION_OPERATIONS.md).
-8. Verify that each support-gamerhq bullet opens its MARKETPLACE channel. If a destination is missing, inspect health and run reconciliation and confirmed repair; do not manually paste raw IDs.
+8. Verify that each support-gamerhq bullet opens its DEALS & SHOPPING channel. If a destination is missing, inspect health and run reconciliation and confirmed repair; do not manually paste raw IDs.
 9. Verify role assignment, public/private LFG, voice ownership, suggestions and two-user ticket isolation using the [release checklist](../RELEASE_CHECKLIST.md). Check that ordinary users cannot see other tickets or Staff logs.
 
 The shared GamerHQ application is the customer installation target. The
@@ -117,4 +117,4 @@ Keep both streamer flags false initially. Owner repair preserves existing channe
 
 ## Marketplace upgrade
 
-Restart reviewed code, run `/server health`, then `/server reconcile`, then `/server repair` (preview and confirm). Existing category/channel IDs are reused for 🛒 MARKETPLACE and 🇩🇪・electricity. Verify the English Electricity pin and private ⚡ Compare Electricity Tariffs action; repeat Repair to confirm stable IDs. Customized legacy pins require owner editor review or Reset to Default. See [Marketplace migration](PARTNERS.md).
+Restart reviewed code, run `/server health`, then `/server reconcile`, then `/server repair` (preview and confirm). Existing category/channel IDs are reused for 🛍️ DEALS & SHOPPING and 🇩🇪・electricity. Verify the English Electricity pin and private ⚡ Compare Electricity Tariffs action; repeat Repair to confirm stable IDs. Customized legacy pins require owner editor review or Reset to Default. See [Marketplace migration](PARTNERS.md).

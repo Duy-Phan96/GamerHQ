@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import discord
 from database import db
-from services.onboarding_service import alias, unique, guide_overwrites, set_read_only
+from services.onboarding_service import alias, START_AREA, unique, guide_overwrites, set_read_only
 from services.server_service import ServerMessageError, upsert_fixed_message, pin_managed_message
 from services.music_bot_service import blocked_name
 
@@ -26,7 +26,7 @@ def board_enabled():
     return os.getenv('SUPPORT_BOARD_ENABLED', 'false').strip().lower() == 'true'
 
 TITLE = '# 💙 Support GamerHQ'
-INTRO_TEXT = TITLE + "\n\nFind useful deals, tools and services in **🛒 MARKETPLACE**.\n\nExplore the offers below and choose what is useful to you."
+INTRO_TEXT = TITLE + "\n\nFind useful deals, tools and services in **🛍️ DEALS & SHOPPING**.\n\nExplore the offers below and choose what is useful to you."
 DISCLOSURE = 'Some links may be affiliate or referral links.'
 FREE_GAMES_TEXT = '# 🎁 Free Games\n\nFree games and limited-time free-to-keep offers will be posted here automatically.\n\nKeep an eye on the channel so you don\'t miss them. 🎮'
 PARTNER_NAVIGATION = (
@@ -51,7 +51,7 @@ Looking for a better electricity tariff?
 You can compare several suitable options through our partner and decide for yourself which one works best for you."""
 from services.instant_gaming_service import CHANNELS as INSTANT_GAMING_CHANNELS
 GAMING_TEXT = INSTANT_GAMING_CHANNELS['gaming-deals'][1]
-PARTNER_CATEGORY = '🛒 MARKETPLACE'
+PARTNER_CATEGORY = '🛍️ DEALS & SHOPPING'
 PARTNER_CHANNELS = {'gaming-news':'📰・gaming-news', 'gaming-deals':'🔥・gaming-deals', 'free-games':'🎁・free-games', 'amazon':'🛒・amazon', 'ai-tools':'🤖・ai-tools', 'electricity':'🇩🇪・electricity'}
 LEGACY_SECTIONS = ('intro','transparency','instant_gaming','pixverse','amazon','energy','energy_sales')
 LEGACY_HEADINGS = {TITLE, '# 🤝 Partners & Benefits', '# 💜 Support GamerHQ', '## ℹ️ Transparency', '## 🎮 Instant Gaming', '## 🤖 PixVerse', '## 🛒 Amazon', '## 🇩🇪 For Germany', '## 🇩🇪 For Germans', '## 🎓 Strom & Gas Vertrieb'}
@@ -165,7 +165,7 @@ def resource(guild, name, category=False):
             raise ServerMessageError('Conflicting partner/support IDs and names; review before repair.')
         return stored
     if named and not category and name in {'support-gamerhq', *PARTNER_CHANNELS} and (not named.category
-            or alias(named.category.name) not in {'start-here', 'partners-benefits', 'partner-benefits', 'marketplace', 'support-gamerhq'}
+            or alias(named.category.name) not in START_AREA | {'partners-benefits', 'partner-benefits', 'marketplace', 'support-gamerhq'}
             or named.overwrites_for(guild.default_role).view_channel is False
             or named.category.overwrites_for(guild.default_role).view_channel is False):
         raise ServerMessageError('MANUAL_REVIEW: unmapped partner channel has unexpected placement/privacy.')
@@ -179,7 +179,7 @@ def resolve(guild, kind):
 def guide_reference(guild):
     from services.community_structure_service import channel_link
     news, deals, free = (channel_link(guild, n) for n in ('gaming-news', 'gaming-deals', 'free-games'))
-    return (f'## 🛒 Marketplace\nGaming news in **{news}**, deals in **{deals}**, free games in **{free}**. '
+    return (f'## 🛍️ Deals & Shopping\nGaming news in **{news}**, deals in **{deals}**, free games in **{free}**. '
             "We may earn a small commission, but we find the deals for you, so we think that's fair.")
 
 
@@ -634,10 +634,10 @@ async def repair_support(guild, changed):
     overwrites = guide_overwrites(empty)
     if partners is None:
         partners = await guild.create_category(PARTNER_CATEGORY, overwrites=overwrites, reason='GamerHQ partner information')
-        changed.append('Created MARKETPLACE')
+        changed.append('Created DEALS & SHOPPING')
     elif partners.name != PARTNER_CATEGORY:
         await tracked_edit(partners, name=PARTNER_CATEGORY, reason='GamerHQ Marketplace rename; preserve category ID')
-        changed.append('Renamed existing category to MARKETPLACE')
+        changed.append('Renamed existing category to DEALS & SHOPPING')
     await repair_partner_permissions(guild, partners, feed_ids=[c.id for c in channels.values() if c])
     db.set_setting(f'managed_category:{guild.id}:partners-benefits', partners.id)
     for name, channel in channels.items():

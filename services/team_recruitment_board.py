@@ -85,16 +85,18 @@ def destination(guild):
     from services.managed_content_pack import verify_host_destination
     tenants.require_guild(guild.id)
     raw = db.get_setting(mapping(guild))
-    parent_raw = db.get_setting(f'managed_category:{guild.id}:start-here')
+    # HELP & FEEDBACK since 2026-12-22; START HERE until Apply Template moved the board.
+    parents = {str(value): name for name in ('start-here', 'help-feedback')
+               if (value := db.get_setting(f'managed_category:{guild.id}:{name}'))}
     channel = guild.get_channel(int(raw)) if raw and raw.isascii() and raw.isdigit() else None
     if (removed(guild, 'applications') or channel not in guild.text_channels
             or channel.guild.id != guild.id or alias(channel.name) != 'applications'
-            or str(channel.category_id) != parent_raw or private(channel)
+            or str(channel.category_id) not in parents or private(channel)
             or sum(alias(c.name) == 'applications' for c in guild.text_channels) != 1):
         return None
     parent = guild.get_channel(channel.category_id)
     everyone = guild.get_role(guild.id)
-    if (parent not in guild.categories or alias(parent.name) != 'start-here'
+    if (parent not in guild.categories or alias(parent.name) != parents[str(parent.id)]
             or everyone is None or channel.overwrites_for(everyone).send_messages is not False):
         return None
     try:
@@ -108,7 +110,7 @@ async def history_problem(guild, channel):
     """No publication, registration or repair through ambiguous/manual history."""
     from services import message_reconciliation as messages, managed_message_service as managed
     if channel is None or channel != destination(guild):
-        return 'Applications needs a verified mapped public read-only START HERE channel.'
+        return 'Applications needs a verified mapped public read-only HELP & FEEDBACK channel.'
     found, total = await messages.history_snapshot(channel)
     normal = [m for m in found.values() if m.type == discord.MessageType.default]
     if total > messages.SCAN_LIMIT or any(

@@ -145,7 +145,7 @@ def public_events_copy(guild):
             return PUBLIC_EVENTS_COPY.replace('{create-event}', target.mention)
     except (ServerMessageError, ValueError, TypeError, KeyError):
         pass
-    return PUBLIC_EVENTS_COPY.replace('{create-event}', '#create-event')
+    return PUBLIC_EVENTS_COPY.replace('{create-event}', '#suggest-event')
 
 
 TEMP_VOICE_COPY = "# 🔊 Temporary Voice\n\nJoin **➕ Create Voice** in the voice area to create your own temporary room. GamerHQ moves you into the room when it is ready.\n\nUse **Manage Voice** below or `/voice manage` to rename your room, set a user limit, lock or unlock access, invite players, or manage blocked players.\n\nOnly the room owner or authorized staff can manage the room. Empty temporary rooms are removed automatically. Closing an occupied room requires confirmation."
