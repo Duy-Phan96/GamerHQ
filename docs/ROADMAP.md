@@ -65,6 +65,7 @@ with others, events/LFG, first game, boosting).
 ### In develop (next release)
 
 - **Read-only API for the public website** (owner 2026-12-22): events and games for the site in `gamerhq-web`, off by default. [public-api.md](public-api.md). Next: website pages that use it, then the private connection on the VPS (#166). Streamer cards and the leaderboard need the members' consent for the web first.
+- **Say Thanks in fixed meeting places + event chat** (owner 2026-12-22): voice time and the 🙏 button in places like Chill Lounge, button also in the event chat (Event Manager 0.1.15). Staging check, then together with 0.1.14 as one Skill-upgrade release.
 - **Join once for recurring events** (owner 2026-12-22): Join on a public recurring event = all sessions (Event Manager 0.1.14). Staging check, then a Skill-upgrade release.
 
 - **Clearer channel layout, part 1 of 3** (owner 2026-12-22, #737): renames, START HERE split, fixed order. [Target layout](#channel-layout-cleanup). **Staging check open.**
