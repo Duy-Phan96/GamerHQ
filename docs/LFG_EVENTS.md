@@ -56,13 +56,12 @@ admins, Event Managers) finds **Announce Event** under **Organizer & Team**. The
 prepares the text (description, time, voice channel, host, link to the card) as a
 private preview in the Staff `server-log`; the server owner presses **Edit**, **Send**
 or **Skip** exactly like release announcements (`services/bot_posts.py`). Send posts to
-`#event-announcements`, a read-only channel in EVENTS that the bot creates on the first
-Announce Event (or adopts if one already exists there; stored as `managed_channel:<guild>:event-announcements`). One preview per event session.
+`#events`, next to the event card (since 2026-12-22; before that `#event-announcements`, which is no longer created). One preview per event session.
 
 ### Event calendar
 
 **Event calendar (2026-12-21).** `services/event_calendar.py` keeps one pinned message in
-the read-only `#📅・event-calendar` (EVENTS, placed after `#public-events`). On its first
+the read-only `#📅・event-calendar` (EVENTS, first channel, directly above `#events`). On its first
 sync with a running Event Manager the bot creates the channel in the mapped EVENTS
 category, or adopts one of that name there (stored as `managed_channel:<guild>:event-calendar`;
 two channels or one outside EVENTS stop with a manual-review reason, nothing is created).

@@ -26,7 +26,7 @@ class ServerTemplate:
 
 GAMERHQ = ServerTemplate('gamerhq-gaming-community', 'GamerHQ Gaming Community', (
     'welcome', 'rules', 'guide', 'choose-your-roles', 'choose-your-games', 'create-event',
-    'community-events', 'suggestions', 'need-support', 'manage-voice', 'applications',
+    'suggestions', 'need-support', 'manage-voice', 'applications',
 ), staff_access=True, recommended_onboarding_categories=(
     'start-here', 'set-up-your-profile', 'community', 'partners-benefits', 'events', 'help-feedback',
 ), recommended_onboarding_voice=('chill-lounge', 'afk', 'create-voice'), system_message_channel='introductions')
@@ -49,7 +49,7 @@ def scope_structure(structure, template):
         if row.get('skill_protected'):
             mandatory_event = (row['kind'] == 'category' and row['name'] == 'events'
                                or row['kind'] == 'text' and row['name'] in
-                               {'create-event', 'public-events', 'looking-for-group', 'community-events'})
+                               {'create-event', 'public-events', 'looking-for-group'})
             if mandatory_event:
                 row.update(bulk_action='skip', template_boundary='Core event conflict',
                            reason='Required EVENTS resource conflicts with a Skill-owned binding. Review the shared category and Core board identities; nothing will be overwritten.')

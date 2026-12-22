@@ -18,7 +18,6 @@ idempotent and reuses stored IDs (`services/streamer_area.py`):
 | 🎥 STREAMERS category | everyone | Holds the boards below. |
 | `📖・streamer-guide` | streamers + staff (read-only) | Guide plus **Set up Streamer Card** and **Request a Streamer Slot**. |
 | `📅・streamer-calendar` | everyone (read-only) | Pinned weekly plan of all streamer slots with Join links. |
-| `🔴・streamer-events` | everyone (read-only) | Public event cards of streamer slots (instead of `#public-events`). |
 | `🎙️・streamer-cards` | everyone (read-only) | One card per streamer: link (Twitch, YouTube, Kick, TikTok), games, usual times, about. |
 | `💬・streamer-lounge` (forum) | streamers + staff | Exchange about setup, tools, growth, collabs (tags). |
 
@@ -45,7 +44,7 @@ manages `#streamer-guide`.
    event under **My Events → Official Events**. Streamers cannot create events
    directly.
 5. Every 30 s the Host updates `#streamer-calendar` (`services/streamer_schedule.py`)
-   and moves the slot's public card to `#streamer-events`
+   and keeps the slot's public card in `#events`, like every other event card
    (`services/public_event_cards.py`). Mentions are suppressed.
 6. Voice is unchanged: no voice channel while nobody is there; the first join
    creates the temporary event voice.

@@ -108,8 +108,8 @@ class LayoutTests(unittest.IsolatedAsyncioTestCase):
             ('👋 START HERE', ['welcome', 'rules', 'announcements', 'guide']),
             ('⚙️ SET UP YOUR PROFILE', ['choose-your-games', 'choose-your-roles', 'xp-progression']),
             ('💬 COMMUNITY', ['general', 'gaming-chat', 'introductions', 'membercards', 'bot-commands', 'newbies']),
-            ('🏆 EVENTS', ['event-calendar', 'public-events', 'suggest-event', 'community-events', 'tournaments',
-                          'giveaways']),
+            ('🏆 EVENTS', ['event-calendar', 'events', 'suggest-event', 'tournaments', 'giveaways',
+                          'community-events']),
             ('🔊 VOICE CHANNELS', ['manage-voice']),
             ('🎮 GAMES', ['valorant']),
             ('🛍️ DEALS & SHOPPING', ['gaming-news']),
@@ -175,12 +175,18 @@ class NameTests(unittest.TestCase):
             self.assertEqual(onboarding.alias(old), onboarding.alias(new))
             self.assertEqual(setup.normalize_name(old), setup.normalize_name(new))
         self.assertEqual(_channel_alias('✨・suggest-event'), 'create-event')
+        # The #events channel is never mistaken for the EVENTS category.
+        for name in (onboarding.alias, setup.normalize_name, _channel_alias):
+            self.assertEqual(name('🎉・events'), 'public-events')
+        self.assertEqual(onboarding.alias('🏆 EVENTS'), 'events')
+        self.assertEqual(setup.normalize_name('🏆 EVENTS'), 'events')
         self.assertEqual(onboarding.shown_name('create-event'), 'suggest-event')
 
     def test_blueprint_matches_the_layout(self):
         blueprint = {setup.normalize_name(c.name): [onboarding.alias(s.name) for s in c.channels]
                      for c in setup.SERVER_BLUEPRINT}
         self.assertNotIn('newbies', blueprint['community'])
+        self.assertEqual(blueprint['events'], ['public-events', 'create-event', 'tournaments', 'giveaways'])
         for name in ('start-here', 'set-up-your-profile', 'community'):
             self.assertEqual(blueprint[name], list(layout.CHANNEL_ORDER[name]))
         self.assertEqual([*blueprint['help-feedback'], 'applications'], list(layout.CHANNEL_ORDER['help-feedback']))

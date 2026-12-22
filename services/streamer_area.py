@@ -6,7 +6,7 @@ streamer plays with the community is one of GamerHQ's main selling points.
 - `#streamer-guide`: only streamers (and staff) see it. Guide text plus the
   buttons **Set up Streamer Card** and **Request a Streamer Slot**.
 - `#streamer-calendar`: public, read-only weekly plan (services/streamer_schedule.py).
-- `#streamer-events`: public, read-only; public event cards of streamer slots.
+- `#streamer-events`: retired 2026-12-22, streamer slot cards are in `#events` like all others.
 - `#streamer-cards`: public, read-only; one card per streamer.
 - `#streamer-lounge`: forum only for streamers, to exchange setup, tools and tips.
 - Outside the area, **Apply as Streamer** on the applications board grants the role
@@ -469,21 +469,7 @@ class StreamerGuideView(discord.ui.View):
         await interaction.response.send_modal(EventRequestModal(interaction, bound_entry=False))
 
 
-# ---------------------------------------------------------------- streamer-events board
-
-async def events_destination(guild):
-    """Verified public #streamer-events, or None (cards then stay in #public-events)."""
-    target = channel(guild, 'streamer-events')
-    if target is None or not active(guild):
-        return None
-    parent = category(guild)
-    if parent is None or target.category_id != parent.id or target.nsfw:
-        return None
-    everyone, me = target.permissions_for(guild.default_role), target.permissions_for(guild.me)
-    if not (everyone.view_channel and everyone.read_message_history and me.send_messages and me.embed_links):
-        return None
-    return target
-
+# ---------------------------------------------------------------- streamer slots
 
 def is_slot(guild, card):
     """Official event whose organizer currently holds the Streamer role."""

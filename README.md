@@ -107,9 +107,8 @@ An example of the current managed layout, with decorative channel prefixes omitt
 
 🏆 EVENTS
 ├─ event-calendar
-├─ public-events
+├─ events
 ├─ suggest-event
-├─ community-events
 ├─ tournaments
 └─ giveaways
 
@@ -121,7 +120,6 @@ An example of the current managed layout, with decorative channel prefixes omitt
 
 🎥 STREAMERS
 ├─ streamer-calendar
-├─ streamer-events
 ├─ streamer-cards
 ├─ streamer-guide (streamers only)
 └─ streamer-lounge (forum, streamers only)
