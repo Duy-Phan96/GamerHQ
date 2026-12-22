@@ -83,6 +83,8 @@ Member role changes, LFG joins, tickets and voice controls stay independent of g
 
 ## Normal release and update
 
+Since 2026-12-22 releases run through the owner-approved [Production release](PRODUCTION_RELEASE_BUTTON.md) workflow. The steps below are the older manual path.
+
 1. In the development checkout, run tests, dependency checks and the repository audit; review and commit the intended changes. Promote the reviewed release to `main`, then explicitly push it.
 2. On the VPS as `gamerhq`, use the canonical update entry point:
 
