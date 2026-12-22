@@ -402,8 +402,23 @@ def desired_positions(guild, roles, fresh=None):
     target = [r if r.id in fixed else next(wanted) for r in current]
     if [r.id for r in target] == [r.id for r in current] and all(r.position < anchor.position for r in ranks):
         return None
-    count = len(target)
-    return {role: count - index for index, role in enumerate(target) if role.id not in fixed}
+    return {role: position for role, position in zip(target, slot_positions(current, anchor.position))
+            if role.id not in fixed}
+
+
+def slot_positions(current, limit):
+    """Position numbers for the slots of ``current`` (top to bottom), all below ``limit``.
+
+    Several roles can share one position (new roles start at 1), so there can be more
+    roles than numbers below the bot. Counting up from 1 then reached the bot's own
+    position and Discord refused everything with 50013 (Staging 2026-12-22). Distinct
+    positions are reused as they are; otherwise the top slots get distinct numbers and
+    only the lowest roles share position 1.
+    """
+    existing = [role.position for role in current]
+    if len(set(existing)) == len(existing) and all(0 < position < limit for position in existing):
+        return existing
+    return [max(1, limit - 1 - index) for index in range(len(current))]
 
 
 async def order_roles(guild, roles, changed, failed):
@@ -419,8 +434,15 @@ async def order_roles(guild, roles, changed, failed):
     try:
         await guild.edit_role_positions(positions=wanted, reason=REASON)
         changed.append('[XP] Ordered rank roles below Staff and above member roles')
-    except discord.HTTPException:
-        failed.append('[XP] Rank roles could not be ordered. Move GamerHQ above them and run repair again.')
+    except discord.HTTPException as error:
+        anchor = _anchor(guild)
+        log.warning('XP ranks: sort refused guild=%s status=%s code=%s highest=%s anchor=%s roles=%s', guild.id,
+                    getattr(error, 'status', None), getattr(error, 'code', None), max(wanted.values()),
+                    getattr(anchor, 'position', None), len(wanted))
+        failed.append('[XP] Rank roles could not be ordered (Discord: '
+                      f'{getattr(error, "status", "?")}/{getattr(error, "code", "?")}, highest position '
+                      f'{max(wanted.values())}, limit {getattr(anchor, "position", "?")}). '
+                      'Check that GamerHQ is above all rank roles and run Apply Template again.')
 
 
 def rank_role_status(guild):

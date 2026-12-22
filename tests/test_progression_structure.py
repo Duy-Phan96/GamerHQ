@@ -203,6 +203,33 @@ class StepTests(Base):
         roles = await structure.ensure_roles(self.guild, [], failed)
         self.assertEqual((len(roles), failed), (len(structure.RANKS), []))
 
+    async def test_shared_positions_never_reach_the_bot_role(self):
+        """Staging 2026-12-22: new roles share position 1, so more roles than numbers
+        exist below the bot; Discord refused the sort with 50013."""
+        roles = self.guild.roles = [self.guild.everyone, self.guild.bot_role]
+        self.guild.bot_role.position = 12
+        roles += [Role(500 + i, f'Game {i}', 11 - i) for i in range(11)]
+        ranks = []
+        for index, rank in enumerate(structure.RANKS):
+            ranks.append(Role(900 + index, rank.label, 1))
+        roles += ranks
+        wanted = structure.desired_positions(self.guild, ranks)
+        self.assertLess(max(wanted.values()), 12)
+        self.assertGreaterEqual(min(wanted.values()), 1)
+        self.assertEqual(wanted[ranks[-1]], 11)
+        self.assertEqual([wanted[r] for r in ranks[-11:]], list(range(1, 12)))
+
+    async def test_sort_with_shared_positions_is_stable_afterwards(self):
+        self.guild.bot_role.position = 40
+        self.guild.roles += [Role(500 + i, f'Game {i}', 39 - i) for i in range(38)]
+        ranks = [Role(900 + i, rank.label, 1) for i, rank in enumerate(structure.RANKS)]
+        self.guild.roles += ranks
+        for role, position in structure.desired_positions(self.guild, ranks).items():
+            role.position = position
+        self.assertEqual(sorted(ranks, key=lambda r: r.position), ranks)
+        self.assertEqual(max(r.position for r in ranks), 39)
+        self.assertIsNone(structure.desired_positions(self.guild, ranks))
+
     async def test_owner_renamed_rank_role_keeps_its_name(self):
         old = self.old_server()
         old['gold'].name = 'Goldjunge'

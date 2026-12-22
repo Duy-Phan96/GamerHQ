@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Rank sorting fix** (Staging 2026-12-22, Discord 400/50013): new roles share position 1, so counting positions up from 1 could reach the bot's own role and Discord refused the whole sort. Positions now always stay below the bot/Staff limit; a refusal names Discord's status, the highest sent position and the limit.
 - **Profile role groups sort on the first Apply**: newly created divider roles were missing from the bot's role cache, so the first **Apply Template** sorted without them and only a second run put them in place. Sorting now reads the current roles from Discord first.
 - **Old LFG ping roles are deleted automatically** (owner 2026-12-21): **Apply Template** deletes the retired per-game `🔔 … LFG` roles (registered, permissionless) and frees their role slots; the **Update Server** preview lists how many. No more Cleanup Roles passes for them.
 - **XP tuning** (Staging check open): events give more XP (40, hosting +50, official 75), daily caps for voice (120), chat (30) and Say Thanks (25) are lower, and the level curve is `75 + 25L`, so Legend takes years instead of decades and nobody loses a level. Messages within 15 seconds count as one for the Dailies; an event with only one attendee gives no XP. **Apply Template** writes the values once and keeps owner-tuned ones. `#xp-progression` text updated; no Skill change. Reasons: `docs/skills/progression.md`.
