@@ -65,6 +65,14 @@ echo '4/5 Docker'
 systemctl enable docker
 systemctl restart docker
 docker compose version >/dev/null || fail 'docker compose fehlt'
+# The Staging user manager hides the rootful socket (InaccessiblePaths). SELinux
+# denies systemd that one mount by default; allow it and keep SELinux enforcing.
+if [[ "$(getenforce 2>/dev/null || echo Disabled)" != Disabled ]]; then
+    policy="$(mktemp -d)"
+    echo '(allow init_t container_var_run_t (sock_file (mounton)))' > "$policy/gamerhq_staging_docker_sock.cil"
+    semodule -i "$policy/gamerhq_staging_docker_sock.cil" || fail 'SELinux-Regel nicht installiert'
+    rm -rf -- "${policy:?}"
+fi
 
 echo '5/5 Pruefung'
 [[ "$(stat -fc %T /sys/fs/cgroup)" == cgroup2fs ]] || fail 'cgroup v2 fehlt'
