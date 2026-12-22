@@ -3,12 +3,14 @@
 Owner decision 2026-12-17: streamers get their own area. A recurring slot in which a
 streamer plays with the community is one of GamerHQ's main selling points.
 
-- `#streamer-guide`: only streamers (and staff) see it. Guide text plus the
-  buttons **Set up Streamer Card** and **Request a Streamer Slot**.
-- `#streamer-calendar`: public, read-only weekly plan (services/streamer_schedule.py).
-- `#streamer-events`: retired 2026-12-22, streamer slot cards are in `#events` like all others.
+- `#streamer-schedule` (key `streamer-calendar`): public, read-only weekly plan
+  (services/streamer_schedule.py). Slot cards are in `#events` like all others.
 - `#streamer-cards`: public, read-only; one card per streamer.
-- `#streamer-lounge`: forum only for streamers, to exchange setup, tools and tips.
+- `#streamer-lounge`: forum only for streamers, to exchange setup, tools and tips. Its
+  pinned post is the streamer guide with the buttons **Set up Streamer Card** and
+  **Request a Streamer Slot**.
+- `#streamer-guide` and `#streamer-events` were merged on 2026-12-22: never created again;
+  existing ones stay until the owner archives them (services/channel_archive.py).
 - Outside the area, **Apply as Streamer** on the applications board grants the role
   after an accepted application (existing reviewed recruitment flow).
 
@@ -22,6 +24,7 @@ import logging
 import discord
 
 from database import db, tenants
+from services.onboarding_service import shown_name
 from services.server_service import ServerMessageError
 
 log = logging.getLogger(__name__)
@@ -30,12 +33,10 @@ STREAMER = 'STREAMER_APPLICATION'
 CATEGORY = 'streamers'
 CATEGORY_NAME = '🎥 STREAMERS'
 CHANNELS = {
-    'streamer-guide': '📖・streamer-guide',
-    'streamer-calendar': '📅・streamer-calendar',
-    'streamer-events': '🔴・streamer-events',
+    'streamer-calendar': '📅・streamer-schedule',
     'streamer-cards': '🎙️・streamer-cards',
 }
-PUBLIC = frozenset({'streamer-calendar', 'streamer-events', 'streamer-cards'})
+PUBLIC = frozenset(CHANNELS)
 # Private forum where streamers help each other (setup, tools, growth).
 LOUNGE = 'streamer-lounge'
 LOUNGE_NAME = '💬・streamer-lounge'
@@ -162,7 +163,7 @@ def streamer_guide_overwrite():
 
 
 def is_guide_grant(channel_obj, role_obj, overwrite):
-    """Recognize only the exact streamer grant on the stored #streamer-guide."""
+    """Recognize only the exact streamer grant on #streamer-lounge or an older #streamer-guide."""
     guild = channel_obj.guild
     if role_obj.id != role_id(guild):
         return False
@@ -222,7 +223,7 @@ async def _channel(guild, parent, name, streamer_role, changed):
             found = await parent.create_text_channel(
                 CHANNELS[name], overwrites=desired_overwrites(guild, name, streamer_role, parent.overwrites),
                 reason='GamerHQ Streamer Hub')
-            changed.append(f'[STREAMERS] ✅ Created #{name}')
+            changed.append(f'[STREAMERS] ✅ Created #{shown_name(name)}')
         db.set_setting(channel_key(guild.id, name), found.id)
     rights = desired_overwrites(guild, name, streamer_role, found.overwrites)
     if found.overwrites != rights:
@@ -282,13 +283,14 @@ def guide_text(guild):
     return (f'{GUIDE_HEADER}\n\n'
             'Welcome to the GamerHQ streamer team. Here you play **with** the community: every streamer '
             'gets a fixed, recurring slot that members can join.\n\n'
-            f'**Talk shop** with the other streamers in {at(forum(guild), "#streamer-lounge")}: setup, tools, growth.\n\n'
             '**1. Set up your Streamer Card.** Stream link, games, when you are usually live and a few words about '
             f'you. It appears in {at(cards, "#streamer-cards")}.\n'
             '**2. Request your slot.** Game, day, time and how often. The event team reviews it in a private chat '
             'and sets it up. Afterwards you host the event and manage it under **My Events → Official Events**.\n'
-            f'**3. Go live.** Your slot is listed in {at(calendar, "#streamer-calendar")}. Members get a reminder; '
+            f'**3. Go live.** Your slot is listed in {at(calendar, "#streamer-schedule")}. Members get a reminder; '
             'voice opens as soon as the first person joins.\n\n'
+            '**Talk shop here:** press **New Post** and pick **Setup**, **Tools**, **Growth** or **Collab**. '
+            'Only streamers and staff see this forum. Together we grow! 🌱\n\n'
             'Keep it friendly, play with your viewers and tell the event team if a date does not work.')
 
 
@@ -321,19 +323,43 @@ def pending(guild):
     if forum(guild) is None:
         missing.append(LOUNGE)
     if not missing and role(guild) is not None and active(guild):
-        return []
+        return [] if guide_in_lounge(guild) else [
+            '[STREAMERS] Put the streamer guide and its buttons into the pinned post of #streamer-lounge']
     return ['[STREAMERS] Create the Streamer area: role 🎥 Streamer, '
-            + ', '.join(f'#{name}' for name in (missing or [*CHANNELS, LOUNGE]))]
+            + ', '.join(f'#{shown_name(name)}' for name in (missing or [*CHANNELS, LOUNGE]))]
+
+
+def _guide_key(guild):
+    return f'streamer_lounge_guide:{guild.id}'
+
+
+def guide_in_lounge(guild):
+    """True once the pinned lounge post carries the guide and its buttons."""
+    from services.community_forums import welcome_key
+    raw = db.get_setting(_guide_key(guild))
+    return bool(raw and forum(guild) is not None and raw == db.get_setting(welcome_key(guild, LOUNGE)))
 
 
 async def publish_guide(guild):
-    from services.server_service import upsert_fixed_message
-    target = channel(guild, 'streamer-guide')
-    if target is None:
+    """Keep the bot's pinned #streamer-lounge post current: guide text plus buttons."""
+    from services.community_forums import welcome_key
+    lounge, raw = forum(guild), db.get_setting(welcome_key(guild, LOUNGE))
+    if lounge is None or not (raw and raw.isdecimal()):
         return None
-    return await upsert_fixed_message(target, setting_key=f'streamer_area_guide:{guild.id}',
-        content=guide_text(guild), pin=True, view=StreamerGuideView(),
-        recover_match=lambda message: (message.content or '').startswith(GUIDE_HEADER))
+    thread = guild.get_thread(int(raw)) or await guild.fetch_channel(int(raw))
+    if thread.parent_id != lounge.id:
+        raise ServerMessageError('The pinned #streamer-lounge post is elsewhere; review it. Nothing was changed.')
+    message = await thread.fetch_message(thread.id)  # A forum post starts with the message of the same ID.
+    if message.author.id != guild.me.id:
+        raise ServerMessageError('The pinned #streamer-lounge post is not from GamerHQ; nothing was changed.')
+    content, view = guide_text(guild), StreamerGuideView()
+    shown = {child.custom_id for row in message.components for child in getattr(row, 'children', ())}
+    if message.content != content or shown != {item.custom_id for item in view.children}:
+        if thread.archived:
+            await thread.edit(archived=False, reason='GamerHQ streamer guide')
+        await message.edit(content=content, view=view, allowed_mentions=discord.AllowedMentions.none())
+    db.set_setting(_guide_key(guild), thread.id)
+    return message
 
 
 async def publish_cards_intro(guild):
@@ -343,7 +369,7 @@ async def publish_cards_intro(guild):
         return None
     return await upsert_fixed_message(target, setting_key=f'streamer_area_cards_intro:{guild.id}',
         content=(f'{CARDS_HEADER}\n\nMeet the streamers who play with the GamerHQ community. '
-                 'Join their slots in the streamer calendar.'), pin=True,
+                 'Join their slots in the streamer schedule.'), pin=True,
         recover_match=lambda message: (message.content or '').startswith(CARDS_HEADER))
 
 

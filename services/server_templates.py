@@ -218,6 +218,9 @@ async def preview(guild, owner, template, bot=None):
     try:
         if {'set-up-your-profile', 'help-feedback'} <= {row['name'] for row in structure['rows']}:
             draft['follow_up'] += channel_layout.pending(guild)
+            from services import streamer_area
+            if streamer_area.active(guild):
+                draft['follow_up'] += streamer_area.pending(guild)
     except Exception:
         log.warning('Channel layout preview unavailable guild=%s', guild.id, exc_info=True)
     from services import channel_labels
@@ -562,6 +565,10 @@ async def apply(guild, owner, draft, bot=None):
         if {'set-up-your-profile', 'help-feedback'} <= names:
             from services import channel_layout
             await channel_layout.ensure(guild, changed, failed, actor_id=owner.id)
+            # Only an area the owner already set up; the guide moves into #streamer-lounge.
+            from services import streamer_area
+            if streamer_area.active(guild):
+                await streamer_area.ensure(guild, changed, failed)
         if 'xp-progression' in names:
             from services.progression_structure import sync as sync_progression
             await sync_progression(guild, bot, changed, failed, actor_id=owner.id, create_channel=False)

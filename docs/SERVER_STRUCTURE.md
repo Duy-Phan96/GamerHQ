@@ -221,7 +221,7 @@ way. For an existing server **Apply Template** runs `services/channel_layout.py`
 **once** per layout version (`channel_layout_version:<guild>`):
 
 1. The template creates the missing categories SET UP YOUR PROFILE and HELP & FEEDBACK.
-2. Rename: `public-events` → `events`, `create-event` → `suggest-event`, `server-promotion` → `vote-for-gamerhq`,
+2. Rename: `public-events` → `events`, `create-event` → `suggest-event`, `streamer-calendar` → `streamer-schedule`, `server-promotion` → `vote-for-gamerhq`,
    MARKETPLACE → DEALS & SHOPPING. Only while the old default name is still in place;
    names chosen by hand stay.
 3. Move the profile channels and the help channels out of START HERE. Channel IDs,
@@ -274,5 +274,5 @@ change the channel text in the same PR as the feature. Where each text lives:
 | `#choose-your-roles` | `services/role_panel_service.py` (`ROLE_GROUPS` in `services/role_service.py`) | Apply Template |
 | `#applications` | `services/team_recruitment_board.py` | `/applications configure` |
 | `#event-calendar` | `services/event_calendar.py` (`render`), from the live Event Manager list | Every 30 s when events change; channel created on first sync |
-| `#streamer-guide` and STREAMERS | `services/streamer_area.py` | Streamer setup |
+| Guide in `#streamer-lounge` and STREAMERS | `services/streamer_area.py` | Streamer setup |
 | `#server-boosters`, `#vote-for-gamerhq`, `#donations` | `services/support_area.py`, `data/support/links.json` | Every start, on boost changes, Apply Template |

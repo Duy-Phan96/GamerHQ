@@ -119,9 +119,8 @@ An example of the current managed layout, with decorative channel prefixes omitt
 └─ AFK
 
 🎥 STREAMERS
-├─ streamer-calendar
+├─ streamer-schedule
 ├─ streamer-cards
-├─ streamer-guide (streamers only)
 └─ streamer-lounge (forum, streamers only)
 
 🎮 GAMES A–D / E–L / M–R / S–Z (each channel needs its game role)

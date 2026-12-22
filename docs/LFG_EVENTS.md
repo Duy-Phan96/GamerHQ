@@ -70,7 +70,7 @@ The message lists every scheduled/active session of active public events for the
 own time zone), 🏆 official / 🎥 streamer slot / 🔁 recurring, host, players and a
 **Join** link to the public card. It syncs in the 30-second card loop and only edits the
 message when the text changed (digest `event_calendar_digest:<guild>`). Mentions never ping.
-`#streamer-calendar` stays the weekly streamer view.
+`#streamer-schedule` stays the weekly streamer view.
 
 **Discord server events (2026-12-21).** `services/discord_scheduled_events.py` mirrors every
 active public event into Discord's own event list (guild-only scheduled event) at its next

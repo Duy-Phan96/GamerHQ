@@ -48,6 +48,8 @@ OLD = (
         '📅・create-event', '🌐・public-events', '📅・event-calendar', '🎉・community-events', '🏆・tournaments',
         '🎁・giveaways')),
     ('🔊 VOICE CHANNELS', 'voice-channels', ('⚙️・manage-voice',)),
+    ('🎥 STREAMERS', 'streamers', (
+        '📖・streamer-guide', '📅・streamer-calendar', '🔴・streamer-events', '🎙️・streamer-cards')),
     # Created by the template right before the layout step, at the bottom.
     ('⚙️ SET UP YOUR PROFILE', 'set-up-your-profile', ()),
     ('🆘 HELP & FEEDBACK', 'help-feedback', ()),
@@ -111,6 +113,7 @@ class LayoutTests(unittest.IsolatedAsyncioTestCase):
             ('🏆 EVENTS', ['event-calendar', 'events', 'suggest-event', 'tournaments', 'giveaways',
                           'community-events']),
             ('🔊 VOICE CHANNELS', ['manage-voice']),
+            ('🎥 STREAMERS', ['streamer-schedule', 'streamer-cards', 'streamer-guide', 'streamer-events']),
             ('🎮 GAMES', ['valorant']),
             ('🛍️ DEALS & SHOPPING', ['gaming-news']),
             ('💜 SUPPORT GAMERHQ', ['server-boosters', 'vote-for-gamerhq', 'donations']),
@@ -171,6 +174,7 @@ class NameTests(unittest.TestCase):
     def test_old_and_new_names_are_the_same_resource(self):
         from cogs.server import _channel_alias
         for old, new in (('📅・create-event', '✨・suggest-event'), ('📣・server-promotion', '🗳️・vote-for-gamerhq'),
+                         ('📅・streamer-calendar', '📅・streamer-schedule'),
                          ('🛒 MARKETPLACE', '🛍️ DEALS & SHOPPING')):
             self.assertEqual(onboarding.alias(old), onboarding.alias(new))
             self.assertEqual(setup.normalize_name(old), setup.normalize_name(new))

@@ -32,6 +32,7 @@ RENAMED = {
     'suggest-event': 'create-event',
     'vote-for-gamerhq': 'server-promotion',
     'deals-shopping': 'marketplace',
+    'streamer-schedule': 'streamer-calendar',
 }
 # #events shares its slug with the EVENTS category, so it is told apart in canonical().
 DISPLAY_NAMES = {**{logical: shown for shown, logical in RENAMED.items()}, 'public-events': 'events'}
