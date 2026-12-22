@@ -3,7 +3,8 @@
 This is a separate listener from the Host Web API on purpose: that one is an
 administrative surface with write routes. This one serves a single guild, only
 GET, and only fields that every visitor of the website may see. It never returns
-member names, member IDs or Discord resource IDs. The one personal route,
+member IDs or Discord resource IDs, and member names only on the leaderboard
+of members who agreed to appear on the website. The one personal route,
 /public/v1/me, answers only for the member whose Discord sign-in it can verify.
 See docs/public-api.md.
 """
@@ -21,7 +22,7 @@ import time
 from aiohttp import ClientSession, ClientTimeout, web
 
 from database import db
-from services import event_calendar, progression_member_ui, progression_ranks
+from services import event_calendar, progression_member_ui, progression_ranks, website_leaderboard
 
 log = logging.getLogger(__name__)
 CACHE_SECONDS = 30
@@ -67,7 +68,12 @@ async def games(runtime, guild):
                       for row in db.get_selector_games()]}
 
 
-ROUTES = {"/public/v1/events": events, "/public/v1/games": games}
+async def leaderboard(runtime, guild):
+    """Only members who agreed to appear on the public website."""
+    return {"entries": await website_leaderboard.read(runtime, guild)}
+
+
+ROUTES = {"/public/v1/events": events, "/public/v1/games": games, "/public/v1/leaderboard": leaderboard}
 
 
 def _error(status, code, message):

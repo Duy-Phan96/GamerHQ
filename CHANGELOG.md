@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Website leaderboard, opt-in** (owner 2026-12-22): My Progression gets **Show Me on the Website** while the public API is on. Only members who confirm appear, with server name, rank, level and total XP; hiding or leaving the server removes them. No database migration. See `docs/public-api.md`.
 - **Own progress on the website** (owner 2026-12-22): the public API can answer a member who signed in with Discord with their own level, rank, XP sources and achievements. Off unless `GAMERHQ_PUBLIC_API_CLIENT_ID` is set. Nobody can read another member. See `docs/public-api.md`.
 - **Read-only API for the public website** (owner 2026-12-22): a separate, disabled-by-default listener with public events (player counts only) and the selectable games. Own port and secret, GET only, no member names or Discord IDs. Nothing changes in Discord. See `docs/public-api.md`.
 - **Say Thanks in fixed meeting places and the event chat** (owner 2026-12-22, Event Manager 0.1.15, Staging pins 0.1.15, check open): events that meet in an existing voice channel (e.g. Chill Lounge) count voice time there and get the 🙏 Say Thanks button in that channel once per session; events with a private event chat get the button there too. Say Thanks must be switched on (Skills → XP & Progression → Configure → Say Thanks). With Event Manager below 0.1.15 the Host sends no meeting places (unchanged behaviour).

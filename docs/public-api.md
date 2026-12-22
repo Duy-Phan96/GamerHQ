@@ -83,13 +83,24 @@ the website secret alone reads nobody's progress. Not cached.
 `{"member": false}` means the person is not in the server. `levelXpNeeded` is `null` at
 the maximum level, `rank` and `nextRank` can be `null`.
 
+`GET /public/v1/leaderboard`: up to 100 members, highest total XP first. Only current
+members who chose **My Progression → Show Me on the Website** and confirmed.
+
+```json
+{"entries": [{"name": "Example", "level": 13, "rank": "Gold III", "totalXp": 9200}]}
+```
+
 Errors use `{"code", "message"}`: `401 unauthorized` (website secret),
 `403 sign_in_required` (member token), `503 unavailable`.
 
 ## Privacy rule
 
-Add a field only if every visitor of the website may see it. Member names, member IDs,
+Add a field only if every visitor of the website may see it. Member IDs,
 Discord channel, message and event IDs, private events and the names of participants or
 hosts stay out. `/public/v1/me` is the exception: it answers only the member it is about.
-Streamer cards and the leaderboard are not included: members agreed to
-show them inside the Discord server, so the website needs its own consent first.
+
+Member names appear only on the leaderboard and only with consent for the website
+(owner 2026-12-22). This consent is separate from the leaderboard inside Discord. It is
+stored in the setting `website_leaderboard_consent:<guild>` as member ID and join time,
+so it ends when the member leaves, also after a rejoin. Streamer cards follow the same
+rule and are not included yet.
