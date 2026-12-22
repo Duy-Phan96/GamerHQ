@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-21 · Production `1.0.0-beta.2-rc50` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-22 · Production `1.0.0-beta.2-rc50` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -91,6 +91,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | --- | --- | --- | --- | --- |
 | 1 (start 2026-12-18) | **Games library expansion**: every game PatchBot sends updates for, game channels split into four categories (**Games A–D**, **E–L**, **M–R**, **S–Z**, owner 2026-12-20: about 145 chats). No duplicates: parts of one series count as one game (e.g. Age of Empires 2 and 4 = *Age of Empires*) | — | In progress (catalog PR 2026-12-20) | Builds on [GAME_CATALOG_EXPANSION.md](GAME_CATALOG_EXPANSION.md); catalog = PatchBot PC Games (220), 144 default chats in Games A–D / E–L / M–R / S–Z |
 | 2 | **XP tuning + rank steps**: balanced sources, caps and level curve; Bronze–Diamond in steps IV–I | — | In develop (2026-12-22) | [Values and reasons](skills/progression.md#xp-balance-on-gamerhq-2026-12-22). Staging check open; role cleanup must run before the steps |
+| 3 | **Channel layout cleanup** (owner decision 2026-12-22): START HERE split into START HERE / SET UP YOUR PROFILE / HELP & FEEDBACK, one `#events` channel, one `#streamer-schedule`, clearer names and order | — | Planned, plan with owner | [Target layout and rules](#channel-layout-cleanup) |
 | 3 | **Private temp voice**: a temporary voice channel only invited members can see and join | — | In develop (2026-12-21) | Make Private / Make Public in the voice controls |
 | 4 | **Onboarding like a game**: rules first, then step-by-step first steps (introduce yourself → main chat → games → gaming chat → marketplace) in a tutorial channel only new members see | — | In develop (2026-12-21) | Rules gate unlocks the server; later steps are guided, not locked |
 | 5 | Event Membership V2: one roster, direct join/add/leave | #551, concept #608, #617 | Draft | Changes Event Manager like #651: after Events V2 |
@@ -114,6 +115,32 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
   matched to one member without doubt (e.g. a SubID per member). Check feasibility,
   partner terms and data protection first.
 - Marketing dailies run in the separate marketing project, not in this repo.
+
+## Channel layout cleanup
+
+Owner decision 2026-12-22 ([concept](https://claude.ai/artifact/5fP8HG5AYo2WYdja5XDwAe)). Target, top to bottom:
+
+| # | Category | Channels |
+| --- | --- | --- |
+| 1 | 👋 START HERE | welcome, rules, announcements, guide |
+| 2 | ⚙️ SET UP YOUR PROFILE (new) | choose-your-games, choose-your-roles, xp-progression |
+| 3 | 💬 COMMUNITY | general, gaming-chat, introductions, membercards, discussions, hobbies, bot-commands |
+| 4 | 🏆 EVENTS | event-calendar, events, suggest-event, tournaments, giveaways |
+| 5 | 🔊 VOICE | manage-voice, Chill Lounge, Create Voice, AFK |
+| 6 | 🎥 STREAMERS | stream-updates, streamer-schedule, streamer-cards, streamer-lounge |
+| 7 | 🎮 GAMES A–D / E–L / M–R / S–Z | unchanged |
+| 8 | 🛍️ DEALS & SHOPPING (was MARKETPLACE) | the same six channels, visible to everyone |
+| 9 | 💜 SUPPORT GAMERHQ | server-boosters, vote-for-gamerhq (was server-promotion), donations |
+| 10 | 🆘 HELP & FEEDBACK (new) | faq, need-support, suggestions, applications |
+
+- Rename: `create-event` → `suggest-event`, `server-promotion` → `vote-for-gamerhq`, MARKETPLACE → DEALS & SHOPPING.
+- Merge: `public-events`, `event-announcements`, `community-events` → `events`; `newbies` → `introductions`;
+  `streamer-calendar`, `streamer-events` → `streamer-schedule`; `streamer-guide` → pinned in `streamer-lounge`.
+- Existing channels are renamed and moved, never recreated: IDs, history, pins and permissions stay.
+  Merged channels are archived only after owner review, never deleted.
+- Old names stay recognised as aliases; Health and Repair accept the new layout.
+- Unchanged: bot-commands, membercards, manage-voice, tournaments, giveaways, donations, discussions, hobbies. No special-events channel.
+- Proposed PRs: (1) renames, START HERE split, order; (2) events; (3) streamers. Staging first, Production only after owner approval with preview and confirm.
 
 ## Admin UX simplification
 
