@@ -58,6 +58,7 @@ with others, events/LFG, first game, boosting).
 
 | Package | Feature | Issue / PR | State | Next step |
 | --- | --- | --- | --- | --- |
+| Tooling | **Production release by approval** (owner 2026-12-22): one click in GitHub instead of VPS commands ([guide](PRODUCTION_RELEASE_BUTTON.md)) | this PR | Built, tested on a disposable server | Owner setup once, first use with the release after RC51 |
 | Tooling | Feature self-test stage 2: active journeys for test accounts | — | Planned | After Events V2 |
 | UX | **Admin UX simplification** step 2 (owner choice 2026-12-21): **Update Server** for the owner, Back on every sub-screen, consistent button words ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | this PR | In develop | Short Staging look; then status per area and dead paths |
 
@@ -101,7 +102,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | 4 | **Rules confirmation** (owner 2026-12-20): members confirm the rules (button) before the rest of the server opens | — | In develop (2026-12-21) | **Accept Rules** in `#tutorial` |
 | 4 | **Tutorial tool** (owner 2026-12-20): guided first steps for new members | — | In develop (2026-12-21) | Panel + existing Get Started tour |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
-| Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
+| Done | Version-independent Production activation for Skill changes | #528 | Done | [Production release](PRODUCTION_RELEASE_BUTTON.md) picks host or Skill overlay from `skill-upgrade.json` |
 
 ## Ideas (not scheduled)
 
