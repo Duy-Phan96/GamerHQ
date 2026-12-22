@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-21 · Production `1.0.0-beta.2-rc50` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-22 · Production `1.0.0-beta.2-rc51` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC51 `1.0.0-beta.2-rc51` | 2026-12-22 | XP tuning, rank steps IV–I, role sorting fixed, old LFG roles removed | Host-only on RC50; [snapshot](development/RC51_RELEASE_SNAPSHOT.md) |
 | RC50 `1.0.0-beta.2-rc50` | 2026-12-21 | Team and Rank headings in the profile, Other Games under Games | Host-only on RC49; [snapshot](development/RC50_RELEASE_SNAPSHOT.md) |
 | RC49 `1.0.0-beta.2-rc49` | 2026-12-21 | Longer profile dividers (one row each) | Host-only on RC48; [snapshot](development/RC49_RELEASE_SNAPSHOT.md) |
 | RC48 `1.0.0-beta.2-rc48` | 2026-12-21 | Apply Template clickable for profile role colours/order | Host-only on RC47; [snapshot](development/RC48_RELEASE_SNAPSHOT.md) |

@@ -547,6 +547,10 @@ async def apply(guild, owner, draft, bot=None):
                               if not n.startswith('✅') and 'not found in guild or unconfigured' not in n)
             except Exception:
                 failed.append('[MEMBER LIST] Member-list grouping could not be checked; open Roles & Permissions.')
+        # Owner 2026-12-21: retired LFG ping roles go first, so new rank/divider
+        # roles find free slots below Discord's 250-role limit.
+        from services import role_dividers as dividers_first
+        await dividers_first.remove_retired_lfg(guild, changed, failed)
         if 'xp-progression' in names:
             from services.progression_structure import sync as sync_progression
             await sync_progression(guild, bot, changed, failed, actor_id=owner.id, create_channel=False)

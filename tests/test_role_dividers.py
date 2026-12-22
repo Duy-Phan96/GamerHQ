@@ -25,6 +25,9 @@ class Role:
     def __lt__(self, other):
         return self.position < other.position
 
+    def __ge__(self, other):
+        return self.position >= other.position
+
     def __hash__(self):
         return self.id
 
@@ -256,6 +259,107 @@ class RankAndOtherGamesTests(DividerTests):
         self.assertEqual(order[:7], ['Staff', 'GamerHQ', N['team'], 'Event Manager', '⛏ Moderator',
                                      N['rank'], '🥉 Bronze'])
         self.assertEqual({r.name for r in member.roles} >= {N['team'], N['rank']}, True)
+
+
+class RetiredLfgTests(DividerTests):
+    """Owner 2026-12-21: delete the old 🔔 LFG roles without Cleanup Roles passes."""
+
+    async def test_apply_deletes_retired_lfg_roles_and_preview_lists_them(self):
+        deleted = []
+        lfg = Role(30, '🔔 Testcraft LFG', 3)
+
+        async def delete(reason=None):
+            deleted.append(lfg)
+            self.guild.roles.remove(lfg)
+        lfg.delete = delete
+        self.guild.roles.append(lfg)
+        db.upsert_managed_role(role_id=30, role_kind='lfg', role_key='lfg-testcraft', role_group='LFG')
+        self.assertIn('Roles: delete 1 retired LFG ping role(s)', role_dividers.pending(self.guild))
+        changed, failed = [], []
+        await role_dividers.ensure(self.guild, changed, failed)
+        self.assertEqual(failed, [])
+        self.assertEqual(deleted, [lfg])
+        self.assertIn('[ROLES] Deleted 1 retired LFG ping role(s)', changed)
+        self.assertEqual(db.get_managed_roles('lfg'), [])
+        self.assertFalse(any('LFG' in n for n in role_dividers.pending(self.guild)))
+
+    def test_apply_template_deletes_lfg_before_rank_roles(self):
+        import inspect
+        from services import server_templates
+        src = inspect.getsource(server_templates)
+        self.assertLess(src.index('remove_retired_lfg(guild'), src.index('await sync_progression('))
+
+
+class EqualPositionTests(DividerTests):
+    async def test_never_sends_a_position_at_or_above_gamerhq(self):
+        # Staging 2026-12-22: fresh roles shared positions; the sort was refused (50013).
+        g = self.guild
+        g.bot_role.position, g.staff.position = 6, 7
+        for role in (g.rank, self.pc, self.male, self.events, self.minecraft, self.unrelated):
+            role.position = 3
+        await role_dividers.ensure(self.guild, [], [])
+        self.assertTrue(self.guild.position_calls)
+        for call in self.guild.position_calls:
+            self.assertTrue(all(1 <= pos < self.guild.bot_role.position for pos in call.values()), call)
+
+
+class StaleCacheGuild(Guild):
+    """Like discord.py: create_role does not touch the cache; Discord puts the
+    new role at position 1 and shifts every other role up by one."""
+
+    def __init__(self):
+        super().__init__()
+        self.created = []
+
+    async def create_role(self, *, name, permissions, **_):
+        for role in self.roles + self.created:
+            if not role.is_default():
+                role.server_position = getattr(role, 'server_position', role.position) + 1
+        role = Role(100 + len(self.roles) + len(self.created), name, 1, perms=permissions.value)
+        role.server_position = 1
+        self.created.append(role)
+        return role
+
+    async def fetch_roles(self):
+        fresh = []
+        for role in self.roles + self.created:
+            copy = Role(role.id, role.name, getattr(role, 'server_position', role.position),
+                        perms=role.permissions.value, colour=role.colour.value)
+            copy.managed = role.managed
+            fresh.append(copy)
+        return fresh
+
+    async def edit_role_positions(self, *, positions, reason=None):
+        self.position_calls.append(positions)
+        known = {r.id: r for r in self.roles + self.created}
+        for role, pos in positions.items():
+            known[role.id].position = known[role.id].server_position = pos
+
+
+class FirstApplySortsTests(unittest.IsolatedAsyncioTestCase):
+    """Owner 2026-12-21: after new dividers the roles were only sorted on the 2nd Apply."""
+
+    def tearDown(self):
+        DividerTests.tearDown(self)
+
+    def setUp(self):
+        DividerTests.setUp(self)
+        old = self.guild
+        self.guild = StaleCacheGuild()
+        self.guild.roles = old.roles
+        self.guild.rank = old.rank
+        self.guild.bot_role, self.guild.staff = old.bot_role, old.staff
+        self.guild.me = old.me
+
+    async def test_first_apply_places_new_dividers(self):
+        await role_dividers.ensure(self.guild, [], [])
+        self.assertEqual(len(self.guild.position_calls), 1)
+        sent = {r.id for r in self.guild.position_calls[0]}
+        self.assertTrue({r.id for r in self.guild.created} <= sent)  # dividers are part of the sort
+        everyone = self.guild.roles + self.guild.created
+        order = [r.name for r in sorted(everyone, key=lambda r: r.position, reverse=True)]
+        self.assertEqual(order[order.index(N['platform']):order.index(N['platform']) + 2], [N['platform'], '🖥️ PC'])
+        self.assertEqual(order[order.index(N['games']):order.index(N['games']) + 2], [N['games'], 'Minecraft'])
 
 
 class DividerRoleLimitTests(DividerTests):

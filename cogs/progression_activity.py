@@ -343,6 +343,7 @@ class ProgressionActivity(commands.Cog):
         self._fun_sent = set()
         self._completion_cursors = {}
         self._chat_last = {}
+        self._daily_message_last = {}
         self._config_cache = {}
         self._rank_cursor = {}
         from services.progression_member_ui import XpGuideEntry
@@ -435,7 +436,10 @@ class ProgressionActivity(commands.Cog):
         await self._fun_message(guild, message)
         config = await self._cached_config(guild)
         if progression_dailies.enabled_in(config) and not getattr(message, "webhook_id", None):
-            await self._daily(guild, message.author.id, "messages")
+            created = getattr(message, "created_at", None)
+            sent_at = int(created.timestamp()) if created else int(time.time())
+            if progression_dailies.message_counts(guild.id, message.author.id, sent_at, self._daily_message_last):
+                await self._daily(guild, message.author.id, "messages")
             if is_hobbies_post(guild, message):
                 await self._daily(guild, message.author.id, "hobbies")
         source = dict(((config or {}).get("xpSources") or {}).get("chat") or {})

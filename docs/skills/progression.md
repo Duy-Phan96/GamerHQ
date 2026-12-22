@@ -18,7 +18,52 @@ The Skill currently owns:
 
 Voice, chat, LFG and event listeners are separate integration slices.
 
-## Default level curve
+## XP balance on GamerHQ (2026-12-22)
+
+These values apply on the server; the Skill defaults further below only matter for a
+fresh configuration. **Update Server → Apply Template** writes them once
+(`progression_structure.SOURCE_BALANCE`, `planned_balance`) and only where the stored
+value is still exactly one GamerHQ shipped before, so a value the owner tuned stays.
+Host-only: no Skill release is needed.
+
+| Source | Before | Now | Why |
+| --- | --- | --- | --- |
+| Voice | 5 XP / 10 min, max 180/day | 5 XP / 10 min, max **120**/day | 4 hours are enough; idling longer pays nothing |
+| Chat | 2 XP / 10 min, max 40/day | **3** XP / 10 min, max **30**/day | normal chatting counts more, all-day chatting less |
+| Event joined | 25 XP, max 125/day | **40** XP, max **80**/day | events are what we want most; two per day count |
+| Event hosted (on top) | 40 XP, max 120/day | **50** XP, max **100**/day | hosting is more work than joining |
+| Official event | 50 XP, max 100/day | **75** XP, max **150**/day | clearly above a normal event |
+| Say Thanks (giver) | 5 XP, max 100/day | 5 XP, max **25**/day | five thanks a day; further thanks still count for achievements |
+| Dailies | 10 XP each + 10 bonus | unchanged | owner decision 2026-12-17 |
+| Server boost | 2,500 XP | unchanged | owner decision 2026-12-21; lifts a new member to Level 12 |
+
+**Level curve:** `75 + 25L` instead of `100 + 20L + 2L²`: Level 2 needs 100 XP, every
+further level 25 XP more. It is below the old curve at every level, so nobody loses a
+level. Estimated time without achievements and boosts:
+
+| Reach | Total XP (before) | Casual (~200 XP/week) | Regular (~620) | Very active (~1,640) |
+| --- | ---: | ---: | ---: | ---: |
+| Silver · 5 | 550 (660) | 3 weeks | 1 week | 3 days |
+| Gold · 10 | 1,800 (2,370) | 9 weeks | 3 weeks | 1 week |
+| Platinum · 20 | 6,175 (10,640) | 7 months | 10 weeks | 4 weeks |
+| Diamond · 35 | 17,425 (42,670) | 1.7 years | 6 months | 11 weeks |
+| Master · 50 | 34,300 (110,250) | 3.3 years | 1 year | 5 months |
+| Grandmaster · 75 | 74,925 (338,550) | 7 years | 2.3 years | 11 months |
+| Legend · 100 | 131,175 (765,600) | 13 years | 4 years | 1.5 years |
+
+Before, Legend took a very active member about 10 years. Assumed activity: *Casual*
+3 days with 1 h voice, 2 Dailies, an event every other week; *Regular* 5 days with 2 h
+voice, 3 Dailies, 2 events; *Very active* daily 4 h voice, all Dailies, 4 events, 1 hosted.
+
+**Anti-spam** (Host):
+
+- Dailies "Write 10 messages": messages within 15 seconds count as one. The bot has no
+  message content intent, so length or repeated text cannot be checked.
+- An event confirmed with fewer than two attendees gives no XP; the receipt is final.
+- Unchanged: chat cooldown, voice only with 2+ people who are not AFK or deafened,
+  one award per event and member.
+
+## Skill default level curve
 
 The default XP required to advance from level `L` is:
 
@@ -44,7 +89,7 @@ Examples:
 The curve and max level are server configuration rather than hard-coded product
 policy.
 
-## Default XP sources
+## Skill default XP sources
 
 Initial defaults are intentionally conservative and anti-farming oriented:
 
@@ -317,6 +362,30 @@ Ranks reuse the existing level-role rewards; no new Skill API or storage.
 - Staff (Manage Server) additionally: **Leaderboard** / **Join Leaderboard**,
   only while the leaderboard is enabled.
 
+### Rank steps IV–I (owner 2026-12-22)
+
+Bronze to Diamond climb in four steps like in games. Every step is a real role next to
+the rank role: a member at Level 13 holds *Gold* and *Gold III*. Only the rank role is
+hoisted, so the **member list keeps showing Bronze, Silver, …** and the step appears in
+the **profile**. Master, Grandmaster and Legend have no steps (28 roles in total, 20 new).
+
+| Rank | IV | III | II | I |
+| --- | ---: | ---: | ---: | ---: |
+| Bronze | 1 | 2 | 3 | 4 |
+| Silver | 5 | 6 | 7 | 8 |
+| Gold | 10 | 12 | 15 | 17 |
+| Platinum | 20 | 23 | 27 | 31 |
+| Diamond | 35 | 38 | 42 | 46 |
+
+- **Apply Template** keeps the eight rank roles, creates the missing steps (not hoisted),
+  sorts them directly below their rank and links them to their level.
+- A member keeps the highest rank and the highest step of that rank; everything lower is removed.
+- **Role limit first:** Discord allows 250 roles. Without enough free slots Apply creates
+  no step at all, keeps the eight ranks and says how many slots are missing. Then run
+  **Cleanup Roles** and Apply Template again.
+- Members get rank and step with the next XP award or the backfill (25 members per 10 minutes).
+- Texts show one row per rank (*Bronze IV–I · Level 1–4*); My Progression shows the exact step.
+
 Owner setup per server: create one permissionless, non-hoisted role per rank
 below the GamerHQ role, then `/server manage` → Skills → Progression →
 Rewards → New Level Role for each rank, review and enable.
@@ -357,6 +426,7 @@ Four simple tasks per member and day, no quest system. Day = Europe/Berlin date.
 | Post in #hobbies | a new post or reply in the managed `hobbies` forum |
 | 30 minutes in voice | each minute the member is eligible for Voice XP (2+ humans, not AFK, not deafened if configured) |
 
+- Rapid messages: at least 15 seconds between two counted messages (anti-spam 2026-12-22).
 - XP source `dailies` (`{"enabled": true, "xp": 10, "dailyCap": 100}`), added once by Server Structure → Apply Template (`progression_structure.planned_policy`). The cap is twice the 50 XP per day because the Skill counts its cap per UTC day.
 - When a task completes, the Host records one unit (`dedupeKey dailies:<guild>:<member>:<day>:<task>`); after all four, one more unit as bonus (`…:bonus`). Failed deliveries are retried each minute.
 - State: `member_daily_tasks` (`services/progression_dailies.py`, `database/dailies.py`), pruned after 7 days. Disable by setting `xpSources.dailies.enabled` to false.
