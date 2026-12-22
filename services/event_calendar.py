@@ -172,7 +172,7 @@ def render(guild, items, *, links=None, now=None, board=None, create=None):
             f"All public events of the next {DAYS} days. Times are shown in your own time zone. "
             f"Press **Join** to open the event card, join and get a reminder.",
             "-# 🏆 official · 🎥 streamer · 🔁 weekly", ""]
-    foot = ["", f"💡 Your idea for an event? Press **Create Event** in {create.mention if create else '#create-event'}."]
+    foot = ["", f"💡 Your idea for an event? Press **Create Event** in {create.mention if create else '#suggest-event'}."]
     if not items:
         return "\n".join(head + ["No events planned yet. Check back soon."] + foot)
     body, current, shown = [], None, 0
