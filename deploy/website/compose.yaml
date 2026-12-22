@@ -1,0 +1,70 @@
+# Public website next to the bot. Installed to /opt/gamerhq-web by install.sh.
+name: gamerhq-web
+services:
+  web:
+    image: ${GAMERHQ_WEB_IMAGE:?Set by gamerhq-web-release}
+    pull_policy: never
+    container_name: gamerhq-web
+    env_file:
+      # Written by bot-api.sh. Without it the site runs without live data.
+      - path: /etc/gamerhq-web/bot-api.env
+        required: false
+      # Owner settings: legal notice, later the Discord sign-in.
+      - path: /etc/gamerhq-web/site.env
+        required: false
+    # "bot" is the bot's own network; "edge" connects only the website and Caddy.
+    networks: [bot, edge]
+    user: "1001:1001"
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m,mode=1777
+      - /app/.next/cache:rw,noexec,nosuid,size=32m,uid=1001,gid=1001,mode=0700
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # The bot always has priority on this server.
+    mem_limit: 384m
+    memswap_limit: 384m
+    cpus: 0.75
+    pids_limit: 96
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+      start_period: 15s
+    logging: &logging
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+  caddy:
+    # Started only by "gamerhq-web-release go-live".
+    profiles: [public]
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    container_name: gamerhq-web-caddy
+    networks: [edge]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      # Z: private SELinux label for this container.
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro,Z
+      - caddy-data:/data
+    read_only: true
+    tmpfs:
+      - /config:rw,noexec,nosuid,size=8m
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    pids_limit: 128
+    restart: unless-stopped
+    logging: *logging
+networks:
+  bot:
+    external: true
+    name: app_default
+  edge:
+volumes:
+  caddy-data:
