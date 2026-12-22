@@ -3,7 +3,9 @@
 This is a separate listener from the Host Web API on purpose: that one is an
 administrative surface with write routes. This one serves a single guild, only
 GET, and only fields that every visitor of the website may see. It never returns
-member names, member IDs or Discord resource IDs. See docs/public-api.md.
+member names, member IDs or Discord resource IDs. The one personal route,
+/public/v1/me, answers only for the member whose Discord sign-in it can verify.
+See docs/public-api.md.
 """
 from __future__ import annotations
 
@@ -16,13 +18,15 @@ import json
 import logging
 import time
 
-from aiohttp import web
+from aiohttp import ClientSession, ClientTimeout, web
 
 from database import db
-from services import event_calendar
+from services import event_calendar, progression_member_ui, progression_ranks
 
 log = logging.getLogger(__name__)
 CACHE_SECONDS = 30
+DISCORD_IDENTITY_URL = "https://discord.com/api/v10/oauth2/@me"
+SIGN_IN_HEADER = "X-Discord-Access-Token"
 
 
 def _iso(timestamp):
@@ -80,6 +84,23 @@ async def _authenticate(request, handler):
     return await handler(request)
 
 
+async def _in_guild(bot, guild_id, read):
+    """Run ``read(guild)`` bound to the one configured guild."""
+    routes = getattr(bot, "guild_routes", None)
+    if routes is not None and not routes.accepting:
+        raise LookupError("Guild routing is not ready.")
+    with routes.scope(guild_id) if routes is not None else nullcontext():
+        guild = bot.get_guild(guild_id)
+        if guild is None:
+            raise LookupError("Guild is not available.")
+        return await read(guild)
+
+
+def _unavailable(request):
+    log.warning("Public API read failed path=%s", request.path, exc_info=True)
+    return _error(503, "unavailable", "GamerHQ data is temporarily unavailable.")
+
+
 class _Reader:
     """Caches each answer briefly, so website traffic never multiplies bot work."""
 
@@ -87,42 +108,111 @@ class _Reader:
         self.bot, self.runtime, self.guild_id, self.source = bot, runtime, guild_id, source
         self.lock, self.value, self.expires = asyncio.Lock(), None, 0.0
 
-    async def _read(self):
-        routes = getattr(self.bot, "guild_routes", None)
-        if routes is not None and not routes.accepting:
-            raise LookupError("Guild routing is not ready.")
-        with routes.scope(self.guild_id) if routes is not None else nullcontext():
-            guild = self.bot.get_guild(self.guild_id)
-            if guild is None:
-                raise LookupError("Guild is not available.")
-            return await self.source(self.runtime, guild)
-
     async def __call__(self, request):
         async with self.lock:
             if time.monotonic() >= self.expires:
                 try:
-                    self.value = await self._read()
+                    self.value = await _in_guild(
+                        self.bot, self.guild_id, lambda guild: self.source(self.runtime, guild))
                 except Exception:
-                    log.warning("Public API read failed path=%s", request.path, exc_info=True)
-                    return _error(503, "unavailable", "GamerHQ data is temporarily unavailable.")
+                    return _unavailable(request)
                 self.expires = time.monotonic() + CACHE_SECONDS
             return web.json_response(self.value)
 
 
-def create_public_api_app(*, bot, skill_runtime, guild_id, secret):
+async def verified_user_id(token, client_id):
+    """The Discord user who signed in to our website, or None.
+
+    Discord itself vouches for the token. The application check refuses tokens that
+    a member gave to some other website.
+    """
+    if not token or not token.isascii() or not token.isprintable() or len(token) > 200:
+        return None
+    async with ClientSession(timeout=ClientTimeout(total=5)) as session:
+        async with session.get(DISCORD_IDENTITY_URL, headers={"Authorization": f"Bearer {token}"},
+                               allow_redirects=False) as response:
+            if response.status == 401:
+                return None
+            response.raise_for_status()
+            if response.status != 200:
+                raise ValueError("Unexpected Discord answer.")
+            body = await response.json()
+    if str(body["application"]["id"]) != client_id or "user" not in body:
+        return None
+    return int(body["user"]["id"])
+
+
+def _rank(rank):
+    return None if rank is None else {"name": rank.name, "level": rank.level}
+
+
+async def progress(bot, runtime, guild, user_id):
+    """The signed-in member's own numbers, the same as My Progression in Discord."""
+    member = guild.get_member(user_id)
+    if member is None or member.bot:
+        return {"member": False}
+    if not progression_member_ui.supports_member_progression(bot):
+        raise LookupError("Progression is unavailable.")
+    state = await runtime.status(guild_id=guild.id, skill_id="progression")
+    if not (state.installed and state.enabled and state.running):
+        raise LookupError("Progression is not enabled.")
+    status = await runtime.call_management(
+        guild_id=guild.id, skill_id="progression", contract_id=progression_member_ui.STATUS,
+        actor_id=member.id, payload={})
+    level = int(status["level"])
+    current, upcoming = progression_ranks.rank_for_level(
+        await progression_ranks.load_ladder(runtime, guild.id), level)
+    labels = progression_member_ui.SOURCE_LABELS
+    sources = {}
+    for key, xp in dict(status.get("sourceXp") or {}).items():
+        label = labels.get(key, labels["other"])
+        sources[label] = sources.get(label, 0) + int(xp)
+    return {
+        "member": True,
+        "level": level,
+        "totalXp": int(status["totalXp"]),
+        "levelXp": int(status["currentLevelXp"]),
+        "levelXpNeeded": int(status["xpToNextLevel"]) or None,
+        "rank": _rank(current),
+        "nextRank": _rank(upcoming),
+        "sources": [{"label": label, "xp": xp} for label, xp in
+                    sorted(sources.items(), key=lambda item: (-item[1], item[0])) if xp > 0],
+        "achievements": [{"name": str(item["name"]), "times": int(item["occurrences"])}
+                         for item in status.get("achievementDetails") or ()],
+    }
+
+
+def _member_reader(bot, runtime, guild_id, client_id):
+    async def me(request):
+        try:
+            user_id = await verified_user_id(request.headers.get(SIGN_IN_HEADER, ""), client_id)
+            if user_id is None:
+                return _error(403, "sign_in_required", "Sign in with Discord again.")
+            body = await _in_guild(bot, guild_id, lambda guild: progress(bot, runtime, guild, user_id))
+        except Exception:
+            return _unavailable(request)
+        return web.json_response(body, headers={"Cache-Control": "no-store"})
+    return me
+
+
+def create_public_api_app(*, bot, skill_runtime, guild_id, secret, client_id=""):
     if len(secret) < 32:
         raise ValueError("The public API secret must be at least 32 characters.")
     app = web.Application(middlewares=[_authenticate])
     app["secret"] = secret
     for path, source in ROUTES.items():
         app.router.add_get(path, _Reader(bot, skill_runtime, guild_id, source))
+    if client_id:
+        app.router.add_get("/public/v1/me", _member_reader(bot, skill_runtime, guild_id, client_id))
     return app
 
 
 class GamerHQPublicApiServer:
-    def __init__(self, *, bot, skill_runtime, guild_id, secret, host="127.0.0.1", port=8081):
+    def __init__(self, *, bot, skill_runtime, guild_id, secret, client_id="",
+                 host="127.0.0.1", port=8081):
         self.host, self.port, self._runner = host, port, None
-        self.app = create_public_api_app(bot=bot, skill_runtime=skill_runtime, guild_id=guild_id, secret=secret)
+        self.app = create_public_api_app(
+            bot=bot, skill_runtime=skill_runtime, guild_id=guild_id, secret=secret, client_id=client_id)
 
     async def start(self):
         if self._runner is None:
