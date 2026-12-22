@@ -3,6 +3,8 @@
 # deploy/production/skill-upgrade.json); exact prequalified local image; never build/pull.
 set -euo pipefail
 umask 077
+# Name the failing check; most of them are silent tests.
+trap 'echo "REVIEWED_UPDATE_CHECK_FAILED line=$LINENO" >&2' ERR
 
 APP=/opt/gamerhq/app
 [[ $# == 2 && "$1" =~ ^[0-9a-f]{40}$ && "$2" =~ ^sha256:[0-9a-f]{64}$ ]] || {
