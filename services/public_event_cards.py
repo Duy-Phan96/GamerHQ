@@ -363,16 +363,10 @@ async def sync(runtime, guild, *, only_event_id=None):
         channel = await destination(guild)
         if channel is None:
             raise PublicCardSyncBlocked("The managed Public Events board is missing. Ask the owner to review EVENTS setup.")
-        # Streamer Hub: streamer slots get their card in #streamer-events when
-        # that verified public board exists; otherwise they stay in Public Events.
-        from services import streamer_area
-        try:
-            streamer_board = await streamer_area.events_destination(guild)
-        except Exception:
-            streamer_board = None
+        # Owner 2026-12-22: every event card, streamer slots included, is in #events.
+        # A card still in #streamer-events moves over with this publish.
         for event_id, card in desired.items():
-            target = streamer_board if streamer_board and streamer_area.is_slot(guild, card) else channel
-            await publish(guild, target, card, known.get(event_id))
+            await publish(guild, channel, card, known.get(event_id))
             await _game_copy(guild, card)
         return "PUBLISHED"
 

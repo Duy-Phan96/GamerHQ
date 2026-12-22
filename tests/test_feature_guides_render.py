@@ -10,7 +10,7 @@ class GuideRenderTests(unittest.IsolatedAsyncioTestCase):
         guild = SimpleNamespace(channels=[], id=1)
         with patch('services.bot_posts.resolve', side_effect=lambda guild, text: text.replace('{known}', '<#5>')):
             text = feature_guides.render(guild, 'See {known} and {streamer-calendar}.')
-        self.assertEqual(text, 'See <#5> and #streamer-calendar.')
+        self.assertEqual(text, 'See <#5> and #streamer-schedule.')
 
     async def test_refresh_only_edits_posted_guides(self):
         with patch.object(feature_guides, 'sync', new=AsyncMock(return_value=[])) as sync:

@@ -120,7 +120,7 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         view = interaction.response.send_message.call_args.kwargs['view']
         self.assertIsInstance(view, ServerTemplatesView)
         self.assertEqual([child.label for child in view.children],
-                         ['Use Template', 'Advanced Settings', 'Optional Modules', 'Skills', 'Host Permission Check', 'Review System Messages', 'Back to Management'])
+                         ['Use Template', 'Advanced Settings', 'Optional Modules', 'Skills', 'Host Permission Check', 'Review System Messages', 'Archive Merged Channels', 'Back to Management'])
         with patch('cogs.server_management.open_skills', new_callable=AsyncMock) as skills:
             await next(child for child in view.children if child.label == 'Skills').callback(interaction)
             skills.assert_awaited_once_with(interaction, self.guild, owner.id)
@@ -129,7 +129,7 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         await open_setup(interaction)
         view = interaction.response.send_message.call_args.kwargs['view']
         self.assertEqual([child.label for child in view.children],
-                         ['Resume Setup', 'Advanced Settings', 'Optional Modules', 'Skills', 'Host Permission Check', 'Review System Messages', 'Back to Management'])
+                         ['Resume Setup', 'Advanced Settings', 'Optional Modules', 'Skills', 'Host Permission Check', 'Review System Messages', 'Archive Merged Channels', 'Back to Management'])
         ordinary = self.interaction(self.actor(43, False))
         await open_manage(ordinary)
         self.assertNotIn('view', ordinary.response.send_message.call_args.kwargs)

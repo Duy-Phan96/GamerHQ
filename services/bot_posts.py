@@ -36,7 +36,9 @@ COMMUNITY_LIMIT = 3500
 TECHNICAL_LIMIT = 1800
 MAX_PREVIEWS = 5
 # Public, managed channels a post may target. Never private or Staff channels.
-CHANNELS = frozenset({'announcements', 'general', 'guide', 'community-events', 'event-announcements'})
+CHANNELS = frozenset({'announcements', 'general', 'guide', 'public-events',
+                      # Merged into #events on 2026-12-22; older posts there stay editable.
+                      'community-events', 'event-announcements'})
 
 
 @dataclass(frozen=True)
@@ -147,6 +149,7 @@ def load_for(guild_id, post_id):
 async def offer_event(guild, post_id, text):
     """Private preview of an event announcement; the owner edits, sends or skips it as usual."""
     from services import server_log_service
+    from services.onboarding_service import shown_name
     post = parse(text, post_id)
     if post is None or not post_id.startswith('event-') or not ID_PATTERN.fullmatch(post_id):
         raise ValueError('The event announcement could not be prepared.')
@@ -160,7 +163,7 @@ async def offer_event(guild, post_id, text):
             return None
     db.set_setting(_event_key(guild.id, post_id), text)
     return await destination.send(
-        content=(f'📣 **Event announcement preview for #{post.channel}**: nothing has been posted yet. '
+        content=(f'📣 **Event announcement preview for #{shown_name(post.channel)}**: nothing has been posted yet. '
                  'The server owner can **Edit**, **Send** or **Skip** it.'),
         embeds=embeds(guild, post), view=PostReviewView(), allowed_mentions=discord.AllowedMentions.none())
 
@@ -253,6 +256,7 @@ def state(guild_id, post_id):
 async def offer(guild, version, **sources):
     """Post one private preview per guild and post. Returns the number posted."""
     from services import server_log_service
+    from services.onboarding_service import shown_name
     destination = server_log_service.channel(guild)
     if destination is None:
         return 0
@@ -278,7 +282,7 @@ async def offer(guild, version, **sources):
                                    (preview_key, 'offered'))
         try:
             await destination.send(
-                content=(f'📣 **Post preview for #{post.channel}**: nothing has been posted yet. Only the '
+                content=(f'📣 **Post preview for #{shown_name(post.channel)}**: nothing has been posted yet. Only the '
                          'server owner can send it, exactly as shown below.'),
                 embeds=embeds(guild, post), view=PostReviewView(),
                 allowed_mentions=discord.AllowedMentions.none())

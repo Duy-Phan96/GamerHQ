@@ -38,6 +38,7 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
             __class__ = discord.TextChannel
         lfg = next(c for c in self.guild.text_channels if c.name == 'looking-for-group')
         lfg.__class__ = TextChannel
+        self.guild.add_channel('🎉・community-events', self.start)  # Existing channel, merged 2026-12-22.
         await repair_server(self.guild, self.bot)
         self.key = support.message_key(self.guild, 'household')
 

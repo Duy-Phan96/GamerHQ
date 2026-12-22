@@ -32,7 +32,7 @@ The GamerHQ template offers to create or link **GamerHQ Staff** as a server-spec
 - STAFF: private staff conversation, suggestion inbox, ticket/bot/mod logs, `📜・server-log` operational notices and commands. Server Log uses the existing managed-channel key; only reviewed setup creates it.
 - AFFILIATE STATS: private purchases/buyer-ranking using existing IG channel IDs and explicit Instant Gaming access.
 - SUPPORT TICKETS: private ticket channels created on demand.
-- EVENTS: 🎉・community-events → 🏆・tournaments → 🎁・giveaways. Reconciliation links existing Community Events; setup creates it only if genuinely missing; repair fixes known permissions/pins. Existing specialized layout sync retains its ordering policy. Full tournament/giveaway engines are not implemented.
+- EVENTS: event-calendar → events (all event cards and announcements; key `public-events`) → suggest-event → tournaments → giveaways. `#community-events` and `#event-announcements` were merged into `#events` (2026-12-22): never created again, existing ones stay at the end until the owner archives them. Reconciliation links existing Community Events; setup creates it only if genuinely missing; repair fixes known permissions/pins. Existing specialized layout sync retains its ordering policy. Full tournament/giveaway engines are not implemented.
 - VOICE CHANNELS: common voice rooms and a generator. STREAMERS has its separate feature lifecycle.
 - 🎮 GAMING: one shared category, optional role-gated text channels sorted alphabetically. No new per-game categories/LFG/create-voice channels.
 - STAFF also contains private 🎮・games-log for threshold candidates and game administration.
@@ -218,10 +218,10 @@ The Gaming Community template includes native `discussions` and `hobbies` forums
 
 `SERVER_BLUEPRINT` is the target layout, top to bottom. New servers are built that
 way. For an existing server **Apply Template** runs `services/channel_layout.py`
-**once** (`channel_layout_version:<guild>`):
+**once** per layout version (`channel_layout_version:<guild>`):
 
 1. The template creates the missing categories SET UP YOUR PROFILE and HELP & FEEDBACK.
-2. Rename: `create-event` → `suggest-event`, `server-promotion` → `vote-for-gamerhq`,
+2. Rename: `public-events` → `events`, `create-event` → `suggest-event`, `streamer-calendar` → `streamer-schedule`, `server-promotion` → `vote-for-gamerhq`,
    MARKETPLACE → DEALS & SHOPPING. Only while the old default name is still in place;
    names chosen by hand stay.
 3. Move the profile channels and the help channels out of START HERE. Channel IDs,
@@ -274,5 +274,5 @@ change the channel text in the same PR as the feature. Where each text lives:
 | `#choose-your-roles` | `services/role_panel_service.py` (`ROLE_GROUPS` in `services/role_service.py`) | Apply Template |
 | `#applications` | `services/team_recruitment_board.py` | `/applications configure` |
 | `#event-calendar` | `services/event_calendar.py` (`render`), from the live Event Manager list | Every 30 s when events change; channel created on first sync |
-| `#streamer-guide` and STREAMERS | `services/streamer_area.py` | Streamer setup |
+| Guide in `#streamer-lounge` and STREAMERS | `services/streamer_area.py` | Streamer setup |
 | `#server-boosters`, `#vote-for-gamerhq`, `#donations` | `services/support_area.py`, `data/support/links.json` | Every start, on boost changes, Apply Template |

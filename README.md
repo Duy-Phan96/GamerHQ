@@ -78,7 +78,7 @@ Marketplace messages are English. Electricity is a Germany-only electricity tari
 
 ### Streamers
 
-- **Apply as Streamer**, then set up a streamer card and request a recurring slot. The event team creates it; `#streamer-calendar` and `#streamer-events` show it to everyone.
+- **Apply as Streamer**, then set up a streamer card and request a recurring slot. The event team creates it; `#streamer-schedule` and `#events` show it to everyone.
 
 **Twitch live notices — hidden beta**
 
@@ -113,9 +113,8 @@ The managed layout in `develop` (2026-12-22), with decorative channel prefixes o
 
 🏆 EVENTS
 ├─ event-calendar
-├─ public-events
+├─ events
 ├─ suggest-event
-├─ community-events
 ├─ tournaments
 └─ giveaways
 
@@ -126,10 +125,8 @@ The managed layout in `develop` (2026-12-22), with decorative channel prefixes o
 └─ AFK
 
 🎥 STREAMERS
-├─ streamer-calendar
-├─ streamer-events
+├─ streamer-schedule
 ├─ streamer-cards
-├─ streamer-guide (streamers only)
 └─ streamer-lounge (forum, streamers only)
 
 🎮 GAMES A–D / E–L / M–R / S–Z (each channel needs its game role)
