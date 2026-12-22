@@ -120,6 +120,7 @@ Start with the relevant row; do not load every document or historical report.
 | Task | Reference |
 | --- | --- |
 | Current status, what is live / next | [Roadmap and live status](docs/ROADMAP.md) |
+| What GamerHQ is and can do; data and interfaces for website/app | [Platform overview](docs/PLATFORM_OVERVIEW.md) |
 | Announcements, bot posts, #guide | [Announcements, posts and guides](docs/development/RELEASE_ANNOUNCEMENTS.md) |
 | SDLC / Definition of Done | [Software Development Lifecycle](docs/development/SDLC.md) |
 | Launch continuation / repeated failures | [Incident learning and current checkpoint](docs/development/LAUNCH_INCIDENT_LEARNING.md) |
