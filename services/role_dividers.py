@@ -262,8 +262,17 @@ def desired_positions(guild, groups, dividers, roles=None):
     top_to_bottom = [r if r.id in fixed else next(wanted) for r in current]
     if [r.id for r in current] == [r.id for r in top_to_bottom]:
         return None  # already in this order; never rewrite equal hierarchies
-    count = len(top_to_bottom)
-    return {role: count - index for index, role in enumerate(top_to_bottom) if role.id not in fixed}
+    # Right after roles were created Discord can report equal positions, so
+    # there are more roles than free slots below GamerHQ. Positions at or above
+    # the bot role are refused as 50013 Missing Permissions (Staging
+    # 2026-12-22), so the highest position sent is always below GamerHQ.
+    highest = len(top_to_bottom)
+    if isinstance(getattr(top, 'position', None), int):
+        highest = min(highest, top.position - 1)
+    if highest < 1:
+        return None
+    return {role: max(1, highest - index) for index, role in enumerate(top_to_bottom)
+            if role.id not in fixed}
 
 
 ROLE_LIMIT = 250  # Discord's role limit per server
