@@ -71,3 +71,20 @@ New key: run the installer with `--new-key` and replace the secret. Remove acces
 `--uninstall`. A change to `tools/production_release.py` needs the installer again
 with the new commit (key and secret stay); the update script itself always comes
 from the released commit.
+
+## Moving to another server
+
+Nothing in the repository or workflow names the server: address, port, host key and
+login key are all inside the one secret. On the new server:
+
+1. Move `/opt/gamerhq` (`app`, `data`, `backups`, `.env`) and the **running image**
+   (`docker save` / `docker load`, tagged `gamerhq-bot:local`). The image cannot be
+   rebuilt from the repository alone because of the private Event Manager wheel.
+   Stop the bot on the old server first: never two bots on one Discord server.
+2. The account `gamerhq` must own `app`, and `gamerhq-bot` must be healthy there.
+3. Run the installer (setup step 2) and replace the value of
+   `GAMERHQ_PRODUCTION_RELEASE_ACCESS`. From then on every release goes to the new server.
+4. Run `status` once. Remove access on the old server with `--uninstall`.
+
+`rollback` needs a release made on that server or the moved
+`/opt/gamerhq/reviewed-update.*` folders together with the previous image.
