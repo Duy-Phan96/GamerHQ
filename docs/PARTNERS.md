@@ -5,9 +5,9 @@
 > `support-gamerhq` notes below describe the legacy board.
 
 ```text
-START HERE
+🆘 HELP & FEEDBACK
 └─ 🆘・need-support
-🛒 MARKETPLACE
+🛍️ DEALS & SHOPPING
 ├─ 📰・gaming-news
 ├─ 🔥・gaming-deals
 ├─ 🎁・free-games
@@ -20,11 +20,11 @@ Seven canonical messages across the overview and six partner channels. The overv
 
 ## Owner rollout and migration
 
-Explicit owner Repair renames the existing PARTNERS & BENEFITS category to 🛒 MARKETPLACE and haushaltscheck to electricity, retaining their Discord IDs/history. The internal category key `partners-benefits` and canonical pin key `partner_message:<guild>:household` deliberately remain stable. Active channel/adoption mappings move from `haushaltscheck` to `electricity` before the rename for safe retries. An old adopted display name is discarded for this explicit rename; other adopted properties remain. Conflicting mapped/named destinations require manual review, never a merge or duplicate. Intentionally removed channels remain removed.
+Explicit owner Repair renames the existing PARTNERS & BENEFITS category to 🛍️ DEALS & SHOPPING and haushaltscheck to electricity, retaining their Discord IDs/history. The internal category key `partners-benefits` and canonical pin key `partner_message:<guild>:household` deliberately remain stable. Active channel/adoption mappings move from `haushaltscheck` to `electricity` before the rename for safe retries. An old adopted display name is discarded for this explicit rename; other adopted properties remain. Conflicting mapped/named destinations require manual review, never a merge or duplicate. Intentionally removed channels remain removed.
 
 Generated pin defaults update in place. Customized legacy pins remain preserved and health requests editor review or confirmed Reset to Default; the retired household action is disabled and unavailable for new editor actions. Old ticket records are never rewritten. Startup does not perform structural migration.
 
-The existing 🛒 MARKETPLACE category keeps the managed order shown above:
+The existing 🛍️ DEALS & SHOPPING category keeps the managed order shown above:
 News, Deals, Free Games, Amazon, AI Tools, Electricity by default. Explicitly adopted layout overrides are respected; other children retain their relative order.
 Its existing channel/message IDs, customization and affiliate button are retained.
 The overview still links it. Partner repair and Instant Gaming sync share the
@@ -50,7 +50,7 @@ Mentions below are documentation placeholders. Runtime substitutes persisted Dis
 ```text
 # 💙 Support GamerHQ
 
-Find useful deals, tools and services in **🛒 MARKETPLACE**.
+Find useful deals, tools and services in **🛍️ DEALS & SHOPPING**.
 
 Explore the offers below and choose what is useful to you.
 

@@ -173,7 +173,7 @@ def can_undo(change):
         from services.server_change_observer import can_undo as observed_can_undo
         return observed_can_undo(change)
     return bool(change and change.get("reversible") and change.get("status") == "APPLIED"
-                and change.get("action") in {"channel_update", "category_update", "message_delete"})
+                and change.get("action") in {"channel_update", "category_update", "message_delete", "layout_update"})
 
 
 def _safe(value, limit=90):
@@ -207,6 +207,8 @@ def _summary(change):
     """One-line human summary for the owner-log channel."""
     action = change.get("action", "")
     before, after = change.get("before") or {}, change.get("after") or {}
+    if action == "layout_update":
+        return "**Channel layout** updated by Apply Template. One Undo restores the old names, places and order."
     resource = _resource_label(change)
 
     if action.endswith("_delete") or action in {"channel_delete", "category_delete", "message_delete"}:

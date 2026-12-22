@@ -28,7 +28,7 @@ manages `#streamer-guide`.
 
 ### Flow
 
-1. **Apply as Streamer** on the applications board (START HERE). Staff accept the
+1. **Apply as Streamer** on the applications board (HELP & FEEDBACK). Staff accept the
    application; the existing reviewed flow grants the Streamer role. Setup binds the
    role for this position automatically (`/applications configure` can change it).
 2. In `#streamer-guide` the streamer presses **Set up Streamer Card** (modal; the

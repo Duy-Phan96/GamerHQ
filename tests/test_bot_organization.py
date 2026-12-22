@@ -175,7 +175,7 @@ class BotOrganizationTests(unittest.IsolatedAsyncioTestCase):
     def test_readme_exact_partner_order_and_private_stats(self):
         from pathlib import Path
         text = (Path(__file__).resolve().parents[1] / 'README.md').read_text(encoding='utf-8')
-        self.assertIn('🛒 MARKETPLACE\n├─ 📰・gaming-news\n├─ 🔥・gaming-deals\n├─ 🎁・free-games\n├─ 🛒・amazon\n├─ 🤖・ai-tools\n└─ 🇩🇪・electricity', text)
+        self.assertIn('🛍️ DEALS & SHOPPING\n├─ 📰・gaming-news\n├─ 🔥・gaming-deals\n├─ 🎁・free-games\n├─ 🛒・amazon\n├─ 🤖・ai-tools\n└─ 🇩🇪・electricity', text)
         self.assertIn('🔒 AFFILIATE STATS (private)\n├─ 💸・purchases\n└─ 🏆・buyer-ranking', text)
 
     async def test_known_ids_without_names_and_uncached_members(self):

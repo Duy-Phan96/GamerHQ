@@ -132,7 +132,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             install.pin_messages = True
             first = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertEqual(templates.counts(first), {
-                'Already configured': 0, 'Will reuse': 0, 'Will create': 63, 'Needs review': 2,  # +💜 SUPPORT GAMERHQ (1 category, 3 channels)
+                'Already configured': 0, 'Will reuse': 0, 'Will create': 64, 'Needs review': 2,  # 2026-12-22: +2 categories, -#newbies
                 'Blocked': 8, 'Optional/Skipped': 0, 'Optional modules': 14, 'Skill-owned': 0,
             })
             self.assertIn('create-event', first['new_boards'])
@@ -142,11 +142,11 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             optional = [row for row in first['structure']['rows']
                         if templates.template_decision(row, first['choices']) == 'optional']
             result, counts, remaining = await templates.apply(self.guild, owner, first, self.bot)
-            self.assertEqual((counts['Already configured'], remaining), (76, 10))  # LFG entry message retired 2026-12-20; +4 SUPPORT GAMERHQ 2026-12-21
+            self.assertEqual((counts['Already configured'], remaining), (77, 10))  # LFG entry message retired 2026-12-20; +4 SUPPORT GAMERHQ 2026-12-21
             self.assertFalse(result['failed'])
             resumed = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             result, counts, remaining = await templates.apply(self.guild, owner, resumed, self.bot)
-            self.assertEqual(counts['Already configured'], 86)  # LFG entry message retired 2026-12-20; +4 SUPPORT GAMERHQ
+            self.assertEqual(counts['Already configured'], 87)  # LFG entry message retired 2026-12-20; +4 SUPPORT GAMERHQ
             self.assertEqual(len(result['created']), 10)
             game_draft = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertTrue(templates.can_apply(game_draft))
@@ -178,7 +178,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNotNone(public)
             self.assertEqual(public.category_id, create.category_id)
             self.assertIs(public.overwrites_for(self.guild.default_role).send_messages, False)
-            self.assertEqual(faq.category_id, structure.core_category(self.guild, 'start-here').id)
+            self.assertEqual(faq.category_id, structure.core_category(self.guild, 'help-feedback').id)
             self.assertNotEqual(create.category_id, faq.category_id)
             self.assertEqual(create.category_id, structure.core_category(self.guild, 'events').id)
             self.assertEqual(len(self.guild.forum_channels), 2)
@@ -960,7 +960,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
     async def test_bulk_setup_reports_sanitized_api_failures_and_resumes_from_fresh_inventory(self):
         actor = self.owner()
         original = ops.definitions
-        names = {'events', 'community-events', 'start-here', 'community', 'suggestions', 'guide'}
+        names = {'events', 'community-events', 'start-here', 'help-feedback', 'community', 'suggestions', 'guide'}
         create_category = self.guild.create_category
         rejected = discord.Forbidden(SimpleNamespace(status=403, reason='Forbidden'),
                                      {'code': 50013, 'message': 'private API detail'})
@@ -987,7 +987,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
                 draft = await ops.preview(self.guild, actor, 'setup', self.bot, scope='bulk')
                 first = await ops.apply(self.guild, actor, draft, self.bot, confirmed=True)
             self.assertEqual((len(first['created']), len(first['failed']), len(first['blocked']),
-                              len(first['remaining'])), (1, 2, 1, 3))
+                              len(first['remaining'])), (2, 2, 1, 3))
             self.assertTrue(any('HTTP 403, code 50013' in line for line in first['failed']))
             self.assertTrue(any('HTTP 429' in line for line in first['failed']))
             self.assertIn('EVENTS', first['blocked'][0])
@@ -996,7 +996,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             retained = {key: db.get_setting(key) for key in keys}
             fresh = await ops.preview(self.guild, actor, 'setup', self.bot, scope='bulk')
             second = await ops.apply(self.guild, actor, fresh, self.bot, confirmed=True)
-            self.assertEqual((len(second['created']), len(second['already_configured']), second['remaining']), (3, 3, []))
+            self.assertEqual((len(second['created']), len(second['already_configured']), second['remaining']), (3, 4, []))
             self.assertEqual({key: db.get_setting(key) for key in keys}, retained)
             self.assertEqual(sum(ops.alias(c.name) == 'events' for c in self.guild.categories), 1)
             self.assertEqual(sum(ops.alias(c.name) == 'suggestions' for c in self.guild.text_channels), 1)

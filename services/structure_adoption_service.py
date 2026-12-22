@@ -581,6 +581,9 @@ async def undo_change(guild, owner, change_id: int):
             )
             state.pop("retired_at", None)
             managed.store(state)
+        elif change["action"] == "layout_update":
+            from services.channel_layout import undo
+            await undo(guild, change)
         else:
             raise ValueError("This change requires explicit restore rather than Undo.")
 

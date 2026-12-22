@@ -129,7 +129,8 @@ After the reviewed source has been deployed:
 2. Open `/server manage → Member Onboarding → Preview Native Setup` as the owner.
    Choose **Review Recommended Channels**. The first Gaming Community template defines
    the recommendation policy; the Host resolves existing, uniquely mapped
-   public Core text boards in START HERE, COMMUNITY, MARKETPLACE and EVENTS,
+   public Core text boards in START HERE, SET UP YOUR PROFILE, COMMUNITY,
+   EVENTS, DEALS & SHOPPING and HELP & FEEDBACK,
    plus the verified permanent Chill Lounge, AFK and Create Voice channels in
    the mapped VOICE CHANNELS category. Voice defaults require public view/connect,
    canonical names and exact mappings; no dynamic, temporary, event, private,

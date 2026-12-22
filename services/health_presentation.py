@@ -238,11 +238,13 @@ RULES.update({
 # channel names, technical details, or the presence of the word "optional".
 for key, title, area in (
     ("START-HERE", "Start Here category", "Core"),
+    ("SET-UP-YOUR-PROFILE", "Set Up Your Profile category", "Core"),
+    ("HELP-FEEDBACK", "Help & Feedback category", "Core"),
     ("GAMES", "Games category", "Games"),
     ("COMMUNITY", "Community category", "Community"),
     ("EVENTS", "Events category", "LFG & Voice"),
     ("VOICE-CHANNELS", "Voice category", "LFG & Voice"),
-    ("MARKETPLACE", "Marketplace category", "Integrations"),
+    ("MARKETPLACE", "Deals & Shopping category", "Integrations"),
     ("Gaming category", "Shared gaming category", "Games"),
 ):
     RULES[key] = rule(f"category_{key.lower().replace(' ', '_')}", title, area,
@@ -264,7 +266,7 @@ for key, title, area in (
     ("suggestions", "Suggestions", "Community"),
     ("xp-progression", "XP & Progression", "Community"),
     ("bot-commands", "Bot commands", "Core"),
-    ("create-event", "Create Event", "LFG & Voice"),
+    ("create-event", "Suggest Event", "LFG & Voice"),
     ("public-events", "Public Events", "LFG & Voice"),
     ("community-events", "Community Events", "LFG & Voice"),
     ("tournaments", "Tournaments", "LFG & Voice"),

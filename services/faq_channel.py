@@ -1,4 +1,4 @@
-"""Public read-only #faq in START HERE, right after #guide (owner wish 2026-12-20).
+"""Public read-only #faq, first channel in HELP & FEEDBACK (until 2026-12-22 in START HERE) (owner wish 2026-12-20).
 
 The FAQ was first a message at the end of #guide; the owner wants its own text
 channel. The server template creates it (blueprint ``❓・faq`` after #guide,
@@ -35,8 +35,8 @@ def text():
 
 
 def find(guild):
-    """Stored identity first; a unique public same-name channel in START HERE is adopted."""
-    from services.onboarding_service import alias
+    """Stored identity first; a unique public same-name channel in HELP & FEEDBACK or START HERE is adopted."""
+    from services.onboarding_service import alias, START_AREA
     raw = db.get_setting(channel_key(guild)) or ''
     stored = guild.get_channel(int(raw)) if raw.isdecimal() else None
     if isinstance(stored, discord.TextChannel):
@@ -46,8 +46,8 @@ def find(guild):
         raise ValueError('MANUAL_REVIEW: several #faq channels exist. No duplicate was created.')
     if matches:
         category = getattr(matches[0], 'category', None)
-        if category is None or alias(category.name) != 'start-here':
-            raise ValueError('MANUAL_REVIEW: #faq exists outside START HERE. Move it there first.')
+        if category is None or alias(category.name) not in START_AREA:
+            raise ValueError('MANUAL_REVIEW: #faq exists outside HELP & FEEDBACK. Move it there first.')
         return matches[0]
     return None
 
