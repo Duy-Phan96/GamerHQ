@@ -4,7 +4,7 @@ from services.onboarding_service import (alias, unique, set_read_only, set_writa
                                          PUBLIC_AREA, START_AREA)
 from services.server_service import ServerMessageError, upsert_fixed_message
 
-EVENT_ORDER_BOARDS = ('public-events', 'create-event', 'community-events', 'tournaments', 'giveaways')
+EVENT_ORDER_BOARDS = ('public-events', 'create-event', 'tournaments', 'giveaways', 'community-events')
 # LFG remains a managed public entry point but is not part of EVENTS order.
 EVENT_BOARDS = (*EVENT_ORDER_BOARDS, 'looking-for-group')
 EVENTS_INTRO = (
@@ -315,8 +315,8 @@ async def migrate_boards(guild, changed, failed):
             mark_lfg_layout(guild, channels[name], start)
     for name, target in [('guide', start), ('suggestions', help_area), ('create-event', events), ('public-events', events), ('community-events', events)]:
         channel = channels[name]
-        if removed(guild, name):
-            continue
+        if removed(guild, name) or (name == 'community-events' and not channel):
+            continue  # #community-events was merged into #events: never created again.
         if not channel:
             # Visible but read-only from creation, including bot access.
             import discord
@@ -324,7 +324,7 @@ async def migrate_boards(guild, changed, failed):
             from services.onboarding_service import guide_overwrites
             empty = SimpleNamespace(guild=guild, name=name, overwrites={}, overwrites_for=lambda target: discord.PermissionOverwrite())
             overwrites = guide_overwrites(empty)
-            display = {'guide': '📘・guide', 'create-event': '✨・suggest-event', 'public-events': '🌐・public-events', 'community-events': '🎉・community-events'}.get(name, name)
+            display = {'guide': '📘・guide', 'create-event': '✨・suggest-event', 'public-events': '🎉・events'}.get(name, name)
             channel = await target.create_text_channel(display, overwrites=overwrites, reason='GamerHQ managed board')
             channels[name] = channel
             db.set_setting(resource_key(guild, name), channel.id)

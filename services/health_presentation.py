@@ -267,7 +267,7 @@ for key, title, area in (
     ("xp-progression", "XP & Progression", "Community"),
     ("bot-commands", "Bot commands", "Core"),
     ("create-event", "Suggest Event", "LFG & Voice"),
-    ("public-events", "Public Events", "LFG & Voice"),
+    ("public-events", "Events", "LFG & Voice"),
     ("community-events", "Community Events", "LFG & Voice"),
     ("tournaments", "Tournaments", "LFG & Voice"),
     ("giveaways", "Giveaways", "LFG & Voice"),

@@ -91,7 +91,7 @@ members who chose **My Progression → Show Me on the Website** and confirmed.
 ```
 
 `GET /public/v1/streamers`: streamer cards, sorted by name. Only current members with the
-Streamer role who pressed **Card on Website** in `#streamer-guide` and confirmed.
+Streamer role who pressed **Card on Website** in the pinned `#streamer-lounge` post and confirmed.
 
 ```json
 {"streamers": [{"name": "Example", "link": "https://twitch.tv/example", "games": "Rocket League", "when": "Wed, 8 PM CET", "about": "Relaxed ranked games."}]}
@@ -112,5 +112,5 @@ choice, and both are separate from what is visible inside Discord. Consent is st
 settings `website_consent:leaderboard:<guild>` and `website_consent:streamer:<guild>` as
 member ID and join time, so it ends when the member leaves, also after a rejoin.
 
-The **Card on Website** button appears in `#streamer-guide` once the guide is refreshed with
+The **Card on Website** button appears in the pinned `#streamer-lounge` post once it is refreshed with
 **Apply Template** while the public API is on.

@@ -96,6 +96,7 @@ What each button does:
 | **Skills** | Same as **Skills** in `/server manage`. |
 | **Host Permission Check** | Same as in `/server manage`. |
 | **Review System Messages** | Recommended Discord system message channel; **Confirm System Messages**, **Back**. |
+| **Archive Merged Channels** | Lists channels merged on 2026-12-22 (`newbies`, `community-events`, `event-announcements`, `streamer-events`, `streamer-guide`) and what still blocks them; **Confirm Archive** moves the ready ones into the staff-only 📦 ARCHIVE (no deletion, Undo in the Owner Change Log), **Back**. |
 | **Back to Management** | Back to `/server manage`. |
 
 ### Advanced Server Structure / admin *Server Structure*
