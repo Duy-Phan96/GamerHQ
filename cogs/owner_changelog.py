@@ -105,7 +105,8 @@ def label(change):
     action = {
         "channel_update": "Channel changed", "channel_delete": "Channel deleted",
         "category_update": "Category changed", "category_delete": "Category deleted",
-        "message_delete": "Managed message deleted", "security_review": "Security review",
+        "message_delete": "Managed message deleted", "layout_update": "Channel layout updated",
+        "security_review": "Security review",
     }.get(change["action"], change["action"].replace("_", " ").title())
     return f"#{change['id']} · {action}"
 
@@ -205,6 +206,18 @@ def details(change):
     elif action == "message_delete":
         lines.append("**What happened:** A managed GamerHQ message was deleted.")
         lines.append("The bot can recreate a replacement only after review.")
+    elif action == "layout_update":
+        before, after = before.get("resources", {}), after.get("resources", {})
+        lines.append("**What happened:** Apply Template brought the server to the new channel layout.")
+        renamed = [f"- {safe(old['name'], 60)} → {safe(after[ident]['name'], 60)}"
+                   for ident, old in before.items() if old["name"] != after[ident]["name"]]
+        moved = [f"#{safe(after[ident]['name'], 60)}" for ident, old in before.items()
+                 if old["category_id"] != after[ident]["category_id"]]
+        if renamed:
+            lines += ["**Renamed:**", *renamed[:12]]
+        if moved:
+            lines.append("**Moved to another category:** " + ", ".join(moved[:15]))
+        lines.append("Undo restores the old names, places and order. The new categories stay, but empty.")
     elif action == "channel_restore":
         lines.append("**What happened:** A replacement channel was created.")
         lines.append("The original deleted history is not part of the replacement.")

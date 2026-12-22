@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import discord
 from services import channel_inventory
 from database import db
-from services.onboarding_service import alias, unique, is_staff, guide_overwrites, set_read_only
+from services.onboarding_service import alias, START_AREA, unique, is_staff, guide_overwrites, set_read_only
 from services.server_service import ServerMessageError, upsert_fixed_message
 from services.community_structure_service import resource_key
 from cogs.suggestions import private_overwrites, STAFF_ALIASES
@@ -1191,10 +1191,11 @@ async def _refresh_entry(guild,channel=None):
 async def repair(guild,changed,failed):
     start=unique(guild.categories,'start-here')
     if not start:raise ServerMessageError('START HERE must exist before support setup.')
+    start=unique(guild.categories,'help-feedback') or start  # START HERE was split on 2026-12-22.
     entry=mapped(guild,'need-support');category=mapped(guild,'support-tickets',True);logs=mapped(guild,'ticket-logs')
     staff_categories=[c for c in guild.categories if alias(c.name) in STAFF_ALIASES]
     if len(staff_categories)>1:raise ServerMessageError('Multiple STAFF categories; review ticket log placement manually.')
-    if entry and entry.category and alias(entry.category.name) not in {'start-here','community'}:
+    if entry and entry.category and alias(entry.category.name) not in START_AREA|{'community'}:
         raise ServerMessageError('Need Support entry exists outside the public core. Review it before moving.')
     if category is None:category=await guild.create_category(CATEGORY_NAME,overwrites=private(guild),reason='GamerHQ private support tickets')
     else:category=await category.edit(name=CATEGORY_NAME,overwrites=private(guild,category),reason='GamerHQ ticket category privacy')

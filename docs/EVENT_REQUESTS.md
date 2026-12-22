@@ -22,7 +22,7 @@ by the Staging rollback check below.
 
 ## Member flow
 
-1. **Create Event** in `#create-event` (or `/lfg create`): team members get the
+1. **Create Event** in `#suggest-event` (or `/lfg create`): team members get the
    builder as before. Everyone else gets a private note with **Suggest an Event**.
    Need Support also shows **Suggest an Event** once the Event Manager role is set.
 2. The form asks for Game, Event title, Preferred day/time/timezone, How often

@@ -39,7 +39,7 @@ class MarketplaceTests(unittest.IsolatedAsyncioTestCase):
         db.set_setting(f'managed_channel_state:{self.guild.id}:haushaltscheck', json.dumps(dict(channel_id=channel.id, name=channel.name, category=category.id)))
         for _ in range(2):
             await support.repair_support(self.guild, [])
-        self.assertEqual(category.name, '🛒 MARKETPLACE')
+        self.assertEqual(category.name, '🛍️ DEALS & SHOPPING')
         self.assertIs(support.resource(self.guild, 'partners-benefits', True), category)
         self.assertIs(support.resource(self.guild, 'electricity'), channel)
         self.assertEqual(channel.name, '🇩🇪・electricity')

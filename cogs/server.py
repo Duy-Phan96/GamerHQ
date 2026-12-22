@@ -58,8 +58,9 @@ def _channel_alias(name: str) -> str:
     name = name.lower().strip()
     # GamerHQ channels can be decorated, e.g. "🎮・choose-your-games".
     # Keep only ASCII letters/numbers/hyphens so {choose-your-games} stays stable.
-    name = re.sub(r"[^a-z0-9_-]+", "", name)
-    return name.strip("-_")
+    name = re.sub(r"[^a-z0-9_-]+", "", name).strip("-_")
+    from services.onboarding_service import RENAMED
+    return RENAMED.get(name, name)
 
 
 def resolve_channel_placeholders(guild: discord.Guild, text: str) -> str:

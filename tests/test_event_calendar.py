@@ -65,7 +65,7 @@ class EventCalendarTests(unittest.IsolatedAsyncioTestCase):
                                links={str(i): "https://discord.com/channels/1/2/3" for i in range(60)})
         self.assertLessEqual(len(text), 2000)
         self.assertIn("more in #public-events", text)
-        self.assertTrue(text.rstrip().endswith("#create-event."))
+        self.assertTrue(text.rstrip().endswith("#suggest-event."))
 
     async def test_ensure_channel_needs_events_category_and_never_duplicates(self):
         db.set_setting(calendar.channel_key(self.guild.id), "")
