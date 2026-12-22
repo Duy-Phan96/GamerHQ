@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc52] - 2026-12-22
+
+Skill upgrade on the RC51 image: Event Manager 0.1.13 → 0.1.15. Host code of #738 and the Production release by approval. Staging-checked by the owner 2026-12-22.
+
+- **Join once for recurring events** (Event Manager 0.1.14): **Join** on a public recurring event registers for every upcoming session; **Leave** skips one session, **Leave Event Permanently** ends it.
+- **Say Thanks in fixed meeting places and the event chat** (Event Manager 0.1.15 + #738): events in an existing voice channel such as Chill Lounge count voice time there and get the 🙏 **Say Thanks** button once per session; events with a private event chat get the button there too. Say Thanks must be on (Skills → XP & Progression → Configure → Say Thanks).
+- **Production release by approval**: a new version on `main` waits in GitHub for **Approve and deploy**; the server builds, switches and checks itself ([guide](docs/PRODUCTION_RELEASE_BUTTON.md)).
+
 ## [1.0.0-beta.2-rc51] - 2026-12-22
 
 Host-only on the RC50 image; Skills unchanged. Code of #732, #731, #734 and #733 on RC50, Staging-checked by the owner 2026-12-22 (Bronze IV shown). No bot post yet (announce after acceptance).
