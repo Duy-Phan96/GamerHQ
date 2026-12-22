@@ -90,7 +90,7 @@ def payload(guild, event, start_at, minutes, *, place=None, card_url=None):
     if place is not None:
         data["channel"] = place.id
     else:
-        data["location"] = (card_url or "GamerHQ Discord · #public-events")[:100]
+        data["location"] = (card_url or "GamerHQ Discord · #events")[:100]
     return data
 
 
