@@ -18,13 +18,14 @@ fail() { echo "ZIEL_FEHLER: $*" >&2; exit 1; }
 
 declare -A IDS=([gamerhq]=1000 [amazonbot]=1001 [gamerhq-staging-bridge]=1002)
 declare -A HOMES=([gamerhq]=/home/gamerhq [amazonbot]=/home/amazonbot [gamerhq-staging-bridge]=/var/lib/gamerhq-staging-bridge)
-# amazonbot has no subordinate range on the source server.
-declare -A SUBIDS=([gamerhq]=100000 [gamerhq-staging-bridge]=231072)
+declare -A SUBIDS=([gamerhq]=100000 [amazonbot]=165536 [gamerhq-staging-bridge]=231072)
 ACCOUNTS=(gamerhq amazonbot gamerhq-staging-bridge)
 
 for name in "${ACCOUNTS[@]}"; do
     for database in passwd group; do
         owner="$(getent "$database" "${IDS[$name]}" | cut -d: -f1 || true)"
+        # AlmaLinux cloud images ship an unused default account with UID 1000.
+        [[ "$owner" != almalinux ]] || fail "Standardkonto des Images belegt ID ${IDS[$name]}; auf einem frischen Server entfernen mit: userdel -r almalinux"
         [[ -z "$owner" || "$owner" == "$name" ]] || fail "$database: ID ${IDS[$name]} gehoert schon $owner"
     done
 done
@@ -48,7 +49,7 @@ for name in "${ACCOUNTS[@]}"; do
     [[ "$(id -u "$name")" == "${IDS[$name]}" && "$(id -g "$name")" == "${IDS[$name]}" ]] || fail "falsche UID/GID fuer $name"
     for file in /etc/subuid /etc/subgid; do
         sed -i "/^$name:/d" "$file"
-        [[ -z "${SUBIDS[$name]:-}" ]] || echo "$name:${SUBIDS[$name]}:65536" >> "$file"
+        echo "$name:${SUBIDS[$name]}:65536" >> "$file"
     done
 done
 usermod -aG docker gamerhq

@@ -99,7 +99,7 @@ report() {
     head1 'Benutzer und Isolation'
     getent passwd | awk -F: '($3 >= 1000 && $3 < 65000) || /gamerhq/ {print $1, "uid=" $3, "gid=" $4, "home=" $6, "shell=" $7}'
     getent group docker | awk -F: '{print "Gruppe docker: " $4}'
-    grep -h gamerhq /etc/subuid /etc/subgid 2>/dev/null
+    grep -H . /etc/subuid /etc/subgid 2>/dev/null
     echo "Linger: $(ls /var/lib/systemd/linger 2>/dev/null | tr '\n' ' ')"
     echo "Python: $(find /usr/bin /usr/local/bin -maxdepth 1 -name 'python3*' -not -name '*config*' 2>/dev/null | sort | tr '\n' ' ')"
 
