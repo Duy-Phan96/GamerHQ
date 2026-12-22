@@ -1,14 +1,18 @@
 # Commands
 
-Generated from current discord.py command group objects, without bot login or command synchronization. Runtime `/server health` Details shows the deployed inventory.
+Reviewed against the command definitions in `cogs/` on 2026-12-22, without bot login or command synchronization. Runtime `/server health` Details shows the deployed inventory.
 
 ## Member commands
 
 - `/game select` — Add or remove one of your game roles.
 - `/game suggest` — Suggest a game that GamerHQ should add.
 - `/lfg create` — Event team (owner, admins, Event Managers): create a scheduled event. Other members get **Suggest an Event** (private request to the event team).
-- `/lfg join-code` — Join a private GamerHQ event using its invite code.
-- `/lfg manage` — Manage or cancel only events you created.
+- `/lfg join`, `/lfg leave` — Join the next session; leave a one-time event or skip the next session of a recurring one.
+- `/lfg attendance` — Plan attendance for upcoming sessions.
+- `/lfg invitations` — Review your pending event invitations.
+- `/lfg join-code` — Join a migrated private session using its existing invite code.
+- `/lfg manage`, `/lfg edit`, `/lfg participants`, `/lfg active` — Open, edit, staff, pause or resume an event you may manage (Event Managers: all events).
+- `/profile [member]` — Privately show a member profile; your own opens **My Progression**.
 - `/voice manage` — Manage your own Create Voice room; staff may select a room.
 
 ## Moderator / Staff actions
@@ -25,6 +29,9 @@ compatibility. See [operations](PRODUCTION_OPERATIONS.md).
 - `/server manage` — Owner/admin: five areas, Server & Structure, Members, Community Features, Logs and Help. Exact buttons: [ADMIN_MENUS.md](ADMIN_MENUS.md).
 - `/lfg creation-policy` — Manage Server: who creates events, *Event team only* (default, members suggest) or *Everyone*.
 - `/lfg streamer-hub-setup` — Manage Server: create or repair the Streamer area (🎥 Streamer role, STREAMERS category with guide, calendar, events, cards and the streamer lounge forum). See [Streamer Hub](STREAMER_HUB.md).
+- `/lfg default-title`, `/lfg default-reminder` — Server defaults for new events.
+- `/lfg cleanup`, `/lfg convert-schedule` — Administrator: review retained chats of deleted events; review an imported recurring schedule.
+- `/applications configure` — Owner: open or pause team recruitment.
 - `/server dev` — Owner only: Self-Test, Health, Configuration Preview, Reconcile, Repair, Duplicate Scan, Legacy Game Migration and Production Doctor CLI guidance.
 - `/deals import-gocdkeys` — Owner/admin: choose promotion_type AUTO (default), DEAL or GIVEAWAY; paste 1–10 partner links into the modal, review paginated results, optionally Edit Titles/notes, then Post New Promotions or Cancel. URL duplicates and existing delivery claims are skipped. See [manual import](GOCDKEYS.md#manual-batch-import).
 
@@ -60,7 +67,7 @@ See [production operations](PRODUCTION_OPERATIONS.md) for the preferred workflow
 
 `/server setup` is owner-only. Health, cleanup and the pinned-message editor check owner/admin access; other administrative commands retain their Administrator checks. Moderator permissions alone do not grant message-editor access. Destructive Game Area/library actions require their existing previews/confirmations. General member commands never grant server administration.
 
-Persistent components include game/role selectors, LFG cards/invites/proposals, suggestions and support ticket entry/actions. Temporary Voice panels can be reopened after restart. Community Events, Tournaments and Giveaways have separate boards; LFG event commands are active. No XP or development/debug commands are registered.
+Persistent components include game/role selectors, LFG cards/invites/proposals, suggestions and support ticket entry/actions. Temporary Voice panels can be reopened after restart. Community Events, Tournaments and Giveaways have separate boards; LFG event commands are active. XP has no slash command of its own: open **My Progression** from `/profile` or `#xp-progression`.
 
 If a partner mapping/channel is missing, `/server sync-support` omits that destination from the overview and reports incomplete setup. `/server health` identifies missing mappings; `/server reconcile` links them; owner setup creates only genuinely missing resources. Sync does not create replacement channels.
 
