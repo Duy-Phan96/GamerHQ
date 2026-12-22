@@ -23,23 +23,25 @@ class CategorySpec:
     private: bool = False
 
 
+# Owner decision 2026-12-22: target layout, top to bottom. New servers are built in
+# this order; services/channel_layout.py brings existing servers to it once.
+# Renamed channels keep their logical keys (onboarding_service.RENAMED).
 SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
-    CategorySpec("🎮 GAMES", ()),
     CategorySpec(
         "👋 START HERE",
         (
             ChannelSpec("👋・welcome"),
             ChannelSpec("📜・rules"),
             ChannelSpec("📢・announcements"),
+            ChannelSpec("📘・guide"),
+        ),
+    ),
+    CategorySpec(
+        "⚙️ SET UP YOUR PROFILE",
+        (
             ChannelSpec("🎮・choose-your-games"),
             ChannelSpec("👤・choose-your-roles"),
-            ChannelSpec("📘・guide"),
-            # Owner 2026-12-20: own FAQ channel; replaces #looking-for-group in START HERE.
-            ChannelSpec("❓・faq"),
             ChannelSpec("🏆・xp-progression"),
-            # Owner wish 2026-12-17: #suggestions lives in START HERE.
-            ChannelSpec("💡・suggestions"),
-            ChannelSpec("🆘・need-support"),
         ),
     ),
     CategorySpec(
@@ -48,22 +50,16 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
             ChannelSpec("💬・general"),
             # Owner wish 2026-12-17: the shared gaming chat sits in COMMUNITY after #general.
             ChannelSpec("🎮・gaming-chat"),
-            ChannelSpec("💭・discussions", "forum"),
-            ChannelSpec("🌍・hobbies", "forum"),
-            ChannelSpec("🌱・newbies"),
+            # #newbies was merged into #introductions (2026-12-22): never created
+            # again, an existing one stays until the owner archives it.
             ChannelSpec("👋・introductions"),
             ChannelSpec("📇・membercards"),
-
+            ChannelSpec("💭・discussions", "forum"),
+            ChannelSpec("🌍・hobbies", "forum"),
             ChannelSpec("🤖・bot-commands"),
         ),
     ),
-    CategorySpec("🛒 MARKETPLACE", (ChannelSpec("📰・gaming-news"), ChannelSpec("🔥・gaming-deals"), ChannelSpec("🎁・free-games"), ChannelSpec("🛒・amazon"), ChannelSpec("🤖・ai-tools"), ChannelSpec("🇩🇪・electricity"))),
-    CategorySpec("🔒 AFFILIATE STATS", (ChannelSpec("💸・purchases"), ChannelSpec("🏆・buyer-ranking")), private=True),
-    CategorySpec("🎫 SUPPORT TICKETS", (), private=True),
-    # Owner wish 2026-12-21: own support category (logical key support-area; the
-    # retired #support-gamerhq board keeps its old settings). See services/support_area.py.
-    CategorySpec("💜 SUPPORT GAMERHQ", (ChannelSpec("💎・server-boosters"), ChannelSpec("📣・server-promotion"), ChannelSpec("💝・donations"))),
-    CategorySpec("🏆 EVENTS", (ChannelSpec("📅・create-event"), ChannelSpec("🌐・public-events"), ChannelSpec("🎉・community-events"), ChannelSpec("🏆・tournaments"), ChannelSpec("🎁・giveaways"))),
+    CategorySpec("🏆 EVENTS", (ChannelSpec("🎉・events"), ChannelSpec("✨・suggest-event"), ChannelSpec("🏆・tournaments"), ChannelSpec("🎁・giveaways"))),
     CategorySpec(
         "🔊 VOICE CHANNELS",
         (
@@ -73,6 +69,21 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
             ChannelSpec("😴 AFK", "voice"),
         ),
     ),
+    CategorySpec("🎮 GAMES", ()),
+    CategorySpec("🛍️ DEALS & SHOPPING", (ChannelSpec("📰・gaming-news"), ChannelSpec("🔥・gaming-deals"), ChannelSpec("🎁・free-games"), ChannelSpec("🛒・amazon"), ChannelSpec("🤖・ai-tools"), ChannelSpec("🇩🇪・electricity"))),
+    # Owner wish 2026-12-21: own support category (logical key support-area; the
+    # retired #support-gamerhq board keeps its old settings). See services/support_area.py.
+    CategorySpec("💜 SUPPORT GAMERHQ", (ChannelSpec("💎・server-boosters"), ChannelSpec("🗳️・vote-for-gamerhq"), ChannelSpec("💝・donations"))),
+    CategorySpec(
+        "🆘 HELP & FEEDBACK",
+        (
+            ChannelSpec("❓・faq"),
+            ChannelSpec("🆘・need-support"),
+            ChannelSpec("💡・suggestions"),
+        ),
+    ),
+    CategorySpec("🔒 AFFILIATE STATS", (ChannelSpec("💸・purchases"), ChannelSpec("🏆・buyer-ranking")), private=True),
+    CategorySpec("🎫 SUPPORT TICKETS", (), private=True),
     CategorySpec(
         "🔒 STAFF",
         (
@@ -91,9 +102,10 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
 
 
 def normalize_name(name: str) -> str:
+    from services.onboarding_service import canonical
     value = name.casefold().replace("・", "-")
-    value = re.sub(r"[^a-z0-9]+", "-", value)
-    return value.strip("-")
+    value = re.sub(r"[^a-z0-9]+", "-", value).strip("-")
+    return canonical(name, value)
 
 
 def _find_category(guild: discord.Guild, spec: CategorySpec) -> discord.CategoryChannel | None:
@@ -247,7 +259,7 @@ def render_summary(guild: discord.Guild, report: dict) -> str:
         )
     lines.extend([
         "",
-        "Setup organizes the core boards, shared GAMES and EVENTS, publishes the central guide, and configures private suggestions. It repairs Support and MARKETPLACE, public gaming-news/gaming-deals/free-games and private AFFILIATE STATS purchases/buyer-ranking with managed pins, and ensures hoisted Music Bots/Gaming Bots groups below Staff. Instant Gaming uses INSTANT_GAMING_BOT_ID. Streamer repair hides managed legacy discovery channels; Twitch controls remain disabled unless STREAMER_HUB_ENABLED is explicitly enabled.",
+        "Setup organizes the core boards, shared GAMES and EVENTS, publishes the central guide, and configures private suggestions. It repairs Support and DEALS & SHOPPING, public gaming-news/gaming-deals/free-games and private AFFILIATE STATS purchases/buyer-ranking with managed pins, and ensures hoisted Music Bots/Gaming Bots groups below Staff. Instant Gaming uses INSTANT_GAMING_BOT_ID. Streamer repair hides managed legacy discovery channels; Twitch controls remain disabled unless STREAMER_HUB_ENABLED is explicitly enabled.",
     ])
     return "\n".join(lines)
 

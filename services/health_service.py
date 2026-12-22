@@ -6,7 +6,7 @@ import time
 import discord
 import config
 from database import db
-from services.onboarding_service import alias
+from services.onboarding_service import alias, START_AREA
 from services.community_structure_service import core_channel, lfg_target
 from services.server_service import ServerMessageError
 from services.operation_context import read_scope, fetch_message, measured
@@ -80,10 +80,12 @@ async def _scan(guild, bot=None, *, messages=True):
         required = {'gamerhq:roles:select','gamerhq:roles:membercard','gamerhq:roles:suggest','gamerhq:suggestions:submit','gamerhq:suggestions:ACCEPTED','gamerhq:tickets:create','gamerhq:tickets:take','gamerhq:tickets:wait','gamerhq:tickets:close','gamerhq:offers:electricity'}
         add('Persistent controls','WARN' if not required <= ids else 'PASS','Restart/cog registration needs review.' if not required <= ids else f'{len(views)} persistent views registered; suggestion entry/review available.')
     groups = {
-        'start-here': ['welcome','rules','announcements','choose-your-games','choose-your-roles','guide','faq','suggestions','need-support'],
+        'start-here': ['welcome','rules','announcements','guide'],
+        'set-up-your-profile': ['choose-your-games','choose-your-roles','xp-progression'],
         'games': [],
-        'community': ['newbies','general','gaming-chat','introductions','membercards','bot-commands','xp-progression'],
-        'events': ['create-event','public-events','community-events','tournaments','giveaways'],
+        'community': ['general','gaming-chat','introductions','membercards','bot-commands'],
+        'events': ['public-events','create-event','tournaments','giveaways'],
+        'help-feedback': ['faq','need-support','suggestions'],
     }
     channels = {}
     from services.channel_change_service import removed
@@ -94,7 +96,7 @@ async def _scan(guild, bot=None, *, messages=True):
         categories = [mapped_category] if isinstance(mapped_category, discord.CategoryChannel) else [c for c in guild.categories if alias(c.name)==group]
         intentionally_removed_category = db.get_setting(f'managed_category_removed:{guild.id}:{group}') == '1'
         state = ('PASS' if len(categories)==1 else 'INFO' if intentionally_removed_category and not categories
-                 else 'MANUAL_REVIEW' if len(categories)>1 else 'REPAIRABLE' if group=='events' else 'CRITICAL')
+                 else 'MANUAL_REVIEW' if len(categories)>1 else 'REPAIRABLE' if group in {'events','set-up-your-profile','help-feedback'} else 'CRITICAL')
         detail = ('Intentionally removed; explicit owner setup can restore it.' if state == 'INFO'
                   else f'{len(categories)} category matches.')
         add(group.upper(), state, detail)
@@ -113,7 +115,7 @@ async def _scan(guild, bot=None, *, messages=True):
                 add(name,'MANUAL_REVIEW','Existing channel needs review. Open /server reconcile to review matches; nothing has changed.'); continue
             channels[name]=channel
             if not channel:
-                add(name,'REPAIRABLE' if name in {'guide','suggestions','bot-commands','gaming-chat','welcome','newbies','community-events','create-event','public-events','membercards','xp-progression'} else 'MANUAL_REVIEW','Expected channel is missing.'); continue
+                add(name,'REPAIRABLE' if name in {'guide','suggestions','bot-commands','gaming-chat','welcome','newbies','create-event','public-events','membercards','xp-progression'} else 'MANUAL_REVIEW','Expected channel is missing.'); continue
             if not db.get_setting(f'managed_channel:{guild.id}:{name}') and name not in {'welcome', 'newbies', 'rules', 'announcements', 'general', 'introductions'}:
                 add(f'{name} mapping', 'RECONCILE', 'Existing channel needs linking. Run /server reconcile; no duplicate will be created.')
             default_parent = categories[0] if len(categories) == 1 else channel.category
@@ -121,7 +123,7 @@ async def _scan(guild, bot=None, *, messages=True):
             wanted_name = desired_channel_name(guild, name, channel.name)
             issue = channel.category_id != getattr(wanted_parent, 'id', channel.category_id) or channel.name != wanted_name
             add(name,'REPAIRABLE' if issue else 'PASS','Managed runtime state differs from Discord.' if issue else f'Channel {channel.id}; current Discord layout is accepted.')
-            if group=='start-here' or name in {'suggestions','xp-progression'}:
+            if group in START_AREA:
                 everyone=channel.overwrites_for(guild.default_role)
                 posting = everyone.send_messages is not False or any(o.send_messages is True and t!=guild.me and not (t in guild.roles and (t.permissions.administrator or t.permissions.manage_messages or t.permissions.manage_guild or t.permissions.moderate_members)) for t,o in channel.overwrites.items())
                 if posting: add(f'{name} permissions','REPAIRABLE','Normal posting is not fully disabled.')
@@ -162,7 +164,7 @@ async def _scan(guild, bot=None, *, messages=True):
         current, ordered = event_order(guild, guild.channels)
         correct = [c.id for c in current] == [c.id for c in ordered]
         add('EVENTS order', 'PASS' if correct else 'REPAIRABLE',
-            'Create Event, Public Events, Community Events, Tournaments, Giveaways order OK (LFG placement follows its own policy).' if correct else 'Owner Repair restores managed event order.')
+            'Events, Suggest Event, Tournaments, Giveaways order OK (LFG placement follows its own policy).' if correct else 'Owner Repair restores managed event order.')
     except ServerMessageError:
         add('EVENTS order', 'MANUAL_REVIEW', 'Ambiguous event channels; no automatic merge.')
     from services.support_service import resolve as support_resource, CHANNEL_NAME
@@ -216,7 +218,7 @@ async def _scan(guild, bot=None, *, messages=True):
         correct = all([c.id for c in current] == [c.id for c in ordered] for current, ordered in plans)
         add('Partner channel order', 'PASS' if correct else 'REPAIRABLE',
             'Compared to default/adopted order; explicit sync restores desired state.')
-        add('MARKETPLACE', 'PASS' if partners and partners.name == '🛒 MARKETPLACE' else 'REPAIRABLE', 'Owner setup creates/reuses the mapped partner category.')
+        add('MARKETPLACE', 'PASS' if partners and alias(partners.name) == 'marketplace' else 'REPAIRABLE', 'Owner setup creates/reuses the mapped partner category.')
         for name, display in PARTNER_CHANNELS.items():
             if removed(guild, name):
                 continue
@@ -462,7 +464,7 @@ async def _scan(guild, bot=None, *, messages=True):
         f'{usable_games} games have a usable role in the server cache.' if usable_games else
         'Members cannot choose a game yet. Review game visibility and role mappings in Manage Visible Games.')
     if not any(f.name.startswith('Game') and f.state!='PASS' for f in findings): add('Game Areas','PASS',f'{len(mapped)} area mappings checked.')
-    known_categories={'gaming','start-here','community','events','staff','staff-area','moderators','moderator','mods','mod','team','streamers','gamerhq-streamers','voice-channels','support-gamerhq','support-tickets','partners-benefits','marketplace'}
+    known_categories=START_AREA|{'gaming','start-here','community','events','staff','staff-area','moderators','moderator','mods','mod','team','streamers','gamerhq-streamers','voice-channels','support-gamerhq','support-tickets','partners-benefits','marketplace'}
     unknown=[c for c in guild.categories if c.id not in mapped and c.id not in game_parent_ids and alias(c.name) not in known_categories]
     if unknown: add('Unknown categories','MANUAL_REVIEW',f'{len(unknown)} unmapped categories retained; may include legitimate custom/Streamer areas.')
     for row in temps:

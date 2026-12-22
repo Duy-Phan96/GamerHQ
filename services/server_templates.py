@@ -26,10 +26,10 @@ class ServerTemplate:
 
 GAMERHQ = ServerTemplate('gamerhq-gaming-community', 'GamerHQ Gaming Community', (
     'welcome', 'rules', 'guide', 'choose-your-roles', 'choose-your-games', 'create-event',
-    'community-events', 'suggestions', 'need-support', 'manage-voice', 'applications',
+    'suggestions', 'need-support', 'manage-voice', 'applications',
 ), staff_access=True, recommended_onboarding_categories=(
-    'start-here', 'community', 'partners-benefits', 'events',
-), recommended_onboarding_voice=('chill-lounge', 'afk', 'create-voice'), system_message_channel='newbies')
+    'start-here', 'set-up-your-profile', 'community', 'partners-benefits', 'events', 'help-feedback',
+), recommended_onboarding_voice=('chill-lounge', 'afk', 'create-voice'), system_message_channel='introductions')
 TEMPLATES = (GAMERHQ,)
 AFFILIATE_RESOURCES = frozenset({'affiliate-stats', 'ig-purchases', 'ig-buyer-ranking'})
 OPTIONAL_CATEGORIES = frozenset({'partners-benefits', 'affiliate-stats'})
@@ -49,7 +49,7 @@ def scope_structure(structure, template):
         if row.get('skill_protected'):
             mandatory_event = (row['kind'] == 'category' and row['name'] == 'events'
                                or row['kind'] == 'text' and row['name'] in
-                               {'create-event', 'public-events', 'looking-for-group', 'community-events'})
+                               {'create-event', 'public-events', 'looking-for-group'})
             if mandatory_event:
                 row.update(bulk_action='skip', template_boundary='Core event conflict',
                            reason='Required EVENTS resource conflicts with a Skill-owned binding. Review the shared category and Core board identities; nothing will be overwritten.')
@@ -214,6 +214,15 @@ async def preview(guild, owner, template, bot=None):
             draft['follow_up'] += await gaming_chat_post.pending(guild, bot)
         except Exception:
             log.debug('Gaming chat post preview unavailable guild=%s', guild.id, exc_info=True)
+    from services import channel_layout
+    try:
+        if {'set-up-your-profile', 'help-feedback'} <= {row['name'] for row in structure['rows']}:
+            draft['follow_up'] += channel_layout.pending(guild)
+            from services import streamer_area
+            if streamer_area.active(guild):
+                draft['follow_up'] += streamer_area.pending(guild)
+    except Exception:
+        log.warning('Channel layout preview unavailable guild=%s', guild.id, exc_info=True)
     from services import channel_labels
     try:
         draft['follow_up'] += channel_labels.pending(guild)
@@ -551,6 +560,15 @@ async def apply(guild, owner, draft, bot=None):
         # roles find free slots below Discord's 250-role limit.
         from services import role_dividers as dividers_first
         await dividers_first.remove_retired_lfg(guild, changed, failed)
+        # Owner 2026-12-22: names, categories and order, once and with one Undo.
+        # First, so every later step already sees the final places.
+        if {'set-up-your-profile', 'help-feedback'} <= names:
+            from services import channel_layout
+            await channel_layout.ensure(guild, changed, failed, actor_id=owner.id)
+            # Only an area the owner already set up; the guide moves into #streamer-lounge.
+            from services import streamer_area
+            if streamer_area.active(guild):
+                await streamer_area.ensure(guild, changed, failed)
         if 'xp-progression' in names:
             from services.progression_structure import sync as sync_progression
             await sync_progression(guild, bot, changed, failed, actor_id=owner.id, create_channel=False)

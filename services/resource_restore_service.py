@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import discord
 
 from database import db
+from services.onboarding_service import START_AREA
 from services.server_service import ServerMessageError
 from services.server_setup_service import SERVER_BLUEPRINT, normalize_name
 
@@ -50,6 +51,9 @@ def preview(guild, owner, name):
     if row is None:
         raise ServerMessageError("This removed resource has no safe default restore definition.")
     parent_raw = db.get_setting(row["parent"])
+    if not parent_raw and row["parent"].rsplit(":", 1)[-1] in START_AREA:
+        # START HERE was split on 2026-12-22; before Apply Template it is still the only parent.
+        parent_raw = db.get_setting(f"managed_category:{guild.id}:start-here")
     parent = guild.get_channel(int(parent_raw)) if parent_raw and str(parent_raw).isdigit() else None
     if not isinstance(parent, discord.CategoryChannel):
         raise ServerMessageError("Restore/link the parent category first.")

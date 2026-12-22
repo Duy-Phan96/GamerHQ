@@ -63,12 +63,12 @@ class StructureTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(lfg.mention, structure.guide_text(self.guild))
         self.assertNotIn(per_game.mention, structure.guide_text(self.guild))
 
-    def test_blueprint_has_faq_after_guide_and_no_lfg(self):
-        # Owner 2026-12-20: #faq replaces the retired #looking-for-group in START HERE.
+    def test_blueprint_has_faq_in_help_and_no_lfg(self):
+        # Owner 2026-12-20: #faq replaces the retired #looking-for-group; 2026-12-22: HELP & FEEDBACK.
         placed = {onboarding.alias(channel.name): onboarding.alias(category.name)
                   for category in setup.SERVER_BLUEPRINT for channel in category.channels}
         self.assertNotIn('looking-for-group', placed)
-        self.assertEqual(placed['faq'], 'start-here')
+        self.assertEqual(placed['faq'], 'help-feedback')
 
     async def test_old_events_default_moves_once_but_other_adopted_destination_is_preserved(self):
         from services import structure_adoption_service as runtime
@@ -168,6 +168,7 @@ class StructureTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(cards.overwrites[self.guild.me].send_messages)
 
     async def test_community_events_reuses_lfg_builder_and_refresh_is_idempotent(self):
+        self.guild.add_channel('🎉・community-events', self.start)  # Existing channel, merged 2026-12-22.
         await setup.repair_server(self.guild, self.bot)
         events = structure.core_channel(self.guild, 'community-events')
         self.assertIsNotNone(events)

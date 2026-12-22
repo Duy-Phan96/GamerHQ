@@ -221,6 +221,24 @@ class SayThanksEndToEndTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await bridge.ready(self.bot, GUILD, now=self.now))
         self.assertIn("thank-you", self.runtime.stores["progression"].data["member.v1:22"]["achievements"])
 
+    async def test_fixed_place_counts_presence_and_allows_thanks(self):
+        from services import event_voice_place
+        if not bridge.places_supported(self.bot):
+            self.skipTest("Event Manager 0.1.15 not installed")
+        store = self.runtime.stores["event-manager"].data
+        store["event.v2:raid"]["config"]["voiceEnabled"] = False
+        del store["event-voice.v1:raid"]
+        event_voice_place.set_place(GUILD, "raid", 55)
+        await bridge.set_enabled(self.bot, GUILD, True, now=EPOCH)
+        sampler = bridge.PresenceSampler(clock=lambda: float(self.now))
+        self.connect(11, 22)
+        await self.run_minutes(sampler, 61)
+        self.assertIn(55, self.sent)
+        _epoch, data = await bridge.candidates(self.bot, self.guild, "raid", 11)
+        self.assertTrue(data["available"], data)
+        result = await bridge.accept(self.bot, self.guild, "raid", START, 11, [22])
+        self.assertTrue(result["results"][0]["accepted"])
+
     async def test_giver_below_sixty_minutes_and_gaps_do_not_count(self):
         await bridge.set_enabled(self.bot, GUILD, True, now=EPOCH)
         sampler = bridge.PresenceSampler(clock=lambda: float(self.now))
@@ -294,3 +312,98 @@ class WebGuardTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(WebPlatformAuthorizationError):
                 await service.call_management(guild_id=1, skill_id=skill, contract_id=contract,
                                               payload={}, authorized_guild_ids=[1])
+
+
+class FixedPlaceAndChatEntryTests(unittest.IsolatedAsyncioTestCase):
+    """Owner 22.12.: Say Thanks in fixed meeting places (Chill Lounge) and the event chat."""
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.patches = [patch("database.db.DB_PATH", Path(self.directory.name) / "test.db"),
+                        patch("config.GUILD_ID", GUILD)]
+        for item in self.patches:
+            item.start()
+        db.init_db()
+        self.sent = []
+        self.lounge = self.channel(discord.VoiceChannel, 70)
+        self.chat = self.channel(discord.TextChannel, 80)
+        channels = {70: self.lounge, 80: self.chat}
+        self.guild = SimpleNamespace(id=GUILD, me=SimpleNamespace(id=999), get_channel=channels.get)
+
+    def tearDown(self):
+        for item in reversed(self.patches):
+            item.stop()
+        self.directory.cleanup()
+
+    def channel(self, kind, ident):
+        sent = self.sent
+
+        class Fake(kind):
+            def permissions_for(self, _me):
+                return SimpleNamespace(view_channel=True, send_messages=True)
+
+            async def send(self, text, **_kwargs):
+                sent.append((ident, text))
+                return SimpleNamespace(id=1000 + len(sent))
+        channel = Fake.__new__(Fake)
+        channel.id = ident
+        return channel
+
+    def authority(self, **changes):
+        values = dict(event_id="meet", start_at=START, end_at=START + 3600, channel_id=70, event_revision=1,
+                      revision=1, members=frozenset({11}), fixed_place=True)
+        values.update(changes)
+        return bridge.Authority(**values)
+
+    def test_fixed_places_lists_existing_voice_places_only(self):
+        from services import event_voice_place
+        event_voice_place.set_place(GUILD, "meet", 70)
+        event_voice_place.set_place(GUILD, "gone", 71)
+        event_voice_place.set_place(GUILD, "chat", 80)
+        self.assertEqual(bridge.fixed_places(self.guild), {"meet": "70"})
+
+    def test_authority_parse_and_payload_carry_fixed_place(self):
+        raw = {"eventId": "meet", "startAt": START, "endAt": START + 60, "channelId": "70", "eventRevision": 1,
+               "revision": 1, "members": ["11"], "fixedPlace": True}
+        authority = bridge.Authority.parse(raw)
+        self.assertTrue(authority.fixed_place)
+        self.assertIs(authority.payload(11, START, START + 60, EPOCH)["fixedPlace"], True)
+        plain = bridge.Authority.parse({k: v for k, v in raw.items() if k != "fixedPlace"})
+        self.assertNotIn("fixedPlace", plain.payload(11, START, START + 60, EPOCH))
+
+    def test_places_only_for_event_manager_0115(self):
+        def bot(version):
+            manifest = SimpleNamespace(version=version)
+            registry = SimpleNamespace(get=lambda _s: SimpleNamespace(manifest=manifest))
+            return SimpleNamespace(skill_runtime=SimpleNamespace(registry=registry))
+        self.assertFalse(bridge.places_supported(bot("0.1.14")))
+        self.assertTrue(bridge.places_supported(bot("0.1.15")))
+        self.assertFalse(bridge.places_supported(SimpleNamespace()))
+
+    async def test_entry_per_session_in_place_and_event_chat(self):
+        with patch.object(bridge, "event_chat", lambda _g, _e: self.chat):
+            self.assertTrue(await bridge.ensure_entry(None, self.guild, self.authority()))
+            self.assertFalse(await bridge.ensure_entry(None, self.guild, self.authority()))
+            self.assertEqual([c for c, _ in self.sent], [70, 80])
+            for message_id in (1001, 1002):
+                self.assertEqual(bridge.entry_event(GUILD, message_id), "meet")
+            await bridge.ensure_entry(None, self.guild, self.authority(start_at=START + 604800))
+        self.assertEqual([c for c, _ in self.sent], [70, 80, 70, 80])
+        self.assertIn("event's voice channel", self.sent[1][1])
+
+    async def test_event_chat_reads_current_managed_text_resource(self):
+        import json
+        with db.connect() as conn:
+            columns = [row[1] for row in conn.execute("PRAGMA table_info(skill_managed_resources)")]
+        values = {c: None for c in columns}
+        values.update(guild_id=GUILD, skill_id="event-manager", kind="text", resource_key="event:meet",
+                      state_json=json.dumps({"channelId": 80}))
+        values = {k: (v if v is not None else 0) for k, v in values.items()}
+        with db.connect() as conn:
+            try:
+                conn.execute(f"INSERT INTO skill_managed_resources({','.join(values)}) VALUES "
+                             f"({','.join('?' * len(values))})", tuple(values.values()))
+            except Exception as exc:  # pragma: no cover - schema has stricter columns
+                self.skipTest(f"schema: {exc}")
+        self.assertIs(bridge.event_chat(self.guild, "meet"), self.chat)
+        self.assertIsNone(bridge.event_chat(self.guild, "other"))

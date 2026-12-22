@@ -2633,10 +2633,20 @@ class ServerTemplatesView(Menu):
         self.action('Skills', self.skills)
         self.action('Host Permission Check', self.host_permissions)
         self.action('Review System Messages', self.system_messages, row=1)
+        self.action('Archive Merged Channels', self.archive_channels, row=1)
         self.action('Back to Management', self.back_to_management, row=1)
 
     async def back_to_management(self, interaction):
         await interaction.response.edit_message(content=TITLE, view=ManagementView(self.guild, self.admin_id))
+
+    async def archive_channels(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
+        from services import channel_archive
+        draft = channel_archive.preview(self.guild, interaction.user)
+        await interaction.response.edit_message(
+            content=channel_archive.text(draft), view=ArchiveMergedChannelsView(self.guild, self.admin_id, draft),
+            allowed_mentions=discord.AllowedMentions.none())
 
     async def system_messages(self, interaction):
         if not await self.interaction_check(interaction):
@@ -2742,6 +2752,49 @@ class TemplateSystemMessagesView(Menu):
             result = str(error) if isinstance(error, ServerMessageError) else "Update outcome could not be verified. Reopen review before retrying."
         view = ServerTemplatesView(self.guild, self.admin_id)
         await interaction.edit_original_response(content=result, view=view, allowed_mentions=discord.AllowedMentions.none())
+        self.stop()
+
+    @discord.ui.button(label="Back")
+    async def back(self, interaction, button):
+        if not await self.interaction_check(interaction):
+            return
+        view = ServerTemplatesView(self.guild, self.admin_id)
+        await interaction.response.edit_message(content=view.text(), view=view)
+        self.stop()
+
+
+class ArchiveMergedChannelsView(Menu):
+    def __init__(self, guild, actor_id, draft):
+        super().__init__(guild, actor_id)
+        self.draft = draft
+        self.finished = False
+        self.confirm.disabled = not draft["ready"]
+
+    async def interaction_check(self, interaction):
+        return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id
+
+    @discord.ui.button(label="Confirm Archive", style=discord.ButtonStyle.danger)
+    async def confirm(self, interaction, button):
+        if not await self.interaction_check(interaction):
+            return
+        if self.finished:
+            return await interaction.response.send_message(
+                "This review was already used. Open Archive Merged Channels again.", ephemeral=True)
+        self.finished = True
+        from services import channel_archive
+        await interaction.response.defer(ephemeral=True)
+        try:
+            archived, problems = await channel_archive.archive(self.guild, interaction.user, self.draft)
+            lines = [f"✅ Archived: {', '.join('#' + name for name in archived)}. "
+                     "Undo is in the Owner Change Log."] if archived else []
+            lines += [f"⚠️ {problem}." for problem in problems]
+            result = "\n".join(lines)
+        except (ServerMessageError, discord.HTTPException, TimeoutError) as error:
+            result = (str(error) if isinstance(error, ServerMessageError)
+                      else "The result could not be verified. Open Archive Merged Channels again.")
+        await interaction.edit_original_response(
+            content=result, view=ServerTemplatesView(self.guild, self.admin_id),
+            allowed_mentions=discord.AllowedMentions.none())
         self.stop()
 
     @discord.ui.button(label="Back")

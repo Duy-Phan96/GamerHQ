@@ -55,11 +55,13 @@ CHANNEL_MENTION_RE = re.compile(r"<#(\d+)>")
 
 def _channel_alias(name: str) -> str:
     """Normalize decorated Discord channel names to a stable admin placeholder."""
+    original = name
     name = name.lower().strip()
     # GamerHQ channels can be decorated, e.g. "🎮・choose-your-games".
     # Keep only ASCII letters/numbers/hyphens so {choose-your-games} stays stable.
-    name = re.sub(r"[^a-z0-9_-]+", "", name)
-    return name.strip("-_")
+    name = re.sub(r"[^a-z0-9_-]+", "", name).strip("-_")
+    from services.onboarding_service import canonical
+    return canonical(original, name)
 
 
 def resolve_channel_placeholders(guild: discord.Guild, text: str) -> str:

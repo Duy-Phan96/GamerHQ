@@ -1,9 +1,10 @@
 """Incremental core-board migration, invoked only by owner setup."""
 from database import db
-from services.onboarding_service import alias, unique, set_read_only, set_writable
+from services.onboarding_service import (alias, unique, set_read_only, set_writable, shown_name,
+                                         PUBLIC_AREA, START_AREA)
 from services.server_service import ServerMessageError, upsert_fixed_message
 
-EVENT_ORDER_BOARDS = ('create-event', 'public-events', 'community-events', 'tournaments', 'giveaways')
+EVENT_ORDER_BOARDS = ('public-events', 'create-event', 'tournaments', 'giveaways', 'community-events')
 # LFG remains a managed public entry point but is not part of EVENTS order.
 EVENT_BOARDS = (*EVENT_ORDER_BOARDS, 'looking-for-group')
 EVENTS_INTRO = (
@@ -91,12 +92,12 @@ def core_channel(guild, name):
                 raise ServerMessageError(f'MANUAL_REVIEW: #{name} is Skill-owned.')
             return channel
     channel = unique([c for c in guild.text_channels if c.category
-                      and alias(c.category.name) in {'start-here', 'community', 'events', 'games', 'gaming'}], name)
+                      and alias(c.category.name) in PUBLIC_AREA], name)
     if channel and name in EVENT_BOARDS and is_skill_channel(channel, owned):
         raise ServerMessageError(f'MANUAL_REVIEW: #{name} is Skill-owned.')
     if channel is None and name != 'looking-for-group' and any(alias(c.name) == name for c in guild.text_channels):
         raise ServerMessageError(f'MANUAL_REVIEW: #{name} exists outside the expected core categories. No duplicate created.')
-    if channel and (not channel.category or alias(channel.category.name) not in {'start-here', 'community', 'events', 'games', 'gaming'}
+    if channel and (not channel.category or alias(channel.category.name) not in PUBLIC_AREA
                     or channel.overwrites_for(guild.default_role).view_channel is False
                     or channel.category.overwrites_for(guild.default_role).view_channel is False):
         raise ServerMessageError(f'MANUAL_REVIEW: unmapped #{name} has an unexpected category/privacy pattern. No duplicate created.')
@@ -105,12 +106,12 @@ def core_channel(guild, name):
 
 def mention(guild, name):
     channel = core_channel(guild, name)
-    return channel.mention if channel else '#' + name
+    return channel.mention if channel else '#' + shown_name(name)
 
 
 def channel_link(guild, name):
     """Mention for a guide: core channel first, else the one channel of that name
-    anywhere (SUPPORT GAMERHQ, MARKETPLACE, STREAMERS). Plain #name if missing or ambiguous.
+    anywhere (SUPPORT GAMERHQ, DEALS & SHOPPING, STREAMERS). Plain #name if missing or ambiguous.
     Owner 2026-12-21: #server-boosters and the marketplace showed as plain text."""
     for find in (lambda: core_channel(guild, name), lambda: unique(guild.text_channels, name)):
         try:
@@ -119,7 +120,7 @@ def channel_link(guild, name):
             channel = None
         if channel:
             return channel.mention
-    return '#' + name
+    return '#' + shown_name(name)
 
 
 def guide_text(guild):
@@ -215,6 +216,8 @@ async def migrate_boards(guild, changed, failed):
     start, community = core_category(guild, 'start-here'), core_category(guild, 'community')
     if start is None or community is None:
         raise ServerMessageError('START HERE and COMMUNITY must exist before board migration.')
+    # START HERE was split; an older server keeps #suggestions there until Apply Template.
+    help_area = core_category(guild, 'help-feedback') or start
     games = core_category(guild, 'games')
     legacy_games = core_category(guild, 'gaming')
     if games and legacy_games and games.id != legacy_games.id:
@@ -310,10 +313,10 @@ async def migrate_boards(guild, changed, failed):
             failed.append(f'Existing #{name} not found; no replacement/history created.')
         if name == 'looking-for-group' and channels[name]:
             mark_lfg_layout(guild, channels[name], start)
-    for name, target in [('guide', start), ('suggestions', start), ('create-event', events), ('public-events', events), ('community-events', events)]:
+    for name, target in [('guide', start), ('suggestions', help_area), ('create-event', events), ('public-events', events), ('community-events', events)]:
         channel = channels[name]
-        if removed(guild, name):
-            continue
+        if removed(guild, name) or (name == 'community-events' and not channel):
+            continue  # #community-events was merged into #events: never created again.
         if not channel:
             # Visible but read-only from creation, including bot access.
             import discord
@@ -321,7 +324,7 @@ async def migrate_boards(guild, changed, failed):
             from services.onboarding_service import guide_overwrites
             empty = SimpleNamespace(guild=guild, name=name, overwrites={}, overwrites_for=lambda target: discord.PermissionOverwrite())
             overwrites = guide_overwrites(empty)
-            display = {'guide': '📘・guide', 'create-event': '📅・create-event', 'public-events': '🌐・public-events', 'community-events': '🎉・community-events'}.get(name, name)
+            display = {'guide': '📘・guide', 'create-event': '✨・suggest-event', 'public-events': '🎉・events'}.get(name, name)
             channel = await target.create_text_channel(display, overwrites=overwrites, reason='GamerHQ managed board')
             channels[name] = channel
             db.set_setting(resource_key(guild, name), channel.id)
@@ -399,7 +402,7 @@ async def recover_core_ids(guild):
         if not raw or not str(raw).isdigit():
             continue
         for channel in guild.text_channels:
-            if not channel.category or alias(channel.category.name) not in {'start-here','community'}:
+            if not channel.category or alias(channel.category.name) not in START_AREA | {'community'}:
                 continue
             try:
                 message = await channel.fetch_message(int(raw))

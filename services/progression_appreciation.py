@@ -78,6 +78,15 @@ def supports(bot):
     return True
 
 
+def places_supported(bot):
+    """Event Manager 0.1.15+ counts presence in Host fixed meeting places."""
+    try:
+        version = bot.skill_runtime.registry.get(EVENT_SKILL).manifest.version
+        return tuple(int(part) for part in version.split(".")[:3]) >= (0, 1, 15)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return False
+
+
 async def running(bot, guild_id):
     if not supports(bot):
         return False
@@ -147,6 +156,7 @@ class Authority:
     event_revision: int
     revision: int
     members: frozenset
+    fixed_place: bool = False
 
     @classmethod
     def parse(cls, raw):
@@ -163,19 +173,43 @@ class Authority:
                 or not all(isinstance(m, str) and m.isdecimal() and 0 < int(m) < 2**64 for m in members)):
             raise ValueError("Invalid Say Thanks authority.")
         return cls(raw["eventId"], raw["startAt"], raw["endAt"], int(channel),
-                   raw["eventRevision"], raw["revision"], frozenset(int(m) for m in members))
+                   raw["eventRevision"], raw["revision"], frozenset(int(m) for m in members),
+                   raw.get("fixedPlace") is True)
 
     def payload(self, member_id, observed_from, observed_until, epoch):
         return {"eventId": self.event_id, "startAt": self.start_at, "memberId": str(member_id),
                 "channelId": str(self.channel_id), "eventRevision": self.event_revision,
                 "revision": self.revision, "observedFrom": observed_from,
-                "observedUntil": observed_until, "epoch": epoch}
+                "observedUntil": observed_until, "epoch": epoch,
+                **({"fixedPlace": True} if self.fixed_place else {})}
+
+
+def fixed_places(guild):
+    """Host fixed meeting places {eventId: channelId} for this guild (bounded).
+
+    Only places whose voice or stage channel still exists are sent, so Event
+    Manager 0.1.15+ can count presence there instead of a temporary voice.
+    """
+    from services import event_voice_place
+    prefix = event_voice_place.key(guild.id, "")
+    with db.connect() as conn:
+        rows = conn.execute("SELECT key,value FROM settings WHERE key >= ? AND key < ? ORDER BY key LIMIT 200",
+                            (prefix, prefix + "\uffff")).fetchall()
+    places = {}
+    for key, value in rows:
+        event_id = key[len(prefix):]
+        if (key.startswith(prefix) and EVENT_ID.fullmatch(event_id) and isinstance(value, str)
+                and value.isdecimal() and 0 < int(value) < 2**64
+                and isinstance(guild.get_channel(int(value)), (discord.VoiceChannel, discord.StageChannel))):
+            places[event_id] = value
+    return places
 
 
 def confirmed_humans(guild, authority):
     """Allowed non-bot members currently connected to the exact channel."""
     channel = guild.get_channel(authority.channel_id)
-    if not isinstance(channel, discord.VoiceChannel) or channel.guild.id != guild.id:
+    if (not isinstance(channel, (discord.VoiceChannel, discord.StageChannel))
+            or channel.guild.id != guild.id):
         return frozenset()
     humans = set()
     for member in channel.members:
@@ -340,24 +374,73 @@ async def notify_unlocks(bot, guild, unlocked):
 ENTRY_TEXT = ("🙏 **Say Thanks**\nPlayed together for an hour? Thank the people who made this "
               "session great. The button works once you have spent 60 minutes in this voice "
               "channel during the session, until 2 hours after it ends.")
+CHAT_ENTRY_TEXT = ("🙏 **Say Thanks**\nPlayed together for an hour? Thank the people who made this "
+                   "session great. The button works once you have spent 60 minutes in the event's "
+                   "voice channel during the session, until 2 hours after it ends.")
 
 
-async def ensure_entry(bot, guild, authority):
-    """One persistent Say Thanks message in the event voice chat."""
-    key = entry_key(guild.id, authority.channel_id)
-    if db.get_setting(key):
-        return False
-    channel = guild.get_channel(authority.channel_id)
-    if not isinstance(channel, discord.VoiceChannel) or guild.me is None:
+def entry_event_key(guild_id, message_id):
+    return f"appreciation_entry_event:{int(guild_id)}:{int(message_id)}"
+
+
+def entry_event(guild_id, message_id):
+    """Event of a Say Thanks entry posted in a fixed place or an event chat."""
+    tenants.require_guild(guild_id)
+    value = db.get_setting(entry_event_key(guild_id, message_id))
+    return value if isinstance(value, str) and EVENT_ID.fullmatch(value) else None
+
+
+def event_chat(guild, event_id):
+    """The Event Manager's current private text chat of this event, if any."""
+    import json
+    with db.connect() as conn:
+        row = conn.execute("SELECT state_json FROM skill_managed_resources WHERE guild_id=? AND skill_id=? "
+                           "AND kind='text' AND resource_key=?", (guild.id, EVENT_SKILL, "event:" + event_id)).fetchone()
+    try:
+        state = json.loads(row[0]) if row else None
+        channel_id = int(state["channelId"]) if isinstance(state, dict) else None
+    except (KeyError, TypeError, ValueError):
+        return None
+    if channel_id is None or any(state.get(flag) for flag in ("creating", "retiring", "retired")):
+        return None
+    channel = guild.get_channel(channel_id)
+    return channel if isinstance(channel, discord.TextChannel) else None
+
+
+async def _post_entry(guild, channel, key, text, event_id=None):
+    if db.get_setting(key) or channel is None or guild.me is None:
         return False
     rights = channel.permissions_for(guild.me)
     if not (rights.view_channel and rights.send_messages):
         return False
     from cogs.progression_appreciation import SayThanksEntry
-    message = await channel.send(ENTRY_TEXT, view=SayThanksEntry(),
-                                 allowed_mentions=discord.AllowedMentions.none())
+    message = await channel.send(text, view=SayThanksEntry(), allowed_mentions=discord.AllowedMentions.none())
+    if event_id is not None:
+        db.set_setting(entry_event_key(guild.id, message.id), event_id)
     db.set_setting(key, str(message.id))
     return True
+
+
+async def ensure_entry(bot, guild, authority):
+    """Say Thanks entry in the event voice chat and in the event chat.
+
+    A temporary event voice gets one message for its lifetime. A fixed place
+    (e.g. a lounge) and the event chat outlive sessions, so they get one
+    message per session; the message id names the event there.
+    """
+    posted = False
+    voice = guild.get_channel(authority.channel_id)
+    if authority.fixed_place:
+        if isinstance(voice, (discord.VoiceChannel, discord.StageChannel)):
+            posted = await _post_entry(guild, voice, f"{entry_key(guild.id, voice.id)}:{authority.start_at}",
+                                       ENTRY_TEXT, authority.event_id)
+    elif isinstance(voice, discord.VoiceChannel):
+        posted = await _post_entry(guild, voice, entry_key(guild.id, voice.id), ENTRY_TEXT)
+    chat = event_chat(guild, authority.event_id)
+    if chat is not None:
+        posted = await _post_entry(guild, chat, f"{entry_key(guild.id, chat.id)}:{authority.start_at}",
+                                   CHAT_ENTRY_TEXT, authority.event_id) or posted
+    return posted
 
 
 async def cycle(bot, guild, sampler, cursors, *, now=None):
@@ -367,7 +450,9 @@ async def cycle(bot, guild, sampler, cursors, *, now=None):
     if epoch is None:
         sampler.clear(guild.id)
         return
-    response = await _call(bot, guild.id, EVENT_SKILL, em("authorities"), {"epoch": epoch})
+    places = fixed_places(guild) if places_supported(bot) else {}
+    response = await _call(bot, guild.id, EVENT_SKILL, em("authorities"),
+                           {"epoch": epoch, **({"places": places} if places else {})})
     authorities = []
     for raw in (response or {}).get("occurrences", ())[:200]:
         try:

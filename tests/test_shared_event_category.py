@@ -35,23 +35,23 @@ class SharedEventCategoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(ops.needs_repair(self.guild, by_name['events']))
         self.assertEqual(by_name['create-event']['status'], 'EXACT_MATCH')
         self.assertFalse(by_name['create-event'].get('skill_protected', False))
-        self.assertEqual(by_name['community-events']['status'], 'MISSING')
+        self.assertEqual(by_name['public-events']['status'], 'MISSING')
         self.assertFalse(boundary.blocked_destination(self.guild, board, {events.id},
                          shared=events.id, owned=set()))
 
     async def test_skill_owned_collision_is_never_adopted_or_reordered(self):
         events = self.bind()
-        board = self.guild.add_channel('community-events', events)
+        board = self.guild.add_channel('public-events', events)
         board.topic = 'skill-resource:private-fixture'
         with db.connect() as conn:
             conn.execute('INSERT INTO skill_managed_resources VALUES (?, ?, ?, ?, ?, ?, ?)',
                          (1, 'event-manager', 'event:private', 'text', json.dumps({'channelId': board.id}), None, 0))
         rows = await ops._scan(self.guild, self.bot, message_keys=())
-        row = next(r for r in rows if r['name'] == 'community-events')
+        row = next(r for r in rows if r['name'] == 'public-events')
         self.assertTrue(row['skill_protected'])
         self.assertEqual(row['safe'], [])
         with self.assertRaisesRegex(ServerMessageError, 'Skill-owned'):
-            structure.core_channel(self.guild, 'community-events')
+            structure.core_channel(self.guild, 'public-events')
         self.assertTrue(boundary.blocked_destination(self.guild, board, {events.id, board.id},
                          shared=events.id, owned={board.id}))
         self.assertFalse(board.edits or board.sends)

@@ -19,8 +19,8 @@ def inspect_area(guild, game, *, channels=None, manual=False):
     objects = {c.id: c for c in (channels if channels is not None else guild.channels)}
     category = objects.get(game.get('category_id'))
     reasons = []
-    from services.onboarding_service import alias
-    protected = category and alias(category.name) in {'start-here', 'community', 'events', 'voice-channels', 'streamers', 'gamerhq-streamers', 'partners-benefits', 'marketplace'}
+    from services.onboarding_service import alias, START_AREA
+    protected = category and alias(category.name) in START_AREA | {'community', 'events', 'voice-channels', 'streamers', 'gamerhq-streamers', 'partners-benefits', 'marketplace'}
     if not isinstance(category, discord.CategoryChannel) or blocked_name(category) or protected:
         reasons.append('Missing or protected category; cannot establish managed area')
     if not manual and (game.get('selectable') or game.get('active')):

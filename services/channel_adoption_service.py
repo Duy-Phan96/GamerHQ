@@ -4,7 +4,7 @@ import json
 
 from database import db
 from services.server_service import ServerMessageError
-from services.onboarding_service import alias, unique
+from services.onboarding_service import alias, START_AREA, unique
 
 PROPERTIES = ('name', 'category', 'position')
 _locks = {}
@@ -126,13 +126,13 @@ def validate(guild, name, current, snapshot, fields):
     if 'category' in fields:
         category = next((c for c in snapshot if c.id == current['category']), None)
         from services.support_service import resource
-        allowed = {c.id for c in guild.categories if alias(c.name) in {'start-here', 'community'}}
+        allowed = {c.id for c in guild.categories if alias(c.name) in START_AREA | {'community'}}
         partners = resource(guild, 'partners-benefits', True)
         if partners:
             allowed.add(partners.id)
         if (not category or category.id not in allowed
                 or category.overwrites_for(guild.default_role).view_channel is False):
-            raise ServerMessageError('Only existing public START HERE, COMMUNITY or MARKETPLACE categories may be adopted.')
+            raise ServerMessageError('Only existing public START HERE, SET UP YOUR PROFILE, HELP & FEEDBACK, COMMUNITY or DEALS & SHOPPING categories may be adopted.')
     if 'position' in fields and 'category' not in fields and current['category'] != desired(guild, name)['category']:
         raise ServerMessageError('Category differs from desired state. Adopt category first or select all.')
     if 'position' in fields:

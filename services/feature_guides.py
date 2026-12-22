@@ -17,6 +17,7 @@ from pathlib import Path
 import discord
 
 from database import db
+from services.onboarding_service import shown_name
 
 log = logging.getLogger(__name__)
 
@@ -43,7 +44,7 @@ def render(guild, text):
     once the channel exists, so the next sync turns it into a real link.
     """
     from services.bot_posts import resolve
-    return PLACEHOLDER.sub(lambda match: '#' + match.group(1), resolve(guild, text))
+    return PLACEHOLDER.sub(lambda match: '#' + shown_name(match.group(1)), resolve(guild, text))
 
 
 def guides(*, root=None):

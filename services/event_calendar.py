@@ -71,7 +71,7 @@ async def ensure_channel(guild):
         raw = db.get_setting(f"managed_channel:{guild.id}:public-events") or ""
         board = guild.get_channel(int(raw)) if raw.isdecimal() else None
         if isinstance(board, discord.TextChannel) and board.category_id == parent.id:
-            kwargs["position"] = board.position + 1
+            kwargs["position"] = board.position
         found = await parent.create_text_channel(
             CHANNEL_NAME, overwrites=channel_overwrites(guild, parent.overwrites),
             topic="All upcoming public events. Join from the event card.", reason="GamerHQ event calendar", **kwargs)
@@ -167,12 +167,12 @@ def line(guild, session, links):
 def render(guild, items, *, links=None, now=None, board=None, create=None):
     links = links or {}
     now = time.time() if now is None else now
-    where = board.mention if board else "#public-events"
+    where = board.mention if board else "#events"
     head = [HEADER,
             f"All public events of the next {DAYS} days. Times are shown in your own time zone. "
             f"Press **Join** to open the event card, join and get a reminder.",
             "-# 🏆 official · 🎥 streamer · 🔁 weekly", ""]
-    foot = ["", f"💡 Your idea for an event? Press **Create Event** in {create.mention if create else '#create-event'}."]
+    foot = ["", f"💡 Your idea for an event? Press **Create Event** in {create.mention if create else '#suggest-event'}."]
     if not items:
         return "\n".join(head + ["No events planned yet. Check back soon."] + foot)
     body, current, shown = [], None, 0

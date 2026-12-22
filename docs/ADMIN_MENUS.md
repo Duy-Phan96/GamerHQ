@@ -51,7 +51,7 @@ Structure** → **Server Structure** → **Use Template** / **Resume Setup** / *
 
 | Start button | Who | What it does |
 | --- | --- | --- |
-| **Update Server** | owner only | Opens the full template preview directly (same as **Use Template** / **Resume Setup** / **Preview Setup**). Nothing changes until **Apply Template**. |
+| **Update Server** | owner only | Opens the full template preview directly (same as **Use Template** / **Resume Setup** / **Preview Setup**). Nothing changes until **Apply Template**. Lines starting with *Channel layout:* are the one-time move to the 2026-12-22 layout (renames, moves, order); its **Undo** is in the Owner Change Log. |
 
 | Area button | Buttons inside |
 | --- | --- |
@@ -96,6 +96,7 @@ What each button does:
 | **Skills** | Same as **Skills** in `/server manage`. |
 | **Host Permission Check** | Same as in `/server manage`. |
 | **Review System Messages** | Recommended Discord system message channel; **Confirm System Messages**, **Back**. |
+| **Archive Merged Channels** | Lists channels merged on 2026-12-22 (`newbies`, `community-events`, `event-announcements`, `streamer-events`, `streamer-guide`) and what still blocks them; **Confirm Archive** moves the ready ones into the staff-only 📦 ARCHIVE (no deletion, Undo in the Owner Change Log), **Back**. |
 | **Back to Management** | Back to `/server manage`. |
 
 ### Advanced Server Structure / admin *Server Structure*

@@ -24,13 +24,15 @@ The GamerHQ template offers to create or link **GamerHQ Staff** as a server-spec
 
 [server_setup_service.py](../services/server_setup_service.py) defines SERVER_BLUEPRINT. [server_operations.py](../services/server_operations.py) separates confirmed creation, ID reconciliation and known-resource repair using existing policies and mapping keys. The older combined repair helper remains internal compatibility code; slash commands use the [production operations workflow](PRODUCTION_OPERATIONS.md).
 
-- START HERE: public onboarding, selectors and LFG/guide/support entries. It also holds the read-only `🏆・xp-progression` (pinned XP explainer and public Progression board, kept by setup/repair; rank roles Bronze … Legend are created and linked to Progression in the same step, see `services/progression_structure.py`; rank roles are hoisted so the member list groups members by rank, next to hoisted Staff, Moderator and bot groups); Server Structure moves an existing COMMUNITY copy there. With Progression 0.6.0+ the same step adds the extended achievement catalogue once, and the bot celebrates hidden and special achievement unlocks in this channel (name only, no requirement, no pings).
-- COMMUNITY: general conversation, newbies, introductions, suggestions and bot commands. The optional `💎・booster-lounge` is created only through explicit Server Boosters management and uses Discord's native Server Booster role as its access source of truth.
-- MARKETPLACE: public read-only boards in managed order: Gaming News, Gaming Deals, Free Games, Amazon, AI Tools, Electricity. The former support-gamerhq overview is retired (2026-12-18): new servers no longer get it, and the #guide Marketplace section points members to MARKETPLACE; the former direct-support channel is retained for separate owner review.
+- START HERE: welcome, rules, announcements, guide.
+- SET UP YOUR PROFILE: game and role selection and the read-only `🏆・xp-progression` (pinned XP explainer and public Progression board, kept by setup/repair; rank roles Bronze … Legend are created and linked to Progression in the same step, see `services/progression_structure.py`; rank roles are hoisted so the member list groups members by rank, next to hoisted Staff, Moderator and bot groups); Server Structure moves an existing COMMUNITY copy there. With Progression 0.6.0+ the same step adds the extended achievement catalogue once, and the bot celebrates hidden and special achievement unlocks in this channel (name only, no requirement, no pings).
+- HELP & FEEDBACK: faq, need-support, suggestions, applications.
+- COMMUNITY: general conversation, gaming chat, introductions, member cards, forums and bot commands. `#newbies` was merged into `#introductions` (2026-12-22): never created again, an existing one stays at the end until the owner archives it. The optional `💎・booster-lounge` is created only through explicit Server Boosters management and uses Discord's native Server Booster role as its access source of truth.
+- DEALS & SHOPPING (until 2026-12-22 MARKETPLACE; logical key `partners-benefits`): public read-only boards in managed order: Gaming News, Gaming Deals, Free Games, Amazon, AI Tools, Electricity. The former support-gamerhq overview is retired (2026-12-18): new servers no longer get it, and the #guide section points members to DEALS & SHOPPING; the former direct-support channel is retained for separate owner review.
 - STAFF: private staff conversation, suggestion inbox, ticket/bot/mod logs, `📜・server-log` operational notices and commands. Server Log uses the existing managed-channel key; only reviewed setup creates it.
 - AFFILIATE STATS: private purchases/buyer-ranking using existing IG channel IDs and explicit Instant Gaming access.
 - SUPPORT TICKETS: private ticket channels created on demand.
-- EVENTS: 🎉・community-events → 🏆・tournaments → 🎁・giveaways. Reconciliation links existing Community Events; setup creates it only if genuinely missing; repair fixes known permissions/pins. Existing specialized layout sync retains its ordering policy. Full tournament/giveaway engines are not implemented.
+- EVENTS: event-calendar → events (all event cards and announcements; key `public-events`) → suggest-event → tournaments → giveaways. `#community-events` and `#event-announcements` were merged into `#events` (2026-12-22): never created again, existing ones stay at the end until the owner archives them. Reconciliation links existing Community Events; setup creates it only if genuinely missing; repair fixes known permissions/pins. Existing specialized layout sync retains its ordering policy. Full tournament/giveaway engines are not implemented.
 - VOICE CHANNELS: common voice rooms and a generator. STREAMERS has its separate feature lifecycle.
 - 🎮 GAMING: one shared category, optional role-gated text channels sorted alphabetically. No new per-game categories/LFG/create-voice channels.
 - STAFF also contains private 🎮・games-log for threshold candidates and game administration.
@@ -70,8 +72,8 @@ mapping or saved override invalidates the preview.
 
 Initial eligibility is deliberately limited to recorded IDs for `support-gamerhq`,
 `gaming-news`, `gaming-deals`, `free-games`, `amazon`, `ai-tools` and `electricity`. Names include
-emoji/prefixes. Category adoption accepts existing public START HERE, COMMUNITY or
-MARKETPLACE only. Position means zero-based order among text channels in the
+emoji/prefixes. Category adoption accepts existing public START HERE, SET UP YOUR PROFILE,
+HELP & FEEDBACK, COMMUNITY or DEALS & SHOPPING only. Position means zero-based order among text channels in the
 category, not Discord's raw position number. To adopt both a moved parent and position,
 use `all` or adopt the category first. Name-only adoption leaves other desired fields
 unchanged. Unknown channels, private feeds, roles and arbitrary overwrites are not
@@ -210,7 +212,32 @@ membership.
 
 The Gaming Community template includes native `discussions` and `hobbies` forums under COMMUNITY. Existing matching forums can be linked through the reviewed setup; incompatible channel types, conflicting names and stale identities are held for review, not converted. New forums receive topic tags, posting guidance, list layout, a seven-day archive default and a required-tag flag. Existing posts and tag IDs are preserved. See [forum acceptance](development/COMMUNITY_FORUMS.md) for gates. No scheduled posts are activated by template setup.
 
-**Channel emojis (2026-12-17):** neighbouring COMMUNITY channels have distinct emojis: `🌱・newbies`, `👋・introductions`, `💬・general`, `🎮・gaming-chat`, `📇・membercards` (🪪 showed as an empty box on some clients). `#suggestions` sits in START HERE after `#xp-progression`. **Apply Template** renames a channel only while it still has the exact old default name (`services/channel_labels.py`); names chosen by hand stay.
+**Channel emojis (2026-12-17):** neighbouring COMMUNITY channels have distinct emojis: `🌱・newbies`, `👋・introductions`, `💬・general`, `🎮・gaming-chat`, `📇・membercards` (🪪 showed as an empty box on some clients). **Apply Template** renames a channel only while it still has the exact old default name (`services/channel_labels.py`); names chosen by hand stay.
+
+## Channel layout step (owner 2026-12-22)
+
+`SERVER_BLUEPRINT` is the target layout, top to bottom. New servers are built that
+way. For an existing server **Apply Template** runs `services/channel_layout.py`
+**once** per layout version (`channel_layout_version:<guild>`):
+
+1. The template creates the missing categories SET UP YOUR PROFILE and HELP & FEEDBACK.
+2. Rename: `public-events` → `events`, `create-event` → `suggest-event`, `streamer-calendar` → `streamer-schedule`, `server-promotion` → `vote-for-gamerhq`,
+   MARKETPLACE → DEALS & SHOPPING. Only while the old default name is still in place;
+   names chosen by hand stay.
+3. Move the profile channels and the help channels out of START HERE. Channel IDs,
+   history, pins and permission overwrites stay; categories never sync permissions.
+4. Sort channels and categories. Categories GamerHQ does not know keep their side:
+   above the first known one they stay on top, all others (STAFF, tickets) follow
+   after the last known one.
+
+The **Update Server** preview lists every rename and move first. The result is one
+entry *Channel layout updated* in the Owner Change Log; **Undo** → **Confirm Undo**
+restores names, places and order (the two new categories stay, empty). Afterwards
+changes the owner makes in Discord win again, the step does not run a second time.
+
+Internal keys did not change (`managed_channel:<guild>:create-event`, …).
+`onboarding_service.RENAMED` maps new names to them, so old and new names mean the
+same resource in setup, health, repair and `{channel}` placeholders.
 
 ## 💜 SUPPORT GAMERHQ (owner 2026-12-21)
 
@@ -223,7 +250,7 @@ Part of the server template (blueprint). **Apply Template** creates the category
 | Channel | Content (one bot message, `services/support_area.py`) |
 | --- | --- |
 | `💎・server-boosters` | Live boost count, "help us hit 14 boosts" (Level 3 = custom invite link), rewards: 2,500 XP per boost, VIP role while boosting, achievement |
-| `📣・server-promotion` | Vote for GamerHQ on server lists; link buttons from `data/support/links.json` (`promotion`) |
+| `🗳️・vote-for-gamerhq` (key `server-promotion`) | Vote for GamerHQ on server lists; link buttons from `data/support/links.json` (`promotion`) |
 | `💝・donations` | Donation buttons from `data/support/links.json` (`donations`); says "not open yet" while empty |
 
 **VIP role:** Apply Template adopts a unique permissionless `VIP` role or creates
@@ -247,5 +274,5 @@ change the channel text in the same PR as the feature. Where each text lives:
 | `#choose-your-roles` | `services/role_panel_service.py` (`ROLE_GROUPS` in `services/role_service.py`) | Apply Template |
 | `#applications` | `services/team_recruitment_board.py` | `/applications configure` |
 | `#event-calendar` | `services/event_calendar.py` (`render`), from the live Event Manager list | Every 30 s when events change; channel created on first sync |
-| `#streamer-guide` and STREAMERS | `services/streamer_area.py` | Streamer setup |
-| `#server-boosters`, `#server-promotion`, `#donations` | `services/support_area.py`, `data/support/links.json` | Every start, on boost changes, Apply Template |
+| Guide in `#streamer-lounge` and STREAMERS | `services/streamer_area.py` | Streamer setup |
+| `#server-boosters`, `#vote-for-gamerhq`, `#donations` | `services/support_area.py`, `data/support/links.json` | Every start, on boost changes, Apply Template |

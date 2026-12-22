@@ -132,7 +132,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             install.pin_messages = True
             first = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertEqual(templates.counts(first), {
-                'Already configured': 0, 'Will reuse': 0, 'Will create': 63, 'Needs review': 2,  # +💜 SUPPORT GAMERHQ (1 category, 3 channels)
+                'Already configured': 0, 'Will reuse': 0, 'Will create': 63, 'Needs review': 2,  # 2026-12-22: +2 categories, -#newbies, -#community-events
                 'Blocked': 8, 'Optional/Skipped': 0, 'Optional modules': 14, 'Skill-owned': 0,
             })
             self.assertIn('create-event', first['new_boards'])
@@ -142,11 +142,11 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             optional = [row for row in first['structure']['rows']
                         if templates.template_decision(row, first['choices']) == 'optional']
             result, counts, remaining = await templates.apply(self.guild, owner, first, self.bot)
-            self.assertEqual((counts['Already configured'], remaining), (76, 10))  # LFG entry message retired 2026-12-20; +4 SUPPORT GAMERHQ 2026-12-21
+            self.assertEqual((counts['Already configured'], remaining), (75, 10))  # LFG entry message retired 2026-12-20; +4 SUPPORT GAMERHQ 2026-12-21
             self.assertFalse(result['failed'])
             resumed = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             result, counts, remaining = await templates.apply(self.guild, owner, resumed, self.bot)
-            self.assertEqual(counts['Already configured'], 86)  # LFG entry message retired 2026-12-20; +4 SUPPORT GAMERHQ
+            self.assertEqual(counts['Already configured'], 85)  # LFG entry message retired 2026-12-20; +4 SUPPORT GAMERHQ
             self.assertEqual(len(result['created']), 10)
             game_draft = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertTrue(templates.can_apply(game_draft))
@@ -178,7 +178,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNotNone(public)
             self.assertEqual(public.category_id, create.category_id)
             self.assertIs(public.overwrites_for(self.guild.default_role).send_messages, False)
-            self.assertEqual(faq.category_id, structure.core_category(self.guild, 'start-here').id)
+            self.assertEqual(faq.category_id, structure.core_category(self.guild, 'help-feedback').id)
             self.assertNotEqual(create.category_id, faq.category_id)
             self.assertEqual(create.category_id, structure.core_category(self.guild, 'events').id)
             self.assertEqual(len(self.guild.forum_channels), 2)
@@ -189,7 +189,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
                       {message.id for channel in self.guild.text_channels for message in channel.messages.values()})
             repeat = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             from services import managed_message_service as managed
-            self.assertEqual(len(repeat['boards']['rows']), 13)  # LFG entry board retired 2026-12-20
+            self.assertEqual(len(repeat['boards']['rows']), 12)  # LFG entry board retired 2026-12-20, #community-events merged 2026-12-22
             from services import managed_rules as rules
             rules_channel = structure.core_channel(self.guild, 'rules')
             rules_rows = [row for row in repeat['boards']['rows'] if row['key'] == rules.key(self.guild)]
@@ -326,7 +326,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
         existing = self.guild.add_channel('Allgemein', self.guild.add_category('Textkanäle'))
         history = self.add_message(existing, 'Existing conversation', author=42, pinned=True)
         help_channel = self.guild.add_channel('need-support', self.start)
-        names = {'community', 'general', 'events', 'community-events', 'start-here', 'need-support'}
+        names = {'community', 'general', 'events', 'public-events', 'start-here', 'need-support'}
         definitions = ops.definitions
         send = fixtures.FakeChannel.send
 
@@ -335,13 +335,13 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             message.components = [_component_factory(row) for row in message.view.to_components()] if message.view else []
             return message
 
-        template = templates.ServerTemplate('test-community', 'Community', ('community-events', 'need-support'))
+        template = templates.ServerTemplate('test-community', 'Community', ('public-events', 'need-support'))
         with patch.object(templates, 'TEMPLATES', (template,)), patch.object(
             ops, 'definitions', lambda guild: [row for row in definitions(guild) if row['name'] in names]
         ), patch.object(fixtures.FakeChannel, 'send', send_with_components):
             draft = await templates.preview(self.guild, actor, template, self.bot)
             self.assertEqual(draft['choices'], {'managed_channel:1:general': existing.id})
-            self.assertEqual(draft['new_boards'], ('community-events',))
+            self.assertEqual(draft['new_boards'], ('public-events',))
             self.assertEqual([(row['channel'].id, row['status']) for row in draft['boards']['rows']],
                              [(help_channel.id, 'MISSING')])
             self.assertIsNone(db.get_setting(templates.progress_key(self.guild, template)))
@@ -351,7 +351,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(existing.edits, [])
             self.assertIs(existing.messages[history.id], history)
             self.assertTrue(history.pinned)
-            channel = self.guild.get_channel(int(db.get_setting('managed_channel:1:community-events')))
+            channel = self.guild.get_channel(int(db.get_setting('managed_channel:1:public-events')))
             self.assertEqual(channel.sends, 1)
             self.assertEqual(help_channel.sends, 1)
             again = await templates.preview(self.guild, actor, template, self.bot)
@@ -364,7 +364,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
         from services import server_templates as templates
 
         actor = self.owner()
-        names = {'events', 'community-events', 'partners-benefits'}
+        names = {'events', 'public-events', 'partners-benefits'}
         definitions = ops.definitions
         template = templates.ServerTemplate('test-retry', 'Community', ())
         create = self.guild.create_category
@@ -385,7 +385,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             resumed = await templates.preview(self.guild, actor, template, self.bot)
             rows = {row['name']: row for row in resumed['structure']['rows']}
             self.assertIn('Earlier creation was not confirmed', rows['events']['reason'])
-            self.assertTrue(rows['community-events']['bulk_blocked'])
+            self.assertTrue(rows['public-events']['bulk_blocked'])
             await templates.apply(self.guild, actor, resumed, self.bot)
             self.assertEqual(request.await_count, 2)
 
@@ -849,7 +849,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
     async def test_bulk_setup_orders_dependencies_and_serializes_confirmations(self):
         actor = self.owner()
         original = ops.definitions
-        names = {'pc', 'gaming', 'events', 'community-events', 'voice-channels', 'afk'}
+        names = {'pc', 'gaming', 'events', 'public-events', 'voice-channels', 'afk'}
         voice_channels = []
         calls = []
 
@@ -874,7 +874,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
         self.guild.fetch_channels = inventory
         self.guild.create_category = category
         self.guild.create_role = role
-        with (patch.object(ops, 'definitions', lambda guild: [row for row in original(guild) if row['name'] in names and not (row['name'] == 'community-events' and row['kind'] == 'role')]),
+        with (patch.object(ops, 'definitions', lambda guild: [row for row in original(guild) if row['name'] in names and not (row['name'] == 'public-events' and row['kind'] == 'role')]),
               patch.object(fixtures.FakeCategory, 'create_voice_channel', create_voice, create=True),
               patch.object(ops, 'inspect_message', AsyncMock(side_effect=AssertionError('message scan')))):
             draft = await ops.preview(self.guild, actor, 'setup', self.bot, scope='bulk')
@@ -891,12 +891,12 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(again['created'], [])
             self.assertEqual(len(again['already_configured']), 6)
             self.assertEqual(len(voice_channels), 1)
-            self.assertTrue(db.get_setting('managed_channel:1:community-events'))
+            self.assertTrue(db.get_setting('managed_channel:1:public-events'))
 
     async def test_bulk_setup_keeps_independent_work_after_category_failure(self):
         actor = self.owner()
         original = ops.definitions
-        names = {'events', 'community-events', 'support-tickets'}
+        names = {'events', 'public-events', 'support-tickets'}
         create_category = self.guild.create_category
 
         async def sometimes_fail(name, **kwargs):
@@ -910,7 +910,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             draft = await ops.preview(self.guild, actor, 'setup', self.bot, scope='bulk')
             result = await ops.apply(self.guild, actor, draft, self.bot, confirmed=True)
         self.assertEqual((len(result['created']), len(result['failed']), len(result['remaining'])), (1, 1, 2))
-        self.assertIsNone(db.get_setting('managed_channel:1:community-events'))
+        self.assertIsNone(db.get_setting('managed_channel:1:public-events'))
         tickets = self.guild.get_channel(int(db.get_setting('managed_category:1:support-tickets')))
         self.assertIs(tickets.overwrites_for(self.guild.default_role).view_channel, False)
 
@@ -960,7 +960,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
     async def test_bulk_setup_reports_sanitized_api_failures_and_resumes_from_fresh_inventory(self):
         actor = self.owner()
         original = ops.definitions
-        names = {'events', 'community-events', 'start-here', 'community', 'suggestions', 'guide'}
+        names = {'events', 'public-events', 'start-here', 'help-feedback', 'community', 'suggestions', 'guide'}
         create_category = self.guild.create_category
         rejected = discord.Forbidden(SimpleNamespace(status=403, reason='Forbidden'),
                                      {'code': 50013, 'message': 'private API detail'})
@@ -987,7 +987,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
                 draft = await ops.preview(self.guild, actor, 'setup', self.bot, scope='bulk')
                 first = await ops.apply(self.guild, actor, draft, self.bot, confirmed=True)
             self.assertEqual((len(first['created']), len(first['failed']), len(first['blocked']),
-                              len(first['remaining'])), (1, 2, 1, 3))
+                              len(first['remaining'])), (2, 2, 1, 3))
             self.assertTrue(any('HTTP 403, code 50013' in line for line in first['failed']))
             self.assertTrue(any('HTTP 429' in line for line in first['failed']))
             self.assertIn('EVENTS', first['blocked'][0])
@@ -996,7 +996,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             retained = {key: db.get_setting(key) for key in keys}
             fresh = await ops.preview(self.guild, actor, 'setup', self.bot, scope='bulk')
             second = await ops.apply(self.guild, actor, fresh, self.bot, confirmed=True)
-            self.assertEqual((len(second['created']), len(second['already_configured']), second['remaining']), (3, 3, []))
+            self.assertEqual((len(second['created']), len(second['already_configured']), second['remaining']), (3, 4, []))
             self.assertEqual({key: db.get_setting(key) for key in keys}, retained)
             self.assertEqual(sum(ops.alias(c.name) == 'events' for c in self.guild.categories), 1)
             self.assertEqual(sum(ops.alias(c.name) == 'suggestions' for c in self.guild.text_channels), 1)
@@ -1096,11 +1096,11 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
 
         actor = self.owner()
         events = self.guild.add_category('EVENTS')
-        board = self.guild.add_channel('community-events', events)
+        board = self.guild.add_channel('public-events', events)
         board.topic = 'skill-resource:event-manager'
         db.set_setting('managed_category:1:events', events.id)
-        db.set_setting('managed_channel:1:community-events', board.id)
-        names = {'events', 'community-events', 'partners-benefits', 'gaming-news', 'affiliate-stats', 'ig-purchases'}
+        db.set_setting('managed_channel:1:public-events', board.id)
+        names = {'events', 'public-events', 'partners-benefits', 'gaming-news', 'affiliate-stats', 'ig-purchases'}
         definitions = ops.definitions
         with patch.object(ops, 'definitions', lambda guild: [row for row in definitions(guild)
                                                             if row['name'] in names and row['kind'] in ('category', 'text')]):
@@ -1110,17 +1110,17 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(templates.counts(draft)['Skill-owned'], 0)
                 blocked_rows = [row for row in draft['structure']['rows']
                                 if templates.template_decision(row, draft['choices']) == 'blocked']
-                self.assertEqual([row['name'] for row in blocked_rows], ['community-events'])
+                self.assertEqual([row['name'] for row in blocked_rows], ['public-events'])
                 self.assertEqual(templates.counts(draft)['Blocked'], 1 + len(draft['deferred']))
                 self.assertEqual(templates.counts(draft)['Optional modules'], 4)
-                self.assertNotIn('community-events', draft['deferred'])
+                self.assertNotIn('public-events', draft['deferred'])
                 result, _, remaining = await templates.apply(self.guild, actor, draft, self.bot)
                 self.assertGreater(remaining, 0)
-                self.assertTrue(any('community-events' in finding for finding in result['remaining']))
+                self.assertTrue(any('events' in finding for finding in result['remaining']))
                 self.assertEqual(result['created'], expected)
                 self.assertFalse(result['reused'])
             self.assertEqual({channel.id for channel in self.guild.channels}, before)
-            self.assertEqual(db.get_setting('managed_channel:1:community-events'), str(board.id))
+            self.assertEqual(db.get_setting('managed_channel:1:public-events'), str(board.id))
             self.assertEqual(board.sends, 0)
             optional = await ops.preview(self.guild, actor, 'setup', self.bot, scope='bulk')
             marketplace = templates.optional_section_rows(optional, 'Marketplace')
@@ -1275,21 +1275,21 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
         self.staff.overwrites[self.guild.default_role] = discord.PermissionOverwrite(view_channel=False)
         db.set_setting('managed_category:1:staff', self.staff.id)
         event_area = self.guild.add_category('Events')
-        protected = self.guild.add_channel('community-events', event_area)
+        protected = self.guild.add_channel('public-events', event_area)
         protected.topic = 'skill-resource:event-manager'
         original = ops.definitions
-        names = {'staff', 'staff-chat', 'events', 'community-events', 'gaming-chat'}
+        names = {'staff', 'staff-chat', 'events', 'public-events', 'gaming-chat'}
         with patch.object(ops, 'definitions', lambda guild: [row for row in original(guild) if row['name'] in names]):
             draft = await ops.preview(self.guild, actor, 'setup', self.bot, scope='bulk')
             rows = {row['name']: row for row in draft['rows']}
             self.assertEqual(rows['staff-chat']['bulk_action'], 'create')
-            self.assertEqual(rows['community-events']['bulk_action'], 'skip')
+            self.assertEqual(rows['public-events']['bulk_action'], 'skip')
             self.assertEqual(rows['gaming-chat']['bulk_action'], 'skip')
             self.staff.overwrites[self.guild.custom] = discord.PermissionOverwrite(view_channel=True)
             result = await ops.apply(self.guild, actor, draft, self.bot, confirmed=True)
         self.assertIsNone(db.get_setting('managed_channel:1:staff-chat'))
         self.assertIn(rows['staff-chat']['label'], result['remaining'])
-        self.assertIsNone(db.get_setting('managed_channel:1:community-events'))
+        self.assertIsNone(db.get_setting('managed_channel:1:public-events'))
         self.assertEqual(protected.edits, [])
 
     async def test_structure_phases_link_localized_channels_without_inspecting_messages(self):
@@ -1387,10 +1387,10 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
         actor = self.owner()
         events = self.guild.add_category('EVENTS')
         other = self.guild.add_category('KAMEX')
-        first = self.guild.add_channel('community-events', events)
-        second = self.guild.add_channel('community-events', other)
+        first = self.guild.add_channel('public-events', events)
+        second = self.guild.add_channel('public-events', other)
         draft = await ops.preview(self.guild, actor, 'reconcile', self.bot)
-        row = next(r for r in draft['rows'] if r['name'] == 'community-events')
+        row = next(r for r in draft['rows'] if r['name'] == 'public-events')
         self.assertEqual(row['status'], 'AMBIGUOUS')
         await ops.apply(self.guild, actor, draft, self.bot, confirmed=True, choices={row['key']: second.id})
         self.assertEqual(db.get_setting(row['key']), str(second.id))
@@ -1491,9 +1491,13 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
     async def test_setup_creates_missing_category_channel_role_and_message_once(self):
         actor = self.owner()
         draft = await ops.preview(self.guild, actor, 'setup', self.bot)
-        draft['rows'] = [r for r in draft['rows'] if r['name'] in ('events', 'community-events', 'english')]
+        # #community-events is never created; an existing one keeps its intro.
+        self.assertFalse(any(r['name'] == 'community-events' and r['kind'] == 'text' for r in draft['rows']))
+        draft['rows'] = [r for r in draft['rows'] if r['name'] in ('events', 'public-events', 'english')]
         await ops.apply(self.guild, actor, draft, self.bot, confirmed=True)
-        self.assertTrue(db.get_setting('managed_channel:1:community-events'))
+        self.assertTrue(db.get_setting('managed_channel:1:public-events'))
+        area = self.guild.get_channel(int(db.get_setting('managed_category:1:events')))
+        db.set_setting('managed_channel:1:community-events', self.guild.add_channel('community-events', area).id)
         again = await ops.preview(self.guild, actor, 'setup', self.bot)
         again['rows'] = [r for r in again['rows'] if r['key'] == 'community_events:1']
         await asyncio.gather(
@@ -1697,7 +1701,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
     async def test_repair_event_order_only_moves_mapped_channels_and_is_repeatable(self):
         actor = self.owner()
         events = self.guild.add_category('EVENTS')
-        names = ['giveaways', 'manual-event', 'tournaments', 'community-events']
+        names = ['giveaways', 'manual-event', 'tournaments', 'public-events']
         for pos, name in enumerate(names):
             channel = self.guild.add_channel(name, events)
             channel.position = pos

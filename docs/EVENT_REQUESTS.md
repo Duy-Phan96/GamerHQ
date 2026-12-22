@@ -22,7 +22,7 @@ by the Staging rollback check below.
 
 ## Member flow
 
-1. **Create Event** in `#create-event` (or `/lfg create`): team members get the
+1. **Create Event** in `#suggest-event` (or `/lfg create`): team members get the
    builder as before. Everyone else gets a private note with **Suggest an Event**.
    Need Support also shows **Suggest an Event** once the Event Manager role is set.
 2. The form asks for Game, Event title, Preferred day/time/timezone, How often
@@ -103,7 +103,7 @@ Never delete, convert or abandon request records to make a rollback pass.
   **Claim Request**, **Create Event** (prefilled builder, requester as member),
   **Close Request**. Admin and Event Manager still create events directly.
 - Streamer role: form is titled *Request a Streamer Slot*; after creation an
-  admin uses **Assign Organizer**; the event appears in `#streamer-calendar`; the
+  admin uses **Assign Organizer**; the event appears in `#streamer-schedule`; the
   streamer can manage it under **My Events → Official Events**.
 - Another member cannot see or use the request; removing the Event Manager role
   removes access; restart keeps channel and pin.

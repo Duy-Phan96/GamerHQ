@@ -26,8 +26,39 @@ COMMAND_TOPIC = 'Use bot commands here to keep the other channels clean.'
 _locks = {}
 
 
-def alias(name):
+# Channel layout 2026-12-22: display names changed, logical keys did not. Every
+# name check goes through alias(), so old and new names mean the same resource.
+RENAMED = {
+    'suggest-event': 'create-event',
+    'vote-for-gamerhq': 'server-promotion',
+    'deals-shopping': 'marketplace',
+    'streamer-schedule': 'streamer-calendar',
+}
+# #events shares its slug with the EVENTS category, so it is told apart in canonical().
+DISPLAY_NAMES = {**{logical: shown for shown, logical in RENAMED.items()}, 'public-events': 'events'}
+# START HERE was split: these three categories share its rules (public, read-only boards).
+START_AREA = frozenset({'start-here', 'set-up-your-profile', 'help-feedback'})
+PUBLIC_AREA = START_AREA | {'community', 'events', 'games', 'gaming'}
+
+
+def slug(name):
     return re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')
+
+
+def canonical(name, value):
+    """Logical key for a normalised name. ``🎉・events`` is the channel, ``🏆 EVENTS`` the category."""
+    if value == 'events' and '・' in name:
+        return 'public-events'
+    return RENAMED.get(value, value)
+
+
+def alias(name):
+    return canonical(name, slug(name))
+
+
+def shown_name(name):
+    """Current member-facing name for a logical key, for plain-text fallbacks."""
+    return DISPLAY_NAMES.get(name, name)
 
 
 def key(guild, name):
@@ -43,10 +74,10 @@ def unique(channels, name):
 
 def welcome_text(guild):
     # Prefer core channels over similarly named per-game LFG channels.
-    core = [c for c in guild.text_channels if c.category and alias(c.category.name) in {'start-here', 'community', 'games', 'gaming'}]
+    core = [c for c in guild.text_channels if c.category and alias(c.category.name) in PUBLIC_AREA]
     def replace(match):
         found = [c for c in core if alias(c.name) == match[1]]
-        return found[0].mention if len(found) == 1 else '#' + match[1]
+        return found[0].mention if len(found) == 1 else '#' + shown_name(match[1])
     return re.sub(r'\{([a-z-]+)\}', replace, WELCOME_COPY)
 
 
@@ -260,14 +291,13 @@ async def migrate_onboarding(guild, bot=None):
                 welcome = None
             elif welcome and newbies and not old_id and not new_id:
                 failed.append('Both welcome and newbies already exist: adopted them without merging history; review their intended use.')
-            if newbies is None:
-                newbies = await community.create_text_channel('🌱・newbies', reason='GamerHQ newcomer interaction channel')
-                changed.append('Created COMMUNITY/newbies')
-            elif newbies.category_id != community.id:
+            # Owner 2026-12-22: #newbies merged into #introductions; never created again.
+            if newbies is not None and newbies.category_id != community.id:
                 newbies = await newbies.edit(category=community, sync_permissions=False, reason='GamerHQ newcomer area belongs in COMMUNITY')
                 changed.append('Moved newbies to COMMUNITY')
-            db.set_setting(key(guild, 'newbies'), newbies.id)
-            await set_writable(newbies)
+            if newbies is not None:
+                db.set_setting(key(guild, 'newbies'), newbies.id)
+                await set_writable(newbies)
             if welcome is None:
                 overwrites = {guild.default_role: discord.PermissionOverwrite(view_channel=True, read_message_history=True, send_messages=False, send_messages_in_threads=False, create_public_threads=False, create_private_threads=False)}
                 for role in guild.roles:
@@ -297,7 +327,7 @@ async def migrate_onboarding(guild, bot=None):
             db.set_setting('server_community_commands_channel_id', commands.id)
             from services.community_structure_service import core_channel
             selectors = {c.id for name in ('choose-your-games', 'choose-your-roles') if (c := core_channel(guild, name))}
-            for channel in start.text_channels:
+            for channel in [c for c in guild.text_channels if c.category and alias(c.category.name) in START_AREA]:
                 if channel.id in selectors or alias(channel.name) in {'welcome', 'rules', 'announcements', 'choose-your-games', 'choose-your-roles'}:
                     await set_read_only(channel)
             for channel in (newbies, unique(community.text_channels, 'introductions')):

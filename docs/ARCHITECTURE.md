@@ -127,7 +127,7 @@ adoption explicit. High-risk private/bot permission drift invokes the existing s
 permission helpers immediately. See [scope, actions and recovery](SERVER_STRUCTURE.md#detected-changes-and-approval).
 
 Partner overview mentions come from persisted channel mappings; missing
-destinations are omitted and reported. Gaming News and Gaming Deals lead MARKETPLACE, followed by Free Games, Amazon, AI Tools and Electricity,
+destinations are omitted and reported. Gaming News and Gaming Deals lead DEALS & SHOPPING, followed by Free Games, Amazon, AI Tools and Electricity,
 while retaining the partner message key/affiliate button. Instant Gaming also
 owns News and private Purchases/Buyer Ranking; missing external bot config must
 not prevent channel preparation.
