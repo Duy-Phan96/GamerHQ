@@ -52,7 +52,7 @@ The GamerHQ Production community comes first. Portable Skills, server templates,
 - Submit suggestions through a public entry point for private Staff review.
 - Open a private support chat without a required form. Staff can take tickets, mark them waiting and use `/tickets overview`; the creator or Staff can confirm closure. Closed tickets retain readable history.
 - Use managed welcome, rules, guide and role-selection channels.
-- Use the Marketplace overview to open the read-only partner channels through clickable list entries. Need Support remains the separate private help-ticket entry.
+- Use the DEALS & SHOPPING category to open the read-only partner channels through clickable list entries. Need Support remains the separate private help-ticket entry.
 - Provide community-events, tournaments and giveaways boards; community activities have their own space.
 
 Marketplace messages are English. Electricity is a Germany-only electricity tariff comparison/request service. Gaming Deals highlights current deals, promotions and releases.
@@ -85,24 +85,53 @@ Marketplace messages are English. Electricity is a Germany-only electricity tari
 An example of the current managed layout, with decorative channel prefixes omitted for readability:
 
 ```text
-START HERE
+👋 START HERE
 ├─ welcome
 ├─ rules
 ├─ announcements
+└─ guide
+
+⚙️ SET UP YOUR PROFILE
 ├─ choose-your-games
 ├─ choose-your-roles
-├─ guide
-├─ faq
-├─ xp-progression
-├─ suggestions
-└─ need-support
+└─ xp-progression
 
-💜 SUPPORT GAMERHQ
-├─ 💎・server-boosters
-├─ 📣・server-promotion
-└─ 💝・donations
+💬 COMMUNITY
+├─ general
+├─ gaming-chat
+├─ introductions
+├─ membercards
+├─ discussions (forum)
+├─ hobbies (forum)
+└─ bot-commands
 
-🛒 MARKETPLACE
+🏆 EVENTS
+├─ event-calendar
+├─ public-events
+├─ suggest-event
+├─ community-events
+├─ tournaments
+└─ giveaways
+
+🔊 VOICE CHANNELS
+├─ manage-voice
+├─ Chill Lounge
+├─ Create Voice
+└─ AFK
+
+🎥 STREAMERS
+├─ streamer-calendar
+├─ streamer-events
+├─ streamer-cards
+├─ streamer-guide (streamers only)
+└─ streamer-lounge (forum, streamers only)
+
+🎮 GAMES A–D / E–L / M–R / S–Z (each channel needs its game role)
+├─ counter-strike-2
+├─ minecraft
+└─ valorant
+
+🛍️ DEALS & SHOPPING
 ├─ 📰・gaming-news
 ├─ 🔥・gaming-deals
 ├─ 🎁・free-games
@@ -110,27 +139,16 @@ START HERE
 ├─ 🤖・ai-tools
 └─ 🇩🇪・electricity
 
-COMMUNITY
-├─ newbies
-├─ general
-├─ introductions
+💜 SUPPORT GAMERHQ
+├─ server-boosters
+├─ vote-for-gamerhq
+└─ donations
+
+🆘 HELP & FEEDBACK
+├─ faq
+├─ need-support
 ├─ suggestions
-└─ bot-commands
-
-EVENTS
-├─ community-events
-├─ tournaments
-└─ giveaways
-
-STREAMERS (hidden beta)
-├─ stream-updates
-├─ streamer-guide
-└─ streamer-commands
-
-VOICE CHANNELS
-├─ Chill Lounge
-├─ Create Voice
-└─ AFK
+└─ applications
 
 SUPPORT TICKETS (private)
 └─ ticket-0042 (example; created on demand)
@@ -138,11 +156,6 @@ SUPPORT TICKETS (private)
 🔒 AFFILIATE STATS (private)
 ├─ 💸・purchases
 └─ 🏆・buyer-ranking
-
-🎮 GAMING (each optional channel requires its game role)
-├─ counter-strike-2
-├─ minecraft
-└─ valorant
 
 STAFF (private)
 ├─ staff-chat
@@ -157,7 +170,7 @@ STAFF (private)
 
 Optional single game channels, streamer areas, LFG resources and temporary voice rooms extend this layout. Legacy multi-channel Game Areas are deprecated and retained only for reviewed migration. Existing server resources may differ; the diagram is a reference, not a promise that setup creates every item from an empty server.
 
-**Need Support** opens a help ticket visible to its creator and authorized Staff. **Marketplace** in support-gamerhq links directly to the six channels in **MARKETPLACE**, where offers and their actions live. Ordinary members cannot post in either public entry channel. Private ticket channels allow conversation until closure.
+**Need Support** opens a help ticket visible to its creator and authorized Staff. **🛍️ DEALS & SHOPPING** holds the six public offer channels, where offers and their actions live. Ordinary members cannot post in either public entry channel. Private ticket channels allow conversation until closure.
 
 Gaming News covers news/releases; Gaming Deals covers discounts, promotions and Instant Gaming offers; Free Games covers free/free-to-keep offers from DealGecko. Free Games is not an affiliate promotion board.
 
@@ -326,7 +339,7 @@ Do not include real ticket text, private invite codes or unredacted user data in
 
 LICENSE is not configured. The repository is public, but no software license has been selected; that remains an owner decision.
 
-support-gamerhq stays in START HERE and links to MARKETPLACE: Gaming News, Gaming Deals, Free Games, Amazon, AI Tools, Electricity. Purchases and buyer ranking stay private. Existing mappings and customized messages are preserved; legacy channel retirement requires separate owner review. See [partner details](docs/PARTNERS.md) and [production operations](docs/PRODUCTION_OPERATIONS.md).
+🛍️ DEALS & SHOPPING (until 2026-12-22 MARKETPLACE) contains Gaming News, Gaming Deals, Free Games, Amazon, AI Tools, Electricity. Purchases and buyer ranking stay private. Existing mappings and customized messages are preserved; legacy channel retirement requires separate owner review. See [partner details](docs/PARTNERS.md) and [production operations](docs/PRODUCTION_OPERATIONS.md).
 
 Owner/admin `/deals import-gocdkeys` imports up to ten copied deal/giveaway partner links through a private preview, editable titles and confirmed individual posts; repeated imports skip stored URLs. [Manual import workflow](docs/GOCDKEYS.md#manual-batch-import).
 

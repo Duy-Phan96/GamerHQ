@@ -99,7 +99,13 @@ def definitions(guild):
     if recruitment.requested(guild) and not removed(guild, 'applications'):
         result.append(dict(key=recruitment.mapping(guild), kind='text', name='applications',
                            label='📋・applications', aliases={'applications'}, private=False,
-                           parent=f'managed_category:{guild.id}:start-here', optional=False))
+                           parent=f'managed_category:{guild.id}:help-feedback', optional=False))
+    # START HERE was split (2026-12-22): a channel still in its old category is the
+    # same channel. The layout step of Apply Template moves it afterwards.
+    from services.onboarding_service import START_AREA
+    for row in result:
+        if (row.get('parent') or '').rsplit(':', 1)[-1] in START_AREA:
+            row['former_parents'] = START_AREA | {'community'}
     for group, options in ROLE_GROUPS.items():
         for option in options:
             result.append(dict(key='base:' + option.key, kind='role', name=option.key,
@@ -469,6 +475,7 @@ async def _scan(guild, bot, *, message_keys=None, protected=None, verify_placeme
         status = 'EXACT_MATCH' if existing else 'STALE' if raw else 'MISSING'
         if not existing and candidates:
             expected_names = next((r['aliases'] for r in rows if r['key'] == row.get('parent')), set())
+            expected_names = expected_names | row.get('former_parents', frozenset())
             placed = (not row.get('parent') or (len(candidates) == 1 and candidates[0].category and
                       (candidates[0].category == expected_parent or alias(candidates[0].category.name) in expected_names)))
             status = 'SAFE_ADOPTION' if len(candidates) == 1 and len(safe) == 1 and placed else 'AMBIGUOUS'

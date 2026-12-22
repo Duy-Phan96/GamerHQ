@@ -21,7 +21,7 @@ class TemplateSystemMessagesTests(unittest.IsolatedAsyncioTestCase):
         self.old = MagicMock(spec=discord.TextChannel)
         self.old.id, self.old.guild, self.old.name = 201, self.guild, "Allgemein"
         self.channel = MagicMock(spec=discord.TextChannel)
-        self.channel.id, self.channel.guild, self.channel.name = 202, self.guild, "newbies"
+        self.channel.id, self.channel.guild, self.channel.name = 202, self.guild, "introductions"
         self.channel.category_id = 203
         self.channel.is_nsfw.return_value = False
         self.channel.topic = None
@@ -35,10 +35,10 @@ class TemplateSystemMessagesTests(unittest.IsolatedAsyncioTestCase):
         async def edit(**kwargs):
             self.authority._system_channel_id = kwargs["system_channel"].id
         self.guild.edit = AsyncMock(side_effect=edit)
-        self.store = {"managed_channel:101:newbies": "202", "managed_category:101:community": "203"}
+        self.store = {"managed_channel:101:introductions": "202", "managed_category:101:community": "203"}
         self.owned = set()
         for item in (patch.object(system.db, "get_setting", side_effect=self.store.get),
-                     patch.object(system.structure, "channel_mapping", return_value="newbies"),
+                     patch.object(system.structure, "channel_mapping", return_value="introductions"),
                      patch.object(system.structure, "category_mapping", return_value="community"),
                      patch.object(system, "owned_ids", side_effect=lambda guild: self.owned)):
             item.start()
@@ -77,7 +77,7 @@ class TemplateSystemMessagesTests(unittest.IsolatedAsyncioTestCase):
         self.channel.permissions_for.return_value = discord.Permissions.none()
         with self.assertRaisesRegex(ServerMessageError, "verified public"):
             await self.preview()
-        self.store.pop("managed_channel:101:newbies")
+        self.store.pop("managed_channel:101:introductions")
         with self.assertRaisesRegex(ServerMessageError, "Community"):
             await self.preview()
         self.guild.edit.assert_not_awaited()

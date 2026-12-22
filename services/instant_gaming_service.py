@@ -4,7 +4,7 @@ import logging
 import discord
 from database import db
 from services.operation_context import fetch_message
-from services.onboarding_service import alias, is_staff, unique
+from services.onboarding_service import alias, START_AREA, is_staff, unique
 from services.staff_access import is_mapped
 from services.server_service import ServerMessageError, upsert_fixed_message
 
@@ -58,7 +58,7 @@ def resolve(guild, name, *, mapped_only=False):
         raise ServerMessageError(f'Multiple {name} candidates; manual review required. No duplicate created.')
     if matches:
         target = matches[0]
-        allowed = {'start-here', 'marketplace', 'partners-benefits', 'partner-benefits'} if name in PUBLIC else {'staff', 'affiliate-stats'}
+        allowed = START_AREA | {'marketplace', 'partners-benefits', 'partner-benefits'} if name in PUBLIC else {'staff', 'affiliate-stats'}
         if not target.category or alias(target.category.name) not in allowed:
             raise ServerMessageError(f'MANUAL_REVIEW: unmapped {name} has unexpected placement.')
         if name in PUBLIC and (target.overwrites_for(guild.default_role).view_channel is False
@@ -74,7 +74,7 @@ def targets(guild):
     from services.support_service import resource
     public = resource(guild, 'partners-benefits', True)
     if not public:
-        raise ServerMessageError('An existing MARKETPLACE category is required; no category was created.')
+        raise ServerMessageError('An existing DEALS & SHOPPING category is required; no category was created.')
     return {name: public if name in PUBLIC else private for name in CHANNELS}
 
 

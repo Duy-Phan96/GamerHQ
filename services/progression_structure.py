@@ -2,7 +2,7 @@
 
 The bot owns three things here, all idempotent:
 
-* ``#xp-progression`` in START HERE: read-only for members, the bot posts. One
+* ``#xp-progression`` in SET UP YOUR PROFILE: read-only for members, the bot posts. One
   pinned explainer (how XP works, Say Thanks, ranks, achievements) rendered
   from the live Progression configuration, plus the existing public board.
 * The rank roles Bronze … Legend: permissionless cosmetic roles, stored by ID,
@@ -102,7 +102,7 @@ def _alias(name):
 # --------------------------------------------------------------------------- channel
 
 def find_channel(guild):
-    """Stored identity first; a unique same-name START HERE/COMMUNITY text channel is adopted."""
+    """Stored identity first; a unique same-name text channel in the start area or COMMUNITY is adopted."""
     raw = db.get_setting(channel_key(guild))
     stored = guild.get_channel(int(raw)) if raw and str(raw).isdigit() else None
     if isinstance(stored, discord.TextChannel):
@@ -113,8 +113,9 @@ def find_channel(guild):
     if matches:
         channel = matches[0]
         category = getattr(channel, 'category', None)
-        if category is None or _alias(category.name) not in ('start-here', 'community'):
-            raise ValueError(f'MANUAL_REVIEW: #{CHANNEL} exists outside START HERE. Move it there or remove it.')
+        from services.onboarding_service import START_AREA
+        if category is None or _alias(category.name) not in START_AREA | {'community'}:
+            raise ValueError(f'MANUAL_REVIEW: #{CHANNEL} exists outside SET UP YOUR PROFILE. Move it there or remove it.')
         if channel.overwrites_for(guild.default_role).view_channel is False:
             raise ValueError(f'MANUAL_REVIEW: #{CHANNEL} is private. No public adoption performed.')
         return channel
@@ -132,46 +133,53 @@ async def ensure_channel(guild, changed, *, create=True):
     if channel is None and not create:
         return None
     if channel is None:
-        # Owner wish 2026-12-16: the XP explainer belongs to START HERE, next to #guide.
-        community = core_category(guild, 'start-here')
-        if community is None:
-            raise ValueError('START HERE must exist before #xp-progression can be created.')
+        # Owner 2026-12-22: SET UP YOUR PROFILE; START HERE while that category is missing.
+        parent = _home(guild)
+        if parent is None:
+            raise ValueError('SET UP YOUR PROFILE or START HERE must exist before #xp-progression can be created.')
         blank = SimpleNamespace(guild=guild, name=CHANNEL, id=0, overwrites={},
                                 overwrites_for=lambda _target: discord.PermissionOverwrite())
-        channel = await community.create_text_channel(
+        channel = await parent.create_text_channel(
             LABEL, overwrites=guide_overwrites(blank),
             topic='How XP, ranks and achievements work. Read-only; GamerHQ keeps it up to date.',
             reason=REASON)
-        changed.append('[XP] Created START HERE/#xp-progression (read-only)')
+        changed.append(f'[XP] Created #xp-progression in {parent.name} (read-only)')
     else:
-        await _move_to_start_here(guild, channel, changed)
+        await _move_home(guild, channel, changed)
     db.set_setting(channel_key(guild), channel.id)
     await set_read_only(channel)
     return channel
 
 
-def _start_here(guild):
+def _home(guild):
     from services.community_structure_service import core_category
     try:
-        return core_category(guild, 'start-here')
+        return core_category(guild, 'set-up-your-profile') or core_category(guild, 'start-here')
     except Exception:
         return None  # Conflicting identities: never guess a destination.
 
 
-async def _move_to_start_here(guild, channel, changed):
-    """Owner wish 2026-12-16: an older COMMUNITY copy moves next to #guide.
+def _misplaced(guild, channel):
+    """The target category if the channel still sits in COMMUNITY (its first home).
 
-    Permissions stay as they are (no category sync); only the parent changes.
+    Other places are the owner's choice; services/channel_layout.py moved it from
+    START HERE to SET UP YOUR PROFILE once.
     """
-    start = _start_here(guild)
-    if start is None or getattr(channel, 'category_id', None) == start.id:
+    home, parent = _home(guild), getattr(channel, 'category', None)
+    return home if home is not None and parent is not None and _alias(parent.name) == 'community' else None
+
+
+async def _move_home(guild, channel, changed):
+    """Permissions stay as they are (no category sync); only the parent changes."""
+    home = _misplaced(guild, channel)
+    if home is None:
         return
-    guide = next((c for c in getattr(start, 'text_channels', ()) if _alias(c.name) == 'guide'), None)
-    options = {'category': start, 'sync_permissions': False, 'reason': REASON}
+    guide = next((c for c in getattr(home, 'text_channels', ()) if _alias(c.name) == 'guide'), None)
+    options = {'category': home, 'sync_permissions': False, 'reason': REASON}
     if guide is not None and isinstance(getattr(guide, 'position', None), int):
         options['position'] = guide.position + 1
     await channel.edit(**options)
-    changed.append('[XP] Moved #xp-progression to START HERE (after #guide)')
+    changed.append(f'[XP] Moved #xp-progression to {home.name}')
 
 
 def follow_up(guild):
@@ -187,9 +195,9 @@ def follow_up(guild):
         return notes  # Manual review case; Apply would not fix it either.
     if channel is None:
         return notes  # Template follow-up never creates the channel.
-    start = _start_here(guild)
-    if start is not None and getattr(channel, 'category_id', None) != start.id:
-        notes.append('XP & Progression: move #xp-progression to START HERE (after #guide)')
+    home = _misplaced(guild, channel)
+    if home is not None:
+        notes.append(f'XP & Progression: move #xp-progression to {home.name}')
     missing, style = [], []
     steps, needed = missing_steps(guild)
     if needed:
