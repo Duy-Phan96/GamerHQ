@@ -48,6 +48,8 @@ OLD = (
         '📅・create-event', '🌐・public-events', '📅・event-calendar', '🎉・community-events', '🏆・tournaments',
         '🎁・giveaways')),
     ('🔊 VOICE CHANNELS', 'voice-channels', ('⚙️・manage-voice',)),
+    ('🎥 STREAMERS', 'streamers', (
+        '📖・streamer-guide', '📅・streamer-calendar', '🔴・streamer-events', '🎙️・streamer-cards')),
     # Created by the template right before the layout step, at the bottom.
     ('⚙️ SET UP YOUR PROFILE', 'set-up-your-profile', ()),
     ('🆘 HELP & FEEDBACK', 'help-feedback', ()),
@@ -108,9 +110,10 @@ class LayoutTests(unittest.IsolatedAsyncioTestCase):
             ('👋 START HERE', ['welcome', 'rules', 'announcements', 'guide']),
             ('⚙️ SET UP YOUR PROFILE', ['choose-your-games', 'choose-your-roles', 'xp-progression']),
             ('💬 COMMUNITY', ['general', 'gaming-chat', 'introductions', 'membercards', 'bot-commands', 'newbies']),
-            ('🏆 EVENTS', ['event-calendar', 'public-events', 'suggest-event', 'community-events', 'tournaments',
-                          'giveaways']),
+            ('🏆 EVENTS', ['event-calendar', 'events', 'suggest-event', 'tournaments', 'giveaways',
+                          'community-events']),
             ('🔊 VOICE CHANNELS', ['manage-voice']),
+            ('🎥 STREAMERS', ['streamer-schedule', 'streamer-cards', 'streamer-guide', 'streamer-events']),
             ('🎮 GAMES', ['valorant']),
             ('🛍️ DEALS & SHOPPING', ['gaming-news']),
             ('💜 SUPPORT GAMERHQ', ['server-boosters', 'vote-for-gamerhq', 'donations']),
@@ -171,16 +174,23 @@ class NameTests(unittest.TestCase):
     def test_old_and_new_names_are_the_same_resource(self):
         from cogs.server import _channel_alias
         for old, new in (('📅・create-event', '✨・suggest-event'), ('📣・server-promotion', '🗳️・vote-for-gamerhq'),
+                         ('📅・streamer-calendar', '📅・streamer-schedule'),
                          ('🛒 MARKETPLACE', '🛍️ DEALS & SHOPPING')):
             self.assertEqual(onboarding.alias(old), onboarding.alias(new))
             self.assertEqual(setup.normalize_name(old), setup.normalize_name(new))
         self.assertEqual(_channel_alias('✨・suggest-event'), 'create-event')
+        # The #events channel is never mistaken for the EVENTS category.
+        for name in (onboarding.alias, setup.normalize_name, _channel_alias):
+            self.assertEqual(name('🎉・events'), 'public-events')
+        self.assertEqual(onboarding.alias('🏆 EVENTS'), 'events')
+        self.assertEqual(setup.normalize_name('🏆 EVENTS'), 'events')
         self.assertEqual(onboarding.shown_name('create-event'), 'suggest-event')
 
     def test_blueprint_matches_the_layout(self):
         blueprint = {setup.normalize_name(c.name): [onboarding.alias(s.name) for s in c.channels]
                      for c in setup.SERVER_BLUEPRINT}
         self.assertNotIn('newbies', blueprint['community'])
+        self.assertEqual(blueprint['events'], ['public-events', 'create-event', 'tournaments', 'giveaways'])
         for name in ('start-here', 'set-up-your-profile', 'community'):
             self.assertEqual(blueprint[name], list(layout.CHANNEL_ORDER[name]))
         self.assertEqual([*blueprint['help-feedback'], 'applications'], list(layout.CHANNEL_ORDER['help-feedback']))

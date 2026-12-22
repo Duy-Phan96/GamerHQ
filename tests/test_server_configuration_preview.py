@@ -111,7 +111,7 @@ class ConfigurationPreviewTests(unittest.IsolatedAsyncioTestCase):
         event_area = self.guild.add_category('EVENT TESTING')
         chat = DiscordTextChannel(self.guild, 'legacy game chat', gaming, 8001)
         self.guild.text_channels.append(chat)
-        event_chat = self.guild.add_channel('community-events', event_area)
+        event_chat = self.guild.add_channel('public-events', event_area)
         shared_chat = self.guild.add_channel('🎮・gaming-chat', gaming)
         voice = MagicMock(spec=discord.VoiceChannel)
         voice.id, voice.name, voice.guild = 8000, '🔊 Chill Lounge', self.guild
@@ -123,7 +123,7 @@ class ConfigurationPreviewTests(unittest.IsolatedAsyncioTestCase):
         db.set_setting('managed_category:1:voice-channels', self.voice.id)
         db.set_setting('managed_channel:1:chill-lounge', voice.id)
         db.set_setting('skill_resources:1:event-manager', json.dumps({'categoryId': event_area.id}))
-        db.set_setting('managed_channel:999:community-events', event_chat.id)
+        db.set_setting('managed_channel:999:public-events', event_chat.id)
         db.upsert_custom_game('Existing Example', '🎮', 'Andere')
         gid = db.get_game_by_name('Existing Example')['id']
         with db.connect() as conn:
@@ -138,11 +138,11 @@ class ConfigurationPreviewTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(outcomes['category', 'games'], 'Reuse')
         self.assertEqual(outcomes['text', 'gaming-chat'], 'Reuse')
         self.assertEqual(outcomes['voice', 'chill-lounge'], 'Reuse')
-        self.assertEqual(outcomes['text', 'community-events'], 'Conflict')
+        self.assertEqual(outcomes['text', 'public-events'], 'Conflict')
         self.assertEqual(outcomes['skill', 'event-manager.text-area'], 'Reuse')
         self.assertTrue(any('1 games with legacy hints' in line and '1 verified chats' in line for line in summary), summary)
         self.assertEqual(db.get_game_by_id(gid), before)
-        self.assertIsNone(db.get_setting('managed_channel:1:community-events'))
+        self.assertIsNone(db.get_setting('managed_channel:1:public-events'))
         self.assertFalse(event_chat.edits or event_chat.sends)
         voice.edit.assert_not_called()
 

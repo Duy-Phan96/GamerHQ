@@ -17,8 +17,9 @@ from database import db, tenants
 from services.server_service import upsert_fixed_message
 
 SKILL = "event-manager"
-CHANNEL = "streamer-calendar"
-HEADER = "# 📅 Streamer Calendar"
+CHANNEL = "streamer-calendar"  # Logical key of #streamer-schedule.
+HEADER = "# 📅 Streamer Schedule"
+OLD_HEADER = "# 📅 Streamer Calendar"  # Until 2026-12-22.
 
 
 def channel_key(guild_id):
@@ -66,7 +67,7 @@ def render(guild, slot_cards, *, links=None, guide=None):
             line += f" · [Join]({links[card.event_id]})"
         lines.append(line)
     lines += ["", "**Want to stream here?** Apply as Streamer on the applications board. Streamers request "
-              "their slot in " + (guide.mention if guide else "the streamer guide") + "."]
+              "their slot in " + (guide.mention if guide else "the streamer lounge") + "."]
     return "\n".join(lines)[:1990]
 
 
@@ -99,8 +100,8 @@ async def sync(runtime, guild):
         return None
     snapshot = await runtime.call_management(guild_id=guild.id, skill_id=SKILL,
                                              contract_id="event-manager.list.v1", payload={})
-    from services.streamer_area import channel as area_channel
-    guide = area_channel(guild, "streamer-guide")
+    from services.streamer_area import forum
+    guide = forum(guild)
     try:
         links = card_links(guild)
     except Exception:
@@ -110,7 +111,7 @@ async def sync(runtime, guild):
     if db.get_setting(digest_key(guild.id)) == stamp and db.get_setting(message_key(guild.id)):
         return "UNCHANGED"
     await upsert_fixed_message(target, setting_key=message_key(guild.id), content=content, pin=True,
-                               recover_match=lambda message: (message.content or "").startswith(HEADER),
+                               recover_match=lambda message: (message.content or "").startswith((HEADER, OLD_HEADER)),
                                allowed_mentions=discord.AllowedMentions.none())
     db.set_setting(digest_key(guild.id), stamp)
     return "PUBLISHED"

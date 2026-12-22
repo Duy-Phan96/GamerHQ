@@ -75,7 +75,7 @@ def test_mandatory_events_cannot_be_reported_as_completed_skill_owned_setup():
         dict(kind="category", name="events", skill_protected=True),
         dict(kind="text", name="create-event", skill_protected=True),
         dict(kind="text", name="looking-for-group", skill_protected=True),
-        dict(kind="text", name="community-events", skill_protected=True),
+        dict(kind="text", name="public-events", skill_protected=True),
         dict(kind="text", name="another-skill-resource", skill_protected=True),
     ]
     structure = {"rows": rows}

@@ -32,8 +32,10 @@ RENAMED = {
     'suggest-event': 'create-event',
     'vote-for-gamerhq': 'server-promotion',
     'deals-shopping': 'marketplace',
+    'streamer-schedule': 'streamer-calendar',
 }
-DISPLAY_NAMES = {logical: shown for shown, logical in RENAMED.items()}
+# #events shares its slug with the EVENTS category, so it is told apart in canonical().
+DISPLAY_NAMES = {**{logical: shown for shown, logical in RENAMED.items()}, 'public-events': 'events'}
 # START HERE was split: these three categories share its rules (public, read-only boards).
 START_AREA = frozenset({'start-here', 'set-up-your-profile', 'help-feedback'})
 PUBLIC_AREA = START_AREA | {'community', 'events', 'games', 'gaming'}
@@ -43,9 +45,15 @@ def slug(name):
     return re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')
 
 
-def alias(name):
-    value = slug(name)
+def canonical(name, value):
+    """Logical key for a normalised name. ``🎉・events`` is the channel, ``🏆 EVENTS`` the category."""
+    if value == 'events' and '・' in name:
+        return 'public-events'
     return RENAMED.get(value, value)
+
+
+def alias(name):
+    return canonical(name, slug(name))
 
 
 def shown_name(name):

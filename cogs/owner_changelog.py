@@ -106,6 +106,7 @@ def label(change):
         "channel_update": "Channel changed", "channel_delete": "Channel deleted",
         "category_update": "Category changed", "category_delete": "Category deleted",
         "message_delete": "Managed message deleted", "layout_update": "Channel layout updated",
+        "channels_archive": "Merged channels archived",
         "security_review": "Security review",
     }.get(change["action"], change["action"].replace("_", " ").title())
     return f"#{change['id']} · {action}"
@@ -206,6 +207,10 @@ def details(change):
     elif action == "message_delete":
         lines.append("**What happened:** A managed GamerHQ message was deleted.")
         lines.append("The bot can recreate a replacement only after review.")
+    elif action == "channels_archive":
+        names = ", ".join(f"#{safe(old['name'], 60)}" for old in before.get("resources", {}).values())
+        lines.append(f"**What happened:** You archived merged channels: {names}.")
+        lines.append("History and pins are kept. Undo restores names, places and permissions.")
     elif action == "layout_update":
         before, after = before.get("resources", {}), after.get("resources", {})
         lines.append("**What happened:** Apply Template brought the server to the new channel layout.")
