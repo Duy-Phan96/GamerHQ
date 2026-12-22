@@ -204,9 +204,6 @@ def grouped_roles(guild):
         if role.id not in seen and not getattr(role, 'managed', False):
             seen.add(role.id)
             groups[TEAM].append(role)
-    lfg = [_role(guild, row['role_id']) for row in db.get_managed_roles('lfg')]
-    for role in sorted((r for r in lfg if r is not None), key=lambda r: r.name.casefold()):
-        add('notifications', role)
     return groups
 
 
@@ -216,12 +213,21 @@ def wanted_dividers(member, groups, dividers):
             if key in dividers and any(r.id in held for r in roles)}
 
 
-def desired_positions(guild, groups, dividers):
-    """Grouped block at the bottom, in DIVIDERS order; None when already in place."""
+def desired_positions(guild, groups, dividers, roles=None):
+    """Grouped block at the bottom, in DIVIDERS order; None when already in place.
+
+    ``roles`` is a fresh list from Discord (``fetch_roles``). The gateway cache
+    misses just-created dividers and the shifted positions, so the first Apply
+    Template after creating dividers sorted without them (owner 2026-12-21:
+    "works only on the second Apply")."""
     me = getattr(guild, 'me', None)
     top = getattr(me, 'top_role', None)
     if top is None:
         return None
+    roles = list(guild.roles) if roles is None else list(roles)
+    by_id = {r.id: r for r in roles}
+    top = by_id.get(top.id, top)
+    dividers = {k: by_id.get(r.id, r) for k, r in dividers.items()}
     block = []
     for d in DIVIDERS:
         if d.key in HEADINGS:
@@ -231,9 +237,11 @@ def desired_positions(guild, groups, dividers):
             block.extend(groups.get(d.key, ()))
     if not block:
         return None
+    # Roles Discord no longer lists (e.g. just deleted) are left out.
+    block = [by_id[r.id] for r in block if r.id in by_id]
     headings = [(dividers[k], {r.id for r in groups.get(k, ())}) for k in HEADINGS if k in dividers]
     ids = {r.id for r in block} | {div.id for div, _ in headings}
-    below = [r for r in guild.roles if not r.is_default() and r < top]
+    below = [r for r in roles if not r.is_default() and r < top]
     if not all(isinstance(getattr(r, 'position', None), int) for r in below):
         return None  # Unverifiable hierarchy: never guess positions.
     # Discord breaks equal positions by ID (lower ID higher).
@@ -374,15 +382,51 @@ def start_backfill(guild, groups=None, dividers=None):
     return True
 
 
+def _retired_lfg(guild):
+    """Old per-game 🔔 LFG ping roles (LFG removed in RC41), permissionless only."""
+    from services.role_service import retired_lfg_roles
+    return [r for r in retired_lfg_roles(guild) if r.permissions.value == 0]
+
+
+async def remove_retired_lfg(guild, changed, failed):
+    """Owner 2026-12-21: delete the old LFG ping roles without manual Cleanup Roles
+    passes (frees role slots before dividers are created)."""
+    roles = _retired_lfg(guild)
+    count = 0
+    for role in roles:
+        try:
+            await role.delete(reason='GamerHQ removed retired LFG ping role')
+            db.delete_managed_role(role.id)
+            count += 1
+        except discord.HTTPException:
+            failed.append(f'[ROLES] Retired LFG role {role.name} could not be deleted.')
+    if count:
+        changed.append(f'[ROLES] Deleted {count} retired LFG ping role(s)')
+
+
+async def _fresh_roles(guild):
+    """Current roles and positions straight from Discord; None falls back to the cache."""
+    fetch = getattr(guild, 'fetch_roles', None)
+    if fetch is None:
+        return None
+    try:
+        return await fetch()
+    except discord.HTTPException:
+        log.warning('Profile dividers: fetch_roles failed guild=%s', guild.id)
+        return None
+
+
 async def ensure(guild, changed, failed):
     """Apply Template step: dividers, remove old group colours, order, then member backfill."""
     try:
+        await remove_retired_lfg(guild, changed, failed)
         dividers = await _ensure_dividers(guild, changed, failed)
         if not dividers:
             return
         groups = grouped_roles(guild)
         await _uncolour_groups(guild, groups, changed, failed)
-        wanted = desired_positions(guild, groups, dividers)
+        fresh = await _fresh_roles(guild)
+        wanted = desired_positions(guild, groups, dividers, fresh)
         if wanted:
             try:
                 await guild.edit_role_positions(positions=wanted, reason=REASON)
@@ -402,6 +446,12 @@ async def ensure(guild, changed, failed):
 
 def pending(guild):
     """Read-only preview note for Apply Template."""
+    lfg = len(_retired_lfg(guild))
+    lfg_note = [f'Roles: delete {lfg} retired LFG ping role(s)'] if lfg else []
+    return lfg_note + _divider_notes(guild)
+
+
+def _divider_notes(guild):
     missing = [d.name for d in DIVIDERS if divider_role(guild, d) is None]
     if missing:
         return [f'Profile: group roles under {len(missing)} divider role(s) ({", ".join(missing)})']
