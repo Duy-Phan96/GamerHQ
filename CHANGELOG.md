@@ -4,10 +4,13 @@
 
 ## [1.0.0-beta.2-rc52] - 2026-12-22
 
-Skill upgrade on the RC51 image: Event Manager 0.1.13 → 0.1.15. Host code of #738 and the Production release by approval. Staging-checked by the owner 2026-12-22.
+Skill upgrade on the RC51 image: Event Manager 0.1.13 → 0.1.15. Host code of #738, the channel layout (#737, #743) and the Production release by approval. Staging-checked by the owner 2026-12-22.
 
 - **Join once for recurring events** (Event Manager 0.1.14): **Join** on a public recurring event registers for every upcoming session; **Leave** skips one session, **Leave Event Permanently** ends it.
 - **Say Thanks in fixed meeting places and the event chat** (Event Manager 0.1.15 + #738): events in an existing voice channel such as Chill Lounge count voice time there and get the 🙏 **Say Thanks** button once per session; events with a private event chat get the button there too. Say Thanks must be on (Skills → XP & Progression → Configure → Say Thanks).
+- **Clearer channel layout** (owner 2026-12-22, Staging-checked 2026-12-22, part 1 of 3): START HERE is split into START HERE, **SET UP YOUR PROFILE** and **HELP & FEEDBACK**; MARKETPLACE is now **DEALS & SHOPPING**, `#create-event` → `#suggest-event`, `#server-promotion` → `#vote-for-gamerhq`; categories and channels get a fixed order. `#newbies` is no longer created (merged into `#introductions`, the old channel stays until the owner archives it). **Apply Template** does this once for existing servers: the preview lists every rename and move, channels keep ID, history, pins and permissions, and one **Undo** in the Owner Change Log restores the old layout.
+- **One `#events` channel** (owner 2026-12-22, Staging-checked 2026-12-22, channel layout part 2 of 3): `#public-events` is now `#events` and holds every event card, including streamer slots. **Announce Event** still needs the owner's **Send** and then posts to `#events`. `#community-events` and `#event-announcements` are no longer created; existing ones move to the end of EVENTS and stay until the owner archives them. `#event-calendar` comes first.
+- **Streamers and archive** (owner 2026-12-22, Staging-checked 2026-12-22, channel layout part 3 of 3): `#streamer-calendar` is now `#streamer-schedule`; the streamer guide and its buttons are in the pinned post of `#streamer-lounge`. New owner step **Archive Merged Channels** (Server Structure): preview, **Confirm Archive**, Undo; channels move into a staff-only 📦 ARCHIVE and are never deleted.
 - **Production release by approval**: a new version on `main` waits in GitHub for **Approve and deploy**; the server builds, switches and checks itself ([guide](docs/PRODUCTION_RELEASE_BUTTON.md)).
 
 ## [1.0.0-beta.2-rc51] - 2026-12-22

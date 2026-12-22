@@ -17,7 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
-| RC52 `1.0.0-beta.2-rc52` | 2026-12-22 | Join once for recurring events, Say Thanks in fixed meeting places and event chats, release by approval | Skill upgrade Event Manager 0.1.15 on RC51; [snapshot](development/RC52_RELEASE_SNAPSHOT.md) |
+| RC52 `1.0.0-beta.2-rc52` | 2026-12-22 | Clearer channel layout (one #events), Join once for recurring events, Say Thanks in fixed meeting places and event chats, release by approval | Skill upgrade Event Manager 0.1.15 on RC51; [snapshot](development/RC52_RELEASE_SNAPSHOT.md) |
 | RC51 `1.0.0-beta.2-rc51` | 2026-12-22 | XP tuning, rank steps IV–I, role sorting fixed, old LFG roles removed | Host-only on RC50; [snapshot](development/RC51_RELEASE_SNAPSHOT.md) |
 | RC50 `1.0.0-beta.2-rc50` | 2026-12-21 | Team and Rank headings in the profile, Other Games under Games | Host-only on RC49; [snapshot](development/RC50_RELEASE_SNAPSHOT.md) |
 | RC49 `1.0.0-beta.2-rc49` | 2026-12-21 | Longer profile dividers (one row each) | Host-only on RC48; [snapshot](development/RC49_RELEASE_SNAPSHOT.md) |

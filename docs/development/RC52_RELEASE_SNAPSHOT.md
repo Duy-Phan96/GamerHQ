@@ -4,13 +4,14 @@
 
 - **Release version:** `1.0.0-beta.2-rc52`
 - **Release candidate PR:** `release/1.0.0-beta.2-rc52` → `main`
-- **Prepared at:** 2026-12-22 from `main` RC51 (`4748567`) plus the code of #738 and of the Production release by approval (branch `claude/project-thread-qo12c0`, #742). Staging check by the owner 2026-12-22 (Join once; Say Thanks button in a fixed meeting place and the event chat).
+- **Prepared at:** 2026-12-22 from `main` RC51 (`4748567`) plus the code of #738, #737 + #743 (channel layout) and of the Production release by approval (branch `claude/project-thread-qo12c0`, #742). Staging check by the owner 2026-12-22 (Join once; Say Thanks button in a fixed meeting place and the event chat).
 
 ## Integrated scope
 
 - Previous active release: `1.0.0-beta.2-rc51`, image `gamerhq-bot:rc51`
 - Event Manager 0.1.14: **Join** on a public recurring event = permanent member of all sessions; **Leave** skips one session.
 - Event Manager 0.1.15 + #738: Say Thanks counts voice time in Host fixed meeting places (e.g. Chill Lounge) and posts the 🙏 entry there once per session, plus once per session in the private event chat. Older Skills get no places (unchanged behaviour).
+- Channel layout (#737, #743): START HERE split into START HERE / SET UP YOUR PROFILE / HELP & FEEDBACK, renames (`#suggest-event`, `#vote-for-gamerhq`, DEALS & SHOPPING, `#streamer-schedule`), one `#events` channel, fixed order, staff-only 📦 ARCHIVE step (never deletes). Staging-checked by the owner 2026-12-22.
 - Production release by approval (`docs/PRODUCTION_RELEASE_BUTTON.md`): workflow, server tool and setup script. Not used until the owner finished its one-time setup.
 - No bot post yet: announce after acceptance.
 
@@ -72,7 +73,10 @@ Success ends with `REVIEWED_IMAGE_ACTIVE recovery=/opt/gamerhq/reviewed-update.X
 
 ### Discord follow-up (owner)
 
-1. `/server manage` → **Skills** → XP & Progression → **Configure** → **Say Thanks**: **On**.
+1. `/server manage` → **Update Server** → check the lines `Channel layout: …` → **Apply Template**. Look at the channel list. Undo: **Owner Change Log** → **Undo** → **Confirm Undo**.
+2. `/server manage` → **Server & Structure** → **Server Structure** → **Review System Messages** → **Confirm System Messages** (target `#introductions`).
+3. Only if the channel list is right, on the same screen: **Archive Merged Channels** → **Confirm Archive** (nothing is deleted, Undo possible).
+4. `/server manage` → **Skills** → XP & Progression → **Configure** → **Say Thanks**: **On**.
 
 ## Manual acceptance
 
