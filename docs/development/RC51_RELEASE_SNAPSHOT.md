@@ -62,7 +62,8 @@ Success ends with `REVIEWED_IMAGE_ACTIVE recovery=/opt/gamerhq/reviewed-update.X
 
 ### 3. Discord follow-up (owner)
 
-1. `/server manage` → **Update Server** → **Apply Template**. Expected lines: `[ROLES] Deleted N retired LFG ping role(s)` (if any are left), new rank roles, `[ROLES] Sorted roles into profile groups`, no 50013.
+1. `/server manage` → **Update Server** → **Apply Template**. Expected lines: `[ROLES] Deleted N retired LFG ping role(s)` (if any are left), new rank roles, `[ROLES] Sorted roles into profile groups`, no 50013. Apply also writes the new XP values and level curve once. It needs 20 free role slots; the LFG deletion runs first. If slots are still missing, the eight ranks stay and **Needs Review** names the missing count.
+2. Step roles (e.g. Bronze IV) arrive gradually: 25 members every 10 minutes, or at a member's next XP.
 
 ## Manual acceptance
 
