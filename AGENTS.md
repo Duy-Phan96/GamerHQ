@@ -54,7 +54,8 @@ Treat these as **distinct workstreams with separate backlogs, release gates and 
 - Keep secrets, runtime DBs, logs, backups, transcripts and private user data out of source/output. Use existing environment/config for deployment-specific IDs and settings for managed runtime IDs.
 - Keep health/inspection read-only. A real bot start changes Discord state; it is not a test.
 - Production is `/opt/gamerhq/app` on `main`; `/opt/gamerhq/data` is authoritative runtime state. Follow [production rules](PRODUCTION_RULES.md) and [operations](docs/PRODUCTION_OPERATIONS.md) for Remote SSH work.
-- Never read/expose real `.env` values. Back up before DB/schema work; no local + VPS bot against the live guild, force-push, `reset --hard`, automatic deploy or uncontrolled Discord deletion.
+- **Releases by approval** (owner 2026-12-22): Production is deployed by the [Production release](docs/PRODUCTION_RELEASE_BUTTON.md) workflow after the owner clicks **Approve and deploy**. Never approve for the owner (UI or API), never ask for the key or secret, and no longer hand out `/root/rcNN.sh` scripts once the setup is done.
+- Never read/expose real `.env` values. Back up before DB/schema work; no local + VPS bot against the live guild, force-push, `reset --hard`, automatic deploy or uncontrolled Discord deletion. ("Automatic deploy" means without the owner's approval.)
 - Normal administration starts at `/server manage`; first-time setup is `/server setup`, technical tools belong under owner-only `/server dev`. Preserve the existing confirmed operation services.
 - **Admin menus (owner request 2026-12-16):** [docs/ADMIN_MENUS.md](docs/ADMIN_MENUS.md) is the binding list of buttons under `/server manage` and `/server dev`. Before any click-by-click guide to the owner, check the exact labels there and in the code; never name a button that does not exist (there is no "Update/Repair" button). A PR that adds, renames, moves or removes such a button updates that file.
 
