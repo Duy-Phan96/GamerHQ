@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-22 · Production `1.0.0-beta.2-rc50` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-22 · Production `1.0.0-beta.2-rc51` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC51 `1.0.0-beta.2-rc51` | 2026-12-22 | XP tuning, rank steps IV–I, role sorting fixed, old LFG roles removed | Host-only on RC50; [snapshot](development/RC51_RELEASE_SNAPSHOT.md) |
 | RC50 `1.0.0-beta.2-rc50` | 2026-12-21 | Team and Rank headings in the profile, Other Games under Games | Host-only on RC49; [snapshot](development/RC50_RELEASE_SNAPSHOT.md) |
 | RC49 `1.0.0-beta.2-rc49` | 2026-12-21 | Longer profile dividers (one row each) | Host-only on RC48; [snapshot](development/RC49_RELEASE_SNAPSHOT.md) |
 | RC48 `1.0.0-beta.2-rc48` | 2026-12-21 | Apply Template clickable for profile role colours/order | Host-only on RC47; [snapshot](development/RC48_RELEASE_SNAPSHOT.md) |
@@ -64,7 +65,6 @@ with others, events/LFG, first game, boosting).
 ### In develop (next release)
 
 - **Join once for recurring events** (owner 2026-12-22): Join on a public recurring event = all sessions (Event Manager 0.1.14). Staging check, then a Skill-upgrade release.
-- **XP tuning + rank steps** (owner 2026-12-22): events worth more, lower voice/chat/thanks caps, a realistic curve to Legend, anti-spam for Dailies and solo events; steps Bronze IV … Diamond I as real roles for the profile, while the member list shows only the rank. Everything is written by **Update Server → Apply Template**; the steps wait until **Cleanup Roles** freed 20 role slots. [progression.md](skills/progression.md#xp-balance-on-gamerhq-2026-12-22). **Staging check open.**
 
 - **Role groups in the Discord profile** (owner 2026-12-21): Apply Template creates divider roles (Team, Rank, Profile, Platform, Games, Hobbies, Notifications; Team/Rank added 2026-12-21, Staging check open), sorts the roles under them (no group colours: they recoloured member names, removed again 2026-12-21); members automatically get the dividers of the groups they have roles in. [SERVER_STRUCTURE.md](SERVER_STRUCTURE.md#role-groups-in-the-member-profile-owner-2026-12-21). Next: Staging check of a profile.
 
