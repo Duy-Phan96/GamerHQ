@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Join once for recurring events** (owner 2026-12-22, Event Manager 0.1.14, Staging check open): **Join** on a public recurring event registers for every upcoming session; **Leave** skips one session, **Leave Event Permanently** ends it. Staging pins Event Manager 0.1.14; Production needs a Skill upgrade (not host-only).
 - **Rank sorting fix** (Staging 2026-12-22, Discord 400/50013): new roles share position 1, so counting positions up from 1 could reach the bot's own role and Discord refused the whole sort. Positions now always stay below the bot/Staff limit; a refusal names Discord's status, the highest sent position and the limit.
 - **Profile role groups sort on the first Apply**: newly created divider roles were missing from the bot's role cache, so the first **Apply Template** sorted without them and only a second run put them in place. Sorting now reads the current roles from Discord first. It never sends a position at or above the GamerHQ role (Staging 2026-12-22: Discord refused the sort with 50013 when fresh roles shared positions).
 - **Old LFG ping roles are deleted automatically** (owner 2026-12-21): **Apply Template** deletes the retired per-game `🔔 … LFG` roles (registered, permissionless) and frees their role slots; the **Update Server** preview lists how many. No more Cleanup Roles passes for them.
