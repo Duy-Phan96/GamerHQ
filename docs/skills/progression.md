@@ -364,8 +364,10 @@ Ranks reuse the existing level-role rewards; no new Skill API or storage.
 
 ### Rank steps IV–I (owner 2026-12-22)
 
-Bronze to Diamond climb in four steps like in games; every step is a real role. Master,
-Grandmaster and Legend stay single roles (23 rank roles in total, 15 new).
+Bronze to Diamond climb in four steps like in games. Every step is a real role next to
+the rank role: a member at Level 13 holds *Gold* and *Gold III*. Only the rank role is
+hoisted, so the **member list keeps showing Bronze, Silver, …** and the step appears in
+the **profile**. Master, Grandmaster and Legend have no steps (28 roles in total, 20 new).
 
 | Rank | IV | III | II | I |
 | --- | ---: | ---: | ---: | ---: |
@@ -375,12 +377,13 @@ Grandmaster and Legend stay single roles (23 rank roles in total, 15 new).
 | Platinum | 20 | 23 | 27 | 31 |
 | Diamond | 35 | 38 | 42 | 46 |
 
-- **Apply Template** renames the old role (*Bronze* → *Bronze IV*, same role, members
-  keep it), creates the missing steps, sorts them and links them to their level.
+- **Apply Template** keeps the eight rank roles, creates the missing steps (not hoisted),
+  sorts them directly below their rank and links them to their level.
+- A member keeps the highest rank and the highest step of that rank; everything lower is removed.
 - **Role limit first:** Discord allows 250 roles. Without enough free slots Apply creates
   no step at all, keeps the eight ranks and says how many slots are missing. Then run
   **Cleanup Roles** and Apply Template again.
-- Members get their step with the next XP award or the backfill (25 members per 10 minutes).
+- Members get rank and step with the next XP award or the backfill (25 members per 10 minutes).
 - Texts show one row per rank (*Bronze IV–I · Level 1–4*); My Progression shows the exact step.
 
 Owner setup per server: create one permissionless, non-hoisted role per rank

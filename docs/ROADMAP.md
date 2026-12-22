@@ -63,7 +63,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **XP tuning + rank steps** (owner 2026-12-22): events worth more, lower voice/chat/thanks caps, a realistic curve to Legend, anti-spam for Dailies and solo events; ranks Bronze IV … Diamond I as real roles. Everything is written by **Update Server → Apply Template**; the steps wait until **Cleanup Roles** freed 15 role slots. [progression.md](skills/progression.md#xp-balance-on-gamerhq-2026-12-22). **Staging check open.**
+- **XP tuning + rank steps** (owner 2026-12-22): events worth more, lower voice/chat/thanks caps, a realistic curve to Legend, anti-spam for Dailies and solo events; steps Bronze IV … Diamond I as real roles for the profile, while the member list shows only the rank. Everything is written by **Update Server → Apply Template**; the steps wait until **Cleanup Roles** freed 20 role slots. [progression.md](skills/progression.md#xp-balance-on-gamerhq-2026-12-22). **Staging check open.**
 
 - **Role groups in the Discord profile** (owner 2026-12-21): Apply Template creates divider roles (Team, Rank, Profile, Platform, Games, Hobbies, Notifications; Team/Rank added 2026-12-21, Staging check open), sorts the roles under them (no group colours: they recoloured member names, removed again 2026-12-21); members automatically get the dividers of the groups they have roles in. [SERVER_STRUCTURE.md](SERVER_STRUCTURE.md#role-groups-in-the-member-profile-owner-2026-12-21). Next: Staging check of a profile.
 

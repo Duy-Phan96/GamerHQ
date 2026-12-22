@@ -42,50 +42,47 @@ class RankSpec:
     emoji: str
     level: int
     colour: int
-    base: str = ''  # name before the steps existed; set on ranks that keep the old role
+    step: bool = False  # Bronze IV … Diamond I: profile only, no member-list group
 
     @property
     def label(self):
         return f'{self.emoji} {self.name}'
 
     @property
-    def base_label(self):
-        return f'{self.emoji} {self.base}' if self.base else self.label
-
-    @property
     def reward_id(self):
         return f'rank-{self.key}'
 
-    def names(self):
-        """Casefolded role names that belong to this rank, including the old one."""
-        return {name.casefold() for name in (self.label, self.name, self.base_label, self.base or self.name)}
+    def interim_label(self):
+        """Staging 2026-12-22: for one night the rank role itself was called step IV."""
+        return f'{self.label} IV'
 
 
 STEPS = ('IV', 'III', 'II', 'I')
 
 
-def _steps(key, name, emoji, colour, levels):
-    """Four steps; IV keeps the key, role and reward the whole rank had before."""
-    return tuple(RankSpec(key if index == 0 else f'{key}-{step.lower()}', f'{name} {step}', emoji, level, colour,
-                          name if index == 0 else '')
-                 for index, (step, level) in enumerate(zip(STEPS, levels)))
+def _stepped(key, name, emoji, colour, levels):
+    """The four steps (lowest first), then the rank role that heads them."""
+    return (*(RankSpec(f'{key}-{step.lower()}', f'{name} {step}', emoji, level, colour, True)
+              for step, level in zip(STEPS, levels)),
+            RankSpec(key, name, emoji, levels[0], colour))
 
 
 # Owner decision 2026-12-16 (#511): Bronze 1 … Legend 100. Owner 2026-12-22:
-# Bronze to Diamond in steps IV–I as real roles; Master and above stay single.
+# Bronze to Diamond also have steps IV–I as real roles. The member list keeps
+# showing only the rank (hoisted); the step appears in the profile.
+# Lowest role first, as sorted in Discord.
 RANKS = (
-    *_steps('bronze', 'Bronze', '🥉', 0xCD7F32, (1, 2, 3, 4)),
-    *_steps('silver', 'Silver', '🥈', 0xB0B7C0, (5, 6, 7, 8)),
-    *_steps('gold', 'Gold', '🥇', 0xF1C40F, (10, 12, 15, 17)),
-    *_steps('platinum', 'Platinum', '💠', 0x48C9B0, (20, 23, 27, 31)),
-    *_steps('diamond', 'Diamond', '💎', 0x5DADE2, (35, 38, 42, 46)),
-    RankSpec('master', 'Master', '🔥', 50, 0xE67E22, 'Master'),
-    RankSpec('grandmaster', 'Grandmaster', '⚔️', 75, 0xC0392B, 'Grandmaster'),
-    RankSpec('legend', 'Legend', '👑', 100, 0x9B59B6, 'Legend'),
+    *_stepped('bronze', 'Bronze', '🥉', 0xCD7F32, (1, 2, 3, 4)),
+    *_stepped('silver', 'Silver', '🥈', 0xB0B7C0, (5, 6, 7, 8)),
+    *_stepped('gold', 'Gold', '🥇', 0xF1C40F, (10, 12, 15, 17)),
+    *_stepped('platinum', 'Platinum', '💠', 0x48C9B0, (20, 23, 27, 31)),
+    *_stepped('diamond', 'Diamond', '💎', 0x5DADE2, (35, 38, 42, 46)),
+    RankSpec('master', 'Master', '🔥', 50, 0xE67E22),
+    RankSpec('grandmaster', 'Grandmaster', '⚔️', 75, 0xC0392B),
+    RankSpec('legend', 'Legend', '👑', 100, 0x9B59B6),
 )
-# The eight ranks that existed before the steps; also the ladder a server keeps
-# while it has no free role slots for the steps.
-BASE_RANKS = tuple(rank for rank in RANKS if rank.base)
+# The eight ranks; also all a server gets while it has no free slots for the steps.
+BASE_RANKS = tuple(rank for rank in RANKS if not rank.step)
 ROLE_LIMIT = 250  # Discord's role limit per server
 
 
@@ -206,12 +203,14 @@ def follow_up(guild):
         if role is None:
             if not needed:
                 missing.append(rank.name)
-        elif getattr(role, 'hoist', True) is False or getattr(getattr(role, 'colour', None), 'value', 1) == 0:
+        elif (getattr(role, 'hoist', not rank.step) is rank.step
+              or getattr(getattr(role, 'colour', None), 'value', 1) == 0
+              or (not rank.step and role.name == rank.interim_label())):
             style.append(rank.name)
     if missing:
         notes.append('XP & Progression: create rank roles ' + ', '.join(missing))
     if style:
-        notes.append('XP & Progression: colour and group rank roles ' + ', '.join(style))
+        notes.append('XP & Progression: update name, colour or member-list group of rank roles ' + ', '.join(style))
     stored, board_home = progression_board.stored_channel_id(), leaderboard_channel(guild)
     if stored and _staff(guild) is not None and getattr(board_home, 'id', None) != stored:
         notes.append('XP & Progression: move the Progression board to #leaderboard in STAFF')
@@ -286,8 +285,9 @@ def find_role(guild, rank):
     stored = guild.get_role(int(raw)) if raw and str(raw).isdigit() else None
     if stored:
         return stored
-    names = rank.names()
-    matches = [r for r in guild.roles if r.name.casefold() in names]
+    names = {rank.label.casefold(), rank.name.casefold()}
+    taken = {str(db.get_setting(role_key(guild, other)) or '') for other in RANKS if other is not rank}
+    matches = [r for r in guild.roles if r.name.casefold() in names and str(r.id) not in taken]
     if len(matches) > 1:
         raise ValueError(f'MANUAL_REVIEW: several roles are named {rank.name}. No duplicate was created.')
     return matches[0] if matches else None
@@ -315,7 +315,7 @@ async def ensure_roles(guild, changed, failed):
     """Create missing rank roles; returns {rank.key: role} for verified cosmetic roles.
 
     The steps come all or not at all: without enough free role slots the server
-    keeps its eight ranks under their old names until old roles are cleaned up.
+    keeps only its eight ranks until old roles are cleaned up.
     """
     from services.progression_role_policy import require_cosmetic_role
     result = {}
@@ -339,7 +339,7 @@ async def ensure_roles(guild, changed, failed):
             continue
         if role is None:
             role = await guild.create_role(name=rank.label, permissions=discord.Permissions.none(),
-                                           colour=discord.Colour(rank.colour), hoist=True,
+                                           colour=discord.Colour(rank.colour), hoist=not rank.step,
                                            mentionable=False, reason=REASON)
             changed.append(f'[XP] Created rank role {rank.label}')
         try:
@@ -349,15 +349,15 @@ async def ensure_roles(guild, changed, failed):
             continue
         db.set_setting(role_key(guild, rank), role.id)
         # Owner wish 2026-12-16: ranks are separate, coloured groups in the member list.
+        # Owner 2026-12-22: only the ranks, never their steps IV–I.
         # An owner-chosen colour is kept; only the default (no colour) is filled in.
         updates = {}
-        if getattr(role, 'hoist', True) is False:
-            updates['hoist'] = True
+        if getattr(role, 'hoist', not rank.step) is rank.step:
+            updates['hoist'] = not rank.step
         colour = getattr(role, 'colour', None)
         if colour is not None and getattr(colour, 'value', 1) == 0:
             updates['colour'] = discord.Colour(rank.colour)
-        # Only the old name GamerHQ gave is replaced (Bronze → Bronze IV).
-        if not needed and rank.base not in ('', rank.name) and role.name in (rank.base, rank.base_label):
+        if not rank.step and role.name == rank.interim_label():
             updates['name'] = rank.label
         if updates:
             try:
@@ -451,7 +451,7 @@ def rank_role_status(guild):
     stored = {rank.key: db.get_setting(role_key(guild, rank)) for rank in RANKS}
     if not any(stored.values()):
         return 'INFO', 'Not set up yet. Update Server → Apply Template creates the rank roles Bronze to Legend.'
-    if not any(stored[rank.key] for rank in RANKS if not rank.base):
+    if not any(stored[rank.key] for rank in RANKS if rank.step):
         # Before the first Apply Template with steps: only the eight old ranks exist.
         ranks, hint = BASE_RANKS, ' The steps IV–I come with Update Server → Apply Template.'
     else:
@@ -475,8 +475,8 @@ def planned_rewards(config, roles):
     rewards = [dict(item) for item in (config or {}).get('rewards') or ()]
     notes = []
     by_id = {item.get('id'): item for item in rewards}
-    stepped = any(rank.key in roles for rank in RANKS if not rank.base)
-    for rank in RANKS:
+    # Ranks first: the Skill grants at most ten roles per award, in this order.
+    for rank in sorted(RANKS, key=lambda item: item.step):
         role = roles.get(rank.key)
         if role is None:
             continue
@@ -484,11 +484,10 @@ def planned_rewards(config, roles):
                    and (item.get('trigger') or {}).get('type') == 'level'
                    and any(g.get('type') == 'role' and int(g.get('roleId', 0)) == role.id
                            for g in item.get('grants') or ())]
-        name = rank.name if stepped else rank.base or rank.name
         if foreign:
             notes.append(f'{rank.name} role is already used by reward {foreign[0].get("id")}; review it in Progression.')
             continue
-        wanted = {'id': rank.reward_id, 'name': name, 'enabled': True,
+        wanted = {'id': rank.reward_id, 'name': rank.name, 'enabled': True,
                   'trigger': {'type': 'level', 'level': rank.level},
                   'grants': [{'type': 'role', 'roleId': role.id}]}
         current = by_id.get(rank.reward_id)
@@ -683,7 +682,7 @@ async def follow_up_config(runtime, guild):
         except ValueError:
             return []
         if role is None:
-            if rank.base:
+            if not rank.step:
                 return []  # follow_up() already lists the missing roles.
             continue
         roles[rank.key] = role
@@ -825,7 +824,7 @@ def info_text(config, *, say_thanks=True):
     if ladder:
         parts += ['', '## 🏅 Ranks'] + [f'• **{_safe(name, 40)}** · {levels}'
                                        for name, levels in progression_ranks.ladder_rows(ladder)]
-        parts += ['-# You climb from IV up to I and keep only your highest rank role.']
+        parts += ['-# You climb from IV up to I. The member list shows your rank, your profile also the step.']
     from services import progression_dailies
     if progression_dailies.enabled_in(config):
         parts += ['', '## 📅 Dailies', 'Four small tasks, new at midnight (Berlin time):']
