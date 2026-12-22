@@ -1,7 +1,14 @@
 {
-  "release": "1.0.0-beta.2-rc51",
+  "release": "1.0.0-beta.2-rc52",
   "upgrades": {
-    "gamerhq-skill-xp-progression": ["0.5.0", "0.7.0"]
+    "gamerhq-skill-xp-progression": [
+      "0.5.0",
+      "0.7.0"
+    ],
+    "gamerhq-skill-event-manager": [
+      "0.1.13",
+      "0.1.15"
+    ]
   },
   "wheels": [
     {
@@ -9,6 +16,12 @@
       "repository": "Duy-Phan96/gamerhq-skill-xp-progression",
       "tag": "v0.7.0",
       "sha256": "384b7797e1b7a2871fd619b7ff23c100da1ecf77f29d8ed5bf5aacb02ced973d"
+    },
+    {
+      "file": "gamerhq_skill_event_manager-0.1.15-py3-none-any.whl",
+      "repository": "Duy-Phan96/gamerhq-skill-event-manager",
+      "tag": "v0.1.15",
+      "sha256": "75d1f3a1890f3aefce4a06e0eff5e7a3783abfa6dbeef5fd5d502c2b8a5a859f"
     }
   ]
 }
