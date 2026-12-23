@@ -65,6 +65,8 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Public event cards keep working while one event area is out of sync** (fix 2026-12-23): Join/Share/Details were blocked on every card by one event chat stuck in synchronization; the failure reason is now logged. Small, no database migration.
+
 - **Event cards and channel checks with Discord's new channel types** (fix 2026-12-22, first release on the new server): Discord added a hidden channel type (20, "server-hub") that discord.py 2.7.1 cannot read, so every full channel list failed (Review System Messages, My Events, event card actions). Unknown types are now skipped. A failing Join/Share/Details on a public event card now shows and logs the real reason. Small, no database migration.
 
 - **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** in the voice controls. Ships with the next release.
