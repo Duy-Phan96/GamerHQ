@@ -1,0 +1,211 @@
+# Read-only API for the public website
+
+`hosts/gamerhq/public_api.py` serves the public website (`gamerhq-web`). It is a
+separate listener from the [Host Web API](web-api.md), which is administrative and can
+write. The two share no port, secret or route.
+
+```text
+Browser → gamerhq-web server → private network → GamerHQ public API
+```
+
+The browser never calls this API. The website server holds the secret and caches answers.
+
+## Configuration
+
+Disabled by default. Restart the bot after a change.
+
+| Variable | Meaning |
+| --- | --- |
+| `GAMERHQ_PUBLIC_API_ENABLED` | `true` starts the listener |
+| `GAMERHQ_PUBLIC_API_HOST` | Bind address, default `127.0.0.1` |
+| `GAMERHQ_PUBLIC_API_PORT` | Port, default `8081` |
+| `GAMERHQ_PUBLIC_API_SECRET` | 32+ random characters, different from `GAMERHQ_WEB_API_SECRET` |
+| `GAMERHQ_PUBLIC_API_CLIENT_ID` | Application ID of the website's Discord sign-in, set by `deploy/website/sign-in.sh`. Empty: `/public/v1/me` does not exist |
+| `GAMERHQ_PUBLIC_API_MEMBER_WRITES` | `true` lets signed-in members change their own profile, join events and send requests, set by `sign-in.sh TARGET edit-on`. Default off: the listener only reads |
+
+Do not publish the port to the internet. In a container, loopback is only reachable from
+inside that container. The owner switches the API on with `deploy/website/bot-api-staging.sh`
+or `bot-api-production.sh`, which set all values and test the private connection: [WEBSITE_SERVER.md](WEBSITE_SERVER.md).
+
+## Routes
+
+Every request needs `Authorization: Bearer <GAMERHQ_PUBLIC_API_SECRET>`. Only GET and
+HEAD exist, except for the [member profile](#member-profile). All data belongs to the server in `GUILD_ID`. Answers are cached for 30 seconds.
+
+`GET /public/v1/events`: public sessions of the next 14 days, the same list as
+`#event-calendar`. `available` is `false` while the Event Manager is not running events.
+
+```json
+{
+  "available": true,
+  "days": 14,
+  "events": [
+    {
+      "title": "Friday Night",
+      "game": "Rocket League",
+      "startsAt": "2027-01-08T19:00:00Z",
+      "players": 5,
+      "capacity": 8,
+      "recurring": true,
+      "official": true,
+      "streamer": false
+    }
+  ]
+}
+```
+
+`game` and `capacity` can be `null`.
+
+`GET /public/v1/games`: games members can currently choose, sorted by name.
+
+```json
+{"games": [{"name": "Minecraft", "tags": ["Sandbox", "Survival"]}]}
+```
+
+`GET /public/v1/me`: the signed-in member's own progress, the same numbers as
+**My Progression**. Also needs `X-Discord-Access-Token`, the token from the member's
+sign-in on the website (scope `identify`). The bot asks Discord whose token it is and
+refuses tokens of other applications. There is no way to ask for another member, and
+the website secret alone reads nobody's progress. Not cached.
+
+```json
+{
+  "member": true,
+  "level": 13,
+  "totalXp": 9200,
+  "levelXp": 200,
+  "levelXpNeeded": 1300,
+  "rank": {"name": "Gold III", "level": 13},
+  "nextRank": {"name": "Gold II", "level": 15},
+  "sources": [{"label": "🎙️ Voice", "xp": 6000}],
+  "achievements": [{"name": "First Steps", "times": 1}]
+}
+```
+
+`{"member": false}` means the person is not in the server. `levelXpNeeded` is `null` at
+the maximum level, `rank` and `nextRank` can be `null`.
+
+`GET /public/v1/leaderboard`: up to 100 members, highest total XP first. Only current
+members who chose **My Progression → Show Me on the Website** and confirmed.
+
+```json
+{"entries": [{"name": "Example", "level": 13, "rank": "Gold III", "totalXp": 9200}]}
+```
+
+`GET /public/v1/streamers`: streamer cards, sorted by name. Only current members with the
+Streamer role who pressed **Card on Website** in the pinned `#streamer-lounge` post and confirmed.
+
+```json
+{"streamers": [{"name": "Example", "link": "https://twitch.tv/example", "games": "Rocket League", "when": "Wed, 8 PM CET", "about": "Relaxed ranked games."}]}
+```
+
+### Member profile
+
+Only with `GAMERHQ_PUBLIC_API_MEMBER_WRITES` (`hosts/gamerhq/member_api.py`). Every request
+also needs `X-Discord-Access-Token`, like `/public/v1/me`, and changes only the member that
+token belongs to. No route accepts a member ID. The bot uses the services behind the Discord
+buttons, so roles, member card and game chats follow as usual. Members who have not
+accepted the server rules, or are timed out, are refused as in Discord. At most 20 changes
+per member and minute.
+
+| Route | Body | Same as in Discord |
+| --- | --- | --- |
+| `GET /public/v1/me/profile` | | Current choices: `games`, `groups` (platforms, hobbies, notifications, content, age, gender), `texts`, `leaderboard` |
+| `PUT /public/v1/me/games` | `{"add": ["12"], "remove": []}` | Choose Your Games |
+| `PUT /public/v1/me/options` | `{"add": ["pc"], "remove": ["hobby-music"]}` | Profile Settings; a new age or gender replaces the previous one |
+| `PUT /public/v1/me/texts` | `{"about": "", "interests": "", "lookingFor": ""}` | Update Profile, then the member card is refreshed |
+| `PUT /public/v1/me/leaderboard` | `{"visible": true}` | Show Me on the Website. The website must say first that everyone on the internet can see it |
+
+Success is `{"saved": true}`. Extra error codes: `400 invalid`, `400 too_long`,
+`403 not_a_member`, `403 rules_first`, `403 timed_out`, `409 changed` (reload the profile),
+`429 too_many`. A `503` during a change means Discord did not confirm it: read the
+profile again before repeating.
+
+### Member events
+
+Same switch, sign-in and limits as the profile (`hosts/gamerhq/member_events.py`). The Event
+Manager decides; then chat, access and event card follow as after a button in Discord.
+
+`GET /public/v1/me/events`: open sessions of the next 28 days: all public ones, plus private ones
+only of events the member belongs to or takes part in. Players are a count, never names.
+
+```json
+{
+  "available": true,
+  "reminders": true,
+  "invitations": [{"event": "9f…", "revision": 4, "title": "Raid", "needsApplication": false}],
+  "sessions": [{
+    "event": "1c…", "start": 1798398000, "startsAt": "2026-12-27T19:00:00Z", "minutes": 120,
+    "title": "Friday Raid", "game": "Destiny 2", "description": "", "players": 3, "capacity": 6,
+    "recurring": true, "official": false, "streamer": false, "public": true, "paused": false,
+    "host": false, "member": false, "joined": false, "needsApplication": false
+  }]
+}
+```
+
+| Route | Body | Same as in Discord |
+| --- | --- | --- |
+| `PUT /public/v1/me/events` | `{"event", "start", "action"}` | `join`: **Join** on the card (a public weekly event registers for all sessions). `leave`: **Leave** (skips one session of a weekly event, ends a one-time event for this member). `leave-event`: **Leave Event Permanently** |
+| `PUT /public/v1/me/invitations` | `{"event", "revision", "accept"}` | Event Invitations |
+| `PUT /public/v1/me/reminders` | `{"on": false}` | **DM Reminder** |
+
+Success is `{"saved": true}`; `"pending": true` in it means the choice is saved, but Discord access
+still follows. Extra error codes, all `409`: `full`, `paused`, `application` (apply in Discord),
+`host` (a host leaves in Discord, because the event is handed over or removed), `events_off`, `changed`.
+
+### Member requests
+
+Same switch, sign-in and limits (`hosts/gamerhq/member_requests.py`).
+
+`GET /public/v1/me/requests`: the member's last 20 tickets (type, subject, status, link to the
+private chat while the member can open it) and suggestions (title, status), the team positions
+that are open (`applications`), and whether event ideas are possible (`eventRequests`).
+
+`PUT /public/v1/me/requests` with `{"kind", "fields"}`, every field as text:
+
+| `kind` | `fields` | Same as in Discord |
+| --- | --- | --- |
+| `support` | `subject`, `text` | Create Support Ticket, with the text as its first message |
+| `event` | `title`, `game`, `schedule`, `rhythm`, `description` | Suggest an Event |
+| `application` | `position`, `motivation`, `contribution` | Apply as … |
+| `suggestion` | `title`, `idea`, `reason` (can be empty) | Submit Suggestion |
+| `game` | `name` | Suggest Game |
+
+Tickets answer `{"saved": true, "existing": false, "url": "https://discord.com/channels/…"}`.
+`existing: true` means the member already has such an open ticket and the new text was **not**
+sent. Extra error codes: `409 game_exists`, `409 closed` (position), `409 not_ready` (staff has to
+finish the setup), `429 wait` (one event idea per day, three per week).
+
+### Member cards
+
+Same switch and sign-in (`hosts/gamerhq/member_cards.py`), so only signed-in members of the
+server see them (owner 2026-12-23). They show what the card in `#membercards` shows, plus rank,
+level and achievements. Members without a posted card, or who hid theirs, are missing.
+
+| Route | Answer or body |
+| --- | --- |
+| `GET /public/v1/me/members` | `{"visible", "own", "games", "cards": [{"id", "name", "rank", "games", "platforms", "lookingFor", "now"}]}`; `own` is the ID of the member's own card or `null`, `games` the own games with ID, `now` is `{"game", "until"}` while that member is looking for players |
+| `GET /public/v1/me/members/{id}` | One card, also with `about`, `interests`, `since`, `level`, `achievements` and `url` (the card in Discord). `404 gone` if it is no longer there |
+| `PUT /public/v1/me/card` | `{"visible": false}` hides the own card on the website at once. The card in Discord stays |
+| `PUT /public/v1/me/looking` | `{"game": "12", "hours": 2}` lists the member as looking for players in one of their own games for 1, 2 or 4 hours; `{"game": null, "hours": null}` ends it. Nothing is posted in Discord |
+
+A card is named by its Discord message, never by the member's ID. The list is cached for 30 seconds.
+
+Errors use `{"code", "message"}`: `401 unauthorized` (website secret),
+`403 sign_in_required` (member token), `503 unavailable`.
+
+## Privacy rule
+
+Add a field only if every visitor of the website may see it. Member IDs,
+Discord channel, message and event IDs, private events and the names of participants or
+hosts stay out. The routes under `/public/v1/me` are the exception: they answer only the member
+they are about, and member cards only to signed-in members.
+
+Member names appear only on the leaderboard and on streamer cards, and only with the
+member's own consent for the website (owner 2026-12-22). Each of the two is a separate
+choice, and both are separate from what is visible inside Discord. Consent is stored in the
+settings `website_consent:leaderboard:<guild>` and `website_consent:streamer:<guild>` as
+member ID and join time, so it ends when the member leaves, also after a rejoin.
+
+The **Card on Website** button appears in the pinned `#streamer-lounge` post once it is refreshed with
+**Apply Template** while the public API is on.

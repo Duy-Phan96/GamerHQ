@@ -173,6 +173,15 @@ def renew_membership(record, epoch):
     return _change(record, "membership_epoch=?", (epoch,), IDLE)
 
 
+def published(guild_id):
+    """Every posted card of a guild."""
+    tenants.require_guild(guild_id)
+    with _connect() as conn:
+        return [dict(row) for row in conn.execute(
+            "SELECT * FROM member_profile_cards WHERE guild_id=? AND state='published' AND message_id IS NOT NULL",
+            (guild_id,))]
+
+
 def active_members(guild_id, after, *, limit=20):
     tenants.require_guild(guild_id)
     with _connect() as conn:

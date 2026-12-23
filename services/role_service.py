@@ -34,6 +34,28 @@ def game_role(guild, game_id, expected_role_id, *, selectable_only=True):
     return role
 
 
+async def _change_roles(member, add, remove, reason):
+    """Apply reviewed changes to a member that was fetched just now.
+
+    One request per role is slow for a long selection, and every request also refreshes
+    the member card. More than two changes therefore go out as one member update. It
+    sends the full role list, so small changes keep the per-role requests, which cannot
+    touch a role that something else changes at the same moment.
+    """
+    if len(add) + len(remove) > 2:
+        gone = {role.id for role in remove}
+        kept = [r for r in member.roles if r.id not in gone and r != member.guild.default_role]
+        try:
+            await member.edit(roles=[*kept, *add], reason=reason)
+            return
+        except discord.Forbidden:
+            pass  # Discord refused before changing anything; try the roles one by one.
+    if remove:
+        await member.remove_roles(*remove, reason=reason)
+    if add:
+        await member.add_roles(*add, reason=reason)
+
+
 @measured('role_service_set_game_selection')
 async def set_game_selection(member, changes):
     """Serialize explicit choices with profile/preferences; never toggle stale state.
@@ -52,10 +74,7 @@ async def set_game_selection(member, changes):
             selected.append((role, enabled))
         add = [r for r, enabled in selected if enabled and r not in member.roles]
         remove = [r for r, enabled in selected if not enabled and r in member.roles]
-        if add:
-            await member.add_roles(*add, reason='GamerHQ confirmed game selection')
-        if remove:
-            await member.remove_roles(*remove, reason='GamerHQ confirmed game selection')
+        await _change_roles(member, add, remove, 'GamerHQ confirmed game selection')
         for game_id, expected_id, enabled, notification in changes:
             if enabled and not notification:
                 from services.game_channel_service import check_threshold
@@ -119,6 +138,31 @@ async def toggle_preference(member, kind, key, *, exclusive=None, expected_role_
         else:
             await member.remove_roles(role, reason='GamerHQ notification/profile opt-out')
         return enabled
+
+
+async def set_preferences(member, add, remove):
+    """Add and remove several profile options at once, by key.
+
+    Everything is validated before the first write. A new gender or age group
+    replaces the previous one.
+    """
+    add, remove = set(add), set(remove)
+    if add & remove or not add | remove <= _expected_base_keys():
+        raise ValueError('Unsupported profile option.')
+    async with _preference_locks.setdefault((member.guild.id, member.id), asyncio.Lock()):
+        member = await member.guild.fetch_member(member.id)
+        gained = [preference_role(member.guild, 'base', key) for key in sorted(add)]
+        lost = {preference_role(member.guild, 'base', key) for key in remove}
+        for group, prefix in (('Gender', 'gender-'), ('Age group', 'age-')):
+            chosen = add & {o.key for o in ROLE_GROUPS[group]}
+            if len(chosen) > 1:
+                raise ValueError('Choose at most one gender and age group.')
+            if chosen:
+                lost.update(role for key, role in profile_roles(member.guild).items()
+                            if key.startswith(prefix) and key not in chosen)
+        gained = [role for role in gained if role not in member.roles]
+        lost = [role for role in member.roles if role in lost]
+        await _change_roles(member, gained, lost, 'GamerHQ profile choice on the website')
 
 
 async def ensure_lfg_roles(guild):
