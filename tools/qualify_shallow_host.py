@@ -22,12 +22,12 @@ MAX_PUBLIC_LAYERS = MAX_LAYERS - 4
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = {
     "gamerhq-skill-recurring-posts": "1.2.3",
-    "gamerhq-skill-xp-progression": "0.7.0",
+    "gamerhq-skill-xp-progression": "0.8.0",
     "gamerhq-skill-awin-affiliate": "0.9.3",
 }
 # Only this reviewed release wheel is admitted by the RC25 public image gate.
-PROGRESSION_WHEEL_URL = "https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.7.0/gamerhq_skill_xp_progression-0.7.0-py3-none-any.whl"
-PROGRESSION_WHEEL_SHA256 = "384b7797e1b7a2871fd619b7ff23c100da1ecf77f29d8ed5bf5aacb02ced973d"
+PROGRESSION_WHEEL_URL = "https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.8.0/gamerhq_skill_xp_progression-0.8.0-py3-none-any.whl"
+PROGRESSION_WHEEL_SHA256 = "8b09dad3b0f40a087cc81f54820ca450f10f6d78758d993bd2482bfebcf9a448"
 PROGRESSION_WHEEL_PIN = f"gamerhq-skill-xp-progression @ {PROGRESSION_WHEEL_URL}#sha256={PROGRESSION_WHEEL_SHA256}"
 PROBE = """
 from importlib.metadata import distribution

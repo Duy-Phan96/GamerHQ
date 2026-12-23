@@ -83,7 +83,7 @@ class RankLadderTests(unittest.TestCase):
         ladder = self.steps()
         rows = ranks.ladder_rows(ladder)
         self.assertEqual(rows[:2], (("Bronze IV–I", "Level 1–4"), ("Silver IV–I", "Level 5–9")))
-        self.assertEqual(rows[-3:], (("Master", "Level 50–74"), ("Grandmaster", "Level 75–99"), ("Legend", "Level 100")))
+        self.assertEqual(rows[-3:], (("Master", "Level 50–74"), ("Grandmaster", "Level 75–99"), ("Legend", "Level 100+")))
         headline, table = ui.rank_lines(13, ladder)
         self.assertEqual(headline, "**Rank:** Gold III · next Gold II at Level 15")
         self.assertEqual([line for line in table.splitlines() if line.startswith("▶")], ["▶ Gold IV–I — Level 10–19"])
@@ -239,7 +239,7 @@ class MemberViewTests(unittest.TestCase):
         self.assertIn("**Rank:** Gold · next Platinum at Level 20", embed.description)
         table = next(f.value for f in embed.fields if f.name == "All Ranks")
         self.assertIn("▶ Gold — Level 10", table)
-        self.assertIn("• Legend — Level 100", table)
+        self.assertIn("• Legend — Level 100+", table)
 
     def test_no_ladder_keeps_previous_view(self):
         embed = ui.progress_embed(self.status(3))

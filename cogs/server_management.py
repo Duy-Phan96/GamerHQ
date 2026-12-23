@@ -1533,6 +1533,11 @@ async def _progression_call(interaction, guild, contract_id, payload):
     )
 
 
+def _max_level_text(config):
+    curve = config.get('levelCurve') or {}
+    return 'No limit' if curve.get('unlimited') is True else str(curve.get('maxLevel', 100))
+
+
 def _progression_overview(config):
     enabled_sources = [
         key for key, value in (config.get('xpSources') or {}).items()
@@ -1543,7 +1548,7 @@ def _progression_overview(config):
         '# 🏆 Progression & Achievements\n'
         'Configure XP, levels, achievements, rewards and announcements.\n\n'
         f'**XP sources enabled:** {len(enabled_sources)}\n'
-        f'**Max level:** {config.get("levelCurve", {}).get("maxLevel", 100)}\n'
+        f'**Max level:** {_max_level_text(config)}\n'
         f'**Achievements:** {len(config.get("achievements") or [])}\n'
         f'**Rewards:** {len(config.get("rewards") or [])}\n'
         f'**Announcements:** {"Enabled" if announcements.get("enabled") else "Disabled"}\n\n'
@@ -1836,21 +1841,27 @@ class ProgressionLevelCurveModal(discord.ui.Modal, title='Edit Level Curve'):
         self.base = discord.ui.TextInput(label='Base XP', default=str(curve.get('base',100)), max_length=8)
         self.linear = discord.ui.TextInput(label='Linear increase', default=str(curve.get('linear',20)), max_length=8)
         self.quadratic = discord.ui.TextInput(label='Quadratic increase', default=str(curve.get('quadratic',2)), max_length=8)
-        self.max_level = discord.ui.TextInput(label='Maximum level', default=str(curve.get('maxLevel',100)), max_length=4)
+        self.max_level = discord.ui.TextInput(label='Maximum level (empty = no limit)', required=False, max_length=4,
+            default='' if curve.get('unlimited') is True else str(curve.get('maxLevel',100)))
         for item in (self.base,self.linear,self.quadratic,self.max_level): self.add_item(item)
 
     async def on_submit(self, interaction):
         if interaction.user.id != self.actor_id or not await check_admin(interaction, self.guild):
             return
         try:
-            values = [int(str(x)) for x in (self.base,self.linear,self.quadratic,self.max_level)]
-            if values[0] <= 0 or min(values[1:]) < 0 or values[3] <= 0:
+            values = [int(str(x)) for x in (self.base,self.linear,self.quadratic)]
+            cap = str(self.max_level).strip()
+            max_level = int(cap) if cap else None
+            if values[0] <= 0 or min(values[1:]) < 0 or (max_level is not None and max_level <= 0):
                 raise ValueError
         except ValueError:
             return await interaction.response.send_message('Use valid whole numbers.', ephemeral=True)
         draft = dict(self.config)
+        # The stored maximum stays next to "no limit", so an older Skill can still read it.
+        stored = (self.config.get('levelCurve') or {}).get('maxLevel', 100)
         draft['levelCurve'] = {
-            'base': values[0], 'linear': values[1], 'quadratic': values[2], 'maxLevel': values[3],
+            'base': values[0], 'linear': values[1], 'quadratic': values[2],
+            'maxLevel': stored if max_level is None else max_level, 'unlimited': max_level is None,
         }
         from cogs.progression_admin import review
         await review(interaction, self.guild, self.actor_id, self.config, draft, 'Update Level Curve')
