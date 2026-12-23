@@ -381,23 +381,8 @@ async def ensure_roles(guild, changed, failed):
     divider = role_dividers.rank_divider(guild)
     if divider is not None and ordered:
         ordered.append(divider)
-    # Owner 2026-12-23: main-game groups sit above the ranks; ordering the ranks
-    # alone would push them down again.
-    from services import main_game
-    ordered += main_game.ordered_roles(guild)
     await order_roles(guild, ordered, changed, failed)
     return result
-
-
-def member_list_roles(guild, games):
-    """Ranks, their divider and the main-game groups, lowest first (stored roles only)."""
-    from services import main_game, role_dividers
-    stored = [db.get_setting(role_key(guild, rank)) for rank in RANKS]
-    ordered = [role for raw in stored if raw and str(raw).isdigit() and (role := guild.get_role(int(raw)))]
-    divider = role_dividers.rank_divider(guild)
-    if divider is not None and ordered:
-        ordered.append(divider)
-    return ordered + main_game.ordered_roles(guild, games)
 
 
 def desired_positions(guild, roles, fresh=None):

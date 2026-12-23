@@ -2,7 +2,6 @@
 
 ## [Unreleased]
 
-- **Member list by main game** (owner 2026-12-23; **Staging check open**): **Pick Main Game** in `#choose-your-roles` lets members choose one game from the Game Library. The member list then shows them under `🕹️ <game>`, below Staff and Moderator and above the ranks; members without a main game stay under their rank. At most 25 groups, created on demand and removed when empty. The member card shows the main game. **Apply Template** adds the button to the existing post. No database migration. See [Member list by main game](docs/SERVER_STRUCTURE.md#member-list-by-main-game).
 - **Looking for players on the website** (owner 2026-12-23): a signed-in member can show for 1, 2 or 4 hours that they look for players in one of their games. Other signed-in members see it on the member cards; nothing is posted in Discord. No database migration.
 - **Member cards on the website** (owner 2026-12-23): signed-in members can browse the cards from `#membercards`, with rank, level and achievements. Everyone can hide their own card there; the choice ends when they leave the server. Same switch as the profile. No database migration.
 - **Faster saving of many choices** (owner 2026-12-23): more than two game or profile choices saved together now go to Discord as one change instead of one request, and one member card refresh, per role. Applies to the website and the game selection in Discord. No database migration.
