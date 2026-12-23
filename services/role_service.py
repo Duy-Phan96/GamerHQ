@@ -34,6 +34,28 @@ def game_role(guild, game_id, expected_role_id, *, selectable_only=True):
     return role
 
 
+async def _change_roles(member, add, remove, reason):
+    """Apply reviewed changes to a member that was fetched just now.
+
+    One request per role is slow for a long selection, and every request also refreshes
+    the member card. More than two changes therefore go out as one member update. It
+    sends the full role list, so small changes keep the per-role requests, which cannot
+    touch a role that something else changes at the same moment.
+    """
+    if len(add) + len(remove) > 2:
+        gone = {role.id for role in remove}
+        kept = [r for r in member.roles if r.id not in gone and r != member.guild.default_role]
+        try:
+            await member.edit(roles=[*kept, *add], reason=reason)
+            return
+        except discord.Forbidden:
+            pass  # Discord refused before changing anything; try the roles one by one.
+    if remove:
+        await member.remove_roles(*remove, reason=reason)
+    if add:
+        await member.add_roles(*add, reason=reason)
+
+
 @measured('role_service_set_game_selection')
 async def set_game_selection(member, changes):
     """Serialize explicit choices with profile/preferences; never toggle stale state.
@@ -52,10 +74,7 @@ async def set_game_selection(member, changes):
             selected.append((role, enabled))
         add = [r for r, enabled in selected if enabled and r not in member.roles]
         remove = [r for r, enabled in selected if not enabled and r in member.roles]
-        if add:
-            await member.add_roles(*add, reason='GamerHQ confirmed game selection')
-        if remove:
-            await member.remove_roles(*remove, reason='GamerHQ confirmed game selection')
+        await _change_roles(member, add, remove, 'GamerHQ confirmed game selection')
         for game_id, expected_id, enabled, notification in changes:
             if enabled and not notification:
                 from services.game_channel_service import check_threshold
@@ -143,10 +162,7 @@ async def set_preferences(member, add, remove):
                             if key.startswith(prefix) and key not in chosen)
         gained = [role for role in gained if role not in member.roles]
         lost = [role for role in member.roles if role in lost]
-        if lost:
-            await member.remove_roles(*lost, reason='GamerHQ profile choice on the website')
-        if gained:
-            await member.add_roles(*gained, reason='GamerHQ profile choice on the website')
+        await _change_roles(member, gained, lost, 'GamerHQ profile choice on the website')
 
 
 async def ensure_lfg_roles(guild):
