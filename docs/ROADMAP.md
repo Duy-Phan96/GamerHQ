@@ -98,6 +98,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Later | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with links to the most important channels | — | Planned, not started | [Notes](#welcome-post-for-new-members) |
 | Later | **Member list by main game** (owner 2026-12-23): members pick a main game in their profile and the member list is grouped by it instead of by rank; ranks stay | — | Planned, not started | [Notes](#member-list-by-main-game) |
+| Later | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | — | Planned, not started | [Notes](#remove-the-level-cap) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
 ## Ideas (not scheduled)
@@ -131,6 +132,14 @@ Owner idea 2026-12-23: ranks should no longer be the main focus of the member li
 - Discord groups a member under their highest separately displayed role. Ranks would no longer be displayed separately; rank roles and the profile display stay.
 - To decide before building: members without a main game, the place of staff and streamers, and the 250-role limit (reuse existing game roles where possible, no second role per game).
 - Changes roles and their order: run **Apply Template** on Staging and check profile and member list there before any release.
+
+## Remove the level cap
+
+Owner wish 2026-12-23. Today levels stop at 100; XP is still collected, but the level no longer rises.
+
+- The cap is `levelCurve.maxLevel` in the Progression config (default 100). The Progression Skill accepts values up to 1000, so a real "no limit" needs a Skill change; raising the value is only a workaround.
+- Suggested: Legend stays the top rank from Level 100, higher levels only raise the number. The XP curve stays as it is.
+- In the same PR, update what assumes 100: the Level Curve editor and the texts "1–100" (`#xp-progression` in `services/progression_structure.py`) and "Level 100" for Legend (`services/progression_ranks.py`), plus their tests.
 
 ## Channel layout cleanup
 
