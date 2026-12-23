@@ -16,6 +16,7 @@
 - **Server setup for the public website** (owner 2026-12-22, not run yet): scripts for the private connection between bot and website, the website containers (Staging first, then Production) and HTTPS. `compose.yaml`, database and bot behaviour stay unchanged. See `docs/WEBSITE_SERVER.md`.
 - **Members can change their profile on the website** (owner 2026-12-23): games, platforms, hobbies, notifications, optional age and gender, About Me texts and the website leaderboard, through the same services as in Discord. Off unless `GAMERHQ_PUBLIC_API_MEMBER_WRITES=true`. No database migration.
 - **Sign-in with Discord for the website** (owner 2026-12-23): `deploy/website/sign-in.sh` switches it on or off per target, checks the application with Discord first and restores the previous settings if a step fails. No database migration.
+- **Members can join events on the website** (owner 2026-12-23): sessions of the next four weeks, join, skip or leave, answer invitations and switch reminder DMs, through the same Event Manager steps as the event card. Private events are shown to their members only; applying and hosting stay in Discord. Same switch as the profile. No database migration.
 
 ## [1.0.0-beta.2-rc53] - 2026-12-23
 

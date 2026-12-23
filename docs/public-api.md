@@ -21,7 +21,7 @@ Disabled by default. Restart the bot after a change.
 | `GAMERHQ_PUBLIC_API_PORT` | Port, default `8081` |
 | `GAMERHQ_PUBLIC_API_SECRET` | 32+ random characters, different from `GAMERHQ_WEB_API_SECRET` |
 | `GAMERHQ_PUBLIC_API_CLIENT_ID` | Application ID of the website's Discord sign-in, set by `deploy/website/sign-in.sh`. Empty: `/public/v1/me` does not exist |
-| `GAMERHQ_PUBLIC_API_MEMBER_WRITES` | `true` lets signed-in members change their own profile, set by `sign-in.sh TARGET edit-on`. Default off: the listener only reads |
+| `GAMERHQ_PUBLIC_API_MEMBER_WRITES` | `true` lets signed-in members change their own profile and join events, set by `sign-in.sh TARGET edit-on`. Default off: the listener only reads |
 
 Do not publish the port to the internet. In a container, loopback is only reachable from
 inside that container. The owner switches the API on with `deploy/website/bot-api-staging.sh`
@@ -121,6 +121,38 @@ Success is `{"saved": true}`. Extra error codes: `400 invalid`, `400 too_long`,
 `429 too_many`. A `503` during a change means Discord did not confirm it: read the
 profile again before repeating.
 
+### Member events
+
+Same switch, sign-in and limits as the profile (`hosts/gamerhq/member_events.py`). The Event
+Manager decides; then chat, access and event card follow as after a button in Discord.
+
+`GET /public/v1/me/events`: open sessions of the next 28 days: all public ones, plus private ones
+only of events the member belongs to or takes part in. Players are a count, never names.
+
+```json
+{
+  "available": true,
+  "reminders": true,
+  "invitations": [{"event": "9f…", "revision": 4, "title": "Raid", "needsApplication": false}],
+  "sessions": [{
+    "event": "1c…", "start": 1798398000, "startsAt": "2026-12-27T19:00:00Z", "minutes": 120,
+    "title": "Friday Raid", "game": "Destiny 2", "description": "", "players": 3, "capacity": 6,
+    "recurring": true, "official": false, "streamer": false, "public": true, "paused": false,
+    "host": false, "member": false, "joined": false, "needsApplication": false
+  }]
+}
+```
+
+| Route | Body | Same as in Discord |
+| --- | --- | --- |
+| `PUT /public/v1/me/events` | `{"event", "start", "action"}` | `join`: **Join** on the card (a public weekly event registers for all sessions). `leave`: **Leave** (skips one session of a weekly event, ends a one-time event for this member). `leave-event`: **Leave Event Permanently** |
+| `PUT /public/v1/me/invitations` | `{"event", "revision", "accept"}` | Event Invitations |
+| `PUT /public/v1/me/reminders` | `{"on": false}` | **DM Reminder** |
+
+Success is `{"saved": true}`; `"pending": true` in it means the choice is saved, but Discord access
+still follows. Extra error codes, all `409`: `full`, `paused`, `application` (apply in Discord),
+`host` (a host leaves in Discord, because the event is handed over or removed), `events_off`, `changed`.
+
 Errors use `{"code", "message"}`: `401 unauthorized` (website secret),
 `403 sign_in_required` (member token), `503 unavailable`.
 
@@ -128,7 +160,8 @@ Errors use `{"code", "message"}`: `401 unauthorized` (website secret),
 
 Add a field only if every visitor of the website may see it. Member IDs,
 Discord channel, message and event IDs, private events and the names of participants or
-hosts stay out. `/public/v1/me` is the exception: it answers only the member it is about.
+hosts stay out. The routes under `/public/v1/me` are the exception: they answer only the member
+they are about.
 
 Member names appear only on the leaderboard and on streamer cards, and only with the
 member's own consent for the website (owner 2026-12-22). Each of the two is a separate

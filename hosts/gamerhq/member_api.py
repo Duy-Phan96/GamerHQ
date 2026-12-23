@@ -1,4 +1,4 @@
-"""A signed-in member changes their own profile from the GamerHQ website.
+"""A signed-in member uses their profile and events from the GamerHQ website.
 
 Part of the public website listener, but off unless
 ``GAMERHQ_PUBLIC_API_MEMBER_WRITES`` is true. Every request carries the member's own
@@ -17,7 +17,8 @@ from aiohttp import web
 
 from database import db
 from database import member_profiles as store
-from hosts.gamerhq import public_api
+from hosts.gamerhq import member_events, public_api
+from hosts.gamerhq.public_api import Refused
 from services import profile_directory_service as directory
 from services import role_service, website_consent
 from services.server_service import ServerMessageError
@@ -35,13 +36,6 @@ GROUPS = (
     ("gender", "Gender", True),
 )
 TEXTS = {"about": "about", "interests": "interests", "lookingFor": "looking_for"}
-
-
-class Refused(Exception):
-    """A request the member can understand and repeat."""
-
-    def __init__(self, status, code, message):
-        self.status, self.code, self.message = status, code, message
 
 
 def _invalid():
@@ -185,7 +179,7 @@ def add_routes(app, *, bot, guild_id, client_id):
                 return public_api._error(refused.status, refused.code, refused.message)
             except ValueError as error:
                 # Service messages name Discord menus and staff repairs; the website says it its own way.
-                log.info("Website profile change refused path=%s (%s)", request.path, type(error).__name__)
+                log.info("Website change refused path=%s (%s)", request.path, type(error).__name__)
                 return public_api._error(409, "changed", "This choice changed in the meantime. Reload the page.")
             except Exception:
                 return public_api._unavailable(request)
@@ -193,5 +187,7 @@ def add_routes(app, *, bot, guild_id, client_id):
         return handle
 
     app.router.add_get("/public/v1/me/profile", route(read, write=False))
-    for name, action in WRITES.items():
+    read_events, event_writes = member_events.actions(bot)
+    app.router.add_get("/public/v1/me/events", route(read_events, write=False))
+    for name, action in {**WRITES, **event_writes}.items():
         app.router.add_put(f"/public/v1/me/{name}", route(action, write=True))
