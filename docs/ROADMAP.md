@@ -220,16 +220,18 @@ scheduled in the packages above.
 Goal (owner 2026-12-23): after signing in with Discord, members can do on the website what
 they can do on the server, perhaps more. Code: `Duy-Phan96/gamerhq-web` (guide there:
 `docs/WEBSITE.md`); the bot side is [public-api.md](public-api.md), server and switches are
-[WEBSITE_SERVER.md](WEBSITE_SERVER.md). The site stays on Staging until the owner has tested it.
+[WEBSITE_SERVER.md](WEBSITE_SERVER.md). [gamerhq.app](https://gamerhq.app) is
+public since 2026-12-23, connected to the Production bot (RC56). New versions run on Staging first,
+until the owner has tested them.
 
 | Part | Status |
 | --- | --- |
-| Landing page, event calendar, game library, opt-in leaderboard and streamer cards, legal pages | On Staging, tested by the owner 2026-12-23 |
-| Sign-in with Discord, own progress, profile with games and member card | On Staging, tested by the owner 2026-12-23 |
-| Events, requests, faster saving, member cards, looking for players now (#764, #766, #769–#771) | On Staging, tested by the owner 2026-12-23; RC56 brings the bot side to Production |
+| Landing page, event calendar, game library, opt-in leaderboard and streamer cards, legal pages | Live 2026-12-23 |
+| Sign-in with Discord, own progress, profile with games and member card | Live 2026-12-23 |
+| Events, requests, faster saving, member cards, looking for players now (#764, #766, #769–#771) | Live 2026-12-23 |
 
-Next (owner 2026-12-23): open [gamerhq.app](https://gamerhq.app) to the public with the finished
-features, connected to the Production bot (RC56). These four are built and follow as the first update:
+Next (owner 2026-12-23): the first update. All four are built; the owner tests them on Staging, then
+a bot release and a website release bring them to Production:
 
 1. **Game pages**: one page per game with players, next events and the link to its channel.
 2. **Achievement gallery**: all achievements with the own progress and what is missing for the next rank.
@@ -250,9 +252,6 @@ website. Open questions:
 
 Still open from the first proposal: Dailies and XP history, editing the own streamer card.
 Not planned: Discord messages on the website; a link opens Discord in a new tab (owner 2026-12-23).
-
-Before the public launch: website and bot release to Production, legal details on the
-server, firewall and DNS for `gamerhq.app` ([steps](WEBSITE_SERVER.md#production)).
 
 ## How to use this file (for people and AI agents)
 
