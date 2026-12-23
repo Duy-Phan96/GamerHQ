@@ -67,6 +67,8 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Staging closer to Production** (owner 2026-12-23): Staging startup now loads the full game library (it was stuck at 60 games). Owner clicks on Staging: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production).
+
 - **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** in the voice controls. Ships with the next release.
 
 - **Rules gate and tutorial: frozen** (owner 2026-12-21, #700): no menu entry, stays off, must not ship. [NEWCOMER_GATE.md](NEWCOMER_GATE.md). For accepting the rules, Discord's own Rules Screening is recommended.

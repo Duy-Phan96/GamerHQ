@@ -168,6 +168,13 @@ class GamerHQBot(commands.Bot):
                 db.verify_pilot_schema()
         with routes.bootstrap_scope():
             db.verify_pilot_schema()
+        # Same additive catalog refresh as single-guild startup, once every
+        # database is verified: new library games arrive hidden, without roles or chats.
+        for guild_id in routes.store.additional_guilds:
+            with routes.store.scope(guild_id):
+                db.seed_catalog()
+        with routes.bootstrap_scope():
+            db.seed_catalog()
             await self._prepare_application()
 
     async def _prepare_application(self):

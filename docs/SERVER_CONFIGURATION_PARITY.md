@@ -16,6 +16,25 @@ becoming shared defaults. Keep production Discord identifiers, custom member
 assignments, channel history, credentials and private staff configuration out of
 GitHub. Keep PatchBot and optional Skill installation outside this rollout.
 
+## Bring Staging closer to Production
+
+Owner request 2026-12-23. All steps run in the **GamerHQ Staging** Discord server, as
+the server owner. No Production data is copied. Every step shows a preview first.
+
+1. `/server manage` → **Update Server** → **Apply Template**: missing channels, roles
+   and posts of the current template.
+2. `/server manage` → **Community Features** → **Games** → **Review Compact Catalog**:
+   hides games Production no longer offers. "No selected reserve games remain" is fine.
+3. **Games** → **Initialize Default Games** → **Confirm Initialize Games**: roles for the
+   142 curated games. The website shows them from here on, chats are not needed for it.
+   The preview shows the server role count (Discord limit 250).
+4. **Games** → **Split Games by Letter** → **Confirm Split**: the four game categories.
+5. **Games** → **Initialize Missing Chats** → **Confirm Create Chats** (or
+   **Confirm Create Anyway**), at most 20 chats per run. Repeat until no new chats are listed.
+
+Games that were hidden on Staging before are not touched by step 3. Show them with
+**Manage Visible Games**.
+
 ## Collect the read-only evidence
 
 1. In the production guild, use the existing owner-only **/server dev → Health**.
