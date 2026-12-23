@@ -99,6 +99,29 @@ class MemberApiTests(unittest.IsolatedAsyncioTestCase):
                          (False, True, True))
         await self.put("options", {"add": ["age-18-20", "age-23-24"], "remove": []}, 409)
 
+    async def test_many_choices_are_one_discord_change_that_keeps_other_roles(self):
+        async def edit(*, roles, reason):
+            self.member.roles[:] = roles
+        self.member.edit = AsyncMock(side_effect=edit)
+        self.member.roles.extend([self.guild.default_role, self.guild.custom])
+        await self.put("options", {"add": ["pc"], "remove": []})
+        self.member.edit.assert_not_awaited()
+        self.member.add_roles.reset_mock()
+        await self.put("options", {"add": ["nintendo", "playstation", "age-18-20"], "remove": ["pc"]})
+        self.member.edit.assert_awaited_once()
+        self.member.add_roles.assert_not_awaited()
+        self.member.remove_roles.assert_not_awaited()
+        self.assertEqual([self.holds(key) for key in ("nintendo", "playstation", "age-18-20", "pc")],
+                         [True, True, True, False])
+        self.assertIn(self.guild.custom, self.member.roles)
+        self.assertNotIn(self.guild.default_role, self.member.roles)
+
+    async def test_refused_single_change_falls_back_to_one_role_at_a_time(self):
+        self.member.edit = AsyncMock(side_effect=discord.Forbidden(MagicMock(status=403), "no"))
+        await self.put("options", {"add": ["pc", "nintendo", "playstation"], "remove": []})
+        self.member.add_roles.assert_awaited_once()
+        self.assertTrue(self.holds("pc") and self.holds("nintendo") and self.holds("playstation"))
+
     async def test_unknown_roles_and_games_change_nothing(self):
         staff = str(self.guild.custom.id)
         for path, add in (("options", ["pc", staff]), ("options", ["pc", "staff"]),

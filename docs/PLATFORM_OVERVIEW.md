@@ -17,12 +17,13 @@ Income comes from partner links in the deals channels.
 
 - Community language: **English**. Server time zone: **Europe/Berlin**; events store
   their own IANA time zone and show in each member's local time.
-- Technically: one Python bot (`discord.py`), SQLite, Docker on one VPS. There is no
-  website, public API or mobile backend in this repository.
+- Technically: one Python bot (`discord.py`), SQLite, Docker on one VPS. This
+  repository holds no website or mobile backend, but it serves the website's
+  [public API](public-api.md).
 - A website and an app are **separate projects with their own repositories and
   releases** ([ownership rules](development/REPOSITORY_OWNERSHIP_AND_HANDOFFS.md)).
-  `Duy-Phan96/gamerhq-web` (private) is an earlier, unfinished web attempt: an admin
-  dashboard for Skills. It is not a description of today's product; this repository is.
+  `Duy-Phan96/gamerhq-web` (private) holds the community website (since 2026-12-22, on
+  Staging, guide: `docs/WEBSITE.md` there) and a frozen admin dashboard for Skills.
 
 ## What members can do today
 
@@ -104,9 +105,16 @@ Rules:
 - Skill storage keys are listed for understanding. They are private to the Skill and
   can change; use the contracts.
 
-## Interface that exists today: Host Web API V1
+## Interfaces that exist today
 
-_In `develop`: a separate read-only listener for the public website, [public-api.md](public-api.md)._
+### Public API for the website and its members
+
+Only in `develop`, off by default: [public-api.md](public-api.md). A separate listener with
+its own secret. It serves public events and games, the opt-in leaderboard and streamer
+cards and, for a member who signed in with Discord, own progress, profile, events and
+requests. This is the interface for member features. New needs are added here.
+
+### Host Web API V1 (administration)
 
 Full contract: [web-api.md](web-api.md). In short:
 
@@ -119,7 +127,7 @@ Full contract: [web-api.md](web-api.md). In short:
 - It covers: servers, channels, roles, Skills (list, install, enable, configuration
   schema) and calling Skill contracts.
 
-### What a signed-in member (not an admin) can use through it
+### What a signed-in member (not an admin) can use through the Host Web API
 
 Only these five event contracts accept an ordinary member. Everything else, including
 XP and achievements, requires a manager of the server:
@@ -133,18 +141,16 @@ Say Thanks are blocked on purpose and stay in Discord.
 
 ### What is missing for a member website or app
 
-None of this exists yet. Each point needs a reviewed Host change in this repository;
-request it with a `[HANDOFF QUEUE]` issue ([AGENTS.md](../AGENTS.md#cross-project-handoff-queue)).
+Each point needs a reviewed Host change in this repository. Website plans and their order:
+[ROADMAP.md](ROADMAP.md#website).
 
 | Missing | Needed for |
 | --- | --- |
-| Community numbers through the public API | Landing page. Games and public events exist in `develop`: [public-api.md](public-api.md), off by default |
-| Own XP, rank, achievements, history and Dailies for the signed-in member | Progress screen. The Skill contracts exist (`progression.member-status.v1`, `progression.achievement-collection.v1`, `progression.xp-history.v1`), the Web API allows them only for managers |
-| Public event list with join and leave for members | Events screen |
-| Read and edit the own profile, choose games | Profile and game picker (changes Discord roles) |
-| Streamer list and schedule as data | Streamer pages |
+| Member cards of others, players per game | Browse members, find teammates (next) |
+| Dailies and XP history of the signed-in member | Progress screen. The Skill contracts exist (`progression.xp-history.v1`) |
+| Community numbers | Landing page |
+| Editing the own streamer card | Streamer pages |
 | Push notifications (device tokens, delivery) | App reminders; today only Discord DMs |
-| Private network between bot and web container in Production ([#166](https://github.com/Duy-Phan96/GamerHQ/issues/166)) | Any live data |
 
 ## Recommended shape for the new projects
 
@@ -186,6 +192,7 @@ iOS / Android app --/     push)  -- private network -->  Host Web API  --> bot
 | Question | File |
 | --- | --- |
 | What is live, what comes next | [ROADMAP.md](ROADMAP.md) |
+| Website: API for members, server setup | [public-api.md](public-api.md), [WEBSITE_SERVER.md](WEBSITE_SERVER.md) |
 | Exact Web API contract | [web-api.md](web-api.md), [web-host-api-v1.md](skills/web-host-api-v1.md) |
 | Admin configuration forms | [management-ui-schema.md](skills/management-ui-schema.md) |
 | Web container on Staging | [staging-web-deployment.md](skills/staging-web-deployment.md) |

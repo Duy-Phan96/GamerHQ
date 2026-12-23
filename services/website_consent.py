@@ -12,7 +12,8 @@ from database import db
 
 LEADERBOARD = "leaderboard"
 STREAMER = "streamer"
-KINDS = (LEADERBOARD, STREAMER)
+CARD_HIDDEN = "card-hidden"  # The reverse: signed-in members see a card unless its member hides it.
+KINDS = (LEADERBOARD, STREAMER, CARD_HIDDEN)
 
 
 def offered(guild):
@@ -64,7 +65,7 @@ def forget(guild_id, member_id):
 
 
 def members(kind, guild):
-    """Current members who agreed."""
+    """Current members with this choice."""
     found = ((guild.get_member(int(member_id)), joined) for member_id, joined in _load(kind, guild.id).items())
     return [member for member, joined in found
             if member is not None and not member.bot and _joined(member) == joined]
