@@ -397,7 +397,11 @@ async def departure(guild, member_id, *, expected_epoch=None):
 
 
 async def open_draft(interaction):
-    guild, member_id = actor(interaction)
+    return await load_draft(*actor(interaction))
+
+
+async def load_draft(guild, member_id):
+    """The member's own record for the current membership. The caller verified the member."""
     member = await fresh_member(guild, member_id)
     epoch = membership_epoch(member)
     record = store.ensure(guild.id, member_id, epoch)
@@ -416,7 +420,10 @@ async def open_draft(interaction):
 
 
 async def save_text(interaction, record, values):
-    guild, member_id = actor(interaction)
+    return await save_member_text(*actor(interaction), record, values)
+
+
+async def save_member_text(guild, member_id, record, values):
     async with member_lock(guild.id, member_id):
         member = await fresh_member(guild, member_id)
         return store.save_text(current_record(member, record), **values)

@@ -14,6 +14,7 @@
 - **Streamer cards on the website, opt-in** (owner 2026-12-22): the pinned `#streamer-lounge` post gets **Card on Website** while the public API is on. Only streamers who confirm appear, with the content of their card; hiding, losing the role or leaving the server removes it. No database migration. See `docs/public-api.md`.
 - **Read-only API for the public website** (owner 2026-12-22): a separate, disabled-by-default listener with public events (player counts only) and the selectable games. Own port and secret, GET only, no member names or Discord IDs. Nothing changes in Discord. See `docs/public-api.md`.
 - **Server setup for the public website** (owner 2026-12-22, not run yet): scripts for the private connection between bot and website, the website containers (Staging first, then Production) and HTTPS. `compose.yaml`, database and bot behaviour stay unchanged. See `docs/WEBSITE_SERVER.md`.
+- **Members can change their profile on the website** (owner 2026-12-23): games, platforms, hobbies, notifications, optional age and gender, About Me texts and the website leaderboard, through the same services as in Discord. Off unless `GAMERHQ_PUBLIC_API_MEMBER_WRITES=true`. No database migration.
 - **Sign-in with Discord for the website** (owner 2026-12-23): `deploy/website/sign-in.sh` switches it on or off per target, checks the application with Discord first and restores the previous settings if a step fails. No database migration.
 
 ## [1.0.0-beta.2-rc53] - 2026-12-23

@@ -1,0 +1,153 @@
+"""A signed-in member can change only their own profile, through the Discord services."""
+import unittest
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import discord
+from aiohttp.test_utils import TestClient, TestServer
+
+import test_role_settings as fixtures
+from database import db
+from database import member_profiles as store
+from hosts.gamerhq import member_api, public_api
+from services import role_service, website_consent
+
+SECRET = "p" * 40
+CLIENT = "555000555"
+
+
+class MemberApiTests(unittest.IsolatedAsyncioTestCase):
+    setUp = fixtures.RoleSettingsTests.setUp
+
+    async def asyncSetUp(self):
+        await fixtures.RoleSettingsTests.asyncSetUp(self)
+        self.member.display_name = "Fixture"
+        self.member.display_avatar = SimpleNamespace(url="https://example.invalid/a.png")
+        self.member.joined_at = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        self.member.pending = False
+        self.member.is_timed_out = MagicMock(return_value=False)
+        self.verified = AsyncMock(return_value=self.member.id)
+        self.sync_card = AsyncMock()
+        for target, name, value in ((public_api, "verified_user_id", self.verified),
+                                    (member_api.directory, "sync_card", self.sync_card)):
+            replaced = patch.object(target, name, value)
+            replaced.start()
+            self.addCleanup(replaced.stop)
+        self.client = await self.open_client(member_writes=True)
+
+    async def open_client(self, **switches):
+        bot = SimpleNamespace(get_guild=lambda ident: self.guild if ident == self.guild.id else None)
+        client = TestClient(TestServer(public_api.create_public_api_app(
+            bot=bot, skill_runtime=MagicMock(), guild_id=self.guild.id, secret=SECRET, client_id=CLIENT, **switches)))
+        await client.start_server()
+        self.addAsyncCleanup(client.close)
+        return client
+
+    async def call(self, method, path, body=None, client=None, secret=SECRET):
+        return await (client or self.client).request(method, f"/public/v1/me/{path}", json=body, headers={
+            "Authorization": f"Bearer {secret}", public_api.SIGN_IN_HEADER: "member-token"})
+
+    async def put(self, path, body, status=200):
+        response = await self.call("PUT", path, body)
+        self.assertEqual(response.status, status, await response.text())
+        return await response.json()
+
+    def holds(self, key):
+        return role_service.preference_role(self.guild, "base", key) in self.member.roles
+
+    async def test_profile_routes_are_off_without_their_own_switch(self):
+        client = await self.open_client()
+        for method, path in [("GET", "profile")] + [("PUT", name) for name in member_api.WRITES]:
+            self.assertEqual((await self.call(method, path, {}, client)).status, 404)
+
+    async def test_website_secret_and_member_sign_in_are_both_required(self):
+        self.assertEqual((await self.call("PUT", "games", {}, secret="wrong")).status, 401)
+        self.verified.assert_not_awaited()
+        self.verified.return_value = None
+        self.assertEqual((await self.put("games", {"add": [], "remove": []}, 403))["code"], "sign_in_required")
+
+    async def test_discord_rules_for_buttons_also_apply_here(self):
+        body = {"add": ["pc"], "remove": []}
+        self.member.pending = True
+        self.assertEqual((await self.put("options", body, 403))["code"], "rules_first")
+        self.member.pending = False
+        self.member.is_timed_out.return_value = True
+        self.assertEqual((await self.put("options", body, 403))["code"], "timed_out")
+        self.guild.fetch_member.side_effect = discord.NotFound(MagicMock(status=404), "")
+        self.assertEqual((await self.put("options", body, 403))["code"], "not_a_member")
+        self.member.add_roles.assert_not_awaited()
+
+    async def test_games_and_options_round_trip(self):
+        game = str(self.game["id"])
+        await self.put("games", {"add": [game], "remove": []})
+        await self.put("options", {"add": ["pc", "hobby-music"], "remove": []})
+        profile = await (await self.call("GET", "profile")).json()
+        self.assertEqual([(g["id"], g["selected"]) for g in profile["games"]], [(game, True)])
+        self.assertEqual({o["key"] for g in profile["groups"] for o in g["options"] if o["selected"]},
+                         {"pc", "hobby-music"})
+        self.assertNotIn(str(self.game["role_id"]), str(profile))
+        await self.put("games", {"add": [], "remove": [game]})
+        await self.put("options", {"add": [], "remove": ["pc"]})
+        self.assertFalse(self.holds("pc"))
+        self.assertNotIn(self.guild.get_role(self.game["role_id"]), self.member.roles)
+
+    async def test_new_age_or_gender_replaces_the_previous_one(self):
+        await self.put("options", {"add": ["age-18-20", "gender-female"], "remove": []})
+        await self.put("options", {"add": ["age-21-22"], "remove": []})
+        self.assertEqual((self.holds("age-18-20"), self.holds("age-21-22"), self.holds("gender-female")),
+                         (False, True, True))
+        await self.put("options", {"add": ["age-18-20", "age-23-24"], "remove": []}, 409)
+
+    async def test_unknown_roles_and_games_change_nothing(self):
+        staff = str(self.guild.custom.id)
+        for path, add in (("options", ["pc", staff]), ("options", ["pc", "staff"]),
+                          ("games", [str(self.game["id"]), staff]), ("games", ["999999"])):
+            with self.subTest(path=path, add=add):
+                await self.put(path, {"add": add, "remove": []}, 409)
+        self.member.add_roles.assert_not_awaited()
+
+    async def test_malformed_bodies_are_refused(self):
+        for path, body in (("games", []), ("games", {"add": [1], "remove": []}), ("games", {"add": ["1"]}),
+                           ("options", {"add": ["pc"], "remove": ["pc"]}), ("texts", {"about": "x"}),
+                           ("options", {"add": ["x"] * 300, "remove": []}),
+                           ("texts", {"about": "x" * 20_000, "interests": "", "lookingFor": ""}),
+                           ("leaderboard", {"visible": "yes"}), ("leaderboard", {"visible": True, "member": "43"})):
+            with self.subTest(path=path):
+                await self.put(path, body, 400)
+
+    async def test_texts_are_saved_and_refresh_the_member_card(self):
+        await self.put("texts", {"about": "Hello\r\nthere", "interests": "", "lookingFor": "Mates"})
+        self.assertEqual(store.get(self.guild.id, self.member.id)["about"], "Hello\nthere")
+        self.sync_card.assert_awaited_once_with(self.guild, self.member.id)
+        texts = (await (await self.call("GET", "profile")).json())["texts"]
+        self.assertEqual((texts["about"]["value"], texts["lookingFor"]), ("Hello\nthere", {"value": "Mates", "limit": 200}))
+        answer = await self.put("texts", {"about": "x" * 401, "interests": "", "lookingFor": ""}, 400)
+        self.assertEqual(answer["code"], "too_long")
+        self.sync_card.side_effect = ValueError("card")
+        with self.assertLogs(member_api.log, "WARNING"):
+            await self.put("texts", {"about": "Kept", "interests": "", "lookingFor": ""})
+        self.assertEqual(store.get(self.guild.id, self.member.id)["about"], "Kept")
+
+    async def test_leaderboard_consent_is_the_members_own(self):
+        await self.put("leaderboard", {"visible": True})
+        self.assertTrue(website_consent.given(website_consent.LEADERBOARD, self.member))
+        await self.put("leaderboard", {"visible": False})
+        self.assertFalse(website_consent.given(website_consent.LEADERBOARD, self.member))
+
+    async def test_changes_per_minute_are_limited(self):
+        with patch.object(member_api, "WRITES_PER_MINUTE", 2), \
+                patch.object(member_api.time, "monotonic", return_value=600.0):
+            for status in (200, 200, 429):
+                await self.put("leaderboard", {"visible": False}, status)
+
+    async def test_failures_hide_details(self):
+        self.guild.fetch_member.side_effect = RuntimeError("secret detail")
+        with self.assertLogs(public_api.log, "WARNING"):
+            response = await self.call("GET", "profile")
+        self.assertEqual(response.status, 503)
+        self.assertNotIn("secret detail", await response.text())
+
+
+if __name__ == "__main__":
+    unittest.main()

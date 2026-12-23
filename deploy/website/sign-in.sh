@@ -5,8 +5,10 @@
 #   bash sign-in.sh TARGET status     only look
 #   bash sign-in.sh TARGET enable     ask for the Discord application, switch the sign-in on
 #   bash sign-in.sh TARGET disable    switch it off again
+#   bash sign-in.sh TARGET edit-on    signed-in members may change their own profile
+#   bash sign-in.sh TARGET edit-off   signed-in members can only look
 #
-# TARGET is staging or production. enable and disable restart that bot and that website
+# TARGET is staging or production. Everything but status restarts that bot and that website
 # once. The client secret is typed in here, checked with Discord and stored in one
 # protected file. It is never shown. If a step fails, the previous settings return.
 set -euo pipefail
@@ -14,7 +16,7 @@ umask 077
 export LC_ALL=C
 
 fail() { echo "SIGN_IN_FAILED: $*" >&2; exit 1; }
-[[ $# == 2 && "$1" =~ ^(staging|production)$ && "$2" =~ ^(status|enable|disable)$ ]] || fail 'usage: sign-in.sh staging|production status|enable|disable'
+[[ $# == 2 && "$1" =~ ^(staging|production)$ && "$2" =~ ^(status|enable|disable|edit-on|edit-off)$ ]] || fail 'usage: sign-in.sh staging|production status|enable|disable|edit-on|edit-off'
 [[ "$(id -u)" == 0 ]] || fail 'run as root'
 TARGET="$1"
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -26,13 +28,14 @@ else
 fi
 SETTINGS=$FOLDER/site.env
 REDIRECT=$ADDRESS/api/auth/discord/callback
-OURS='^(DISCORD_CLIENT_ID|DISCORD_CLIENT_SECRET|DISCORD_REDIRECT_URI|SESSION_SECRET|GAMERHQ_MEMBER_LOGIN_ENABLED)='
+OURS='^(DISCORD_CLIENT_ID|DISCORD_CLIENT_SECRET|DISCORD_REDIRECT_URI|SESSION_SECRET|GAMERHQ_MEMBER_LOGIN_ENABLED|GAMERHQ_MEMBER_EDIT_ENABLED)='
 setting() { [[ ! -f "$SETTINGS" ]] || sed -n "s/^$1=//p" "$SETTINGS" | tail -1; }
 
 if [[ "$2" == status ]]; then
     [[ "$(setting GAMERHQ_MEMBER_LOGIN_ENABLED)" == true ]] && STATE=on || STATE=off
+    [[ "$(setting GAMERHQ_MEMBER_EDIT_ENABLED)" == true ]] && EDIT=on || EDIT=off
     ID="$(setting DISCORD_CLIENT_ID)"
-    echo "SIGN_IN_STATUS target=$TARGET signIn=$STATE application=${ID:-none} redirect=$REDIRECT"
+    echo "SIGN_IN_STATUS target=$TARGET signIn=$STATE edit=$EDIT application=${ID:-none} redirect=$REDIRECT"
     exit 0
 fi
 
@@ -44,8 +47,13 @@ WORK="$(mktemp -d)"
 trap 'rm -rf -- "$WORK"' EXIT
 touch "$WORK/before" "$WORK/after"
 [[ ! -f "$SETTINGS" ]] || cat "$SETTINGS" > "$WORK/before"
+if [[ "$2" == edit-* ]]; then
+    [[ "$(setting GAMERHQ_MEMBER_LOGIN_ENABLED)" == true ]] || fail 'the sign-in is off; run enable first'
+    OURS='^GAMERHQ_MEMBER_EDIT_ENABLED='
+fi
 sed -E "/$OURS/d" "$WORK/before" > "$WORK/after"
 [[ -z "$(tail -c1 "$WORK/after")" ]] || echo >> "$WORK/after"
+[[ "$2" != edit-on ]] || echo 'GAMERHQ_MEMBER_EDIT_ENABLED=true' >> "$WORK/after"
 
 if [[ "$2" == enable ]]; then
     [[ -t 0 ]] || fail 'run this in a terminal'
@@ -91,4 +99,9 @@ if ! "$RELEASE" "$TARGET" apply-settings; then
     "$RELEASE" "$TARGET" apply-settings || fail "the website is not healthy; run: gamerhq-web-release $TARGET status"
     fail 'the website did not start with the new settings; the previous settings are back'
 fi
-[[ "$2" == enable ]] && echo "SIGN_IN_ENABLED target=$TARGET" || echo "SIGN_IN_DISABLED target=$TARGET"
+case "$2" in
+    enable) echo "SIGN_IN_ENABLED target=$TARGET" ;;
+    disable) echo "SIGN_IN_DISABLED target=$TARGET" ;;
+    edit-on) echo "PROFILE_EDIT_ENABLED target=$TARGET" ;;
+    edit-off) echo "PROFILE_EDIT_DISABLED target=$TARGET" ;;
+esac
