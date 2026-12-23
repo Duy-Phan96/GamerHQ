@@ -10,6 +10,7 @@ from database import db
 from services.authorization_service import authorized
 from services import game_channel_service as channels
 from services.server_operations import wire
+from services.guild_channels import fetch_channels as _fetch_guild_channels
 
 
 def preview(guild, actor):
@@ -215,7 +216,7 @@ async def cleanup(guild, actor, draft):
         if not isinstance(category, discord.CategoryChannel) or wire(category) != row["category_wire"]:
             raise ValueError("A legacy category changed during cleanup.")
 
-        snapshot = await guild.fetch_channels()
+        snapshot = await _fetch_guild_channels(guild)
         for child_id, child_wire in row["children"]:
             child = next((c for c in snapshot if c.id == child_id), None)
             if child is None or wire(child) != child_wire or _referenced(child_id):

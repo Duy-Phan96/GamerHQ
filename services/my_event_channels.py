@@ -17,6 +17,7 @@ import discord
 from database import db, tenants
 from hosts.gamerhq.event_cutover import owns_events
 from services.discord_permissions import missing
+from services.guild_channels import fetch_channels as _fetch_guild_channels
 
 SKILL = "event-manager"
 _LOCKS = {}
@@ -191,7 +192,7 @@ async def publish(guild, parent, member, events, state, channels):
                 # If an earlier attempt reached Discord, adopt its exact marker
                 # on the next pass instead of losing identity. If inventory
                 # cannot be verified, keep the pending intent fail-closed.
-                observed = await guild.fetch_channels()
+                observed = await _fetch_guild_channels(guild)
                 if not any(getattr(row, "topic", None) == state["marker"] for row in observed):
                     state["creating"] = False
                     save(guild.id, owner, state)
@@ -252,7 +253,7 @@ async def sync(runtime, guild):
         parent = await guild.fetch_channel(int(raw))
         if not isinstance(parent, discord.CategoryChannel) or parent.guild.id != guild.id:
             raise ValueError("My Events parent identity could not be verified.")
-        channels = await guild.fetch_channels()
+        channels = await _fetch_guild_channels(guild)
         failure = None
         # Retire departed owners first; each owner is isolated from other failures.
         for owner in sorted(set(known) | set(desired), key=lambda value: (value in desired, value)):
