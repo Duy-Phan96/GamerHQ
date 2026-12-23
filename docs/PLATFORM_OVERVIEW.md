@@ -106,6 +106,8 @@ Rules:
 
 ## Interface that exists today: Host Web API V1
 
+_In `develop`: a separate read-only listener for the public website, [public-api.md](public-api.md)._
+
 Full contract: [web-api.md](web-api.md). In short:
 
 - Internal HTTP API inside the bot process, **off by default** and not enabled in the
@@ -136,7 +138,7 @@ request it with a `[HANDOFF QUEUE]` issue ([AGENTS.md](../AGENTS.md#cross-projec
 
 | Missing | Needed for |
 | --- | --- |
-| Public, cached read access (games, public events, community numbers) | Landing page, games and events pages |
+| Community numbers through the public API | Landing page. Games and public events exist in `develop`: [public-api.md](public-api.md), off by default |
 | Own XP, rank, achievements, history and Dailies for the signed-in member | Progress screen. The Skill contracts exist (`progression.member-status.v1`, `progression.achievement-collection.v1`, `progression.xp-history.v1`), the Web API allows them only for managers |
 | Public event list with join and leave for members | Events screen |
 | Read and edit the own profile, choose games | Profile and game picker (changes Discord roles) |
