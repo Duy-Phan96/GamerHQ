@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Buttons in the pinned forum posts** (owner 2026-12-22; **Staging check open**): the bot's welcome posts in `#discussions` and `#hobbies` get buttons, like the streamer guide. Discussions: **Topic Idea**, **Suggest an Event**, **Submit Suggestion**. Hobbies: **Choose My Hobbies**, **Posts for My Hobbies**, **Topic Idea**. Answers are private; the buttons use the existing forms and hobby roles. **Apply Template** updates the existing posts in place and lists the change in the preview. No new role, channel, permission or database migration.
 - **Rules gate and tutorial dropped** (owner 2026-12-23; never released; **Staging check open**): menu, join handling and tutorial buttons are removed from the code. Where it was tried (Staging), **Apply Template** deletes *📜 Rules Pending*, *🌱 New Member* and `#🎓・tutorial`: only the resources the bot stored, only roles without permissions and only a channel without messages from others. No database migration.
 - **Game night vote on the website** (owner 2026-12-23): signed-in members vote once a week which game the next game night should be about. The website shows counts only; after the week the team gets the result once in the private `#staff-suggestions` and can create the event. No database migration.
 - **Achievement collection and game channels for the website** (owner 2026-12-23): a signed-in member can read their own achievement collection, the same as **My Achievements**, and gets the link to a game's channel if they can open it. No database migration.

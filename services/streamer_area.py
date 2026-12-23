@@ -344,23 +344,14 @@ def guide_in_lounge(guild):
 
 async def publish_guide(guild):
     """Keep the bot's pinned #streamer-lounge post current: guide text plus buttons."""
-    from services.community_forums import welcome_key
-    lounge, raw = forum(guild), db.get_setting(welcome_key(guild, LOUNGE))
-    if lounge is None or not (raw and raw.isdecimal()):
+    from services.community_forums import update_starter, welcome_key
+    lounge = forum(guild)
+    if lounge is None:
         return None
-    thread = guild.get_thread(int(raw)) or await guild.fetch_channel(int(raw))
-    if thread.parent_id != lounge.id:
-        raise ServerMessageError('The pinned #streamer-lounge post is elsewhere; review it. Nothing was changed.')
-    message = await thread.fetch_message(thread.id)  # A forum post starts with the message of the same ID.
-    if message.author.id != guild.me.id:
-        raise ServerMessageError('The pinned #streamer-lounge post is not from GamerHQ; nothing was changed.')
-    content, view = guide_text(guild), StreamerGuideView(website=website_consent.offered(guild))
-    shown = {child.custom_id for row in message.components for child in getattr(row, 'children', ())}
-    if message.content != content or shown != {item.custom_id for item in view.children}:
-        if thread.archived:
-            await thread.edit(archived=False, reason='GamerHQ streamer guide')
-        await message.edit(content=content, view=view, allowed_mentions=discord.AllowedMentions.none())
-    db.set_setting(_guide_key(guild), thread.id)
+    message, _ = await update_starter(guild, LOUNGE, lounge, guide_text(guild),
+                                      StreamerGuideView(website=website_consent.offered(guild)))
+    if message is not None:
+        db.set_setting(_guide_key(guild), db.get_setting(welcome_key(guild, LOUNGE)))
     return message
 
 
