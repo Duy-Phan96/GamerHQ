@@ -17,8 +17,7 @@ from services.server_service import ServerMessageError
 
 DEFAULT_TEXT = (
     '👋 Welcome to {server}, {member}!\n'
-    'Have a quick look at {rules}, pick your games in {choose-your-games} and your '
-    'platforms and hobbies in {choose-your-roles}. Say hi here whenever you like, and have fun!'
+    'Have a look at {guide} to get started. Enjoy, and ask anytime!'
 )
 MAX_TEXT = 1000
 CHANNEL_FIELDS = ('rules', 'choose-your-games', 'choose-your-roles', 'introductions', 'general',

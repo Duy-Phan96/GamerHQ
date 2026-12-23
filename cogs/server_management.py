@@ -1216,7 +1216,7 @@ class WelcomePostModal(discord.ui.Modal, title='Edit Welcome Post'):
         self.text = discord.ui.TextInput(
             label='Text (empty = default)', style=discord.TextStyle.paragraph, required=False,
             default=template(guild), max_length=MAX_TEXT,
-            placeholder='{member} {server} {rules} {choose-your-games} {choose-your-roles}')
+            placeholder='{member} {server} {guide} {rules} {choose-your-games}')
         self.add_item(self.text)
 
     async def on_submit(self, interaction):
