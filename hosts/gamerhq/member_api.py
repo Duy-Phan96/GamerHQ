@@ -81,7 +81,6 @@ async def read(guild, member, body):
         record = dict.fromkeys(store.LIMITS, "")
     return {
         "name": member.display_name,
-        "avatar": str(member.display_avatar.url),
         "games": [{"id": str(game["id"]), "name": game["name"], "tags": public_api._tags(game["tags_json"]),
                    "selected": int(game["role_id"]) in held} for game in db.get_selector_games()],
         "groups": groups,
