@@ -176,6 +176,21 @@ Tickets answer `{"saved": true, "existing": false, "url": "https://discord.com/c
 sent. Extra error codes: `409 game_exists`, `409 closed` (position), `409 not_ready` (staff has to
 finish the setup), `429 wait` (one event idea per day, three per week).
 
+### Member cards
+
+Same switch and sign-in (`hosts/gamerhq/member_cards.py`), so only signed-in members of the
+server see them (owner 2026-12-23). They show what the card in `#membercards` shows, plus rank,
+level and achievements. Members without a posted card, or who hid theirs, are missing.
+
+| Route | Answer or body |
+| --- | --- |
+| `GET /public/v1/me/members` | `{"visible", "own", "games", "cards": [{"id", "name", "rank", "games", "platforms", "lookingFor", "now"}]}`; `own` is the ID of the member's own card or `null`, `games` the own games with ID, `now` is `{"game", "until"}` while that member is looking for players |
+| `GET /public/v1/me/members/{id}` | One card, also with `about`, `interests`, `since`, `level`, `achievements` and `url` (the card in Discord). `404 gone` if it is no longer there |
+| `PUT /public/v1/me/card` | `{"visible": false}` hides the own card on the website at once. The card in Discord stays |
+| `PUT /public/v1/me/looking` | `{"game": "12", "hours": 2}` lists the member as looking for players in one of their own games for 1, 2 or 4 hours; `{"game": null, "hours": null}` ends it. Nothing is posted in Discord |
+
+A card is named by its Discord message, never by the member's ID. The list is cached for 30 seconds.
+
 Errors use `{"code", "message"}`: `401 unauthorized` (website secret),
 `403 sign_in_required` (member token), `503 unavailable`.
 
@@ -184,7 +199,7 @@ Errors use `{"code", "message"}`: `401 unauthorized` (website secret),
 Add a field only if every visitor of the website may see it. Member IDs,
 Discord channel, message and event IDs, private events and the names of participants or
 hosts stay out. The routes under `/public/v1/me` are the exception: they answer only the member
-they are about.
+they are about, and member cards only to signed-in members.
 
 Member names appear only on the leaderboard and on streamer cards, and only with the
 member's own consent for the website (owner 2026-12-22). Each of the two is a separate

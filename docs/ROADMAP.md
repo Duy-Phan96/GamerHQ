@@ -77,7 +77,7 @@ with others, events/LFG, first game, boosting).
 - **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** in the voice controls. Ships with the next release.
 
 - **Rules gate and tutorial: frozen** (owner 2026-12-21, #700): no menu entry, stays off, must not ship. [NEWCOMER_GATE.md](NEWCOMER_GATE.md). For accepting the rules, Discord's own Rules Screening is recommended.
-- **Read-only API for the public website** (owner 2026-12-22): events and games for the site in `gamerhq-web`, off by default. [public-api.md](public-api.md). Members can also read their own progress after signing in with Discord (own switch). Server setup with the private connection (#166) is prepared and not run yet: [WEBSITE_SERVER.md](WEBSITE_SERVER.md). The website leaderboard and streamer cards show only members who agreed themselves (owner 2026-12-22).
+- **Public website with member area** (owner 2026-12-22): on Staging since 2026-12-23, not public. See [Website](#website).
 
 ### Shipped in RC38 (2026-12-20)
 
@@ -206,13 +206,48 @@ services stay unchanged):
 
 ## Later / separate tracks
 
-AI server builder (#387), VPS migration (#446, #449), private Host Web API connection for a website (#166),
+AI server builder (#387), VPS migration (#446, #449), private Host Web API connection for the admin dashboard (#166),
 Awin (#151, #157), license decision (#136), TikTok growth. Not
 scheduled in the packages above.
 
-**Website and app** (owner 2026-12-22): start as two separate projects with their own
-repositories. Entry point for both: [PLATFORM_OVERVIEW.md](PLATFORM_OVERVIEW.md). Host
-changes they need arrive as `[HANDOFF QUEUE]` issues.
+**App** (owner 2026-12-22): a separate project with its own repository. Entry point:
+[PLATFORM_OVERVIEW.md](PLATFORM_OVERVIEW.md). Host changes it needs arrive as
+`[HANDOFF QUEUE]` issues.
+
+## Website
+
+Goal (owner 2026-12-23): after signing in with Discord, members can do on the website what
+they can do on the server, perhaps more. Code: `Duy-Phan96/gamerhq-web` (guide there:
+`docs/WEBSITE.md`); the bot side is [public-api.md](public-api.md), server and switches are
+[WEBSITE_SERVER.md](WEBSITE_SERVER.md). The site stays on Staging until the owner has tested it.
+
+| Part | Status |
+| --- | --- |
+| Landing page, event calendar, game library, opt-in leaderboard and streamer cards, legal pages | On Staging, tested by the owner 2026-12-23 |
+| Sign-in with Discord, own progress, profile with games and member card | On Staging, tested by the owner 2026-12-23 |
+| Events: join, leave, invitations, reminders (#764) | Built; next website release to Staging |
+| Requests: tickets, event ideas, applications, suggestions, games (#766) | Built; next website release to Staging |
+| Faster saving of many choices | Built; ships with the same step |
+
+Next, in this order (owner 2026-12-23):
+
+1. **Member cards** (built, in review): signed-in members browse the cards of others with rank, level, games,
+   platforms and achievements. Everyone can hide their own card.
+2. **Find teammates** (built, in review): choose a game and see who plays it, on which platform and who is
+   looking for people now.
+
+Later (owner 2026-12-23), order open:
+
+3. **Game pages**: one page per game with players, next events and the link to its channel.
+4. **Achievement gallery**: all achievements with the own progress and what is missing for the next rank.
+5. **Game night vote**: members vote what is played next, and the result becomes an event.
+6. **Personal start page**: next events, invitations and progress at a glance after signing in.
+
+Still open from the first proposal: Dailies and XP history, editing the own streamer card.
+Not planned: Discord messages on the website; a link opens Discord in a new tab (owner 2026-12-23).
+
+Before the public launch: website and bot release to Production, legal details on the
+server, firewall and DNS for `gamerhq.app` ([steps](WEBSITE_SERVER.md#production)).
 
 ## How to use this file (for people and AI agents)
 
