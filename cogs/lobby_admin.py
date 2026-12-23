@@ -17,6 +17,7 @@ from services import lobby_service as rules
 from services.lobby_dashboard import event_lock, cleanup_ended
 from services.onboarding_service import alias
 from services.response_service import SafeView
+from services.guild_channels import fetch_channels as _fetch_guild_channels
 
 log = logging.getLogger(__name__)
 NAME = 'lobby-admin'
@@ -446,7 +447,7 @@ class SetupConfirm(AdminSession):
             await current_admin(guild, interaction.user.id)
             from services.server_operations import wire
             async with _locks.setdefault(guild.id, asyncio.Lock()):
-                channels = await guild.fetch_channels()
+                channels = await _fetch_guild_channels(guild)
                 parent = next((c for c in channels if c.id == self.parent_id), None)
                 current = next((c for c in channels if c.id == self.channel_id), None)
                 if not isinstance(parent, discord.CategoryChannel) or wire(parent) != self.parent_wire:

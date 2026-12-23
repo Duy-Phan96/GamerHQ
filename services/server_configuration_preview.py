@@ -13,6 +13,7 @@ from services.operation_context import gather_reads, read_once, read_scope
 from services.role_service import game_role
 from services.server_service import ServerMessageError
 from tools.game_catalog_import import manifest, plan
+from services.guild_channels import fetch_channels as fetch_guild_channels
 
 
 def require_owner(guild, actor):
@@ -144,7 +145,7 @@ async def preview(guild, actor, bot=None):
         raise ServerMessageError('The configured Discord guild is unavailable.')
     with read_scope(), db.read_only():
         channels, roles = await gather_reads([
-            read_once(('channels', guild.id), guild.fetch_channels),
+            read_once(('channels', guild.id), lambda: fetch_guild_channels(guild)),
             read_once(('roles', guild.id), guild.fetch_roles),
         ])
         require_owner(guild, actor)
