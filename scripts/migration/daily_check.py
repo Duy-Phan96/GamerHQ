@@ -13,16 +13,21 @@ import shutil
 import sqlite3
 import subprocess
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 BRIDGE = ['runuser', '-u', 'gamerhq-staging-bridge', '--', 'env',
           'DOCKER_HOST=unix:///run/user/1002/docker.sock', 'docker']
 STAGING_CGROUP = '/sys/fs/cgroup/user.slice/user-1002.slice/user@1002.service/'
 BACKUPS = '/opt/gamerhq/backups/gamerhq-daily-*.db'
+AWIN_LIVE = 'awin-affiliate-live-bot-1'
+AWIN_BACKUPS = '/opt/awin-affiliate-bot/live/backups/awin-????-??-??.sqlite'
 DAY = 86400
 # name: must it run? Everything else that is found is checked when it is running.
 EXPECTED = {'gamerhq-bot': True, 'amazon-affiliate-bot-1': True, 'gamerhq-staging-bot': True,
-            'gamerhq-web-staging': True, 'amazon-affiliate-staging-bot-1': False}
+            'gamerhq-web-staging': True, 'amazon-affiliate-staging-bot-1': False,
+            'awin-affiliate-test-bot-1': False, AWIN_LIVE: False}
+# These may be missing, but must be running and healthy as soon as they exist.
+STRICT = re.compile(r'awin-|n8n')
 KNOWN_FAILED_UNITS = ('cloud-init',)  # Harmless boot command of the provider image.
 OPEN_SERVICES = {'ssh', 'dhcpv6-client'}
 ERROR_TYPE = re.compile(r'^([A-Za-z_][\w.]*(?:Error|Exception|Forbidden|NotFound|Timeout|InvalidData))(?::|$)')
@@ -68,8 +73,10 @@ def containers():
         print('  %-32s %s %s, Neustarts %s, seit %s' % (
             name, state.get('Status'), health, restarts, state.get('StartedAt', '')[:16]))
         if not running:
-            (problems if EXPECTED.get(name) or 'n8n' in name else hints).append('%s laeuft nicht' % name)
+            (problems if EXPECTED.get(name) or STRICT.search(name) else hints).append('%s laeuft nicht' % name)
             continue
+        if name.startswith('awin-') and health == '-':
+            problems.append('%s hat keinen Healthcheck' % name)
         if health == 'unhealthy' or (health == 'starting' and age(state['StartedAt']) > 600):
             problems.append('%s ist %s' % (name, health))
         if restarts and age(state['StartedAt']) < DAY:
@@ -93,6 +100,38 @@ def errors(name, docker):
         (problems if max(count, sum(kinds.values())) > 20 else hints).append('Fehler im Log von %s' % name)
 
 
+def quick_check(path):
+    try:
+        link = sqlite3.connect('file:%s?mode=ro&immutable=1' % path, uri=True)
+        state = link.execute('pragma quick_check').fetchone()[0]
+        link.close()
+        return state
+    except sqlite3.Error:
+        return 'FEHLER'
+
+
+def awin_backup(found):
+    """One file per UTC day, checked only once the live bot exists."""
+    files = sorted(glob.glob(AWIN_BACKUPS))
+    if AWIN_LIVE not in found:
+        if files:
+            problems.append('%s fehlt, obwohl es Backups gibt' % AWIN_LIVE)
+        return
+    if not files:
+        # The first file can take a moment after the very first start.
+        young = age(found[AWIN_LIVE][0]['Created']) < DAY
+        (hints if young else problems).append('Awin: noch kein Backup')
+        return
+    newest, state, now = files[-1], quick_check(files[-1]), datetime.now(timezone.utc)
+    day = os.path.basename(newest)[5:15]
+    print('  Awin: neuestes vom %s, Pruefung %s, %d Dateien' % (day, state, len(files)))
+    # Shortly after midnight UTC yesterday's file is still fine.
+    if day < (now - timedelta(hours=2)).strftime('%Y-%m-%d'):
+        problems.append('Awin: Backup von heute fehlt')
+    if state != 'ok':
+        problems.append('Awin: Backup ist nicht lesbar')
+
+
 def backup():
     files = sorted(glob.glob(BACKUPS), key=os.path.getmtime)
     if not files:
@@ -100,13 +139,8 @@ def backup():
         return
     newest = files[-1]
     hours = (time.time() - os.path.getmtime(newest)) / 3600
-    try:
-        link = sqlite3.connect('file:%s?mode=ro&immutable=1' % newest, uri=True)
-        state = link.execute('pragma quick_check').fetchone()[0]
-        link.close()
-    except sqlite3.Error:
-        state = 'FEHLER'
-    print('  neuestes vor %.0f h, %.1f MB, Pruefung %s, %d Dateien' % (
+    state = quick_check(newest)
+    print('  GamerHQ: neuestes vor %.0f h, %.1f MB, Pruefung %s, %d Dateien' % (
         hours, os.path.getsize(newest) / 1e6, state, len(files)))
     if hours > 26:
         problems.append('Backup ist aelter als ein Tag')
@@ -235,6 +269,7 @@ def main():
     print('== TAGES-CHECK %s' % time.strftime('%d.%m.%Y %H:%M %Z'))
     found = section('CONTAINER', containers) or {}
     section('BACKUP', backup)
+    section('BACKUP AWIN', awin_backup, found)
     section('STAGING-AUTOMATIK', staging_updates)
     section('AUSLASTUNG', resources)
     section('SYSTEM', system, found)
