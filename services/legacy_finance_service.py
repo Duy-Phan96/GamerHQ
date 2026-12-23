@@ -6,6 +6,7 @@ import discord
 from database import db
 from services.onboarding_service import alias
 from services.music_bot_service import blocked_name
+from services.guild_channels import fetch_channels as _fetch_guild_channels
 
 
 def candidates(guild):
@@ -86,7 +87,7 @@ async def inspect(guild, channel):
 async def repair(guild, changed):
     for candidate in candidates(guild):
         # Fetch current topology immediately before the read-only safety check.
-        channel = next((c for c in await guild.fetch_channels() if c.id == candidate.id), None)
+        channel = next((c for c in await _fetch_guild_channels(guild) if c.id == candidate.id), None)
         if channel is None:
             continue
         reason = await inspect(guild, channel)

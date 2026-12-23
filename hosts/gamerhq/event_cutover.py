@@ -16,6 +16,7 @@ import discord
 
 from database import db, tenants
 from tools.event_manager_export import TABLES
+from services.guild_channels import fetch_channels as _fetch_guild_channels
 
 
 def digest(value):
@@ -97,7 +98,7 @@ async def verify_legacy_resources(guild, plan):
     """Read-only ownership proof for selected canonical legacy private channels."""
     if str(guild.id) != plan["guildId"]:
         raise ValueError("Resource verification must match the migration tenant.")
-    channels = {channel.id: channel for channel in await guild.fetch_channels()}
+    channels = {channel.id: channel for channel in await _fetch_guild_channels(guild)}
     rows = [value for key, value in plan["writes"].items() if key.startswith("legacy.v1:events:")]
     members = [value for key, value in plan["writes"].items() if key.startswith("legacy.v1:members:")]
     bindings = {}

@@ -12,6 +12,7 @@ from services.server_service import ServerMessageError
 from services import structure_adoption_service as structure
 from services.shared_event_category import owned_ids, is_skill_channel
 from services.channel_change_service import removed
+from services.guild_channels import fetch_channels as _fetch_guild_channels
 
 _locks = {}
 
@@ -49,7 +50,7 @@ async def _review(guild, owner, client, template):
             or not parent_raw or not str(parent_raw).isdecimal()
             or db.get_setting(f"managed_category_removed:{guild.id}:community") == "1"):
         raise ServerMessageError("Finish or review the Community channel setup first.")
-    inventory = await guild.fetch_channels()
+    inventory = await _fetch_guild_channels(guild)
     if len(inventory) > 600 or any(ch.guild.id != guild.id for ch in inventory):
         raise ServerMessageError("Channel inventory could not be verified.")
     matches = [ch for ch in inventory if ch.id == int(raw)]

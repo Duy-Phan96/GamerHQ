@@ -701,7 +701,8 @@ class PublicEventShareRegressionTests(unittest.IsolatedAsyncioTestCase):
                      patch("cogs.event_manager.call", AsyncMock(return_value={})):
                     await EventManager.on_interaction(cog, interaction)
                 sent = interaction.followup.send.await_args
-                self.assertIn("no longer available", sent.args[0])
+                # The member sees the specific reason (2026-12-22), never a link.
+                self.assertRegex(sent.args[0], "no longer available|session has changed|link is unavailable")
                 self.assertNotIn("https://", sent.args[0])
                 self.assertNotIn("view", sent.kwargs)
                 cog.member_action.assert_not_called()

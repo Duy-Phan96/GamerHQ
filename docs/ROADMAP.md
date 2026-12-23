@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-22 · Production `1.0.0-beta.2-rc52` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-23 · Production `1.0.0-beta.2-rc53` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC53 `1.0.0-beta.2-rc53` | 2026-12-23 | Fix: channel checks work again with Discord's new channel types; event cards work again while one event is out of sync and show why an action failed | Host-only on RC52; [snapshot](development/RC53_RELEASE_SNAPSHOT.md) |
 | RC52 `1.0.0-beta.2-rc52` | 2026-12-22 | Clearer channel layout (one #events), Join once for recurring events, Say Thanks in fixed meeting places and event chats, release by approval | Skill upgrade Event Manager 0.1.15 on RC51; [snapshot](development/RC52_RELEASE_SNAPSHOT.md) |
 | RC51 `1.0.0-beta.2-rc51` | 2026-12-22 | XP tuning, rank steps IV–I, role sorting fixed, old LFG roles removed | Host-only on RC50; [snapshot](development/RC51_RELEASE_SNAPSHOT.md) |
 | RC50 `1.0.0-beta.2-rc50` | 2026-12-21 | Team and Rank headings in the profile, Other Games under Games | Host-only on RC49; [snapshot](development/RC50_RELEASE_SNAPSHOT.md) |
@@ -66,11 +67,6 @@ with others, events/LFG, first game, boosting).
 ### In develop (next release)
 
 - **Read-only API for the public website** (owner 2026-12-22): events and games for the site in `gamerhq-web`, off by default. [public-api.md](public-api.md). Members can also read their own progress after signing in with Discord (own switch). Next: website pages that use it, then the private connection on the VPS (#166). The website leaderboard shows only members who agreed in My Progression (owner 2026-12-22). Streamer cards need the same consent next.
-- **Say Thanks in fixed meeting places + event chat** (owner 2026-12-22): voice time and the 🙏 button in places like Chill Lounge, button also in the event chat (Event Manager 0.1.15). Staging check, then together with 0.1.14 as one Skill-upgrade release.
-- **Join once for recurring events** (owner 2026-12-22): Join on a public recurring event = all sessions (Event Manager 0.1.14). Staging check, then a Skill-upgrade release.
-
-- **Clearer channel layout, part 1 of 3** (owner 2026-12-22, #737): renames, START HERE split, fixed order. [Target layout](#channel-layout-cleanup). **Staging check open.**
-
 - **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** in the voice controls. Ships with the next release.
 
 - **Rules gate and tutorial: frozen** (owner 2026-12-21, #700): no menu entry, stays off, must not ship. [NEWCOMER_GATE.md](NEWCOMER_GATE.md). For accepting the rules, Discord's own Rules Screening is recommended.

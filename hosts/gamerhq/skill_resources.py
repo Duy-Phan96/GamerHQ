@@ -8,6 +8,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 import hashlib
 import json
+import logging
 import re
 import secrets
 import time
@@ -480,7 +481,21 @@ class GamerHQManagedResources:
                       reason="Host-managed Skill resource") if kind == "text" else
                       self.guild.create_voice_channel(name, category=parent, overwrites=overwrites, reason="Host-managed Skill voice"))
 
-    async def ensure_area(self, *, key, name, visibility, member_ids, chat_enabled, overview):
+    async def ensure_area(self, **kwargs):
+        try:
+            return await self._ensure_area(**kwargs)
+        except Exception as error:
+            # 2026-12-23: an event area stayed "synchronizationPending" for
+            # days and only the exception type reached the scheduler table.
+            # Log the reason (no member content) so the owner can act.
+            logging.getLogger(__name__).warning(
+                "Managed event area synchronization failed guild=%s skill=%s key=%s error=%s detail=%s",
+                self.guild.id, self.skill_id, kwargs.get("key"), type(error).__name__,
+                str(error)[:200] + (f" status={error.status} code={error.code}"
+                                    if isinstance(error, discord.HTTPException) else ""))
+            raise
+
+    async def _ensure_area(self, *, key, name, visibility, member_ids, chat_enabled, overview):
         parent = self._policy()
         if visibility not in ("public", "private") or type(chat_enabled) is not bool:
             raise InvalidHostOperationError("Invalid managed area policy.")
