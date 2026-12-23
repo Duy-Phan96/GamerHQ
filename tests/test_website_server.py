@@ -61,6 +61,24 @@ class WebsiteServerTests(unittest.TestCase):
             if "$SECRET" in line and ("echo" in line or "printf" in line):
                 self.assertTrue(line.rstrip().endswith('> "$ACCESS"') or line.startswith("        echo"), line)
 
+    def test_client_secret_is_typed_hidden_and_never_printed(self):
+        script = (FOLDER / "sign-in.sh").read_text()
+        self.assertIn("read -r -s -p 'Client Secret", script)
+        for line in script.splitlines():
+            if "$SECRET" in line:
+                self.assertTrue(line.lstrip().startswith(("[[ ", "printf ", '"$ID" "$SECRET"')), line)
+        self.assertNotRegex(script, r'echo[^\n]*\$(SECRET|SESSION)\b')
+
+    def test_sign_in_addresses_match_the_website(self):
+        script = (FOLDER / "sign-in.sh").read_text()
+        guide = (ROOT / "docs/WEBSITE_SERVER.md").read_text()
+        for address in re.findall(r"ADDRESS=(\S+)", script):
+            self.assertIn(address + "/api/auth/discord/callback", guide)
+
+    def test_going_back_restores_the_previous_application_id(self):
+        script = (FOLDER / "bot-api-staging.sh").read_text()
+        self.assertIn('SIGN_IN="$FOLDER/bot-sign-in-$CLIENT_ID.json"', script)
+
 
 if __name__ == "__main__":
     unittest.main()

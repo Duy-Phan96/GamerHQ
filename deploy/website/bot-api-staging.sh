@@ -6,7 +6,8 @@
 #   bash bot-api-staging.sh enable    switch the read-only public API on (restarts the Staging bot once)
 #   bash bot-api-staging.sh disable   switch it off again (restarts the Staging bot once)
 #
-# Adds one small Compose override to the Staging bot. The automatic Staging update
+# Adds a small Compose override to the Staging bot, and a second one with the Discord
+# application ID once sign-in.sh stored it. The automatic Staging update
 # reuses the bot's own Compose files, so the setting survives every update. The
 # existing Staging files and Production are not changed. The secret is never printed.
 set -euo pipefail
@@ -39,14 +40,27 @@ if [[ "$1" == enable && ! -f "$OVERRIDE" ]]; then
     chmod 640 "$ACCESS" "$OVERRIDE"
 fi
 
+SIGN_IN=
+if [[ "$1" == enable && -f "$FOLDER/site.env" ]]; then
+    CLIENT_ID="$(sed -n 's/^DISCORD_CLIENT_ID=//p' "$FOLDER/site.env")"
+    if [[ -n "$CLIENT_ID" ]]; then
+        [[ "$CLIENT_ID" =~ ^[0-9]{17,20}$ ]] || fail 'the stored application ID is not valid'
+        # The ID is part of the name, so going back to the previous files also restores the previous ID.
+        SIGN_IN="$FOLDER/bot-sign-in-$CLIENT_ID.json"
+        printf '{"services": {"gamerhq-staging": {"environment": {"GAMERHQ_PUBLIC_API_CLIENT_ID": "%s"}}}}\n' "$CLIENT_ID" > "$SIGN_IN"
+        chown root:"$GID_NUM" "$SIGN_IN"
+        chmod 640 "$SIGN_IN"
+    fi
+fi
+
 RESULT=0
 runuser -u "$ACCOUNT" -- env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$STATE" \
     XDG_RUNTIME_DIR="/run/user/$UID_NUM" DOCKER_HOST="unix:///run/user/$UID_NUM/docker.sock" \
-    DOCKER_CONFIG="$STATE/docker-config" "$PYTHON" -I -B - "$1" "$UPDATER" "$OVERRIDE" "$ACCESS" <<'PY' || RESULT=$?
+    DOCKER_CONFIG="$STATE/docker-config" "$PYTHON" -I -B - "$1" "$UPDATER" "$OVERRIDE" "$ACCESS" "$SIGN_IN" <<'PY' || RESULT=$?
 import fcntl, importlib.util, json, sys
 from pathlib import Path
 
-operation, updater_path, override, access = sys.argv[1:]
+operation, updater_path, override, access, sign_in = sys.argv[1:]
 spec = importlib.util.spec_from_file_location("staging_auto_deploy", updater_path)
 auto = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(auto)
@@ -78,6 +92,9 @@ if ask("wrong")[0] != 401:
 print("STAGING_API_ANSWERS games=%d" % len(json.loads(body)["games"]))
 '''
 
+def is_sign_in(path):
+    return path.startswith(str(Path(override).with_name("bot-sign-in-")))
+
 def facts():
     return auto.container_facts(updater.docker.inspect(name))
 
@@ -89,7 +106,9 @@ def probe(image):
     return result.returncode == 0
 
 def report(current):
-    print("STAGING_API_STATUS api=%s bot=%s" % ("on" if override in current["composeFiles"] else "off", current["health"]))
+    files = current["composeFiles"]
+    print("STAGING_API_STATUS api=%s signIn=%s bot=%s" % (
+        "on" if override in files else "off", "on" if any(map(is_sign_in, files)) else "off", current["health"]))
 
 with open(Path(config["stateDir"]) / "lock", "a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)  # waits for a running automatic update
@@ -101,8 +120,10 @@ with open(Path(config["stateDir"]) / "lock", "a") as lock:
         raise SystemExit("the Staging bot is not healthy; nothing changed")
     if operation == "enable" and not updater.docker("exec", name, "test", "-f", "/app/hosts/gamerhq/public_api.py", check=False).returncode == 0:
         raise SystemExit("this Staging version has no public API yet; nothing changed")
-    files = [item for item in before["composeFiles"] if item != override]
-    wanted = {**before, "composeFiles": files + [override] if operation == "enable" else files}
+    files = [item for item in before["composeFiles"] if item != override and not is_sign_in(item)]
+    if operation == "enable":
+        files += [override] + ([sign_in] if sign_in else [])
+    wanted = {**before, "composeFiles": files}
     print("Restarting the Staging bot once (up to 5 minutes) ...", flush=True)
     if updater.start(wanted, before["image"]) and (operation == "disable" or probe(before["image"])):
         report(facts())
@@ -112,5 +133,5 @@ with open(Path(config["stateDir"]) / "lock", "a") as lock:
     raise SystemExit(1)
 PY
 [[ $RESULT == 0 ]] || fail 'see the line above'
-if [[ "$1" == disable ]]; then rm -f "$OVERRIDE" "$ACCESS"; fi
+if [[ "$1" == disable ]]; then rm -f "$OVERRIDE" "$ACCESS" "$FOLDER"/bot-sign-in-*.json; fi
 [[ "$1" == status ]] || echo "STAGING_API_${1^^}D"
