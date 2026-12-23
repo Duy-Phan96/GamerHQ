@@ -66,10 +66,14 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **Read-only API for the public website** (owner 2026-12-22): events and games for the site in `gamerhq-web`, off by default. [public-api.md](public-api.md). Members can also read their own progress after signing in with Discord (own switch). Next: website pages that use it, then the private connection on the VPS (#166). Streamer cards and the leaderboard need the members' consent for the web first.
+- **Events stuck after a bot restart** (fix 2026-12-23): a synchronization claim left by a stopped process blocked one event forever and kept Event Manager health at *requires attention*; the Host now clears such claims safely. Small, no database migration. Staging check, then next release.
+
+- **No private `#my-events` channels** (owner 2026-12-23): the **My Events** button is enough; existing channels are removed automatically. Ships with the stuck-event fix.
+
 - **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** in the voice controls. Ships with the next release.
 
 - **Rules gate and tutorial: frozen** (owner 2026-12-21, #700): no menu entry, stays off, must not ship. [NEWCOMER_GATE.md](NEWCOMER_GATE.md). For accepting the rules, Discord's own Rules Screening is recommended.
+- **Read-only API for the public website** (owner 2026-12-22): events and games for the site in `gamerhq-web`, off by default. [public-api.md](public-api.md). Members can also read their own progress after signing in with Discord (own switch). Server setup with the private connection (#166) is prepared and not run yet: [WEBSITE_SERVER.md](WEBSITE_SERVER.md). Streamer cards and the leaderboard need the members' consent for the web first.
 
 ### Shipped in RC38 (2026-12-20)
 
@@ -92,6 +96,8 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Frozen | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Built, frozen | Redesign first: show what members can do, not a channel list (see *Ideas*) |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
+| Later | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with links to the most important channels | — | Planned, not started | [Notes](#welcome-post-for-new-members) |
+| Later | **Member list by main game** (owner 2026-12-23): members pick a main game in their profile and the member list is grouped by it instead of by rank; ranks stay | — | Planned, not started | [Notes](#member-list-by-main-game) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
 ## Ideas (not scheduled)
@@ -107,6 +113,24 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
   matched to one member without doubt (e.g. a SubID per member). Check feasibility,
   partner terms and data protection first.
 - Marketing dailies run in the separate marketing project, not in this repo.
+
+## Welcome post for new members
+
+Owner idea 2026-12-23, after an example from another server ("Welcome to …, please go check #rules and pick a role in #… Have fun").
+
+- One short, plain English post per new member, in the channel Discord uses for its own join messages (recommended: `#introductions`).
+- Links: `#rules`, `#choose-your-games`, `#choose-your-roles`. No tutorial and no channel list; the rules gate stays frozen.
+- Suggested: switch and editable text for admins under `/server manage` → **Members**; no post for bots; a limit when many accounts join at once. Settings only, no database migration.
+- When built, check `#welcome`, `#guide` and [ADMIN_MENUS.md](ADMIN_MENUS.md) in the same PR.
+
+## Member list by main game
+
+Owner idea 2026-12-23: ranks should no longer be the main focus of the member list, but they stay.
+
+- New step **Pick your main game** when members set up their profile. The member list on the right is then grouped by main game, so everyone sees who plays what.
+- Discord groups a member under their highest separately displayed role. Ranks would no longer be displayed separately; rank roles and the profile display stay.
+- To decide before building: members without a main game, the place of staff and streamers, and the 250-role limit (reuse existing game roles where possible, no second role per game).
+- Changes roles and their order: run **Apply Template** on Staging and check profile and member list there before any release.
 
 ## Channel layout cleanup
 

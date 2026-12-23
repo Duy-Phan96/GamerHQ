@@ -21,6 +21,8 @@ from cogs.event_navigation import EventPicker, EventActions, ConfirmEventChange,
 from cogs.event_attendance import AttendanceView, InvitationView, LeaveMembershipView
 
 import discord
+# Imported at cog load so its PROCESS_STARTED marks this bot process start.
+from services import event_claim_recovery
 from discord import app_commands
 from discord.ext import commands, tasks
 from services.tenant_routing import tenant_cycle
@@ -961,6 +963,13 @@ class EventManager(commands.Cog):
                     await refresh_board(guild)
             except Exception as error:
                 logging.getLogger(__name__).warning("Native lobby administration board refresh pending guild=%s error=%s",
+                    guild.id, type(error).__name__)
+            try:
+                # A claim from a process that no longer runs (restart, server move)
+                # blocks that event's synchronization forever (2026-12-23).
+                event_claim_recovery.clear_stale(guild.id)
+            except Exception as error:
+                logging.getLogger(__name__).warning("Event claim recovery pending guild=%s error=%s",
                     guild.id, type(error).__name__)
             try:
                 await public_event_cards.sync(self.bot.skill_runtime, guild)
