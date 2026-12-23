@@ -6,6 +6,7 @@ GET, and only fields that every visitor of the website may see. It never returns
 member IDs or Discord resource IDs, and member names only for members
 who agreed to appear on the website. The one personal route,
 /public/v1/me, answers only for the member whose Discord sign-in it can verify.
+With its own switch, member_api.py lets that member change their own profile.
 See docs/public-api.md.
 """
 from __future__ import annotations
@@ -209,24 +210,28 @@ def _member_reader(bot, runtime, guild_id, client_id):
     return me
 
 
-def create_public_api_app(*, bot, skill_runtime, guild_id, secret, client_id=""):
+def create_public_api_app(*, bot, skill_runtime, guild_id, secret, client_id="", member_writes=False):
     if len(secret) < 32:
         raise ValueError("The public API secret must be at least 32 characters.")
-    app = web.Application(middlewares=[_authenticate])
+    app = web.Application(middlewares=[_authenticate], client_max_size=16_384)
     app["secret"] = secret
     for path, source in ROUTES.items():
         app.router.add_get(path, _Reader(bot, skill_runtime, guild_id, source))
     if client_id:
         app.router.add_get("/public/v1/me", _member_reader(bot, skill_runtime, guild_id, client_id))
+        if member_writes:
+            from hosts.gamerhq import member_api
+            member_api.add_routes(app, bot=bot, guild_id=guild_id, client_id=client_id)
     return app
 
 
 class GamerHQPublicApiServer:
-    def __init__(self, *, bot, skill_runtime, guild_id, secret, client_id="",
+    def __init__(self, *, bot, skill_runtime, guild_id, secret, client_id="", member_writes=False,
                  host="127.0.0.1", port=8081):
         self.host, self.port, self._runner = host, port, None
         self.app = create_public_api_app(
-            bot=bot, skill_runtime=skill_runtime, guild_id=guild_id, secret=secret, client_id=client_id)
+            bot=bot, skill_runtime=skill_runtime, guild_id=guild_id, secret=secret, client_id=client_id,
+            member_writes=member_writes)
 
     async def start(self):
         if self._runner is None:

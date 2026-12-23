@@ -77,7 +77,7 @@ class WebsiteServerTests(unittest.TestCase):
 
     def test_going_back_restores_the_previous_application_id(self):
         script = (FOLDER / "bot-api-staging.sh").read_text()
-        self.assertIn('SIGN_IN="$FOLDER/bot-sign-in-$CLIENT_ID.json"', script)
+        self.assertIn('SIGN_IN="$FOLDER/bot-sign-in-$CLIENT_ID-edit-$EDIT.json"', script)
 
 
 if __name__ == "__main__":

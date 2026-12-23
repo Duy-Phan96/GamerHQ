@@ -225,6 +225,7 @@ class GamerHQBot(commands.Bot):
                 guild_id=GUILD_ID,
                 secret=config.GAMERHQ_PUBLIC_API_SECRET,
                 client_id=config.GAMERHQ_PUBLIC_API_CLIENT_ID,
+                member_writes=config.GAMERHQ_PUBLIC_API_MEMBER_WRITES,
                 host=config.GAMERHQ_PUBLIC_API_HOST,
                 port=config.GAMERHQ_PUBLIC_API_PORT,
             )
