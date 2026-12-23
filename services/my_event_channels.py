@@ -20,6 +20,7 @@ from services.discord_permissions import missing
 from services.guild_channels import fetch_channels as _fetch_guild_channels
 
 SKILL = "event-manager"
+CHANNELS_ENABLED = False
 _LOCKS = {}
 
 
@@ -244,7 +245,10 @@ async def sync(runtime, guild):
         known = records(guild.id)
         snapshot = await runtime.call_management(guild_id=guild.id, skill_id=SKILL,
             contract_id="event-manager.list.v1", payload={})
-        desired = project(snapshot)
+        # Owner decision 2026-12-23: no private #my-events channel per owner; the
+        # **My Events** button is enough. Existing channels are retired (only
+        # bot-created, marker-verified ones) and no new ones are created.
+        desired = project(snapshot) if CHANNELS_ENABLED else {}
         if not known and not desired:
             return
         raw = db.get_setting(f"managed_category:{guild.id}:events")
