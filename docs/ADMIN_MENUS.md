@@ -56,7 +56,7 @@ Structure** → **Server Structure** → **Use Template** / **Resume Setup** / *
 | Area button | Buttons inside |
 | --- | --- |
 | **Server & Structure** | **Server Check**, **Server Structure**, **Roles & Permissions**, **Host Permission Check** (owner) |
-| **Members** | **Member Onboarding**, **Server Boosters**, **Support & Requests** (owner) |
+| **Members** | **Member Onboarding**, **Welcome Post**, **Server Boosters**, **Support & Requests** (owner) |
 | **Community Features** | **Games**, **Skills**, **Managed Messages**, **Lobby Admin**, **Integrations** |
 | **Logs** | **Server Log**, **Owner Change Log** (owner) |
 | **Help** | Text only: "what do I click for …" list, Streamer Hub status. No actions. |
@@ -70,6 +70,7 @@ What each button does:
 | **Roles & Permissions** | owner/admin | **Sync Roles**, **Cleanup Roles**, **View Roles**, **Cancel**. Same as `/server roles`. **Cleanup Roles** lists safe candidates (old GamerHQ duplicates, roles of hidden games, duplicate moderator roles); select in the dropdown → **Continue** → **Delete Selected Roles**. Moderator duplicates are merged into the Moderator role first. |
 | **Host Permission Check** | owner only | Read-only check of the bot's server-level permissions. **Review Discord Authorization** (only if missing), **Refresh Permissions**, **Back**. |
 | **Member Onboarding** | owner/admin | **Manage Questions**, **Preview Questions**, **Preview Profile Repair**, **Discord Setup Guide**, **Preview Native Setup**, **Back to Management**. |
+| **Welcome Post** | owner/admin | Short bot post when someone joins: status, channel and preview. **Turn On** / **Turn Off**, **Edit Text** (empty text = default), **Back to Management**. |
 | **Server Boosters** | owner/admin | **Preview Booster Setup** (booster role and perks), **Back to Management**. |
 | **Support & Requests** | owner only | Checks and repairs the Support entry (tickets). |
 | **Games** | owner/admin | *Game Management*: **Manage Visible Games**, **Set up Games Channels**, **Game System Migration**, **Game Library**, **Game Channels**, **Channel Candidates**, **Create Game Channel**, **Migrate Legacy Game Chats**, **Remove Game Channel**, **Suggested Games**, **Back**. Owner also: **Initialize Default Games**, **Initialize Missing Chats**, **Review Compact Catalog**, **Compact Games Layout**, **Split Games by Letter**, **Group Game Franchises**. |

@@ -1,10 +1,10 @@
-"""Tutorial panel buttons and join/channel listeners for the rules gate."""
+"""Welcome post for new members, and buttons and listeners for the rules gate."""
 import logging
 
 import discord
 from discord.ext import commands
 
-from services import newcomer_gate as gate
+from services import newcomer_gate as gate, welcome_post
 from services.response_service import SafeView
 
 log = logging.getLogger(__name__)
@@ -60,6 +60,10 @@ class Newcomer(commands.Cog):
             await gate.on_join(member)
         except discord.HTTPException:
             log.exception('Rules gate could not assign roles guild=%s member=%s', member.guild.id, member.id)
+        try:
+            await welcome_post.on_join(member)
+        except discord.HTTPException as error:
+            log.warning('Welcome post failed guild=%s (%s)', member.guild.id, type(error).__name__)
 
     @commands.Cog.listener()
     async def on_guild_channel_create(self, channel):
