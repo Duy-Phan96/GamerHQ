@@ -72,6 +72,9 @@ application and therefore different values.
    both with Discord, then restarts that bot and that website once. Expect
    `SIGN_IN_ENABLED`; otherwise the previous settings return.
 3. Test: open `/me`, sign in and compare with **My Progression**.
+4. `sign-in.sh TARGET edit-on`: members may also change their own profile. Needs a bot and
+   a website version with that feature. Expect `PROFILE_EDIT_ENABLED`; `edit-off` goes back
+   to looking only.
 
 **Reset Secret** in the portal invalidates the old client secret; the bot's token is a
 different value and stays valid. The secret is stored in `site.env` of the target only.

@@ -1,0 +1,197 @@
+"""A signed-in member changes their own profile from the GamerHQ website.
+
+Part of the public website listener, but off unless
+``GAMERHQ_PUBLIC_API_MEMBER_WRITES`` is true. Every request carries the member's own
+Discord sign-in, which Discord confirms each time: the website secret alone changes
+nothing, and nobody can name another member. The bot applies each change through the
+same services as the buttons in Discord. See docs/public-api.md.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import time
+
+import discord
+from aiohttp import web
+
+from database import db
+from database import member_profiles as store
+from hosts.gamerhq import public_api
+from services import profile_directory_service as directory
+from services import role_service, website_consent
+from services.server_service import ServerMessageError
+
+log = logging.getLogger(__name__)
+MAX_CHANGES = 250
+WRITES_PER_MINUTE = 20
+# Website name of each option group, and whether only one option can be chosen.
+GROUPS = (
+    ("platforms", "🖥️ Platform", False),
+    ("hobbies", role_service.HOBBY_GROUP, False),
+    ("notifications", "🔔 Notifications", False),
+    ("content", "📰 Gaming Content", False),
+    ("age", "Age group", True),
+    ("gender", "Gender", True),
+)
+TEXTS = {"about": "about", "interests": "interests", "lookingFor": "looking_for"}
+
+
+class Refused(Exception):
+    """A request the member can understand and repeat."""
+
+    def __init__(self, status, code, message):
+        self.status, self.code, self.message = status, code, message
+
+
+def _invalid():
+    return Refused(400, "invalid", "This change is not valid.")
+
+
+async def _member(guild, user_id):
+    """The current member with their current roles, under Discord's own rules for buttons."""
+    try:
+        member = await guild.fetch_member(user_id)
+    except discord.NotFound:
+        raise Refused(403, "not_a_member", "Join our Discord first.") from None
+    if member.bot:
+        raise Refused(403, "not_a_member", "Join our Discord first.")
+    if member.pending:
+        raise Refused(403, "rules_first", "Accept the server rules in Discord first.")
+    if member.is_timed_out():
+        raise Refused(403, "timed_out", "You are timed out on the server. Try again later.")
+    return member
+
+
+async def read(guild, member, body):
+    held = {role.id for role in member.roles}
+    groups = []
+    for ident, group, single in GROUPS:
+        options = []
+        for option in role_service.ROLE_GROUPS[group]:
+            try:
+                role = role_service.preference_role(guild, "base", option.key)
+            except ValueError:
+                continue  # Not set up on this server: the member cannot choose it in Discord either.
+            options.append({"key": option.key, "label": option.label, "emoji": option.emoji,
+                            "selected": role.id in held})
+        groups.append({"id": ident, "single": single, "options": options})
+    record = store.get(guild.id, member.id)
+    if record is None or record["membership_epoch"] != directory.membership_epoch(member):
+        record = dict.fromkeys(store.LIMITS, "")
+    return {
+        "name": member.display_name,
+        "games": [{"id": str(game["id"]), "name": game["name"], "tags": public_api._tags(game["tags_json"]),
+                   "selected": int(game["role_id"]) in held} for game in db.get_selector_games()],
+        "groups": groups,
+        "texts": {name: {"value": record[column], "limit": store.LIMITS[column]}
+                  for name, column in TEXTS.items()},
+        "leaderboard": website_consent.given(website_consent.LEADERBOARD, member),
+    }
+
+
+def _changes(body):
+    if not isinstance(body, dict) or set(body) != {"add", "remove"}:
+        raise _invalid()
+    add, remove = body["add"], body["remove"]
+    if not all(isinstance(items, list) and all(isinstance(item, str) for item in items) for items in (add, remove)):
+        raise _invalid()
+    if len(add) + len(remove) > MAX_CHANGES or set(add) & set(remove):
+        raise _invalid()
+    return set(add), set(remove)
+
+
+async def save_games(guild, member, body):
+    add, remove = _changes(body)
+    games = {str(game["id"]): game for game in db.get_selector_games()}
+    if not add | remove <= games.keys():
+        raise ValueError("A game is no longer selectable.")
+    await role_service.set_game_selection(member, [
+        (games[ident]["id"], int(games[ident]["role_id"]), ident in add, False) for ident in sorted(add | remove)])
+
+
+async def save_options(guild, member, body):
+    await role_service.set_preferences(member, *_changes(body))
+
+
+async def save_texts(guild, member, body):
+    if not isinstance(body, dict) or set(body) != set(TEXTS) or not all(isinstance(v, str) for v in body.values()):
+        raise _invalid()
+    values = {column: body[name].replace("\r\n", "\n") for name, column in TEXTS.items()}
+    if any(len(value.encode("utf-16-le", "surrogatepass")) // 2 > store.LIMITS[column]
+           for column, value in values.items()):
+        raise Refused(400, "too_long", "This text is too long.")
+    record = await directory.load_draft(guild, member.id)
+    await directory.save_member_text(guild, member.id, record, values)
+    try:
+        await directory.sync_card(guild, member.id)
+    except (ValueError, PermissionError, discord.HTTPException, ServerMessageError) as error:
+        # The text is saved; the regular card pass repeats this step.
+        log.warning("Member card refresh pending after a website change (%s)", type(error).__name__)
+
+
+async def save_leaderboard(guild, member, body):
+    if not isinstance(body, dict) or set(body) != {"visible"} or not isinstance(body["visible"], bool):
+        raise _invalid()
+    website_consent.set_consent(website_consent.LEADERBOARD, member, body["visible"])
+
+
+WRITES = {"games": save_games, "options": save_options, "texts": save_texts, "leaderboard": save_leaderboard}
+
+
+class _Limit:
+    """At most WRITES_PER_MINUTE changes per member, so a script cannot flood Discord."""
+
+    def __init__(self):
+        self.window, self.counts = 0, {}
+
+    def take(self, user_id):
+        window = int(time.monotonic() // 60)
+        if window != self.window:
+            self.window, self.counts = window, {}
+        self.counts[user_id] = self.counts.get(user_id, 0) + 1
+        if self.counts[user_id] > WRITES_PER_MINUTE:
+            raise Refused(429, "too_many", "Too many changes. Wait a minute.")
+
+
+async def _json(request):
+    if request.content_type != "application/json":
+        raise _invalid()
+    try:
+        return json.loads(await request.read())
+    except (ValueError, RecursionError, web.HTTPRequestEntityTooLarge):
+        raise _invalid() from None
+
+
+def add_routes(app, *, bot, guild_id, client_id):
+    limit = _Limit()
+
+    def route(action, *, write):
+        async def handle(request):
+            try:
+                user_id = await public_api.verified_user_id(
+                    request.headers.get(public_api.SIGN_IN_HEADER, ""), client_id)
+                if user_id is None:
+                    raise Refused(403, "sign_in_required", "Sign in with Discord again.")
+                body = None
+                if write:
+                    limit.take(user_id)
+                    body = await _json(request)
+
+                async def run(guild):
+                    return await action(guild, await _member(guild, user_id), body)
+                answer = await public_api._in_guild(bot, guild_id, run)
+            except Refused as refused:
+                return public_api._error(refused.status, refused.code, refused.message)
+            except ValueError as error:
+                # Service messages name Discord menus and staff repairs; the website says it its own way.
+                log.info("Website profile change refused path=%s (%s)", request.path, type(error).__name__)
+                return public_api._error(409, "changed", "This choice changed in the meantime. Reload the page.")
+            except Exception:
+                return public_api._unavailable(request)
+            return web.json_response(answer or {"saved": True}, headers={"Cache-Control": "no-store"})
+        return handle
+
+    app.router.add_get("/public/v1/me/profile", route(read, write=False))
+    for name, action in WRITES.items():
+        app.router.add_put(f"/public/v1/me/{name}", route(action, write=True))
