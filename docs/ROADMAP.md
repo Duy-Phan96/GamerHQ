@@ -230,7 +230,7 @@ they can do on the server, perhaps more. Code: `Duy-Phan96/gamerhq-web` (guide t
 
 Next, in this order (owner 2026-12-23):
 
-1. **Member cards**: signed-in members browse the cards of others with rank, level, games,
+1. **Member cards** (built, in review): signed-in members browse the cards of others with rank, level, games,
    platforms and achievements. Everyone can hide their own card.
 2. **Find teammates**: choose a game and see who plays it, on which platform and who is
    looking for people now.

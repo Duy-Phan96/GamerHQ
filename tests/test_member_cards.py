@@ -1,0 +1,103 @@
+"""Signed-in members browse member cards on the website and can hide their own."""
+import unittest
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import test_member_api as fixtures
+from database import member_profiles as store
+from hosts.gamerhq import member_cards, public_api
+from services import profile_directory_service as directory
+from services import website_consent
+
+
+class MemberCardTests(unittest.IsolatedAsyncioTestCase):
+    setUp = fixtures.MemberApiTests.setUp
+    call = fixtures.MemberApiTests.call
+    put = fixtures.MemberApiTests.put
+
+    async def asyncSetUp(self):
+        self.ladder = AsyncMock(return_value=())
+        self.progress = AsyncMock(return_value={"level": 7, "totalXp": 9200, "achievements": [{"name": "First Steps", "times": 1}]})
+        for target, name, value in ((member_cards.progression_ranks, "load_ladder", self.ladder),
+                                    (public_api, "progress", self.progress)):
+            replaced = patch.object(target, name, value)
+            replaced.start()
+            self.addCleanup(replaced.stop)
+        await fixtures.MemberApiTests.asyncSetUp(self)
+        self.other = SimpleNamespace(
+            id=88, guild=self.guild, bot=False, display_name="Luna", joined_at=datetime(2026, 12, 2, tzinfo=timezone.utc),
+            roles=[self.guild.get_role(int(self.game["role_id"]))])
+        people = {member.id: member for member in (self.member, self.other)}
+        self.guild.get_member = people.get
+        self.people = people
+        for member, message in ((self.member, 7001), (self.other, 7002)):
+            record = store.ensure(self.guild.id, member.id, directory.membership_epoch(member))
+            record = store.save_text(record, about=f"About {member.id}", interests="", looking_for="Mates")
+            store.finish_publish(store.start_publish(record, 500, "digest"), message)
+
+    async def open_client(self, **switches):
+        bot = SimpleNamespace(get_guild=lambda ident: self.guild if ident == self.guild.id else None, skill_runtime=None)
+        client = fixtures.TestClient(fixtures.TestServer(public_api.create_public_api_app(
+            bot=bot, skill_runtime=MagicMock(), guild_id=self.guild.id, secret=fixtures.SECRET,
+            client_id=fixtures.CLIENT, **switches)))
+        await client.start_server()
+        self.addAsyncCleanup(client.close)
+        return client
+
+    async def get(self, path="members", status=200):
+        response = await self.call("GET", path)
+        self.assertEqual(response.status, status, await response.text())
+        return await response.json()
+
+    async def test_list_shows_posted_cards_without_member_ids(self):
+        role = self.other.roles[0]
+        self.ladder.return_value = (member_cards.progression_ranks.Rank(1, role.id, "Bronze"),)
+        body = await self.get()
+        self.assertEqual((body["visible"], body["own"]), (True, "7001"))
+        self.assertEqual([card["name"] for card in body["cards"]], ["Fixture", "Luna"])
+        self.assertEqual(body["cards"][1], {"id": "7002", "name": "Luna", "rank": "Bronze",
+                                            "games": ["Example Game"], "platforms": [], "lookingFor": "Mates"})
+
+    async def test_one_card_adds_level_and_achievements_but_no_xp(self):
+        card = await self.get("members/7002")
+        self.assertEqual((card["about"], card["level"], card["achievements"]),
+                         ("About 88", 7, [{"name": "First Steps", "times": 1}]))
+        self.assertEqual(self.progress.await_args.args[3], self.other.id)
+        self.assertNotIn("totalXp", card)
+        self.progress.side_effect = LookupError("off")
+        self.assertIsNone((await self.get("members/7002"))["level"])
+        self.assertEqual((await self.get("members/9999", 404))["code"], "gone")
+
+    async def test_a_hidden_card_disappears_at_once_and_can_return(self):
+        await self.get()
+        await self.put("card", {"visible": False})
+        body = await self.get()
+        self.assertEqual((body["visible"], [card["name"] for card in body["cards"]]), (False, ["Luna"]))
+        await self.get("members/7001", 404)
+        await self.put("card", {"visible": True})
+        self.assertEqual(len((await self.get())["cards"]), 2)
+        await self.put("card", {"visible": "no"}, 400)
+
+    async def test_members_who_left_or_rejoined_are_missing(self):
+        self.other.joined_at = datetime(2026, 12, 20, tzinfo=timezone.utc)
+        self.assertEqual([card["id"] for card in (await self.get())["cards"]], ["7001"])
+        await self.get("members/7002", 404)
+
+    async def test_only_signed_in_members_see_cards(self):
+        self.verified.return_value = None
+        self.assertEqual((await self.get(status=403))["code"], "sign_in_required")
+        self.verified.return_value = self.member.id
+        self.member.pending = True
+        self.assertEqual((await self.get("members/7002", 403))["code"], "rules_first")
+        client = await self.open_client()
+        self.assertEqual((await self.call("GET", "members", client=client)).status, 404)
+
+    async def test_leaving_the_server_deletes_the_choice(self):
+        website_consent.set_consent(website_consent.CARD_HIDDEN, self.member, True)
+        website_consent.forget(self.guild.id, self.member.id)
+        self.assertFalse(website_consent.given(website_consent.CARD_HIDDEN, self.member))
+
+
+if __name__ == "__main__":
+    unittest.main()
