@@ -704,3 +704,35 @@ def test_departure_retirement_checks_exact_binding_and_occupied_room(fixture):
         with adapter._claim("voice:raid", "voice", reserve=False) as (state, save):
             assert "channelId" not in state and not state["reserved"]
     asyncio.run(scenario())
+
+
+def test_chat_off_area_with_missing_channel_is_closed_without_recreating(fixture):
+    """Production 2026-12-23: a deleted imported event kept refreshing its area after
+    its channel was removed in Discord; the refresh failed forever and health stayed
+    DEGRADED. A verified absence is closed; nothing is created."""
+    async def scenario():
+        adapter = fixture.adapter()
+        await adapter.ensure_area(**spec())
+        fixture.channels.clear()
+        with pytest.raises(InvalidHostOperationError, match="previously bound event channel is missing"):
+            await adapter.ensure_area(**spec())
+        with db.connect() as conn:  # as left in Production by an interrupted refresh
+            conn.execute("UPDATE skill_managed_resources SET state_json=json_set(state_json,'$.synchronizationPending',json('true'))")
+        assert (await adapter.health())["state"] == "DEGRADED"
+        assert await adapter.ensure_area(**spec(chat_enabled=False)) is None
+        assert await adapter.ensure_area(**spec(chat_enabled=False)) is None
+        fixture.guild.create_text_channel.assert_awaited_once()
+        assert (await adapter.health())["state"] == "PASS"
+        with pytest.raises(InvalidHostOperationError, match="cannot be recreated"):
+            await adapter.ensure_area(**spec())
+    asyncio.run(scenario())
+
+
+def test_chat_off_area_with_existing_channel_is_still_refreshed(fixture):
+    async def scenario():
+        adapter = fixture.adapter()
+        await adapter.ensure_area(**spec())
+        area = await adapter.ensure_area(**spec(chat_enabled=False))
+        assert area["channelId"] == str(fixture.channels[0].id)
+        assert (await adapter.health())["state"] == "PASS"
+    asyncio.run(scenario())
