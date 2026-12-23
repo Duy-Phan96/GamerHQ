@@ -252,12 +252,17 @@ def desired_positions(guild, groups, dividers, roles=None):
     fixed = {r.id for r in below if getattr(r, 'managed', False) and r.id not in ids}
     others = [r for r in current if r.id not in ids and r.id not in fixed]
     placed = set()
+    from services import main_game
+    main_games = {r.id for r in main_game.ordered_roles(guild)}
     # Rank first, then Team; each directly above the highest role of its group
     # below GamerHQ. A Team divider without such roles sits right above Rank.
     for div, members in reversed(headings):
         first = next((r for r in others if r.id in members or r.id in placed), None)
         others.insert(others.index(first) if first is not None else len(others), div)
         placed.add(div.id)
+        # Main-game groups sit above the ranks; a Team divider without team roles
+        # goes above them, never in between.
+        placed |= main_games
     wanted = iter(others + block)
     top_to_bottom = [r if r.id in fixed else next(wanted) for r in current]
     if [r.id for r in current] == [r.id for r in top_to_bottom]:
