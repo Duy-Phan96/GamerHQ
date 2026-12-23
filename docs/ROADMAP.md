@@ -225,7 +225,7 @@ they can do on the server, perhaps more. Code: `Duy-Phan96/gamerhq-web` (guide t
 | --- | --- |
 | Landing page, event calendar, game library, opt-in leaderboard and streamer cards, legal pages | On Staging, tested by the owner 2026-12-23 |
 | Sign-in with Discord, own progress, profile with games and member card | On Staging, tested by the owner 2026-12-23 |
-| Events, requests, faster saving, member cards, looking for players now (#764, #766, #769–#771) | Built; next website release to Staging, then the owner's test |
+| Events, requests, faster saving, member cards, looking for players now (#764, #766, #769–#771) | On Staging, tested by the owner 2026-12-23; RC56 brings the bot side to Production |
 
 Next (owner 2026-12-23): open [gamerhq.app](https://gamerhq.app) to the public with the finished
 features, connected to the Production bot (RC56). These four are built and follow as the first update:
@@ -234,6 +234,9 @@ features, connected to the Production bot (RC56). These four are built and follo
 2. **Achievement gallery**: all achievements with the own progress and what is missing for the next rank.
 3. **Game night vote**: members vote once a week; the team gets the result in `#staff-suggestions` and creates the event.
 4. **Personal start page**: next events, invitations and progress at a glance after signing in.
+
+Later (owner 2026-12-23, "with time"): show *looking for players now* in more places. The start
+page and the game pages already do; open is a place in Discord, for example the game's channel.
 
 Still open from the first proposal: Dailies and XP history, editing the own streamer card.
 Not planned: Discord messages on the website; a link opens Discord in a new tab (owner 2026-12-23).
