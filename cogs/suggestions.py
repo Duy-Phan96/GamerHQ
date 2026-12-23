@@ -5,11 +5,12 @@ import sqlite3
 import time
 
 import discord
-from discord.ext import commands
+from discord.ext import commands, tasks
 
-from database import db
+from database import db, tenants
+from services import game_vote
 from services.staff_access import is_mapped
-from services.tenant_routing import add_shared_entry_view
+from services.tenant_routing import add_shared_entry_view, tenant_cycle
 from services.onboarding_service import alias, is_staff, unique
 from services.server_service import ServerMessageError, upsert_fixed_message
 
@@ -185,6 +186,27 @@ class Suggestions(commands.Cog):
     async def cog_load(self):
         add_shared_entry_view(self.bot, SuggestionEntryView())
         add_shared_entry_view(self.bot, StaffSuggestionView())
+        self.game_vote_results.start()
+
+    def cog_unload(self):
+        self.game_vote_results.cancel()
+
+    @tasks.loop(minutes=10)
+    @tenant_cycle
+    async def game_vote_results(self):
+        """Once a week: last week's result of the website vote, for the event team."""
+        tenant = tenants.current()
+        for guild in tuple(self.bot.guilds):
+            if tenant is not None and tenant.guild_id != guild.id:
+                continue
+            try:
+                await game_vote.report(guild)
+            except (ServerMessageError, discord.HTTPException, sqlite3.Error) as error:
+                log.warning('Game vote result not posted in guild %s (%s)', guild.id, type(error).__name__)
+
+    @game_vote_results.before_loop
+    async def before_game_vote_results(self):
+        await self.bot.wait_until_ready()
 
     @commands.Cog.listener()
     async def on_ready(self):

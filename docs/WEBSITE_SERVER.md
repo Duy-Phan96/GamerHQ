@@ -86,7 +86,8 @@ After the owner accepted Staging:
 6. A bot release with the public API is live (workflow **Production release**).
 7. `bot-api-production.sh enable`: same image, one restart, no database change. Expect
    `BOT_API_ENABLED`; if anything fails, `.env` is restored.
-8. `install.sh COMMIT --settings`: the owner enters the legal notice details.
+8. `install.sh COMMIT --settings`: the owner enters the legal notice details
+   (phone and tax number are optional).
 9. Website release to Production. Expect `WEB_ACTIVE target=production`. Still not public.
 10. Provider firewall: ports 80 and 443 (TCP) and 443 (UDP) open.
 11. DNS: `gamerhq.app` and `www.gamerhq.app` point to the server.

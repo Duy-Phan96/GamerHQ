@@ -226,23 +226,27 @@ they can do on the server, perhaps more. Code: `Duy-Phan96/gamerhq-web` (guide t
 | --- | --- |
 | Landing page, event calendar, game library, opt-in leaderboard and streamer cards, legal pages | On Staging, tested by the owner 2026-12-23 |
 | Sign-in with Discord, own progress, profile with games and member card | On Staging, tested by the owner 2026-12-23 |
-| Events: join, leave, invitations, reminders (#764) | Built; next website release to Staging |
-| Requests: tickets, event ideas, applications, suggestions, games (#766) | Built; next website release to Staging |
-| Faster saving of many choices | Built; ships with the same step |
+| Events, requests, faster saving, member cards, looking for players now (#764, #766, #769–#771) | On Staging, tested by the owner 2026-12-23; RC56 brings the bot side to Production |
 
-Next, in this order (owner 2026-12-23):
+Next (owner 2026-12-23): open [gamerhq.app](https://gamerhq.app) to the public with the finished
+features, connected to the Production bot (RC56). These four are built and follow as the first update:
 
-1. **Member cards** (built, in review): signed-in members browse the cards of others with rank, level, games,
-   platforms and achievements. Everyone can hide their own card.
-2. **Find teammates** (built, in review): choose a game and see who plays it, on which platform and who is
-   looking for people now.
+1. **Game pages**: one page per game with players, next events and the link to its channel.
+2. **Achievement gallery**: all achievements with the own progress and what is missing for the next rank.
+3. **Game night vote**: members vote once a week; the team gets the result in `#staff-suggestions` and creates the event.
+4. **Personal start page**: next events, invitations and progress at a glance after signing in.
 
-Later (owner 2026-12-23), order open:
+Later (owner 2026-12-23, "with time"): show *looking for players now* in more places. The start
+page and the game pages already do; open is a place in Discord, for example the game's channel.
 
-3. **Game pages**: one page per game with players, next events and the link to its channel.
-4. **Achievement gallery**: all achievements with the own progress and what is missing for the next rank.
-5. **Game night vote**: members vote what is played next, and the result becomes an event.
-6. **Personal start page**: next events, invitations and progress at a glance after signing in.
+Planned, not started (owner 2026-12-23): **streamer application page**. Streamers apply themselves
+through one link that the owner can promote. The page belongs to an applications area on the
+website. Open questions:
+
+- Consent in the form that GamerHQ may contact the streamer by e-mail: a suggestion, the owner
+  has not decided.
+- Applying without a Discord account or server membership. Today **Apply as Streamer** and the
+  website requests need both. If e-mail addresses are collected, the privacy page has to cover it.
 
 Still open from the first proposal: Dailies and XP history, editing the own streamer card.
 Not planned: Discord messages on the website; a link opens Discord in a new tab (owner 2026-12-23).
