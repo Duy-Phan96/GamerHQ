@@ -21,6 +21,7 @@ Disabled by default. Restart the bot after a change.
 | `GAMERHQ_PUBLIC_API_PORT` | Port, default `8081` |
 | `GAMERHQ_PUBLIC_API_SECRET` | 32+ random characters, different from `GAMERHQ_WEB_API_SECRET` |
 | `GAMERHQ_PUBLIC_API_CLIENT_ID` | Application ID of the website's Discord sign-in, set by `deploy/website/sign-in.sh`. Empty: `/public/v1/me` does not exist |
+| `GAMERHQ_PUBLIC_API_MEMBER_WRITES` | `true` lets signed-in members change their own profile, set by `sign-in.sh TARGET edit-on`. Default off: the listener only reads |
 
 Do not publish the port to the internet. In a container, loopback is only reachable from
 inside that container. The owner switches the API on with `deploy/website/bot-api-staging.sh`
@@ -29,7 +30,7 @@ or `bot-api-production.sh`, which set all values and test the private connection
 ## Routes
 
 Every request needs `Authorization: Bearer <GAMERHQ_PUBLIC_API_SECRET>`. Only GET and
-HEAD exist. All data belongs to the server in `GUILD_ID`. Answers are cached for 30 seconds.
+HEAD exist, except for the [member profile](#member-profile). All data belongs to the server in `GUILD_ID`. Answers are cached for 30 seconds.
 
 `GET /public/v1/events`: public sessions of the next 14 days, the same list as
 `#event-calendar`. `available` is `false` while the Event Manager is not running events.
@@ -97,6 +98,28 @@ Streamer role who pressed **Card on Website** in the pinned `#streamer-lounge` p
 ```json
 {"streamers": [{"name": "Example", "link": "https://twitch.tv/example", "games": "Rocket League", "when": "Wed, 8 PM CET", "about": "Relaxed ranked games."}]}
 ```
+
+### Member profile
+
+Only with `GAMERHQ_PUBLIC_API_MEMBER_WRITES` (`hosts/gamerhq/member_api.py`). Every request
+also needs `X-Discord-Access-Token`, like `/public/v1/me`, and changes only the member that
+token belongs to. No route accepts a member ID. The bot uses the services behind the Discord
+buttons, so roles, member card and game chats follow as usual. Members who have not
+accepted the server rules, or are timed out, are refused as in Discord. At most 20 changes
+per member and minute.
+
+| Route | Body | Same as in Discord |
+| --- | --- | --- |
+| `GET /public/v1/me/profile` | | Current choices: `games`, `groups` (platforms, hobbies, notifications, content, age, gender), `texts`, `leaderboard` |
+| `PUT /public/v1/me/games` | `{"add": ["12"], "remove": []}` | Choose Your Games |
+| `PUT /public/v1/me/options` | `{"add": ["pc"], "remove": ["hobby-music"]}` | Profile Settings; a new age or gender replaces the previous one |
+| `PUT /public/v1/me/texts` | `{"about": "", "interests": "", "lookingFor": ""}` | Update Profile, then the member card is refreshed |
+| `PUT /public/v1/me/leaderboard` | `{"visible": true}` | Show Me on the Website. The website must say first that everyone on the internet can see it |
+
+Success is `{"saved": true}`. Extra error codes: `400 invalid`, `400 too_long`,
+`403 not_a_member`, `403 rules_first`, `403 timed_out`, `409 changed` (reload the profile),
+`429 too_many`. A `503` during a change means Discord did not confirm it: read the
+profile again before repeating.
 
 Errors use `{"code", "message"}`: `401 unauthorized` (website secret),
 `403 sign_in_required` (member token), `503 unavailable`.

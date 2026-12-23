@@ -76,6 +76,8 @@ GAMERHQ_PUBLIC_API_PORT = int(_public_api_port)
 GAMERHQ_PUBLIC_API_SECRET = os.getenv("GAMERHQ_PUBLIC_API_SECRET", "").strip()
 # Client ID of the Discord application members sign in to on the website. Empty: no member route.
 GAMERHQ_PUBLIC_API_CLIENT_ID = os.getenv("GAMERHQ_PUBLIC_API_CLIENT_ID", "").strip()
+# Members may change their own profile on the website. Needs the client ID above.
+GAMERHQ_PUBLIC_API_MEMBER_WRITES = os.getenv("GAMERHQ_PUBLIC_API_MEMBER_WRITES", "false").lower() == "true"
 # Optional host encryption key for per-Skill secrets. When unset, the
 # secrets.skill capability is unavailable and Skills requiring it fail closed.
 GAMERHQ_SKILL_SECRET_KEY = os.getenv("GAMERHQ_SKILL_SECRET_KEY", "").strip()
@@ -110,6 +112,8 @@ def validate_startup():
         if GAMERHQ_PUBLIC_API_CLIENT_ID and not (
                 GAMERHQ_PUBLIC_API_CLIENT_ID.isascii() and GAMERHQ_PUBLIC_API_CLIENT_ID.isdigit()):
             raise ConfigurationError("GAMERHQ_PUBLIC_API_CLIENT_ID must be a Discord application ID.")
+        if GAMERHQ_PUBLIC_API_MEMBER_WRITES and not GAMERHQ_PUBLIC_API_CLIENT_ID:
+            raise ConfigurationError("GAMERHQ_PUBLIC_API_MEMBER_WRITES needs GAMERHQ_PUBLIC_API_CLIENT_ID.")
 
 
 DISPLAY_GROUP_ORDER = [

@@ -120,8 +120,10 @@ SECRET="$(setting SECRET)"
 # Written by sign-in.sh; empty while the Discord sign-in is off.
 CLIENT_ID="$([[ ! -f "$SITE" ]] || sed -n 's/^DISCORD_CLIENT_ID=//p' "$SITE")"
 [[ "$CLIENT_ID" =~ ^([0-9]{17,20})?$ ]] || fail 'the stored application ID is not valid; nothing changed'
+EDIT=
+[[ -z "$CLIENT_ID" ]] || ! grep -qx 'GAMERHQ_MEMBER_EDIT_ENABLED=true' "$SITE" || EDIT=true
 [[ "$SECRET" =~ ^[0-9a-f]{64}$ ]] || SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
-sed -E '/^GAMERHQ_PUBLIC_API_(ENABLED|HOST|PORT|SECRET|CLIENT_ID)=/d' "$WORK/env.before" > "$WORK/env.after"
+sed -E '/^GAMERHQ_PUBLIC_API_(ENABLED|HOST|PORT|SECRET|CLIENT_ID|MEMBER_WRITES)=/d' "$WORK/env.before" > "$WORK/env.after"
 [[ -z "$(tail -c1 "$WORK/env.after")" ]] || echo >> "$WORK/env.after"
 
 if [[ "$1" == enable ]]; then
@@ -131,6 +133,7 @@ if [[ "$1" == enable ]]; then
         echo "GAMERHQ_PUBLIC_API_PORT=$PORT"
         echo "GAMERHQ_PUBLIC_API_SECRET=$SECRET"
         [[ -z "$CLIENT_ID" ]] || echo "GAMERHQ_PUBLIC_API_CLIENT_ID=$CLIENT_ID"
+        [[ -z "$EDIT" ]] || echo 'GAMERHQ_PUBLIC_API_MEMBER_WRITES=true'
     } >> "$WORK/env.after"
 fi
 

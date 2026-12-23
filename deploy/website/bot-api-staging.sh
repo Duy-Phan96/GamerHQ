@@ -45,9 +45,11 @@ if [[ "$1" == enable && -f "$FOLDER/site.env" ]]; then
     CLIENT_ID="$(sed -n 's/^DISCORD_CLIENT_ID=//p' "$FOLDER/site.env")"
     if [[ -n "$CLIENT_ID" ]]; then
         [[ "$CLIENT_ID" =~ ^[0-9]{17,20}$ ]] || fail 'the stored application ID is not valid'
-        # The ID is part of the name, so going back to the previous files also restores the previous ID.
-        SIGN_IN="$FOLDER/bot-sign-in-$CLIENT_ID.json"
-        printf '{"services": {"gamerhq-staging": {"environment": {"GAMERHQ_PUBLIC_API_CLIENT_ID": "%s"}}}}\n' "$CLIENT_ID" > "$SIGN_IN"
+        EDIT=false
+        ! grep -qx 'GAMERHQ_MEMBER_EDIT_ENABLED=true' "$FOLDER/site.env" || EDIT=true
+        # Both values are part of the name, so going back to the previous files also restores them.
+        SIGN_IN="$FOLDER/bot-sign-in-$CLIENT_ID-edit-$EDIT.json"
+        printf '{"services": {"gamerhq-staging": {"environment": {"GAMERHQ_PUBLIC_API_CLIENT_ID": "%s", "GAMERHQ_PUBLIC_API_MEMBER_WRITES": "%s"}}}}\n' "$CLIENT_ID" "$EDIT" > "$SIGN_IN"
         chown root:"$GID_NUM" "$SIGN_IN"
         chmod 640 "$SIGN_IN"
     fi
