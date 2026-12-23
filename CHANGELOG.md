@@ -7,6 +7,14 @@
 - **Rules gate and tutorial for new members** (owner decision 2026-12-21; **frozen the same day**: no menu entry, gate stays off, redesign follows). Owner-only `/server manage` → **Members** → **Rules Gate & Tutorial** → **Preview Enable** → **Confirm Enable** creates the roles *📜 Rules Pending* and *🌱 New Member* (no permissions) and `#🎓・tutorial` in START HERE with a pinned panel (**Accept Rules**, **Take the Tour**, **Finish Tutorial**). While the gate is on, new members first see only rules, welcome, guide and the tutorial; **Accept Rules** opens the server, **Finish Tutorial** hides the tutorial again. Existing members are not affected; **Turn Off** releases everyone. New public channels are hidden for Rules Pending automatically. See `docs/NEWCOMER_GATE.md`.
 - **Private temporary voice**: the voice controls (`/voice manage`, **Manage Voice**) get **Make Private** / **Make Public**. A private room is hidden for everyone except the owner, people inside, staff and invited players; **Invite a player** gives access in a private room. Make Public restores the saved permissions. Guide `35-private-voice.md`.
 
+## [1.0.0-beta.2-rc53] - 2026-12-23
+
+Host-only on the RC52 image; Skills unchanged. Only the code of #752 and #754 on RC52; the other changes on `develop` are not part of it. First release on the new server.
+
+- **Fix: Discord's new channel types** (#752): Discord created a hidden channel of a type discord.py 2.7.1 does not know (type 20, "server-hub"); every REST channel list then failed with `InvalidData`, which broke **Review System Messages**, My Events synchronization and other channel checks. `services/guild_channels.fetch_channels` skips unknown types like the gateway cache already does.
+- **Event cards show the reason** (#752): Join, Leave, Share, Details and Join Voice on a public event card show the member-facing reason and log it instead of one generic error.
+- **Fix: one stuck event area no longer blocks every public event card** (#754): an event chat whose Host synchronization keeps failing stays marked `synchronizationPending`, which makes Event Manager health *DEGRADED*; the Host then refused Join, Leave, Share and Details on **all** public cards ("Event Manager is not ready"). Public card actions are now admitted for exactly this health state. The reason a managed event area fails to synchronize is now logged (`Managed event area synchronization failed … detail=…`), also for **Sync Event**.
+
 ## [1.0.0-beta.2-rc52] - 2026-12-22
 
 Skill upgrade on the RC51 image: Event Manager 0.1.13 → 0.1.15. Host code of #738, the channel layout (#737, #743) and the Production release by approval. Staging-checked by the owner 2026-12-22.
