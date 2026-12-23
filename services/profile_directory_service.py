@@ -104,6 +104,10 @@ def render(member, record):
         embed.set_thumbnail(url=str(avatar))
     if record["about"]:
         embed.add_field(name="About Me", value=_bounded(record["about"], 1024), inline=False)
+    from services.main_game import main_game
+    favourite = main_game(member)
+    if favourite:
+        embed.add_field(name="Main Game", value=_bounded(favourite["name"], 1024), inline=False)
     gaming = project_public_gaming(member, fields)
     for key, label in (("games", "Games"), ("platforms", "Platforms")):
         values = gaming[key]

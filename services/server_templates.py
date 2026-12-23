@@ -232,6 +232,8 @@ async def preview(guild, owner, template, bot=None):
     try:
         if any(row['name'] == 'choose-your-roles' for row in structure['rows']):
             draft['follow_up'] += role_dividers.pending(guild)
+            from services import main_game
+            draft['follow_up'] += main_game.pending(guild)
     except Exception:
         log.debug('Profile divider preview unavailable guild=%s', guild.id, exc_info=True)
     # Game roles can change the role inventory used to confirm Core structure.
@@ -585,6 +587,9 @@ async def apply(guild, owner, draft, bot=None):
         if 'choose-your-roles' in names:
             from services import role_dividers
             await role_dividers.ensure(guild, changed, failed)
+            # Owner 2026-12-23: member list grouped by main game.
+            from services import main_game
+            await main_game.ensure(guild, changed, failed)
         # Owner wish 2026-12-20: new public channels become Discord default
         # channels, so members who join later see them without Browse Channels.
         from services.member_onboarding_service import add_new_default_channels
