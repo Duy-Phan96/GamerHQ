@@ -361,6 +361,9 @@ Ranks reuse the existing level-role rewards; no new Skill API or storage.
   paged history). With older packages it stays staff-only (latest 10).
 - Staff (Manage Server) additionally: **Leaderboard** / **Join Leaderboard**,
   only while the leaderboard is enabled.
+- While the public website API is on, every member also sees **Show Me on the Website** /
+  **Hide Me from the Website**: consent for the public leaderboard, off by default
+  ([public-api.md](../public-api.md)).
 
 ### Rank steps IV–I (owner 2026-12-22)
 

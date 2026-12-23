@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc56] - 2026-12-23
+
+Host-only on the RC55 image; Skills unchanged. Only the website code from `develop`. The public API is off by default.
+
+- **Looking for players on the website** (owner 2026-12-23): a signed-in member can show for 1, 2 or 4 hours that they look for players in one of their games. Other signed-in members see it on the member cards; nothing is posted in Discord. No database migration.
+- **Member cards on the website** (owner 2026-12-23): signed-in members can browse the cards from `#membercards`, with rank, level and achievements. Everyone can hide their own card there; the choice ends when they leave the server. Same switch as the profile. No database migration.
+- **Faster saving of many choices** (owner 2026-12-23): more than two game or profile choices saved together now go to Discord as one change instead of one request, and one member card refresh, per role. Applies to the website and the game selection in Discord. No database migration.
+- **Own progress on the website** (owner 2026-12-22): the public API can answer a member who signed in with Discord with their own level, rank, XP sources and achievements. Off unless `GAMERHQ_PUBLIC_API_CLIENT_ID` is set. Nobody can read another member. See `docs/public-api.md`.
+- **Website leaderboard, opt-in** (owner 2026-12-22): My Progression gets **Show Me on the Website** while the public API is on. Only members who confirm appear, with server name, rank, level and total XP; hiding or leaving the server removes them. No database migration. See `docs/public-api.md`.
+- **Streamer cards on the website, opt-in** (owner 2026-12-22): the pinned `#streamer-lounge` post gets **Card on Website** while the public API is on. Only streamers who confirm appear, with the content of their card; hiding, losing the role or leaving the server removes it. No database migration. See `docs/public-api.md`.
+- **Read-only API for the public website** (owner 2026-12-22): a separate, disabled-by-default listener with public events (player counts only) and the selectable games. Own port and secret, GET only, no member names or Discord IDs. Nothing changes in Discord. See `docs/public-api.md`.
+- **Server setup for the public website** (owner 2026-12-22): scripts for the private connection between bot and website, the website containers (Staging first, then Production) and HTTPS. `compose.yaml`, database and bot behaviour stay unchanged. See `docs/WEBSITE_SERVER.md`.
+- **Members can change their profile on the website** (owner 2026-12-23): games, platforms, hobbies, notifications, optional age and gender, About Me texts and the website leaderboard, through the same services as in Discord. Off unless `GAMERHQ_PUBLIC_API_MEMBER_WRITES=true`. No database migration.
+- **Sign-in with Discord for the website** (owner 2026-12-23): `deploy/website/sign-in.sh` switches it on or off per target, checks the application with Discord first and restores the previous settings if a step fails. No database migration.
+- **Members can join events on the website** (owner 2026-12-23): sessions of the next four weeks, join, skip or leave, answer invitations and switch reminder DMs, through the same Event Manager steps as the event card. Private events are shown to their members only; applying and hosting stay in Discord. Same switch as the profile. No database migration.
+- **Requests from the website** (owner 2026-12-23): support tickets, event ideas, team applications, suggestions and game suggestions, with the own list and its status. They end in the same private tickets and staff cards as the forms in Discord. Same switch as the profile. No database migration.
+
 ## [1.0.0-beta.2-rc55] - 2026-12-23
 
 Host-only on the RC54 image; Skills unchanged. Only the code of #767 on RC54.

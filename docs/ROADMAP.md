@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-23 · Production `1.0.0-beta.2-rc55` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-23 · Production `1.0.0-beta.2-rc56` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC56 `1.0.0-beta.2-rc56` | 2026-12 | Connection for the public website gamerhq.app: sign-in, profile, events, requests, member cards, looking for players; off until the owner switches it on. Many choices saved together are faster | Host-only on RC55; [snapshot](development/RC56_RELEASE_SNAPSHOT.md); [server steps](WEBSITE_SERVER.md) |
 | RC55 `1.0.0-beta.2-rc55` | 2026-12-23 | Fix: Event Manager health no longer stuck on a deleted event whose chat channel is gone | Host-only on RC54; [snapshot](development/RC55_RELEASE_SNAPSHOT.md) |
 | RC54 `1.0.0-beta.2-rc54` | 2026-12-23 | Fix: events no longer stuck after a bot restart; no private #my-events channels (the My Events button stays); `/server manage` opens reliably; #bot-log works with the Staff role | Host-only on RC53; [snapshot](development/RC54_RELEASE_SNAPSHOT.md) |
 | RC53 `1.0.0-beta.2-rc53` | 2026-12-23 | Fix: channel checks work again with Discord's new channel types; event cards work again while one event is out of sync and show why an action failed | Host-only on RC52; [snapshot](development/RC53_RELEASE_SNAPSHOT.md) |

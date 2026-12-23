@@ -65,6 +65,19 @@ if not _web_api_port.isdigit() or not 1 <= int(_web_api_port) <= 65535:
     raise ConfigurationError("GAMERHQ_WEB_API_PORT must be an integer between 1 and 65535.")
 GAMERHQ_WEB_API_PORT = int(_web_api_port)
 GAMERHQ_WEB_API_SECRET = os.getenv("GAMERHQ_WEB_API_SECRET", "").strip()
+# Optional read-only listener for the public website. Separate from the Host Web
+# API above, which can write: own port, own secret, no shared routes.
+GAMERHQ_PUBLIC_API_ENABLED = os.getenv("GAMERHQ_PUBLIC_API_ENABLED", "false").lower() == "true"
+GAMERHQ_PUBLIC_API_HOST = os.getenv("GAMERHQ_PUBLIC_API_HOST", "127.0.0.1").strip() or "127.0.0.1"
+_public_api_port = os.getenv("GAMERHQ_PUBLIC_API_PORT", "8081").strip()
+if not _public_api_port.isdigit() or not 1 <= int(_public_api_port) <= 65535:
+    raise ConfigurationError("GAMERHQ_PUBLIC_API_PORT must be an integer between 1 and 65535.")
+GAMERHQ_PUBLIC_API_PORT = int(_public_api_port)
+GAMERHQ_PUBLIC_API_SECRET = os.getenv("GAMERHQ_PUBLIC_API_SECRET", "").strip()
+# Client ID of the Discord application members sign in to on the website. Empty: no member route.
+GAMERHQ_PUBLIC_API_CLIENT_ID = os.getenv("GAMERHQ_PUBLIC_API_CLIENT_ID", "").strip()
+# Members may change their own profile on the website. Needs the client ID above.
+GAMERHQ_PUBLIC_API_MEMBER_WRITES = os.getenv("GAMERHQ_PUBLIC_API_MEMBER_WRITES", "false").lower() == "true"
 # Optional host encryption key for per-Skill secrets. When unset, the
 # secrets.skill capability is unavailable and Skills requiring it fail closed.
 GAMERHQ_SKILL_SECRET_KEY = os.getenv("GAMERHQ_SKILL_SECRET_KEY", "").strip()
@@ -87,6 +100,20 @@ def validate_startup():
         raise ConfigurationError(
             "GAMERHQ_WEB_API_SECRET must be at least 32 characters when the web API is enabled."
         )
+    if GAMERHQ_PUBLIC_API_ENABLED:
+        if len(GAMERHQ_PUBLIC_API_SECRET) < 32:
+            raise ConfigurationError(
+                "GAMERHQ_PUBLIC_API_SECRET must be at least 32 characters when the public API is enabled."
+            )
+        if GAMERHQ_PUBLIC_API_SECRET == GAMERHQ_WEB_API_SECRET:
+            raise ConfigurationError("GAMERHQ_PUBLIC_API_SECRET must differ from GAMERHQ_WEB_API_SECRET.")
+        if GAMERHQ_WEB_API_ENABLED and GAMERHQ_PUBLIC_API_PORT == GAMERHQ_WEB_API_PORT:
+            raise ConfigurationError("GAMERHQ_PUBLIC_API_PORT must differ from GAMERHQ_WEB_API_PORT.")
+        if GAMERHQ_PUBLIC_API_CLIENT_ID and not (
+                GAMERHQ_PUBLIC_API_CLIENT_ID.isascii() and GAMERHQ_PUBLIC_API_CLIENT_ID.isdigit()):
+            raise ConfigurationError("GAMERHQ_PUBLIC_API_CLIENT_ID must be a Discord application ID.")
+        if GAMERHQ_PUBLIC_API_MEMBER_WRITES and not GAMERHQ_PUBLIC_API_CLIENT_ID:
+            raise ConfigurationError("GAMERHQ_PUBLIC_API_MEMBER_WRITES needs GAMERHQ_PUBLIC_API_CLIENT_ID.")
 
 
 DISPLAY_GROUP_ORDER = [
