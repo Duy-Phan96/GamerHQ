@@ -527,6 +527,9 @@ OLD_CURVE = {'base': 100, 'linear': 20, 'quadratic': 2, 'maxLevel': 100}
 # Level 2 needs 100 XP, every further level 25 XP more. Never above the old
 # curve at any level, so nobody loses a level.
 NEW_CURVE = {'base': 75, 'linear': 25, 'quadratic': 0, 'maxLevel': 100}
+# Owner 2026-12-23: levels go on after 100, Legend stays the top rank. Set once
+# where the shipped cap is still in place; ``False`` means the owner chose a cap.
+SHIPPED_MAX_LEVEL = 100
 OLD_FIRST_MATE = 'Take part in your first completed LFG event.'
 NEW_FIRST_MATE = 'Take part in your first completed event.'
 # Owner wish 2026-12-21: boosting is rewarded much more (Skill default 250 XP).
@@ -573,7 +576,7 @@ def _matches(current, expected):
 
 
 def planned_balance(config):
-    """Level curve and Say Thanks limit, again only over untouched values.
+    """Level curve, level cap and Say Thanks limit, again only over untouched values.
 
     Returns (updates for the configuration, notes).
     """
@@ -582,6 +585,10 @@ def planned_balance(config):
     if _matches(curve, OLD_CURVE):
         updates['levelCurve'] = dict(curve, **NEW_CURVE)
         notes.append('[XP] Level curve: 100 XP for Level 2, then 25 XP more per level')
+        curve = updates['levelCurve']
+    if curve.get('maxLevel') == SHIPPED_MAX_LEVEL and 'unlimited' not in curve:
+        updates['levelCurve'] = dict(curve, unlimited=True)
+        notes.append('[XP] No maximum level: members keep levelling after Level 100')
     thanks = dict((config or {}).get('appreciationXp') or {})
     if _matches(thanks, OLD_THANKS):
         updates['appreciationXp'] = dict(thanks, **NEW_THANKS)
@@ -814,12 +821,18 @@ def thanks_xp(config):
     return f"{int(policy['xp'])} XP each (max {int(policy['dailyCap'])} XP/day)"
 
 
+def level_range(config):
+    """How far levels go, for members: "no limit" or "1–100"."""
+    curve = (config or {}).get('levelCurve') or {}
+    return 'no limit' if curve.get('unlimited') is True else f"1–{curve.get('maxLevel', SHIPPED_MAX_LEVEL)}"
+
+
 def info_text(config, *, say_thanks=True):
     """The pinned explainer. Only sources with a Host adapter are promised."""
     sources = progression_board.source_lines(config)
     ladder = progression_ranks.rank_ladder(config)
     parts = [INFO_HEADER,
-             'Being active earns **XP**. XP raises your **level** (1–100), your level unlocks **ranks**.', '',
+             f'Being active earns **XP**. XP raises your **level** ({level_range(config)}), your level unlocks **ranks**.', '',
              '## How you earn XP']
     parts += sources + signal_lines(config) or ['XP is currently paused.']
     parts += ['-# Voice counts with at least one other member, not AFK or deafened. '

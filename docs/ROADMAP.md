@@ -103,7 +103,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Built, off until turned on | After the release: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
-| Later | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | — | Planned, not started | [Notes](#remove-the-level-cap) |
+| Now | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | Progression 0.8.0 | Built, Staging check open | Skill-upgrade release, then **Apply Template**. [Notes](#remove-the-level-cap) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
 ## Ideas (not scheduled)
@@ -141,11 +141,11 @@ Owner idea 2026-12-23, after an example from another server ("Welcome to …, pl
 
 ## Remove the level cap
 
-Owner wish 2026-12-23. Today levels stop at 100; XP is still collected, but the level no longer rises.
+Owner wish 2026-12-23, built the same day. Members keep levelling after Level 100 with the same XP curve; Legend stays the top rank from Level 100.
 
-- The cap is `levelCurve.maxLevel` in the Progression config (default 100). The Progression Skill accepts values up to 1000, so a real "no limit" needs a Skill change; raising the value is only a workaround.
-- Suggested: Legend stays the top rank from Level 100, higher levels only raise the number. The XP curve stays as it is.
-- In the same PR, update what assumes 100: the Level Curve editor and the texts "1–100" (`#xp-progression` in `services/progression_structure.py`) and "Level 100" for Legend (`services/progression_ranks.py`), plus their tests.
+- Progression 0.8.0 adds the optional `levelCurve.unlimited`. An update alone changes nothing: **Apply Template** sets it once where the shipped maximum of 100 is still in place, and renews the text in `#xp-progression`.
+- A cap can be set again under `/server manage` in the Level Curve editor (*Maximum level*, empty = no limit). Details: [progression.md](skills/progression.md).
+- No roles, channels or database migration. Rollback to 0.7.0 works: the stored maximum of 100 applies again, XP is kept. Only a level reward above 100 would have to be removed first.
 
 ## Channel layout cleanup
 

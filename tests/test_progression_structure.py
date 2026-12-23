@@ -491,14 +491,28 @@ class PolicyTests(unittest.TestCase):
         cfg = dict(config(), levelCurve=dict(structure.OLD_CURVE),
                    appreciationXp={'enabled': True, 'epoch': 5, 'xp': 5, 'dailyCap': 100})
         updates, notes = structure.planned_balance(cfg)
-        self.assertEqual(updates['levelCurve'], structure.NEW_CURVE)
+        self.assertEqual(updates['levelCurve'], dict(structure.NEW_CURVE, unlimited=True))
         self.assertEqual(updates['appreciationXp'], {'enabled': True, 'epoch': 5, 'xp': 5, 'dailyCap': 25})
-        self.assertEqual(len(notes), 2)
+        self.assertEqual(len(notes), 3)
         self.assertEqual(structure.planned_balance(dict(cfg, **updates)), ({}, []))
-        own = dict(cfg, levelCurve={'base': 50, 'linear': 20, 'quadratic': 2, 'maxLevel': 100},
+        own = dict(cfg, levelCurve={'base': 50, 'linear': 20, 'quadratic': 2, 'maxLevel': 80},
                    appreciationXp={'enabled': True, 'epoch': 5, 'xp': 10, 'dailyCap': 100})
         self.assertEqual(structure.planned_balance(own), ({}, []))
         self.assertEqual(structure.planned_balance({}), ({}, []))
+
+    def test_shipped_level_cap_is_lifted_once_and_an_owner_cap_is_kept(self):
+        live = {'levelCurve': dict(structure.NEW_CURVE)}
+        updates, notes = structure.planned_balance(live)
+        self.assertEqual(updates, {'levelCurve': dict(structure.NEW_CURVE, unlimited=True)})
+        self.assertEqual(len(notes), 1)
+        self.assertEqual(structure.planned_balance(updates), ({}, []))
+        for own in ({'unlimited': False}, {'maxLevel': 250}):
+            self.assertEqual(structure.planned_balance({'levelCurve': dict(structure.NEW_CURVE, **own)}), ({}, []))
+
+    def test_guide_names_the_level_range_that_is_configured(self):
+        for curve, expected in (({'maxLevel': 100}, '(1–100)'), ({'maxLevel': 80, 'unlimited': False}, '(1–80)'),
+                                ({'maxLevel': 100, 'unlimited': True}, '(no limit)')):
+            self.assertIn(f'**level** {expected}', structure.info_text(dict(config(), levelCurve=curve)))
 
     def test_new_curve_never_costs_a_level(self):
         def total(level, curve):

@@ -51,6 +51,11 @@ level. Estimated time without achievements and boosts:
 | Grandmaster · 75 | 74,925 (338,550) | 7 years | 2.3 years | 11 months |
 | Legend · 100 | 131,175 (765,600) | 13 years | 4 years | 1.5 years |
 
+**No level cap** (owner 2026-12-23, Progression 0.8.0): levels go on after 100 with the
+same curve; Legend stays the top rank from Level 100. **Apply Template** sets
+`levelCurve.unlimited` once where the shipped maximum of 100 is still in place. To set a
+cap again: **Level Curve** → *Maximum level* (empty = no limit); that choice is kept.
+
 Before, Legend took a very active member about 10 years. Assumed activity: *Casual*
 3 days with 1 h voice, 2 Dailies, an event every other week; *Regular* 5 days with 2 h
 voice, 3 Dailies, 2 events; *Very active* daily 4 h voice, all Dailies, 4 events, 1 hosted.

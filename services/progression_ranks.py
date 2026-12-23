@@ -84,7 +84,7 @@ def family(name: str) -> str:
 
 
 def ladder_rows(ladder) -> tuple[tuple[str, str], ...]:
-    """One row per rank: ("Bronze IV–I", "Level 1–4"), ("Legend", "Level 100")."""
+    """One row per rank: ("Bronze IV–I", "Level 1–4"), ("Legend", "Level 100+")."""
     ladder = display_ladder(ladder)
     groups = []
     for rank in ladder:
@@ -95,9 +95,13 @@ def ladder_rows(ladder) -> tuple[tuple[str, str], ...]:
     rows = []
     for index, group in enumerate(groups):
         first, last = group[0], group[-1]
-        end = groups[index + 1][0].level - 1 if index + 1 < len(groups) else last.level
+        if index + 1 == len(groups):
+            span = f"{first.level}+"  # The top rank has no upper end.
+        else:
+            end = groups[index + 1][0].level - 1
+            span = f"{first.level}–{end}" if end > first.level else str(first.level)
         name = first.name if len(group) == 1 else f"{first.name}–{STEP_NAME.match(last.name).group(2)}"
-        rows.append((name, f"Level {first.level}" + (f"–{end}" if end > first.level else "")))
+        rows.append((name, f"Level {span}"))
     return tuple(rows)
 
 
