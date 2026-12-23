@@ -18,7 +18,7 @@ idempotent and reuses stored IDs (`services/streamer_area.py`):
 | 🎥 STREAMERS category | everyone | Holds the boards below. |
 | `📅・streamer-schedule` (key `streamer-calendar`) | everyone (read-only) | Pinned weekly plan of all streamer slots with Join links. |
 | `🎙️・streamer-cards` | everyone (read-only) | One card per streamer: link (Twitch, YouTube, Kick, TikTok), games, usual times, about. |
-| `💬・streamer-lounge` (forum) | streamers + staff | Pinned post: guide plus **Set up Streamer Card** and **Request a Streamer Slot**. Exchange about setup, tools, growth, collabs (tags). |
+| `💬・streamer-lounge` (forum) | streamers + staff | Pinned post: guide plus **Set up Streamer Card** and **Request a Streamer Slot**. While the public website API is on also **Card on Website**: the streamer's own consent to show the card on the website, off by default ([public-api.md](public-api.md)). Exchange about setup, tools, growth, collabs (tags). |
 
 `#streamer-guide` and `#streamer-events` were merged on 2026-12-22 (guide into the lounge, cards into
 `#events`). They are never created again; existing ones stay until the owner uses **Archive Merged Channels**.

@@ -7,8 +7,9 @@ streamer plays with the community is one of GamerHQ's main selling points.
   (services/streamer_schedule.py). Slot cards are in `#events` like all others.
 - `#streamer-cards`: public, read-only; one card per streamer.
 - `#streamer-lounge`: forum only for streamers, to exchange setup, tools and tips. Its
-  pinned post is the streamer guide with the buttons **Set up Streamer Card** and
-  **Request a Streamer Slot**.
+  pinned post is the streamer guide with the buttons **Set up Streamer Card**,
+  **Request a Streamer Slot** and, while the public website API is on, **Card on
+  Website** (own consent, services/website_consent.py).
 - `#streamer-guide` and `#streamer-events` were merged on 2026-12-22: never created again;
   existing ones stay until the owner archives them (services/channel_archive.py).
 - Outside the area, **Apply as Streamer** on the applications board grants the role
@@ -24,6 +25,7 @@ import logging
 import discord
 
 from database import db, tenants
+from services import website_consent
 from services.onboarding_service import shown_name
 from services.server_service import ServerMessageError
 
@@ -352,7 +354,7 @@ async def publish_guide(guild):
     message = await thread.fetch_message(thread.id)  # A forum post starts with the message of the same ID.
     if message.author.id != guild.me.id:
         raise ServerMessageError('The pinned #streamer-lounge post is not from GamerHQ; nothing was changed.')
-    content, view = guide_text(guild), StreamerGuideView()
+    content, view = guide_text(guild), StreamerGuideView(website=website_consent.offered(guild))
     shown = {child.custom_id for row in message.components for child in getattr(row, 'children', ())}
     if message.content != content or shown != {item.custom_id for item in view.children}:
         if thread.archived:
@@ -443,6 +445,43 @@ async def save_card(guild, member, data):
     return message
 
 
+def website_streamers(guild):
+    """Cards for the public website: current streamers who agreed. No IDs."""
+    cards = []
+    for member in website_consent.members(website_consent.STREAMER, guild):
+        data = load_card(guild.id, member.id) if is_streamer(member) else None
+        if data:
+            cards.append({'name': member.display_name, **{key: data[key] for key in ('link', 'games', 'when', 'about')}})
+    return sorted(cards, key=lambda card: card['name'].casefold())
+
+
+class WebsiteCardView(discord.ui.View):
+    """Private confirmation: show the own card on the public website, or hide it."""
+
+    def __init__(self, member):
+        super().__init__(timeout=300)
+        self.desired = not website_consent.given(website_consent.STREAMER, member)
+        self.confirm.label = 'Show on Website' if self.desired else 'Hide from Website'
+
+    def text(self):
+        if self.desired:
+            return ('Everyone on the internet will be able to see your streamer card on the GamerHQ website: server '
+                    'name, stream link, games, usual times and About you. Later changes to your card appear there '
+                    'too. You can hide it here at any time.')
+        return 'Your streamer card is on the GamerHQ website. Hide it? This can take a few minutes.'
+
+    @discord.ui.button(style=discord.ButtonStyle.success)
+    async def confirm(self, interaction, button):
+        if self.desired and not is_streamer(interaction.user):
+            text = 'Streamer cards are for members with the Streamer role.'
+        else:
+            website_consent.set_consent(website_consent.STREAMER, interaction.user, self.desired)
+            text = ('✅ Your streamer card will appear on the website within a few minutes.' if self.desired
+                    else '✅ Your streamer card will disappear from the website within a few minutes.')
+        await interaction.response.edit_message(content=text, view=None)
+        self.stop()
+
+
 class StreamerCardModal(discord.ui.Modal, title='Your Streamer Card'):
     link = discord.ui.TextInput(label='Stream link', placeholder='https://twitch.tv/yourname', max_length=200)
     games = discord.ui.TextInput(label='Games you stream', max_length=100)
@@ -469,8 +508,10 @@ class StreamerCardModal(discord.ui.Modal, title='Your Streamer Card'):
 
 
 class StreamerGuideView(discord.ui.View):
-    def __init__(self):
+    def __init__(self, website=True):
         super().__init__(timeout=None)
+        if not website:
+            self.remove_item(self.website)
 
     @discord.ui.button(label='Set up Streamer Card', emoji='🎙️', style=discord.ButtonStyle.primary,
                        custom_id='gamerhq:streamer:card')
@@ -493,6 +534,20 @@ class StreamerGuideView(discord.ui.View):
                 'Slot requests open once the event team is set up. Please ask an admin.', ephemeral=True)
         from cogs.tickets import EventRequestModal
         await interaction.response.send_modal(EventRequestModal(interaction, bound_entry=False))
+
+    @discord.ui.button(label='Card on Website', emoji='🌐', custom_id='gamerhq:streamer:website')
+    async def website(self, interaction, button):
+        if not interaction.guild or not (is_streamer(interaction.user)
+                                         or website_consent.given(website_consent.STREAMER, interaction.user)):
+            text = 'Streamer cards are for members with the Streamer role.'
+        elif not website_consent.offered(interaction.guild):
+            text = 'The website does not show streamer cards yet.'
+        elif load_card(interaction.guild.id, interaction.user.id) is None:
+            text = 'Set up your Streamer Card first.'
+        else:
+            view = WebsiteCardView(interaction.user)
+            return await interaction.response.send_message(view.text(), view=view, ephemeral=True)
+        await interaction.response.send_message(text, ephemeral=True)
 
 
 # ---------------------------------------------------------------- streamer slots

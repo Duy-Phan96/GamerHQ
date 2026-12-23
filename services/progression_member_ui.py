@@ -226,6 +226,12 @@ class ProgressionView(OwnedView):
         if not (staff and enabled):
             self.remove_item(self.leaderboard)
             self.remove_item(self.visibility)
+        from services import website_consent
+        if website_consent.offered(interaction.guild):
+            self.website.label = ("Hide Me from the Website" if website_consent.given(website_consent.LEADERBOARD, interaction.user)
+                                  else "Show Me on the Website")
+        else:
+            self.remove_item(self.website)
         from services.progression_achievements_ui import supports_collection
         if not supports_collection(interaction.client):
             self.remove_item(self.achievements)
@@ -286,6 +292,21 @@ class ProgressionView(OwnedView):
                    if desired else "Hide your entry from the leaderboard? Your XP is retained.")
         await interaction.edit_original_response(embed=discord.Embed(title="Leaderboard Visibility", description=message),
             view=VisibilityConfirm(interaction, desired), allowed_mentions=discord.AllowedMentions.none())
+        self.stop()
+
+    @discord.ui.button(label="Show Me on the Website", row=2)
+    async def website(self, interaction, button):
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.defer()
+        from services import website_consent
+        desired = not website_consent.given(website_consent.LEADERBOARD, interaction.user)
+        message = ("Everyone on the internet will be able to see your server name, rank, level and total XP on the "
+                   "GamerHQ website leaderboard. You can hide yourself here at any time."
+                   if desired else "Remove yourself from the website leaderboard? This can take a few minutes. "
+                   "Your XP is retained.")
+        await interaction.edit_original_response(embed=discord.Embed(title="Website Leaderboard", description=message),
+            view=WebsiteConfirm(interaction, desired), allowed_mentions=discord.AllowedMentions.none())
         self.stop()
 
     @discord.ui.button(label="Close", row=0)
@@ -440,12 +461,15 @@ class VisibilityConfirm(OwnedView):
         super().__init__(interaction)
         self.desired = desired
 
+    async def apply(self, interaction):
+        await member_call(interaction, VISIBILITY, {"visible": self.desired})
+
     @discord.ui.button(label="Confirm", style=discord.ButtonStyle.success)
     async def confirm(self, interaction, button):
         if not await self.interaction_check(interaction):
             return
         await interaction.response.defer()
-        await member_call(interaction, VISIBILITY, {"visible": self.desired})
+        await self.apply(interaction)
         status = await member_call(interaction, STATUS)
         await interaction.edit_original_response(embed=progress_embed(status, await member_ladder(interaction)), view=ProgressionView(interaction, status),
             allowed_mentions=discord.AllowedMentions.none())
@@ -459,3 +483,11 @@ class VisibilityConfirm(OwnedView):
             await interaction.edit_original_response(embed=progress_embed(status, await member_ladder(interaction)), view=ProgressionView(interaction, status),
                 allowed_mentions=discord.AllowedMentions.none())
             self.stop()
+
+
+class WebsiteConfirm(VisibilityConfirm):
+    """Consent for the public website; independent of the leaderboard in Discord."""
+
+    async def apply(self, interaction):
+        from services import website_consent
+        website_consent.set_consent(website_consent.LEADERBOARD, interaction.user, self.desired)

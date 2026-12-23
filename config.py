@@ -74,6 +74,8 @@ if not _public_api_port.isdigit() or not 1 <= int(_public_api_port) <= 65535:
     raise ConfigurationError("GAMERHQ_PUBLIC_API_PORT must be an integer between 1 and 65535.")
 GAMERHQ_PUBLIC_API_PORT = int(_public_api_port)
 GAMERHQ_PUBLIC_API_SECRET = os.getenv("GAMERHQ_PUBLIC_API_SECRET", "").strip()
+# Client ID of the Discord application members sign in to on the website. Empty: no member route.
+GAMERHQ_PUBLIC_API_CLIENT_ID = os.getenv("GAMERHQ_PUBLIC_API_CLIENT_ID", "").strip()
 # Optional host encryption key for per-Skill secrets. When unset, the
 # secrets.skill capability is unavailable and Skills requiring it fail closed.
 GAMERHQ_SKILL_SECRET_KEY = os.getenv("GAMERHQ_SKILL_SECRET_KEY", "").strip()
@@ -105,6 +107,9 @@ def validate_startup():
             raise ConfigurationError("GAMERHQ_PUBLIC_API_SECRET must differ from GAMERHQ_WEB_API_SECRET.")
         if GAMERHQ_WEB_API_ENABLED and GAMERHQ_PUBLIC_API_PORT == GAMERHQ_WEB_API_PORT:
             raise ConfigurationError("GAMERHQ_PUBLIC_API_PORT must differ from GAMERHQ_WEB_API_PORT.")
+        if GAMERHQ_PUBLIC_API_CLIENT_ID and not (
+                GAMERHQ_PUBLIC_API_CLIENT_ID.isascii() and GAMERHQ_PUBLIC_API_CLIENT_ID.isdigit()):
+            raise ConfigurationError("GAMERHQ_PUBLIC_API_CLIENT_ID must be a Discord application ID.")
 
 
 DISPLAY_GROUP_ORDER = [

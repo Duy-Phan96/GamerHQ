@@ -73,7 +73,7 @@ with others, events/LFG, first game, boosting).
 - **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** in the voice controls. Ships with the next release.
 
 - **Rules gate and tutorial: frozen** (owner 2026-12-21, #700): no menu entry, stays off, must not ship. [NEWCOMER_GATE.md](NEWCOMER_GATE.md). For accepting the rules, Discord's own Rules Screening is recommended.
-- **Read-only API for the public website** (owner 2026-12-22): events and games for the site in `gamerhq-web`, off by default. [public-api.md](public-api.md). Server setup with the private connection (#166) is prepared and not run yet: [WEBSITE_SERVER.md](WEBSITE_SERVER.md). Streamer cards and the leaderboard need the members' consent for the web first.
+- **Read-only API for the public website** (owner 2026-12-22): events and games for the site in `gamerhq-web`, off by default. [public-api.md](public-api.md). Members can also read their own progress after signing in with Discord (own switch). Server setup with the private connection (#166) is prepared and not run yet: [WEBSITE_SERVER.md](WEBSITE_SERVER.md). The website leaderboard and streamer cards show only members who agreed themselves (owner 2026-12-22).
 
 ### Shipped in RC38 (2026-12-20)
 
