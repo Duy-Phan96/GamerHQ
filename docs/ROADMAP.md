@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-23 · Production `1.0.0-beta.2-rc53` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-23 · Production `1.0.0-beta.2-rc54` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC54 `1.0.0-beta.2-rc54` | 2026-12-23 | Fix: events no longer stuck after a bot restart; no private #my-events channels (the My Events button stays); `/server manage` opens reliably; #bot-log works with the Staff role | Host-only on RC53; [snapshot](development/RC54_RELEASE_SNAPSHOT.md) |
 | RC53 `1.0.0-beta.2-rc53` | 2026-12-23 | Fix: channel checks work again with Discord's new channel types; event cards work again while one event is out of sync and show why an action failed | Host-only on RC52; [snapshot](development/RC53_RELEASE_SNAPSHOT.md) |
 | RC52 `1.0.0-beta.2-rc52` | 2026-12-22 | Clearer channel layout (one #events), Join once for recurring events, Say Thanks in fixed meeting places and event chats, release by approval | Skill upgrade Event Manager 0.1.15 on RC51; [snapshot](development/RC52_RELEASE_SNAPSHOT.md) |
 | RC51 `1.0.0-beta.2-rc51` | 2026-12-22 | XP tuning, rank steps IV–I, role sorting fixed, old LFG roles removed | Host-only on RC50; [snapshot](development/RC51_RELEASE_SNAPSHOT.md) |
@@ -65,10 +66,6 @@ with others, events/LFG, first game, boosting).
 | UX | **Admin UX simplification** step 2 (owner choice 2026-12-21): **Update Server** for the owner, Back on every sub-screen, consistent button words ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | this PR | In develop | Short Staging look; then status per area and dead paths |
 
 ### In develop (next release)
-
-- **Events stuck after a bot restart** (fix 2026-12-23): a synchronization claim left by a stopped process blocked one event forever and kept Event Manager health at *requires attention*; the Host now clears such claims safely. Small, no database migration. Staging check, then next release.
-
-- **No private `#my-events` channels** (owner 2026-12-23): the **My Events** button is enough; existing channels are removed automatically. Ships with the stuck-event fix.
 
 - **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** in the voice controls. Ships with the next release.
 
