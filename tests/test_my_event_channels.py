@@ -36,6 +36,7 @@ def test_project_only_current_owners_with_open_events():
 def environment(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "my-events.db")
     monkeypatch.setattr(channels, "owns_events", lambda _: True)
+    monkeypatch.setattr(channels, "CHANNELS_ENABLED", True)
     channels._LOCKS.clear()
     db.init_db()
     guild = MagicMock(spec=discord.Guild)
@@ -288,4 +289,21 @@ def test_missing_existing_core_permissions_blocks_before_reservation(environment
             await channels.sync(env.runtime, env.guild)
         env.guild.create_text_channel.assert_not_awaited()
         assert channels.records(1) == {}
+    asyncio.run(scenario())
+
+
+def test_owner_decision_retires_existing_channel_and_creates_none(environment, monkeypatch):
+    """Owner 2026-12-23: the My Events button is enough; no #my-events per owner."""
+    async def scenario():
+        env = environment
+        env.runtime.call_management.return_value = snapshot(event("one"))
+        await channels.sync(env.runtime, env.guild)
+        first = env.available[0]
+        monkeypatch.setattr(channels, "CHANNELS_ENABLED", False)
+        channels._LOCKS.clear()
+        await channels.sync(env.runtime, env.guild)
+        first.delete.assert_awaited_once()
+        assert not env.available and channels.records(1) == {}
+        await channels.sync(env.runtime, env.guild)
+        env.guild.create_text_channel.assert_awaited_once()
     asyncio.run(scenario())
