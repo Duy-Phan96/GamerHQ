@@ -7,6 +7,7 @@ import discord
 from database import db
 from services.game_area_safety import area_lock, cleaning
 from services.music_bot_service import GAME_CHANNEL_FIELDS, blocked_name
+from services.guild_channels import fetch_channels as _fetch_guild_channels
 
 log = logging.getLogger(__name__)
 
@@ -90,7 +91,7 @@ async def delete_confirmed_area(guild, actor, preview):
             current = db.get_game_by_id(game_id)
             if not current:
                 return 'Skipped: game record changed.'
-            fresh_channels = await guild.fetch_channels()
+            fresh_channels = await _fetch_guild_channels(guild)
             fresh = inspect_area(guild, current, channels=fresh_channels, manual=preview.get('manual', False))
             if not fresh['safe'] or fresh['fingerprint'] != preview['fingerprint']:
                 return 'Skipped: conditions changed since preview. ' + '; '.join(fresh['reasons'])
@@ -102,7 +103,7 @@ async def delete_confirmed_area(guild, actor, preview):
                 current = db.get_game_by_id(game_id)
                 if current is None:
                     return 'Stopped: game record changed; manual review required.'
-                channels = await guild.fetch_channels()
+                channels = await _fetch_guild_channels(guild)
                 checked = inspect_area(guild, current, channels=channels, manual=preview.get('manual', False))
                 if not checked['safe'] or checked['fingerprint'] != expected['fingerprint']:
                     return f'Stopped after {len(deleted)} resource(s): conditions changed; review a new preview.'

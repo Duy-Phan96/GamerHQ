@@ -10,6 +10,7 @@ from database import db
 from services.onboarding_service import alias, START_AREA, unique, guide_overwrites, set_read_only
 from services.server_service import ServerMessageError, upsert_fixed_message, pin_managed_message
 from services.music_bot_service import blocked_name
+from services.guild_channels import fetch_channels as _fetch_guild_channels
 
 async def tracked_edit(channel, **kwargs):
     from services.channel_change_service import edit
@@ -197,7 +198,7 @@ async def remove_empty_legacy_category(guild):
     categories = [c for c in guild.categories if alias(c.name) == 'support-gamerhq' and str(c.id) != current_area]
     if not categories:
         return []
-    channels = await guild.fetch_channels()
+    channels = await _fetch_guild_channels(guild)
     retained = []
     for category in categories:
         current = next((c for c in channels if c.id == category.id), None)
@@ -442,7 +443,7 @@ async def retire_direct_support(guild):
         return None
     from services import managed_message_service as managed
     try:
-        channel = next((c for c in await guild.fetch_channels() if c.id == int(raw)), None)
+        channel = next((c for c in await _fetch_guild_channels(guild) if c.id == int(raw)), None)
         if channel:
             reason = await direct_support_retirement_reason(guild, channel)
             if reason:
@@ -562,7 +563,7 @@ async def repair_partner_permissions(guild, category, *, feed_ids=()):
         # Discord propagates category updates to permission-synced children.
         # Keep unknown interactions/private children unchanged; known boards can
         # still be repaired individually and health reports category drift.
-        children = [c for c in await guild.fetch_channels() if getattr(c, 'category_id', None) == category.id]
+        children = [c for c in await _fetch_guild_channels(guild) if getattr(c, 'category_id', None) == category.id]
         if any(c.id not in known_ids and c.overwrites == category.overwrites for c in children):
             log.warning('Partner category has unknown permission-synced children; category permissions retained. Review their intended policy before category repair.')
         else:
