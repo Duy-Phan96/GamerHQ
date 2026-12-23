@@ -176,6 +176,19 @@ Tickets answer `{"saved": true, "existing": false, "url": "https://discord.com/c
 sent. Extra error codes: `409 game_exists`, `409 closed` (position), `409 not_ready` (staff has to
 finish the setup), `429 wait` (one event idea per day, three per week).
 
+### Game night vote
+
+One vote per member and week (Monday to Sunday, Berlin time) for a game of the library; counts only
+(`services/game_vote.py`).
+
+| Route | Answer or body |
+| --- | --- |
+| `GET /public/v1/me/vote` | `{"endsAt", "own", "games": [{"id", "name", "votes"}], "last"}`; `own` is the voted game's ID or `null`, `last` is last week's `{"games", "votes"}` (several games on a tie) or `null` |
+| `PUT /public/v1/me/vote` | `{"game": "12"}` votes or changes the vote, `{"game": null}` takes it back |
+
+When a week with votes ends, the bot posts the result once in the private `#staff-suggestions`. The
+event team decides and creates the event; the bot never does.
+
 ### Member achievements
 
 `GET /public/v1/me/achievements`: the member's own collection, the same as **My Achievements** in

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Game night vote on the website** (owner 2026-12-23): signed-in members vote once a week which game the next game night should be about. The website shows counts only; after the week the team gets the result once in the private `#staff-suggestions` and can create the event. No database migration.
 - **Achievement collection and game channels for the website** (owner 2026-12-23): a signed-in member can read their own achievement collection, the same as **My Achievements**, and gets the link to a game's channel if they can open it. No database migration.
 - **Looking for players on the website** (owner 2026-12-23): a signed-in member can show for 1, 2 or 4 hours that they look for players in one of their games. Other signed-in members see it on the member cards; nothing is posted in Discord. No database migration.
 - **Member cards on the website** (owner 2026-12-23): signed-in members can browse the cards from `#membercards`, with rank, level and achievements. Everyone can hide their own card there; the choice ends when they leave the server. Same switch as the profile. No database migration.
