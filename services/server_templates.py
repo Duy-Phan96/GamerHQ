@@ -228,6 +228,11 @@ async def preview(guild, owner, template, bot=None):
         draft['follow_up'] += channel_labels.pending(guild)
     except Exception:
         log.debug('Channel label preview unavailable guild=%s', guild.id, exc_info=True)
+    from services import rules_gate_retirement
+    try:
+        draft['follow_up'] += rules_gate_retirement.pending(guild)
+    except Exception:
+        log.debug('Rules gate cleanup preview unavailable guild=%s', guild.id, exc_info=True)
     from services import role_dividers
     try:
         if any(row['name'] == 'choose-your-roles' for row in structure['rows']):
@@ -560,6 +565,9 @@ async def apply(guild, owner, draft, bot=None):
         # roles find free slots below Discord's 250-role limit.
         from services import role_dividers as dividers_first
         await dividers_first.remove_retired_lfg(guild, changed, failed)
+        # Owner 2026-12-23: the rules gate and tutorial are dropped; remove their leftovers.
+        from services import rules_gate_retirement
+        await rules_gate_retirement.ensure(guild, changed, failed)
         # Owner 2026-12-22: names, categories and order, once and with one Undo.
         # First, so every later step already sees the final places.
         if {'set-up-your-profile', 'help-feedback'} <= names:

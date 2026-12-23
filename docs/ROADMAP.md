@@ -76,7 +76,7 @@ with others, events/LFG, first game, boosting).
 
 - **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** in the voice controls. Ships with the next release.
 
-- **Rules gate and tutorial: frozen** (owner 2026-12-21, #700): no menu entry, stays off, must not ship. [NEWCOMER_GATE.md](NEWCOMER_GATE.md). For accepting the rules, Discord's own Rules Screening is recommended.
+- **Rules gate and tutorial: dropped** (owner 2026-12-23): code removed; **Apply Template** deletes the two roles and `#tutorial` where they were tried (Staging). Staging check open. For accepting the rules, Discord's own Rules Screening is recommended.
 - **Public website with member area** (owner 2026-12-22): on Staging since 2026-12-23, not public. See [Website](#website).
 
 ### Shipped in RC38 (2026-12-20)
@@ -99,7 +99,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | **Staging like the real server** (owner 2026-12-23, not urgent): create the current games, channels and roles in the Staging Discord | #762 (startup fix) | Startup fix in develop, Discord steps not confirmed | Staging last showed 45 games, the curated list has 142. Owner clicks: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Done when the Staging games, channels and roles match the current template |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
-| Frozen | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Built, frozen | Redesign first: show what members can do, not a channel list (see *Ideas*) |
+| Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Built, off until turned on | After the release: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
@@ -108,7 +108,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 
 ## Ideas (not scheduled)
 
-- **"What can you do here?" showcase** (replacement idea for the frozen tutorial, owner 2026-12-21: not now): one post with feature cards (games, events, own voice room, XP and ranks, Say Thanks, deals, streamers), each with a button that does the thing directly.
+- **"What can you do here?" showcase** (owner 2026-12-21: not now; the tutorial itself is dropped): one post with feature cards (games, events, own voice room, XP and ranks, Say Thanks, deals, streamers), each with a button that does the thing directly.
 
 - **Quests**: multi-step or weekly tasks on top of Dailies (needs a quest system).
 - Leaderboard and Recent XP for members again, once Recent XP works reliably
@@ -125,7 +125,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 Owner idea 2026-12-23, after an example from another server ("Welcome to …, please go check #rules and pick a role in #… Have fun").
 
 - One short, plain English post per new member, in the channel Discord uses for its own join messages (GamerHQ: `#introductions`; fallback when none is set). Never in a private channel.
-- Default text only points to `#guide` (owner 2026-12-23: keep it simple). No tutorial and no channel list; the rules gate stays frozen.
+- Default text only points to `#guide` (owner 2026-12-23: keep it simple). No tutorial and no channel list; the rules gate is dropped.
 - Off by default. Admins switch it and edit the text under `/server manage` → **Members** → **Welcome Post**.
 - Only the new member is pinged. No post for bots, for a member who rejoins within a day, or beyond 5 joins in 10 minutes (limits restart with the bot).
 - No role, channel or permission change, no database migration. Code: `services/welcome_post.py`.

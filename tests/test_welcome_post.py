@@ -78,11 +78,11 @@ class WelcomePostTests(unittest.IsolatedAsyncioTestCase):
         self.assertLess(len(welcome.status_text(self.guild, self.member())), 1900)
 
     async def test_discord_error_does_not_break_the_join_listener(self):
-        from cogs.newcomer import Newcomer
+        from cogs.welcome import Welcome
         welcome.set_enabled(self.guild, True)
         self.intro.send.side_effect = discord.Forbidden(SimpleNamespace(status=403, reason='no'), 'no')
-        with self.assertLogs('cogs.newcomer', 'WARNING'):
-            await Newcomer(SimpleNamespace()).on_member_join(self.member())
+        with self.assertLogs('cogs.welcome', 'WARNING'):
+            await Welcome(SimpleNamespace()).on_member_join(self.member())
 
     async def test_menu_turns_on_and_saves_text(self):
         from cogs import server_management as ui

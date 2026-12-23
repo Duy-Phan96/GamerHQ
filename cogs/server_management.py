@@ -28,8 +28,6 @@ MANAGE_AREAS = (
         ('Member Onboarding', 'member_onboarding', False), ('Welcome Post', 'welcome_post', False),
         ('Server Boosters', 'server_boosters', False),
         ('Support & Requests', 'support_entries', True)),
-        # 'Rules Gate & Tutorial' (rules_gate) frozen by the owner 2026-12-21: the
-        # tutorial is being redesigned; the gate stays off and has no menu entry.
         ),
     ('Community Features', 'Games, Skills such as XP & Progression and Events, pinned messages, lobbies and external bots.', (
         ('Games', 'games', False), ('Skills', 'skills', False), ('Managed Messages', 'messages', False),
@@ -289,9 +287,6 @@ class ManagementView(Menu):
 
     async def welcome_post(self, interaction):
         await open_welcome_post(interaction, self.guild, self.admin_id)
-
-    async def rules_gate(self, interaction):
-        await open_rules_gate(interaction, self.guild, self.admin_id)
 
     async def skills(self, interaction):
         await open_skills(interaction, self.guild, self.admin_id)
@@ -1078,92 +1073,6 @@ def _server_booster_text(guild):
         "Future Progression/Achievement Skills may read booster status for badges, but they must not replace Discord's native role.",
     ]
     return "\n".join(lines)[:1950]
-
-
-async def open_rules_gate(interaction, guild, actor_id, notice=''):
-    from services.newcomer_gate import status_text
-    content = ((notice + '\n\n') if notice else '') + status_text(guild)
-    view = RulesGateView(guild, actor_id)
-    if interaction.response.is_done():
-        return await interaction.edit_original_response(content=content[:1950], view=view)
-    await interaction.response.edit_message(content=content[:1950], view=view)
-
-
-class RulesGateView(Menu):
-    """Owner-only: new members accept the rules before the server opens."""
-    def __init__(self, guild, actor_id):
-        super().__init__(guild, actor_id)
-        from services.newcomer_gate import is_enabled
-        if is_enabled(guild):
-            self.action('Refresh Tutorial', self.preview)
-            self.action('Turn Off', self.turn_off, style=discord.ButtonStyle.danger)
-        else:
-            self.action('Preview Enable', self.preview, style=discord.ButtonStyle.primary)
-        self.action('Back to Management', self.back)
-
-    async def interaction_check(self, interaction):
-        if interaction.user.id != self.guild.owner_id:
-            await interaction.response.send_message('Only the server owner can change the rules gate.', ephemeral=True)
-            return False
-        return await super().interaction_check(interaction)
-
-    async def preview(self, interaction):
-        from services.newcomer_gate import preview_text
-        await interaction.response.edit_message(content=preview_text(self.guild),
-                                                view=RulesGateConfirmView(self.guild, self.admin_id, 'enable'))
-
-    async def turn_off(self, interaction):
-        from services.newcomer_gate import status
-        s = status(self.guild)
-        text = ('# Turn off Rules Gate?\n'
-                f"New members will no longer get the roles. {s['waiting']} waiting and {s['in_tutorial']} "
-                'tutorial members get their roles removed, so the server is open for them. '
-                'Roles, #tutorial and channel permissions stay (they do nothing without the roles).\n\n'
-                'Nothing changes until you confirm.')
-        await interaction.response.edit_message(content=text, view=RulesGateConfirmView(self.guild, self.admin_id, 'disable'))
-
-    async def back(self, interaction):
-        await interaction.response.edit_message(content=TITLE, view=ManagementView(self.guild, self.admin_id))
-
-
-class RulesGateConfirmView(Menu):
-    def __init__(self, guild, actor_id, mode):
-        super().__init__(guild, actor_id)
-        self.mode, self.used = mode, False
-        self.action('Confirm Enable' if mode == 'enable' else 'Confirm Turn Off', self.confirm,
-                    style=discord.ButtonStyle.success if mode == 'enable' else discord.ButtonStyle.danger)
-        self.action('Back', self.back)
-
-    async def interaction_check(self, interaction):
-        if interaction.user.id != self.guild.owner_id:
-            await interaction.response.send_message('Only the server owner can change the rules gate.', ephemeral=True)
-            return False
-        return await super().interaction_check(interaction)
-
-    async def confirm(self, interaction):
-        if self.used:
-            return await interaction.response.send_message('This review was already used. Reopen Rules Gate & Tutorial.', ephemeral=True)
-        self.used = True
-        await interaction.response.defer(ephemeral=True)
-        from services import newcomer_gate as gate
-        try:
-            if self.mode == 'enable':
-                result = await gate.enable(self.guild, interaction.user.id)
-                notice = (f"✅ Rules gate is on. Tutorial: {result['tutorial'].mention}. "
-                          f"Hidden for Rules Pending: {result['hidden']} channels.")
-                if result['failed']:
-                    notice += f" ⚠️ {len(result['failed'])} channels could not be changed (bot permissions)."
-            else:
-                released = await gate.disable(self.guild, interaction.user.id)
-                notice = f'✅ Rules gate is off. Roles removed: {released}.'
-        except (ServerMessageError, ValueError) as exc:
-            notice = f'❌ {exc}'
-        except discord.HTTPException:
-            notice = '❌ Discord refused a change. Check the bot permissions and try again.'
-        await open_rules_gate(interaction, self.guild, self.admin_id, notice)
-
-    async def back(self, interaction):
-        await open_rules_gate(interaction, self.guild, self.admin_id)
 
 
 async def open_welcome_post(interaction, guild, actor_id, notice=''):

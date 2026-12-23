@@ -241,7 +241,7 @@ class GamerHQBot(commands.Bot):
         await self.load_extension("cogs.games")
         await self.load_extension("cogs.voice")
         await self.load_extension("cogs.voice_controls")
-        await self.load_extension("cogs.newcomer")
+        await self.load_extension("cogs.welcome")
         await self.load_extension("cogs.area")
         await self.load_extension("cogs.server")
         await self.load_extension("cogs.server_changes")
