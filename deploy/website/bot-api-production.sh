@@ -19,6 +19,7 @@ APP=$ROOT/app
 ENV_FILE=$ROOT/.env
 NETWORK=app_default
 ACCESS=/etc/gamerhq-web/bot-api.env
+SITE=/etc/gamerhq-web/site.env
 PORT=8081
 
 fail() { echo "BOT_API_FAILED: $*" >&2; exit 1; }
@@ -65,7 +66,7 @@ PY
 report() {
     local state=off
     [[ "$(setting ENABLED)" != true ]] || state=on
-    echo "BOT_API_STATUS api=$state bot=$(inspect '{{.State.Health.Status}}' || echo missing) publishedPorts=$(inspect '{{len .HostConfig.PortBindings}}' || echo '?') websiteFile=$([[ -f $ACCESS ]] && echo present || echo missing)"
+    echo "BOT_API_STATUS api=$state signIn=$([[ -n "$(setting CLIENT_ID)" ]] && echo on || echo off) bot=$(inspect '{{.State.Health.Status}}' || echo missing) publishedPorts=$(inspect '{{len .HostConfig.PortBindings}}' || echo '?') websiteFile=$([[ -f $ACCESS ]] && echo present || echo missing)"
 }
 
 if [[ "$1" == status ]]; then
@@ -116,7 +117,9 @@ compose config --format json 2>/dev/null \
 cp "$ENV_FILE" "$WORK/env.before"
 [[ ! -f "$ACCESS" ]] || cp "$ACCESS" "$WORK/access.before"
 SECRET="$(setting SECRET)"
-CLIENT_ID="$(setting CLIENT_ID)"
+# Written by sign-in.sh; empty while the Discord sign-in is off.
+CLIENT_ID="$([[ ! -f "$SITE" ]] || sed -n 's/^DISCORD_CLIENT_ID=//p' "$SITE")"
+[[ "$CLIENT_ID" =~ ^([0-9]{17,20})?$ ]] || fail 'the stored application ID is not valid; nothing changed'
 [[ "$SECRET" =~ ^[0-9a-f]{64}$ ]] || SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
 sed -E '/^GAMERHQ_PUBLIC_API_(ENABLED|HOST|PORT|SECRET|CLIENT_ID)=/d' "$WORK/env.before" > "$WORK/env.after"
 [[ -z "$(tail -c1 "$WORK/env.after")" ]] || echo >> "$WORK/env.after"

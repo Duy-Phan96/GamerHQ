@@ -20,7 +20,7 @@ Disabled by default. Restart the bot after a change.
 | `GAMERHQ_PUBLIC_API_HOST` | Bind address, default `127.0.0.1` |
 | `GAMERHQ_PUBLIC_API_PORT` | Port, default `8081` |
 | `GAMERHQ_PUBLIC_API_SECRET` | 32+ random characters, different from `GAMERHQ_WEB_API_SECRET` |
-| `GAMERHQ_PUBLIC_API_CLIENT_ID` | Application ID of the website's Discord sign-in. Empty: `/public/v1/me` does not exist |
+| `GAMERHQ_PUBLIC_API_CLIENT_ID` | Application ID of the website's Discord sign-in, set by `deploy/website/sign-in.sh`. Empty: `/public/v1/me` does not exist |
 
 Do not publish the port to the internet. In a container, loopback is only reachable from
 inside that container. The owner switches the API on with `deploy/website/bot-api-staging.sh`

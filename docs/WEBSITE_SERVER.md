@@ -36,6 +36,7 @@ Staging:    owner's SSH tunnel → 127.0.0.1:13100 → website → gamerhq-stagi
 | File in `deploy/website/` | On the server |
 | --- | --- |
 | `bot-api-staging.sh`, `bot-api-production.sh` | run by hand: switch the public API on or off |
+| `sign-in.sh` | run by hand: switch the sign-in with Discord on or off |
 | `install.sh` | run by hand: account, SSH key, files |
 | `gamerhq-web-release.sh` | `/usr/local/sbin/gamerhq-web-release` |
 | `compose.staging.yaml` | `/opt/gamerhq-web-staging/compose.yaml` |
@@ -58,7 +59,26 @@ Staging:
 5. The owner tests: `ssh -N -L 13100:127.0.0.1:13100 gamerhq`, then
    <http://localhost:13100> in Chrome, Edge or Firefox.
 
-Production, after the owner accepted Staging:
+### Sign-in with Discord
+
+Optional, per target, after the steps above. Staging and Production use their own bot
+application and therefore different values.
+
+1. Owner: open the application in the [Discord Developer Portal](https://discord.com/developers/applications)
+   → **OAuth2** → **Redirects** and save the address for the target:
+   `http://localhost:13100/api/auth/discord/callback` (Staging) or
+   `https://gamerhq.app/api/auth/discord/callback` (Production).
+2. `sign-in.sh TARGET enable`: asks for the application ID and the client secret, checks
+   both with Discord, then restarts that bot and that website once. Expect
+   `SIGN_IN_ENABLED`; otherwise the previous settings return.
+3. Test: open `/me`, sign in and compare with **My Progression**.
+
+**Reset Secret** in the portal invalidates the old client secret; the bot's token is a
+different value and stays valid. The secret is stored in `site.env` of the target only.
+
+### Production
+
+After the owner accepted Staging:
 
 6. A bot release with the public API is live (workflow **Production release**).
 7. `bot-api-production.sh enable`: same image, one restart, no database change. Expect
@@ -80,6 +100,7 @@ Production, after the owner accepted Staging:
 | `gamerhq-web-release TARGET rollback` | previous website version |
 | `gamerhq-web-release TARGET apply-settings` | restart with changed settings files |
 | `gamerhq-web-release production take-down` | close the site to the public, bot untouched |
+| `sign-in.sh TARGET status` / `disable` | reads only / sign-in off (restarts that bot and website once) |
 | `bot-api-TARGET.sh disable` | API off, secret removed (restarts that bot once) |
 | `install.sh COMMIT --uninstall` | remove both websites, account and key |
 
