@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Staging gets the full game library** (owner 2026-12-23): Staging runs in two-server mode, where startup skipped the game catalog, so it kept the old 60-game library and could not show the 142 games Production offers. Startup now adds missing library games there too (hidden, without roles or chats). Owner steps: [Bring Staging closer to Production](docs/SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Production startup is unchanged.
 - **Fix: `/server manage` answers Discord first**: the menu claims its private reply before any other work. An expired interaction (`404 / 10062`) is logged in one line with its age, and an error message that can no longer be delivered does not raise a second error.
 - **Fix: private `#bot-log` accepts the linked GamerHQ Staff role**: the template opens private areas to that role, but change notices then treated the channel as unsafe and were never delivered. If the channel is unavailable, the log and **Server Check** now name the reason, and the log says it once instead of every minute.
 - **No more private `#my-events` channels** (owner decision 2026-12-23): the channel reappeared in Production after the channel-type fix (its synchronization had been failing since November). One channel per event owner is too many; the **My Events** button is enough. The 30-second loop now removes existing bot-created `my-events` channels (marker-verified) and creates no new ones.
