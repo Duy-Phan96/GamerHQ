@@ -231,16 +231,6 @@ class ChooseRolesHubView(discord.ui.View):
     async def personal_details(self, interaction: discord.Interaction, button: discord.ui.Button):
         await open_roles_preferences(interaction)
 
-    @discord.ui.button(
-        label="Pick Main Game",
-        emoji="🕹️",
-        style=discord.ButtonStyle.primary,
-        custom_id="gamerhq:roles:main-game",
-    )
-    async def pick_main_game(self, interaction: discord.Interaction, button: discord.ui.Button):
-        from cogs.main_game import open_main_game
-        await open_main_game(interaction)
-
 
 class RoleSuggestionView(discord.ui.View):
     def __init__(self):
