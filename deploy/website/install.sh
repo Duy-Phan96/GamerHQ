@@ -62,6 +62,9 @@ if [[ "$MODE" == --settings ]]; then
     ask GAMERHQ_LEGAL_COUNTRY 'Country'
     ask GAMERHQ_LEGAL_EMAIL 'Email address'
     ask GAMERHQ_LEGAL_HOSTING 'Server provider (company name and country)'
+    optional() { local value; read -r -p "$2 (optional, Enter skips): " value; [[ -z "$value" ]] || printf '%s=%s\n' "$1" "$value" >> "$NEW"; }
+    optional GAMERHQ_LEGAL_PHONE 'Phone number'
+    optional GAMERHQ_LEGAL_VAT_ID 'VAT ID or Wirtschafts-ID'
     install -d -o root -g root -m 700 "$(dirname "$SETTINGS")"
     install -o root -g root -m 600 "$NEW" "$SETTINGS"
     echo WEB_SETTINGS_SAVED

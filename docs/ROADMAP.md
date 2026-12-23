@@ -225,23 +225,15 @@ they can do on the server, perhaps more. Code: `Duy-Phan96/gamerhq-web` (guide t
 | --- | --- |
 | Landing page, event calendar, game library, opt-in leaderboard and streamer cards, legal pages | On Staging, tested by the owner 2026-12-23 |
 | Sign-in with Discord, own progress, profile with games and member card | On Staging, tested by the owner 2026-12-23 |
-| Events: join, leave, invitations, reminders (#764) | Built; next website release to Staging |
-| Requests: tickets, event ideas, applications, suggestions, games (#766) | Built; next website release to Staging |
-| Faster saving of many choices | Built; ships with the same step |
+| Events, requests, faster saving, member cards, looking for players now (#764, #766, #769–#771) | Built; next website release to Staging, then the owner's test |
 
-Next, in this order (owner 2026-12-23):
+Next (owner 2026-12-23): finish these four and open [gamerhq.app](https://gamerhq.app) to
+the public, connected to the Production bot.
 
-1. **Member cards** (built, in review): signed-in members browse the cards of others with rank, level, games,
-   platforms and achievements. Everyone can hide their own card.
-2. **Find teammates** (built, in review): choose a game and see who plays it, on which platform and who is
-   looking for people now.
-
-Later (owner 2026-12-23), order open:
-
-3. **Game pages**: one page per game with players, next events and the link to its channel.
-4. **Achievement gallery**: all achievements with the own progress and what is missing for the next rank.
-5. **Game night vote**: members vote what is played next, and the result becomes an event.
-6. **Personal start page**: next events, invitations and progress at a glance after signing in.
+1. **Game pages**: one page per game with players, next events and the link to its channel.
+2. **Achievement gallery**: all achievements with the own progress and what is missing for the next rank.
+3. **Game night vote**: members vote what is played next, and the result becomes an event.
+4. **Personal start page**: next events, invitations and progress at a glance after signing in.
 
 Still open from the first proposal: Dailies and XP history, editing the own streamer card.
 Not planned: Discord messages on the website; a link opens Discord in a new tab (owner 2026-12-23).
