@@ -72,8 +72,8 @@ application and therefore different values.
    both with Discord, then restarts that bot and that website once. Expect
    `SIGN_IN_ENABLED`; otherwise the previous settings return.
 3. Test: open `/me`, sign in and compare with **My Progression**.
-4. `sign-in.sh TARGET edit-on`: members may also change their own profile. Needs a bot and
-   a website version with that feature. Expect `PROFILE_EDIT_ENABLED`; `edit-off` goes back
+4. `sign-in.sh TARGET edit-on`: members may also change their own profile, join events and
+   send requests. Needs a bot and a website version with these features. Expect `PROFILE_EDIT_ENABLED`; `edit-off` goes back
    to looking only.
 
 **Reset Secret** in the portal invalidates the old client secret; the bot's token is a
@@ -118,5 +118,8 @@ Rehearsed on a disposable machine with Docker 29, the bot image with a stand-in 
 Discord, and the real website image: both connections on and off, restore after a failing
 bot, installation with a real SSH login, Staging before Production, wrong checksum, wrong
 commit, an archive carrying the bot's tag, unhealthy version, rollback, redirects and HTTPS
-with a local certificate. **Not checked:** the rootless Staging daemon (a normal daemon
-stood in), AlmaLinux 9 with SELinux enforcing, the provider firewall and a real certificate.
+with a local certificate.
+
+Confirmed on the real server by the owner on 2026-12-23, Staging only: installation, website
+release, SELinux enforcing without a denial, sign-in with Discord, `edit-on` and saving a profile.
+**Not checked yet:** rollback on the real server, the provider firewall and a real certificate.
