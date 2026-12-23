@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc55] - 2026-12-23
+
+Host-only on the RC54 image; Skills unchanged. Only the code of #767 on RC54.
+
+- **Fix: Event Manager health stuck on a deleted event whose chat channel is gone** (#767): the imported, deleted event `event:series-1` kept refreshing its retained area after its channel had been removed in Discord; every refresh failed (*The previously bound event channel is missing*) and Skill health stayed *requires attention*. **Clean Up Event** does not offer imported events. For an event area with chat off, the Host now closes the area once the channel list confirms the channel (and its marker) is gone; nothing is created or deleted in Discord.
+
 ## [1.0.0-beta.2-rc54] - 2026-12-23
 
 Host-only on the RC53 image; Skills unchanged. Only the code of #757 and #758 on RC53.
