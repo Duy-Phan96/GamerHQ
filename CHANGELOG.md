@@ -2,7 +2,6 @@
 
 ## [Unreleased]
 
-- **Fix: health stuck on a deleted event whose chat channel is gone** (2026-12-23): Event Manager keeps refreshing the retained chat area of a deleted event. Imported events (Production `event:series-1`) are not offered under **Clean Up Event**, and when their channel had been removed in Discord the refresh failed forever (*The previously bound event channel is missing*), keeping Skill health at *requires attention*. For an event area with chat off, the Host now closes the area once the authoritative channel list confirms the channel (and its marker) is gone; nothing is created or deleted in Discord. No database migration.
 - **Staging gets the full game library** (owner 2026-12-23): Staging runs in two-server mode, where startup skipped the game catalog, so it kept the old 60-game library and could not show the 142 games Production offers. Startup now adds missing library games there too (hidden, without roles or chats). Owner steps: [Bring Staging closer to Production](docs/SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Production startup is unchanged.
 - **Documentation**: new [platform overview](docs/PLATFORM_OVERVIEW.md) for the website and app projects (product, data model, Web API, gaps); README, roadmap, architecture, commands and Web API reference brought to the RC51 state. No code change.
 - **Rules gate and tutorial for new members** (owner decision 2026-12-21; **frozen the same day**: no menu entry, gate stays off, redesign follows). Owner-only `/server manage` → **Members** → **Rules Gate & Tutorial** → **Preview Enable** → **Confirm Enable** creates the roles *📜 Rules Pending* and *🌱 New Member* (no permissions) and `#🎓・tutorial` in START HERE with a pinned panel (**Accept Rules**, **Take the Tour**, **Finish Tutorial**). While the gate is on, new members first see only rules, welcome, guide and the tutorial; **Accept Rules** opens the server, **Finish Tutorial** hides the tutorial again. Existing members are not affected; **Turn Off** releases everyone. New public channels are hidden for Rules Pending automatically. See `docs/NEWCOMER_GATE.md`.
@@ -14,6 +13,12 @@
 - **Server setup for the public website** (owner 2026-12-22, not run yet): scripts for the private connection between bot and website, the website containers (Staging first, then Production) and HTTPS. `compose.yaml`, database and bot behaviour stay unchanged. See `docs/WEBSITE_SERVER.md`.
 - **Members can change their profile on the website** (owner 2026-12-23): games, platforms, hobbies, notifications, optional age and gender, About Me texts and the website leaderboard, through the same services as in Discord. Off unless `GAMERHQ_PUBLIC_API_MEMBER_WRITES=true`. No database migration.
 - **Sign-in with Discord for the website** (owner 2026-12-23): `deploy/website/sign-in.sh` switches it on or off per target, checks the application with Discord first and restores the previous settings if a step fails. No database migration.
+
+## [1.0.0-beta.2-rc55] - 2026-12-23
+
+Host-only on the RC54 image; Skills unchanged. Only the code of #767 on RC54.
+
+- **Fix: Event Manager health stuck on a deleted event whose chat channel is gone** (#767): the imported, deleted event `event:series-1` kept refreshing its retained area after its channel had been removed in Discord; every refresh failed (*The previously bound event channel is missing*) and Skill health stayed *requires attention*. **Clean Up Event** does not offer imported events. For an event area with chat off, the Host now closes the area once the channel list confirms the channel (and its marker) is gone; nothing is created or deleted in Discord.
 
 ## [1.0.0-beta.2-rc54] - 2026-12-23
 

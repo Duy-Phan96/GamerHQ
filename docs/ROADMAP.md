@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-23 · Production `1.0.0-beta.2-rc54` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-23 · Production `1.0.0-beta.2-rc55` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC55 `1.0.0-beta.2-rc55` | 2026-12-23 | Fix: Event Manager health no longer stuck on a deleted event whose chat channel is gone | Host-only on RC54; [snapshot](development/RC55_RELEASE_SNAPSHOT.md) |
 | RC54 `1.0.0-beta.2-rc54` | 2026-12-23 | Fix: events no longer stuck after a bot restart; no private #my-events channels (the My Events button stays); `/server manage` opens reliably; #bot-log works with the Staff role | Host-only on RC53; [snapshot](development/RC54_RELEASE_SNAPSHOT.md) |
 | RC53 `1.0.0-beta.2-rc53` | 2026-12-23 | Fix: channel checks work again with Discord's new channel types; event cards work again while one event is out of sync and show why an action failed | Host-only on RC52; [snapshot](development/RC53_RELEASE_SNAPSHOT.md) |
 | RC52 `1.0.0-beta.2-rc52` | 2026-12-22 | Clearer channel layout (one #events), Join once for recurring events, Say Thanks in fixed meeting places and event chats, release by approval | Skill upgrade Event Manager 0.1.15 on RC51; [snapshot](development/RC52_RELEASE_SNAPSHOT.md) |
@@ -66,8 +67,6 @@ with others, events/LFG, first game, boosting).
 | UX | **Admin UX simplification** step 2 (owner choice 2026-12-21): **Update Server** for the owner, Back on every sub-screen, consistent button words ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | this PR | In develop | Short Staging look; then status per area and dead paths |
 
 ### In develop (next release)
-
-- **Event Manager health after a deleted event lost its channel** (fix 2026-12-23): the Host closes the area of a chat-off event whose channel no longer exists instead of waiting for a review that no button offers. Next fix release.
 
 - **Staging closer to Production** (owner 2026-12-23): Staging startup now loads the full game library (it was stuck at 60 games). Owner clicks on Staging: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production).
 
