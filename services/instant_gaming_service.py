@@ -7,6 +7,7 @@ from services.operation_context import fetch_message
 from services.onboarding_service import alias, START_AREA, is_staff, unique
 from services.staff_access import is_mapped
 from services.server_service import ServerMessageError, upsert_fixed_message
+from services.guild_channels import fetch_channels as _fetch_guild_channels
 
 async def tracked_edit(channel, **kwargs):
     from services.channel_change_service import edit
@@ -102,7 +103,7 @@ async def ensure_affiliate_category(guild):
     elif category.overwrites != rights:
         known_ids = {c.id for name in ('ig-purchases', 'ig-buyer-ranking')
                      if (c := resolve(guild, name, mapped_only=True))}
-        children = [c for c in await guild.fetch_channels() if getattr(c, 'category_id', None) == category.id]
+        children = [c for c in await _fetch_guild_channels(guild) if getattr(c, 'category_id', None) == category.id]
         if any(c.id not in known_ids and c.overwrites == category.overwrites for c in children):
             log.warning('Affiliate Stats has unknown permission-synced children; parent retained for owner review. Managed feeds can still be repaired.')
         else:

@@ -5,6 +5,7 @@ identity. It is counted, never modeled as a normal channel or assigned ACLs.
 This is not a complete Games audit or an upstream dependency patch.
 """
 import discord
+from services.guild_channels import fetch_channels as _fetch_guild_channels
 
 
 class ChannelInventory(list):
@@ -70,7 +71,7 @@ async def fetch(guild, *, bound_ids=()):
     if type(guild) is discord.Guild and discord.__version__ == "2.7.1":
         result = project(guild, await guild._state.http.get_all_guild_channels(guild.id))
     else:
-        result = ChannelInventory(await guild.fetch_channels())
+        result = ChannelInventory(await _fetch_guild_channels(guild))
     result.verify_bindings(*bound_ids)
     return result
 

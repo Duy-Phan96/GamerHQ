@@ -1418,9 +1418,18 @@ class EventManager(commands.Cog):
                             view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
                 if member_message is not None:
                     await self.finish(interaction, event_id, member_message, after_member_change=True)
-            except (ValueError, PermissionError, RuntimeError, ManagementConflictError):
-                await interaction.followup.send("This public event is no longer available or the action could not be completed.",
-                    ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+            except (ValueError, PermissionError, RuntimeError, ManagementConflictError) as error:
+                # Log why, so a failing card action can be diagnosed (2026-12-22:
+                # Join/Share failed in Production without any trace).
+                logging.getLogger(__name__).warning(
+                    "Public event card action failed action=%s guild=%s error=%s detail=%s",
+                    public[1], interaction.guild.id, type(error).__name__, str(error)[:200])
+                text = "This public event is no longer available or the action could not be completed."
+                if isinstance(error, (ValueError, PermissionError)) and str(error):
+                    # These messages are written for members (e.g. "This session has
+                    # changed…", "Event Manager is not ready…").
+                    text = str(error)[:1500]
+                await interaction.followup.send(text, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
             return
         card = re.fullmatch(r"gamerhq:event:(manage|voice|invitation):[0-9a-f]{32}", custom_id)
         if card and not interaction.response.is_done() and interaction.guild and interaction.message:
