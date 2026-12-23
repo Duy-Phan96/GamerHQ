@@ -1,4 +1,4 @@
-"""Member cards for signed-in members on the website: browse, open one, hide the own.
+"""Member cards for signed-in members on the website: browse, open one, hide the own, look for players.
 
 Shows only what the card in #membercards already shows, plus rank, level and achievements
 (owner 2026-12-23). Every member can hide their card here; the card in Discord stays.
@@ -13,7 +13,7 @@ from database import member_profiles as store
 from hosts.gamerhq import public_api
 from hosts.gamerhq.public_api import Refused, _iso
 from services import profile_directory_service as directory
-from services import progression_ranks, website_consent
+from services import looking_now, progression_ranks, website_consent
 from services.role_service import ROLE_GROUPS
 
 log = logging.getLogger(__name__)
@@ -44,11 +44,19 @@ class Cards:
         self.bot, self.expires, self.cards = bot, 0.0, []
 
     async def all(self, guild):
-        if time.monotonic() < self.expires:
-            return self.cards
+        if time.monotonic() >= self.expires:
+            await self._build(guild)
+        # An entry can end while the list is still kept.
+        now = _iso(int(time.time()))
+        return [{**card, "now": None} if card["now"] and card["now"]["until"] <= now else card for card in self.cards]
+
+    async def _build(self, guild):
         ladder = progression_ranks.display_ladder(
             await progression_ranks.load_ladder(self.bot.skill_runtime, guild.id))
-        games = [(int(game["role_id"]), game["name"]) for game in db.get_selector_games()]
+        selectable = db.get_selector_games()
+        games = [(int(game["role_id"]), game["name"]) for game in selectable]
+        names = {game["id"]: game["name"] for game in selectable}
+        looking = looking_now.current(guild)
         platforms = _platforms(guild)
         hidden = {member.id for member in website_consent.members(website_consent.CARD_HIDDEN, guild)}
         cards = []
@@ -58,20 +66,24 @@ class Cards:
                 continue
             held = {role.id for role in member.roles}
             rank = next((rank.name for rank in reversed(ladder) if rank.role_id in held), None)
+            game_id, until = looking.get(member.id, (None, 0))
             cards.append({
                 "id": str(record["message_id"]), "name": member.display_name, "rank": rank,
                 "games": [name for role_id, name in games if role_id in held],
                 "platforms": [label for role_id, label in platforms if role_id in held],
                 "lookingFor": record["looking_for"],
+                "now": {"game": names[game_id], "until": _iso(until)} if game_id in names else None,
             })
         self.cards = sorted(cards, key=lambda card: card["name"].casefold())
         self.expires = time.monotonic() + CACHE_SECONDS
-        return self.cards
 
     async def read(self, guild, member, _body):
         record = store.get(guild.id, member.id)
         own = str(record["message_id"]) if record and record["state"] == "published" else None
+        held = {role.id for role in member.roles}
         return {"visible": not website_consent.given(website_consent.CARD_HIDDEN, member), "own": own,
+                "games": [{"id": str(game["id"]), "name": game["name"]} for game in db.get_selector_games()
+                          if int(game["role_id"]) in held],
                 "cards": await self.all(guild)}
 
     async def read_one(self, guild, _member, card_id):
@@ -95,4 +107,21 @@ class Cards:
         if not isinstance(body, dict) or set(body) != {"visible"} or not isinstance(body["visible"], bool):
             raise Refused(400, "invalid", "This change is not valid.")
         website_consent.set_consent(website_consent.CARD_HIDDEN, member, not body["visible"])
+        self.expires = 0.0
+
+    async def look(self, guild, member, body):
+        """Start or stop looking for players in one of the member's own games."""
+        if not isinstance(body, dict) or set(body) != {"game", "hours"}:
+            raise Refused(400, "invalid", "This change is not valid.")
+        if body["game"] is None:
+            looking_now.stop(guild.id, member.id)
+        else:
+            if type(body["hours"]) is not int or body["hours"] not in looking_now.HOURS:
+                raise Refused(400, "invalid", "This change is not valid.")
+            held = {role.id for role in member.roles}
+            game = next((game for game in db.get_selector_games()
+                         if str(game["id"]) == body["game"] and int(game["role_id"]) in held), None)
+            if game is None:
+                raise ValueError("The member does not have this game.")
+            looking_now.start(member, game["id"], body["hours"])
         self.expires = 0.0

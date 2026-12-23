@@ -184,9 +184,10 @@ level and achievements. Members without a posted card, or who hid theirs, are mi
 
 | Route | Answer or body |
 | --- | --- |
-| `GET /public/v1/me/members` | `{"visible", "own", "cards": [{"id", "name", "rank", "games", "platforms", "lookingFor"}]}`; `own` is the ID of the member's own card or `null` |
+| `GET /public/v1/me/members` | `{"visible", "own", "games", "cards": [{"id", "name", "rank", "games", "platforms", "lookingFor", "now"}]}`; `own` is the ID of the member's own card or `null`, `games` the own games with ID, `now` is `{"game", "until"}` while that member is looking for players |
 | `GET /public/v1/me/members/{id}` | One card, also with `about`, `interests`, `since`, `level`, `achievements` and `url` (the card in Discord). `404 gone` if it is no longer there |
 | `PUT /public/v1/me/card` | `{"visible": false}` hides the own card on the website at once. The card in Discord stays |
+| `PUT /public/v1/me/looking` | `{"game": "12", "hours": 2}` lists the member as looking for players in one of their own games for 1, 2 or 4 hours; `{"game": null, "hours": null}` ends it. Nothing is posted in Discord |
 
 A card is named by its Discord message, never by the member's ID. The list is cached for 30 seconds.
 

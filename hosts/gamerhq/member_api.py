@@ -195,6 +195,6 @@ def add_routes(app, *, bot, guild_id, client_id):
     cards = member_cards.Cards(bot)
     app.router.add_get("/public/v1/me/members", route(cards.read, write=False))
     app.router.add_get(r"/public/v1/me/members/{card:\d+}", route(cards.read_one, write=False))
-    writes["card"] = cards.save
+    writes.update(card=cards.save, looking=cards.look)
     for name, action in writes.items():
         app.router.add_put(f"/public/v1/me/{name}", route(action, write=True))

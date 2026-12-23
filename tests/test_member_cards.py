@@ -1,4 +1,5 @@
 """Signed-in members browse member cards on the website and can hide their own."""
+import time
 import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -8,7 +9,7 @@ import test_member_api as fixtures
 from database import member_profiles as store
 from hosts.gamerhq import member_cards, public_api
 from services import profile_directory_service as directory
-from services import website_consent
+from services import looking_now, website_consent
 
 
 class MemberCardTests(unittest.IsolatedAsyncioTestCase):
@@ -57,7 +58,7 @@ class MemberCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((body["visible"], body["own"]), (True, "7001"))
         self.assertEqual([card["name"] for card in body["cards"]], ["Fixture", "Luna"])
         self.assertEqual(body["cards"][1], {"id": "7002", "name": "Luna", "rank": "Bronze",
-                                            "games": ["Example Game"], "platforms": [], "lookingFor": "Mates"})
+                                            "games": ["Example Game"], "platforms": [], "lookingFor": "Mates", "now": None})
 
     async def test_one_card_adds_level_and_achievements_but_no_xp(self):
         card = await self.get("members/7002")
@@ -78,6 +79,26 @@ class MemberCardTests(unittest.IsolatedAsyncioTestCase):
         await self.put("card", {"visible": True})
         self.assertEqual(len((await self.get())["cards"]), 2)
         await self.put("card", {"visible": "no"}, 400)
+
+    async def test_looking_for_players_ends_by_itself(self):
+        game = str(self.game["id"])
+        await self.put("looking", {"game": game, "hours": 2}, 409)  # not one of the member's games
+        self.member.roles.extend(self.other.roles)
+        await self.put("looking", {"game": game, "hours": 3}, 400)
+        await self.put("looking", {"game": game, "hours": 2})
+        body = await self.get()
+        self.assertEqual(body["games"], [{"id": game, "name": "Example Game"}])
+        self.assertEqual(body["cards"][0]["now"]["game"], "Example Game")
+        self.assertIsNone(body["cards"][1]["now"])
+        later = time.time() + 2 * 3600 + 1
+        with patch.object(looking_now.time, "time", return_value=later):
+            self.assertIsNone((await self.get())["cards"][0]["now"])  # even from the kept list
+            self.assertEqual(looking_now.current(self.guild), {})
+        await self.put("looking", {"game": None, "hours": None})
+        self.assertIsNone((await self.get())["cards"][0]["now"])
+        await self.put("looking", {"game": game, "hours": 1})
+        self.member.joined_at = datetime(2026, 12, 20, tzinfo=timezone.utc)
+        self.assertEqual(looking_now.current(self.guild), {})
 
     async def test_members_who_left_or_rejoined_are_missing(self):
         self.other.joined_at = datetime(2026, 12, 20, tzinfo=timezone.utc)

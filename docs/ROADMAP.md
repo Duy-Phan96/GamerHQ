@@ -232,7 +232,7 @@ Next, in this order (owner 2026-12-23):
 
 1. **Member cards** (built, in review): signed-in members browse the cards of others with rank, level, games,
    platforms and achievements. Everyone can hide their own card.
-2. **Find teammates**: choose a game and see who plays it, on which platform and who is
+2. **Find teammates** (built, in review): choose a game and see who plays it, on which platform and who is
    looking for people now.
 
 Later (owner 2026-12-23), order open:

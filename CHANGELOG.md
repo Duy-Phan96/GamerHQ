@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Looking for players on the website** (owner 2026-12-23): a signed-in member can show for 1, 2 or 4 hours that they look for players in one of their games. Other signed-in members see it on the member cards; nothing is posted in Discord. No database migration.
 - **Member cards on the website** (owner 2026-12-23): signed-in members can browse the cards from `#membercards`, with rank, level and achievements. Everyone can hide their own card there; the choice ends when they leave the server. Same switch as the profile. No database migration.
 - **Faster saving of many choices** (owner 2026-12-23): more than two game or profile choices saved together now go to Discord as one change instead of one request, and one member card refresh, per role. Applies to the website and the game selection in Discord. No database migration.
 - **Fix: health stuck on a deleted event whose chat channel is gone** (2026-12-23): Event Manager keeps refreshing the retained chat area of a deleted event. Imported events (Production `event:series-1`) are not offered under **Clean Up Event**, and when their channel had been removed in Discord the refresh failed forever (*The previously bound event channel is missing*), keeping Skill health at *requires attention*. For an event area with chat off, the Host now closes the area once the authoritative channel list confirms the channel (and its marker) is gone; nothing is created or deleted in Discord. No database migration.
