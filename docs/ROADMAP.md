@@ -102,7 +102,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Frozen | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Built, frozen | Redesign first: show what members can do, not a channel list (see *Ideas*) |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Built, off until turned on | After the release: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
-| Now | **Member list by main game** (owner 2026-12-23): members pick a main game in their profile and the member list is grouped by it; without one the rank stays | — | Built, Staging check open | Apply Template on Staging, then look at a profile and the member list. [Details](SERVER_STRUCTURE.md#member-list-by-main-game) |
+| Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
 | Later | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | — | Planned, not started | [Notes](#remove-the-level-cap) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
@@ -132,11 +132,12 @@ Owner idea 2026-12-23, after an example from another server ("Welcome to …, pl
 
 ## Member list by main game
 
-Owner idea 2026-12-23, built the same day: see [Member list by main game](SERVER_STRUCTURE.md#member-list-by-main-game).
+**Frozen (owner decision 2026-12-23): the member list stays grouped by rank.** Do not rebuild or release without a new owner decision.
 
-- Decided: Staff and Moderator stay on top, members without a main game stay under their rank, groups exist only for picked games (at most 25).
-- Not a release candidate before the Staging check: **Apply Template**, then look at one profile and the member list.
-- Later: choose the main game on the website.
+- Idea: members pick a main game in their profile and the member list is grouped by it, with ranks as fallback.
+- Built in #777 (commit `768c0d6`) and removed from `develop` again before any release. #778 (closed) let the most picked games get the groups.
+- Why it does not scale: each group needs its own role, because members hold several game roles and Discord groups by the highest one. Discord allows 250 roles per server, so not every game can have a group on a large server.
+- To resume: revert the removal commit, take the ranking from #778, decide on an "Other Games" group for the rest, then do the Staging check.
 
 ## Remove the level cap
 

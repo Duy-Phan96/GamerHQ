@@ -30,7 +30,7 @@ confirmed changes applied. The response asks the member to reopen and review.
 
 ## Visible Choose Your Roles page
 
-1. **Profile Settings** — Update Profile for correcting personal joining details; Pick Main Game for the member-list group.
+1. **Profile Settings** — Update Profile for correcting personal joining details.
 2. **Gaming Setup** — “Choose your platforms”; PC, PlayStation, Xbox, Nintendo, Mobile.
 3. **Interests & Notifications** — Community Events, Stream Updates, Giveaways,
    Gaming News, Gaming Deals.
