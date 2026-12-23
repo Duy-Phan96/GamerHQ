@@ -12,12 +12,12 @@ import time
 import discord
 
 from database import db
-from services.newcomer_gate import everyone_can_view, link
+from services.onboarding_service import shown_name
 from services.server_service import ServerMessageError
 
 DEFAULT_TEXT = (
     '👋 Welcome to {server}, {member}!\n'
-    'Have a look at {guide} to get started. Enjoy, and ask anytime!'
+    'Have a look at {guide} to get started. Have fun and ask any time!'
 )
 MAX_TEXT = 1000
 CHANNEL_FIELDS = ('rules', 'choose-your-games', 'choose-your-roles', 'introductions', 'general',
@@ -62,6 +62,21 @@ def set_text(guild, text):
     if unknown:
         raise ServerMessageError('Unknown placeholder: ' + ', '.join('{' + name[:40] + '}' for name in unknown[:5]))
     db.set_setting(text_key(guild), '' if text == DEFAULT_TEXT else text)
+
+
+def link(guild, name):
+    from services.community_structure_service import core_channel
+    try:
+        channel = core_channel(guild, name)
+    except (ServerMessageError, ValueError):
+        channel = None
+    return channel.mention if channel else f'#{shown_name(name)}'
+
+
+def everyone_can_view(guild, channel):
+    """What a member with only @everyone sees."""
+    override = channel.overwrites_for(guild.default_role).view_channel
+    return guild.default_role.permissions.view_channel if override is None else override
 
 
 def render(guild, member):
