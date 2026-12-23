@@ -6,7 +6,7 @@ GET, and only fields that every visitor of the website may see. It never returns
 member IDs or Discord resource IDs, and member names only for members
 who agreed to appear on the website. The one personal route,
 /public/v1/me, answers only for the member whose Discord sign-in it can verify.
-With its own switch, member_api.py lets that member change their own profile.
+With its own switch, member_api.py lets that member change their own profile, join events and send requests.
 See docs/public-api.md.
 """
 from __future__ import annotations
@@ -31,6 +31,13 @@ log = logging.getLogger(__name__)
 CACHE_SECONDS = 30
 DISCORD_IDENTITY_URL = "https://discord.com/api/v10/oauth2/@me"
 SIGN_IN_HEADER = "X-Discord-Access-Token"
+
+
+class Refused(Exception):
+    """A request the member can understand and repeat."""
+
+    def __init__(self, status, code, message):
+        self.status, self.code, self.message = status, code, message
 
 
 def _iso(timestamp):
