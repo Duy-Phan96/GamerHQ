@@ -510,6 +510,8 @@ class GamerHQManagedResources:
         # Keep allowPublic as the existing discovery authorization; do not
         # change the public-area contract for unrelated Skills.
         area_visibility = "private" if self.skill_id == "event-manager" else visibility
+        if self.skill_id == "event-manager" and not chat_enabled and await self._close_missing_area(key, parent):
+            return None
         members = await self._members(member_ids)
         with self._claim(key, "text") as (state, save):
             if state.get("retired") or state.get("retiring"):
@@ -570,6 +572,39 @@ class GamerHQManagedResources:
             state["synchronizationPending"] = False
             save()
             return {"channelId": str(channel.id), "messageId": str(message.id), "resourceKey": key}
+
+    async def _close_missing_area(self, key, parent):
+        """Close a chat-disabled event area whose bound channel no longer exists.
+
+        Event Manager keeps refreshing the retained area of a deleted (or chat-off)
+        event, including imported events that Clean Up Event does not accept. When
+        that channel was removed in Discord, recreating it would be wrong and the
+        refresh failed forever (2026-12-23: Production event:series-1). Only a
+        verified absence (authoritative inventory, no channel with the marker) is
+        closed; nothing is created or deleted in Discord.
+        """
+        with db.connect() as conn:
+            row = conn.execute("SELECT state_json FROM skill_managed_resources WHERE guild_id=? AND skill_id=? "
+                               "AND resource_key=? AND kind='text'", (self.guild.id, self.skill_id, key)).fetchone()
+        current = json.loads(row["state_json"]) if row else {}
+        if not (current.get("retired") or current.get("channelId")):
+            return False
+        with self._claim(key, "text", reserve=False) as (state, save):
+            if state.get("retired"):
+                return True
+            if not state.get("channelId") or state.get("creating") or state.get("retiring"):
+                return False
+            channels = await channel_inventory.fetch(self.guild, bound_ids=(parent.id, state["channelId"]))
+            if any(c.id == state["channelId"] or (isinstance(c, discord.TextChannel) and c.topic == state["marker"])
+                   for c in channels):
+                return False
+            for field in ("channelId", "messageId", "synchronizationPending", "messagePending"):
+                state.pop(field, None)
+            state.update(retired=True, reserved=False, members={})
+            save()
+        logging.getLogger(__name__).warning("Closed event area whose channel no longer exists guild=%s skill=%s key=%s",
+                    self.guild.id, self.skill_id, key)
+        return True
 
     async def retire_area(self, *, key):
         """Retire only this Skill's native, identity-bound event area."""

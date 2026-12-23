@@ -66,6 +66,8 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Event Manager health after a deleted event lost its channel** (fix 2026-12-23): the Host closes the area of a chat-off event whose channel no longer exists instead of waiting for a review that no button offers. Next fix release.
+
 - **Staging closer to Production** (owner 2026-12-23): Staging startup now loads the full game library (it was stuck at 60 games). Owner clicks on Staging: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production).
 
 - **Events stuck after a bot restart** (fix 2026-12-23): a synchronization claim left by a stopped process blocked one event forever and kept Event Manager health at *requires attention*; the Host now clears such claims safely. Small, no database migration. Staging check, then next release.
