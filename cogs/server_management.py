@@ -14,7 +14,7 @@ from skill_runtime.contracts.schedule import DailySchedule, IntervalSchedule, We
 TITLE = ('# ⚙️ GamerHQ Server Management\nChoose an area. Every change shows a preview first.\n'
          '• **Update Server** (owner) — one preview of everything the template sets up, then **Apply Template**\n'
          '• **Server & Structure** — check, set up or repair channels, roles and permissions\n'
-         '• **Members** — onboarding, boosters and support\n'
+         '• **Members** — onboarding, welcome post, boosters and support\n'
          '• **Community Features** — games, Skills (XP, events), pinned messages, lobbies, bots\n'
          '• **Logs** — private server log and owner change log\n'
          '• **Help** — where to find what')
@@ -24,8 +24,9 @@ MANAGE_AREAS = (
     ('Server & Structure', 'Check the server, set up or repair channels and roles, review permissions.', (
         ('Server Check', 'server_check', False), ('Server Structure', 'structure', False),
         ('Roles & Permissions', 'roles', False), ('Host Permission Check', 'host_permissions', True))),
-    ('Members', 'Member onboarding, booster perks and the Support entry.', (
-        ('Member Onboarding', 'member_onboarding', False), ('Server Boosters', 'server_boosters', False),
+    ('Members', 'Member onboarding, welcome post, booster perks and the Support entry.', (
+        ('Member Onboarding', 'member_onboarding', False), ('Welcome Post', 'welcome_post', False),
+        ('Server Boosters', 'server_boosters', False),
         ('Support & Requests', 'support_entries', True)),
         # 'Rules Gate & Tutorial' (rules_gate) frozen by the owner 2026-12-21: the
         # tutorial is being redesigned; the gate stays off and has no menu entry.
@@ -285,6 +286,9 @@ class ManagementView(Menu):
 
     async def server_boosters(self, interaction):
         await open_server_boosters(interaction, self.guild, self.admin_id)
+
+    async def welcome_post(self, interaction):
+        await open_welcome_post(interaction, self.guild, self.admin_id)
 
     async def rules_gate(self, interaction):
         await open_rules_gate(interaction, self.guild, self.admin_id)
@@ -1160,6 +1164,71 @@ class RulesGateConfirmView(Menu):
 
     async def back(self, interaction):
         await open_rules_gate(interaction, self.guild, self.admin_id)
+
+
+async def open_welcome_post(interaction, guild, actor_id, notice=''):
+    from services.welcome_post import status_text
+    content = ((notice + '\n\n') if notice else '') + status_text(guild, interaction.user)
+    await interaction.response.edit_message(content=content[:2000], view=WelcomePostView(guild, actor_id),
+                                            allowed_mentions=discord.AllowedMentions.none())
+
+
+class WelcomePostView(Menu):
+    """Switch and text of the short post for new members."""
+    def __init__(self, guild, actor_id):
+        super().__init__(guild, actor_id)
+        from services.welcome_post import is_enabled
+        if is_enabled(guild):
+            self.action('Turn Off', self.turn_off, style=discord.ButtonStyle.danger)
+        else:
+            self.action('Turn On', self.turn_on, style=discord.ButtonStyle.success)
+        self.action('Edit Text', self.edit_text)
+        self.action('Back to Management', self.back)
+
+    async def turn_on(self, interaction):
+        await self._switch(interaction, True, '✅ New members now get this welcome post.')
+
+    async def turn_off(self, interaction):
+        await self._switch(interaction, False, '✅ The welcome post is off.')
+
+    async def _switch(self, interaction, value, notice):
+        from services.welcome_post import set_enabled
+        if not await check_admin(interaction, self.guild):
+            return
+        try:
+            set_enabled(self.guild, value)
+        except ServerMessageError as exc:
+            notice = f'❌ {exc}'
+        await open_welcome_post(interaction, self.guild, self.admin_id, notice)
+
+    async def edit_text(self, interaction):
+        await interaction.response.send_modal(WelcomePostModal(self.guild, self.admin_id))
+
+    async def back(self, interaction):
+        await interaction.response.edit_message(content=TITLE, view=ManagementView(self.guild, self.admin_id))
+
+
+class WelcomePostModal(discord.ui.Modal, title='Edit Welcome Post'):
+    def __init__(self, guild, actor_id):
+        super().__init__()
+        from services.welcome_post import MAX_TEXT, template
+        self.guild, self.actor_id = guild, actor_id
+        self.text = discord.ui.TextInput(
+            label='Text (empty = default)', style=discord.TextStyle.paragraph, required=False,
+            default=template(guild), max_length=MAX_TEXT,
+            placeholder='{member} {server} {guide} {rules} {choose-your-games}')
+        self.add_item(self.text)
+
+    async def on_submit(self, interaction):
+        from services.welcome_post import set_text
+        if interaction.user.id != self.actor_id or not await check_admin(interaction, self.guild):
+            return
+        try:
+            set_text(self.guild, self.text.value)
+            notice = '✅ Text saved.'
+        except ServerMessageError as exc:
+            notice = f'❌ {exc}'
+        await open_welcome_post(interaction, self.guild, self.actor_id, notice)
 
 
 async def open_server_boosters(interaction, guild, actor_id):

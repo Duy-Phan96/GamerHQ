@@ -259,17 +259,6 @@ and lose it when the boost ends (listener + start-up sync). Only VIP grants made
 the bot are taken back; a VIP role staff gave by hand stays. The bot role must be
 above VIP.
 
-## Member list by main game
-
-Owner wish 2026-12-23 (`services/main_game.py`, `cogs/main_game.py`). **Staging check open.**
-
-- **Pick Main Game** in `#choose-your-roles` stores one Game Library game per member (setting `main_games:<guild>`) and adds the game to their selected games. Removing that game from the selected games, or leaving the server, clears the choice.
-- Discord lists a member under their highest separately displayed role. Order: Staff, Moderator → main games A–Z → ranks. Members without a main game stay under their rank; rank roles are unchanged.
-- Each group is its own role `🕹️ <game>` (`managed_roles` kind `main-game`): no permissions, no colour, not pingable. The normal game roles cannot be used: members hold several, and Discord would always pick the highest one.
-- Roles are created when a game is first picked. A pass every 30 minutes (and Apply Template) deletes empty ones and repairs differences. At most 25 groups, and 5 of Discord's 250 role slots stay free; a further choice is saved and gets its group once a place is free.
-- `progression_structure.order_roles` orders ranks and groups together, so neither ordering undoes the other.
-- **Apply Template** adds the button to the existing post. A customized post is never changed; there the owner adds the *Pick Main Game* action in the pinned-message editor.
-
 ## Feature and channel text
 
 Owner rule 2026-12-21 ([AGENTS.md](../AGENTS.md#documentation-and-release-communication)):
@@ -282,6 +271,7 @@ change the channel text in the same PR as the feature. Where each text lives:
 | `#faq` | `data/faq/faq.md` | Every start |
 | `#rules` | `services/managed_rules.py` | Apply Template / Rules editor |
 | `#welcome` | `services/onboarding_service.py` | Apply Template |
+| Welcome post on join (`#introductions`) | `services/welcome_post.py`, own text under **Members** → **Welcome Post** | On every join while turned on |
 | `#choose-your-roles` | `services/role_panel_service.py` (`ROLE_GROUPS` in `services/role_service.py`) | Apply Template |
 | `#applications` | `services/team_recruitment_board.py` | `/applications configure` |
 | `#event-calendar` | `services/event_calendar.py` (`render`), from the live Event Manager list | Every 30 s when events change; channel created on first sync |

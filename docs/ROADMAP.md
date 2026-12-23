@@ -101,8 +101,8 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Frozen | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Built, frozen | Redesign first: show what members can do, not a channel list (see *Ideas*) |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
-| Later | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with links to the most important channels | — | Planned, not started | [Notes](#welcome-post-for-new-members) |
-| Now | **Member list by main game** (owner 2026-12-23): members pick a main game in their profile and the member list is grouped by it; without one the rank stays | — | Built, Staging check open | Apply Template on Staging, then look at a profile and the member list. [Details](SERVER_STRUCTURE.md#member-list-by-main-game) |
+| Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Built, off until turned on | After the release: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
+| Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
 | Later | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | — | Planned, not started | [Notes](#remove-the-level-cap) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
@@ -124,18 +124,20 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 
 Owner idea 2026-12-23, after an example from another server ("Welcome to …, please go check #rules and pick a role in #… Have fun").
 
-- One short, plain English post per new member, in the channel Discord uses for its own join messages (recommended: `#introductions`).
-- Links: `#rules`, `#choose-your-games`, `#choose-your-roles`. No tutorial and no channel list; the rules gate stays frozen.
-- Suggested: switch and editable text for admins under `/server manage` → **Members**; no post for bots; a limit when many accounts join at once. Settings only, no database migration.
-- When built, check `#welcome`, `#guide` and [ADMIN_MENUS.md](ADMIN_MENUS.md) in the same PR.
+- One short, plain English post per new member, in the channel Discord uses for its own join messages (GamerHQ: `#introductions`; fallback when none is set). Never in a private channel.
+- Default text only points to `#guide` (owner 2026-12-23: keep it simple). No tutorial and no channel list; the rules gate stays frozen.
+- Off by default. Admins switch it and edit the text under `/server manage` → **Members** → **Welcome Post**.
+- Only the new member is pinged. No post for bots, for a member who rejoins within a day, or beyond 5 joins in 10 minutes (limits restart with the bot).
+- No role, channel or permission change, no database migration. Code: `services/welcome_post.py`.
 
 ## Member list by main game
 
-Owner idea 2026-12-23, built the same day: see [Member list by main game](SERVER_STRUCTURE.md#member-list-by-main-game).
+**Frozen (owner decision 2026-12-23): the member list stays grouped by rank.** Do not rebuild or release without a new owner decision.
 
-- Decided: Staff and Moderator stay on top, members without a main game stay under their rank, groups exist only for picked games (at most 25).
-- Not a release candidate before the Staging check: **Apply Template**, then look at one profile and the member list.
-- Later: choose the main game on the website.
+- Idea: members pick a main game in their profile and the member list is grouped by it, with ranks as fallback.
+- Built in #777 (commit `768c0d6`) and removed from `develop` again before any release. #778 (closed) let the most picked games get the groups.
+- Why it does not scale: each group needs its own role, because members hold several game roles and Discord groups by the highest one. Discord allows 250 roles per server, so not every game can have a group on a large server.
+- To resume: revert the removal commit, take the ranking from #778, decide on an "Other Games" group for the rest, then do the Staging check.
 
 ## Remove the level cap
 
@@ -236,6 +238,15 @@ features, connected to the Production bot (RC56). These four are built and follo
 
 Later (owner 2026-12-23, "with time"): show *looking for players now* in more places. The start
 page and the game pages already do; open is a place in Discord, for example the game's channel.
+
+Planned, not started (owner 2026-12-23): **streamer application page**. Streamers apply themselves
+through one link that the owner can promote. The page belongs to an applications area on the
+website. Open questions:
+
+- Consent in the form that GamerHQ may contact the streamer by e-mail: a suggestion, the owner
+  has not decided.
+- Applying without a Discord account or server membership. Today **Apply as Streamer** and the
+  website requests need both. If e-mail addresses are collected, the privacy page has to cover it.
 
 Still open from the first proposal: Dailies and XP history, editing the own streamer card.
 Not planned: Discord messages on the website; a link opens Discord in a new tab (owner 2026-12-23).

@@ -525,10 +525,6 @@ def cleanup_candidates(guild: discord.Guild) -> list[tuple[discord.Role, str]]:
             if normalize_role_name(role.name) in terms:
                 candidates[role.id] = (role, f"legacy alias/duplicate of game {game['name']}")
 
-    # Main-game groups carry the game's name on purpose; services/main_game.py owns them.
-    for row in db.get_managed_roles('main-game'):
-        candidates.pop(int(row['role_id']), None)
-
     # Roles of hidden games (owner wish 2026-12-20): the chat stays hidden with
     # its history; only the member role goes and the game forgets its role_id.
     for game, role in hidden_game_roles(guild):

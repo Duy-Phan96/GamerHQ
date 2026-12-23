@@ -44,8 +44,7 @@ ACTIONS = {
     'GAME_QUICK_U_Z': ('U–Z', 'gamerhq:games:quick:u-z'),
     'GAME_QUICK_OTHER': ('0–9 / Other', 'gamerhq:games:quick:other'),
 }
-HUB_ACTIONS = frozenset({'ROLE_PROFILE', 'ROLE_MEMBERCARD', 'ROLE_PERSONAL', 'ROLE_MAIN_GAME', 'ROLE_SUGGEST',
-                         'STREAMER_ROLE'})
+HUB_ACTIONS = frozenset({'ROLE_PROFILE', 'ROLE_MEMBERCARD', 'ROLE_PERSONAL', 'ROLE_SUGGEST', 'STREAMER_ROLE'})
 from services.team_recruitment_board import ACTIONS as RECRUITMENT_ACTIONS
 ACTIONS.update(RECRUITMENT_ACTIONS)
 from services.role_service import ROLE_GROUPS
@@ -54,7 +53,6 @@ ACTIONS.update({f'ROLE_{option.key}': (option.label, f'gamerhq:preference:base:{
 ACTIONS.update({'ROLE_PROFILE': ('Update Profile', 'gamerhq:roles:select'),
                 'ROLE_MEMBERCARD': ('Preview member card', 'gamerhq:roles:membercard'),
                 'ROLE_PERSONAL': ('Personal Details', 'gamerhq:roles:personal'),
-                'ROLE_MAIN_GAME': ('Pick Main Game', 'gamerhq:roles:main-game'),
                 'ROLE_SUGGEST': ('Suggest Role', 'gamerhq:roles:suggest'),
                 'ROLE_english': ('English', 'gamerhq:preference:base:english'),
                 'ROLE_german': ('German', 'gamerhq:preference:base:german'),
@@ -194,7 +192,7 @@ def specs(guild):
     if board:
         keys = message_keys(guild, board)
         mapping = f'managed_channel:{guild.id}:choose-your-roles'
-        result[keys['intro']] = ('Profile Settings', mapping, ['ROLE_PROFILE', 'ROLE_MEMBERCARD', 'ROLE_PERSONAL', 'ROLE_MAIN_GAME', 'ROLE_SUGGEST', 'STREAMER_ROLE'])
+        result[keys['intro']] = ('Profile Settings', mapping, ['ROLE_PROFILE', 'ROLE_MEMBERCARD', 'ROLE_PERSONAL', 'ROLE_SUGGEST', 'STREAMER_ROLE'])
         for section, group, _ in SECTIONS:
             actions = [f'ROLE_{o.key}' for name in (() if section == 'platform' else panel_groups(group)) for o in ROLE_GROUPS[name]]
             if section == 'notifications':
