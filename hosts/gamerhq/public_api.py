@@ -6,7 +6,7 @@ GET, and only fields that every visitor of the website may see. It never returns
 member IDs or Discord resource IDs, and member names only for members
 who agreed to appear on the website. The one personal route,
 /public/v1/me, answers only for the member whose Discord sign-in it can verify.
-With its own switch, member_api.py lets that member change their own profile and join events.
+With its own switch, member_api.py lets that member change their own profile, join events and send requests.
 See docs/public-api.md.
 """
 from __future__ import annotations

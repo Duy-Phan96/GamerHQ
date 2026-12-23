@@ -21,7 +21,7 @@ Disabled by default. Restart the bot after a change.
 | `GAMERHQ_PUBLIC_API_PORT` | Port, default `8081` |
 | `GAMERHQ_PUBLIC_API_SECRET` | 32+ random characters, different from `GAMERHQ_WEB_API_SECRET` |
 | `GAMERHQ_PUBLIC_API_CLIENT_ID` | Application ID of the website's Discord sign-in, set by `deploy/website/sign-in.sh`. Empty: `/public/v1/me` does not exist |
-| `GAMERHQ_PUBLIC_API_MEMBER_WRITES` | `true` lets signed-in members change their own profile and join events, set by `sign-in.sh TARGET edit-on`. Default off: the listener only reads |
+| `GAMERHQ_PUBLIC_API_MEMBER_WRITES` | `true` lets signed-in members change their own profile, join events and send requests, set by `sign-in.sh TARGET edit-on`. Default off: the listener only reads |
 
 Do not publish the port to the internet. In a container, loopback is only reachable from
 inside that container. The owner switches the API on with `deploy/website/bot-api-staging.sh`
@@ -152,6 +152,29 @@ only of events the member belongs to or takes part in. Players are a count, neve
 Success is `{"saved": true}`; `"pending": true` in it means the choice is saved, but Discord access
 still follows. Extra error codes, all `409`: `full`, `paused`, `application` (apply in Discord),
 `host` (a host leaves in Discord, because the event is handed over or removed), `events_off`, `changed`.
+
+### Member requests
+
+Same switch, sign-in and limits (`hosts/gamerhq/member_requests.py`).
+
+`GET /public/v1/me/requests`: the member's last 20 tickets (type, subject, status, link to the
+private chat while the member can open it) and suggestions (title, status), the team positions
+that are open (`applications`), and whether event ideas are possible (`eventRequests`).
+
+`PUT /public/v1/me/requests` with `{"kind", "fields"}`, every field as text:
+
+| `kind` | `fields` | Same as in Discord |
+| --- | --- | --- |
+| `support` | `subject`, `text` | Create Support Ticket, with the text as its first message |
+| `event` | `title`, `game`, `schedule`, `rhythm`, `description` | Suggest an Event |
+| `application` | `position`, `motivation`, `contribution` | Apply as … |
+| `suggestion` | `title`, `idea`, `reason` (can be empty) | Submit Suggestion |
+| `game` | `name` | Suggest Game |
+
+Tickets answer `{"saved": true, "existing": false, "url": "https://discord.com/channels/…"}`.
+`existing: true` means the member already has such an open ticket and the new text was **not**
+sent. Extra error codes: `409 game_exists`, `409 closed` (position), `409 not_ready` (staff has to
+finish the setup), `429 wait` (one event idea per day, three per week).
 
 Errors use `{"code", "message"}`: `401 unauthorized` (website secret),
 `403 sign_in_required` (member token), `503 unavailable`.

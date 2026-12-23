@@ -75,6 +75,26 @@ def card(item):
     return embed
 
 
+async def deliver(guild, author_id, title, content, reason=''):
+    """Save one idea and send its card to staff: 'sent', 'processing' or 'wait'."""
+    channel = inbox(guild)
+    now = int(time.time())
+    with db.connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        duplicate = conn.execute('SELECT staff_message_id FROM suggestions WHERE guild_id=? AND author_discord_id=? AND title=? AND content=? AND reason=? AND created_at>=? ORDER BY id DESC LIMIT 1', (guild.id, author_id, title, content, reason, now-30)).fetchone()
+        if duplicate:
+            return 'sent' if duplicate['staff_message_id'] else 'processing'
+        if conn.execute('SELECT 1 FROM suggestions WHERE guild_id=? AND author_discord_id=? AND created_at>=? LIMIT 1',
+                        (guild.id, author_id, now-30)).fetchone():
+            return 'wait'
+        sid = conn.execute('INSERT INTO suggestions (guild_id,author_discord_id,title,content,reason,created_at,updated_at,staff_channel_id) VALUES (?,?,?,?,?,?,?,?)', (guild.id, author_id, title, content, reason, now, now, channel.id)).lastrowid
+    item = dict(id=sid, author_discord_id=author_id, title=title, content=content, reason=reason, status='NEW')
+    message = await channel.send(embed=card(item), view=StaffSuggestionView(), allowed_mentions=discord.AllowedMentions.none())
+    with db.connect() as conn:
+        conn.execute('UPDATE suggestions SET staff_message_id=? WHERE id=?', (message.id, sid))
+    return 'sent'
+
+
 async def submit(interaction, title, content, reason=''):
     title, content, reason = title.strip(), content.strip(), reason.strip()
     if not interaction.guild or not title or not content or len(title) > 100 or len(content) > 1000 or len(reason) > 1000:
@@ -82,34 +102,15 @@ async def submit(interaction, title, content, reason=''):
         return
     await interaction.response.defer(ephemeral=True)
     try:
-        channel = inbox(interaction.guild)
-        now = int(time.time())
-        with db.connect() as conn:
-            conn.execute('BEGIN IMMEDIATE')
-            duplicate = conn.execute('SELECT staff_message_id FROM suggestions WHERE guild_id=? AND author_discord_id=? AND title=? AND content=? AND reason=? AND created_at>=? ORDER BY id DESC LIMIT 1', (interaction.guild.id, interaction.user.id, title, content, reason, now-30)).fetchone()
-            if duplicate:
-                sid = None
-            elif conn.execute('SELECT 1 FROM suggestions WHERE guild_id=? AND author_discord_id=? AND created_at>=? LIMIT 1',
-                              (interaction.guild.id, interaction.user.id, now-30)).fetchone():
-                sid = None
-            else:
-                cursor = conn.execute('INSERT INTO suggestions (guild_id,author_discord_id,title,content,reason,created_at,updated_at,staff_channel_id) VALUES (?,?,?,?,?,?,?,?)', (interaction.guild.id, interaction.user.id, title, content, reason, now, now, channel.id))
-                sid = cursor.lastrowid
-        if sid is None:
-            text = ('Please wait 30 seconds between suggestions.' if not duplicate else
-                    SUCCESS if duplicate['staff_message_id'] else
-                    'ℹ️ This suggestion is already being processed. If delivery is not confirmed, contact an admin before retrying.')
-            await interaction.followup.send(text, ephemeral=True)
-            return
-        item = dict(id=sid, author_discord_id=interaction.user.id, title=title, content=content, reason=reason, status='NEW')
-        message = await channel.send(embed=card(item), view=StaffSuggestionView(), allowed_mentions=discord.AllowedMentions.none())
-        with db.connect() as conn:
-            conn.execute('UPDATE suggestions SET staff_message_id=? WHERE id=?', (message.id, sid))
+        result = await deliver(interaction.guild, interaction.user.id, title, content, reason)
     except (ServerMessageError, discord.HTTPException, sqlite3.Error):
         log.exception('Suggestion delivery failed in guild %s', interaction.guild.id)
         await interaction.followup.send('❌ Delivery could not be confirmed. Please contact an admin before retrying.', ephemeral=True)
         return
-    await interaction.followup.send(SUCCESS, ephemeral=True)
+    await interaction.followup.send({
+        'sent': SUCCESS, 'wait': 'Please wait 30 seconds between suggestions.',
+        'processing': 'ℹ️ This suggestion is already being processed. If delivery is not confirmed, contact an admin before retrying.',
+    }[result], ephemeral=True)
 
 
 class SuggestionModal(discord.ui.Modal, title='Submit Suggestion'):

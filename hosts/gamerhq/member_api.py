@@ -1,4 +1,4 @@
-"""A signed-in member uses their profile and events from the GamerHQ website.
+"""A signed-in member uses their profile, events and requests from the GamerHQ website.
 
 Part of the public website listener, but off unless
 ``GAMERHQ_PUBLIC_API_MEMBER_WRITES`` is true. Every request carries the member's own
@@ -17,7 +17,7 @@ from aiohttp import web
 
 from database import db
 from database import member_profiles as store
-from hosts.gamerhq import member_events, public_api
+from hosts.gamerhq import member_events, member_requests, public_api
 from hosts.gamerhq.public_api import Refused
 from services import profile_directory_service as directory
 from services import role_service, website_consent
@@ -187,7 +187,10 @@ def add_routes(app, *, bot, guild_id, client_id):
         return handle
 
     app.router.add_get("/public/v1/me/profile", route(read, write=False))
-    read_events, event_writes = member_events.actions(bot)
-    app.router.add_get("/public/v1/me/events", route(read_events, write=False))
-    for name, action in {**WRITES, **event_writes}.items():
+    writes = dict(WRITES)
+    for name, module in (("events", member_events), ("requests", member_requests)):
+        read_action, changes = module.actions(bot)
+        app.router.add_get(f"/public/v1/me/{name}", route(read_action, write=False))
+        writes.update(changes)
+    for name, action in writes.items():
         app.router.add_put(f"/public/v1/me/{name}", route(action, write=True))
