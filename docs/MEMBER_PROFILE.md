@@ -60,6 +60,7 @@ member card**; it is not opt-in. The bot creates and refreshes it.
 | --- | --- |
 | Update Profile | Opens the **About Me** form: about me (400), hobbies and interests (200), looking for (200). Submit saves and refreshes the card. Nothing else to confirm. |
 | Preview member card | Private view of the member's own card with a link to it in `#membercards`. |
+| Pick Main Game | Private picker with one choice from the Game Library, own games first. Groups the member in the member list ([details](SERVER_STRUCTURE.md#member-list-by-main-game)) and shows on the card. |
 | Personal Details | The existing optional age/gender flow (unchanged). |
 
 When cards are written (`profile_directory_service.sync_card`):

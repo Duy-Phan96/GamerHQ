@@ -77,7 +77,7 @@ async def _scan(guild, bot=None, *, messages=True):
         add('Runtime / commands','WARN' if missing else 'PASS','Missing registrations: '+', '.join(sorted(missing)) if missing else f'{len(inventory)} supported commands registered.')
         views = list(getattr(bot,'persistent_views',[]))
         ids = {getattr(child,'custom_id',None) for view in views for child in view.children}
-        required = {'gamerhq:roles:select','gamerhq:roles:membercard','gamerhq:roles:suggest','gamerhq:suggestions:submit','gamerhq:suggestions:ACCEPTED','gamerhq:tickets:create','gamerhq:tickets:take','gamerhq:tickets:wait','gamerhq:tickets:close','gamerhq:offers:electricity'}
+        required = {'gamerhq:roles:select','gamerhq:roles:membercard','gamerhq:roles:main-game','gamerhq:roles:suggest','gamerhq:suggestions:submit','gamerhq:suggestions:ACCEPTED','gamerhq:tickets:create','gamerhq:tickets:take','gamerhq:tickets:wait','gamerhq:tickets:close','gamerhq:offers:electricity'}
         add('Persistent controls','WARN' if not required <= ids else 'PASS','Restart/cog registration needs review.' if not required <= ids else f'{len(views)} persistent views registered; suggestion entry/review available.')
     groups = {
         'start-here': ['welcome','rules','announcements','guide'],

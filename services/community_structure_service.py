@@ -144,7 +144,7 @@ def guide_text(guild):
         '## 🚀 Get started\n'
         f'1. Read **{link("rules")}**.\n'
         f'2. Pick your games in **{link("choose-your-games")}** to see their channels.\n'
-        f'3. Press **Update Profile** in **{link("choose-your-roles")}** and pick your hobbies; your card appears in **{link("membercards")}**.\n'
+        f'3. Press **Update Profile** in **{link("choose-your-roles")}** and **Pick Main Game** to be grouped by it in the member list; your card appears in **{link("membercards")}**.\n'
         f'4. Say hi in **{link("introductions")}**.\n\n'
         '## 🎮 Play together\n'
         f'- **Right now:** post in **{link("gaming-chat")}** and ping the game role.\n'

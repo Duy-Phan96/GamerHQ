@@ -102,7 +102,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Frozen | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Built, frozen | Redesign first: show what members can do, not a channel list (see *Ideas*) |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Later | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with links to the most important channels | — | Planned, not started | [Notes](#welcome-post-for-new-members) |
-| Later | **Member list by main game** (owner 2026-12-23): members pick a main game in their profile and the member list is grouped by it instead of by rank; ranks stay | — | Planned, not started | [Notes](#member-list-by-main-game) |
+| Now | **Member list by main game** (owner 2026-12-23): members pick a main game in their profile and the member list is grouped by it; without one the rank stays | — | Built, Staging check open | Apply Template on Staging, then look at a profile and the member list. [Details](SERVER_STRUCTURE.md#member-list-by-main-game) |
 | Later | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | — | Planned, not started | [Notes](#remove-the-level-cap) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
@@ -131,12 +131,11 @@ Owner idea 2026-12-23, after an example from another server ("Welcome to …, pl
 
 ## Member list by main game
 
-Owner idea 2026-12-23: ranks should no longer be the main focus of the member list, but they stay.
+Owner idea 2026-12-23, built the same day: see [Member list by main game](SERVER_STRUCTURE.md#member-list-by-main-game).
 
-- New step **Pick your main game** when members set up their profile. The member list on the right is then grouped by main game, so everyone sees who plays what.
-- Discord groups a member under their highest separately displayed role. Ranks would no longer be displayed separately; rank roles and the profile display stay.
-- To decide before building: members without a main game, the place of staff and streamers, and the 250-role limit (reuse existing game roles where possible, no second role per game).
-- Changes roles and their order: run **Apply Template** on Staging and check profile and member list there before any release.
+- Decided: Staff and Moderator stay on top, members without a main game stay under their rank, groups exist only for picked games (at most 25).
+- Not a release candidate before the Staging check: **Apply Template**, then look at one profile and the member list.
+- Later: choose the main game on the website.
 
 ## Remove the level cap
 

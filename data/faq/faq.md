@@ -8,6 +8,7 @@
 **How do I earn XP?** Be active: voice with others, events, Dailies, Say Thanks. Everything in {xp-progression}.
 **How do ranks work?** Your level sets your rank, from Bronze IV up to Bronze I, then Silver, Gold, Platinum and Diamond. Master, Grandmaster and Legend are at the top.
 **How do I change my member card?** {choose-your-roles} → **Update Profile**.
+**Why are members grouped by game?** That is their main game. Choose yours in {choose-your-roles} → **Pick Main Game**; without one you are listed under your rank.
 **I stream. Can I play with the community?** Press **Apply as Streamer** in {applications}.
 **Someone breaks the rules or something is broken?** Open a private ticket in {need-support}. Only you and the team see it.
 **I have an idea for GamerHQ.** {suggestions} → **Submit Suggestion**.
