@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc54] - 2026-12-23
+
+Host-only on the RC53 image; Skills unchanged. Only the code of #757 and #758 on RC53.
+
+- **Fix: events stuck after a bot restart** (#757): Event Manager holds a per-event claim (`effect.v1:<event>`) while it synchronizes Discord resources. The server move stopped the bot in between and left `effect.v1:series-1`; every later synchronization of that (deleted) event failed with `ManagementConflictError` and Skill health stayed *requires attention*. `services/event_claim_recovery` clears only claims older than the current bot process and at least 10 minutes old; event data is not touched. The next Skill tick then finishes the event as designed.
+- **No more private `#my-events` channels** (#757, owner decision 2026-12-23): the **My Events** button is enough. Existing bot-created `my-events` channels are removed automatically; no new ones are created.
+- **Fix: `/server manage` answers Discord first** (#758): the menu claims its private reply before any other work. An expired interaction (`404 / 10062`) is logged in one line with its age, and an error message that can no longer be delivered does not raise a second error.
+- **Fix: private `#bot-log` accepts the linked GamerHQ Staff role** (#758): change notices treated the channel as unsafe and were never delivered. If the channel is unavailable, the log and **Server Check** now name the reason, once. Change notices held back so far may now appear in the bot log with **Apply to Setup** / **Revert Change**.
+
 ## [1.0.0-beta.2-rc53] - 2026-12-23
 
 Host-only on the RC52 image; Skills unchanged. Only the code of #752 and #754 on RC52; the other changes on `develop` are not part of it. First release on the new server.

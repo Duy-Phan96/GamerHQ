@@ -9,30 +9,15 @@ from database import db, tenants
 from services.tenant_routing import tenant_cycle
 from services import channel_change_service as changes
 from services import server_change_observer as observer
-from services.onboarding_service import alias, is_staff
 from services.response_service import SafeView
+from services.server_log_service import bot_log
 from services.server_service import ServerMessageError
 
 log = logging.getLogger(__name__)
 
 
 def log_channel(guild):
-    raw = db.get_setting(f'managed_channel:{guild.id}:bot-log')
-    channel = guild.get_channel(int(raw)) if raw and raw.isdigit() else None
-    if channel is None:
-        matches = [c for c in guild.text_channels if alias(c.name) == 'bot-log']
-        channel = matches[0] if len(matches) == 1 else None
-    if channel is None or channel.permissions_for(guild.default_role).view_channel:
-        return None
-    # Check each role: any non-staff explicit visibility grant could expose the log.
-    if any(not is_staff(role) and role != guild.default_role and not role.managed
-           and channel.permissions_for(role).view_channel for role in guild.roles):
-        return None
-    for target, overwrite in channel.overwrites.items():
-        staff = (target in guild.roles and is_staff(target)) or (isinstance(target, discord.Member) and any(is_staff(r) for r in target.roles))
-        if target != guild.me and not staff and overwrite.view_channel is True:
-            return None
-    return channel
+    return bot_log(guild)[0]
 
 
 def render(record):
@@ -107,6 +92,7 @@ class ServerChanges(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self._notification_locks = {}
+        self._log_problem = {}
 
     async def cog_load(self):
         if getattr(self.bot, 'guild_routes', None) is None:
@@ -225,10 +211,15 @@ class ServerChanges(commands.Cog):
             await self._notify(guild, record)
 
     async def _notify(self, guild, record):
-        channel = log_channel(guild)
+        channel, problem = bot_log(guild)
         if not channel:
-            log.warning('Managed drift retained without notification: private bot-log unavailable guild=%s', guild.id)
+            # Maintenance retries every minute: log a reason once, not per record and cycle.
+            if self._log_problem.get(guild.id) != problem:
+                self._log_problem[guild.id] = problem
+                log.warning('Managed drift retained without notification: private bot-log unavailable guild=%s reason=%s',
+                            guild.id, problem)
             return
+        self._log_problem.pop(guild.id, None)
         view = ChangeView(record, self.notify) if record['status'] == 'pending' else None
         try:
             message = None

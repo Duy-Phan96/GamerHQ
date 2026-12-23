@@ -116,6 +116,8 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         with patch('services.server_operations.scan', new_callable=AsyncMock) as scan:
             await open_manage(interaction)
             scan.assert_not_awaited()
+        interaction.response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
+        self.assertIn('view', interaction.edit_original_response.call_args.kwargs)
         await open_setup(interaction)
         view = interaction.response.send_message.call_args.kwargs['view']
         self.assertIsInstance(view, ServerTemplatesView)
@@ -133,6 +135,27 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         ordinary = self.interaction(self.actor(43, False))
         await open_manage(ordinary)
         self.assertNotIn('view', ordinary.response.send_message.call_args.kwargs)
+        ordinary.edit_original_response.assert_not_awaited()
+
+    async def test_expired_interaction_is_logged_once_without_second_error(self):
+        from cogs.server_management import open_manage
+        from services.response_service import report_error
+        gone = discord.NotFound(SimpleNamespace(status=404, reason='Not Found'), {'code': 10062, 'message': 'Unknown interaction'})
+        interaction = self.interaction(self.actor())
+        interaction.response.defer.side_effect = gone
+        with self.assertLogs('services.response_service', 'WARNING') as logs:
+            await open_manage(interaction)
+        self.assertEqual(len(logs.output), 1)
+        interaction.edit_original_response.assert_not_awaited()
+        interaction.response.send_message.side_effect = gone
+        with self.assertLogs('services.response_service', 'WARNING') as logs:
+            await report_error(interaction, RuntimeError('original'), 'demo')
+        self.assertIn('RuntimeError: original', logs.output[0])
+        self.assertIn('expired', logs.output[1])
+        other = discord.NotFound(SimpleNamespace(status=404, reason='Not Found'), {'code': 10003, 'message': 'Unknown Channel'})
+        interaction.response.defer.side_effect = other
+        with self.assertRaises(discord.NotFound):
+            await open_manage(interaction)
 
     async def test_copy_report_is_private_and_paginated_without_losing_text(self):
         from cogs.report_views import copy_report, pages
