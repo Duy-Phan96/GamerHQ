@@ -1,4 +1,4 @@
-"""A signed-in member uses their profile, events and requests from the GamerHQ website.
+"""A signed-in member uses their profile, events, requests and member cards from the GamerHQ website.
 
 Part of the public website listener, but off unless
 ``GAMERHQ_PUBLIC_API_MEMBER_WRITES`` is true. Every request carries the member's own
@@ -17,7 +17,7 @@ from aiohttp import web
 
 from database import db
 from database import member_profiles as store
-from hosts.gamerhq import member_events, member_requests, public_api
+from hosts.gamerhq import member_cards, member_events, member_requests, public_api
 from hosts.gamerhq.public_api import Refused
 from services import profile_directory_service as directory
 from services import role_service, website_consent
@@ -167,7 +167,7 @@ def add_routes(app, *, bot, guild_id, client_id):
                     request.headers.get(public_api.SIGN_IN_HEADER, ""), client_id)
                 if user_id is None:
                     raise Refused(403, "sign_in_required", "Sign in with Discord again.")
-                body = None
+                body = request.match_info.get("card")
                 if write:
                     limit.take(user_id)
                     body = await _json(request)
@@ -192,5 +192,9 @@ def add_routes(app, *, bot, guild_id, client_id):
         read_action, changes = module.actions(bot)
         app.router.add_get(f"/public/v1/me/{name}", route(read_action, write=False))
         writes.update(changes)
+    cards = member_cards.Cards(bot)
+    app.router.add_get("/public/v1/me/members", route(cards.read, write=False))
+    app.router.add_get(r"/public/v1/me/members/{card:\d+}", route(cards.read_one, write=False))
+    writes.update(card=cards.save, looking=cards.look)
     for name, action in writes.items():
         app.router.add_put(f"/public/v1/me/{name}", route(action, write=True))
