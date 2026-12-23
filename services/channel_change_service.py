@@ -10,6 +10,7 @@ import discord
 from database import db
 from services import channel_adoption_service as adoption
 from services.server_service import ServerMessageError
+from services.guild_channels import fetch_channels as _fetch_guild_channels
 
 log = logging.getLogger(__name__)
 DEBOUNCE = 4
@@ -268,7 +269,7 @@ async def process(guild, channel, name, notify, *, deleted=False, security=False
             return
         if not deleted:
             try:
-                channel = next((c for c in await guild.fetch_channels() if c.id == channel.id), None)
+                channel = next((c for c in await _fetch_guild_channels(guild) if c.id == channel.id), None)
             except discord.HTTPException:
                 if not security:
                     raise
@@ -339,7 +340,7 @@ async def restore(guild, record):
         raise ServerMessageError('Desired category missing; restore/review it first.')
     if record.get('restore_attempt'):
         raise ServerMessageError('A previous creation attempt has an uncertain outcome. Review Discord before retrying; no duplicate will be created.')
-    if any(c.name == wanted['name'] for c in await guild.fetch_channels()):
+    if any(c.name == wanted['name'] for c in await _fetch_guild_channels(guild)):
         raise ServerMessageError('A channel with the desired name already exists. Review its identity; no duplicate will be created.')
     stub = SimpleNamespace(guild=guild, category=category, overwrites={},
                            overwrites_for=lambda target: discord.PermissionOverwrite())
@@ -406,7 +407,7 @@ async def act(guild, user, cid, revision, action):
         name = record['resource_key']
         if desired_token(guild, name) != record['desired_token']:
             raise ServerMessageError('Desired state changed after detection. Review fresh drift before acting.')
-        snapshot_channels = await guild.fetch_channels()
+        snapshot_channels = await _fetch_guild_channels(guild)
         channel = next((c for c in snapshot_channels if c.id == cid), None)
         deleted = 'deleted' in record['change_types']
         if (deleted and channel) or (not deleted and (not channel or snapshot(channel, name)[1] != record['current_discord_state'])):
