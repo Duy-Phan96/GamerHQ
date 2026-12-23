@@ -66,6 +66,10 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Events stuck after a bot restart** (fix 2026-12-23): a synchronization claim left by a stopped process blocked one event forever and kept Event Manager health at *requires attention*; the Host now clears such claims safely. Small, no database migration. Staging check, then next release.
+
+- **No private `#my-events` channels** (owner 2026-12-23): the **My Events** button is enough; existing channels are removed automatically. Ships with the stuck-event fix.
+
 - **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** in the voice controls. Ships with the next release.
 
 - **Rules gate and tutorial: frozen** (owner 2026-12-21, #700): no menu entry, stays off, must not ship. [NEWCOMER_GATE.md](NEWCOMER_GATE.md). For accepting the rules, Discord's own Rules Screening is recommended.
