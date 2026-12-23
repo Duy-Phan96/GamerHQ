@@ -22,8 +22,8 @@ Disabled by default. Restart the bot after a change.
 | `GAMERHQ_PUBLIC_API_SECRET` | 32+ random characters, different from `GAMERHQ_WEB_API_SECRET` |
 
 Do not publish the port to the internet. In a container, loopback is only reachable from
-inside that container. The owner switches the API on with `deploy/website/bot-api.sh`,
-which sets all values and tests the private connection: [WEBSITE_SERVER.md](WEBSITE_SERVER.md).
+inside that container. The owner switches the API on with `deploy/website/bot-api-staging.sh`
+or `bot-api-production.sh`, which set all values and test the private connection: [WEBSITE_SERVER.md](WEBSITE_SERVER.md).
 
 ## Routes
 

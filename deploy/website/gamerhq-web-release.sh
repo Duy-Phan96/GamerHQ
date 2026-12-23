@@ -2,16 +2,18 @@
 # Installs, starts and rolls back the public website. Installed by install.sh as
 # /usr/local/sbin/gamerhq-web-release. Never touches the bot, its data or its .env.
 #
-# From GitHub Actions through one restricted SSH key ("request"):
-#   status | deploy COMMIT SHA256 (image archive on stdin) | rollback
+# From GitHub Actions through one restricted SSH key ("request"), always with a target:
+#   staging|production  status | deploy COMMIT SHA256 (image archive on stdin) | rollback
 # Only as root on the server:
-#   apply-settings        restart the website with the files in /etc/gamerhq-web
-#   go-live | take-down   open or close the site to the public (Caddy, ports 80/443)
+#   staging|production  apply-settings   restart the website with its settings files
+#   production  go-live | take-down      open or close the site to the public (Caddy, ports 80/443)
+#
+# Staging runs in the separate rootless Staging daemon and is reachable only from the
+# server itself. Production accepts only the version that is healthy on Staging.
 set -euo pipefail
 umask 077
 export LC_ALL=C
 
-ROOT=/opt/gamerhq-web
 DOMAIN=gamerhq.app
 LOAD_TAG=gamerhq-web:candidate
 MAX_BYTES=$((600 * 1024 * 1024))
@@ -19,6 +21,37 @@ MIN_FREE_KB=$((3 * 1024 * 1024))
 
 fail() { echo "WEB_RELEASE_FAILED: $*" >&2; exit 1; }
 [[ "$(id -u)" == 0 ]] || fail 'run as root'
+cd /
+FROM_GITHUB=
+if [[ "${1:-}" == request ]]; then
+    FROM_GITHUB=yes
+    [[ $# == 2 && "$2" =~ ^(staging|production)\ (status|rollback|deploy\ [0-9a-f]{40}\ [0-9a-f]{64})$ ]] || fail 'request rejected'
+    # shellcheck disable=SC2086
+    set -- $2
+fi
+TARGET="${1:-}"
+OPERATION="${2:-}"
+case "$TARGET" in
+    production)
+        ROOT=/opt/gamerhq-web
+        WEB=gamerhq-web
+        BOT=gamerhq-bot
+        ;;
+    staging)
+        ROOT=/opt/gamerhq-web-staging
+        WEB=gamerhq-web-staging
+        BOT=gamerhq-staging-bot
+        BRIDGE=gamerhq-staging-bridge
+        BRIDGE_UID="$(id -u "$BRIDGE" 2>/dev/null)" || fail 'the Staging account is missing'
+        # Everything below then talks to the Staging daemon as the Staging account.
+        docker() {
+            runuser -u "$BRIDGE" -- env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/var/lib/gamerhq-staging-auto-deploy \
+                XDG_RUNTIME_DIR="/run/user/$BRIDGE_UID" DOCKER_HOST="unix:///run/user/$BRIDGE_UID/docker.sock" \
+                DOCKER_CONFIG=/var/lib/gamerhq-staging-auto-deploy/docker-config docker "$@"
+        }
+        ;;
+    *) fail 'usage: gamerhq-web-release staging|production status|deploy|rollback|apply-settings|go-live|take-down' ;;
+esac
 compose() { docker compose --project-directory "$ROOT" --file "$ROOT/compose.yaml" "$@"; }
 image_of() { docker inspect "$1" --format '{{.Image}}' 2>/dev/null || true; }
 state_of() { local out; out="$(docker inspect "$1" --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' 2>/dev/null)" || out=missing; echo "$out"; }
@@ -27,13 +60,14 @@ saved() { [[ -f "$ROOT/$1" ]] && cat "$ROOT/$1" || true; }
 
 start() { # COMMIT
     printf 'GAMERHQ_WEB_IMAGE=gamerhq-web:%s\n' "$1" > "$ROOT/.env"
+    chmod 644 "$ROOT/.env" # only an image tag; the Staging account reads it
     compose up -d --no-build --wait --wait-timeout 120 web >"$ROOT/last-start.log" 2>&1 \
-        && [[ "$(state_of gamerhq-web)" == healthy ]] \
-        && [[ "$(docker exec gamerhq-web node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>r.json()).then(b=>console.log(b.version))")" == "$1" ]]
+        && [[ "$(state_of "$WEB")" == healthy ]] \
+        && [[ "$(docker exec "$WEB" node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>r.json()).then(b=>console.log(b.version))")" == "$1" ]]
 }
 
 status() {
-    echo "WEB_STATUS web=$(state_of gamerhq-web) version=$(version_of "$(image_of gamerhq-web)") previous=$(v="$(saved previous)"; echo "${v:-none}") public=$(state_of gamerhq-web-caddy) bot=$(state_of gamerhq-bot) freeGB=$(($(df --output=avail -k "$ROOT" | tail -1) / 1048576)) freeMemoryMB=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)"
+    echo "WEB_STATUS target=$TARGET web=$(state_of "$WEB") version=$(version_of "$(image_of "$WEB")") previous=$(v="$(saved previous)"; echo "${v:-none}") public=$([[ "$TARGET" == production ]] && state_of gamerhq-web-caddy || echo never) bot=$(state_of "$BOT") freeGB=$(($(df --output=avail -k "$ROOT" | tail -1) / 1048576)) freeMemoryMB=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)"
 }
 
 switch() { # NEW OLD: start NEW, return to OLD when it is not healthy
@@ -50,6 +84,9 @@ switch() { # NEW OLD: start NEW, return to OLD when it is not healthy
 deploy() { # COMMIT SHA256
     [[ "$1" =~ ^[0-9a-f]{40}$ && "$2" =~ ^[0-9a-f]{64}$ ]] || fail 'request rejected'
     (( $(df --output=avail -k "$ROOT" | tail -1) > MIN_FREE_KB )) || fail 'less than 3 GB free'
+    if [[ "$TARGET" == production ]]; then
+        [[ "$("$0" staging status 2>/dev/null)" == *" web=healthy version=$1 "* ]] || fail 'this version is not running on Staging; deploy and test it there first'
+    fi
     local work bot
     work="$(mktemp -d "$ROOT/incoming.XXXXXX")"
     # shellcheck disable=SC2064
@@ -78,7 +115,7 @@ if index is not None:
     assert notes.get("org.opencontainers.image.ref.name", "candidate") == "candidate"
 PY
     bot="$(docker image inspect gamerhq-bot:local --format '{{.Id}}' 2>/dev/null || true)"
-    docker load --quiet --input "$work/image.tar.gz" >/dev/null || fail 'image could not be loaded'
+    docker load --quiet < "$work/image.tar.gz" >/dev/null || fail 'image could not be loaded'
     [[ "$(docker image inspect gamerhq-bot:local --format '{{.Id}}' 2>/dev/null || true)" == "$bot" ]] || fail 'the bot image tag changed: check gamerhq-bot:local before the next bot release'
     [[ "$(version_of "$LOAD_TAG")" == "$1" ]] || fail 'the image belongs to another commit'
     docker image tag "$LOAD_TAG" "gamerhq-web:$1"
@@ -88,7 +125,7 @@ PY
     docker image ls gamerhq-web --format '{{.Tag}}' | while read -r tag; do
         [[ "$tag" == "$(saved current)" || "$tag" == "$(saved previous)" ]] || docker image rm "gamerhq-web:$tag" >/dev/null || true
     done
-    echo "WEB_ACTIVE version=$1"
+    echo "WEB_ACTIVE target=$TARGET version=$1"
 }
 
 rollback() {
@@ -96,7 +133,7 @@ rollback() {
     target="$(saved previous)"
     [[ "$target" =~ ^[0-9a-f]{40}$ ]] && docker image inspect "gamerhq-web:$target" >/dev/null 2>&1 || fail 'no previous version on this server'
     switch "$target" "$(saved current)"
-    echo "WEB_ROLLED_BACK version=$target"
+    echo "WEB_ROLLED_BACK target=$TARGET version=$target"
 }
 
 apply_settings() {
@@ -108,7 +145,7 @@ apply_settings() {
 }
 
 go_live() {
-    [[ "$(state_of gamerhq-web)" == healthy ]] || fail 'the website is not running yet'
+    [[ "$(state_of "$WEB")" == healthy ]] || fail 'the website is not running yet'
     local name address own
     own="$(ip -o addr show scope global | awk '{split($4, a, "/"); print a[1]}')"
     for name in "$DOMAIN" "www.$DOMAIN"; do
@@ -119,7 +156,7 @@ go_live() {
         done <<< "$address"
     done
     for path in /legal-notice /privacy; do
-        docker exec gamerhq-web node -e "fetch('http://127.0.0.1:3000$path').then(r=>process.exit(r.ok?0:1))" \
+        docker exec "$WEB" node -e "fetch('http://127.0.0.1:3000$path').then(r=>process.exit(r.ok?0:1))" \
             || fail "$path is not ready: fill in /etc/gamerhq-web/site.env first"
     done
     [[ -z "$(ss -Hltn '( sport = :80 or sport = :443 )')" || "$(state_of gamerhq-web-caddy)" == running ]] || fail 'port 80 or 443 is already in use'
@@ -137,23 +174,16 @@ take_down() {
     echo WEB_CLOSED
 }
 
-FROM_GITHUB=
-if [[ "${1:-}" == request ]]; then
-    FROM_GITHUB=yes
-    [[ $# == 2 && "$2" =~ ^(status|rollback|deploy\ [0-9a-f]{40}\ [0-9a-f]{64})$ ]] || fail 'request rejected'
-    # shellcheck disable=SC2086
-    set -- $2
-fi
 [[ -f "$ROOT/compose.yaml" ]] || fail 'not installed'
-[[ "${1:-}" == status ]] && { status; exit 0; }
+[[ "$OPERATION" == status ]] && { status; exit 0; }
 exec 9>"$ROOT/.lock"
 flock -n 9 || fail 'another website release is running'
-case "${1:-}" in
-    deploy) [[ $# == 3 ]] || fail 'usage: deploy COMMIT SHA256'; deploy "$2" "$3" ;;
+case "$OPERATION" in
+    deploy) [[ $# == 4 ]] || fail 'usage: deploy COMMIT SHA256'; deploy "$3" "$4" ;;
     rollback) rollback ;;
     apply-settings) [[ -z "$FROM_GITHUB" ]] || fail 'request rejected'; apply_settings ;;
-    go-live) [[ -z "$FROM_GITHUB" ]] || fail 'request rejected'; go_live ;;
-    take-down) [[ -z "$FROM_GITHUB" ]] || fail 'request rejected'; take_down ;;
-    *) fail 'usage: status | deploy COMMIT SHA256 | rollback | apply-settings | go-live | take-down' ;;
+    go-live) [[ -z "$FROM_GITHUB" && "$TARGET" == production ]] || fail 'request rejected'; go_live ;;
+    take-down) [[ -z "$FROM_GITHUB" && "$TARGET" == production ]] || fail 'request rejected'; take_down ;;
+    *) fail 'unknown operation' ;;
 esac
 status

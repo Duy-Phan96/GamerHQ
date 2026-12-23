@@ -26,6 +26,18 @@ class WebsiteServerTests(unittest.TestCase):
         self.assertNotIn("docker.sock", web + caddy)
         self.assertNotIn("/opt/gamerhq/", web + caddy)
 
+    def test_staging_is_reachable_only_from_the_server_itself(self):
+        text = (FOLDER / "compose.staging.yaml").read_text()
+        self.assertEqual(re.findall(r"ports: (.*)", text), ['["127.0.0.1:13100:3000"]'])
+        self.assertIn("name: gamerhq-staging-private", text)
+        self.assertIn("read_only: true", text)
+        self.assertNotIn("/opt/gamerhq/", text)
+
+    def test_production_accepts_only_the_version_on_staging(self):
+        program = (FOLDER / "gamerhq-web-release.sh").read_text()
+        check = program.index("this version is not running on Staging")
+        self.assertLess(check, program.index("docker load"))
+
     def test_bot_compose_stays_unchanged_for_normal_releases(self):
         bot = (ROOT / "compose.yaml").read_text()
         self.assertNotIn("networks:", bot)
@@ -33,15 +45,16 @@ class WebsiteServerTests(unittest.TestCase):
 
     def test_github_key_can_only_ask_for_three_operations(self):
         program = (FOLDER / "gamerhq-web-release.sh").read_text()
-        pattern = re.search(r'"\$2" =~ (\^\(status.*\$) \]\]', program)[1].replace("\\ ", " ")
+        pattern = re.search(r'"\$2" =~ (\^\(staging.*\$) \]\]', program)[1].replace("\\ ", " ")
         commit, digest = "a" * 40, "b" * 64
-        for allowed in ("status", "rollback", f"deploy {commit} {digest}"):
+        for allowed in ("staging status", "production rollback", f"staging deploy {commit} {digest}"):
             self.assertRegex(allowed, pattern)
-        for denied in ("", "go-live", "take-down", "apply-settings", "status; id", f"deploy {commit}", f"deploy main {digest}"):
+        for denied in ("", "status", "production go-live", "production take-down", "staging apply-settings",
+                       "staging status; id", f"staging deploy {commit}", f"production deploy main {digest}"):
             self.assertNotRegex(denied, pattern)
 
     def test_secret_is_never_a_command_argument_or_output(self):
-        script = (FOLDER / "bot-api.sh").read_text()
+        script = (FOLDER / "bot-api-production.sh").read_text()
         self.assertIn('--env-file "$ACCESS"', script)
         self.assertNotRegex(script, r"--env[ =](?!-file)")
         for line in script.splitlines():

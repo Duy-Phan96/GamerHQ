@@ -2,9 +2,9 @@
 # Private connection between the running bot and the public website (#166).
 # Run as root on the production server:
 #
-#   bash bot-api.sh status    only look
-#   bash bot-api.sh enable    switch the read-only public API on (restarts the bot once)
-#   bash bot-api.sh disable   switch it off again (restarts the bot once)
+#   bash bot-api-production.sh status    only look
+#   bash bot-api-production.sh enable    switch the read-only public API on (restarts the bot once)
+#   bash bot-api-production.sh disable   switch it off again (restarts the bot once)
 #
 # The website container joins the bot's own Compose network, so compose.yaml stays
 # unchanged and normal releases keep working. No port is published. The generated
@@ -22,7 +22,7 @@ ACCESS=/etc/gamerhq-web/bot-api.env
 PORT=8081
 
 fail() { echo "BOT_API_FAILED: $*" >&2; exit 1; }
-[[ $# == 1 && "$1" =~ ^(status|enable|disable)$ ]] || fail 'usage: bot-api.sh status|enable|disable'
+[[ $# == 1 && "$1" =~ ^(status|enable|disable)$ ]] || fail 'usage: bot-api-production.sh status|enable|disable'
 [[ "$(id -u)" == 0 ]] || fail 'run as root'
 [[ -z "${COMPOSE_FILE:-}${COMPOSE_ENV_FILES:-}${COMPOSE_PROJECT_NAME:-}" ]] || fail 'COMPOSE_* variables are set'
 [[ -f "$ENV_FILE" && ! -L "$ENV_FILE" && "$(stat -c %a "$ENV_FILE")" == 600 ]] || fail "$ENV_FILE missing or not mode 600"

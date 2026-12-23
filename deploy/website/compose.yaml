@@ -6,7 +6,7 @@ services:
     pull_policy: never
     container_name: gamerhq-web
     env_file:
-      # Written by bot-api.sh. Without it the site runs without live data.
+      # Written by bot-api-production.sh. Without it the site runs without live data.
       - path: /etc/gamerhq-web/bot-api.env
         required: false
       # Owner settings: legal notice, later the Discord sign-in.

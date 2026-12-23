@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time root setup of the public website on the production server.
+# One-time root setup of the public website on the GamerHQ server (Staging and Production).
 #
 #   bash install.sh COMMIT             install or update the server files
 #   bash install.sh COMMIT --new-key   also replace the SSH key for GitHub
@@ -7,8 +7,8 @@
 #   bash install.sh COMMIT --uninstall remove website, account, key and program
 #
 # Creates the account gamerhq-web-release. Its only SSH key may run exactly one
-# program (status / deploy / rollback of the website); no shell, no files, no
-# forwarding. Nothing is public until "gamerhq-web-release go-live".
+# program (status / deploy / rollback of the website, per target); no shell, no files, no
+# forwarding. Nothing is public until "gamerhq-web-release production go-live".
 # The bot, its data and its .env are not read or changed. SELinux stays on.
 # RELEASE_SSH_HOST=<public address> overrides the detected server address.
 set -euo pipefail
@@ -17,6 +17,8 @@ umask 022
 REPOSITORY=Duy-Phan96/GamerHQ
 ACCOUNT=gamerhq-web-release
 ROOT=/opt/gamerhq-web
+STAGING_ROOT=/opt/gamerhq-web-staging
+BRIDGE=gamerhq-staging-bridge
 PROGRAM=/usr/local/sbin/gamerhq-web-release
 ENTRY=/usr/local/libexec/gamerhq-web-release-entry
 SUDOERS=/etc/sudoers.d/gamerhq-web-release
@@ -33,11 +35,17 @@ if [[ "$MODE" == --uninstall ]]; then
     if [[ -f "$ROOT/compose.yaml" ]]; then
         GAMERHQ_WEB_IMAGE=unused docker compose --project-directory "$ROOT" --file "$ROOT/compose.yaml" --profile public down >/dev/null
     fi
+    if [[ -f "$STAGING_ROOT/compose.yaml" ]]; then
+        BRIDGE_UID="$(id -u "$BRIDGE")"
+        runuser -u "$BRIDGE" -- env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/var/lib/gamerhq-staging-auto-deploy \
+            XDG_RUNTIME_DIR="/run/user/$BRIDGE_UID" DOCKER_HOST="unix:///run/user/$BRIDGE_UID/docker.sock" GAMERHQ_WEB_IMAGE=unused \
+            docker compose --project-directory "$STAGING_ROOT" --file "$STAGING_ROOT/compose.yaml" down --rmi local >/dev/null
+    fi
     docker image ls gamerhq-web --quiet | sort -u | xargs -r docker image rm --force >/dev/null
     rm -f "$SUDOERS" "$ENTRY" "$PROGRAM"
-    rm -rf "$ROOT"
+    rm -rf "$ROOT" "$STAGING_ROOT"
     if id "$ACCOUNT" >/dev/null 2>&1; then userdel --remove "$ACCOUNT"; fi
-    echo 'WEB_REMOVED (settings in /etc/gamerhq-web and the certificate volume are kept)'
+    echo 'WEB_REMOVED (settings in /etc/gamerhq-web* and the certificate volume are kept)'
     exit 0
 fi
 
@@ -57,7 +65,7 @@ if [[ "$MODE" == --settings ]]; then
     install -d -o root -g root -m 700 "$(dirname "$SETTINGS")"
     install -o root -g root -m 600 "$NEW" "$SETTINGS"
     echo WEB_SETTINGS_SAVED
-    if [[ -s "$ROOT/current" ]]; then "$PROGRAM" apply-settings; fi
+    if [[ -s "$ROOT/current" ]]; then "$PROGRAM" production apply-settings; fi
     exit 0
 fi
 
@@ -66,19 +74,21 @@ for tool in docker sudo visudo ssh ssh-keygen sshd curl python3 ss flock; do
 done
 docker compose version >/dev/null || fail 'docker compose missing'
 docker network inspect app_default >/dev/null 2>&1 || fail 'network app_default missing: the bot must run on this server first'
+id "$BRIDGE" >/dev/null 2>&1 || fail "Staging account $BRIDGE missing"
 [[ -f /etc/ssh/ssh_host_ed25519_key.pub ]] || fail 'Ed25519 SSH host key missing'
 
 # 1. Files of this exact commit.
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-for file in compose.yaml Caddyfile gamerhq-web-release.sh; do
+for file in compose.yaml compose.staging.yaml Caddyfile gamerhq-web-release.sh; do
     curl -fsSL --proto '=https' --max-redirs 0 --max-filesize 1048576 -o "$TMP/$file" \
         "https://raw.githubusercontent.com/$REPOSITORY/$COMMIT/deploy/website/$file" || fail "download of $file failed"
 done
 bash -n "$TMP/gamerhq-web-release.sh" || fail 'release program is damaged'
-install -d -o root -g root -m 755 "$ROOT" /usr/local/libexec
+install -d -o root -g root -m 755 "$ROOT" "$STAGING_ROOT" /usr/local/libexec
 install -d -o root -g root -m 700 "$(dirname "$SETTINGS")"
 install -o root -g root -m 644 "$TMP/compose.yaml" "$TMP/Caddyfile" "$ROOT/"
+install -o root -g root -m 644 "$TMP/compose.staging.yaml" "$STAGING_ROOT/compose.yaml"
 install -o root -g root -m 755 "$TMP/gamerhq-web-release.sh" "$PROGRAM"
 printf '%s\n' "$COMMIT" > "$ROOT/INSTALLED_COMMIT"
 printf '#!/bin/bash\nexec sudo -n %s request "$SSH_ORIGINAL_COMMAND"\n' "$PROGRAM" > "$ENTRY"
@@ -134,7 +144,7 @@ if login id > "$TMP/denied" || ! grep -q 'request rejected' "$TMP/denied"; then
     rm -f "$KEYS"
     fail "test login did not work (check AllowUsers in sshd and the firewall for port $SERVER_PORT)"
 fi
-STATUS="$(login status)" || { echo "$STATUS"; rm -f "$KEYS"; fail 'status test failed'; }
+STATUS="$(login "staging status" && login "production status")" || { echo "$STATUS"; rm -f "$KEYS"; fail 'status test failed'; }
 
 # 6. One value for the GitHub secret. Shown once, then gone from this server.
 echo "$STATUS"
