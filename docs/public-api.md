@@ -23,7 +23,8 @@ Disabled by default. Restart the bot after a change.
 | `GAMERHQ_PUBLIC_API_CLIENT_ID` | Application ID of the website's Discord sign-in. Empty: `/public/v1/me` does not exist |
 
 Do not publish the port to the internet. In a container, loopback is only reachable from
-inside that container, so the website needs the reviewed private network from #166.
+inside that container. The owner switches the API on with `deploy/website/bot-api-staging.sh`
+or `bot-api-production.sh`, which set all values and test the private connection: [WEBSITE_SERVER.md](WEBSITE_SERVER.md).
 
 ## Routes
 
