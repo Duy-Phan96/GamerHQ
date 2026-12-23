@@ -530,7 +530,14 @@ async def require_event_ready(interaction, *, public=False, recovery=False, voic
     # A freshly installed Skill may become configured on its first event write.
     if not (status.installed and status.enabled and status.running):
         raise ValueError("Event Manager is not running for this server. Ask an admin to enable it under Server Management → Skills.")
-    if status.health != "PASS" and not (
+    # One event area stuck in "synchronizationPending" makes the whole Skill
+    # DEGRADED. That must not block Join/Leave/Share/Details on every other
+    # public card (2026-12-23, Staging + Production). Event writes still run
+    # their own Skill checks; only this exact resource-sync detail is admitted.
+    pending_area = (public and not voice_join and str(status.health).upper() == "DEGRADED"
+                    and not status.missing_capabilities
+                    and getattr(status, "health_detail", None) == "Host managed-resource synchronization requires attention.")
+    if status.health != "PASS" and not pending_area and not (
             recovery and str(status.health).upper() == "DEGRADED"
             and not status.missing_capabilities):
         if voice_join:
@@ -1155,8 +1162,8 @@ class EventManager(commands.Cog):
                 return await interaction.followup.send(
                     "Existing event retained. " + str(error), ephemeral=True)
             except Exception as error:
-                logging.getLogger(__name__).warning("Manual event synchronization pending guild=%s error=%s",
-                    interaction.guild.id, type(error).__name__)
+                logging.getLogger(__name__).warning("Manual event synchronization pending guild=%s event=%s error=%s detail=%s",
+                    interaction.guild.id, event_id, type(error).__name__, str(error)[:200])
                 return await interaction.followup.send(
                     "Existing event retained. Resource synchronization is pending; ask staff to review Skill health and its managed category. Do not create another event.", ephemeral=True)
             note = (" Public LFG card synchronized." if result.get("publicCard") == "PUBLISHED" else
