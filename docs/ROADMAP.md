@@ -101,7 +101,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Frozen | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Built, frozen | Redesign first: show what members can do, not a channel list (see *Ideas*) |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
-| Later | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with links to the most important channels | — | Planned, not started | [Notes](#welcome-post-for-new-members) |
+| Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Built, off until turned on | After the release: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
 | Later | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | — | Planned, not started | [Notes](#remove-the-level-cap) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
@@ -124,10 +124,11 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 
 Owner idea 2026-12-23, after an example from another server ("Welcome to …, please go check #rules and pick a role in #… Have fun").
 
-- One short, plain English post per new member, in the channel Discord uses for its own join messages (recommended: `#introductions`).
-- Links: `#rules`, `#choose-your-games`, `#choose-your-roles`. No tutorial and no channel list; the rules gate stays frozen.
-- Suggested: switch and editable text for admins under `/server manage` → **Members**; no post for bots; a limit when many accounts join at once. Settings only, no database migration.
-- When built, check `#welcome`, `#guide` and [ADMIN_MENUS.md](ADMIN_MENUS.md) in the same PR.
+- One short, plain English post per new member, in the channel Discord uses for its own join messages (GamerHQ: `#introductions`; fallback when none is set). Never in a private channel.
+- Default text only points to `#guide` (owner 2026-12-23: keep it simple). No tutorial and no channel list; the rules gate stays frozen.
+- Off by default. Admins switch it and edit the text under `/server manage` → **Members** → **Welcome Post**.
+- Only the new member is pinged. No post for bots, for a member who rejoins within a day, or beyond 5 joins in 10 minutes (limits restart with the bot).
+- No role, channel or permission change, no database migration. Code: `services/welcome_post.py`.
 
 ## Member list by main game
 

@@ -271,6 +271,7 @@ change the channel text in the same PR as the feature. Where each text lives:
 | `#faq` | `data/faq/faq.md` | Every start |
 | `#rules` | `services/managed_rules.py` | Apply Template / Rules editor |
 | `#welcome` | `services/onboarding_service.py` | Apply Template |
+| Welcome post on join (`#introductions`) | `services/welcome_post.py`, own text under **Members** → **Welcome Post** | On every join while turned on |
 | `#choose-your-roles` | `services/role_panel_service.py` (`ROLE_GROUPS` in `services/role_service.py`) | Apply Template |
 | `#applications` | `services/team_recruitment_board.py` | `/applications configure` |
 | `#event-calendar` | `services/event_calendar.py` (`render`), from the live Event Manager list | Every 30 s when events change; channel created on first sync |

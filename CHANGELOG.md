@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot can post one short welcome with a link to `#guide` in the channel Discord uses for join messages (GamerHQ: `#introductions`). Off until turned on under `/server manage` → **Members** → **Welcome Post** (**Turn On**, **Edit Text**). Only the new member is pinged; no post for bots, quick rejoins or beyond 5 joins in 10 minutes. No role or channel change, no database migration.
 - **Looking for players on the website** (owner 2026-12-23): a signed-in member can show for 1, 2 or 4 hours that they look for players in one of their games. Other signed-in members see it on the member cards; nothing is posted in Discord. No database migration.
 - **Member cards on the website** (owner 2026-12-23): signed-in members can browse the cards from `#membercards`, with rank, level and achievements. Everyone can hide their own card there; the choice ends when they leave the server. Same switch as the profile. No database migration.
 - **Faster saving of many choices** (owner 2026-12-23): more than two game or profile choices saved together now go to Discord as one change instead of one request, and one member card refresh, per role. Applies to the website and the game selection in Discord. No database migration.
