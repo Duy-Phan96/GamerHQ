@@ -61,6 +61,25 @@ never grants roles or permissions. Details: [Permissions](../PERMISSIONS.md#nati
 
 Owner Update/Repair (`server_setup_service._repair_server` → `community_forums.ensure_starters`) sets the default reaction 👍 only when the forum has none, and creates one tagged welcome post per forum, stores its ID (`forum_welcome:<guild>:<forum>`) and pins it. Repeats only re-pin; a deleted welcome post is recreated once. Pinning needs Manage Threads in the forum. Since 2026-12-17 the authorization link also requests Manage Threads as an optional permission (`RECOMMENDED_FEATURE_PERMISSIONS` in `services/discord_permissions.py`; never a Core gate), so the owner adds it with one click in **Host Permission Check → Review Discord Authorization**; a missing grant is reported, the bot never grants itself rights.
 
+### Buttons in the welcome posts (2026-12-23)
+
+Owner wish 2026-12-22: buttons like the streamer guide in `#streamer-lounge`. Code: `services/forum_buttons.py`.
+
+| Forum | Button | Result (always private) |
+| --- | --- | --- |
+| `#discussions` | **Topic Idea** | A question to start a post with, plus the matching tag |
+| `#discussions` | **Suggest an Event** | The existing event suggestion form |
+| `#discussions` | **Submit Suggestion** | The existing server suggestion form |
+| `#hobbies` | **Choose My Hobbies** | The existing hobby roles, only that group |
+| `#hobbies` | **Posts for My Hobbies** | Up to 10 active posts whose tag matches the member's hobby roles |
+| `#hobbies` | **Topic Idea** | As above, from the member's hobbies if they picked any |
+
+There is no "New Topic" button: a post created by the bot would belong to the bot, so the member could not edit it. Discord's own **New Post** button stays the way to post.
+
+`ensure_starters` edits the stored bot post in place (`update_starter`, shared with the streamer guide) and only on a difference. `forum_welcome_posted:<guild>:<forum>` records the post and text version; the template preview lists an outdated post until **Apply Template** has updated it. A post by someone else is never edited. After changing buttons only, change `WELCOME` too (it names every button), otherwise the preview does not list the update.
+
+Staging check: `/server manage` → **Update Server** → **Apply Template**, then press each button once in both forums.
+
 ### Known limits
 
 - Mocked Discord tests only; native forum creation, tags and polls still need

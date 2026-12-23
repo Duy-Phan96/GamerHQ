@@ -221,7 +221,7 @@ class RoleSettingsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(messages, list(self.board.messages))
         bot = SimpleNamespace(add_view=MagicMock())
         await Roles(bot).cog_load()
-        self.assertEqual(bot.add_view.call_count, 6)
+        self.assertEqual(bot.add_view.call_count, 8)  # incl. the #discussions and #hobbies post buttons
         self.assertTrue(all(call.args[0].is_persistent() for call in bot.add_view.call_args_list))
         ids = [b.custom_id for call in bot.add_view.call_args_list for b in call.args[0].children]
         for entry in ('gamerhq:roles:open-platforms', 'gamerhq:roles:open-interests'):

@@ -233,6 +233,12 @@ async def preview(guild, owner, template, bot=None):
         draft['follow_up'] += rules_gate_retirement.pending(guild)
     except Exception:
         log.debug('Rules gate cleanup preview unavailable guild=%s', guild.id, exc_info=True)
+    from services import community_forums
+    try:
+        if any(row['name'] in community_forums.TAGS for row in structure['rows']):
+            draft['follow_up'] += community_forums.pending(guild)
+    except Exception:
+        log.debug('Forum welcome preview unavailable guild=%s', guild.id, exc_info=True)
     from services import role_dividers
     try:
         if any(row['name'] == 'choose-your-roles' for row in structure['rows']):

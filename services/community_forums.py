@@ -1,4 +1,6 @@
 """Gaming Community forum defaults; never replace existing tags or posts."""
+import hashlib
+
 import discord
 
 from services.server_service import ServerMessageError
@@ -75,12 +77,17 @@ WELCOME = {
                     "1. Press **New Post**, give it a clear title.\n"
                     "2. Pick a tag so others can find it.\n"
                     "3. React with 👍 to posts you like.\n\n"
+                    "**Topic Idea** · get a question to start a post with.\n"
+                    "**Suggest an Event** · tell the event team what you want to play.\n"
+                    "**Submit Suggestion** · send an idea for the server to the team.\n\n"
                     "Be respectful, search before posting, no spam or unauthorized promotion."),
     "hobbies": ("👋 Welcome to Hobbies", "Other",
                 "Share what you enjoy besides gaming: movies, anime, music, sports, food, travel and more.\n"
                 "1. Press **New Post** and pick the matching hobby tag.\n"
-                "2. Show your hobbies as roles in the roles channel under **Interests & Notifications**.\n"
-                "3. React with 👍 to posts you like.\n\n"
+                "2. React with 👍 to posts you like.\n\n"
+                "**Choose My Hobbies** · show your hobbies as roles on your profile.\n"
+                "**Posts for My Hobbies** · see the active posts that match them.\n"
+                "**Topic Idea** · get a question to start a post with.\n\n"
                 "Be respectful and keep it friendly."),
     # Owner wish 2026-12-20: a pinned starter post in the streamers-only forum, like #hobbies.
     "streamer-lounge": ("👋 Welcome to the Streamer Lounge", "Collab",
@@ -147,13 +154,73 @@ async def ensure_starter(guild, name, forum, changed, failed):
             failed.append(f"[FORUM] Welcome post in #{name} could not be pinned; GamerHQ needs Manage Threads. Owner: /server manage → Server & Structure → Host Permission Check → Review Discord Authorization.")
 
 
-async def ensure_starters(guild, changed, failed):
+async def update_starter(guild, name, forum, content, view):
+    """Keep the bot's own pinned welcome post current; edits only on a difference.
+
+    Returns (message, edited), or (None, False) while no welcome post is stored.
+    """
+    from database import db
+    raw = db.get_setting(welcome_key(guild, name))
+    if not (raw and str(raw).isdecimal()):
+        return None, False
+    thread = guild.get_thread(int(raw)) or await guild.fetch_channel(int(raw))
+    if thread.parent_id != forum.id:
+        raise ServerMessageError(f"The pinned #{name} post is elsewhere; review it. Nothing was changed.")
+    message = await thread.fetch_message(thread.id)  # A forum post starts with the message of the same ID.
+    if message.author.id != guild.me.id:
+        raise ServerMessageError(f"The pinned #{name} post is not from GamerHQ; nothing was changed.")
+    shown = {child.custom_id for row in message.components for child in getattr(row, "children", ())}
+    if message.content == content and shown == {item.custom_id for item in view.children}:
+        return message, False
+    if thread.archived:
+        await thread.edit(archived=False, reason="GamerHQ forum welcome post")
+    await message.edit(content=content, view=view, allowed_mentions=discord.AllowedMentions.none())
+    return message, True
+
+
+def managed_forum(guild, name):
     from database import db
     from services.channel_change_service import removed
+    if removed(guild, name):
+        return None
+    raw = db.get_setting(f"managed_channel:{guild.id}:{name}")
+    forum = guild.get_channel(int(raw)) if raw and str(raw).isdigit() else None
+    return forum if isinstance(forum, discord.ForumChannel) else None
+
+
+def _posted_key(guild, name):
+    return f"forum_welcome_posted:{guild.id}:{name}"
+
+
+def _fingerprint(guild, name):
+    """Post ID plus current text, so a new text or a new post shows up in the preview."""
+    from database import db
+    digest = hashlib.sha256(WELCOME[name][2].encode()).hexdigest()[:16]
+    return f"{db.get_setting(welcome_key(guild, name))}:{digest}"
+
+
+def pending(guild):
+    """Read-only preview: forums whose welcome post lacks the current text and buttons."""
+    from database import db
+    return [f"[FORUM] Update the pinned welcome post with buttons in #{name}" for name in TAGS
+            if managed_forum(guild, name) is not None
+            and db.get_setting(_posted_key(guild, name)) != _fingerprint(guild, name)]
+
+
+async def ensure_starters(guild, changed, failed):
+    from database import db
+    from services.forum_buttons import VIEWS
     for name in TAGS:
-        if removed(guild, name):
+        forum = managed_forum(guild, name)
+        if forum is None:
             continue
-        raw = db.get_setting(f"managed_channel:{guild.id}:{name}")
-        forum = guild.get_channel(int(raw)) if raw and str(raw).isdigit() else None
-        if isinstance(forum, discord.ForumChannel):
-            await ensure_starter(guild, name, forum, changed, failed)
+        await ensure_starter(guild, name, forum, changed, failed)
+        try:
+            message, edited = await update_starter(guild, name, forum, WELCOME[name][2], VIEWS[name]())
+        except (ServerMessageError, discord.HTTPException) as error:
+            failed.append(f"[FORUM] Welcome post in #{name} could not be updated: {str(error)[:200]}")
+            continue
+        if message is not None:
+            db.set_setting(_posted_key(guild, name), _fingerprint(guild, name))
+        if edited:
+            changed.append(f"[FORUM] Updated welcome post and buttons in #{name}")

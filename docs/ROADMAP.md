@@ -66,6 +66,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Buttons in the pinned posts of `#discussions` and `#hobbies`** (owner 2026-12-22, like the streamer guide): topic ideas, event and server suggestions, hobby roles and posts matching them. After the release: **Apply Template** once. Staging check open. [Details](development/COMMUNITY_FORUMS.md#buttons-in-the-welcome-posts-2026-12-23).
 - **Event Manager health after a deleted event lost its channel** (fix 2026-12-23): the Host closes the area of a chat-off event whose channel no longer exists instead of waiting for a review that no button offers. Next fix release.
 
 - **Staging closer to Production** (owner 2026-12-23): Staging startup now loads the full game library (it was stuck at 60 games). Owner clicks on Staging: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production).
