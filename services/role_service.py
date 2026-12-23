@@ -121,6 +121,34 @@ async def toggle_preference(member, kind, key, *, exclusive=None, expected_role_
         return enabled
 
 
+async def set_preferences(member, add, remove):
+    """Add and remove several profile options at once, by key.
+
+    Everything is validated before the first write. A new gender or age group
+    replaces the previous one.
+    """
+    add, remove = set(add), set(remove)
+    if add & remove or not add | remove <= _expected_base_keys():
+        raise ValueError('Unsupported profile option.')
+    async with _preference_locks.setdefault((member.guild.id, member.id), asyncio.Lock()):
+        member = await member.guild.fetch_member(member.id)
+        gained = [preference_role(member.guild, 'base', key) for key in sorted(add)]
+        lost = {preference_role(member.guild, 'base', key) for key in remove}
+        for group, prefix in (('Gender', 'gender-'), ('Age group', 'age-')):
+            chosen = add & {o.key for o in ROLE_GROUPS[group]}
+            if len(chosen) > 1:
+                raise ValueError('Choose at most one gender and age group.')
+            if chosen:
+                lost.update(role for key, role in profile_roles(member.guild).items()
+                            if key.startswith(prefix) and key not in chosen)
+        gained = [role for role in gained if role not in member.roles]
+        lost = [role for role in member.roles if role in lost]
+        if lost:
+            await member.remove_roles(*lost, reason='GamerHQ profile choice on the website')
+        if gained:
+            await member.add_roles(*gained, reason='GamerHQ profile choice on the website')
+
+
 async def ensure_lfg_roles(guild):
     async with _role_sync_locks.setdefault(guild.id, asyncio.Lock()):
         return await _ensure_lfg_roles(guild)
