@@ -96,7 +96,7 @@ fi
 if ! "$RELEASE" "$TARGET" apply-settings; then
     save before
     bash "$HERE/bot-api-$TARGET.sh" enable || true
-    "$RELEASE" "$TARGET" apply-settings || fail "the website is not healthy; run: gamerhq-web-release $TARGET status"
+    "$RELEASE" "$TARGET" apply-settings || fail "the website is not healthy; run: sudo $RELEASE $TARGET status"
     fail 'the website did not start with the new settings; the previous settings are back'
 fi
 case "$2" in
