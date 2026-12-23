@@ -258,6 +258,28 @@ class ChangeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(log_channel(self.guild))
         self.assertIsNone(await self.event(self.guild.add_channel('unmanaged', self.start), name='renamed'))
 
+    async def test_linked_staff_role_keeps_log_available_other_grants_do_not(self):
+        from services import staff_access
+        role = self.guild.custom
+        role.managed, role.permissions = False, discord.Permissions.none()
+        visible = {self.guild.me, self.guild.mod, role}
+        self.notice.permissions_for = lambda target: discord.Permissions.all() if target in visible else discord.Permissions.none()
+        self.notice.overwrites[role] = discord.PermissionOverwrite(view_channel=True)
+        self.assertIsNone(log_channel(self.guild))
+        db.set_setting(staff_access.key(self.guild), str(role.id))
+        self.assertIs(log_channel(self.guild), self.notice)
+        visible.remove(self.guild.me)
+        self.assertIsNone(log_channel(self.guild))
+
+    async def test_unavailable_log_warns_once_per_reason(self):
+        self.guild.text_channels.remove(self.notice)
+        with self.assertLogs('cogs.server_changes', 'WARNING') as logs:
+            record = await self.rename()
+            await self.cog.notify(self.guild, record)
+            await self.cog.notify(self.guild, record)
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn('no bot-log channel exists', logs.output[0])
+
     async def test_expired_expected_changes_do_not_suppress_manual_edits(self):
         changes.expect(self.guild, self.channel.id, name='manual')
         changes._expected[(self.guild.id, self.channel.id, 'name')] = [('manual', time.monotonic() - 1)]

@@ -514,7 +514,10 @@ async def _scan(guild, bot=None, *, messages=True):
         if count:
             add('Managed changes: ' + status, 'CRITICAL' if status == 'repair_failed' else 'INFO' if status == 'auto_repaired' else 'WARN', f'{count} change(s); review the private bot-log notification.')
     if any(not r.get('message_id') for r in pending):
-        add('Managed change delivery', 'WARN', 'Undelivered changes; configure an existing private bot-log and verify bot access.')
+        from services.server_log_service import bot_log
+        problem = bot_log(guild)[1]
+        add('Managed change delivery', 'WARN', f'Undelivered changes; private bot-log unavailable: {problem}.' if problem
+            else 'Undelivered changes; bot-log is ready and delivery is retried every minute.')
     from services.role_panel_service import diagnostics as role_diagnostics
     role_issues = await role_diagnostics(guild, messages=messages)
     add('Role settings', 'WARN' if role_issues else 'PASS', '; '.join(role_issues) if role_issues else 'Managed role panels and notification mappings valid.')

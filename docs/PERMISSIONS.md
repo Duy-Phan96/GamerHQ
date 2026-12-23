@@ -57,7 +57,8 @@ Managed-change approvals never import arbitrary overwrites. On the seven public 
 partner boards, an explicit approval may persist only `@everyone Send Messages`; other
 managed bits remain authoritative. Private IG exposure or loss of required bot access is
 auto-repaired and privately logged, never offered as an unsafe adoption. Log delivery
-requires an existing private bot-log and fails closed if normal members could read it.
+requires an existing private bot-log and fails closed if normal members could read it (Staff roles and the linked GamerHQ Staff role may);
+the log and Server Check name the reason.
 
 DEALS & SHOPPING uses the existing public read-only guide policy. Known information boards
 retain category inheritance when their overwrites match; Instant Gaming feeds also need the
