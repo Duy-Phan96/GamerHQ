@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import discord
 from database import db
-from services.response_service import SafeView, check_admin
+from services.response_service import SafeView, acknowledge, check_admin
 from services.server_service import ServerMessageError
 from cogs.server import RoleAdminSession
 from cogs.report_views import ReportErrors
@@ -122,9 +122,11 @@ def structure_issues(guild):
 
 
 async def open_manage(interaction):
+    if not await acknowledge(interaction, '`/server manage`'):
+        return
     if await check_admin(interaction, interaction.guild):
-        await interaction.response.send_message(TITLE,
-            view=ManagementView(interaction.guild, interaction.user.id), ephemeral=True)
+        await interaction.edit_original_response(content=TITLE,
+            view=ManagementView(interaction.guild, interaction.user.id))
 
 
 async def open_setup(interaction):

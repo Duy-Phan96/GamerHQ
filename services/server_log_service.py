@@ -48,6 +48,42 @@ def channel(guild, *, name='server-log'):
     return value if permissions.view_channel and permissions.send_messages and permissions.embed_links else None
 
 
+def bot_log(guild):
+    """(channel, None) or (None, reason) for private managed-change notices. Read-only, fails closed."""
+    from services.onboarding_service import alias
+    raw = db.get_setting(f'managed_channel:{guild.id}:bot-log')
+    value = guild.get_channel(int(raw)) if raw and raw.isdigit() else None
+    if value is None:
+        matches = [c for c in guild.text_channels if alias(c.name) == 'bot-log']
+        if len(matches) != 1:
+            return None, (f'{len(matches)} channels are named bot-log and none is linked' if matches
+                          else 'no bot-log channel exists')
+        value = matches[0]
+
+    def allowed(role):
+        # The template itself opens private areas to the linked GamerHQ Staff role.
+        return is_staff(role) or is_mapped(guild, role)
+
+    if value.permissions_for(guild.default_role).view_channel:
+        return None, '@everyone can view bot-log'
+    # Check each role: any non-staff explicit visibility grant could expose the log.
+    for role in guild.roles:
+        if (role != guild.default_role and not role.managed and not allowed(role)
+                and value.permissions_for(role).view_channel):
+            return None, f'non-staff role {role.id} can view bot-log'
+    own_role = getattr(guild, 'self_role', None)
+    for target, rights in value.overwrites.items():
+        if rights.view_channel is not True or target == guild.me or own_role is not None and target == own_role:
+            continue
+        roles = [target] if target in guild.roles else getattr(target, 'roles', [])
+        if not any(allowed(role) for role in roles):
+            return None, f'non-staff role or member {target.id} can view bot-log'
+    permissions = value.permissions_for(guild.me)
+    if not (permissions.view_channel and permissions.send_messages and permissions.read_message_history):
+        return None, 'GamerHQ needs View Channel, Send Messages and Read Message History in bot-log'
+    return value, None
+
+
 def claim(guild_id, event):
     key = f'server_log:{guild_id}:' + hashlib.sha256(event.encode()).hexdigest()
     with db.connect() as connection:
