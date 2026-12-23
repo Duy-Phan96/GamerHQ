@@ -69,8 +69,8 @@ class MainGameSession(GameSelectionSession):
                     'Your main game could not be saved. Please try again later.', ephemeral=True)
             self.selected = {wanted} if wanted is not None else set()
             self.note = ('' if wanted is None or shown else
-                         '\nSaved. All groups in the member list are taken right now; '
-                         'yours appears as soon as one is free.')
+                         '\nSaved. The member list shows the most picked games; '
+                         'your group appears once enough members play it.')
             self.rebuild()
             await interaction.edit_original_response(content=self.status_text(), view=self)
         finally:

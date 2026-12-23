@@ -119,13 +119,19 @@ def ordered_roles(guild, roles=None):
     return sorted(roles, key=lambda role: (role.name.casefold(), role.id), reverse=True)
 
 
-def _wanted_games(guild, stored, games, existing):
-    """Games that get a group: existing groups stay, then the most picked ones."""
+def _wanted_games(stored, games, existing, *, replace):
+    """Games that get a group: the most picked ones (owner 2026-12-23).
+
+    A member's click never takes a group away from others (``replace=False``);
+    the regular pass does. A waiting game needs more members than an existing
+    group, so two equal games do not swap places back and forth.
+    """
     counts = {}
     for game_id in stored.values():
         if game_id in games:
             counts[game_id] = counts.get(game_id, 0) + 1
-    ranked = sorted(counts, key=lambda g: (g not in existing, -counts[g], games[g]['name'].casefold()))
+    ranked = sorted(counts, key=lambda g: (
+        not replace and g not in existing, -counts[g], g not in existing, games[g]['name'].casefold()))
     return ranked[:MAX_GROUPS]
 
 
@@ -175,7 +181,7 @@ async def sync(guild, changed=None, failed=None, *, prune=True):
     async with _lock(guild):
         stored, games = choices(guild), _games()
         existing = await _current_groups(guild)
-        wanted = _wanted_games(guild, stored, games, existing)
+        wanted = _wanted_games(stored, games, existing, replace=prune)
         roles = {}
         for game_id, role in existing.items():
             if not _usable(role, guild):
@@ -193,11 +199,11 @@ async def sync(guild, changed=None, failed=None, *, prune=True):
             except discord.NotFound:
                 pass
             except discord.HTTPException:
-                failed.append(f'[MAIN GAME] {role.name} is no longer used but could not be deleted.')
+                failed.append(f'[MAIN GAME] {role.name} is no longer needed but could not be deleted.')
                 continue
             db.delete_managed_role(role.id)
             del roles[game_id]
-            changed.append(f'[MAIN GAME] Removed the unused group {role.name}')
+            changed.append(f'[MAIN GAME] Removed the group {role.name}')
         missing = [g for g in wanted if g not in existing]
         free = await _free_slots(guild) if missing else 0
         if len(missing) > max(0, free):

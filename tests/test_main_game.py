@@ -109,6 +109,21 @@ class MainGameTests(unittest.IsolatedAsyncioTestCase):
             await main_game.sync(self.guild)
             self.assertIn('🕹️ Beta Testgame', self.names(b))
 
+    async def test_most_picked_games_get_the_groups(self):
+        a, b, c = self.guild.members
+        with patch.object(main_game, 'MAX_GROUPS', 1):
+            await main_game.choose(a, self.games['Beta'])
+            await main_game.choose(b, self.games['Alpha'])
+            await main_game.sync(self.guild)  # one each: the existing group stays
+            self.assertIn('🕹️ Beta Testgame', self.names(a))
+            self.assertFalse(await main_game.choose(c, self.games['Alpha']))  # a click replaces nothing
+            self.assertIn('🕹️ Beta Testgame', self.names(a))
+            await main_game.sync(self.guild)
+        self.assertEqual(self.names(a), ['🥉 Bronze'])
+        self.assertIn('🕹️ Alpha Testgame', self.names(b))
+        self.assertIn('🕹️ Alpha Testgame', self.names(c))
+        self.assertEqual(main_game.main_game(a)['name'], 'Beta Testgame')
+
     async def test_role_limit_creates_nothing(self):
         failed = []
         main_game._store(self.guild, 50, self.games['Alpha'])
