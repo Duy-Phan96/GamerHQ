@@ -1,0 +1,42 @@
+# Staging website in the separate rootless Staging daemon. Installed to
+# /opt/gamerhq-web-staging by install.sh. Never public: only 127.0.0.1:13100.
+name: gamerhq-web-staging
+services:
+  web:
+    image: ${GAMERHQ_WEB_IMAGE:?Set by gamerhq-web-release}
+    pull_policy: never
+    container_name: gamerhq-web-staging
+    env_file:
+      # Written by bot-api-staging.sh. Without it the site runs without live data.
+      - path: /etc/gamerhq-web-staging/bot-api.env
+        required: false
+      - path: /etc/gamerhq-web-staging/site.env
+        required: false
+    networks: [staging]
+    ports: ["127.0.0.1:13100:3000"]
+    user: "1001:1001"
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m,mode=1777
+      - /app/.next/cache:rw,noexec,nosuid,size=32m,uid=1001,gid=1001,mode=0700
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+    pids_limit: 96
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+      start_period: 15s
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+networks:
+  staging:
+    external: true
+    name: gamerhq-staging-private

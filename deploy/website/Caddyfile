@@ -1,0 +1,19 @@
+# No access log: visitor addresses are not stored.
+{
+	admin off
+}
+
+gamerhq.app {
+	# Internal check, not for visitors.
+	@health path /api/health
+	respond @health 404
+
+	encode zstd gzip
+	reverse_proxy web:3000 {
+		header_up -Authorization
+	}
+}
+
+www.gamerhq.app {
+	redir https://gamerhq.app{uri} permanent
+}
