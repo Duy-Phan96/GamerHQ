@@ -110,7 +110,7 @@ per member and minute.
 
 | Route | Body | Same as in Discord |
 | --- | --- | --- |
-| `GET /public/v1/me/profile` | | Current choices: `games`, `groups` (platforms, hobbies, notifications, content, age, gender), `texts`, `leaderboard` |
+| `GET /public/v1/me/profile` | | Current choices: `games` (with `url`, the game's own channel if the member can open it, otherwise `null`), `groups` (platforms, hobbies, notifications, content, age, gender), `texts`, `leaderboard` |
 | `PUT /public/v1/me/games` | `{"add": ["12"], "remove": []}` | Choose Your Games |
 | `PUT /public/v1/me/options` | `{"add": ["pc"], "remove": ["hobby-music"]}` | Profile Settings; a new age or gender replaces the previous one |
 | `PUT /public/v1/me/texts` | `{"about": "", "interests": "", "lookingFor": ""}` | Update Profile, then the member card is refreshed |
@@ -175,6 +175,14 @@ Tickets answer `{"saved": true, "existing": false, "url": "https://discord.com/c
 `existing: true` means the member already has such an open ticket and the new text was **not**
 sent. Extra error codes: `409 game_exists`, `409 closed` (position), `409 not_ready` (staff has to
 finish the setup), `429 wait` (one event idea per day, three per week).
+
+### Member achievements
+
+`GET /public/v1/me/achievements`: the member's own collection, the same as **My Achievements** in
+Discord (`hosts/gamerhq/member_achievements.py`): `{"total", "earned", "hidden", "achievements":
+[{"name", "description", "kind", "category", "unlocked", "times", "progress", "unlockedAt"}]}`.
+`hidden` only counts the undiscovered hidden ones; their names are never sent. `progress` is
+`{"current", "target"}` for a locked achievement with a counter, otherwise `null`.
 
 ### Member cards
 
