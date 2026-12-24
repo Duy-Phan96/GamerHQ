@@ -1,15 +1,18 @@
 """🎲 MINIGAMES → #coin-and-dice (owner 2026-12-24): flip a coin, roll one die or two dice by button.
 
-Every result is posted for all to see, so members can let the coin or the dice decide
-something together. No XP, nothing to win or lose, and nobody is pinged. The buttons sit
-on the pinned rules and on the newest result, so they are always at the bottom.
+Members cannot write there and only they see their result, so the channel stays tidy.
+**Share Result** lets the bot post it for everyone, with the time of the roll. The bot
+remembers the roll itself: nobody can change a result, share it twice or share somebody
+else's. No XP, nothing to win or lose, and nobody is pinged.
 """
 from __future__ import annotations
 
 import hashlib
 import logging
 import random
-import time
+import secrets
+from collections import OrderedDict
+from dataclasses import dataclass
 from pathlib import Path
 
 import discord
@@ -23,11 +26,26 @@ CHANNEL = 'coin-and-dice'
 HEADER = '# 🪙 Coin & Dice'
 COIN, ONE_DIE, TWO_DICE = 'coin', 'die', 'dice'
 BUTTON_ID = 'gamerhq:coin-and-dice:'
-# Seconds between two presses of one member; stops a held-down button from flooding the channel.
-PAUSE = 3
+SHARE_ID = BUTTON_ID + 'share:'
+# Seconds between two shared results of one member, so sharing does not flood the channel either.
+SHARE_PAUSE = 30
+# Rolls that can still be shared, newest last; a restart of the bot empties the list.
+KEPT_ROLLS = 2000
 # Our own drawings, made with tools/coin_and_dice_pictures.py.
 PICTURES = Path(__file__).resolve().parents[1] / 'data' / 'coin_and_dice'
-_pressed: dict[tuple[int, int], float] = {}
+
+
+@dataclass(frozen=True)
+class Roll:
+    guild_id: int
+    member_id: int
+    text: str
+    picture: str
+    at: int  # Discord's time of the button press
+
+
+_rolls: OrderedDict[str, Roll] = OrderedDict()
+_shared: dict[tuple[int, int], int] = {}  # last shared result per member
 
 
 def message_key(guild):
@@ -39,7 +57,7 @@ def hash_key(guild):
 
 
 def last_key(guild):
-    """The newest result, the only one that keeps its buttons."""
+    """The newest shared result, the only one that keeps its buttons."""
     return f'coin_and_dice_last:{guild.id}'
 
 
@@ -50,7 +68,8 @@ def intro_text():
         '• **Flip a Coin**: heads or tails.\n'
         '• **Roll 1 Die**: a number from 1 to 6.\n'
         '• **Roll 2 Dice**: two numbers and their sum.\n\n'
-        '-# Everyone sees the result. Just for fun: no XP, nothing to win or lose.'
+        'Only you see your result. Press **Share Result** to post it here with the date and time of your roll.\n\n'
+        '-# Just for fun: no XP, nothing to win or lose.'
     )
 
 
@@ -68,17 +87,12 @@ def result(game, mention, rng=random):
     return text, f'dice-{first}-{second}'
 
 
-def may_press(guild_id, member_id, now):
-    """False while the member's short pause lasts."""
-    key = (guild_id, member_id)
-    if now - _pressed.get(key, now - PAUSE) < PAUSE:
-        return False
-    _pressed[key] = now
-    return True
+def _file(picture):
+    return discord.File(PICTURES / f'{picture}.webp', filename=f'{picture}.webp', description=picture.replace('-', ' '))
 
 
 class PlayView(discord.ui.View):
-    """Persistent; the same buttons on the rules and on the newest result."""
+    """Persistent; the same buttons on the rules, private results and the newest shared result."""
 
     def __init__(self):
         super().__init__(timeout=None)
@@ -96,18 +110,75 @@ class PlayView(discord.ui.View):
         await play(interaction, TWO_DICE)
 
 
+class ShareButton(discord.ui.DynamicItem[discord.ui.Button], template=SHARE_ID + r'(?P<token>[0-9a-f]{16})'):
+    """The custom ID only names the roll; result, member and time stay with the bot."""
+
+    def __init__(self, token):
+        super().__init__(discord.ui.Button(label='Share Result', emoji='📣', style=discord.ButtonStyle.success,
+                                           custom_id=SHARE_ID + token, row=1))
+        self.token = token
+
+    @classmethod
+    async def from_custom_id(cls, _interaction, _item, match):
+        return cls(match['token'])
+
+    async def callback(self, interaction):
+        await share(interaction, self.token)
+
+
+def buttons(token=None):
+    """Buttons for one message. Stopped, because the view registered at start answers them all."""
+    view = PlayView()
+    if token:
+        view.add_item(ShareButton(token))
+    view.stop()
+    return view
+
+
 async def play(interaction, game):
+    """Roll and show the result only to the member; again from there replaces it."""
     guild, member = interaction.guild, interaction.user
     if guild is None:
         return
-    if not may_press(guild.id, member.id, time.monotonic()):
-        await interaction.response.send_message('⏳ One moment, then you can go again.', ephemeral=True)
-        return
     text, picture = result(game, member.mention)
-    file = discord.File(PICTURES / f'{picture}.webp', filename=f'{picture}.webp', description=picture.replace('-', ' '))
-    sent = await interaction.response.send_message(text, file=file, view=PlayView(),
-                                                   allowed_mentions=discord.AllowedMentions.none())
-    await _keep_newest_buttons(interaction.channel, guild, sent.message_id)
+    token = secrets.token_hex(8)
+    _rolls[token] = Roll(guild.id, member.id, text, picture, int(interaction.created_at.timestamp()))
+    while len(_rolls) > KEPT_ROLLS:
+        _rolls.popitem(last=False)
+    if interaction.message is not None and interaction.message.flags.ephemeral:
+        await interaction.response.edit_message(content=text, attachments=[_file(picture)], view=buttons(token))
+        return
+    await interaction.response.send_message(text, file=_file(picture), view=buttons(token), ephemeral=True)
+
+
+async def share(interaction, token):
+    """Post the remembered roll once, only for the member who rolled it."""
+    guild, member, roll = interaction.guild, interaction.user, _rolls.get(token)
+    if guild is None:
+        return
+    if roll is None or (roll.guild_id, roll.member_id) != (guild.id, member.id):
+        await interaction.response.send_message('This result can no longer be shared. Play again to get a new one.',
+                                                ephemeral=True)
+        return
+    now, last = int(interaction.created_at.timestamp()), _shared.get((guild.id, member.id))
+    if last is not None and now - last < SHARE_PAUSE:
+        await interaction.response.send_message(f'⏳ You can share again <t:{last + SHARE_PAUSE}:R>.', ephemeral=True)
+        return
+    # Taken before the first Discord call, so a double click never shares it twice.
+    del _rolls[token]
+    _shared[(guild.id, member.id)] = now
+    await interaction.response.edit_message(content=f'{roll.text}\n-# 📣 Shared in the channel.', view=buttons())
+    try:
+        sent = await interaction.channel.send(f'{roll.text}\n-# 🕒 <t:{roll.at}:D>, <t:{roll.at}:T>', file=_file(roll.picture),
+                                              view=buttons(), allowed_mentions=discord.AllowedMentions.none())
+    except discord.HTTPException:
+        log.warning('Coin & Dice result not shared guild=%s', guild.id)
+        _rolls[token] = roll
+        del _shared[(guild.id, member.id)]
+        await interaction.edit_original_response(content=f'{roll.text}\n-# ⚠️ Sharing did not work. Please try again.',
+                                                 view=buttons(token))
+        return
+    await _keep_newest_buttons(interaction.channel, guild, sent.id)
 
 
 async def _keep_newest_buttons(target, guild, message_id):
@@ -140,11 +211,24 @@ async def publish(guild):
     return True
 
 
+def pending(guild):
+    """Preview line while members can still write there; without one Apply Template stays grey."""
+    target = counting.channel(guild, CHANNEL)
+    if target is None or target.overwrites_for(guild.default_role).send_messages is False:
+        return []
+    return ['Coin & Dice: make #coin-and-dice read-only; members use the buttons']
+
+
 async def ensure(guild, changed, failed):
-    """Apply Template step: post the rules with the buttons."""
+    """Apply Template step: make the channel read-only and post the rules with the buttons."""
+    from services.onboarding_service import set_read_only
     from services.server_service import ServerMessageError
+    target = counting.channel(guild, CHANNEL)
+    if target is None:
+        return
     try:
+        await set_read_only(target)
         if await publish(guild):
             changed.append('[MINIGAMES] Updated the rules in #coin-and-dice')
     except (discord.HTTPException, ServerMessageError):
-        failed.append('[MINIGAMES] The rules in #coin-and-dice could not be posted. Run Apply Template again.')
+        failed.append('[MINIGAMES] The rules in #coin-and-dice or permissions could not be updated. Run Apply Template again.')
