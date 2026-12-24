@@ -100,7 +100,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | **Staging like the real server** (owner 2026-12-23, not urgent): create the current games, channels and roles in the Staging Discord | #762 (startup fix) | Startup fix in develop, Discord steps not confirmed | Staging last showed 45 games, the curated list has 142. Owner clicks: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Done when the Staging games, channels and roles match the current template |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
-| Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Concept, nothing built | Pilot by hand first (proposal). [Notes](#streamer-collaborations) |
+| Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Concept, nothing built | Search cards may start empty, no pilot first. [Notes](#streamer-collaborations) |
 | Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Built, off until turned on | After the release: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
@@ -189,16 +189,19 @@ What the owner wants:
 
 Already there: **Apply as Streamer**, Streamer role, `#streamer-lounge` with the tag *Collab*, Streamer Cards, streamer slots, up to three co-hosts per event. Twitch live notices stay a hidden beta.
 
+Owner decisions 2026-12-24:
+
+- **No manual pilot first.** The search cards may start empty; the first streamers are told that they are the first.
+- **The German area comes later**, when the time is right. Its timing and channels are still open.
+
 Proposals, **not confirmed by the owner**:
 
-1. **Pilot by hand:** two or three streamers, one to two weeks, search cards as a text template in `#streamer-lounge`, a private project channel created by staff. No bot change.
-2. **Bot feature after a successful pilot:** a form for the search card (size, team size, games, language, length, times, clip consent), cards that expire, a private project channel.
-3. **German area:** start small (one chat, one voice channel) once the first German streamers are there.
-4. **Clips:** only with a yes from every streamer involved, recorded per project.
+- A form for the search card (size, team size, games, language, length, times, clip consent), cards that expire, a private project channel.
+- Clips only with a yes from every streamer involved, recorded per project.
 
-Decide before building: [ROLE_SETTINGS.md](ROLE_SETTINGS.md) still defines GamerHQ as an English-language server without a language setting. A German area changes that rule.
+Decide before building the German area: [ROLE_SETTINGS.md](ROLE_SETTINGS.md) still defines GamerHQ as an English-language server without a language setting. A German area changes that rule.
 
-Open: size ranges, minimum age, who looks after the projects.
+Open: when the search cards are built, size ranges, minimum age, who looks after the projects.
 
 ## Admin UX simplification
 
