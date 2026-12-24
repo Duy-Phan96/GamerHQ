@@ -366,7 +366,7 @@ First update (owner 2026-12-23), live since 2026-12-24 with bot RC59:
 
 1. **Game pages**: one page per game with players, next events and the link to its channel.
 2. **Achievement gallery**: all achievements with the own progress and what is missing for the next rank.
-3. **Game night vote**: members vote once a week; the team gets the result in `#staff-suggestions` and creates the event.
+3. **Game night vote**: removed from the website on 2026-12-24 (owner). The page with links to vote for the server stays.
 4. **Personal start page**: next events, invitations and progress at a glance after signing in.
 
 Later (owner 2026-12-23, "with time"): show *looking for players now* in more places. The start
@@ -381,9 +381,6 @@ Also live since 2026-12-24 (website only, no bot change):
   achievement shows the picture of its category until one is drawn.
 - **Page to vote for the server** (owner 2026-12-24): gamerhq.app/vote links to the server lists
   in `data/support/links.json` (`promotion`). Change both places together.
-- The game night vote is called **Game night vote** in the menu, because *Vote* was read as
-  voting for the server (owner 2026-12-24). Voting and changing the vote was tested on Staging
-  on 2026-12-24.
 
 Live since 2026-12-24 (gamerhq-web PR 106, no bot change): **streamer application
 page** at gamerhq.app/streamers/apply (owner 2026-12-23), one link the owner can promote. Applying
@@ -398,17 +395,22 @@ Live since 2026-12-24:
 - **Dailies and XP history** (gamerhq-web PR 110, #819) for signed-in members, with RC61.
 - **Language flags** (gamerhq-web PR 108, #801) in the calendar, the event lists and on the
   streamer cards, with RC61. A flag shows once the host or the streamer has set a language.
+- **News page** gamerhq.app/news (owner 2026-12-24, gamerhq-web PR 113) with the owner's
+  announcements that were sent through the bot, with RC62. The newest three are on the home page.
+- **Top 100 Legends** (gamerhq-web PR 113) for signed-in members: place, name and level, with RC62.
+  Members who hide their card are listed without their name.
+- **App API**: members change their own profile and read the news in the app (gamerhq-web PRs 112
+  and 115).
+- **Editing the own streamer card** (gamerhq-web PR 114, #831), linked under *Your profile*, with
+  RC63. The last item of the first proposal.
+- **New home page and member start page** (owner 2026-12-24, gamerhq-web PR 120): how many people are
+  online on Discord, news and the links to vote for the server; members first see their rank, the
+  Dailies and their achievements.
 
 Built 2026-12-24, waiting for a bot release:
 
-- **News page** gamerhq.app/news (owner 2026-12-24, gamerhq-web PR 113) with the owner's
-  announcements that were sent through the bot. The links to it appear with
-  `/public/v1/news` (RC62).
-- **Top 100 Legends** (gamerhq-web PR 113) for signed-in members: place, name and level. The link
-  under *Your progress* appears with `/public/v1/me/legends` (RC62). Members who hide their card
-  are listed without their name. The app still has to show both.
-- **Editing the own streamer card** (gamerhq-web PR 114, #831), the last item of the first proposal.
-  Staging check open for the website and the bot; needs a bot release after RC62.
+- **Most chosen games and the totals of the last 7 days** on the home page (gamerhq-web PR 121, #850).
+  They appear on gamerhq.app with RC64. The Staging check passed on 2026-12-24.
 
 Planned, not started (owner 2026-12-24):
 
