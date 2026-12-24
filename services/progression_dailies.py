@@ -153,6 +153,10 @@ def member_view(guild_id: int, member_id: int, *, now: float | None = None) -> d
     moment = now if now is not None else time.time()
     state = store.day_progress(guild_id, member_id, today(moment))
     return {"lines": lines(state), "resetAt": next_reset(moment),
+            "tasks": [{"key": task.key, "label": task.label, "value": min(value, task.goal), "goal": task.goal,
+                       "unit": task.unit.strip(), "done": done, "xp": TASK_XP}
+                      for task in TASKS for value, done in (state.get(task.key, (0, False)),)],
+            "bonus": {"xp": TASK_XP * BONUS_UNITS, "done": state.get(BONUS, (0, False))[1]},
             "done": sum(1 for key in TASK_KEYS if state.get(key, (0, False))[1])}
 
 

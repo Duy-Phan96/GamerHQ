@@ -208,6 +208,7 @@ Owner vision 2026-12-24: all income goes back into the community, and everyone c
 
 - A text channel such as `#gamerhq-vision` explains the idea.
 - 💜 SUPPORT GAMERHQ shows how much has been donated and the current balance of the community account.
+- The website shows the vision, the donations and the fund too (see [Website](#website)).
 - **Phase 1:** community events and giveaways.
 - **Phase 2:** moderators, event managers and other helpers get something for the work they really do. No fixed amount; it is appreciation, not a wage.
 - **Later:** members decide together what the money is used for.
@@ -352,14 +353,28 @@ Also live since 2026-12-24 (website only, no bot change):
   voting for the server (owner 2026-12-24). Voting and changing the vote was tested on Staging
   on 2026-12-24.
 
-Built 2026-12-24, Staging check open (gamerhq-web PR 106, no bot change): **streamer application
+Live since 2026-12-24 (gamerhq-web PR 106, no bot change): **streamer application
 page** at gamerhq.app/streamers/apply (owner 2026-12-23), one link the owner can promote. Applying
 needs a Discord sign-in and server membership, as with **Apply as Streamer**; the application opens
 the same private ticket. No e-mail addresses are collected (owner 2026-12-24).
 
+Planned, not started (owner 2026-12-24):
+
+- **Application page for the other roles**: casters, event managers and moderators are always
+  wanted, so they get what streamers have at gamerhq.app/streamers/apply. The website requests
+  can already send a team application for every position that is open in Discord.
+- **Vision and open finances on the website**: the community account, the donations and the shared
+  fund are shown on the website too. The idea is described under
+  [GamerHQ vision and open finances](#gamerhq-vision-and-open-finances). Before anything is built,
+  settle with the owner: legal and tax questions (no business is registered yet), the legal
+  notice, the payment provider, and which figures are shown.
+
 Next: language flags for events and streamers, once the public API provides them (#801).
 
-Still open from the first proposal: Dailies and XP history, editing the own streamer card.
+In work (2026-12-24): **Dailies and XP history** on the website. The bot side is built (#819), the
+website side follows.
+
+Still open from the first proposal: editing the own streamer card.
 Not planned: Discord messages on the website; a link opens Discord in a new tab (owner 2026-12-23).
 
 ## How to use this file (for people and AI agents)
