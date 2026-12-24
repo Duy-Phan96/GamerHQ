@@ -106,7 +106,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Now | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | Progression 0.8.0 | Live with RC57 |  [Notes](#remove-the-level-cap) |
 | Planned | **XP without daily limits, more varied event XP** (owner 2026-12-24) | — | Not started | [Notes](#xp-without-daily-limits) |
 | Planned | **Top 100 among Legends** by XP (owner 2026-12-24) | builds on #785 | Not started | [Notes](#top-100-legends) |
-| Planned | **Languages and game on events and streams** (owner 2026-12-24): flags for the main and an optional second language | related: #415 | Not started | [Notes](#languages-and-game-on-events) |
+| Planned | **Languages and game on events and streams** (owner 2026-12-24): flags for the main and an optional second language | related: #415 | In develop, Staging check open | [Notes](#languages-and-game-on-events) |
 | Now | **Say Thanks from profiles and member cards** (owner 2026-12-24) | — | Built, Staging check open | After the release: **Apply Template** for the text in `#xp-progression`. [Notes](#say-thanks-from-profiles) |
 | Planned | **MINIGAMES category** (owner 2026-12-24), starting with Counting | — | Not started | [Notes](#minigames) |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
@@ -180,7 +180,8 @@ Owner wish 2026-12-24: GamerHQ is international, and some streamers only stream 
 - Events and streamers get a main language and optionally a second one, shown as flags (for example 🇬🇧 or 🇬🇧 🇩🇪). Usually one flag.
 - Show them in `#event-calendar`, on event cards and in the streamer schedule; elsewhere where it helps.
 - Show the game there too. The calendar and Discord's event list already show it when it is filled in, so ask for it clearly when creating an event and check that no view leaves it out.
-- Related: spoken language for temporary voice (#415). Use one shared list of languages. No language set means no flag.
+- Built 2026-12-24: **Preview** → **Game & Language** in the event builder and *Stream languages* on the streamer card; official events use the card of their streamer until they have their own choice. Not yet: flags on the website (public API unchanged).
+- Related: spoken language for temporary voice (#415). Use one shared list of languages (`services/event_languages.py`). No language set means no flag.
 
 ## Say Thanks from profiles
 

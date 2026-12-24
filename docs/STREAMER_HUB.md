@@ -48,6 +48,8 @@ manages `#streamer-guide`.
 5. Every 30 s the Host updates `#streamer-schedule` (`services/streamer_schedule.py`)
    and keeps the slot's public card in `#events`, like every other event card
    (`services/public_event_cards.py`). Mentions are suppressed.
+   Flags show the languages from the streamer card (*Stream languages, main one first
+   (max. 2)*) unless the event has its own choice under **Game & Language**.
 6. Voice is unchanged: no voice channel while nobody is there; the first join
    creates the temporary event voice.
 

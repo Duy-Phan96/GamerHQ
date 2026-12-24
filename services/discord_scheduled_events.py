@@ -78,9 +78,12 @@ def desired(snapshot, *, now=None):
     return result
 
 
-def payload(guild, event, start_at, minutes, *, place=None, card_url=None):
+def payload(guild, event, start_at, minutes, *, place=None, card_url=None, languages=()):
     config = event["config"]
     text = str(config.get("description") or "").strip()
+    if languages:
+        from services.event_languages import label
+        text = f"💬 {label(languages)}\n" + text
     if config.get("game"):
         text = f"🎮 {config['game']}\n" + text
     if card_url:
@@ -165,7 +168,7 @@ async def sync(runtime, guild, *, now=None):
     now = time.time() if now is None else now
     snapshot = await runtime.call_management(guild_id=guild.id, skill_id=SKILL,
                                              contract_id="event-manager.list.v1", payload={})
-    from services import event_reminders, event_voice_place
+    from services import event_languages, event_reminders, event_voice_place
     wanted = desired(snapshot, now=now)
     stored = records(guild.id)
     writes = 0
@@ -184,7 +187,7 @@ async def sync(runtime, guild, *, now=None):
         except Exception:
             card_url = None
         data = payload(guild, event, start_at, minutes, place=event_voice_place.resolve(guild, event_id),
-                       card_url=card_url)
+                       card_url=card_url, languages=event_languages.for_state(guild.id, event))
         if state and state.get("digest") == digest(data):
             continue
         try:

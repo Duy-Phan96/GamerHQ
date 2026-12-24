@@ -185,6 +185,10 @@ def details_embed(guild, state, row, start_at, place=None):
         embed.add_field(name="Host" if len(hosts) == 1 else "Hosts", value=", ".join(hosts))
     if config.get("game"):
         embed.add_field(name="Game", value=safe(config["game"], 100))
+    from services import event_languages
+    spoken = event_languages.label(event_languages.for_state(guild.id, state))
+    if spoken:
+        embed.add_field(name="Language", value=spoken)
     embed.add_field(name="Next session", value=f"<t:{start_at}:F>\n<t:{start_at}:R> · your time zone", inline=False)
     recurring = config.get("kind") == "recurring"
     embed.add_field(name="Type", value="🔁 Recurring event" if recurring else "📅 One-time event")

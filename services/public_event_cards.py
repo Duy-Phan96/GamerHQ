@@ -81,6 +81,7 @@ class PublicCard:
     official: bool = False
     voice_channel_id: int | None = None
     cohost_ids: tuple = ()
+    languages: tuple = ()
 
 
 def project(snapshot, *, now=None):
@@ -151,6 +152,9 @@ def render(guild_id, card):
         embed.add_field(name="Event type", value="🏆 Official GamerHQ Event", inline=False)
     if card.game:
         embed.add_field(name="Game", value=_safe(card.game))
+    if card.languages:
+        from services.event_languages import label
+        embed.add_field(name="Language", value=label(card.languages))
     from services.event_cohosts import mentions
     hosts = mentions(card.owner_id, card.cohost_ids)
     if hosts:
@@ -284,6 +288,8 @@ async def publish(guild, channel, card, state=None):
         projection.pop("cohost_ids")
     else:
         projection["cohost_ids"] = list(card.cohost_ids)
+    if not card.languages:
+        projection.pop("languages")  # unchanged cards keep their digest
     if not card.voice_channel_id:
         projection.pop("voice_channel_id")
     else:
@@ -305,15 +311,16 @@ async def publish(guild, channel, card, state=None):
 
 
 def with_voice_places(guild, cards):
-    """Attach the Host-only fixed meeting place (an existing voice channel)."""
+    """Attach the Host-only extras: fixed voice place, co-hosts and languages."""
     from dataclasses import replace
-    from services import event_voice_place, event_cohosts
+    from services import event_voice_place, event_cohosts, event_languages
     result = {}
     for event_id, card in cards.items():
         place = event_voice_place.resolve(guild, event_id)
         card = replace(card, voice_channel_id=place.id) if place else card
         cohosts = tuple(event_cohosts.get(guild.id, event_id))
-        result[event_id] = replace(card, cohost_ids=cohosts) if cohosts else card
+        card = replace(card, cohost_ids=cohosts) if cohosts else card
+        result[event_id] = event_languages.attach(guild.id, card)
     return result
 
 
