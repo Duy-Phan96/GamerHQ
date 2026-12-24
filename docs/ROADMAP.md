@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc57` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc59` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,8 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC59 `1.0.0-beta.2-rc59` | 2026-12-24 | No daily XP limits, Say Thanks on member cards and profiles, languages and game on events, 🎲 MINIGAMES with Counting, Top 100 Legends | Host-only on RC58; [snapshot](development/RC59_RELEASE_SNAPSHOT.md) |
+| RC58 `1.0.0-beta.2-rc58` | 2026-12-24 | For the website gamerhq.app: own achievement collection, links to game channels, weekly game night vote with the result in `#staff-suggestions` | Host-only on RC57; [snapshot](development/RC58_RELEASE_SNAPSHOT.md) |
 | RC57 `1.0.0-beta.2-rc57` | 2026-12-24 | Welcome post for new members (owner switch), no level cap, buttons in the pinned posts of #discussions and #hobbies | Skill upgrade Progression 0.8.0 on RC56; [snapshot](development/RC57_RELEASE_SNAPSHOT.md) |
 | RC56 `1.0.0-beta.2-rc56` | 2026-12 | Connection for the public website gamerhq.app: sign-in, profile, events, requests, member cards, looking for players; off until the owner switches it on. Many choices saved together are faster | Host-only on RC55; [snapshot](development/RC56_RELEASE_SNAPSHOT.md); [server steps](WEBSITE_SERVER.md) |
 | RC55 `1.0.0-beta.2-rc55` | 2026-12-23 | Fix: Event Manager health no longer stuck on a deleted event whose chat channel is gone | Host-only on RC54; [snapshot](development/RC55_RELEASE_SNAPSHOT.md) |
@@ -70,14 +72,8 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **Staging closer to Production** (owner 2026-12-23): Staging startup now loads the full game library (it was stuck at 60 games). Owner clicks on Staging: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production).
-
-- **`#xp-progression` text** (owner 2026-12-24): remove "(no limit)" after *level*; *Legend · Level 100+* is enough. Not started, next patch.
-- **Announcement for RC57** (owner 2026-12-24): goes out together with the next patch.
-
-- **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** in the voice controls. Ships with the next release.
-
-- **Website update** (owner 2026-12-23): start page after sign-in, game pages, achievement gallery and game night vote. [gamerhq.app](https://gamerhq.app) is public since 2026-12-23; Staging check of the update open. See [Website](#website).
+- **One announcement for the releases of 2026-12-24** (owner): RC57 to RC59 together in the evening.
+- **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** work on Staging. Open before a release: moderators without Administrator cannot see a private room, although the text says staff can.
 
 ### Shipped in RC38 (2026-12-20)
 
@@ -105,12 +101,12 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Live with RC57 | Owner: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
 | Now | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | Progression 0.8.0 | Live with RC57 | [Notes](#remove-the-level-cap) |
-| Now | **XP without daily limits** (owner 2026-12-24) | #791 | Built, Staging check open | After the release: **Apply Template**. [Notes](#xp-without-daily-limits) |
+| Now | **XP without daily limits** (owner 2026-12-24) | #791 | Live with RC59 | After the release: **Apply Template**. [Notes](#xp-without-daily-limits) |
 | Planned | **More varied event XP** (owner 2026-12-24): XP for time in the event voice | — | Not started | [Notes](#xp-without-daily-limits) |
-| Now | **Top 100 Legends** by XP (owner 2026-12-24) | builds on #785 | Built, Staging check open | [Notes](#top-100-legends) |
-| Planned | **Languages and game on events and streams** (owner 2026-12-24): flags for the main and an optional second language | related: #415 | In develop, Staging check open | [Notes](#languages-and-game-on-events) |
-| Now | **Say Thanks from profiles and member cards** (owner 2026-12-24) | — | Built, Staging check open | After the release: **Apply Template** for the text in `#xp-progression`. [Notes](#say-thanks-from-profiles) |
-| Now | **MINIGAMES category** (owner 2026-12-24), starting with Counting | #796 | Counting built, Staging check open | [Notes](#minigames) |
+| Now | **Top 100 Legends** by XP (owner 2026-12-24) | builds on #785 | Live with RC59 | [Notes](#top-100-legends) |
+| Now | **Languages and game on events and streams** (owner 2026-12-24): flags for the main and an optional second language | related: #415 | Live with RC59 | [Notes](#languages-and-game-on-events) |
+| Now | **Say Thanks from profiles and member cards** (owner 2026-12-24) | — | Live with RC59 | After the release: **Apply Template** for the text in `#xp-progression`. [Notes](#say-thanks-from-profiles) |
+| Now | **MINIGAMES category** (owner 2026-12-24), starting with Counting | #796 | Live with RC59 | [Notes](#minigames) |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
