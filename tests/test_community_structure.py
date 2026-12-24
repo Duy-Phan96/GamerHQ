@@ -330,7 +330,7 @@ class SuggestionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(message.edit.call_args.kwargs['embed'].fields[-1].value, 'REVIEWING')
         bot = SimpleNamespace(add_view=MagicMock())
         await suggestions.Suggestions(bot).cog_load()
-        self.assertEqual(bot.add_view.call_count, 2)
+        self.assertEqual(bot.add_view.call_count, 3)  # entry, staff card, game night vote
         self.assertTrue(all(call.args[0].is_persistent() for call in bot.add_view.call_args_list))
         self.assertEqual(self.inbox.send.await_count, 1)
 

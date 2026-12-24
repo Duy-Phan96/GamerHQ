@@ -25,7 +25,7 @@ from aiohttp import ClientSession, ClientTimeout, web
 from database import db
 from services import (
     event_calendar, event_languages, progression_member_ui, progression_ranks, streamer_area, website_discoveries,
-    website_leaderboard, website_news, website_pulse,
+    website_games, website_leaderboard, website_news, website_pulse,
 )
 
 log = logging.getLogger(__name__)
@@ -75,8 +75,9 @@ def _tags(raw):
 
 
 async def games(runtime, guild):
-    """The games members can currently choose, by name."""
-    return {"games": [{"name": row["name"], "tags": _tags(row["tags_json"])}
+    """The games members can currently choose, by name; numbers only for games with enough players."""
+    numbers = website_games.details(guild)
+    return {"games": [{"name": row["name"], "tags": _tags(row["tags_json"]), **numbers.get(row["name"], {})}
                       for row in db.get_selector_games()]}
 
 

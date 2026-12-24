@@ -19,7 +19,7 @@ from database import db
 from database import member_profiles as store
 from hosts.gamerhq import (
     member_achievements, member_cards, member_events, member_legends, member_progress, member_requests,
-    member_streamer, member_vote, public_api,
+    member_streamer, public_api,
 )
 from hosts.gamerhq.public_api import Refused
 from services import profile_directory_service as directory
@@ -221,11 +221,10 @@ def add_routes(app, *, bot, guild_id, client_id):
     app.router.add_get("/public/v1/me/xp-history", route(history, write=False))
     app.router.add_get("/public/v1/me/legends", route(member_legends.Legends(bot).read, write=False))
     app.router.add_get("/public/v1/me/streamer-card", route(member_streamer.read, write=False))
-    app.router.add_get("/public/v1/me/vote", route(member_vote.read, write=False))
     cards = member_cards.Cards(bot)
     app.router.add_get("/public/v1/me/members", route(cards.read, write=False))
     app.router.add_get(r"/public/v1/me/members/{card:\d+}", route(cards.read_one, write=False))
-    writes.update(card=cards.save, looking=cards.look, vote=member_vote.save)
+    writes.update(card=cards.save, looking=cards.look)
     writes.update({"streamer-card": member_streamer.save, "streamer-card-visible": member_streamer.show})
     for name, action in writes.items():
         app.router.add_put(f"/public/v1/me/{name}", route(action, write=True))

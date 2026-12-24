@@ -33,7 +33,7 @@ def snapshot():
 
 class PublicApiTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.guild = SimpleNamespace(id=GUILD, get_member=lambda _: None)
+        self.guild = SimpleNamespace(id=GUILD, get_member=lambda _: None, get_role=lambda _: None)
         self.bot = SimpleNamespace(get_guild=lambda ident: self.guild if ident == GUILD else None)
         self.runtime = MagicMock()
         self.runtime.registry.contains.return_value = True
@@ -107,7 +107,7 @@ class PublicApiTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_games_return_names_and_tags_only(self):
         rows = [{"name": "Minecraft", "tags_json": '["Sandbox"]', "role_id": 987654, "channel_id": 876543},
-                {"name": "Odd", "tags_json": "broken"}]
+                {"name": "Odd", "tags_json": "broken", "role_id": 987655}]
         with patch.object(public_api.db, "get_selector_games", return_value=rows):
             payload = await (await self.get("/public/v1/games")).json()
         self.assertEqual(payload, {"games": [{"name": "Minecraft", "tags": ["Sandbox"]}, {"name": "Odd", "tags": []}]})

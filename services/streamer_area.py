@@ -385,8 +385,11 @@ def pending(guild):
     if not missing and role(guild) is not None and active(guild):
         return [] if db.get_setting(_guide_posted_key(guild)) == _guide_fingerprint(guild) else [
             '[STREAMERS] Update the streamer guide in #streamer-guide and the pinned post of #streamer-lounge']
-    return ['[STREAMERS] Create the Streamer area: role 🎥 Streamer, '
-            + ', '.join(f'#{shown_name(name)}' for name in (missing or [*CHANNELS, LOUNGE]))]
+    lines = ['[STREAMERS] Create the Streamer area: role 🎥 Streamer, '
+             + ', '.join(f'#{shown_name(name)}' for name in (missing or [*CHANNELS, LOUNGE]))]
+    if voice := streamer_voice.missing(guild):
+        lines.append('[STREAMERS] Create voice channels for streamers and staff: ' + ', '.join(voice))
+    return lines
 
 
 def _guide_posted_key(guild):
