@@ -7,6 +7,7 @@
 - **Staging gets the full game library** (owner 2026-12-23): Staging runs in two-server mode, where startup skipped the game catalog, so it kept the old 60-game library and could not show the 142 games Production offers. Startup now adds missing library games there too (hidden, without roles or chats). Owner steps: [Bring Staging closer to Production](docs/SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Production startup is unchanged.
 - **Documentation**: new [platform overview](docs/PLATFORM_OVERVIEW.md) for the website and app projects (product, data model, Web API, gaps); README, roadmap, architecture, commands and Web API reference brought to the RC51 state. No code change.
 - **Private temporary voice**: the voice controls (`/voice manage`, **Manage Voice**) get **Make Private** / **Make Public**. A private room is hidden for everyone except the owner, people inside, staff and invited players; **Invite a player** gives access in a private room. Make Public restores the saved permissions. Guide `35-private-voice.md`.
+- **RAM limit for the Production bot**: each approved release limits the bot container to 512 MB RAM without swap, like Staging. Set by the update script, because a changed `compose.yaml` would stop the release button. If the limit cannot be set, the release continues and the log says so. No bot behaviour or database change.
 
 ## [1.0.0-beta.2-rc57] - 2026-12-24
 

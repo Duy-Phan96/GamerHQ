@@ -86,7 +86,10 @@ docker exec gamerhq-bot test -f /app/hosts/gamerhq/public_api.py || fail 'this b
 WORK="$(mktemp -d "$ROOT/bot-api.XXXXXX")"
 CHANGED=
 restart_bot() {
-    compose up -d --no-build --pull never --force-recreate --wait --wait-timeout 240 gamerhq >"$WORK/compose.log" 2>&1
+    compose up -d --no-build --pull never --force-recreate --wait --wait-timeout 240 gamerhq >"$WORK/compose.log" 2>&1 || return
+    # A re-created container loses the RAM limit of scripts/update-reviewed-image.sh.
+    docker update --memory 512m --memory-swap 512m gamerhq-bot >/dev/null 2>&1 \
+        || echo 'BOT_API_WARNING: RAM limit not set' >&2
 }
 finish() {
     local rc=$?
