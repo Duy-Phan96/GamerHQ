@@ -38,6 +38,8 @@
 !data/support/*.json
 !data/monsters/
 !data/monsters/*.webp
+!data/coin_and_dice/
+!data/coin_and_dice/*.webp
 **/.env*
 !.env.example
 **/*.db*

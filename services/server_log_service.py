@@ -141,6 +141,11 @@ async def startup(guild, bot):
         await monster_hunt.publish(guild)
     except Exception:
         log.warning('#monster-hunt rules were not refreshed; Server Structure updates them.')
+    try:
+        from services import coin_and_dice
+        await coin_and_dice.publish(guild)
+    except Exception:
+        log.warning('#coin-and-dice rules were not refreshed; Server Structure updates them.')
     from services.bot_posts import offer, restore_sent_views
     await offer(guild, version)
     try:

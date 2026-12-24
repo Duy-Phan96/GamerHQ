@@ -32,6 +32,7 @@ COPY --chown=gamerhq:gamerhq data/guides/ ./data/guides/
 COPY --chown=gamerhq:gamerhq data/faq/ ./data/faq/
 COPY --chown=gamerhq:gamerhq data/support/ ./data/support/
 COPY --chown=gamerhq:gamerhq data/monsters/ ./data/monsters/
+COPY --chown=gamerhq:gamerhq data/coin_and_dice/ ./data/coin_and_dice/
 USER gamerhq
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
