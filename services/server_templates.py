@@ -241,6 +241,12 @@ async def preview(guild, owner, template, bot=None):
             draft['follow_up'] += community_forums.pending(guild)
     except Exception:
         log.debug('Forum welcome preview unavailable guild=%s', guild.id, exc_info=True)
+    from services import member_onboarding_service
+    try:
+        if any(row['name'] == 'choose-your-roles' for row in structure['rows']):
+            draft['follow_up'] += await member_onboarding_service.pending_default_channels(guild)
+    except Exception:
+        log.debug('Onboarding preview unavailable guild=%s', guild.id, exc_info=True)
     from services import role_dividers
     try:
         if any(row['name'] == 'choose-your-roles' for row in structure['rows']):
