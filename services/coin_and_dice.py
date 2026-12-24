@@ -10,6 +10,7 @@ import hashlib
 import logging
 import random
 import time
+from pathlib import Path
 
 import discord
 
@@ -24,6 +25,8 @@ COIN, ONE_DIE, TWO_DICE = 'coin', 'die', 'dice'
 BUTTON_ID = 'gamerhq:coin-and-dice:'
 # Seconds between two presses of one member; stops a held-down button from flooding the channel.
 PAUSE = 3
+# Our own drawings, made with tools/coin_and_dice_pictures.py.
+PICTURES = Path(__file__).resolve().parents[1] / 'data' / 'coin_and_dice'
 _pressed: dict[tuple[int, int], float] = {}
 
 
@@ -51,15 +54,18 @@ def intro_text():
     )
 
 
-def result_text(game, mention, rng=random):
-    """Play one round; every side has the same chance."""
+def result(game, mention, rng=random):
+    """Play one round; every side has the same chance. Returns the text and its picture."""
     if game == COIN:
-        return f"🪙 {mention} flipped a coin: **{rng.choice(('Heads', 'Tails'))}**"
+        side = rng.choice(('Heads', 'Tails'))
+        return f'🪙 {mention} flipped a coin: **{side}**', side.lower()
     if game == ONE_DIE:
-        return f'🎲 {mention} rolled a **{rng.randint(1, 6)}**'
+        value = rng.randint(1, 6)
+        return f'🎲 {mention} rolled a **{value}**', f'die-{value}'
     first, second = rng.randint(1, 6), rng.randint(1, 6)
     doubles = ' · Doubles!' if first == second else ''
-    return f'🎲🎲 {mention} rolled **{first}** + **{second}** = **{first + second}**{doubles}'
+    text = f'🎲🎲 {mention} rolled **{first}** + **{second}** = **{first + second}**{doubles}'
+    return text, f'dice-{first}-{second}'
 
 
 def may_press(guild_id, member_id, now):
@@ -97,7 +103,9 @@ async def play(interaction, game):
     if not may_press(guild.id, member.id, time.monotonic()):
         await interaction.response.send_message('⏳ One moment, then you can go again.', ephemeral=True)
         return
-    sent = await interaction.response.send_message(result_text(game, member.mention), view=PlayView(),
+    text, picture = result(game, member.mention)
+    file = discord.File(PICTURES / f'{picture}.webp', filename=f'{picture}.webp', description=picture.replace('-', ' '))
+    sent = await interaction.response.send_message(text, file=file, view=PlayView(),
                                                    allowed_mentions=discord.AllowedMentions.none())
     await _keep_newest_buttons(interaction.channel, guild, sent.message_id)
 

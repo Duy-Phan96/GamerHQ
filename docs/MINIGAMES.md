@@ -65,6 +65,7 @@ Owner idea 2026-12-24: flip a coin or roll one or two dice, by button.
 | **Roll 1 Die** | 1 to 6 |
 | **Roll 2 Dice** | Both numbers and their sum, "Doubles!" for two equal ones |
 
+- Every result comes with a picture of the coin side or the dice (owner 2026-12-24).
 - Everyone sees the result; nobody is pinged. Every side has the same chance.
 - The buttons are on the pinned rules and on the newest result; older results lose them.
 - Each member waits 3 seconds between two presses. A press that comes too early gets a private note.
@@ -102,7 +103,7 @@ and message, today's bot times. Message text is never stored or logged. Prefix c
 - `services/channel_layout.place_new` moves a newly created category to its place once, with
   **Undo** in the Owner Change Log.
 - Monster Hunt: `services/monster_hunt.py` (rules, texts, state, XP), `cogs/monster_hunt.py` (button, `/hit`, minute loop), pictures in `data/monsters/`; state `monster_hunt_state:<guild>`.
-- Coin & Dice: `services/coin_and_dice.py` (texts, results, buttons), `cogs/coin_and_dice.py` (registers the buttons at start).
+- Coin & Dice: `services/coin_and_dice.py` (texts, results, buttons), `cogs/coin_and_dice.py` (registers the buttons at start), pictures in `data/coin_and_dice/`, drawn by `tools/coin_and_dice_pictures.py`.
 - State: `counting_state:<guild>`; no database migration, no role change.
 - Tests: `tests/test_counting.py`, `tests/test_monster_hunt.py`, `tests/test_coin_and_dice.py`, `tests/test_channel_layout.py`.
 

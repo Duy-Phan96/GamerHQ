@@ -42,20 +42,27 @@ class Base(unittest.IsolatedAsyncioTestCase):
 class ResultTests(Base):
     def test_every_side_comes_up(self):
         rng = random.Random(1)
-        coins = {game.result_text(game.COIN, '<@7>', rng) for _ in range(100)}
-        self.assertEqual(coins, {'🪙 <@7> flipped a coin: **Heads**', '🪙 <@7> flipped a coin: **Tails**'})
-        dice = {game.result_text(game.ONE_DIE, '<@7>', rng) for _ in range(300)}
-        self.assertEqual(dice, {f'🎲 <@7> rolled a **{side}**' for side in range(1, 7)})
+        coins = {game.result(game.COIN, '<@7>', rng) for _ in range(100)}
+        self.assertEqual(coins, {('🪙 <@7> flipped a coin: **Heads**', 'heads'),
+                                 ('🪙 <@7> flipped a coin: **Tails**', 'tails')})
+        dice = {game.result(game.ONE_DIE, '<@7>', rng) for _ in range(300)}
+        self.assertEqual(dice, {(f'🎲 <@7> rolled a **{side}**', f'die-{side}') for side in range(1, 7)})
 
     def test_two_dice_show_both_numbers_the_sum_and_doubles(self):
         rng, pairs = random.Random(1), set()
         for _ in range(1500):
-            text = game.result_text(game.TWO_DICE, '<@7>', rng)
+            text, picture = game.result(game.TWO_DICE, '<@7>', rng)
             first, second, total = map(int, re.findall(r'\*\*(\d+)\*\*', text))
             self.assertEqual(first + second, total)
             self.assertEqual('Doubles!' in text, first == second)
+            self.assertEqual(picture, f'dice-{first}-{second}')
             pairs.add((first, second))
         self.assertEqual(len(pairs), 36)
+
+    def test_every_result_has_its_picture(self):
+        sides = range(1, 7)
+        self.assertEqual({path.stem for path in game.PICTURES.glob('*.webp')},
+                         {'heads', 'tails'} | {f'die-{a}' for a in sides} | {f'dice-{a}-{b}' for a in sides for b in sides})
 
 
 class PlayTests(Base):
@@ -65,6 +72,7 @@ class PlayTests(Base):
         kwargs = press.response.send_message.await_args.kwargs
         self.assertNotIn('ephemeral', kwargs)
         self.assertIsInstance(kwargs['view'], game.PlayView)
+        self.assertIn(kwargs['file'].filename, ('heads.webp', 'tails.webp'))
         self.assertFalse(kwargs['allowed_mentions'].users)
         self.assertEqual(self.edits, [])
 
