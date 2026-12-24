@@ -56,6 +56,10 @@ def text(guild, state, start_at, place=None, card_url=None):
         lines.append(f"👤 **{'Host' if len(hosts) == 1 else 'Hosts'}:** {', '.join(hosts)}")
     if config.get("game"):
         lines.append(f"🎮 **Game:** {_safe(config['game'], 100)}")
+    from services import event_languages
+    spoken = event_languages.label(event_languages.for_state(guild.id, state)) if guild is not None else ""
+    if spoken:
+        lines.append(f"💬 **Language:** {spoken}")
     if card_url:
         lines += ["", f"👉 [Open the event]({card_url}) to join and get a reminder."]
     return f"---\nchannel: {CHANNEL}\n---\n# 📣 {title}\n\n" + "\n".join(lines) + "\n"

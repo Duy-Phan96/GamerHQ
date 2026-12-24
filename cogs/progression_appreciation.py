@@ -8,7 +8,7 @@ import logging
 import discord
 from discord.ext import commands, tasks
 
-from services import progression_appreciation as bridge
+from services import progression_appreciation as bridge, progression_board
 from services.tenant_routing import tenant_cycle
 
 log = logging.getLogger(__name__)
@@ -176,7 +176,9 @@ class ProgressionAppreciation(commands.Cog):
 
 
 async def setup(bot):
+    from services import profile_thanks
     await bot.add_cog(ProgressionAppreciation(bot))
+    bot.add_dynamic_items(profile_thanks.ProfileThanksButton)
 
 
 # ---------------------------------------------------------------- admin
@@ -185,13 +187,16 @@ def admin_text(state):
     lines = ["# 🙏 Say Thanks",
              "Members thank each other after playing at least 60 minutes together in an event voice "
              "channel or meeting place. The button appears in the event voice chat and in the event "
-             "chat. Thanks stay private: members see them in My Progress, nobody gets a public post."]
+             "chat.",
+             "Every member card and `/profile` of another member also has the button: once a day per "
+             "member, without an event. Cards get or lose it within a few passes of 10 minutes.",
+             "Thanks stay private: members see them in My Progress, nobody gets a public post."]
     if not state.get("supported"):
         lines.append("\n**Not available:** this server needs Event Manager 0.1.13 and Progression 0.4.0 "
                      "enabled.")
         return "\n".join(lines)
     lines.append(f"\n**Status:** {'On' if state.get('enabled') else 'Off'}")
-    lines.append(f"**XP for the giver:** {state.get('xp', 5)} per thanks, max {state.get('dailyCap', 100)} per day. "
+    lines.append(f"**XP for the giver:** {state.get('xp', 5)} per thanks, {progression_board.limit_text(state)}. "
                  "The thanked member gets no XP but counts toward private achievements.")
     lines.append("Turning on starts counting from now (nothing earlier counts). Turning off keeps all "
                  "earned thanks and achievements.")

@@ -48,6 +48,7 @@ def slots(guild, cards):
 
 
 def render(guild, slot_cards, *, links=None, guide=None):
+    from services.event_languages import flags
     links = links or {}
     lines = [HEADER, "",
              "Our streamers play **with** the community. Every slot is a regular event: "
@@ -61,6 +62,7 @@ def render(guild, slot_cards, *, links=None, guide=None):
         game = discord.utils.escape_markdown(discord.utils.escape_mentions(card.game or ""))[:60]
         repeat = "every week" if card.recurring else "once"
         line = (f"**{day if card.recurring else 'Next'} · <t:{card.start_at}:t>** · 🎥 <@{card.owner_id}> · {title}"
+                + (f" {flags(card.languages)}" if card.languages else "")
                 + (f" ({game})" if game else "")
                 + f"\n↳ next <t:{card.start_at}:R>, {repeat}")
         if card.event_id in links:
@@ -106,7 +108,9 @@ async def sync(runtime, guild):
         links = card_links(guild)
     except Exception:
         links = {}
-    content = render(guild, slots(guild, cards.project(snapshot)), links=links, guide=guide)
+    from services.event_languages import attach
+    slot_cards = [attach(guild.id, card) for card in slots(guild, cards.project(snapshot))]
+    content = render(guild, slot_cards, links=links, guide=guide)
     stamp = hashlib.sha256(f"{target.id}:{content}".encode()).hexdigest()
     if db.get_setting(digest_key(guild.id)) == stamp and db.get_setting(message_key(guild.id)):
         return "UNCHANGED"

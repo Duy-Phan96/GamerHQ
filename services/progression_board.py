@@ -30,6 +30,24 @@ SOURCES = (
 )
 
 
+# Owner decision 2026-12-24: no daily XP limits. The Skill needs a number, and an
+# older version must still read the configuration, so "no limit" is stored as the
+# highest value every Progression version accepts.
+NO_DAILY_LIMIT = 1_000_000
+
+
+def daily_limit(policy):
+    """The daily XP limit a source really has, or None when there is none."""
+    cap = int((policy or {}).get("dailyCap") or 0)
+    return cap if 0 < cap < NO_DAILY_LIMIT else None
+
+
+def limit_text(policy):
+    """For admin texts: "max 80 XP/day" or "no daily limit"."""
+    cap = daily_limit(policy)
+    return "no daily limit" if cap is None else f"max {cap:,} XP/day"
+
+
 def safe(value, limit=80):
     return discord.utils.escape_markdown(discord.utils.escape_mentions(str(value)))[:limit]
 
@@ -48,8 +66,8 @@ def source_lines(config):
             amount = f"{xp} XP at most every {int(item.get('cooldownMinutes', 10))} minutes"
         else:
             amount = f"{xp} XP"
-        cap = item.get("dailyCap")
-        lines.append(f"• {label}: {amount}" + (f" (max {int(cap)} XP/day)" if cap else ""))
+        cap = daily_limit(item)
+        lines.append(f"• {label}: {amount}" + (f" (max {cap} XP/day)" if cap else ""))
     return lines
 
 

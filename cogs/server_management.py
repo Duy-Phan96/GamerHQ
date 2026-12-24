@@ -1677,6 +1677,7 @@ class ProgressionBackView(Menu):
 
 
 def _progression_sources_text(config):
+    from services.progression_board import limit_text
     labels = {
         'voice': '🎙️ Voice',
         'chat': '💬 Chat',
@@ -1691,11 +1692,11 @@ def _progression_sources_text(config):
         state = '🟢' if source.get('enabled') else '⚪'
         detail = f"{int(source.get('xp', 0))} XP"
         if key == 'voice':
-            detail += f" / {int(source.get('windowMinutes', 10))} min · cap {int(source.get('dailyCap', 0))}/day"
+            detail += f" / {int(source.get('windowMinutes', 10))} min · {limit_text(source)}"
         elif key == 'chat':
-            detail += f" / {int(source.get('cooldownMinutes', 5))} min · cap {int(source.get('dailyCap', 0))}/day"
+            detail += f" / {int(source.get('cooldownMinutes', 5))} min · {limit_text(source)}"
         elif 'dailyCap' in source:
-            detail += f" · cap {int(source['dailyCap'])}/day"
+            detail += f" · {limit_text(source)}"
         lines.append(f"{state} **{labels.get(key, key)}** — {detail}")
     return '\n'.join(lines)[:1950]
 
@@ -1726,10 +1727,12 @@ def _progression_source_detail(config, key):
         f'**Status:** {"Enabled" if source.get("enabled") else "Disabled"}',
         f'**XP:** {source.get("xp", 0)}',
     ]
-    for field, label in (('windowMinutes','Window'),('cooldownMinutes','Cooldown'),('dailyCap','Daily cap')):
+    for field, label in (('windowMinutes','Window'),('cooldownMinutes','Cooldown')):
         if field in source:
-            suffix = ' minutes' if 'Minutes' in field else ' XP'
-            lines.append(f'**{label}:** {source[field]}{suffix}')
+            lines.append(f'**{label}:** {source[field]} minutes')
+    if 'dailyCap' in source:
+        from services.progression_board import limit_text
+        lines.append(f'**Daily limit:** {limit_text(source)}')
     lines.append('\nChanges use the same revision-safe config that a future web dashboard will edit.')
     return '\n'.join(lines)[:1950]
 
@@ -1795,15 +1798,26 @@ class ProgressionSourceModal(discord.ui.Modal):
         self.add_item(self.xp)
         if key == 'voice':
             self.timing = discord.ui.TextInput(label='Minutes per XP window', default=str(source.get('windowMinutes', 10)), max_length=5)
-            self.cap = discord.ui.TextInput(label='Daily XP cap', default=str(source.get('dailyCap', 180)), max_length=8)
+            self.cap = self._limit_input(source)
             self.add_item(self.timing); self.add_item(self.cap)
         elif key == 'chat':
             self.timing = discord.ui.TextInput(label='Cooldown minutes', default=str(source.get('cooldownMinutes', 5)), max_length=5)
-            self.cap = discord.ui.TextInput(label='Daily XP cap', default=str(source.get('dailyCap', 120)), max_length=8)
+            self.cap = self._limit_input(source)
             self.add_item(self.timing); self.add_item(self.cap)
         elif 'dailyCap' in source:
-            self.cap = discord.ui.TextInput(label='Daily XP cap', default=str(source['dailyCap']), max_length=8)
+            self.cap = self._limit_input(source)
             self.add_item(self.cap)
+
+    @staticmethod
+    def _limit_input(source):
+        from services.progression_board import daily_limit
+        return discord.ui.TextInput(label='Daily XP limit (empty = no limit)', required=False, max_length=7,
+                                    default=str(daily_limit(source) or ''))
+
+    def _limit(self):
+        from services.progression_board import NO_DAILY_LIMIT
+        text = str(self.cap).strip()
+        return int(text) if text else NO_DAILY_LIMIT
 
     async def on_submit(self, interaction):
         if interaction.user.id != self.actor_id or not await check_admin(interaction, self.guild):
@@ -1816,14 +1830,14 @@ class ProgressionSourceModal(discord.ui.Modal):
             draft['xpSources'] = {k: dict(v) for k, v in self.config['xpSources'].items()}
             draft['xpSources'][self.key]['xp'] = xp
             if hasattr(self, 'timing'):
-                timing = int(str(self.timing)); cap = int(str(self.cap))
+                timing = int(str(self.timing)); cap = self._limit()
                 if timing <= 0 or cap <= 0:
                     raise ValueError
                 field = 'windowMinutes' if self.key == 'voice' else 'cooldownMinutes'
                 draft['xpSources'][self.key][field] = timing
                 draft['xpSources'][self.key]['dailyCap'] = cap
             elif hasattr(self, 'cap'):
-                cap = int(str(self.cap))
+                cap = self._limit()
                 if cap <= 0:
                     raise ValueError
                 draft['xpSources'][self.key]['dailyCap'] = cap

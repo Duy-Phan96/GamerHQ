@@ -10,6 +10,7 @@ from weakref import WeakValueDictionary
 import discord
 
 from database import db, member_profiles as store, tenants
+from services import profile_thanks
 from services.member_profile_service import project_public_gaming
 from services.profile_directory_policy import CARD_LINE, MARKER_PREFIX, check_candidate, verify_read_only
 from services.server_service import ServerMessageError
@@ -254,10 +255,12 @@ async def _post(guild, channel, record, embed, approved_digest, existing):
     intent = store.start_publish(record, channel.id, approved_digest,
                                  missing=existing is None and record["message_id"] is not None)
     try:
+        # None while Say Thanks is off, which also removes an earlier button.
+        view = profile_thanks.view(guild.id, record["member_id"])
         if existing is None:
-            message = await channel.send(embed=embed, allowed_mentions=NO_MENTIONS)
+            message = await channel.send(embed=embed, view=view, allowed_mentions=NO_MENTIONS)
         else:
-            message = await existing.edit(embed=embed, allowed_mentions=NO_MENTIONS)
+            message = await existing.edit(embed=embed, view=view, allowed_mentions=NO_MENTIONS)
         if (message.channel.id != channel.id or message.guild is None
                 or message.guild.id != guild.id or message.author.id != guild.me.id
                 or (existing is not None and message.id != existing.id)
@@ -278,7 +281,8 @@ async def _post(guild, channel, record, embed, approved_digest, existing):
 async def sync_card(guild, member_id):
     """Automatic member card (owner decision 2026-12-16): every non-bot member has one.
 
-    Creates or refreshes the card only when its rendered content changed. Never
+    Creates or refreshes the card only when its rendered content or its Say
+    Thanks button changed. Never
     retries an uncertain earlier write (state publishing/withdrawing/review).
     Returns "created", "updated", "unchanged", "skipped" or "review".
     """
@@ -299,7 +303,8 @@ async def sync_card(guild, member_id):
         embed = render(member, record)
         approved = digest(embed)
         existing = await exact_message(guild, channel, record)
-        if existing is not None and record["state"] == "published" and record["consent_digest"] == approved:
+        if existing is not None and record["state"] == "published" and record["consent_digest"] == approved \
+                and profile_thanks.shown(existing) == (profile_thanks.view(guild.id, member_id) is not None):
             return "unchanged"
         created = existing is None
         await _post(guild, channel, record, embed, approved, existing)
