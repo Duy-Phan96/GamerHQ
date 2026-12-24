@@ -28,7 +28,7 @@ GAMERHQ = ServerTemplate('gamerhq-gaming-community', 'GamerHQ Gaming Community',
     'welcome', 'rules', 'guide', 'choose-your-roles', 'choose-your-games', 'create-event',
     'suggestions', 'need-support', 'manage-voice', 'applications',
 ), staff_access=True, recommended_onboarding_categories=(
-    'start-here', 'set-up-your-profile', 'community', 'partners-benefits', 'events', 'help-feedback',
+    'start-here', 'set-up-your-profile', 'community', 'partners-benefits', 'events', 'minigames', 'help-feedback',
 ), recommended_onboarding_voice=('chill-lounge', 'afk', 'create-voice'), system_message_channel='introductions')
 TEMPLATES = (GAMERHQ,)
 AFFILIATE_RESOURCES = frozenset({'affiliate-stats', 'ig-purchases', 'ig-buyer-ranking'})
@@ -221,6 +221,8 @@ async def preview(guild, owner, template, bot=None):
             from services import streamer_area
             if streamer_area.active(guild):
                 draft['follow_up'] += streamer_area.pending(guild)
+            if channel_layout.done(guild) and any(row['name'] == 'minigames' for row in structure['rows']):
+                draft['follow_up'] += channel_layout.pending_new(guild, 'minigames', '🎲 MINIGAMES')
     except Exception:
         log.warning('Channel layout preview unavailable guild=%s', guild.id, exc_info=True)
     from services import channel_labels
@@ -593,6 +595,9 @@ async def apply(guild, owner, draft, bot=None):
         await faq_channel.ensure(guild, changed, failed)
         from services import support_area
         await support_area.ensure(guild, changed, failed)
+        if 'counting' in names:
+            from services import counting
+            await counting.ensure(guild, bot, changed, failed, actor_id=owner.id)
         from services import channel_labels
         await channel_labels.ensure(guild, changed, failed)
         # Owner wish 2026-12-21: roles grouped under divider roles in the Discord profile.

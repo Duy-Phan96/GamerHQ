@@ -110,7 +110,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Planned | **Top 100 among Legends** by XP (owner 2026-12-24) | builds on #785 | Not started | [Notes](#top-100-legends) |
 | Planned | **Languages and game on events and streams** (owner 2026-12-24): flags for the main and an optional second language | related: #415 | Not started | [Notes](#languages-and-game-on-events) |
 | Planned | **Say Thanks from profiles and member cards** (owner 2026-12-24) | — | Not started | [Notes](#say-thanks-from-profiles) |
-| Planned | **MINIGAMES category** (owner 2026-12-24), starting with Counting | — | Not started | [Notes](#minigames) |
+| Now | **MINIGAMES category** (owner 2026-12-24), starting with Counting | this PR | Counting built, Staging check open | [Notes](#minigames) |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
@@ -191,13 +191,12 @@ Owner wish 2026-12-24: a **Say Thanks** button when viewing another member's pro
 
 ## Minigames
 
-Owner idea 2026-12-24: a new category **MINIGAMES** with small games. To be worked out before building.
+Owner idea 2026-12-24: a new category **MINIGAMES** with small games. Details: [MINIGAMES.md](MINIGAMES.md).
 
-- **Counting**: members count up together in one channel. A wrong number resets the count to 0.
-  The bot joins in at 3 random times a day, notices mistakes and restarts the count. At 1,000 the community gets a gift.
-- **Luck game** (slots or something to pull): only an idea, rules and rewards open.
-- Open: what the gift is, whether one member may count twice in a row, and what happens after 1,000.
-- Technical: the message content intent is normally off, so the bot cannot read the numbers. Counting needs that intent turned on or another input such as a button.
+- **Counting** (built, Staging check open): members count up together in `#counting`. A wrong number or the same member twice in a row starts over at 0. The bot joins in at 3 random times a day. At 1,000 the community gets a gift and a new round starts.
+- Needs **Message Content Intent** in the Developer Portal, for the Staging and the Production bot, before the update starts.
+- **Luck game** (slots or something to pull): only an idea, rules and rewards open. Not built.
+- Open: what the gift is.
 
 ## GamerHQ vision and open finances
 

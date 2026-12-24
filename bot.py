@@ -137,7 +137,8 @@ class GamerHQBot(commands.Bot):
             tenants.current()
 
         trace.on_request_start.append(verify_active_scope)
-        super().__init__(command_prefix="!", intents=intents, tree_cls=GuildCommandTree, http_trace=trace)
+        # Slash commands only: with message text available, "!help" must stay other bots' business.
+        super().__init__(command_prefix="!", help_command=None, intents=intents, tree_cls=GuildCommandTree, http_trace=trace)
         request = self.http.request
 
         async def scoped_request(route, **kwargs):
@@ -157,7 +158,19 @@ class GamerHQBot(commands.Bot):
         self.web_api_server = None
         self.public_api_server = None
 
+    async def on_message(self, message):
+        """No prefix commands: message text is never parsed as a command. Cog listeners still run."""
+
+    def _use_message_content_if_allowed(self):
+        """#counting needs message text. Ask for it only when the owner switched on Message
+        Content Intent in the Developer Portal: Discord refuses the whole connection otherwise.
+        Runs after login, before the gateway connects."""
+        flags = getattr(self.application, 'flags', None)
+        if flags is not None and (flags.gateway_message_content or flags.gateway_message_content_limited):
+            self._connection._intents.message_content = True
+
     async def setup_hook(self):
+        self._use_message_content_if_allowed()
         routes = getattr(self, "guild_routes", None)
         if routes is None:
             return await self._prepare_application()
@@ -253,6 +266,7 @@ class GamerHQBot(commands.Bot):
         await self.load_extension("cogs.progression_appreciation")
         await self.load_extension("cogs.support_area")
         await self.load_extension("cogs.role_dividers")
+        await self.load_extension("cogs.minigames")
         await self.load_extension("cogs.suggestions")
         await self.load_extension("cogs.tickets")
         # Event Manager adapters are selected by the installed public Skill,
