@@ -107,10 +107,10 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Now | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | Progression 0.8.0 | Live with RC57 | [Notes](#remove-the-level-cap) |
 | Now | **XP without daily limits** (owner 2026-12-24) | #791 | Built, Staging check open | After the release: **Apply Template**. [Notes](#xp-without-daily-limits) |
 | Planned | **More varied event XP** (owner 2026-12-24): XP for time in the event voice | — | Not started | [Notes](#xp-without-daily-limits) |
-| Planned | **Top 100 among Legends** by XP (owner 2026-12-24) | builds on #785 | Not started | [Notes](#top-100-legends) |
+| Now | **Top 100 Legends** by XP (owner 2026-12-24) | builds on #785 | Built, Staging check open | [Notes](#top-100-legends) |
 | Planned | **Languages and game on events and streams** (owner 2026-12-24): flags for the main and an optional second language | related: #415 | In develop, Staging check open | [Notes](#languages-and-game-on-events) |
 | Now | **Say Thanks from profiles and member cards** (owner 2026-12-24) | — | Built, Staging check open | After the release: **Apply Template** for the text in `#xp-progression`. [Notes](#say-thanks-from-profiles) |
-| Planned | **MINIGAMES category** (owner 2026-12-24), starting with Counting | — | Not started | [Notes](#minigames) |
+| Now | **MINIGAMES category** (owner 2026-12-24), starting with Counting | #796 | Counting built, Staging check open | [Notes](#minigames) |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
@@ -168,9 +168,11 @@ Owner wish 2026-12-24: the "max XP/day" limits feel restrictive. This is separat
 
 Owner idea 2026-12-24, using the removed level cap: the 100 members with the most XP among those who reached Legend (Level 100).
 
+- **Built 2026-12-24, Staging check open.** Button **Top 100 Legends** under `#xp-progression` and in My Progression, which also shows a Legend their own place. Host-only, no database migration.
 - Calculated from the stored XP, always current. No Discord role.
-- Reaching Legend is the condition, so the list may be shorter than 100.
-- Open: where members see it (My Progression, member card, website leaderboard).
+- Reaching Legend is the condition, so the list may be shorter than 100, and is empty until someone gets there.
+- Every Legend is on it. It shows names and levels, not XP. The website leaderboard stays opt-in; member cards do not show XP or ranks.
+- Details: [progression.md](skills/progression.md#top-100-legends).
 
 ## Languages and game on events
 
@@ -192,13 +194,12 @@ Owner wish 2026-12-24: a **Say Thanks** button when viewing another member's pro
 
 ## Minigames
 
-Owner idea 2026-12-24: a new category **MINIGAMES** with small games. To be worked out before building.
+Owner idea 2026-12-24: a new category **MINIGAMES** with small games. Details: [MINIGAMES.md](MINIGAMES.md).
 
-- **Counting**: members count up together in one channel. A wrong number resets the count to 0.
-  The bot joins in at 3 random times a day, notices mistakes and restarts the count. At 1,000 the community gets a gift.
-- **Luck game** (slots or something to pull): only an idea, rules and rewards open.
-- Open: what the gift is, whether one member may count twice in a row, and what happens after 1,000.
-- Technical: the message content intent is normally off, so the bot cannot read the numbers. Counting needs that intent turned on or another input such as a button.
+- **Counting** (built, Staging check open): members count up together in `#counting`. A wrong number or the same member twice in a row starts over at 0. The bot joins in at 3 random times a day. At 1,000 the community gets a gift and a new round starts.
+- Needs **Message Content Intent** in the Developer Portal, for the Staging and the Production bot, before the update starts.
+- **Luck game** (slots or something to pull): only an idea, rules and rewards open. Not built.
+- Open: what the gift is.
 
 ## GamerHQ vision and open finances
 

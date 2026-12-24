@@ -113,6 +113,9 @@ An example of the current managed layout, with decorative channel prefixes omitt
 ├─ tournaments
 └─ giveaways
 
+🎲 MINIGAMES
+└─ counting
+
 🔊 VOICE CHANNELS
 ├─ manage-voice
 ├─ Chill Lounge

@@ -63,6 +63,33 @@ def test_reviewed_script_bash_syntax_and_requires_exact_arguments():
         assert "Usage:" in result.stderr
 
 
+@pytest.mark.parametrize("update, reported, line", [
+    (0, 536870912, "REVIEWED_MEMORY_LIMIT_SET"),
+    (1, 0, "REVIEWED_MEMORY_LIMIT_NOT_SET"),
+    (0, 0, "REVIEWED_MEMORY_LIMIT_NOT_SET"),
+])
+def test_memory_limit_follows_the_health_checks_and_never_fails_the_release(update, reported, line):
+    import shutil
+    import subprocess
+    from pathlib import Path
+    from tools.production_release import PUBLIC_LINE
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("Bash unavailable")
+    root = Path(__file__).resolve().parents[1]
+    text = (root / "scripts/update-reviewed-image.sh").read_text()
+    start = text.index("if docker update")
+    assert text.index("tools.container_health") < start < text.index("REVIEWED_IMAGE_ACTIVE")
+    block = text[start:text.index("\nfi\n", start) + 4]
+    fake = f"set -euo pipefail\ndocker() {{ if [[ $1 == update ]]; then return {update}; fi; echo {reported}; }}\n"
+    result = subprocess.run([bash, "-c", fake + block + "echo CONTINUED"], capture_output=True, text=True)
+    assert result.returncode == 0 and "CONTINUED" in result.stdout
+    printed = result.stdout + result.stderr
+    assert line + " " in printed and PUBLIC_LINE.match(line)
+    # A limit in compose.yaml would stop approved releases: BASE_CHANGED_MANUAL_RELEASE.
+    assert "mem_limit" not in (root / "compose.yaml").read_text()
+
+
 def upgrade_inventory(em="0.1.12", progression="0.3.0"):
     return {"packages": {"gamerhq-skill-sdk": "0.3.3", "gamerhq-skill-event-manager": em,
                          "gamerhq-skill-xp-progression": progression},

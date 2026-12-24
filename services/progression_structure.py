@@ -873,6 +873,9 @@ def info_text(config, *, say_thanks=True):
         parts += ['', '## 🏅 Ranks'] + [f'• **{_safe(name, 40)}** · {levels}'
                                        for name, levels in progression_ranks.ladder_rows(ladder)]
         parts += ['-# You climb from IV up to I. The member list shows your rank, your profile also the step.']
+        top = progression_ranks.ladder_rows(ladder)[-1]
+        parts += [f'👑 **Top 100 Legends**: the most XP among everyone at {_safe(top[0], 40)}. '
+                  'Use the button below to see the list.']
     from services import progression_dailies
     if progression_dailies.enabled_in(config):
         parts += ['', '## 📅 Dailies', 'Four small tasks, new at midnight (Berlin time):']

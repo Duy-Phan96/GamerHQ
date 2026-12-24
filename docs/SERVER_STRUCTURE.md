@@ -33,6 +33,7 @@ The GamerHQ template offers to create or link **GamerHQ Staff** as a server-spec
 - AFFILIATE STATS: private purchases/buyer-ranking using existing IG channel IDs and explicit Instant Gaming access.
 - SUPPORT TICKETS: private ticket channels created on demand.
 - EVENTS: event-calendar → events (all event cards and announcements; key `public-events`) → suggest-event → tournaments → giveaways. `#community-events` and `#event-announcements` were merged into `#events` (2026-12-22): never created again, existing ones stay at the end until the owner archives them. Reconciliation links existing Community Events; setup creates it only if genuinely missing; repair fixes known permissions/pins. Existing specialized layout sync retains its ordering policy. Full tournament/giveaway engines are not implemented.
+- MINIGAMES (2026-12-24, below EVENTS): `🔢・counting`, writable for members. [Minigames](MINIGAMES.md).
 - VOICE CHANNELS: common voice rooms and a generator. STREAMERS has its separate feature lifecycle.
 - 🎮 GAMING: one shared category, optional role-gated text channels sorted alphabetically. No new per-game categories/LFG/create-voice channels.
 - STAFF also contains private 🎮・games-log for threshold candidates and game administration.
@@ -277,4 +278,5 @@ change the channel text in the same PR as the feature. Where each text lives:
 | `#event-calendar` | `services/event_calendar.py` (`render`), from the live Event Manager list | Every 30 s when events change; channel created on first sync |
 | Pinned welcome posts in `#discussions` and `#hobbies` | `services/community_forums.py` (`WELCOME`), buttons and topic ideas in `services/forum_buttons.py` | Apply Template |
 | Guide in `#streamer-lounge` and STREAMERS | `services/streamer_area.py` | Streamer setup |
+| `#counting` | `services/counting.py` (`intro_text`) | Every start, Apply Template |
 | `#server-boosters`, `#vote-for-gamerhq`, `#donations` | `services/support_area.py`, `data/support/links.json` | Every start, on boost changes, Apply Template |
