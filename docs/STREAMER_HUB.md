@@ -54,8 +54,9 @@ manages `#streamer-guide`.
    (`services/public_event_cards.py`). Mentions are suppressed.
    Flags show the languages from the streamer card (*Stream languages, main one first
    (max. 2)*) unless the event has its own choice under **Game & Language**.
-6. Voice is unchanged: no voice channel while nobody is there; the first join
-   creates the temporary event voice.
+6. Every slot has its own event chat and event voice (both on by default). There is no voice
+   channel while nobody is there; the first join creates it, at any time and not only during a
+   session. `#streamer-guide` promises this under *What you get*, so keep it true.
 
 Not yet: running this setup from **Apply Template** (template follow-up) and a
 `#guide` entry; both come with the release of the whole Streamer area.
