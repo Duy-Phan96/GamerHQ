@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Top 100 Legends** (owner 2026-12-24): a list of the 100 members with the most XP among everyone who reached Legend. New button under `#xp-progression` and in My Progression; Legends also see their own place there. Shows names and levels, not XP. No new role, no database migration, Skill unchanged.
 - **Game night vote on the website** (owner 2026-12-23): signed-in members vote once a week which game the next game night should be about. The website shows counts only; after the week the team gets the result once in the private `#staff-suggestions` and can create the event. No database migration.
 - **Achievement collection and game channels for the website** (owner 2026-12-23): a signed-in member can read their own achievement collection, the same as **My Achievements**, and gets the link to a game's channel if they can open it. No database migration.
 - **Staging gets the full game library** (owner 2026-12-23): Staging runs in two-server mode, where startup skipped the game catalog, so it kept the old 60-game library and could not show the 142 games Production offers. Startup now adds missing library games there too (hidden, without roles or chats). Owner steps: [Bring Staging closer to Production](docs/SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Production startup is unchanged.

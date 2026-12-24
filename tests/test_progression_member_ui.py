@@ -83,7 +83,7 @@ class ProgressionMemberTests(unittest.IsolatedAsyncioTestCase):
     async def test_members_see_only_refresh_achievements_close(self):
         actor, _ = fixture()
         labels = [c.label for c in ui.ProgressionView(actor, status()).children]
-        self.assertEqual(labels, ["Refresh", "Close"])  # My Achievements needs the collection package
+        self.assertEqual(labels, ["Refresh", "Top 100 Legends", "Close"])  # My Achievements needs the collection package
         self.assertTrue(all(not c.disabled for c in ui.ProgressionView(actor, status()).children))
         self.assertEqual(ui.progress_embed(status()).footer.text, "Your activity details are private.")
 
