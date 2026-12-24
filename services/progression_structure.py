@@ -510,19 +510,29 @@ def planned_rewards(config, roles):
 
 
 # XP balance 2026-12-22 (docs/skills/progression.md, "XP balance"): each entry
-# lists the values GamerHQ shipped before and the balanced ones. Only an exact
+# lists the amounts GamerHQ shipped before and the balanced ones. Only an exact
 # match of all listed fields is replaced, so values the owner tuned are kept.
 SOURCE_BALANCE = {
-    'voice': (({'xp': 5, 'windowMinutes': 10, 'dailyCap': 180},),
-              {'xp': 5, 'windowMinutes': 10, 'dailyCap': 120}),
-    'chat': (({'xp': 3, 'cooldownMinutes': 5, 'dailyCap': 120}, {'xp': 2, 'cooldownMinutes': 10, 'dailyCap': 40}),
-             {'xp': 3, 'cooldownMinutes': 10, 'dailyCap': 30}),
-    'lfgParticipation': (({'xp': 25, 'dailyCap': 125},), {'xp': 40, 'dailyCap': 80}),
-    'eventHost': (({'xp': 40, 'dailyCap': 120},), {'xp': 50, 'dailyCap': 100}),
-    'communityEvent': (({'xp': 50, 'dailyCap': 100},), {'xp': 75, 'dailyCap': 150}),
+    'chat': (({'xp': 3, 'cooldownMinutes': 5}, {'xp': 2, 'cooldownMinutes': 10}),
+             {'xp': 3, 'cooldownMinutes': 10}),
+    'lfgParticipation': (({'xp': 25},), {'xp': 40}),
+    'eventHost': (({'xp': 40},), {'xp': 50}),
+    'communityEvent': (({'xp': 50},), {'xp': 75}),
 }
-OLD_THANKS = {'xp': 5, 'dailyCap': 100}
-NEW_THANKS = {'xp': 5, 'dailyCap': 25}
+# Daily limits GamerHQ or the Skill shipped. Owner 2026-12-24: no daily limits, so
+# these are lifted. A limit equal to one award is what the Skill fills in when a
+# configuration has none, and is lifted too. Any other limit is an owner choice.
+# ``dailies`` is left out: each task counts once per day by itself.
+SHIPPED_LIMITS = {
+    'voice': (180, 120),
+    'chat': (120, 40, 30),
+    'lfgParticipation': (125, 80),
+    'eventHost': (120, 100),
+    'communityEvent': (100, 150),
+    'tournamentParticipation': (75,),
+    'tournamentWin': (100,),
+}
+SHIPPED_THANKS_LIMITS = (100, 25)
 OLD_CURVE = {'base': 100, 'linear': 20, 'quadratic': 2, 'maxLevel': 100}
 # Level 2 needs 100 XP, every further level 25 XP more. Never above the old
 # curve at any level, so nobody loses a level.
@@ -540,7 +550,7 @@ BOOST_XP = 2500
 def planned_policy(config):
     """Owner decisions (Duy, 2026-12-16), applied only over untouched Skill defaults.
 
-    Activity sources: the balanced values of ``SOURCE_BALANCE``. Boosting: XP for every boost,
+    Activity sources: the balanced values of ``SOURCE_BALANCE`` and no daily limit. Boosting: XP for every boost,
     2,500 XP instead of the Skill default 250 (owner wish 2026-12-21).
     Dailies (2026-12-17): the ``dailies`` source is added once, then left alone.
     Returns (xpSources, achievements, notes); unchanged parts are returned as-is.
@@ -548,11 +558,18 @@ def planned_policy(config):
     sources = {key: dict(value) for key, value in ((config or {}).get('xpSources') or {}).items()}
     achievements = [dict(item) for item in (config or {}).get('achievements') or ()]
     notes = []
-    for key, (previous, balanced) in SOURCE_BALANCE.items():
+    for key, limits in SHIPPED_LIMITS.items():
         source = sources.get(key)
-        if source and any(_matches(source, old) for old in previous):
+        # Without a shipped limit the owner tuned this source: keep all of it.
+        if not source or not _shipped_limit(source, limits):
+            continue
+        previous, balanced = SOURCE_BALANCE.get(key, ((), {}))
+        if any(_matches(source, old) for old in previous):
             source.update(balanced)
-            notes.append(f"[XP] Balanced {key}: {balanced['xp']} XP, max {balanced['dailyCap']}/day")
+            notes.append(f"[XP] Balanced {key}: {balanced['xp']} XP")
+        if source.get('dailyCap') != progression_board.NO_DAILY_LIMIT:
+            source['dailyCap'] = progression_board.NO_DAILY_LIMIT
+            notes.append(f'[XP] No daily limit: {key}')
     from services import progression_dailies
     dailies = progression_dailies.planned_source(config)
     if dailies is not None:
@@ -575,6 +592,11 @@ def _matches(current, expected):
     return all(current.get(key) == value for key, value in expected.items())
 
 
+def _shipped_limit(policy, limits):
+    cap = policy.get('dailyCap')
+    return cap is None or cap == policy.get('xp') or cap in limits
+
+
 def planned_balance(config):
     """Level curve, level cap and Say Thanks limit, again only over untouched values.
 
@@ -590,9 +612,9 @@ def planned_balance(config):
         updates['levelCurve'] = dict(curve, unlimited=True)
         notes.append('[XP] No maximum level: members keep levelling after Level 100')
     thanks = dict((config or {}).get('appreciationXp') or {})
-    if _matches(thanks, OLD_THANKS):
-        updates['appreciationXp'] = dict(thanks, **NEW_THANKS)
-        notes.append(f"[XP] Say Thanks: {NEW_THANKS['xp']} XP, max {NEW_THANKS['dailyCap']}/day")
+    if thanks and _shipped_limit(thanks, SHIPPED_THANKS_LIMITS):
+        updates['appreciationXp'] = dict(thanks, dailyCap=progression_board.NO_DAILY_LIMIT)
+        notes.append('[XP] No daily limit: Say Thanks')
     return updates, notes
 
 
@@ -712,7 +734,7 @@ async def follow_up_config(runtime, guild):
     if rewards != list(config.get('rewards') or ()):
         notes.append('XP & Progression: link rank roles Bronze … Legend to Progression levels')
     if planned_policy(config)[2] or planned_balance(config)[1]:
-        notes.append('XP & Progression: apply the balanced XP values and level curve')
+        notes.append('XP & Progression: apply the current XP values, limits and level curve')
     return notes
 
 
@@ -818,13 +840,17 @@ def thanks_xp(config):
     policy = (config or {}).get('appreciationXp') or {}
     if not policy.get('xp') or not policy.get('dailyCap'):
         return 'a little XP'
-    return f"{int(policy['xp'])} XP each (max {int(policy['dailyCap'])} XP/day)"
+    cap = progression_board.daily_limit(policy)
+    return f"{int(policy['xp'])} XP each" + (f' (max {cap} XP/day)' if cap else '')
 
 
 def level_range(config):
-    """How far levels go, for members: "no limit" or "1–100"."""
+    """How far levels go, for members: " (1–80)", or nothing without a cap.
+
+    Owner 2026-12-24: "Legend · Level 100+" in the rank list says enough.
+    """
     curve = (config or {}).get('levelCurve') or {}
-    return 'no limit' if curve.get('unlimited') is True else f"1–{curve.get('maxLevel', SHIPPED_MAX_LEVEL)}"
+    return '' if curve.get('unlimited') is True else f" (1–{curve.get('maxLevel', SHIPPED_MAX_LEVEL)})"
 
 
 def info_text(config, *, say_thanks=True):
@@ -832,14 +858,15 @@ def info_text(config, *, say_thanks=True):
     sources = progression_board.source_lines(config)
     ladder = progression_ranks.rank_ladder(config)
     parts = [INFO_HEADER,
-             f'Being active earns **XP**. XP raises your **level** ({level_range(config)}), your level unlocks **ranks**.', '',
+             f'Being active earns **XP**. XP raises your **level**{level_range(config)}, your level unlocks **ranks**.', '',
              '## How you earn XP']
     parts += sources + signal_lines(config) or ['XP is currently paused.']
     parts += ['-# Voice counts with at least one other member, not AFK or deafened. '
               'Events need at least two people.']
     if say_thanks:
         parts += ['', '## 💌 Say Thanks',
-                  'After an event, use **Say Thanks** on the event to thank people who made it fun '
+                  'Press **Say Thanks** on a card in {membercards} or in `/profile` of another member, '
+                  'once a day per member. After an event, thank people who made it fun on the event '
                   '(about an hour in the event voice, up to 2 hours after it ends). '
                   f'It gives **you** {thanks_xp(config)}; receiving thanks unlocks private achievements.']
     if ladder:

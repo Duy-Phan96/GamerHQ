@@ -168,7 +168,7 @@ async def _progression(bot, guild, add, *, messages):
                 f"Board message in #{channel.name}." if ok else f"Board message missing in #{channel.name}.")
         else:
             add("Progression", "Public board", PASS, f"Linked to #{channel.name}.")
-    from services import progression_appreciation
+    from services import progression_appreciation, progression_board
     try:
         thanks = await progression_appreciation.status(bot, guild.id)
     except Exception:
@@ -177,7 +177,7 @@ async def _progression(bot, guild, add, *, messages):
         add("Progression", "Say Thanks", WARN, "Not supported by the installed Skills.")
     else:
         add("Progression", "Say Thanks", PASS if thanks.get("enabled") else WARN,
-            f"Enabled · {thanks.get('xp')} XP, cap {thanks.get('dailyCap')}/day" if thanks.get("enabled")
+            f"Enabled · {thanks.get('xp')} XP, {progression_board.limit_text(thanks)}" if thanks.get("enabled")
             else "Supported but switched off.")
     return ladder
 
