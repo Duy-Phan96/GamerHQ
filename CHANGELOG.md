@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Languages in the Web API** (part of *Languages and game on events*): public events, a member's own events and streamer cards return their language codes, so the website and the app can show the flags. The website question before showing a streamer card names the languages too. No database migration.
 - **Faster way to Staging** (owner 2026-12-24): CI runs the offline tests in parallel, and the Staging updater looks for a new `develop` every 3 instead of 10 minutes (after the owner re-runs the installer). Same tests and required checks; no bot change.
 - **No daily XP limits** (owner 2026-12-24; **Staging check open**): voice, chat, events and Say Thanks no longer stop at a "max XP/day". Event XP is corrected to the accepted values where the server still had the old ones (taking part 40, hosting 50, official event 75 instead of 25/40/50). **Apply Template** changes the values once and renews `#xp-progression`, which also drops the words "(no limit)" after *level* (owner 2026-12-24: *Legend · Level 100+* is enough); under **XP Sources**, *Daily XP limit* can be left empty (no limit) or set again. Host-only, no role or channel change, no database migration.
 - **Game night vote on the website** (owner 2026-12-23): signed-in members vote once a week which game the next game night should be about. The website shows counts only; after the week the team gets the result once in the private `#staff-suggestions` and can create the event. No database migration.

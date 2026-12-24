@@ -51,7 +51,9 @@ class WebsiteStreamerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.listed(), [], "the leaderboard is a separate choice")
         for member in (self.first, self.second):
             consent.set_consent(consent.STREAMER, member, True)
-        self.assertEqual(await self.listed(), [{"name": "Alex", **CARD}, {"name": "zoe", **CARD}])
+        self.assertEqual(await self.listed(), [{"name": "Alex", **CARD, "languages": []}, {"name": "zoe", **CARD, "languages": []}])
+        area.db.set_setting(area.card_key(GUILD, 1), area.json.dumps({**CARD, "languages": ["de", "xx"]}))
+        self.assertEqual((await self.listed())[1]["languages"], ["de"])
 
     async def test_losing_the_role_or_leaving_removes_the_card(self):
         for member in (self.first, self.second):
