@@ -98,6 +98,7 @@ class Minigames(commands.Cog):
                 async with self._lock(guild.id):
                     await self._read_missed(channel)
                     await counting.take_turn(channel, self.bot.user.id, time.time())
+                    await counting.post_rules_daily(channel, time.time())
             except Exception as error:
                 log.warning('Counting turn skipped guild=%s error=%s', guild.id, type(error).__name__)
 

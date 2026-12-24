@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc60] - 2026-12-24
+
+Host-only on the RC59 image; Skills unchanged. Private temporary voice (#688) stays on `develop`.
+
+- **Counting: owner feedback** (2026-12-24): when two members send the same number, the second one is wrong and the count starts over. No fixed end any more: every full thousand is celebrated and the count goes on; the texts say "Let's see how far we can get" instead of promising a gift. The rules are posted again once a day (yesterday's copy is removed, the pinned one stays).
+- **Old LFG roles** (owner 2026-12-24): **Apply Template** and **Cleanup Roles** now also find the 🔔 … LFG roles that GamerHQ no longer had on record: only with this exact name, without permissions and without members. That frees the role slots for the rank steps IV–I.
+- **Apply Template** names Discord's reason when new channels cannot become default channels for new members, and logs it.
+
 ## [1.0.0-beta.2-rc59] - 2026-12-24
 
 Host-only on the RC58 image; Skills unchanged. Private temporary voice (#688) stays on `develop`.
