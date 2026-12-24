@@ -36,9 +36,9 @@ Then on the GamerHQ Discord server: `/server manage` → **Update Server** → t
 
 - [x] Staging: Counting texts and rules after #805 (2026-12-24 12:48 UTC, one account; two accounts only in automated tests)
 - [x] Staging: Apply Template deletes unregistered LFG roles only; member list unchanged (2026-12-24 13:25 UTC, `develop` ce85e34: test role `🔔 Testcraft LFG` deleted, `LFG Testteam` kept, 0 failed)
-- [ ] `RELEASE_RESULT ACTIVE`
+- [x] `RELEASE_RESULT ACTIVE` (run 51597312681, 2026-12-24 14:02 UTC, recovery `/opt/gamerhq/reviewed-update.h7SEjB`)
 - [ ] Production: new Counting rules in the pin; `#counting` accepts `1`
-- [ ] Production after Apply Template: no LFG roles, steps IV–I in profiles, member list shows only the rank
+- [ ] Production after Apply Template (14:04 UTC): 48 LFG roles deleted, 20 step roles created, 0 failed, member list shows only the rank; steps in profiles follow with the backfill (25 members per 10 minutes)
 
 ## Rollback
 

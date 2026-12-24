@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 from skill_runtime import ManagementConflictError
 
-from services import event_calendar, event_reminders, public_event_cards
+from services import event_calendar, event_languages, event_reminders, public_event_cards
 from hosts.gamerhq.public_api import Refused, _iso
 
 log = logging.getLogger(__name__)
@@ -74,6 +74,7 @@ def _sessions(guild, member, snapshot):
             "minutes": duration,
             "title": str(config["name"])[:100],
             "game": str(config.get("game") or "")[:100] or None,
+            "languages": list(event_languages.for_state(guild.id, event)),
             "description": str(config.get("description") or "")[:500],
             "players": players,
             "capacity": capacity,

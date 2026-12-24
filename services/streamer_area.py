@@ -314,7 +314,9 @@ async def ensure(guild, changed, failed):
         from services.community_forums import ensure_starter
         await ensure_starter(guild, LOUNGE, lounge, changed, failed)
         db.set_setting(area_key(guild.id), '1')
-        await publish_guide(guild)
+        stale = db.get_setting(_guide_posted_key(guild)) != _guide_fingerprint(guild)
+        if await publish_guide(guild) is not None and stale:
+            changed.append('[STREAMERS] ✅ Streamer guide and buttons updated in #streamer-lounge')
         await publish_cards_intro(guild)
         from services import feature_guides
         await feature_guides.refresh(guild)
@@ -460,11 +462,13 @@ async def save_card(guild, member, data):
 
 def website_streamers(guild):
     """Cards for the public website: current streamers who agreed. No IDs."""
+    from services.event_languages import clean
     cards = []
     for member in website_consent.members(website_consent.STREAMER, guild):
         data = load_card(guild.id, member.id) if is_streamer(member) else None
         if data:
-            cards.append({'name': member.display_name, **{key: data[key] for key in ('link', 'games', 'when', 'about')}})
+            cards.append({'name': member.display_name, **{key: data[key] for key in ('link', 'games', 'when', 'about')},
+                          'languages': list(clean(data.get('languages')))})
     return sorted(cards, key=lambda card: card['name'].casefold())
 
 
@@ -479,7 +483,7 @@ class WebsiteCardView(discord.ui.View):
     def text(self):
         if self.desired:
             return ('Everyone on the internet will be able to see your streamer card on the GamerHQ website: server '
-                    'name, stream link, games, usual times and About you. Later changes to your card appear there '
+                    'name, stream link, games, languages, usual times and About you. Later changes to your card appear there '
                     'too. You can hide it here at any time.')
         return 'Your streamer card is on the GamerHQ website. Hide it? This can take a few minutes.'
 
