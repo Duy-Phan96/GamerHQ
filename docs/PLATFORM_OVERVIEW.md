@@ -37,7 +37,7 @@ Income comes from partner links in the deals channels.
 | Streamers | Apply as Streamer, streamer cards, streamer calendar and events | Settings + Event Manager; Twitch live notices are a disabled beta | [STREAMER_HUB.md](STREAMER_HUB.md) |
 | Deals | Gaming news, gaming deals, free games, Amazon, AI tools, electricity (Germany only) | Discord channels; `curated_deals` for deals posted through the bot | [DEALS.md](DEALS.md), [PARTNERS.md](PARTNERS.md) |
 | Support | Private tickets, suggestions, applications | `support_tickets`, `suggestions` | [COMMANDS.md](COMMANDS.md) |
-| Minigames | Count up together in `#counting`; beat monsters for XP in `#monster-hunt` | Host | [MINIGAMES.md](MINIGAMES.md) |
+| Minigames | Count up together in `#counting`; beat monsters for XP in `#monster-hunt`; flip a coin or roll dice in `#coin-and-dice` | Host | [MINIGAMES.md](MINIGAMES.md) |
 | Support GamerHQ | Boost rewards (2,500 XP + VIP), vote links; donations are not open | Discord boosts, `data/support/links.json` | [SUPPORT_AREA.md](SUPPORT_AREA.md) |
 
 ### Ranks

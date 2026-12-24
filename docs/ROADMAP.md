@@ -201,6 +201,7 @@ Owner idea 2026-12-24: a new category **MINIGAMES** with small games. Details: [
 - **Counting feedback** (owner 2026-12-24, built, next release): no fixed end and no gift in the text ("Let's see how far we can get"), the second of two same numbers is a mistake, and the rules are posted again once a day.
 - Needs **Message Content Intent** in the Developer Portal, for the Staging and the Production bot, before the update starts.
 - **Monster Hunt** (owner 2026-12-24, built, next release): members beat monster cards (rank F to SSS) together in `#monster-hunt`, one hit every 2 hours; everyone who took part gets XP. After the release: **Apply Template**.
+- **Coin & Dice** (owner 2026-12-24, built, Staging check open): `#coin-and-dice` with buttons to flip a coin and roll one or two dice, just for fun without XP. After the release: **Apply Template**.
 - **Luck game** (slots or something to pull): only an idea, rules and rewards open. Not built.
 - Open: what the gift is.
 

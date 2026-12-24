@@ -1,6 +1,6 @@
 # 🎲 MINIGAMES
 
-Owner idea 2026-12-24: a category for small community games: **Counting** and **Monster Hunt**.
+Owner idea 2026-12-24: a category for small community games: **Counting**, **Monster Hunt** and **Coin & Dice**.
 
 ## Counting (`#counting`)
 
@@ -55,6 +55,23 @@ XP goes through Progression as the source `minigames` (1 unit = 1 XP, no daily l
 
 Setup: `/server manage` → **Update Server** → **Apply Template** creates the channel, posts the rules and adds the XP source. The first monster appears within a minute. No Message Content Intent needed. Deleting the channel ends the game.
 
+## Coin & Dice (`#coin-and-dice`)
+
+Owner idea 2026-12-24: flip a coin or roll one or two dice, by button.
+
+| Button | Result |
+| --- | --- |
+| **Flip a Coin** | Heads or Tails |
+| **Roll 1 Die** | 1 to 6 |
+| **Roll 2 Dice** | Both numbers and their sum, "Doubles!" for two equal ones |
+
+- Everyone sees the result; nobody is pinged. Every side has the same chance.
+- The buttons are on the pinned rules and on the newest result; older results lose them.
+- Each member waits 3 seconds between two presses. A press that comes too early gets a private note.
+- No XP and nothing to win or lose, so there is no reason to press over and over.
+
+Setup: **Apply Template** creates the channel and pins the rules with the buttons. Deleting the channel ends the game.
+
 ## Owner setup (Counting)
 
 1. [Discord Developer Portal](https://discord.com/developers/applications) → the bot's app →
@@ -70,6 +87,8 @@ yet, and Apply Template shows a hint. Deleting the channel ends the game.
 
 Monster Hunt stores one setting per server: the current monster with the IDs and damage of its hunters, the time of each member's last hit, and XP not delivered yet.
 
+Coin & Dice stores only the message IDs of its rules and of the newest result, no results or members.
+
 With the switch on, Discord sends the bot the text of all messages in channels it can see.
 The Counting code looks only at `#counting`. Stored is one setting per server: count, record, IDs of the last member
 and message, today's bot times. Message text is never stored or logged. Prefix commands
@@ -83,7 +102,8 @@ and message, today's bot times. Message text is never stored or logged. Prefix c
 - `services/channel_layout.place_new` moves a newly created category to its place once, with
   **Undo** in the Owner Change Log.
 - Monster Hunt: `services/monster_hunt.py` (rules, texts, state, XP), `cogs/monster_hunt.py` (button, `/hit`, minute loop), pictures in `data/monsters/`; state `monster_hunt_state:<guild>`.
+- Coin & Dice: `services/coin_and_dice.py` (texts, results, buttons), `cogs/coin_and_dice.py` (registers the buttons at start).
 - State: `counting_state:<guild>`; no database migration, no role change.
-- Tests: `tests/test_counting.py`, `tests/test_monster_hunt.py`, `tests/test_channel_layout.py`.
+- Tests: `tests/test_counting.py`, `tests/test_monster_hunt.py`, `tests/test_coin_and_dice.py`, `tests/test_channel_layout.py`.
 
 Not built: luck game (slots or pulls); rules and rewards are open.

@@ -616,6 +616,9 @@ async def apply(guild, owner, draft, bot=None):
         if 'monster-hunt' in names:
             from services import monster_hunt
             await monster_hunt.ensure(guild, changed, failed)
+        if 'coin-and-dice' in names:
+            from services import coin_and_dice
+            await coin_and_dice.ensure(guild, changed, failed)
         from services import channel_labels
         await channel_labels.ensure(guild, changed, failed)
         # Owner wish 2026-12-21: roles grouped under divider roles in the Discord profile.
