@@ -1,4 +1,5 @@
 """Stateful Discord fakes exercise retries, identity and permission preservation."""
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -133,7 +134,9 @@ class FakeForum(FakeChannel):
         self.guild.sequence += 1
         thread = SimpleNamespace(id=self.guild.sequence, name=name, content=content, parent_id=self.id,
                                  flags=SimpleNamespace(pinned=False), archived=False)
-        starter = SimpleNamespace(id=thread.id, author=self.guild.me, content=content, components=[])
+        view = kwargs.get('view')
+        starter = SimpleNamespace(id=thread.id, author=self.guild.me, content=content,
+                                  components=[SimpleNamespace(children=list(view.children))] if view else [])
 
         async def edit(**changes):
             thread.flags.pinned = changes.get('pinned', thread.flags.pinned)
@@ -488,7 +491,11 @@ class OnboardingTests(unittest.IsolatedAsyncioTestCase):
             patch('services.community_structure_service.channel_link', return_value=mention),
             patch('services.ticket_service.mapped', return_value=channel),
             patch('services.support_service.resolve', return_value=channel),
+            patch('services.counting.channel', return_value=channel),
+            patch('services.monster_hunt.channel', return_value=channel),
+            patch('services.streamer_reach.links', return_value={'twitch': 'https://www.twitch.tv/gamerhq'}),
         ):
+            self.assertIn('vote and follow us in', guide_text(self.guild))  # The longest wording.
             for voice_board in (None, channel):
                 with (
                     self.subTest(has_voice_board=voice_board is not None),
@@ -499,6 +506,20 @@ class OnboardingTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual('/voice manage' in text, voice_board is None)
                     self.assertIn('## 🏆 XP & Ranks', text)
                     self.assertIn('## 💡 More', text)
+                    self.assertIn('**Minigames:**', text)
+
+    def test_guide_faq_and_tour_explain_what_each_chat_is_for(self):
+        # Owner 2026-12-24: general, gaming chat and game channels (with automatic game updates).
+        from cogs.server_tour import STEPS
+        from services import faq_channel
+        from services.community_structure_service import guide_text
+        guide, faq = guide_text(self.guild), faq_channel.text()
+        self.assertIn('## 💬 Which chat?', guide)
+        self.assertIn('**What is each chat for?**', faq)
+        for text in (guide, faq, ' '.join(step['body'] for step in STEPS)):
+            self.assertIn('patch notes are posted there automatically', text)
+        rendered = re.sub(r'\{[a-z-]+\}', '<#18446744073709551615>', faq)
+        self.assertLessEqual(len(rendered.encode('utf-16-le')) // 2, 2000)
 
     def test_guide_links_channels_outside_core_categories(self):
         # Owner 2026-12-21: #server-boosters and the marketplace were plain text.

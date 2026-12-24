@@ -3,7 +3,8 @@
 One monster at a time, rank F to SSS, the stronger the rarer. Every member can hit it
 once every two hours (button or ``/hit``); the damage is random and grows a little with
 the member's rank. When it falls, everyone who hit it gets the same XP and a new monster
-appears after a random break. Nobody loses anything and nobody is pinged.
+appears after a random break. A monster nobody beats in time gets away and the next one
+takes its place. Nobody loses anything and nobody is pinged.
 
 The Host keeps the game state in one setting per server and records the XP as units of
 the ``minigames`` source through ``progression.record-activity.v1``. All names and
@@ -30,8 +31,10 @@ CHANNEL = 'monster-hunt'
 HEADER = '# 🐲 Monster Hunt'
 HIT_ID = 'gamerhq:monster-hunt:hit'
 COOLDOWN = 2 * 3600
-# Random break before the next monster, so nobody can wait for the exact minute.
+# Random break before the next monster; the beaten card counts down to it.
 BREAK_MINUTES = (10, 60)
+# How long any monster stays before it gets away (owner 2026-12-24: about 2 to 3 hours for all).
+STAY_MINUTES = (120, 180)
 # A card that chat has pushed up is posted again at the bottom, at most this often.
 REPOST_AFTER = 3600
 BASE_DAMAGE = (1, 6)
@@ -166,14 +169,26 @@ def alive(state):
     return bool(state['monster'] and state['monster']['hp'] > 0)
 
 
+def stay(rng=random):
+    return rng.randint(STAY_MINUTES[0] * 60, STAY_MINUTES[1] * 60)
+
+
+def escaped(state, now):
+    """True when the time of a living monster is over."""
+    return alive(state) and 0 < state['monster'].get('until', 0) <= now
+
+
 def appear(state, now, rng=random):
     """Put a random monster into ``state``; never the same one twice in a row."""
+    before = state['monster'] if escaped(state, now) else {}
     rank = rng.choices(list(RANKS), weights=[item.chance for item in RANKS.values()])[0]
     last = state['monster']['key'] if state['monster'] else None
     chosen = rng.choice([m for m in MONSTERS if m.rank == rank and m.key != last])
     health = rng.randint(*RANKS[rank].health)
     state['monster'] = dict(key=chosen.key, at=int(now), hp=health, max=health, hunters={}, last=[],
-                            message=0, posted=0, stale=False)
+                            message=0, posted=0, stale=False, until=int(now) + stay(rng),
+                            # The card of a monster that got away goes once the new one is posted.
+                            fled=before.get('key', ''), old_card=before.get('message') or before.get('old_card', 0))
     return chosen
 
 
@@ -184,7 +199,7 @@ def damage_range(step):
 
 def strike(state, member_id, step, now, rng=random):
     """One hit by a member. Returns (result, damage or time of the next hit)."""
-    if not alive(state):
+    if not alive(state) or escaped(state, now):
         return NO_MONSTER, state['next_at']
     member, now = str(member_id), int(now)
     ready = state['hits'].get(member, 0) + COOLDOWN
@@ -224,7 +239,9 @@ def intro_text():
         f'• Your damage is random: **{BASE_DAMAGE[0]}–{BASE_DAMAGE[1]}** as Bronze, 1 more with every rank '
         '(Silver 2–7, Gold 3–8 and so on).\n'
         '• When the monster falls, **everyone who hit it** gets the same XP. One hit is enough.\n'
-        f'• Soon after, a new one appears. Monsters go from rank **F** ({low} XP) to **SSS** ({high} XP); '
+        '• A monster stays for 2 to 3 hours; the card counts down. If nobody beats it in time, it gets away without XP '
+        'and a new one takes its place.\n'
+        f'• Soon after a win, a new one appears. Monsters go from rank **F** ({low} XP) to **SSS** ({high} XP); '
         'the stronger, the rarer.\n\n'
         '-# Chatting is welcome. The card comes back down when it gets buried.'
     )
@@ -241,9 +258,13 @@ def card(state):
     rank = RANKS[details.rank]
     hunters = sorted(monster['hunters'].items(), key=lambda item: -item[1])
     if alive(state):
-        embed = discord.Embed(title=f'{details.name} · Rank {details.rank}', colour=rank.colour,
-                              description=f"*{details.line}*\n\n{health_bar(monster['hp'], monster['max'])}\n"
-                                          f"❤️ **{monster['hp']}** / {monster['max']} HP")
+        text = (f"*{details.line}*\n\n{health_bar(monster['hp'], monster['max'])}\n"
+                f"❤️ **{monster['hp']}** / {monster['max']} HP")
+        if monster.get('until'):
+            text += f"\n⏳ Gets away <t:{monster['until']}:R>"
+        if monster.get('fled') in BY_KEY:
+            text += f"\n\n-# {BY_KEY[monster['fled']].name} got away."
+        embed = discord.Embed(title=f'{details.name} · Rank {details.rank}', colour=rank.colour, description=text)
         embed.add_field(name='Reward', value=f'+{rank.xp} XP for everyone who hits it')
         embed.add_field(name='Hunters', value=str(len(hunters)))
         if monster['last']:
@@ -256,8 +277,8 @@ def card(state):
             rows.append(f'and {len(hunters) - 10} more')
         embed = discord.Embed(title=f'🏆 {details.name} is defeated!', colour=0x5F6673,
                               description=f"Rank {details.rank} · {monster['max']} HP\n"
-                                          f'**+{rank.xp} XP** for everyone who took part:\n\n' + '\n'.join(rows))
-        embed.set_footer(text='A new monster appears soon.')
+                                          f'**+{rank.xp} XP** for everyone who took part:\n\n' + '\n'.join(rows)
+                                          + f"\n\n⏳ Next monster <t:{state['next_at']}:R>")
     embed.set_image(url=f'attachment://{details.key}.webp')
     return embed
 
@@ -293,7 +314,10 @@ async def _post(target, state, now, view, *, silent=False):
     sent = await target.send(embed=card(state), file=_picture(state), view=view if alive(state) else None,
                              silent=silent, allowed_mentions=discord.AllowedMentions.none())
     state['monster'].update(message=sent.id, posted=int(now), stale=False)
+    old_card = state['monster'].pop('old_card', 0)
     save(target.guild, state)
+    if old_card:
+        await counting.delete_message(target, old_card)
 
 
 async def refresh_card(target, state, now, view):
@@ -313,12 +337,17 @@ async def refresh_card(target, state, now, view):
 
 
 async def tick(target, now, view, rng=random):
-    """The minute loop: next monster, a card that was not updated, a card buried by chat."""
+    """The minute loop: next monster, one that got away, a card that was not updated, a card buried by chat."""
     guild = target.guild
     if not db.get_setting(message_key(guild)):
         return  # The rules come first; Apply Template posts them.
     state = load(guild)
-    if not alive(state) and state['next_at'] <= now and not (state['monster'] and state['monster']['stale']):
+    if alive(state) and not state['monster'].get('until'):
+        # Appeared before monsters had a time limit: it gets its full time from now.
+        state['monster'].update(until=int(now) + stay(rng), stale=True)
+        save(guild, state)
+    beaten_shown = not alive(state) and not (state['monster'] and state['monster']['stale'])
+    if escaped(state, now) or (beaten_shown and state['next_at'] <= now):
         appear(state, now, rng)
         # Saved first: a failed post is repeated with the same monster.
         save(guild, state)

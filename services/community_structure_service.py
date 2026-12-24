@@ -129,7 +129,8 @@ def guide_text(guild):
     The owner wants a single, tidy guide that the bot edits on every update
     instead of many separate posts; details live in the feature channels and
     common questions in #faq. Update this text in the same PR as any feature
-    change it mentions.
+    change it mentions. Discord allows 2,000 characters: channel mentions stay
+    without bold (Discord highlights them anyway) to leave room for text.
     """
     from services.support_service import guide_reference
     from services.ticket_service import guide_reference as ticket_reference
@@ -138,37 +139,44 @@ def guide_text(guild):
     link = lambda name: channel_link(guild, name)
     voice_board = temporary_voice_board(guild)
     from services import coin_and_dice, counting, monster_hunt
-    games = [f'{text} in **{game.mention}**' for text, game in (
-        ('count up together', counting.channel(guild)), ('beat monsters for XP', monster_hunt.channel(guild)),
-        ('flip a coin or roll dice', counting.channel(guild, coin_and_dice.CHANNEL))) if game]
+    games = [f'{text} {game.mention}' for text, game in (
+        ('count up in', counting.channel(guild)), ('beat monsters in', monster_hunt.channel(guild)),
+        ('flip coins and dice in', counting.channel(guild, coin_and_dice.CHANNEL))) if game]
     minigames = f'- **Minigames:** {", ".join(games)}.\n' if games else ''
-    manage = f'manage it in **{voice_board.mention}**' if voice_board else 'manage it with `/voice manage`'
+    manage = f'manage it in {voice_board.mention}' if voice_board else 'manage it with `/voice manage`'
+    from services.support_area import follow_links
+    vote = 'vote and follow us' if follow_links() else 'vote'
     return (
         '# 📘 GamerHQ Guide\n'
-        f'Everything in one place. Quick answers: **{link("faq")}**.\n\n'
+        f'Quick answers: {link("faq")}.\n\n'
         '## 🚀 Get started\n'
-        f'1. Read **{link("rules")}**.\n'
-        f'2. Pick your games in **{link("choose-your-games")}** to see their channels.\n'
-        f'3. Press **Update Profile** in **{link("choose-your-roles")}** and pick your hobbies; your card appears in **{link("membercards")}**.\n'
-        f'4. Say hi in **{link("introductions")}**.\n\n'
+        f'1. Read {link("rules")}.\n'
+        f'2. Pick your games in {link("choose-your-games")} to see their channels.\n'
+        f'3. **Update Profile** in {link("choose-your-roles")} sets your hobbies and card in {link("membercards")}.\n'
+        f'4. Say hi in {link("introductions")}.\n\n'
+        '## 💬 Which chat?\n'
+        f'- {link("general")}: talk about anything.\n'
+        f'- {link("gaming-chat")}: games in general and finding a group; ping the game role.\n'
+        '- **Game channels:** only about that game. Updates and patch notes are posted there '
+        'automatically, just chat around them.\n\n'
         '## 🎮 Play together\n'
-        f'- **Right now:** post in **{link("gaming-chat")}** and ping the game role.\n'
-        f'- **Events:** all dates in **{link("event-calendar")}**; press **Join** in **{link("public-events")}** for a DM reminder.\n'
-        f'- **Your idea:** **Create Event** in **{link("create-event")}**. Our Event Managers set it up with you.\n'
-        f'- **Voice:** join **➕ Create Voice** for your own room, {manage} (also **Make Private**).\n'
+        f'- **Events:** all dates in {link("event-calendar")}; press **Join** in {link("public-events")} for a DM reminder.\n'
+        f'- **Your idea:** suggest it to our Event Managers in {link("create-event")}.\n'
+        f'- **Game night:** vote for the next game in {link("discussions")}.\n'
+        f'- **Voice:** join **➕ Create Voice** for your own room, {manage}.\n'
         + minigames +
         '\n'
         '## 🏆 XP & Ranks\n'
-        'Voice, events, Dailies and Say Thanks earn XP and ranks from Bronze IV to Legend. '
-        f'Progress and achievements: **{link("xp-progression")}**.\n\n'
+        'Voice, events, Dailies and Say Thanks earn XP. '
+        f'Ranks and achievements: {link("xp-progression")}.\n\n'
         '## 🎥 Streamers\n'
-        f'Schedule in **{link("streamer-calendar")}**. You stream? **Apply as Streamer** in **{link("applications")}**.\n\n'
+        f'Schedule in {link("streamer-calendar")}. You stream? **Apply as Streamer** in {link("applications")}.\n\n'
         '## 💜 Support GamerHQ\n'
-        f'Boost for **2,500 XP** and **VIP** in **{link("server-boosters")}**, vote in **{link("server-promotion")}**.\n\n'
+        f'Boost for **2,500 XP** and **VIP** in {link("server-boosters")}, {vote} in {link("server-promotion")}.\n\n'
         + ticket_reference(guild) + '\n\n' + guide_reference(guild) + '\n\n'
         '## 💡 More\n'
-        f'- **Ideas?** Post them in **{link("suggestions")}**.\n'
-        '- **Music:** `m!play` or `p!play` while you are in a voice channel.\n'
+        f'- **Ideas?** Post them in {link("suggestions")}.\n'
+        '- **Music:** `m!play` or `p!play` in a voice channel.\n'
         '- **Missing a channel?** Right-click the server name → **Show All Channels**.'
     )
 

@@ -61,8 +61,18 @@ HEAD exist, except for the [member profile](#member-profile). All data belongs t
 `GET /public/v1/games`: games members can currently choose, sorted by name.
 
 ```json
-{"games": [{"name": "Minecraft", "tags": ["Sandbox", "Survival"]}]}
+{"games": [
+  {"name": "Minecraft", "tags": ["Sandbox", "Survival"], "players": 17,
+   "platforms": [{"name": "PC", "players": 11}], "alsoPlay": [{"name": "Overwatch 2", "players": 8}]},
+  {"name": "Osu!", "tags": ["Rhythm"]}
+]}
 ```
+
+`players` (members who chose the game now, no bots), `platforms` (their platforms) and `alsoPlay` (up
+to 5 other games they chose) exist only for games with at least 8 players. Below that all three fields
+are missing, so nobody can be recognised. Platforms and other games with fewer than 3 of these players
+are left out; the lists can be empty. Highest number first, no names or IDs (`services/website_games.py`).
+A member can have several platforms and games, so the numbers do not add up to `players`.
 
 `GET /public/v1/me`: the signed-in member's own progress, the same numbers as
 **My Progression**. Also needs `X-Discord-Access-Token`, the token from the member's
@@ -206,19 +216,6 @@ Tickets answer `{"saved": true, "existing": false, "url": "https://discord.com/c
 `existing: true` means the member already has such an open ticket and the new text was **not**
 sent. Extra error codes: `409 game_exists`, `409 closed` (position), `409 not_ready` (staff has to
 finish the setup), `429 wait` (one event idea per day, three per week).
-
-### Game night vote
-
-One vote per member and week (Monday to Sunday, Berlin time) for a game of the library; counts only
-(`services/game_vote.py`).
-
-| Route | Answer or body |
-| --- | --- |
-| `GET /public/v1/me/vote` | `{"endsAt", "own", "games": [{"id", "name", "votes"}], "last"}`; `own` is the voted game's ID or `null`, `last` is last week's `{"games", "votes"}` (several games on a tie) or `null` |
-| `PUT /public/v1/me/vote` | `{"game": "12"}` votes or changes the vote, `{"game": null}` takes it back |
-
-When a week with votes ends, the bot posts the result once in the private `#staff-suggestions`. The
-event team decides and creates the event; the bot never does.
 
 ### Member achievements
 

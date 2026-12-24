@@ -34,7 +34,8 @@ Owner idea 2026-12-24: monster cards appear, members beat them together and get 
 - One monster at a time. **Hit** on the card or `/hit` in the channel, once every **2 hours** per member. The rest also counts for the next monster.
 - When it falls, **everyone who hit it gets the same XP** (owner 2026-12-24), no matter how much damage. The next monster appears after a random break of 10–60 minutes.
 - Damage is random and grows by 1 per rank: Bronze 1–6, Silver 2–7, Gold 3–8, Platinum 4–9, Diamond 5–10, Master 6–11, Grandmaster 7–12, Legend 8–13. It follows the rank role; without one it is 1–6.
-- A monster stays until it is beaten. Hits are answered privately; the card shows health, hunters and the last 5 hits. Nobody is pinged.
+- The card counts down until the monster gets away (owner 2026-12-24): a random 2 to 3 hours, the same for every rank. Then its card is removed, nobody gets XP, and a new monster appears within a minute. The card of a beaten monster counts down to the next one.
+- Hits are answered privately; the card shows health, hunters and the last 5 hits. Nobody is pinged.
 - A card that chat has pushed up is posted again at the bottom, at most once an hour.
 
 | Rank | Chance | HP | XP for everyone | Monsters |

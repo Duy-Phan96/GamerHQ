@@ -180,7 +180,7 @@ def resolve(guild, kind):
 def guide_reference(guild):
     from services.community_structure_service import channel_link
     news, deals, free = (channel_link(guild, n) for n in ('gaming-news', 'gaming-deals', 'free-games'))
-    return (f'## 🛍️ Deals & Shopping\nGaming news in **{news}**, deals in **{deals}**, free games in **{free}**. '
+    return (f'## 🛍️ Deals & Shopping\nGaming news in {news}, deals in {deals}, free games in {free}. '
             "We may earn a small commission, but we find the deals for you, so we think that's fair.")
 
 

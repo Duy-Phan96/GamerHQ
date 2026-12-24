@@ -70,6 +70,7 @@ Owner wish 2026-12-22: buttons like the streamer guide in `#streamer-lounge`. Co
 | `#discussions` | **Topic Idea** | A question to start a post with, plus the matching tag |
 | `#discussions` | **Suggest an Event** | The existing event suggestion form |
 | `#discussions` | **Submit Suggestion** | The existing server suggestion form |
+| `#discussions` | **Game Night Vote** | Choose a game, see [below](#game-night-vote-2026-12-24) |
 | `#hobbies` | **Choose My Hobbies** | The existing hobby roles, only that group |
 | `#hobbies` | **Posts for My Hobbies** | Up to 10 active posts whose tag matches the member's hobby roles |
 | `#hobbies` | **Topic Idea** | As above, from the member's hobbies if they picked any |
@@ -79,6 +80,18 @@ There is no "New Topic" button: a post created by the bot would belong to the bo
 `ensure_starters` edits the stored bot post in place (`update_starter`, shared with the streamer guide) and only on a difference. `forum_welcome_posted:<guild>:<forum>` records the post and text version; the template preview lists an outdated post until **Apply Template** has updated it. A post by someone else is never edited. After changing buttons only, change `WELCOME` too (it names every button), otherwise the preview does not list the update.
 
 Staging check: `/server manage` → **Update Server** → **Apply Template**, then press each button once in both forums.
+
+### Game Night Vote (2026-12-24)
+
+Owner wish 2026-12-24: the weekly vote belongs in `#discussions`, not on the website. Code: `services/game_vote_post.py` (post and buttons), `services/game_vote.py` (votes).
+
+- **Apply Template** creates one post by the bot, *Game Night Vote*, with the tag **Polls**. It is not pinned; Discord allows one pinned post per forum and that is the welcome post. A deleted post is offered again in the next preview.
+- **Vote** opens a private picker with all games of the library: pages, **Search Game**, **Remove My Vote**. One vote per member and week (Monday to Sunday, Berlin time), changeable. Only numbers are shown.
+- The post is edited after each vote, and by a 10-minute check when a member left or a new week began. An archived post is reopened for that.
+- After a week with votes the bot writes one message without a ping in the post (last week's winner) and sends the result to the private `#staff-suggestions`. The event team decides and creates the event; the bot never does. A week without votes stays silent.
+- Settings: `forum_welcome:<guild>:game-night-vote` (post), `game_vote:<guild>` (votes), `game_vote_shown:<guild>` (shown text).
+
+Staging check: **Apply Template**, vote in the post and through the pinned post, change and remove the vote.
 
 ### Known limits
 
