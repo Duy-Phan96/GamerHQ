@@ -113,6 +113,22 @@ are not included.
 `text` is Markdown (bold, lists, links). Channel and role mentions are names, members are always
 "a member", times are UTC. A leftover `{channel-name}` in an old post becomes the name of today's channel. `id` stays the same after an edit.
 
+`GET /public/v1/pulse`: community totals of the last 7 days (`services/website_pulse.py`). Numbers
+only, never names or IDs; bots do not count.
+
+```json
+{"days": 7, "voiceHours": 36, "achievements": 14, "events": 2, "games": [{"name": "Minecraft", "players": 17}]}
+```
+
+| Field | Counts |
+| --- | --- |
+| `voiceHours` | Full hours of all members together, from the same windows as Voice XP (10 minutes by default): time with at least one other person, not in the AFK channel and not deafened. Time alone and unfinished windows are not stored, so the real time is a little higher. `null` while Voice XP is off or Progression does not run |
+| `achievements` | Achievements members unlocked for the first time, hidden ones included as a number. Repeats are not counted |
+| `events` | Public event sessions that ended, with at least one person besides the host signed up. Who really came is not stored. `null` while the Event Manager does not run the events |
+| `games` | Up to 5 games of the library, by members who chose them now; empty when nobody has chosen one |
+
+Members online are not included: the bot has no Discord presence permission, and Discord's own count includes bots.
+
 ### Member profile
 
 Only with `GAMERHQ_PUBLIC_API_MEMBER_WRITES` (`hosts/gamerhq/member_api.py`). Every request
