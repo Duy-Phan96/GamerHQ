@@ -33,6 +33,8 @@ HIT_ID = 'gamerhq:monster-hunt:hit'
 COOLDOWN = 2 * 3600
 # Random break before the next monster; the beaten card counts down to it.
 BREAK_MINUTES = (10, 60)
+# How long any monster stays before it gets away (owner 2026-12-24: about 2 to 3 hours for all).
+STAY_MINUTES = (120, 180)
 # A card that chat has pushed up is posted again at the bottom, at most this often.
 REPOST_AFTER = 3600
 BASE_DAMAGE = (1, 6)
@@ -54,19 +56,18 @@ class MonsterRank:
     health: tuple[int, int]
     xp: int
     colour: int
-    hours: int  # until it gets away
 
 
 RANKS = {
-    'F': MonsterRank(30, (12, 18), 10, 0x6F8579, 6),
-    'E': MonsterRank(22, (20, 30), 15, 0x3F9464, 8),
-    'D': MonsterRank(17, (35, 45), 25, 0x2C8F97, 12),
-    'C': MonsterRank(12, (55, 70), 40, 0x3A7BCB, 18),
-    'B': MonsterRank(8, (80, 100), 60, 0x6558D6, 24),
-    'A': MonsterRank(5, (120, 150), 90, 0x9A45C9, 36),
-    'S': MonsterRank(3, (170, 210), 130, 0xD43A74, 48),
-    'SS': MonsterRank(2, (240, 280), 200, 0xE3561F, 60),
-    'SSS': MonsterRank(1, (330, 400), 300, 0xE0A013, 72),
+    'F': MonsterRank(30, (12, 18), 10, 0x6F8579),
+    'E': MonsterRank(22, (20, 30), 15, 0x3F9464),
+    'D': MonsterRank(17, (35, 45), 25, 0x2C8F97),
+    'C': MonsterRank(12, (55, 70), 40, 0x3A7BCB),
+    'B': MonsterRank(8, (80, 100), 60, 0x6558D6),
+    'A': MonsterRank(5, (120, 150), 90, 0x9A45C9),
+    'S': MonsterRank(3, (170, 210), 130, 0xD43A74),
+    'SS': MonsterRank(2, (240, 280), 200, 0xE3561F),
+    'SSS': MonsterRank(1, (330, 400), 300, 0xE0A013),
 }
 
 
@@ -168,8 +169,8 @@ def alive(state):
     return bool(state['monster'] and state['monster']['hp'] > 0)
 
 
-def stay(monster):
-    return RANKS[BY_KEY[monster['key']].rank].hours * 3600
+def stay(rng=random):
+    return rng.randint(STAY_MINUTES[0] * 60, STAY_MINUTES[1] * 60)
 
 
 def escaped(state, now):
@@ -185,10 +186,9 @@ def appear(state, now, rng=random):
     chosen = rng.choice([m for m in MONSTERS if m.rank == rank and m.key != last])
     health = rng.randint(*RANKS[rank].health)
     state['monster'] = dict(key=chosen.key, at=int(now), hp=health, max=health, hunters={}, last=[],
-                            message=0, posted=0, stale=False,
+                            message=0, posted=0, stale=False, until=int(now) + stay(rng),
                             # The card of a monster that got away goes once the new one is posted.
                             fled=before.get('key', ''), old_card=before.get('message') or before.get('old_card', 0))
-    state['monster']['until'] = int(now) + stay(state['monster'])
     return chosen
 
 
@@ -239,7 +239,7 @@ def intro_text():
         f'• Your damage is random: **{BASE_DAMAGE[0]}–{BASE_DAMAGE[1]}** as Bronze, 1 more with every rank '
         '(Silver 2–7, Gold 3–8 and so on).\n'
         '• When the monster falls, **everyone who hit it** gets the same XP. One hit is enough.\n'
-        '• The card shows how long a monster stays. If nobody beats it in time, it gets away without XP '
+        '• A monster stays for 2 to 3 hours; the card counts down. If nobody beats it in time, it gets away without XP '
         'and a new one takes its place.\n'
         f'• Soon after a win, a new one appears. Monsters go from rank **F** ({low} XP) to **SSS** ({high} XP); '
         'the stronger, the rarer.\n\n'
@@ -344,7 +344,7 @@ async def tick(target, now, view, rng=random):
     state = load(guild)
     if alive(state) and not state['monster'].get('until'):
         # Appeared before monsters had a time limit: it gets its full time from now.
-        state['monster'].update(until=int(now) + stay(state['monster']), stale=True)
+        state['monster'].update(until=int(now) + stay(rng), stale=True)
         save(guild, state)
     beaten_shown = not alive(state) and not (state['monster'] and state['monster']['stale'])
     if escaped(state, now) or (beaten_shown and state['next_at'] <= now):
