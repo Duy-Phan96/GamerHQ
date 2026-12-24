@@ -72,6 +72,9 @@ with others, events/LFG, first game, boosting).
 
 - **Staging closer to Production** (owner 2026-12-23): Staging startup now loads the full game library (it was stuck at 60 games). Owner clicks on Staging: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production).
 
+- **`#xp-progression` text** (owner 2026-12-24): remove "(no limit)" after *level*; *Legend · Level 100+* is enough. Not started, next patch.
+- **Announcement for RC57** (owner 2026-12-24): goes out together with the next patch.
+
 - **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** in the voice controls. Ships with the next release.
 
 - **Website update** (owner 2026-12-23): start page after sign-in, game pages, achievement gallery and game night vote. [gamerhq.app](https://gamerhq.app) is public since 2026-12-23; Staging check of the update open. See [Website](#website).
@@ -98,9 +101,9 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
-| Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Live with RC57, off until turned on | Owner: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
+| Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Live with RC57 | Owner: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
-| Now | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | Progression 0.8.0 | Live with RC57 after **Apply Template** |  [Notes](#remove-the-level-cap) |
+| Now | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | Progression 0.8.0 | Live with RC57 |  [Notes](#remove-the-level-cap) |
 | Planned | **XP without daily limits, more varied event XP** (owner 2026-12-24) | — | Not started | [Notes](#xp-without-daily-limits) |
 | Planned | **Top 100 among Legends** by XP (owner 2026-12-24) | builds on #785 | Not started | [Notes](#top-100-legends) |
 | Planned | **Languages and game on events and streams** (owner 2026-12-24): flags for the main and an optional second language | related: #415 | Not started | [Notes](#languages-and-game-on-events) |
