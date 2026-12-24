@@ -50,6 +50,7 @@ LOUNGE_TAG_EMOJIS = {'Setup': '🎛️', 'Tools': '🛠️', 'Growth': '📈', '
 GUIDE_HEADER = '# 🎥 Streamer Guide'
 CARDS_HEADER = '# 🎙️ Our Streamers'
 LOUNGE_REACTION = '👍'
+CARD_LIMITS = {'link': 200, 'games': 100, 'when': 100, 'about': 300}
 LINK_HOSTS = ('twitch.tv', 'youtube.com', 'youtu.be', 'kick.com', 'tiktok.com')
 
 
@@ -410,8 +411,8 @@ def validate_link(value):
 def card_payload(link, games, when, about, languages=''):
     from services.event_languages import parse
     values = {'link': validate_link(link)}
-    for key, raw, maximum in (('games', games, 100), ('when', when, 100), ('about', about, 300)):
-        text = (raw or '').strip()
+    for key, raw in (('games', games), ('when', when), ('about', about)):
+        text, maximum = (raw or '').strip(), CARD_LIMITS[key]
         if not 1 <= len(text) <= maximum:
             raise ValueError(f'Provide {key} (1–{maximum} characters).')
         values[key] = text

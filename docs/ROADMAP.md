@@ -384,7 +384,9 @@ Built 2026-12-24, Staging check open: **Top 100 Legends and news for the app and
 name and level to signed-in members only; news are the announcements sent through the bot.
 Host-only. The app and the website still have to show them.
 
-Still open from the first proposal: editing the own streamer card.
+In work (2026-12-24): **editing the own streamer card** on the website, the last item of the first
+proposal. The bot side is built (`/public/v1/me/streamer-card`), the website side follows.
+
 Not planned: Discord messages on the website; a link opens Discord in a new tab (owner 2026-12-23).
 
 ## How to use this file (for people and AI agents)
