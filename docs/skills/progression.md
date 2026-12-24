@@ -388,7 +388,7 @@ Ranks reuse the existing level-role rewards; no new Skill API or storage.
 
 ### My Progression buttons (owner fix 2026-12-17)
 
-- Members: **Refresh**, **My Achievements**, **Close**. No greyed-out buttons.
+- Members: **Refresh**, **My Achievements**, **Close**, **Top 100 Legends**. No greyed-out buttons.
 - With Progression 0.7.0+ every member also sees **Recent XP** (complete,
   paged history). With older packages it stays staff-only (latest 10).
 - Staff (Manage Server) additionally: **Leaderboard** / **Join Leaderboard**,
@@ -424,6 +424,21 @@ the **profile**. Master, Grandmaster and Legend have no steps (28 roles in total
 Owner setup per server: create one permissionless, non-hoisted role per rank
 below the GamerHQ role, then `/server manage` → Skills → Progression →
 Rewards → New Level Role for each rank, review and enable.
+
+## Top 100 Legends
+
+`services/progression_legends.py` (owner 2026-12-24): the 100 members with the most XP among
+those who reached the top rank (Legend, Level 100+). Opens privately from the button under
+`#xp-progression` or in My Progression.
+
+- Calculated on every open from `progression.member-status.v1`; nothing is stored, no extra role.
+- Only current members with the Legend role are looked up, and their level is checked too. A new
+  Legend without the role yet appears after the rank backfill.
+- Shows place, server name and level, 25 per page. Exact XP stays private. Equal XP shares a place.
+- Every Legend is listed; this is separate from the opt-in leaderboard and the website consent.
+- A Legend in the list also sees their place in My Progression.
+- `#xp-progression` mentions the list as soon as ranks are set up. The bot renews text and buttons
+  at the next start or with **Apply Template**.
 
 ## Public Progression board (Host)
 

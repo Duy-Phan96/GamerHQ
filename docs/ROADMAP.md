@@ -107,7 +107,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Now | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | Progression 0.8.0 | Live with RC57 | [Notes](#remove-the-level-cap) |
 | Now | **XP without daily limits** (owner 2026-12-24) | #791 | Built, Staging check open | After the release: **Apply Template**. [Notes](#xp-without-daily-limits) |
 | Planned | **More varied event XP** (owner 2026-12-24): XP for time in the event voice | — | Not started | [Notes](#xp-without-daily-limits) |
-| Planned | **Top 100 among Legends** by XP (owner 2026-12-24) | builds on #785 | Not started | [Notes](#top-100-legends) |
+| Now | **Top 100 Legends** by XP (owner 2026-12-24) | builds on #785 | Built, Staging check open | [Notes](#top-100-legends) |
 | Planned | **Languages and game on events and streams** (owner 2026-12-24): flags for the main and an optional second language | related: #415 | In develop, Staging check open | [Notes](#languages-and-game-on-events) |
 | Now | **Say Thanks from profiles and member cards** (owner 2026-12-24) | — | Built, Staging check open | After the release: **Apply Template** for the text in `#xp-progression`. [Notes](#say-thanks-from-profiles) |
 | Now | **MINIGAMES category** (owner 2026-12-24), starting with Counting | #796 | Counting built, Staging check open | [Notes](#minigames) |
@@ -168,9 +168,11 @@ Owner wish 2026-12-24: the "max XP/day" limits feel restrictive. This is separat
 
 Owner idea 2026-12-24, using the removed level cap: the 100 members with the most XP among those who reached Legend (Level 100).
 
+- **Built 2026-12-24, Staging check open.** Button **Top 100 Legends** under `#xp-progression` and in My Progression, which also shows a Legend their own place. Host-only, no database migration.
 - Calculated from the stored XP, always current. No Discord role.
-- Reaching Legend is the condition, so the list may be shorter than 100.
-- Open: where members see it (My Progression, member card, website leaderboard).
+- Reaching Legend is the condition, so the list may be shorter than 100, and is empty until someone gets there.
+- Every Legend is on it. It shows names and levels, not XP. The website leaderboard stays opt-in; member cards do not show XP or ranks.
+- Details: [progression.md](skills/progression.md#top-100-legends).
 
 ## Languages and game on events
 

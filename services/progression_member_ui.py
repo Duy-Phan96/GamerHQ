@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import discord
 
-from services import progression_ranks
+from services import progression_legends, progression_ranks
 
 STATUS = "progression.member-status.v1"
 LEADERBOARD = "progression.leaderboard.v1"
@@ -107,7 +107,18 @@ def source_lines(status, limit=8):
     return [f"{label}: {amount:,} XP" for amount, label in values[:limit]]
 
 
-def progress_embed(status, ladder=()):
+async def progress_page(interaction, status):
+    """My Progression; members of the top rank also see their Top 100 place."""
+    ladder = await member_ladder(interaction)
+    top = progression_legends.top_rank(ladder)
+    place = None
+    if top is not None and int(status["level"]) >= top.level:
+        legends = await progression_legends.standings(interaction.client.skill_runtime, interaction.guild, ladder)
+        place = progression_legends.place_of(legends, interaction.user.id)
+    return progress_embed(status, ladder, place)
+
+
+def progress_embed(status, ladder=(), place=None):
     level, xp = int(status["level"]), int(status["totalXp"])
     current, needed = int(status["currentLevelXp"]), int(status["xpToNextLevel"])
     progress = "Maximum level" if needed == 0 else f"{current:,} / {needed:,} XP"
@@ -116,6 +127,8 @@ def progress_embed(status, ladder=()):
     if ladder:
         headline, table = rank_lines(level, ladder)
         description += "\n" + headline
+    if place:
+        description += f"\n**Top 100 Legends:** #{place}"
     embed = discord.Embed(title="My Progression", description=description)
     sources = source_lines(status)
     if sources:
@@ -208,7 +221,7 @@ class ProgressionProfileEntry(OwnedView):
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
         status = await member_call(interaction, STATUS)
-        await interaction.followup.send(embed=progress_embed(status, await member_ladder(interaction)), view=ProgressionView(interaction, status),
+        await interaction.followup.send(embed=await progress_page(interaction, status), view=ProgressionView(interaction, status),
             ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
 
@@ -243,7 +256,7 @@ class ProgressionView(OwnedView):
 
     async def replace(self, interaction):
         status = await member_call(interaction, STATUS)
-        await interaction.edit_original_response(embed=progress_embed(status, await member_ladder(interaction)), view=ProgressionView(interaction, status),
+        await interaction.edit_original_response(embed=await progress_page(interaction, status), view=ProgressionView(interaction, status),
             allowed_mentions=discord.AllowedMentions.none())
         self.stop()
 
@@ -267,6 +280,15 @@ class ProgressionView(OwnedView):
             await interaction.response.defer()
             result = await history_page(interaction)
             await interaction.edit_original_response(embed=history_embed(result), view=HistoryView(interaction, result),
+                allowed_mentions=discord.AllowedMentions.none())
+            self.stop()
+
+    @discord.ui.button(label="Top 100 Legends", emoji="👑", row=1)
+    async def legends(self, interaction, button):
+        if await self.interaction_check(interaction):
+            await interaction.response.defer()
+            embed, view = await legends_page(interaction)
+            await interaction.edit_original_response(embed=embed, view=view,
                 allowed_mentions=discord.AllowedMentions.none())
             self.stop()
 
@@ -357,7 +379,58 @@ class HistoryView(OwnedView):
         if await self.interaction_check(interaction):
             await interaction.response.defer()
             status = await member_call(interaction, STATUS)
-            await interaction.edit_original_response(embed=progress_embed(status, await member_ladder(interaction)),
+            await interaction.edit_original_response(embed=await progress_page(interaction, status),
+                view=ProgressionView(interaction, status), allowed_mentions=discord.AllowedMentions.none())
+            self.stop()
+
+
+async def legends_page(interaction, page=0):
+    """The private Top 100 Legends page and its buttons."""
+    status = await member_call(interaction, STATUS)
+    ladder = await member_ladder(interaction)
+    legends = await progression_legends.standings(interaction.client.skill_runtime, interaction.guild, ladder)
+    pages = progression_legends.page_count(legends)
+    page = min(max(page, 0), pages - 1)
+    embed = progression_legends.embed(legends, ladder, interaction.user.id, int(status["level"]), page)
+    return embed, LegendsView(interaction, page, pages)
+
+
+class LegendsView(OwnedView):
+    def __init__(self, interaction, page, pages):
+        super().__init__(interaction)
+        self.page = page
+        if page == 0:
+            self.remove_item(self.previous)
+        if page + 1 >= pages:
+            self.remove_item(self.next)
+
+    async def show(self, interaction, page):
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.defer()
+        embed, view = await legends_page(interaction, page)
+        await interaction.edit_original_response(embed=embed, view=view,
+            allowed_mentions=discord.AllowedMentions.none())
+        self.stop()
+
+    @discord.ui.button(label="Previous", emoji="◀️")
+    async def previous(self, interaction, button):
+        await self.show(interaction, self.page - 1)
+
+    @discord.ui.button(label="Next", emoji="▶️")
+    async def next(self, interaction, button):
+        await self.show(interaction, self.page + 1)
+
+    @discord.ui.button(label="Refresh")
+    async def refresh(self, interaction, button):
+        await self.show(interaction, self.page)
+
+    @discord.ui.button(label="My Progression")
+    async def back(self, interaction, button):
+        if await self.interaction_check(interaction):
+            await interaction.response.defer()
+            status = await member_call(interaction, STATUS)
+            await interaction.edit_original_response(embed=await progress_page(interaction, status),
                 view=ProgressionView(interaction, status), allowed_mentions=discord.AllowedMentions.none())
             self.stop()
 
@@ -393,13 +466,14 @@ class DailiesView(OwnedView):
         if await self.interaction_check(interaction):
             await interaction.response.defer()
             status = await member_call(interaction, STATUS)
-            await interaction.edit_original_response(embed=progress_embed(status, await member_ladder(interaction)),
+            await interaction.edit_original_response(embed=await progress_page(interaction, status),
                 view=ProgressionView(interaction, status), allowed_mentions=discord.AllowedMentions.none())
             self.stop()
 
 
 GUIDE_PROGRESSION_ID = "gamerhq:xp-guide:progression"
 GUIDE_DAILIES_ID = "gamerhq:xp-guide:dailies"
+GUIDE_LEGENDS_ID = "gamerhq:xp-guide:legends"
 
 
 class XpGuideEntry(discord.ui.View):
@@ -425,7 +499,7 @@ class XpGuideEntry(discord.ui.View):
     async def progression(self, interaction, _button):
         if await self._start(interaction):
             status = await member_call(interaction, STATUS)
-            await interaction.followup.send(embed=progress_embed(status, await member_ladder(interaction)),
+            await interaction.followup.send(embed=await progress_page(interaction, status),
                 view=ProgressionView(interaction, status), ephemeral=True,
                 allowed_mentions=discord.AllowedMentions.none())
 
@@ -435,6 +509,14 @@ class XpGuideEntry(discord.ui.View):
         if await self._start(interaction):
             await interaction.followup.send(embed=await dailies_embed(interaction), view=DailiesView(interaction),
                 ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
+    @discord.ui.button(label="Top 100 Legends", emoji="👑", style=discord.ButtonStyle.secondary,
+                       custom_id=GUIDE_LEGENDS_ID)
+    async def legends(self, interaction, _button):
+        if await self._start(interaction):
+            embed, view = await legends_page(interaction)
+            await interaction.followup.send(embed=embed, view=view, ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none())
 
 
 class LeaderboardView(OwnedView):
@@ -451,7 +533,7 @@ class LeaderboardView(OwnedView):
         if await self.interaction_check(interaction):
             await interaction.response.defer()
             status = await member_call(interaction, STATUS)
-            await interaction.edit_original_response(embed=progress_embed(status, await member_ladder(interaction)), view=ProgressionView(interaction, status),
+            await interaction.edit_original_response(embed=await progress_page(interaction, status), view=ProgressionView(interaction, status),
                 allowed_mentions=discord.AllowedMentions.none())
             self.stop()
 
@@ -471,7 +553,7 @@ class VisibilityConfirm(OwnedView):
         await interaction.response.defer()
         await self.apply(interaction)
         status = await member_call(interaction, STATUS)
-        await interaction.edit_original_response(embed=progress_embed(status, await member_ladder(interaction)), view=ProgressionView(interaction, status),
+        await interaction.edit_original_response(embed=await progress_page(interaction, status), view=ProgressionView(interaction, status),
             allowed_mentions=discord.AllowedMentions.none())
         self.stop()
 
@@ -480,7 +562,7 @@ class VisibilityConfirm(OwnedView):
         if await self.interaction_check(interaction):
             await interaction.response.defer()
             status = await member_call(interaction, STATUS)
-            await interaction.edit_original_response(embed=progress_embed(status, await member_ladder(interaction)), view=ProgressionView(interaction, status),
+            await interaction.edit_original_response(embed=await progress_page(interaction, status), view=ProgressionView(interaction, status),
                 allowed_mentions=discord.AllowedMentions.none())
             self.stop()
 
