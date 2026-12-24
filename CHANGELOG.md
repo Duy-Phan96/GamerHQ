@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Own streamer card for the website** (owner 2026-12-23): a signed-in streamer can read and change their Streamer Card and decide whether the public website shows it, the same as in `#streamer-lounge`. No database migration. See `docs/public-api.md`.
 - **Monster Hunt, the second minigame** (owner 2026-12-24): new channel `#monster-hunt` in 🎲 MINIGAMES. Monster cards from rank F to SSS appear one after another, the stronger the rarer (48 own monsters with pictures, most of them in the common ranks). Members press **Hit** or use `/hit` once every 2 hours; the damage is random and grows a little with the rank. Everyone who hit a beaten monster gets the same XP (10 to 300). **Apply Template** creates the channel, adds the XP source `minigames` and renews `#xp-progression`. Host-only, no role change, no database migration. See `docs/MINIGAMES.md`.
 - **Fix: members who left the server stayed on event cards** (owner 2026-12-24): the bot now takes them out of their events, usually within a minute, and refreshes card, calendar and player count. Older cases are cleaned up at the first check after the update. If a host leaves the server, the event stays as it is for staff to decide. Host-only, no role or channel change, no database migration.
 - **Languages in the Web API** (part of *Languages and game on events*): public events, a member's own events and streamer cards return their language codes, so the website and the app can show the flags. The website question before showing a streamer card names the languages too. No database migration.
