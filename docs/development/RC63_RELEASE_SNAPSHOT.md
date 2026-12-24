@@ -8,7 +8,7 @@
 
 ## Integrated scope
 
-- **Coin & Dice** (#836, #840): third minigame in the new channel `#coin-and-dice`.
+- **Coin & Dice** (#836, #840, #844): third minigame in the new read-only channel `#coin-and-dice`; results are private, **Share Result** posts them with date and time.
 - **Own streamer card for the website** (#831): Web API, checked on Staging by the website project.
 - **News API** (#843): old channel placeholders become channel names. Automated tests only.
 
@@ -31,8 +31,8 @@ Then on the GamerHQ Discord server: `/server manage` → **Update Server** → *
 
 ## Manual acceptance
 
-- [x] Staging: Apply Template without errors, all three buttons, pictures and the pause between two presses
-- [ ] Staging: channel symbol after #840
+- [x] Staging: Apply Template without errors, all three buttons, pictures, channel symbol 🎲
+- [ ] Staging after #844: read-only channel, private result, **Share Result** once with date and time
 - [x] Staging: own streamer card (save, wrong link refused, card in Discord, show and hide), checked by the website project
 - [ ] `RELEASE_RESULT ACTIVE`
 - [ ] Production after Apply Template: `#coin-and-dice` with rules and buttons

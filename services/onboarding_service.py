@@ -137,7 +137,7 @@ INTERACTIVE_BOARDS = frozenset({
     'welcome', 'choose-your-games', 'choose-your-roles', 'suggestions',
     'looking-for-group', 'create-event', 'public-events', 'support-gamerhq', 'need-support', 'gaming-deals',
     'amazon', 'ai-tools', 'electricity', 'community-events', 'manage-voice', 'applications',
-    'server-boosters', 'server-promotion', 'donations',
+    'server-boosters', 'server-promotion', 'donations', 'coin-and-dice',
 })
 STATIC_BOARDS = frozenset({'rules', 'announcements', 'guide', 'faq', 'gaming-news', 'free-games', 'membercards', 'xp-progression'})
 

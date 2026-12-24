@@ -3,6 +3,7 @@ import random
 import re
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -12,6 +13,9 @@ import discord
 from cogs import coin_and_dice as cog
 from database import db
 from services import coin_and_dice as game
+from services.onboarding_service import INTERACTIVE_BOARDS
+
+NOW = 1_800_000_000
 
 
 class Base(unittest.IsolatedAsyncioTestCase):
@@ -22,21 +26,34 @@ class Base(unittest.IsolatedAsyncioTestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         db.init_db()
-        game._pressed.clear()
+        game._rolls.clear()
+        game._shared.clear()
         self.guild = SimpleNamespace(id=1)
-        self.edits, self.edit_error = [], None
+        self.edits, self.posts, self.edit_error, self.send_error = [], [], None, None
 
-    def interaction(self, message_id, member_id=7):
+    def interaction(self, member_id=7, *, at=NOW, private=False):
         def partial(ident):
             async def edit(**kwargs):
                 if self.edit_error:
                     raise self.edit_error
                 self.edits.append((ident, kwargs))
             return SimpleNamespace(edit=edit)
+
+        async def send(content, **kwargs):
+            if self.send_error:
+                raise self.send_error
+            self.posts.append((content, kwargs))
+            return SimpleNamespace(id=100 + len(self.posts))
         return SimpleNamespace(
             guild=self.guild, user=SimpleNamespace(id=member_id, mention=f'<@{member_id}>'),
-            channel=SimpleNamespace(get_partial_message=partial),
-            response=SimpleNamespace(send_message=AsyncMock(return_value=SimpleNamespace(message_id=message_id))))
+            created_at=datetime.fromtimestamp(at, timezone.utc),
+            message=SimpleNamespace(flags=SimpleNamespace(ephemeral=private)),
+            channel=SimpleNamespace(get_partial_message=partial, send=send), edit_original_response=AsyncMock(),
+            response=SimpleNamespace(send_message=AsyncMock(), edit_message=AsyncMock()))
+
+    async def roll(self, member_id=7, at=NOW):
+        await game.play(self.interaction(member_id, at=at), game.TWO_DICE)
+        return next(reversed(game._rolls))
 
 
 class ResultTests(Base):
@@ -66,53 +83,100 @@ class ResultTests(Base):
 
 
 class PlayTests(Base):
-    async def test_result_is_public_with_buttons_and_pings_nobody(self):
-        press = self.interaction(100)
+    async def test_only_the_member_sees_the_result(self):
+        press = self.interaction()
         await game.play(press, game.COIN)
         kwargs = press.response.send_message.await_args.kwargs
-        self.assertNotIn('ephemeral', kwargs)
-        self.assertIsInstance(kwargs['view'], game.PlayView)
+        self.assertTrue(kwargs['ephemeral'])
         self.assertIn(kwargs['file'].filename, ('heads.webp', 'tails.webp'))
-        self.assertFalse(kwargs['allowed_mentions'].users)
-        self.assertEqual(self.edits, [])
+        self.assertEqual([item.label if isinstance(item, discord.ui.Button) else item.item.label
+                          for item in kwargs['view'].children],
+                         ['Flip a Coin', 'Roll 1 Die', 'Roll 2 Dice', 'Share Result'])
+        self.assertEqual(self.posts, [])
 
-    async def test_only_the_newest_result_keeps_its_buttons(self):
-        await game.play(self.interaction(100, 7), game.COIN)
-        await game.play(self.interaction(102, 8), game.ONE_DIE)
-        self.assertEqual(self.edits, [(100, {'view': None})])
-        # An answer that arrives late does not take the buttons off the newer one.
-        await game.play(self.interaction(101, 9), game.TWO_DICE)
-        self.assertEqual(self.edits[-1], (101, {'view': None}))
-        self.assertEqual(db.get_setting(game.last_key(self.guild)), '102')
+    async def test_playing_again_replaces_the_private_result(self):
+        press = self.interaction(private=True)
+        await game.play(press, game.ONE_DIE)
+        press.response.send_message.assert_not_awaited()
+        self.assertEqual(len(press.response.edit_message.await_args.kwargs['attachments']), 1)
 
-    async def test_deleted_result_does_not_stop_the_game(self):
-        await game.play(self.interaction(100, 7), game.COIN)
-        self.edit_error = discord.NotFound(SimpleNamespace(status=404, reason='gone'), 'gone')
-        await game.play(self.interaction(101, 8), game.COIN)
-        self.assertEqual(db.get_setting(game.last_key(self.guild)), '101')
-
-    async def test_short_pause_per_member_is_answered_privately(self):
-        clock = SimpleNamespace(monotonic=MagicMock(side_effect=[10.0, 11.0, 11.0, 13.0]))
-        with patch.object(game, 'time', clock):  # Not the real clock: asyncio reads it too.
-            await game.play(self.interaction(100, 7), game.COIN)
-            early = self.interaction(101, 7)
-            await game.play(early, game.COIN)
-            self.assertTrue(early.response.send_message.await_args.kwargs['ephemeral'])
-            for message_id, member_id in ((102, 8), (103, 7)):
-                press = self.interaction(message_id, member_id)
-                await game.play(press, game.COIN)
-                self.assertNotIn('ephemeral', press.response.send_message.await_args.kwargs)
+    async def test_old_rolls_are_forgotten(self):
+        with patch.object(game, 'KEPT_ROLLS', 3):
+            first = await self.roll()
+            for _ in range(3):
+                await self.roll()
+        self.assertEqual(len(game._rolls), 3)
+        self.assertNotIn(first, game._rolls)
 
     async def test_buttons_are_persistent_and_start_their_game(self):
         bot = MagicMock()
         await cog.setup(bot)
         view = bot.add_view.call_args.args[0]
+        bot.add_dynamic_items.assert_called_once_with(game.ShareButton)
         self.assertTrue(view.is_persistent())
         with patch.object(game, 'play', AsyncMock()) as play:
             for button in view.children:
                 await button.callback(None)
         self.assertEqual([(b.label, c.args[1]) for b, c in zip(view.children, play.await_args_list)],
                          [('Flip a Coin', game.COIN), ('Roll 1 Die', game.ONE_DIE), ('Roll 2 Dice', game.TWO_DICE)])
+
+
+class ShareTests(Base):
+    async def test_shared_result_shows_the_time_of_the_roll_and_pings_nobody(self):
+        token = await self.roll()
+        text = game._rolls[token].text
+        press = self.interaction(at=NOW + 500, private=True)
+        await game.share(press, token)
+        content, kwargs = self.posts[0]
+        self.assertEqual(content, f'{text}\n-# 🕒 <t:{NOW}:D>, <t:{NOW}:T>')
+        self.assertEqual(kwargs['file'].filename, press_picture(text))
+        self.assertFalse(kwargs['allowed_mentions'].users)
+        self.assertEqual(len(press.response.edit_message.await_args.kwargs['view'].children), 3)  # No second share.
+
+    async def test_a_roll_is_shared_once_and_only_by_its_member(self):
+        token = await self.roll(7)
+        stranger = self.interaction(8)
+        await game.share(stranger, token)
+        self.assertTrue(stranger.response.send_message.await_args.kwargs['ephemeral'])
+        self.assertEqual(self.posts, [])
+        await game.share(self.interaction(7), token)
+        await game.share(self.interaction(7, at=NOW + 100), token)
+        self.assertEqual(len(self.posts), 1)
+
+    async def test_pause_between_two_shared_results_keeps_the_roll(self):
+        await game.share(self.interaction(), await self.roll())
+        token = await self.roll()
+        early = self.interaction(at=NOW + game.SHARE_PAUSE - 1)
+        await game.share(early, token)
+        self.assertIn(f'<t:{NOW + game.SHARE_PAUSE}:R>', early.response.send_message.await_args.args[0])
+        await game.share(self.interaction(at=NOW + game.SHARE_PAUSE), token)
+        self.assertEqual(len(self.posts), 2)
+
+    async def test_failed_post_can_be_shared_again(self):
+        token, press = await self.roll(), self.interaction()
+        self.send_error = discord.HTTPException(SimpleNamespace(status=500, reason='down'), 'down')
+        await game.share(press, token)
+        self.assertEqual(len(press.edit_original_response.await_args.kwargs['view'].children), 4)
+        self.send_error = None
+        await game.share(self.interaction(), token)
+        self.assertEqual(len(self.posts), 1)
+
+    async def test_only_the_newest_shared_result_keeps_its_buttons(self):
+        await game.share(self.interaction(7), await self.roll(7))
+        self.edit_error = discord.NotFound(SimpleNamespace(status=404, reason='gone'), 'gone')
+        await game.share(self.interaction(8), await self.roll(8))  # The older one was deleted.
+        self.edit_error = None
+        await game.share(self.interaction(9), await self.roll(9))
+        self.assertEqual(self.edits, [(102, {'view': None})])
+        # A post that is confirmed late does not take the buttons off the newer one.
+        await game._keep_newest_buttons(self.interaction().channel, self.guild, 90)
+        self.assertEqual(self.edits[-1], (90, {'view': None}))
+        self.assertEqual(db.get_setting(game.last_key(self.guild)), '103')
+
+
+def press_picture(text):
+    first, second, _total = re.findall(r'\*\*(\d+)\*\*', text)
+    return f'dice-{first}-{second}.webp'
 
 
 class SetupTests(Base):
@@ -125,10 +189,13 @@ class SetupTests(Base):
         with patch('services.server_service.upsert_fixed_message', post):
             with patch('services.counting.channel', return_value=None):
                 self.assertFalse(await game.publish(self.guild))
-            with patch('services.counting.channel', return_value=object()):
+            with patch('services.counting.channel', return_value=object()), \
+                 patch('services.onboarding_service.set_read_only', AsyncMock()) as read_only:
                 changed, failed = [], []
                 await game.ensure(self.guild, changed, failed)
                 await game.ensure(self.guild, changed, failed)
+        self.assertEqual(read_only.await_count, 2)  # Also corrects an existing writable channel.
+        self.assertIn('coin-and-dice', INTERACTIVE_BOARDS)
         self.assertEqual((len(changed), failed, post.await_count), (1, [], 1))
         self.assertIsInstance(post.await_args.kwargs['view'], game.PlayView)
         self.assertTrue(post.await_args.kwargs['pin'])
@@ -136,6 +203,7 @@ class SetupTests(Base):
     async def test_failed_post_is_reported_and_retried(self):
         error = discord.HTTPException(SimpleNamespace(status=500, reason='down'), 'down')
         with patch('services.counting.channel', return_value=object()), \
+             patch('services.onboarding_service.set_read_only', AsyncMock()), \
              patch('services.server_service.upsert_fixed_message', AsyncMock(side_effect=error)):
             changed, failed = [], []
             await game.ensure(self.guild, changed, failed)
