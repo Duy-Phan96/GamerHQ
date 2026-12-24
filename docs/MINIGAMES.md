@@ -104,6 +104,7 @@ and message, today's bot times. Message text is never stored or logged. Prefix c
   **Undo** in the Owner Change Log.
 - Monster Hunt: `services/monster_hunt.py` (rules, texts, state, XP), `cogs/monster_hunt.py` (button, `/hit`, minute loop), pictures in `data/monsters/`; state `monster_hunt_state:<guild>`.
 - Coin & Dice: `services/coin_and_dice.py` (texts, results, buttons), `cogs/coin_and_dice.py` (registers the buttons at start), pictures in `data/coin_and_dice/`, drawn by `tools/coin_and_dice_pictures.py`.
+- Channel names use older emoji only: Windows shows newer ones such as 🪙 as an empty box in the channel list.
 - State: `counting_state:<guild>`; no database migration, no role change.
 - Tests: `tests/test_counting.py`, `tests/test_monster_hunt.py`, `tests/test_coin_and_dice.py`, `tests/test_channel_layout.py`.
 
