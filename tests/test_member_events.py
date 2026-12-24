@@ -60,7 +60,14 @@ def world(resources):  # noqa: F811
         yield SimpleNamespace(
             guild=guild, member=member, snapshot=snapshot, invitations=invitations, cog=cog, call=call, ready=ready,
             read=lambda: asyncio.run(read(guild, member, None)),
-            write=lambda name, body: asyncio.run(writes[name](guild, member, body)))
+            bot=bot, writes=writes, write=lambda name, body: asyncio.run(answered(writes[name](guild, member, body))))
+
+
+async def answered(change):
+    """The answer of a change, once its follow-up in Discord is through too."""
+    answer = await change
+    await asyncio.gather(*member_events._running)
+    return answer
 
 
 def refused(world, name, body):
@@ -99,18 +106,44 @@ def test_sessions_show_the_languages_of_their_event(world):
 
 
 def test_join_uses_the_same_steps_as_the_card(world):
-    assert world.write("events", attend("join")) == {"saved": True, "pending": False}
+    assert world.write("events", attend("join")) == {"saved": True, "pending": True}
     world.ready.assert_awaited_once()
     assert world.ready.await_args.kwargs == {"public": True}
     call = world.cog.member_action.await_args
     assert call.args[1:] == ("open", "join") and call.kwargs == {"start_at": SOON, "defer_finish": True}
 
 
-def test_a_pending_discord_update_is_reported(world):
-    async def pending(caller, event_id, message, **_):
-        await caller.followup.send(message + " Discord access is pending.")
-    world.cog.finish.side_effect = pending
-    assert world.write("events", attend("join"))["pending"] is True
+def test_the_member_does_not_wait_for_discord(world):
+    async def scenario():
+        release = asyncio.Event()
+
+        async def slow(*_, **__):
+            await release.wait()
+        world.cog.finish.side_effect = slow
+        change = world.writes["events"](world.guild, world.member, attend("join"))
+        assert await asyncio.wait_for(change, 5) == {"saved": True, "pending": True}
+        release.set()
+        await asyncio.gather(*member_events._running)
+        world.cog.finish.assert_awaited_once()
+    asyncio.run(scenario())
+
+
+def test_a_failed_follow_up_keeps_the_saved_choice(world):
+    world.cog.finish.side_effect = RuntimeError("Discord is down")
+    assert world.write("events", attend("join"))["saved"] is True
+
+
+def test_the_follow_up_runs_in_its_own_guild_operation(world):
+    """The request's guild operation ends with the answer; the follow-up needs a fresh one."""
+    started = []
+
+    def create_retry(guild_id, callback):
+        started.append(guild_id)
+        return asyncio.create_task(callback())
+    world.bot.guild_routes = SimpleNamespace(create_retry=create_retry)
+    world.write("events", attend("join"))
+    assert started == [world.guild.id]
+    world.cog.finish.assert_awaited_once()
 
 
 @pytest.mark.parametrize("change,code", [
@@ -147,6 +180,15 @@ def test_event_manager_refusals_stay_short(world):
     world.cog.member_action.side_effect = PermissionError("internal detail")
     assert refused(world, "events", attend("join")) == "changed"
     world.cog.finish.assert_not_awaited()
+
+
+def test_changes_during_a_discord_update_are_saved_after_it(world):
+    busy = event_manager.SkillManagementConflictError("busy")
+    world.cog.member_action.side_effect = [busy, "You joined the next session."]
+    with patch.object(event_manager.asyncio, "sleep", AsyncMock()):
+        assert world.write("events", attend("join"))["saved"] is True
+        world.cog.member_action.side_effect = busy
+        assert refused(world, "events", attend("join")) == "changed"
 
 
 def test_invitations(world):
@@ -224,7 +266,9 @@ def test_with_the_real_event_manager(resources):  # noqa: F811
             body, found = await mine()
             assert {title for title, _ in found} == {"once", "weekly"}
             start = {title: min(at for name, at in found if name == title) for title in ("once", "weekly")}
-            attendance = writes["events"]
+
+            async def attendance(*args):
+                return await answered(writes["events"](*args))
             with patch.object(cog, "finish", AsyncMock()):
                 await attendance(guild, member, {"event": once, "start": start["once"], "action": "join"})
                 await attendance(guild, member, {"event": weekly, "start": start["weekly"], "action": "join"})
@@ -239,9 +283,12 @@ def test_with_the_real_event_manager(resources):  # noqa: F811
                 _, found = await mine()
                 assert not any(item["joined"] or item["member"] for item in found.values())
             invitation, = body["invitations"]
-            answer = await writes["invitations"](guild, member, {
-                "event": invited, "revision": invitation["revision"], "accept": True})
-            assert answer == {"saved": True, "pending": False}  # the event chat was opened for the member
+            with patch.object(cog, "finish", AsyncMock(wraps=cog.finish)) as finish:
+                answer = await answered(writes["invitations"](guild, member, {
+                    "event": invited, "revision": invitation["revision"], "accept": True}))
+            assert answer == {"saved": True, "pending": True}
+            caller, _, message = finish.await_args.args
+            assert caller.message == message  # the event chat was opened for the member
             body, found = await mine()
             assert body["invitations"] == [] and "invited" in {title for title, _ in found}
         finally:

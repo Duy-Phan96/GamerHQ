@@ -214,6 +214,14 @@ class GameLinkAndDmToggleTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(self.link.match_game("No Role Game"))
             self.assertIsNone(self.link.match_game("Chess"))
 
+    def test_a_games_own_name_wins_over_another_games_alias(self):
+        games = [{"id": 1, "name": "Path of Exile 2", "role_id": 1, "aliases_json": '["Path of Exile"]'},
+                 {"id": 2, "name": "Path of Exile", "role_id": 2, "aliases_json": "[]"}]
+        with patch("database.db.get_all_games", return_value=games):
+            self.assertEqual(self.link.match_game("path of exile")["id"], 2)
+        with patch("database.db.get_all_games", return_value=games[:1]):
+            self.assertEqual(self.link.match_game("path of exile")["id"], 1)
+
     async def test_card_copy_in_game_channel_once_per_session_and_retired(self):
         game = {"id": 5, "name": "Valorant", "role_id": 700, "channel_id": 800}
         self.link.set_role(1, "raid", 700)

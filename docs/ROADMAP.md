@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc63` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc64` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC64 `1.0.0-beta.2-rc64` | 2026-12-24 | 🎮 Every library game selectable for events with search, **Other Games** and **Party & Chill**; own `#streamer-guide`, welcome for new streamers and streamer voice; event buttons answer at once | Host-only on RC63; [snapshot](development/RC64_RELEASE_SNAPSHOT.md) |
 | RC63 `1.0.0-beta.2-rc63` | 2026-12-24 | 🎲 Coin & Dice in `#coin-and-dice`, streamers can edit their own Streamer Card on the website (Web API) | Host-only on RC62; [snapshot](development/RC63_RELEASE_SNAPSHOT.md) |
 | RC62 `1.0.0-beta.2-rc62` | 2026-12-24 | 🐲 Monster Hunt in `#monster-hunt`, **Make Private** / **Make Public** for temporary voice rooms, members who left the server leave their events, Top 100 Legends and news in the Web API | Host-only on RC61; [snapshot](development/RC62_RELEASE_SNAPSHOT.md) |
 | RC61 `1.0.0-beta.2-rc61` | 2026-12-24 | Every event gives 50 XP, hidden achievements are not posted publicly, collab search cards in `#streamer-lounge`, new channels become default channels again, languages, Dailies and XP history in the Web API | Host-only on RC60; [snapshot](development/RC61_RELEASE_SNAPSHOT.md) |
@@ -76,9 +77,10 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **One announcement for the releases of 2026-12-24** (owner): RC57 to RC63 together in the evening.
+- **One announcement for the releases of 2026-12-24** (owner): RC57 to RC64 together in the evening.
 - **Default channels for new members** (found with RC59 on Production 2026-12-24): Apply Template could not add `#counting`. Causes found: on Staging a default channel hidden from @everyone, on Production a game answer in the onboarding questions with a deleted role. Fixed with RC61; check on Production after Apply Template.
 - **Top 100 Legends for the app** (app project 2026-12-24): the public API returns the list since RC62; the app still has to show it.
+- **Community numbers for the website** (website project 2026-12-24): `GET /public/v1/pulse` gives voice hours, achievements and events of the last 7 days and the most chosen games. Online members are left out, the bot has no presence permission.
 
 ### Shipped in RC38 (2026-12-20)
 
@@ -101,6 +103,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Search cards in develop (first version); German area later | After the release: **Apply Template** (button in the pinned streamer guide). [Notes](#streamer-collaborations) |
+| Next | **Streamer guide channel and streamer welcome** (owner 2026-12-24): own text channel `#streamer-guide` that shows streamers their benefits, and a welcome post when someone gets the Streamer role | #846 | Built, Staging check open | After the release: **Apply Template**. [Notes](#streamer-guide-and-streamer-welcome) |
 | Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Live with RC57 | Owner: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
@@ -276,6 +279,20 @@ Decide before building the German area: [ROLE_SETTINGS.md](ROLE_SETTINGS.md) sti
 
 Open: size ranges, minimum age, who looks after the projects.
 
+## Streamer guide and streamer welcome
+
+Owner wish 2026-12-24, extends the [Streamer Hub](STREAMER_HUB.md). **Built 2026-12-24, Staging check open.** The owner chose the welcome in `#streamer-lounge`.
+
+- `#streamer-guide` is its own read-only channel again: benefits first, three steps, buttons. The pinned `#streamer-lounge` post is about the forum only. This reverses that part of the merge of 2026-12-22.
+- The bot welcomes everyone who gets the Streamer role in the post *New Streamers* in `#streamer-lounge` ([details](STREAMER_HUB.md#welcome-for-new-streamers)).
+- GamerHQ connects streamers in the background; they never have to mention it on stream. Who wants more reach presses **Get Featured** ([details](STREAMER_HUB.md#get-featured)). **Hidden until the owner gives the links of GamerHQ's Twitch, TikTok and YouTube.**
+- 🔊 Streamer Lounge and ➕ Create Streamer Voice: voice that only streamers and staff can see (owner 2026-12-24).
+- **Apply as Streamer** names the same benefits. An existing board shows the new text after **Reset to Default**.
+
+Before the release: **Apply Template** on Staging (channels and permissions change).
+
+Later, separate topic: how to show or join the streams technically (OBS).
+
 ## Admin UX simplification
 
 Owner feedback 2026-12-16: `/server manage` (15 buttons, several with the same or
@@ -318,6 +335,33 @@ scheduled in the packages above.
 [PLATFORM_OVERVIEW.md](PLATFORM_OVERVIEW.md). Host changes it needs arrive as
 `[HANDOFF QUEUE]` issues.
 
+## What each part is for
+
+Owner 2026-12-24. Check a new idea against this before planning it.
+
+| Part | Job |
+| --- | --- |
+| **Discord server** | The main place. It holds everything and is where people have fun and talk in voice |
+| **Website** | Informs, shows what is going on at GamerHQ right now and makes people want to join the Discord. Members find their dashboard there |
+| **App** | See member and streamer cards and join events quickly |
+
+Fun features such as the minigames do not belong on the website.
+
+**Direction for the website** (owner 2026-12-24):
+
+- Next: what is going on right now, voting for the server, and the member dashboard with the
+  achievements. Much of it exists already; it should be easier to see.
+- The shared fund and the community account belong there too, for information, once the legal and
+  tax questions are settled ([vision and open finances](#gamerhq-vision-and-open-finances)).
+- What members can set there today (games, roles, member card, events) is enough for now. No new
+  settings pages.
+
+**App ideas, not decided and not to be built yet** (owner 2026-12-24):
+
+- Swipe to find members who play the same games, then write to them in a chat.
+- From there, invite them to a voice event that opens a temporary voice room. A chat alone may be enough.
+- Minigames in the app, perhaps as a premium feature.
+
 ## Website
 
 Goal (owner 2026-12-23): after signing in with Discord, members can do on the website what
@@ -339,7 +383,7 @@ First update (owner 2026-12-23), live since 2026-12-24 with bot RC59:
 
 1. **Game pages**: one page per game with players, next events and the link to its channel.
 2. **Achievement gallery**: all achievements with the own progress and what is missing for the next rank.
-3. **Game night vote**: members vote once a week; the team gets the result in `#staff-suggestions` and creates the event.
+3. **Game night vote**: removed from the website on 2026-12-24 (owner). The page with links to vote for the server stays.
 4. **Personal start page**: next events, invitations and progress at a glance after signing in.
 
 Later (owner 2026-12-23, "with time"): show *looking for players now* in more places. The start
@@ -354,9 +398,6 @@ Also live since 2026-12-24 (website only, no bot change):
   achievement shows the picture of its category until one is drawn.
 - **Page to vote for the server** (owner 2026-12-24): gamerhq.app/vote links to the server lists
   in `data/support/links.json` (`promotion`). Change both places together.
-- The game night vote is called **Game night vote** in the menu, because *Vote* was read as
-  voting for the server (owner 2026-12-24). Voting and changing the vote was tested on Staging
-  on 2026-12-24.
 
 Live since 2026-12-24 (gamerhq-web PR 106, no bot change): **streamer application
 page** at gamerhq.app/streamers/apply (owner 2026-12-23), one link the owner can promote. Applying
@@ -371,17 +412,22 @@ Live since 2026-12-24:
 - **Dailies and XP history** (gamerhq-web PR 110, #819) for signed-in members, with RC61.
 - **Language flags** (gamerhq-web PR 108, #801) in the calendar, the event lists and on the
   streamer cards, with RC61. A flag shows once the host or the streamer has set a language.
+- **News page** gamerhq.app/news (owner 2026-12-24, gamerhq-web PR 113) with the owner's
+  announcements that were sent through the bot, with RC62. The newest three are on the home page.
+- **Top 100 Legends** (gamerhq-web PR 113) for signed-in members: place, name and level, with RC62.
+  Members who hide their card are listed without their name.
+- **App API**: members change their own profile and read the news in the app (gamerhq-web PRs 112
+  and 115).
+- **Editing the own streamer card** (gamerhq-web PR 114, #831), linked under *Your profile*, with
+  RC63. The last item of the first proposal.
+- **New home page and member start page** (owner 2026-12-24, gamerhq-web PR 120): how many people are
+  online on Discord, news and the links to vote for the server; members first see their rank, the
+  Dailies and their achievements.
 
 Built 2026-12-24, waiting for a bot release:
 
-- **News page** gamerhq.app/news (owner 2026-12-24, gamerhq-web PR 113) with the owner's
-  announcements that were sent through the bot. The links to it appear with
-  `/public/v1/news` (RC62).
-- **Top 100 Legends** (gamerhq-web PR 113) for signed-in members: place, name and level. The link
-  under *Your progress* appears with `/public/v1/me/legends` (RC62). Members who hide their card
-  are listed without their name. The app still has to show both.
-- **Editing the own streamer card** (gamerhq-web PR 114, #831), the last item of the first proposal.
-  Staging check open for the website and the bot; needs a bot release after RC62.
+- **Most chosen games and the totals of the last 7 days** on the home page (gamerhq-web PR 121, #850).
+  They appear on gamerhq.app with RC64. The Staging check passed on 2026-12-24.
 
 Planned, not started (owner 2026-12-24):
 

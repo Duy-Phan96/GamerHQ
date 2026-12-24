@@ -19,8 +19,8 @@ COPY = (
     'Bring events to life with live commentary, explain the action, highlight great plays '
     'and keep the audience engaged. Help build excitement and support fair, friendly competition.\n\n'
     '**🎥 Streamer**\n'
-    'Stream on Twitch, YouTube, Kick or TikTok? Get a fixed weekly slot in which you play with '
-    'the GamerHQ community, your own streamer card and a place in the streamer calendar.\n\n'
+    'Stream on Twitch, YouTube, Kick or TikTok? Get your own regular slot to play with the community, '
+    'a Streamer Card every member can see, and collab partners of a similar size. Your channel stays yours.\n\n'
     "Interested? Choose a position below to check if applications are open. We'll review your "
     'application privately and get back to you. Your answers are visible to existing authorized '
     'support staff. Do not share sensitive information.'
@@ -53,6 +53,14 @@ def upgrade_defaults(guild):
     if not isinstance(state, dict) or state.get('retired') or state.get('pending'):
         return False
     defaults = state.get('default_buttons') or []
+    old = state.get('default_content') or ''
+    if ([b.get('target') for b in defaults] == list(ACTIONS) and old != COPY
+            and old.startswith(COPY.split('\n', 1)[0] + '\n')):
+        # Same buttons, newer text (owner 2026-12-24: streamers see their benefits).
+        state['default_content'] = COPY
+        state['version'] = state.get('version', 0) + 1
+        managed.store(state)
+        return True
     if [b.get('target') for b in defaults] != [a for a in ACTIONS if a != 'APPLY_STREAMER']:
         return False
     state['default_buttons'] = [*defaults, dict(label=ACTIONS['APPLY_STREAMER'][0], emoji=STREAMER_EMOJI,

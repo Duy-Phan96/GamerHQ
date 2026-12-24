@@ -95,7 +95,7 @@ members who chose **My Progression → Show Me on the Website** and confirmed.
 ```
 
 `GET /public/v1/streamers`: streamer cards, sorted by name. Only current members with the
-Streamer role who pressed **Card on Website** in the pinned `#streamer-lounge` post and confirmed.
+Streamer role who pressed **Card on Website** in `#streamer-guide` and confirmed.
 
 ```json
 {"streamers": [{"name": "Example", "link": "https://twitch.tv/example", "games": "Rocket League", "when": "Wed, 8 PM CET", "about": "Relaxed ranked games.", "languages": ["en"]}]}
@@ -112,6 +112,22 @@ are not included.
 
 `text` is Markdown (bold, lists, links). Channel and role mentions are names, members are always
 "a member", times are UTC. A leftover `{channel-name}` in an old post becomes the name of today's channel. `id` stays the same after an edit.
+
+`GET /public/v1/pulse`: community totals of the last 7 days (`services/website_pulse.py`). Numbers
+only, never names or IDs; bots do not count.
+
+```json
+{"days": 7, "voiceHours": 36, "achievements": 14, "events": 2, "games": [{"name": "Minecraft", "players": 17}]}
+```
+
+| Field | Counts |
+| --- | --- |
+| `voiceHours` | Full hours of all members together, from the same windows as Voice XP (10 minutes by default): time with at least one other person, not in the AFK channel and not deafened. Time alone and unfinished windows are not stored, so the real time is a little higher. `null` while Voice XP is off or Progression does not run |
+| `achievements` | Achievements members unlocked for the first time, hidden ones included as a number. Repeats are not counted |
+| `events` | Public event sessions that ended, with at least one person besides the host signed up. Who really came is not stored. `null` while the Event Manager does not run the events |
+| `games` | Up to 5 games of the library, by members who chose them now; empty when nobody has chosen one |
+
+Members online are not included: the bot has no Discord presence permission, and Discord's own count includes bots.
 
 ### Member profile
 
@@ -163,8 +179,9 @@ only of events the member belongs to or takes part in. Players are a count, neve
 | `PUT /public/v1/me/invitations` | `{"event", "revision", "accept"}` | Event Invitations |
 | `PUT /public/v1/me/reminders` | `{"on": false}` | **DM Reminder** |
 
-Success is `{"saved": true}`; `"pending": true` in it means the choice is saved, but Discord access
-still follows. Extra error codes, all `409`: `full`, `paused`, `application` (apply in Discord),
+Success is `{"saved": true}`. `"pending": true` in it is the normal answer: the choice is saved and
+`GET /public/v1/me/events` already shows it; event chat, access and event card follow within seconds.
+Show it as done, not as a warning. Extra error codes, all `409`: `full`, `paused`, `application` (apply in Discord),
 `host` (a host leaves in Discord, because the event is handed over or removed), `events_off`, `changed`.
 
 ### Member requests
@@ -247,7 +264,7 @@ card on the website; their place and level stay, and they still see their own na
 ### Own streamer card
 
 For members with the Streamer role, the same card as **Set up Streamer Card** and the same choice as
-**Card on Website** in `#streamer-lounge` (`hosts/gamerhq/member_streamer.py`).
+**Card on Website** in `#streamer-guide` (`hosts/gamerhq/member_streamer.py`).
 
 | Route | Answer or body |
 | --- | --- |
@@ -289,5 +306,5 @@ choice, and both are separate from what is visible inside Discord. Consent is st
 settings `website_consent:leaderboard:<guild>` and `website_consent:streamer:<guild>` as
 member ID and join time, so it ends when the member leaves, also after a rejoin.
 
-The **Card on Website** button appears in the pinned `#streamer-lounge` post once it is refreshed with
+The **Card on Website** button appears in `#streamer-guide` once it is refreshed with
 **Apply Template** while the public API is on.

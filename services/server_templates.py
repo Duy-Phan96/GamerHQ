@@ -602,7 +602,7 @@ async def apply(guild, owner, draft, bot=None):
         if {'set-up-your-profile', 'help-feedback'} <= names:
             from services import channel_layout
             await channel_layout.ensure(guild, changed, failed, actor_id=owner.id)
-            # Only an area the owner already set up; the guide moves into #streamer-lounge.
+            # Only an area the owner already set up; #streamer-guide is part of it.
             from services import streamer_area
             if streamer_area.active(guild):
                 await streamer_area.ensure(guild, changed, failed)

@@ -699,6 +699,33 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(channel.overwrites_for(self.a).send_messages)
 
     @patch.object(discord, 'TextChannel', fixtures.FakeChannel)
+    async def test_get_featured_opens_a_private_chat_with_the_event_team(self):
+        role, _ = await self.configure_event_request_role()
+        ask = lambda choices=('clips', 'twitch'), note='Not on **Fridays** @everyone': tickets.open_feature_request(
+            self.guild, self.a, choices, 'https://twitch.tv/x', note)
+        with self.assertRaisesRegex(ValueError, 'Streamer role'):
+            await ask()
+        with patch.object(tickets, 'streamer_member', return_value=True):
+            for broken in ((), ('clips', 'other')):
+                with self.assertRaises(ValueError):
+                    await ask(broken)
+            event, _ = await self.request_event()  # Does not use up the featured request.
+            item, created = await ask()
+            self.assertTrue(created)
+            self.assertNotEqual(item['id'], event['id'])
+            self.assertEqual((await ask())[1], False)
+        channel = self.guild.get_channel(item['channel_id'])
+        self.assertEqual(channel.overwrites_for(role), tickets.event_request_overwrite(item))
+        self.assertFalse(channel.overwrites_for(self.guild.default_role).view_channel)
+        message = channel.messages[item['opening_message_id']]
+        self.assertTrue(message.content.startswith('# Get Featured · #'))
+        self.assertIn('show my stream on the GamerHQ Twitch', message.content)
+        self.assertIn('post clips', message.content)
+        self.assertNotIn('@everyone', message.content)
+        self.assertEqual([b.label for b in message.view.children],
+                         ['Claim Request', 'Request Changes', 'Close Request'])
+
+    @patch.object(discord, 'TextChannel', fixtures.FakeChannel)
     async def test_event_request_grant_rejects_other_channels_and_remaps_safely(self):
         from services import team_recruitment_roles as roles
         role, manager = await self.configure_event_request_role()

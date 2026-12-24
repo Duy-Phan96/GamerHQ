@@ -6,11 +6,10 @@ dialog (applying, hosting, removing an event) stays in Discord.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from types import SimpleNamespace
-
-from skill_runtime import ManagementConflictError
 
 from services import event_calendar, event_languages, event_reminders, public_event_cards
 from hosts.gamerhq.public_api import Refused, _iso
@@ -18,6 +17,7 @@ from hosts.gamerhq.public_api import Refused, _iso
 log = logging.getLogger(__name__)
 DAYS = 28
 MAX_SESSIONS = 100
+_running = set()  # asyncio itself keeps only weak references to tasks
 
 
 class _Caller:
@@ -105,9 +105,27 @@ def actions(bot):
             raise Refused(409, "events_off", "Events are not available right now.")
         return snapshot
 
-    async def finish(caller, event_id, message):
-        await bot.get_cog("EventManager").finish(caller, event_id, message, after_member_change=True)
-        return {"saved": True, "pending": caller.message != message}
+    def follow_up(caller, event_id, message):
+        """Bring chat, access and card up to date after the answer.
+
+        That takes several Discord requests per player of the event, so the member
+        does not wait for it. The Event Manager's own schedule repeats a failed pass.
+        """
+        started = time.monotonic()
+
+        async def run():
+            try:
+                await bot.get_cog("EventManager").finish(caller, event_id, message, after_member_change=True)
+                log.info("Website event follow-up done seconds=%.1f complete=%s",
+                         time.monotonic() - started, caller.message == message)
+            except Exception as error:
+                log.warning("Website event follow-up pending (%s)", type(error).__name__)
+
+        routes = getattr(bot, "guild_routes", None)
+        task = routes.create_retry(caller.guild.id, run) if routes is not None else asyncio.create_task(run())
+        _running.add(task)
+        task.add_done_callback(_running.discard)
+        return {"saved": True, "pending": True}
 
     async def read(guild, member, body):
         from cogs.event_manager import supports_attendance
@@ -128,13 +146,14 @@ def actions(bot):
 
     async def save_attendance(guild, member, body):
         """Join or leave one session, or leave a weekly event for good."""
-        from cogs.event_manager import require_event_ready
+        from cogs.event_manager import CONFLICTS, member_write, require_event_ready
         if (not isinstance(body, dict) or set(body) != {"event", "start", "action"} or not isinstance(body["event"], str)
                 or type(body["start"]) is not int or body["action"] not in ("join", "leave", "leave-event")):
             raise _invalid()
         event_id, start, action = body["event"], body["start"], body["action"]
         caller = _Caller(bot, guild, member)
-        try:
+
+        async def write():
             # The public card takes the same lock: identity check and write belong together.
             async with public_event_cards.guild_lock(guild.id):
                 snapshot = await snapshot_of(guild)
@@ -160,36 +179,44 @@ def actions(bot):
                 else:
                     message = await bot.get_cog("EventManager").member_action(
                         caller, event_id, action, start_at=start, defer_finish=True)
+            return message
+
+        try:
+            message = await member_write(guild.id, event_id, write)
             if not message:
                 raise _changed()
-            # Refreshing the public card takes the lock itself.
-            return await finish(caller, event_id, message)
-        except (ValueError, PermissionError, ManagementConflictError) as error:
+            return follow_up(caller, event_id, message)
+        except (ValueError, PermissionError, *CONFLICTS) as error:
             log.info("Website event change refused action=%s (%s)", action, type(error).__name__)
             if "full" in str(error):  # a weekly event can be full in a later session
                 raise Refused(409, "full", "This event is full.") from None
             raise _changed() from None
 
     async def answer_invitation(guild, member, body):
+        from cogs.event_manager import CONFLICTS, member_write
         if (not isinstance(body, dict) or set(body) != {"event", "revision", "accept"} or not isinstance(body["event"], str)
                 or type(body["revision"]) is not int or not isinstance(body["accept"], bool)):
             raise _invalid()
         await snapshot_of(guild)
         caller = _Caller(bot, guild, member)
-        try:
+
+        async def write():
             current = (await call(caller, "invitations", {}))["invitations"]
             invitation = next((item for item in current if item["eventId"] == body["event"]), None)
-            if invitation is None:
+            if invitation is None or invitation["revision"] != body["revision"]:
                 raise _changed()
             if body["accept"] and invitation.get("participationMode") == "application_required":
                 raise Refused(409, "application", "Apply for this event in Discord.")
-            result = await call(caller, "invite-response", {
+            return await call(caller, "invite-response", {
                 "eventId": body["event"], "revision": body["revision"], "accept": body["accept"]})
+
+        try:
+            result = await member_write(guild.id, body["event"], write)
             if result["state"] != ("accepted" if body["accept"] else "declined"):
                 raise _changed()
             if result.get("synchronizationPending") is True:
-                return await finish(caller, body["event"], "Invitation answered.")
-        except (ValueError, PermissionError, ManagementConflictError) as error:
+                return follow_up(caller, body["event"], "Invitation answered.")
+        except (ValueError, PermissionError, *CONFLICTS) as error:
             log.info("Website invitation answer refused (%s)", type(error).__name__)
             raise _changed() from None
 

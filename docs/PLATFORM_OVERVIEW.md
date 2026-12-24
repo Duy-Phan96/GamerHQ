@@ -111,7 +111,7 @@ Rules:
 ### Public API for the website and its members
 
 Only in `develop`, off by default: [public-api.md](public-api.md). A separate listener with
-its own secret. It serves public events and games, announcements, the opt-in leaderboard and
+its own secret. It serves public events and games, announcements, community totals of the week, the opt-in leaderboard and
 streamer cards and, for a member who signed in with Discord, own progress, profile, events,
 requests and the Top 100 Legends. This is the interface for member features. New needs are added here.
 
