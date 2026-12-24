@@ -9,7 +9,6 @@ import discord
 from discord.ext import commands, tasks
 
 from services import progression_appreciation as bridge, progression_board
-from services.progression_event_voice import EventVoiceTracker
 from services.tenant_routing import tenant_cycle
 
 log = logging.getLogger(__name__)
@@ -142,7 +141,6 @@ class ProgressionAppreciation(commands.Cog):
         self.bot = bot
         self.sampler = bridge.PresenceSampler()
         self.cursors = {}
-        self.event_voice = EventVoiceTracker()
         bot.add_view(SayThanksEntry())
         self.presence_cycle.start()
 
@@ -167,7 +165,7 @@ class ProgressionAppreciation(commands.Cog):
             except Exception:
                 continue
             try:
-                await bridge.cycle(self.bot, guild, self.sampler, self.cursors, event_voice=self.event_voice)
+                await bridge.cycle(self.bot, guild, self.sampler, self.cursors)
             except Exception as exc:
                 self.sampler.clear(guild.id)
                 log.warning("Say Thanks cycle skipped guild=%s error=%s", guild.id, type(exc).__name__)

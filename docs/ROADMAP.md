@@ -105,7 +105,6 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
 | Now | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | Progression 0.8.0 | Live with RC57 | [Notes](#remove-the-level-cap) |
 | Now | **XP without daily limits** (owner 2026-12-24) | #791 | Live with RC59 | After the release: **Apply Template**. [Notes](#xp-without-daily-limits) |
-| Now | **More varied event XP** (owner 2026-12-24): XP for time in the event voice | #806 | In `develop`, Staging check open; after the release: **Apply Template** | [Notes](#xp-without-daily-limits) |
 | Now | **Top 100 Legends** by XP (owner 2026-12-24) | builds on #785 | Live with RC59 | [Notes](#top-100-legends) |
 | Now | **Languages and game on events and streams** (owner 2026-12-24): flags for the main and an optional second language | related: #415 | Live with RC59 | [Notes](#languages-and-game-on-events) |
 | Now | **Say Thanks from profiles and member cards** (owner 2026-12-24) | — | Live with RC59 | After the release: **Apply Template** for the text in `#xp-progression`. [Notes](#say-thanks-from-profiles) |
@@ -161,7 +160,7 @@ Owner wish 2026-12-24: the "max XP/day" limits feel restrictive. This is separat
 - **Built 2026-12-24, Staging check open:** no daily limit for voice, chat, events and Say Thanks, and the event XP accepted on 2026-12-22 (40 / 50 / 75) also where the server still had 25 / 40 / 50. **Apply Template** changes the values once and renews `#xp-progression`. Host-only, no Skill release. Details: [progression.md](skills/progression.md#xp-balance-on-gamerhq-2026-12-22-no-daily-limits-since-2026-12-24).
 - Same patch: the words "(no limit)" after *level* leave `#xp-progression`; *Legend · Level 100+* is enough. Announce it in the one collected announcement at the end of 2026-12-24, not per release (owner 2026-12-24).
 - The time windows (XP per 10 minutes) and the spam protection stay. If someone exploits the missing limits, fix that case then.
-- **Event XP for time, built 2026-12-24, Staging check open:** 5 XP per 10 minutes in the event voice and 20 XP once after about an hour, on top of the fixed event XP and Voice XP. Host-only; **Apply Template** turns it on. The amounts are a first proposal and can be changed under **XP Sources**. Details: [progression.md](skills/progression.md#time-in-the-event-voice). Later, with the next Progression release: its own name in the XP history (until then "Event voice time and other").
+- **No extra XP for time in the event voice** (owner 2026-12-24, after seeing it on Staging): an event gives its fixed XP, time in any voice channel is normal Voice XP. Built in #806 and removed again, never released. **Apply Template** removes the entry on Staging.
 
 ## Top 100 Legends
 

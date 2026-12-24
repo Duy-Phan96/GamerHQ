@@ -1684,7 +1684,6 @@ def _progression_sources_text(config):
         'lfgParticipation': '🤝 LFG Participation',
         'eventHost': '🎤 Event Host',
         'communityEvent': '📅 Community Event',
-        'eventVoice': '⏱️ Time in Event Voice',
         'tournamentParticipation': '🏆 Tournament Participation',
         'tournamentWin': '🥇 Tournament Win',
     }
@@ -1696,8 +1695,6 @@ def _progression_sources_text(config):
             detail += f" / {int(source.get('windowMinutes', 10))} min · {limit_text(source)}"
         elif key == 'chat':
             detail += f" / {int(source.get('cooldownMinutes', 5))} min · {limit_text(source)}"
-        elif key == 'eventVoice':
-            detail += f" / 10 min in the event voice · {limit_text(source)}"
         elif 'dailyCap' in source:
             detail += f" · {limit_text(source)}"
         lines.append(f"{state} **{labels.get(key, key)}** — {detail}")

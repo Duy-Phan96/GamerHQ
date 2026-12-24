@@ -473,10 +473,19 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(sources['voice']['dailyCap'], board.NO_DAILY_LIMIT)
         self.assertTrue(achievements[-1]['repeatable'])
         self.assertEqual(sources['dailies']['dailyCap'], 100)
-        self.assertEqual(len(notes), 5)
+        self.assertEqual(len(notes), 4)
         self.assertEqual(cfg['xpSources']['chat']['xp'], 3)
         again = dict(cfg, xpSources=sources, achievements=achievements)
         self.assertEqual(structure.planned_policy(again)[2], [])
+
+    def test_dropped_event_voice_source_is_removed_once(self):
+        cfg = config()
+        clean = structure.planned_policy(cfg)[0]
+        cfg['xpSources'] = dict(clean, eventVoice={'enabled': True, 'xp': 5, 'dailyCap': board.NO_DAILY_LIMIT})
+        sources, _, notes = structure.planned_policy(cfg)
+        self.assertEqual(sources, clean)
+        self.assertEqual(notes, ['[XP] Removed the extra XP for time in the event voice'])
+        self.assertEqual(structure.planned_policy(dict(cfg, xpSources=sources))[2], [])
 
     def test_event_values_with_a_limit_of_one_award_are_corrected(self):
         """Live finding 2026-12-24: the Skill had filled a missing limit with the XP of one award."""
