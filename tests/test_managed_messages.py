@@ -275,6 +275,43 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(voice, "global_generator", return_value=(None, "missing")):
             self.assertNotIn(key, managed.specs(self.guild))
 
+    async def test_apply_template_renews_voice_pin_but_keeps_a_customized_one(self):
+        from services import temp_voice_service as voice
+        from services.community_structure_service import pending_voice_board, refresh_voice_board
+        board = self.guild.add_channel("manage-voice", self.voice)
+        key = f"temporary_voice_intro:{self.guild.id}"
+        generator = fixtures.FakeChannel(self.guild, "Create Voice", self.voice, 99999)
+        for name, value in ((f"managed_channel:{self.guild.id}:manage-voice", board.id),
+                            (f"managed_category:{self.guild.id}:voice-channels", self.voice.id),
+                            (f"managed_channel:{self.guild.id}:create-voice", generator.id)):
+            db.set_setting(name, value)
+        with patch.object(voice, "global_generator", return_value=(generator, "")):
+            changed, failed = [], []
+            await refresh_voice_board(self.guild, changed, failed)
+            self.assertEqual((changed, failed, db.get_setting(key)), ([], [], None))  # never posts a new pin
+            with patch.object(managed, "TEMP_VOICE_COPY", "# 🔊 Temporary Voice\n\nOld text."):
+                from cogs.voice_controls import VoiceManageEntry
+                from services.community_structure_service import upsert_fixed_message
+                message = await upsert_fixed_message(board, setting_key=key, content=managed.TEMP_VOICE_COPY,
+                                                     pin=True, view=VoiceManageEntry())
+            self.assertEqual(len(pending_voice_board(self.guild)), 1)  # keeps Apply Template available
+            await refresh_voice_board(self.guild, changed, failed)
+            self.assertEqual(failed, [])
+            self.assertEqual(pending_voice_board(self.guild), [])
+            self.assertEqual(changed, ["[VOICE] Temporary Voice text renewed"])
+            self.assertEqual(db.get_setting(key), str(message.id))
+            self.assertIn("**Make Private**", managed.load(key)["content"])
+            await refresh_voice_board(self.guild, changed, failed)
+            self.assertEqual(len(changed), 1)
+            state = managed.load(key)
+            own = "# 🔊 Temporary Voice\n\nOwner text."
+            current = await board.fetch_message(message.id)
+            current.content = own
+            managed.store({**state, "content": own, "content_hash": managed.digest(own), "customized": True})
+            self.assertEqual(pending_voice_board(self.guild), [])
+            await refresh_voice_board(self.guild, changed, failed)
+            self.assertEqual((len(changed), failed, managed.load(key)["content"]), (1, [], own))
+
     async def test_voice_manage_entry_uses_existing_authorization_and_private_panel(self):
         from cogs.voice_controls import VoiceManageEntry, VoicePanel
         from services import temp_voice_service as voice

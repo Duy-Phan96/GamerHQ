@@ -143,6 +143,7 @@ class RulesTests(Base):
         self.assertIn('+10 XP', text)
         self.assertIn('and 30 more', text)
         self.assertEqual(hunt.health_bar(1, 400).count('🟥'), 1)
+        self.assertEqual(len(hunt.health_bar(9, 16)), 10)
 
 
 class CardTests(Base):

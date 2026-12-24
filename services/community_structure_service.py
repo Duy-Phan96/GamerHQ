@@ -186,6 +186,41 @@ async def refresh_guide(guild):
         return None
 
 
+def pending_voice_board(guild):
+    """Preview line, so Apply Template stays available when only this text is old."""
+    from services import managed_message_service as managed
+    if managed.temporary_voice_board(guild) is None:
+        return []
+    state = managed.load(f'temporary_voice_intro:{guild.id}')
+    if not state or state.get('customized') or state.get('content') == managed.TEMP_VOICE_COPY:
+        return []
+    return ['[VOICE] Renew the Temporary Voice text in #manage-voice']
+
+
+async def refresh_voice_board(guild, changed, failed):
+    """Apply Template: bring an existing #manage-voice pin to the current default text.
+
+    The structure repair only creates missing boards. A pin the owner customized keeps its text.
+    """
+    from cogs.voice_controls import VoiceManageEntry
+    from services import managed_message_service as managed
+    board = managed.temporary_voice_board(guild)
+    key = f'temporary_voice_intro:{guild.id}'
+    before = db.get_setting(key)
+    if board is None or not before:
+        return
+    try:
+        old = managed.load(key)
+        message = await upsert_fixed_message(
+            board, setting_key=key, content=managed.TEMP_VOICE_COPY, pin=True, view=VoiceManageEntry(),
+            recover_match=lambda m: (m.content or '').startswith('# 🔊 Temporary Voice'))
+        new = managed.load(key)
+        if message and new and not new.get('customized') and (not old or old.get('content') != new.get('content')):
+            changed.append('[VOICE] Temporary Voice text renewed')
+    except Exception:
+        failed.append('[VOICE] Temporary Voice text could not be renewed; open Review Information Pins.')
+
+
 async def refresh_boards(guild):
     from cogs.lfg import build_lfg_hub_view
     from cogs.suggestions import refresh_entry

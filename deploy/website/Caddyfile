@@ -9,9 +9,10 @@ gamerhq.app {
 	respond @health 404
 
 	encode zstd gzip
-	reverse_proxy web:3000 {
-		header_up -Authorization
-	}
+	# Only the mobile app sends this header.
+	@website not path /api/app/v1/*
+	request_header @website -Authorization
+	reverse_proxy web:3000
 }
 
 www.gamerhq.app {
