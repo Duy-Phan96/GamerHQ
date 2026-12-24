@@ -78,6 +78,19 @@ class NewsTests(fixtures.Base):
         self.assertEqual(website_news.plain(self.guild, text),
                          "#🎉・events #🎉・events #streamer-lounge #suggest-event {Not a channel}")
 
+    def test_archived_channels_show_their_replacement_once(self):
+        self.guild.text_channels = []
+        self.text_channel(50, "public-events").name = "🎉・events"
+        self.text_channel(53, "streamer-cards").name = "streamer-cards"
+        for ident, name in ((51, "archived-event-announcements"), (52, "archived-streamer-events"), (54, "archived-staff")):
+            archived = self.text_channel(ident, f"old-{ident}")
+            archived.name = name
+            archived.permissions_for.return_value = SimpleNamespace(view_channel=False)
+        self.assertEqual(
+            website_news.plain(self.guild, "Look at <#51> or <#54>.\n\n🆕 **New channels:** <#51> · <#53> · <#52>\n"
+                               + bot_posts.NEW_CHANNELS_HINT),
+            "Look at #🎉・events or a channel.\n\n🆕 **New channels:** #🎉・events · #streamer-cards")
+
     def test_text_has_no_ids_and_no_member_names(self):
         private = self.text_channel(43, "staff")
         private.name = "staff-chat"
