@@ -113,7 +113,9 @@ def channel_link(guild, name):
     """Mention for a guide: core channel first, else the one channel of that name
     anywhere (SUPPORT GAMERHQ, DEALS & SHOPPING, STREAMERS). Plain #name if missing or ambiguous.
     Owner 2026-12-21: #server-boosters and the marketplace showed as plain text."""
-    for find in (lambda: core_channel(guild, name), lambda: unique(guild.text_channels, name)):
+    from services.community_forums import managed_forum  # #discussions and #hobbies are no text channels.
+    for find in (lambda: core_channel(guild, name), lambda: unique(guild.text_channels, name),
+                 lambda: managed_forum(guild, name)):
         try:
             channel = find()
         except ServerMessageError:

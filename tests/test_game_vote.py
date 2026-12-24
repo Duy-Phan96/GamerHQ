@@ -219,6 +219,14 @@ class GameVoteTests(unittest.IsolatedAsyncioTestCase):
                 game_vote.vote(self.people[1000 + number], number)
             self.assertLess(len(post.text(self.guild)), 2000)
 
+    async def test_the_guide_links_the_forum(self):
+        from services.community_structure_service import channel_link
+        self.guild.text_channels = []
+        self.forum.mention = "<#50>"
+        self.assertEqual(channel_link(self.guild, "discussions"), "<#50>")
+        db.set_setting("managed_channel:1:discussions", "")
+        self.assertEqual(channel_link(self.guild, "discussions"), "#discussions")
+
     async def test_the_button_view_is_persistent(self):
         self.assertTrue(post.PostView().is_persistent())
 
