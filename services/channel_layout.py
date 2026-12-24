@@ -41,9 +41,9 @@ CHANNEL_ORDER = {
     # at the end until the owner archives them.
     'events': ('event-calendar', 'public-events', 'create-event', 'tournaments', 'giveaways',
                'community-events', 'event-announcements'),
-    # #streamer-guide and #streamer-events were merged; last until the owner archives them.
-    'streamers': ('stream-updates', 'streamer-calendar', 'streamer-cards', 'streamer-lounge',
-                  'streamer-guide', 'streamer-events'),
+    # #streamer-events was merged; last until the owner archives it.
+    'streamers': ('stream-updates', 'streamer-calendar', 'streamer-cards', 'streamer-guide',
+                  'streamer-lounge', 'streamer-events'),
     'minigames': ('counting', 'monster-hunt', 'coin-and-dice'),
     'support-area': ('server-boosters', 'server-promotion', 'donations'),
     'help-feedback': ('faq', 'need-support', 'suggestions', 'applications'),

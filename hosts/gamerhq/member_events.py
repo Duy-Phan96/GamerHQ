@@ -6,6 +6,7 @@ dialog (applying, hosting, removing an event) stays in Discord.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from types import SimpleNamespace
@@ -18,6 +19,7 @@ from hosts.gamerhq.public_api import Refused, _iso
 log = logging.getLogger(__name__)
 DAYS = 28
 MAX_SESSIONS = 100
+_running = set()  # asyncio itself keeps only weak references to tasks
 
 
 class _Caller:
@@ -105,9 +107,27 @@ def actions(bot):
             raise Refused(409, "events_off", "Events are not available right now.")
         return snapshot
 
-    async def finish(caller, event_id, message):
-        await bot.get_cog("EventManager").finish(caller, event_id, message, after_member_change=True)
-        return {"saved": True, "pending": caller.message != message}
+    def follow_up(caller, event_id, message):
+        """Bring chat, access and card up to date after the answer.
+
+        That takes several Discord requests per player of the event, so the member
+        does not wait for it. The Event Manager's own schedule repeats a failed pass.
+        """
+        started = time.monotonic()
+
+        async def run():
+            try:
+                await bot.get_cog("EventManager").finish(caller, event_id, message, after_member_change=True)
+                log.info("Website event follow-up done seconds=%.1f complete=%s",
+                         time.monotonic() - started, caller.message == message)
+            except Exception as error:
+                log.warning("Website event follow-up pending (%s)", type(error).__name__)
+
+        routes = getattr(bot, "guild_routes", None)
+        task = routes.create_retry(caller.guild.id, run) if routes is not None else asyncio.create_task(run())
+        _running.add(task)
+        task.add_done_callback(_running.discard)
+        return {"saved": True, "pending": True}
 
     async def read(guild, member, body):
         from cogs.event_manager import supports_attendance
@@ -162,8 +182,7 @@ def actions(bot):
                         caller, event_id, action, start_at=start, defer_finish=True)
             if not message:
                 raise _changed()
-            # Refreshing the public card takes the lock itself.
-            return await finish(caller, event_id, message)
+            return follow_up(caller, event_id, message)
         except (ValueError, PermissionError, ManagementConflictError) as error:
             log.info("Website event change refused action=%s (%s)", action, type(error).__name__)
             if "full" in str(error):  # a weekly event can be full in a later session
@@ -188,7 +207,7 @@ def actions(bot):
             if result["state"] != ("accepted" if body["accept"] else "declined"):
                 raise _changed()
             if result.get("synchronizationPending") is True:
-                return await finish(caller, body["event"], "Invitation answered.")
+                return follow_up(caller, body["event"], "Invitation answered.")
         except (ValueError, PermissionError, ManagementConflictError) as error:
             log.info("Website invitation answer refused (%s)", type(error).__name__)
             raise _changed() from None

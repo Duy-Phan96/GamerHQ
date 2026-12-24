@@ -122,4 +122,4 @@ export/import reuse the standard editor. New Gaming Community templates include
 Rules; no native Discord screening or onboarding settings are changed. See the
 [Phase 2 lifecycle and acceptance guide](development/MANAGED_RULES_PHASE_2.md).
 
-Applications boards registered before **Apply as Streamer** existed keep their stored buttons. Opening **Managed Messages** upgrades only the stored defaults (database, no Discord edit); **Reset to Default** → **Confirm Reset** then adds the Streamer button and text to the existing message.
+Applications boards registered before **Apply as Streamer** existed keep their stored buttons. Opening **Managed Messages** upgrades only the stored defaults (database, no Discord edit); **Reset to Default** → **Confirm Reset** then adds the Streamer button and text to the existing message. The same applies to a newer default text (2026-12-24: benefits for streamers).

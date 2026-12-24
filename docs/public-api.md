@@ -95,7 +95,7 @@ members who chose **My Progression → Show Me on the Website** and confirmed.
 ```
 
 `GET /public/v1/streamers`: streamer cards, sorted by name. Only current members with the
-Streamer role who pressed **Card on Website** in the pinned `#streamer-lounge` post and confirmed.
+Streamer role who pressed **Card on Website** in `#streamer-guide` and confirmed.
 
 ```json
 {"streamers": [{"name": "Example", "link": "https://twitch.tv/example", "games": "Rocket League", "when": "Wed, 8 PM CET", "about": "Relaxed ranked games.", "languages": ["en"]}]}
@@ -179,8 +179,9 @@ only of events the member belongs to or takes part in. Players are a count, neve
 | `PUT /public/v1/me/invitations` | `{"event", "revision", "accept"}` | Event Invitations |
 | `PUT /public/v1/me/reminders` | `{"on": false}` | **DM Reminder** |
 
-Success is `{"saved": true}`; `"pending": true` in it means the choice is saved, but Discord access
-still follows. Extra error codes, all `409`: `full`, `paused`, `application` (apply in Discord),
+Success is `{"saved": true}`. `"pending": true` in it is the normal answer: the choice is saved and
+`GET /public/v1/me/events` already shows it; event chat, access and event card follow within seconds.
+Show it as done, not as a warning. Extra error codes, all `409`: `full`, `paused`, `application` (apply in Discord),
 `host` (a host leaves in Discord, because the event is handed over or removed), `events_off`, `changed`.
 
 ### Member requests
@@ -263,7 +264,7 @@ card on the website; their place and level stay, and they still see their own na
 ### Own streamer card
 
 For members with the Streamer role, the same card as **Set up Streamer Card** and the same choice as
-**Card on Website** in `#streamer-lounge` (`hosts/gamerhq/member_streamer.py`).
+**Card on Website** in `#streamer-guide` (`hosts/gamerhq/member_streamer.py`).
 
 | Route | Answer or body |
 | --- | --- |
@@ -305,5 +306,5 @@ choice, and both are separate from what is visible inside Discord. Consent is st
 settings `website_consent:leaderboard:<guild>` and `website_consent:streamer:<guild>` as
 member ID and join time, so it ends when the member leaves, also after a rejoin.
 
-The **Card on Website** button appears in the pinned `#streamer-lounge` post once it is refreshed with
+The **Card on Website** button appears in `#streamer-guide` once it is refreshed with
 **Apply Template** while the public API is on.

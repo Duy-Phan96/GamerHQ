@@ -26,12 +26,12 @@ CATEGORY_NAME = '📦 ARCHIVE'
 PREFIX = 'archived-'
 TTL = 300
 # merged channel -> the channel that replaces it (logical keys)
+# #streamer-guide left this list on 2026-12-24: it is its own channel again.
 MERGED = {
     'newbies': 'introductions',
     'community-events': 'public-events',
     'event-announcements': 'public-events',
     'streamer-events': 'public-events',
-    'streamer-guide': 'streamer-lounge',
 }
 _locks = {}
 
@@ -58,11 +58,7 @@ def find(guild, name):
 
 def _blocker(guild, name, channel):
     """Why this channel is still needed, as one short sentence; None when it is free."""
-    if name == 'streamer-guide':
-        from services import streamer_area
-        if not streamer_area.guide_in_lounge(guild):
-            return 'the guide is not in #streamer-lounge yet, run Apply Template first'
-    elif find(guild, MERGED[name]) is None:
+    if find(guild, MERGED[name]) is None:
         return f'#{shown_name(MERGED[name])} is missing, run Apply Template first'
     if getattr(getattr(guild, 'system_channel', None), 'id', None) == channel.id:
         return 'Discord still posts join messages here, use Review System Messages first'

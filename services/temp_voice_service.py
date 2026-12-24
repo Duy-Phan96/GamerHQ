@@ -43,13 +43,14 @@ def global_generator(guild):
     return matches[0], ''
 
 
-def creation_overwrites(member, generator, *, role=None, music=True):
+def creation_overwrites(member, generator, *, role=None, music=True, base=None):
     """Build the same reviewed permission payload used by creation and health."""
     from services.discord_permissions import unsupported_overwrite_bits
     from services.music_bot_service import music_overwrite
     guild, category = generator.guild, generator.category
     bot_member = guild.me
-    overwrites = dict(category.overwrites)
+    # ``base``: rights of a generator that is more private than its category.
+    overwrites = dict(category.overwrites if base is None else base)
     if role:
         overwrites[role] = discord.PermissionOverwrite(view_channel=True, connect=True, speak=True)
     overwrites[member] = discord.PermissionOverwrite(
@@ -110,6 +111,7 @@ def forget(channel_id):
     db.set_setting(f'temp_voice_lock:{channel_id}', '')
     db.set_setting(block_key(channel_id), '')
     db.set_setting(private_key(channel_id), '')
+    db.set_setting(f'temp_voice_streamer:{channel_id}', '')
 
 
 async def restrict_legacy_owner(channel):

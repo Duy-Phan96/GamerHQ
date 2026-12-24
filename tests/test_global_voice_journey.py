@@ -129,6 +129,39 @@ class GlobalVoiceJourneyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.settings['temp_voice_creation:10:1:0'], '21')
         member.move_to.assert_not_awaited()
 
+    async def test_streamer_generator_makes_private_rooms_next_to_a_public_one(self):
+        self.settings.update({'streamer_area:10': '1', 'managed_category:10:streamers': '30',
+                              'managed_channel:10:streamer-create-voice': '31'})
+        streamers = MagicMock(spec=discord.CategoryChannel)
+        streamers.id, streamers.guild, streamers.name, streamers.overwrites = 30, self.guild, 'STREAMERS', {}
+        streamers.permissions_for.return_value = discord.Permissions.all()
+        self.channels[30] = streamers
+        entry = self.make_channel(31, '➕ Create Streamer Voice')
+        entry.category, entry.category_id = streamers, 30
+        everyone, role = MagicMock(spec=discord.Role), MagicMock(spec=discord.Role)
+        entry.overwrites = {everyone: discord.PermissionOverwrite(view_channel=False, connect=False),
+                            role: discord.PermissionOverwrite(view_channel=True, connect=True, speak=True)}
+        member = self.member(1)
+        await self.join(member)  # The public room stays its own area.
+        public = member.voice.channel
+
+        async def join_streamer():
+            member.voice = SimpleNamespace(channel=entry)
+            await self.cog.on_voice_state_update(member, SimpleNamespace(channel=None), member.voice)
+        await join_streamer()
+        room = member.voice.channel
+        self.assertNotEqual(room.id, public.id)
+        self.assertIs(room.overwrites[everyone].view_channel, False)
+        self.assertIs(room.overwrites[role].connect, True)
+        self.assertIs(room.overwrites[member].manage_channels, False)
+        self.assertEqual(self.guild.create_voice_channel.await_args.kwargs['category'], streamers)
+        room.category_id = 30
+        await join_streamer()
+        self.assertEqual(member.voice.channel.id, room.id)
+        self.assertEqual(self.guild.create_voice_channel.await_count, 2)
+        await voice.empty_cleanup(room)
+        self.assertEqual(self.settings[f'temp_voice_streamer:{room.id}'], '')
+
     async def test_stale_mapping_does_not_fall_back_to_similar_name(self):
         self.generator.name = 'Create Voice'
         self.settings['managed_channel:10:create-voice'] = '999'

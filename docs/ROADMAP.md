@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc62` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc63` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC63 `1.0.0-beta.2-rc63` | 2026-12-24 | 🎲 Coin & Dice in `#coin-and-dice`, streamers can edit their own Streamer Card on the website (Web API) | Host-only on RC62; [snapshot](development/RC63_RELEASE_SNAPSHOT.md) |
 | RC62 `1.0.0-beta.2-rc62` | 2026-12-24 | 🐲 Monster Hunt in `#monster-hunt`, **Make Private** / **Make Public** for temporary voice rooms, members who left the server leave their events, Top 100 Legends and news in the Web API | Host-only on RC61; [snapshot](development/RC62_RELEASE_SNAPSHOT.md) |
 | RC61 `1.0.0-beta.2-rc61` | 2026-12-24 | Every event gives 50 XP, hidden achievements are not posted publicly, collab search cards in `#streamer-lounge`, new channels become default channels again, languages, Dailies and XP history in the Web API | Host-only on RC60; [snapshot](development/RC61_RELEASE_SNAPSHOT.md) |
 | RC60 `1.0.0-beta.2-rc60` | 2026-12-24 | Counting follows the owner's feedback (no fixed end, same number twice is a mistake, rules posted daily); old LFG roles removed, rank steps IV–I | Host-only on RC59; [snapshot](development/RC60_RELEASE_SNAPSHOT.md) |
@@ -75,7 +76,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **One announcement for the releases of 2026-12-24** (owner): RC57 to RC62 together in the evening.
+- **One announcement for the releases of 2026-12-24** (owner): RC57 to RC63 together in the evening.
 - **Default channels for new members** (found with RC59 on Production 2026-12-24): Apply Template could not add `#counting`. Causes found: on Staging a default channel hidden from @everyone, on Production a game answer in the onboarding questions with a deleted role. Fixed with RC61; check on Production after Apply Template.
 - **Top 100 Legends for the app** (app project 2026-12-24): the public API returns the list since RC62; the app still has to show it.
 - **Community numbers for the website** (website project 2026-12-24): `GET /public/v1/pulse` gives voice hours, achievements and events of the last 7 days and the most chosen games. Online members are left out, the bot has no presence permission.
@@ -101,6 +102,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Search cards in develop (first version); German area later | After the release: **Apply Template** (button in the pinned streamer guide). [Notes](#streamer-collaborations) |
+| Next | **Streamer guide channel and streamer welcome** (owner 2026-12-24): own text channel `#streamer-guide` that shows streamers their benefits, and a welcome post when someone gets the Streamer role | #846 | Built, Staging check open | After the release: **Apply Template**. [Notes](#streamer-guide-and-streamer-welcome) |
 | Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Live with RC57 | Owner: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
@@ -275,6 +277,20 @@ Proposals, **not confirmed by the owner**:
 Decide before building the German area: [ROLE_SETTINGS.md](ROLE_SETTINGS.md) still defines GamerHQ as an English-language server without a language setting. A German area changes that rule.
 
 Open: size ranges, minimum age, who looks after the projects.
+
+## Streamer guide and streamer welcome
+
+Owner wish 2026-12-24, extends the [Streamer Hub](STREAMER_HUB.md). **Built 2026-12-24, Staging check open.** The owner chose the welcome in `#streamer-lounge`.
+
+- `#streamer-guide` is its own read-only channel again: benefits first, three steps, buttons. The pinned `#streamer-lounge` post is about the forum only. This reverses that part of the merge of 2026-12-22.
+- The bot welcomes everyone who gets the Streamer role in the post *New Streamers* in `#streamer-lounge` ([details](STREAMER_HUB.md#welcome-for-new-streamers)).
+- GamerHQ connects streamers in the background; they never have to mention it on stream. Who wants more reach presses **Get Featured** ([details](STREAMER_HUB.md#get-featured)). **Hidden until the owner gives the links of GamerHQ's Twitch, TikTok and YouTube.**
+- 🔊 Streamer Lounge and ➕ Create Streamer Voice: voice that only streamers and staff can see (owner 2026-12-24).
+- **Apply as Streamer** names the same benefits. An existing board shows the new text after **Reset to Default**.
+
+Before the release: **Apply Template** on Staging (channels and permissions change).
+
+Later, separate topic: how to show or join the streams technically (OBS).
 
 ## Admin UX simplification
 

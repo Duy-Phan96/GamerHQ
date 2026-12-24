@@ -6,13 +6,18 @@ streamer plays with the community is one of GamerHQ's main selling points.
 - `#streamer-schedule` (key `streamer-calendar`): public, read-only weekly plan
   (services/streamer_schedule.py). Slot cards are in `#events` like all others.
 - `#streamer-cards`: public, read-only; one card per streamer.
-- `#streamer-lounge`: forum only for streamers, to exchange setup, tools and tips. Its
-  pinned post is the streamer guide with the buttons **Set up Streamer Card**,
-  **Request a Streamer Slot**, **Find Collab Partners** (search cards as posts in this
-  forum, services/streamer_collab.py) and, while the public website API is on, **Card on
+- `#streamer-guide` (owner 2026-12-24, again its own channel): read-only for streamers. What
+  they get, how to start, and the buttons **Set up Streamer Card**, **Request a Streamer
+  Slot**, **Find Collab Partners**, **Get Featured** (services/streamer_reach.py, only once
+  GamerHQ's own channels are known) and, while the public website API is on, **Card on
   Website** (own consent, services/website_consent.py).
-- `#streamer-guide` and `#streamer-events` were merged on 2026-12-22: never created again;
-  existing ones stay until the owner archives them (services/channel_archive.py).
+- `#streamer-lounge`: forum only for streamers, to exchange setup, tools and tips, with
+  search cards (services/streamer_collab.py) and one post in which the bot welcomes new
+  streamers (services/streamer_welcome.py).
+- **🔊 Streamer Lounge** and **➕ Create Streamer Voice**: voice for streamers and staff only
+  (services/streamer_voice.py).
+- `#streamer-events` was merged on 2026-12-22: never created again; an existing one stays
+  until the owner archives it (services/channel_archive.py).
 - Outside the area, **Apply as Streamer** on the applications board grants the role
   after an accepted application (existing reviewed recruitment flow).
 
@@ -39,8 +44,10 @@ CATEGORY_NAME = '🎥 STREAMERS'
 CHANNELS = {
     'streamer-calendar': '📅・streamer-schedule',
     'streamer-cards': '🎙️・streamer-cards',
+    'streamer-guide': '📖・streamer-guide',
 }
-PUBLIC = frozenset(CHANNELS)
+GUIDE = 'streamer-guide'
+PUBLIC = frozenset(CHANNELS) - {GUIDE}
 # Private forum where streamers help each other (setup, tools, growth).
 LOUNGE = 'streamer-lounge'
 LOUNGE_NAME = '💬・streamer-lounge'
@@ -168,10 +175,13 @@ def streamer_guide_overwrite():
 
 
 def is_guide_grant(channel_obj, role_obj, overwrite):
-    """Recognize only the exact streamer grant on #streamer-lounge or an older #streamer-guide."""
+    """Recognize only the exact streamer grant on #streamer-lounge, #streamer-guide and the streamer voice."""
     guild = channel_obj.guild
     if role_obj.id != role_id(guild):
         return False
+    from services import streamer_voice
+    if streamer_voice.is_grant(channel_obj, overwrite):
+        return True
     guide, lounge = channel(guild, 'streamer-guide'), forum(guild)
     return bool((guide is not None and guide.id == channel_obj.id and overwrite == streamer_guide_overwrite())
                 or (lounge is not None and lounge.id == channel_obj.id and overwrite == lounge_overwrite()))
@@ -229,6 +239,11 @@ async def _channel(guild, parent, name, streamer_role, changed):
                 CHANNELS[name], overwrites=desired_overwrites(guild, name, streamer_role, parent.overwrites),
                 reason='GamerHQ Streamer Hub')
             changed.append(f'[STREAMERS] ✅ Created #{shown_name(name)}')
+            if name == GUIDE and forum(guild) is not None:
+                try:
+                    await found.move(before=forum(guild), category=parent, reason='GamerHQ Streamer Hub')
+                except (discord.HTTPException, ValueError):
+                    log.info('Streamer guide stays at the end of STREAMERS guild=%s', guild.id)
         db.set_setting(channel_key(guild.id, name), found.id)
     rights = desired_overwrites(guild, name, streamer_role, found.overwrites)
     if found.overwrites != rights:
@@ -280,25 +295,54 @@ async def _lounge(guild, parent, streamer_role, changed):
     return found
 
 
+def _at(guild, name):
+    target = forum(guild) if name == LOUNGE else channel(guild, name)
+    return target.mention if target else f'#{shown_name(name)}'
+
+
+def _voice(guild, which):
+    from services import streamer_voice
+    name = getattr(streamer_voice, which)
+    found = streamer_voice.channel(guild, name)
+    return found.mention if found else f'**{streamer_voice.CHANNELS[name]}**'
+
+
 def guide_text(guild):
-    calendar = channel(guild, 'streamer-calendar')
-    cards = channel(guild, 'streamer-cards')
-    def at(target, fallback):
-        return target.mention if target else fallback
+    """What streamers get, how to start and, once possible, more reach (owner 2026-12-24)."""
+    from services import streamer_reach
+    from services.welcome_post import link
     return (f'{GUIDE_HEADER}\n\n'
-            'Welcome to the GamerHQ streamer team. Here you play **with** the community: every streamer '
-            'gets a fixed, recurring slot that members can join.\n\n'
-            '**1. Set up your Streamer Card.** Stream link, games, languages, when you are usually live and a few words about '
-            f'you. It appears in {at(cards, "#streamer-cards")}.\n'
-            '**2. Request your slot.** Game, day, time and how often. The event team reviews it in a private chat '
-            'and sets it up. Afterwards you host the event and manage it under **My Events → Official Events**.\n'
-            f'**3. Go live.** Your slot is listed in {at(calendar, "#streamer-schedule")}. Members get a reminder; '
-            'voice opens as soon as the first person joins.\n\n'
-            '**Find collab partners.** Post a search card with team size, language, games and length (1–4 weeks). Streamers of '
-            'a similar size press **I\'m Interested** and you plan it in the post. All cards have the tag **Collab**.\n\n'
-            '**Talk shop here:** press **New Post** and pick **Setup**, **Tools**, **Growth** or **Collab**. '
-            'Only streamers and staff see this forum. Together we grow! 🌱\n\n'
-            'Keep it friendly, play with your viewers and tell the event team if a date does not work.')
+            'Good to have you here! GamerHQ connects you with players and other streamers. '
+            'Your channel and your style stay yours.\n\n'
+            '**What you get**\n'
+            f'- 📅 **Your own slot:** a regular time to play with the community. It is listed in '
+            f'{_at(guild, "streamer-calendar")} and {link(guild, "public-events")}, and everyone who joins gets a reminder.\n'
+            f'- 🎙️ **Your Streamer Card:** your link, games and usual times in {_at(guild, "streamer-cards")}, '
+            'visible to every member.\n'
+            f'- 🔊 **Your own voice:** meet in {_voice(guild, "LOUNGE")} or open a room with {_voice(guild, "CREATE")}. '
+            'Only streamers and staff can see them.\n'
+            '- 🤝 **Collab partners:** find streamers of a similar size for a joint project of 1 to 4 weeks.\n'
+            f'- 💬 **A place to talk shop:** setup, tools and growth in {_at(guild, LOUNGE)}, only for streamers '
+            'and staff.\n\n'
+            '**Start here**\n'
+            '1. Set up your Streamer Card.\n'
+            '2. Request your slot. The event team plans it with you in a private chat. Afterwards you host it and '
+            'manage it under **My Events → Official Events**.\n'
+            '3. Looking for someone to stream with? Post a search card.'
+            + streamer_reach.guide_section())
+
+
+def lounge_text(guild):
+    """The pinned forum post: how to use the lounge; everything else is in the guide."""
+    return ('# 💬 Streamer Lounge\n\n'
+            f'This is your space to talk with other streamers. New here? Start in {_at(guild, GUIDE)}: your '
+            'Streamer Card, your slot and everything else is there.\n\n'
+            '**Talk shop:** press **New Post** and pick **Setup**, **Tools**, **Growth** or **Collab**. '
+            'Only streamers and staff see this forum.\n\n'
+            '**Find collab partners:** post a search card with team size, language, games and length (1–4 weeks). '
+            'Streamers of a similar size press **I\'m Interested** and you plan it in the post. All cards have the '
+            'tag **Collab**.\n\n'
+            'Together we grow! 🌱')
 
 
 async def ensure(guild, changed, failed):
@@ -314,10 +358,14 @@ async def ensure(guild, changed, failed):
         lounge = await _lounge(guild, parent, streamer_role, changed)
         from services.community_forums import ensure_starter
         await ensure_starter(guild, LOUNGE, lounge, changed, failed)
+        from services import streamer_voice
+        await streamer_voice.ensure(guild, parent, streamer_role, changed)
         db.set_setting(area_key(guild.id), '1')
         stale = db.get_setting(_guide_posted_key(guild)) != _guide_fingerprint(guild)
         if await publish_guide(guild) is not None and stale:
-            changed.append('[STREAMERS] ✅ Streamer guide and buttons updated in #streamer-lounge')
+            changed.append('[STREAMERS] ✅ Streamer guide and buttons updated in #streamer-guide')
+        from services import streamer_welcome
+        await streamer_welcome.ensure_post(guild, lounge, changed)
         await publish_cards_intro(guild)
         from services import feature_guides
         await feature_guides.refresh(guild)
@@ -331,47 +379,46 @@ def pending(guild):
     missing = [name for name in CHANNELS if channel(guild, name) is None]
     if forum(guild) is None:
         missing.append(LOUNGE)
+    from services import streamer_voice
+    if not missing and active(guild) and (voice := streamer_voice.missing(guild)):
+        return ['[STREAMERS] Create voice channels for streamers and staff: ' + ', '.join(voice)]
     if not missing and role(guild) is not None and active(guild):
-        if not guide_in_lounge(guild):
-            return ['[STREAMERS] Put the streamer guide and its buttons into the pinned post of #streamer-lounge']
         return [] if db.get_setting(_guide_posted_key(guild)) == _guide_fingerprint(guild) else [
-            '[STREAMERS] Update the streamer guide and its buttons in #streamer-lounge']
+            '[STREAMERS] Update the streamer guide in #streamer-guide and the pinned post of #streamer-lounge']
     return ['[STREAMERS] Create the Streamer area: role 🎥 Streamer, '
             + ', '.join(f'#{shown_name(name)}' for name in (missing or [*CHANNELS, LOUNGE]))]
 
 
-def _guide_key(guild):
-    return f'streamer_lounge_guide:{guild.id}'
-
-
 def _guide_posted_key(guild):
-    return f'streamer_lounge_guide_posted:{guild.id}'
+    return f'streamer_guide_posted:{guild.id}'
+
+
+def _guide_view(guild):
+    from services import streamer_reach
+    return StreamerGuideView(website=website_consent.offered(guild), reach=bool(streamer_reach.options()))
 
 
 def _guide_fingerprint(guild):
-    """Current text plus buttons, so a changed guide shows up in the Apply Template preview."""
-    buttons = [item.custom_id for item in StreamerGuideView(website=website_consent.offered(guild)).children]
-    return hashlib.sha256('\n'.join((guide_text(guild), *buttons)).encode()).hexdigest()[:16]
-
-
-def guide_in_lounge(guild):
-    """True once the pinned lounge post carries the guide and its buttons."""
-    from services.community_forums import welcome_key
-    raw = db.get_setting(_guide_key(guild))
-    return bool(raw and forum(guild) is not None and raw == db.get_setting(welcome_key(guild, LOUNGE)))
+    """Current texts plus buttons, so a changed guide shows up in the Apply Template preview."""
+    buttons = [item.custom_id for item in _guide_view(guild).children]
+    return hashlib.sha256('\n'.join((guide_text(guild), lounge_text(guild), *buttons)).encode()).hexdigest()[:16]
 
 
 async def publish_guide(guild):
-    """Keep the bot's pinned #streamer-lounge post current: guide text plus buttons."""
-    from services.community_forums import update_starter, welcome_key
-    lounge = forum(guild)
-    if lounge is None:
+    """Keep #streamer-guide and the pinned #streamer-lounge post current. None until both are."""
+    from services.community_forums import update_starter
+    from services.server_service import upsert_fixed_message
+    target, lounge = channel(guild, GUIDE), forum(guild)
+    if target is None or lounge is None:
         return None
-    message, _ = await update_starter(guild, LOUNGE, lounge, guide_text(guild),
-                                      StreamerGuideView(website=website_consent.offered(guild)))
-    if message is not None:
-        db.set_setting(_guide_key(guild), db.get_setting(welcome_key(guild, LOUNGE)))
-        db.set_setting(_guide_posted_key(guild), _guide_fingerprint(guild))
+    message = await upsert_fixed_message(
+        target, setting_key=f'streamer_area_guide:{guild.id}', content=guide_text(guild), pin=True,
+        view=_guide_view(guild), allowed_mentions=discord.AllowedMentions.none(),
+        recover_match=lambda found: (found.content or '').startswith(GUIDE_HEADER))
+    pinned, _ = await update_starter(guild, LOUNGE, lounge, lounge_text(guild), LoungeView())
+    if message is None or pinned is None:
+        return None
+    db.set_setting(_guide_posted_key(guild), _guide_fingerprint(guild))
     return message
 
 
@@ -530,11 +577,25 @@ class StreamerCardModal(discord.ui.Modal, title='Your Streamer Card'):
             await interaction.followup.send(f'⚠️ {str(error)[:300]}', ephemeral=True)
 
 
+class LoungeView(discord.ui.View):
+    """Search cards belong to the forum, so their button is here as well as in the guide."""
+
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label='Find Collab Partners', emoji='🤝', custom_id='gamerhq:streamer:collab')
+    async def collab(self, interaction, button):
+        from services.streamer_collab import open_form
+        await open_form(interaction)
+
+
 class StreamerGuideView(discord.ui.View):
-    def __init__(self, website=True):
+    def __init__(self, website=True, reach=True):
         super().__init__(timeout=None)
         if not website:
             self.remove_item(self.website)
+        if not reach:
+            self.remove_item(self.featured)
 
     @discord.ui.button(label='Set up Streamer Card', emoji='🎙️', style=discord.ButtonStyle.primary,
                        custom_id='gamerhq:streamer:card')
@@ -561,6 +622,11 @@ class StreamerGuideView(discord.ui.View):
     @discord.ui.button(label='Find Collab Partners', emoji='🤝', custom_id='gamerhq:streamer:collab')
     async def collab(self, interaction, button):
         from services.streamer_collab import open_form
+        await open_form(interaction)
+
+    @discord.ui.button(label='Get Featured', emoji='📣', custom_id='gamerhq:streamer:featured')
+    async def featured(self, interaction, button):
+        from services.streamer_reach import open_form
         await open_form(interaction)
 
     @discord.ui.button(label='Card on Website', emoji='🌐', custom_id='gamerhq:streamer:website')

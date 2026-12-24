@@ -7,9 +7,11 @@ event fails with ``ManagementConflictError``. The Skill documents that the Host
 recovery must first prove that no old worker remains (2026-12-23: Production
 ``effect.v1:series-1`` blocked the event since the server move).
 
-Proof used here: the Host runs one bot process per database, and a claim older than
-this process start (and older than ``MIN_AGE`` seconds) cannot belong to a running
-worker. Only that exact claim value is deleted; event data is not touched.
+Proof used here: ``bot.py`` holds ``tools.instance_lock`` on the database before it
+loads any cog, so a claim older than this process start cannot belong to a running
+worker. Only that exact claim value is deleted; event data is not touched. There is no
+waiting time: until 2026-12-24 it was 10 minutes, and Join/Leave failed that long after
+a restart in the middle of a synchronization.
 """
 from __future__ import annotations
 
@@ -21,15 +23,14 @@ from database import db, tenants
 
 SKILL = "event-manager"
 PREFIX = "effect.v1:"
-MIN_AGE = 600
 PROCESS_STARTED = int(time.time())
 
 log = logging.getLogger(__name__)
 
 
-def clear_stale(guild_id, *, now=None, process_started=None):
+def clear_stale(guild_id, *, process_started=None):
+    """Returns the IDs of the events that can synchronize again."""
     tenants.require_guild(guild_id)
-    now = int(time.time()) if now is None else now
     started = PROCESS_STARTED if process_started is None else process_started
     cleared = []
     with db.connect() as conn:
@@ -43,8 +44,7 @@ def clear_stale(guild_id, *, now=None, process_started=None):
                 claimed_at = value["startedAt"]
             except (TypeError, ValueError, KeyError):
                 continue
-            if (type(claimed_at) not in (int, float) or claimed_at >= started
-                    or now - claimed_at < MIN_AGE):
+            if type(claimed_at) not in (int, float) or claimed_at >= started:
                 continue
             deleted = conn.execute(
                 "DELETE FROM skill_storage WHERE guild_id=? AND skill_id=? AND storage_key=? AND value_json=?",
@@ -53,4 +53,4 @@ def clear_stale(guild_id, *, now=None, process_started=None):
                 cleared.append(row["storage_key"])
     for key in cleared:
         log.warning("Cleared interrupted Event Manager claim from an earlier process guild=%s key=%s", guild_id, key)
-    return cleared
+    return [key.removeprefix(PREFIX) for key in cleared]

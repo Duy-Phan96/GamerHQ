@@ -2,9 +2,17 @@
 
 ## [Unreleased]
 
+- **Streamer guide, welcome and voice** (owner 2026-12-24): `#streamer-guide` is its own read-only channel again and starts with what streamers get; the pinned `#streamer-lounge` post is shorter. Whoever gets the Streamer role is welcomed once in the post *New Streamers* in `#streamer-lounge`. New 🔊 Streamer Lounge and ➕ Create Streamer Voice, visible to streamers and staff only. **Get Featured** opens a private chat with the event team about showing a stream on GamerHQ's own channels; it stays hidden until `data/support/gamerhq_channels.json` holds their links. **Apply Template** creates the channels and updates the texts. Host-only, no new role, no database migration. See `docs/STREAMER_HUB.md`.
+- **Faster event changes** (measured 14 to 15 seconds on Staging): joining, leaving and answering an invitation now answer as soon as the choice is saved, in Discord, in the app and on the website. Event chat, access and event card follow right after, one change after the other per event; if that fails, a second message says so. Host-only, no role or channel change, no database migration.
+- **Fix: Join and Leave failed for up to 15 minutes after a restart**: a restart in the middle of an event's Discord update left a lock that was only released after 10 minutes. The bot now releases it at the first check after the start and repeats the update.
 - **Fix: only the first 25 games could be chosen for an event** (owner 2026-12-24): **Preview** → **Game & Language** now lists every library game over several pages (**Previous Games**, **Next Games**), and **Search Game** finds one by name or alias, for example Path of Exile. New choices **Other Games** and **Party & Chill** for events without one library game. Host-only, no role or channel change, no database migration.
 - **Fix: archived channels in the website news**: old announcements named channels merged on 2026-12-22 as "a channel"; they now show the channel that replaced them, once per *New channels* line.
 - **Community numbers for the website** (website project 2026-12-24): `GET /public/v1/pulse` gives voice hours, unlocked achievements and events of the last 7 days and the five most chosen games. Totals only, no names or IDs. Host-only, no database migration. See `docs/public-api.md`.
+
+## [1.0.0-beta.2-rc63] - 2026-12-24
+
+Host-only on the RC62 image; Skills unchanged. Contains all of `develop`.
+
 - **Fix: raw placeholder in the website news**: `GET /public/v1/news` returned `{event-announcements}` in the announcement of 2026-12-20. Leftover channel placeholders now become the name of today's channel, also for merged channels.
 - **Own streamer card for the website** (owner 2026-12-23): a signed-in streamer can read and change their Streamer Card and decide whether the public website shows it, the same as in `#streamer-lounge`. No database migration. See `docs/public-api.md`.
 - **Coin & Dice, the third minigame** (owner 2026-12-24): new channel `#coin-and-dice` in 🎲 MINIGAMES with the buttons **Flip a Coin**, **Roll 1 Die** and **Roll 2 Dice**. The channel is read-only and only the member sees the result, with a picture of the coin or the dice. **Share Result** posts it with the date and time of the roll, once per roll and only by the member who rolled. No XP, nothing to win or lose. **Apply Template** creates the channel. Host-only, no role change, no database migration. See `docs/MINIGAMES.md`.

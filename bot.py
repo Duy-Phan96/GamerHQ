@@ -266,6 +266,7 @@ class GamerHQBot(commands.Bot):
         await self.load_extension("cogs.progression_appreciation")
         await self.load_extension("cogs.support_area")
         await self.load_extension("cogs.role_dividers")
+        await self.load_extension("cogs.streamer_welcome")
         await self.load_extension("cogs.minigames")
         await self.load_extension("cogs.monster_hunt")
         await self.load_extension("cogs.coin_and_dice")

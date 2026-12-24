@@ -153,6 +153,10 @@ class FakeForum(FakeChannel):
         return next((t for t in self.threads if t.id == thread_id), None)
 
 
+class FakeVoice(FakeChannel):
+    __class__ = discord.VoiceChannel
+
+
 class FakeCategory:
     __class__ = discord.CategoryChannel
     set_permissions = FakeChannel.set_permissions
@@ -206,7 +210,7 @@ class FakeGuild:
 
     def __init__(self):
         self.id, self.sequence = 1, 1000
-        self.categories, self.text_channels, self.forum_channels = [], [], []
+        self.categories, self.text_channels, self.forum_channels, self.voice_rooms = [], [], [], []
         self.features = ['COMMUNITY']
         self.position_updates = []
         self._state = SimpleNamespace(http=SimpleNamespace(bulk_channel_update=self.bulk_channel_update))
@@ -253,7 +257,7 @@ class FakeGuild:
         return self.roles
 
     @property
-    def channels(self): return self.categories + self.text_channels + self.forum_channels
+    def channels(self): return self.categories + self.text_channels + self.forum_channels + self.voice_rooms
     def get_channel(self, cid): return next((c for c in self.channels if c.id == cid), None)
     async def create_category(self, name, **kwargs):
         category = self.add_category(name)
@@ -268,6 +272,12 @@ class FakeGuild:
             category.permissions_for = lambda target: target.guild_permissions
         self.categories.append(category)
         return category
+    async def create_voice_channel(self, name, *, category, overwrites, **kwargs):
+        self.sequence += 1
+        channel = FakeVoice(self, name, category, self.sequence)
+        channel.overwrites = overwrites
+        self.voice_rooms.append(channel)
+        return channel
     async def create_forum(self, name, *, category, **kwargs):
         self.sequence += 1
         channel = FakeForum(self, name, category, self.sequence, **kwargs)

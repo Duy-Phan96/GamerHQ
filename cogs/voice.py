@@ -6,6 +6,7 @@ from discord.ext import commands
 
 from database import db
 from services.discord_permissions import unsupported_overwrite_bits
+from services import streamer_voice
 from services.game_area_safety import area_lock
 from services.temp_voice_service import (empty_cleanup, forget, restrict_legacy_owner,
     global_generator, creation_issue, creation_overwrites)
@@ -91,13 +92,15 @@ class VoiceGenerator(commands.Cog):
         state = member.voice
         return state is not None and state.channel is not None and state.channel.id == generator.id
 
-    async def _existing_room(self, member, generator, game_id):
+    async def _existing_room(self, member, generator, game_id, *, streamer=False):
         """Reuse only the member's own tracked room in this exact area."""
         guild = member.guild
         for cid in db.get_temp_voice_ids():
             row = db.get_temp_voice(cid)
             if not row or row['host_id'] != member.id or row['game_id'] != game_id:
                 continue
+            if streamer_voice.is_room(cid) != streamer:
+                continue  # A public room and a streamer room are separate areas.
             channel = guild.get_channel(cid)
             if channel is None:
                 try:
@@ -110,7 +113,7 @@ class VoiceGenerator(commands.Cog):
             return channel
         return None
 
-    async def _create_room(self, member, generator, game_id, name, *, role=None):
+    async def _create_room(self, member, generator, game_id, name, *, role=None, streamer=False):
         """Reuse tracked rooms on retry; never move someone who left the generator."""
         guild = member.guild
         if not self._still_joined(member, generator):
@@ -120,18 +123,19 @@ class VoiceGenerator(commands.Cog):
             logging.getLogger(__name__).warning('Temporary voice blocked: %s', issue)
             return
         try:
-            temp = await self._existing_room(member, generator, game_id)
+            temp = await self._existing_room(member, generator, game_id, streamer=streamer)
         except (ValueError, discord.HTTPException, TimeoutError) as exc:
             logging.getLogger(__name__).warning('Temporary voice tracking needs review: %s', type(exc).__name__)
             return
         if not self._still_joined(member, generator):
             return
-        reservation = f'temp_voice_creation:{guild.id}:{member.id}:{game_id}'
+        reservation = f'temp_voice_creation:{guild.id}:{member.id}:{game_id}' + (':streamer' if streamer else '')
         if temp is None:
             if db.get_setting(reservation):
                 logging.getLogger(__name__).warning('Temporary voice creation pending; owner review required before another create.')
                 return
-            overwrites = creation_overwrites(member, generator, role=role)
+            overwrites = creation_overwrites(member, generator, role=role,
+                                             base=generator.overwrites if streamer else None)
             unsupported = unsupported_overwrite_bits(guild.me.guild_permissions, overwrites)
             if unsupported.value:
                 logging.getLogger(__name__).warning('Temporary voice blocked: unsupported overwrite flags.')
@@ -146,6 +150,8 @@ class VoiceGenerator(commands.Cog):
                 logging.getLogger(__name__).warning('Temporary voice creation unconfirmed: %s; review /server health.',
                                                     type(exc).__name__)
                 return
+            if streamer:
+                db.set_setting(streamer_voice.room_key(temp.id), '1')
             db.add_temp_voice(temp.id, member.id, game_id)
         db.set_setting(reservation, '')
         if not self._still_joined(member, generator):
@@ -161,18 +167,21 @@ class VoiceGenerator(commands.Cog):
     async def on_voice_state_update(self, member, before, after):
         channel = after.channel
         global_entry, _ = global_generator(member.guild) if channel and not member.bot else (None, '')
+        streamer_entry = streamer_voice.generator(member.guild) if channel and not member.bot else None
+        tracked = channel and any(entry is not None and channel.id == entry.id
+                                  for entry in (global_entry, streamer_entry))
         generator = channel and (
-            (global_entry is not None and channel.id == global_entry.id)
+            tracked
             or db.get_streamer_profile_by_create_voice(member.guild.id, channel.id)
             or any(g['create_voice_channel_id'] == channel.id for g in db.get_area_games()))
         if not member.bot and generator and before.channel != channel:
             key = (member.guild.id, member.id)
             async with self._creation_locks.setdefault(key, asyncio.Lock()):
                 # Gateway duplicates and rapid reconnects must not create many rooms.
-                if global_entry is None or channel.id != global_entry.id:
+                if not tracked:
                     recent = time.monotonic() - self._last_creation.get(key, float('-inf')) < 5
                 else:
-                    recent = False  # The global room's persisted ownership is the idempotency guard.
+                    recent = False  # The room's persisted ownership is the idempotency guard.
                 if recent:
                     if before.channel and db.get_temp_voice(before.channel.id):
                         await empty_cleanup(before.channel)
@@ -196,6 +205,8 @@ class VoiceGenerator(commands.Cog):
             global_entry, _ = global_generator(member.guild)
             if global_entry is not None and after.channel.id == global_entry.id:
                 await self._create_global_temp_voice(member, after.channel)
+            elif (entry := streamer_voice.generator(member.guild)) is not None and after.channel.id == entry.id:
+                await self._create_room(member, after.channel, 0, f"🎥 {member.display_name}'s Room"[:100], streamer=True)
             else:
                 # Optional Streamer-area Create Voice generator.
                 streamer_profile = db.get_streamer_profile_by_create_voice(member.guild.id, after.channel.id)
