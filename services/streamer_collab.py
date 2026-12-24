@@ -85,7 +85,7 @@ def render(name, data, profile, *, is_open=True):
     summary = ' · '.join(filter(None, (
         '🔎 **Open**' if is_open else '✅ **Search closed**', f'Team of {TEAMS[data["team"]]}',
         LENGTHS[data['length']], _clean(' '.join(data['games'].split())), languages)))
-    embed = discord.Embed(title=f'🤝 {_clean(name)[:80]} is looking for a collab team',
+    embed = discord.Embed(title=f'🤝 {_clean(name)[:80]} {"is" if is_open else "was"} looking for a collab team',
                           description=_clean(data['idea']),
                           color=discord.Color.purple() if is_open else discord.Color.dark_grey())
     embed.add_field(name='Team size, everyone included', value=TEAMS[data['team']])
@@ -95,7 +95,7 @@ def render(name, data, profile, *, is_open=True):
         embed.add_field(name='Language', value=languages)
     embed.add_field(name='Usual viewers', value=_clean(data['viewers']))
     interested = data.get('interested', [])
-    names = ', '.join(f'<@{user_id}>' for user_id in interested[:SHOWN]) or 'Nobody yet. Be the first!'
+    names = ', '.join(f'<@{user_id}>' for user_id in interested[:SHOWN]) or ('Nobody yet. Be the first!' if is_open else 'Nobody')
     if len(interested) > SHOWN:
         names += f' and {len(interested) - SHOWN} more'
     embed.add_field(name=f'Interested ({len(interested)})', value=names, inline=False)
@@ -207,10 +207,12 @@ async def close(guild, thread_id, actor=None):
         if data is None or data['thread_id'] != thread_id:
             raise ValueError('This search is already closed.')
         _store(guild.id, owner_id, {**data, 'open': False})
-        _, message = await _post(guild, thread_id)
+        thread, message = await _post(guild, thread_id)
         if message is not None:
             name = getattr(guild.get_member(owner_id), 'display_name', 'A streamer')
             await _edit(message, render(name, data, area.load_card(guild.id, owner_id), is_open=False))
+            await thread.edit(name=f'✅ Closed: {name[:60]} was looking for a collab team',
+                              reason='GamerHQ collab search closed')
 
 
 # ---------------------------------------------------------------- Discord UI
