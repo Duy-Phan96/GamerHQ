@@ -117,6 +117,7 @@ class PublicCardTests(unittest.IsolatedAsyncioTestCase):
         original_digest.pop("official")
         original_digest.pop("voice_channel_id")
         original_digest.pop("cohost_ids")
+        original_digest.pop("languages")
         original_digest["footer"] = 0
         self.assertEqual(state["digest"], cards._digest(original_digest))
         mid = state["messageId"]
