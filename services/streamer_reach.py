@@ -19,8 +19,8 @@ from services import streamer_area as area
 
 log = logging.getLogger(__name__)
 CHANNELS = Path(__file__).resolve().parents[1] / 'data' / 'support' / 'gamerhq_channels.json'
-HOSTS = {'twitch': 'twitch.tv', 'tiktok': 'tiktok.com', 'youtube': 'youtube.com'}
-NAMES = {'twitch': 'Twitch', 'tiktok': 'TikTok', 'youtube': 'YouTube'}
+HOSTS = {'twitch': 'twitch.tv', 'tiktok': 'tiktok.com', 'youtube': 'youtube.com', 'reddit': 'reddit.com'}
+NAMES = {'twitch': 'Twitch', 'tiktok': 'TikTok', 'youtube': 'YouTube', 'reddit': 'Reddit'}
 
 
 def links():

@@ -145,6 +145,10 @@ class TextTests(unittest.TestCase):
                              [('Follow on Twitch', found['twitch'], 1), ('Follow on YouTube', found['youtube'], 1)])
             self.assertIsNone(support_area.link_view('donations'))
 
+    def test_shipped_follow_links_are_all_valid(self):
+        self.assertEqual([item['label'] for item in support_area.follow_links()],
+                         ['Follow on Twitch', 'Follow on TikTok', 'Follow on YouTube', 'Follow on Reddit'])
+
     def test_shipped_links_file_is_valid(self):
         raw = json.loads(support_area.LINKS.read_text(encoding='utf-8'))
         self.assertIn('donations', raw)

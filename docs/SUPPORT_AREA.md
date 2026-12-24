@@ -11,8 +11,8 @@ that was retired on 2026-12-18 (#663) with a category of its own.
   boosting, the Server Booster achievement. How to boost in one line. Every boost
   gets its own thank-you message there with a mention (owner 2026-12-21).
 - **`#vote-for-gamerhq`** (key `server-promotion`): vote for GamerHQ on server lists, leave a review, invite
-  friends. Link buttons per list. Below that **Follow us** with buttons for GamerHQ's Twitch, TikTok and YouTube
-  (owner 2026-12-24); hidden until their links are known.
+  friends. Link buttons per list. Below that **Follow us** with buttons for GamerHQ's Twitch, TikTok, YouTube and Reddit
+  (owner 2026-12-24). A platform without a link stays hidden.
 - **`#donations`**: donation buttons. Until payment is set up the channel says
   "Donations are not open yet".
 
@@ -27,9 +27,9 @@ All three channels are read-only for members (buttons still work).
 2. Vote links and later donation links: add entries to `data/support/links.json`
    (`{"label": "Top.gg", "url": "https://…", "emoji": "⭐"}`, only `https://`, max 5
    per list). The next start updates the buttons.
-3. **Follow us:** put the links of GamerHQ's own channels into `data/support/gamerhq_channels.json` (an empty platform
+3. **Follow us:** change the links of GamerHQ's own channels in `data/support/gamerhq_channels.json` (an empty platform
    stays hidden). The next start updates `#vote-for-gamerhq`; **Apply Template** also updates `#guide` and `#streamer-guide`.
-   The same file switches on [Get Featured](STREAMER_HUB.md#get-featured) for streamers.
+   The same file switches on [Get Featured](STREAMER_HUB.md#get-featured) for streamers (Twitch, TikTok, YouTube).
 4. Server Settings → **Roles**: the GamerHQ bot role must be above **VIP**.
 
 ## Donations (roadmap)

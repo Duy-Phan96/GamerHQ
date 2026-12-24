@@ -6,7 +6,7 @@ owner now wants a category of its own with three public, read-only channels:
 - ``#server-boosters``: why boosting helps ("help us hit 14 boosts" for a custom
   invite link), live boost count and the rewards (2,500 XP per boost, VIP role).
 - ``#vote-for-gamerhq`` (key ``server-promotion``): vote for GamerHQ on server lists (link buttons)
-  and **Follow us** with GamerHQ's Twitch, TikTok and YouTube (owner 2026-12-24), hidden until
+  and **Follow us** with GamerHQ's Twitch, TikTok, YouTube and Reddit (owner 2026-12-24), hidden until
   ``data/support/gamerhq_channels.json`` holds the links.
 - ``#donations``: donation buttons. Payment (PayPal, card) is not set up yet; the
   channel says so until links exist in ``data/support/links.json``.
@@ -46,7 +46,7 @@ HEADERS = {
 LINKS = Path(__file__).resolve().parents[1] / 'data' / 'support' / 'links.json'
 # Discord: Level 3 (14 boosts) unlocks a custom invite link (vanity URL).
 VANITY_GOAL = 14
-FOLLOW_EMOJI = {'twitch': '🟣', 'tiktok': '🎵', 'youtube': '▶️'}
+FOLLOW_EMOJI = {'twitch': '🟣', 'tiktok': '🎵', 'youtube': '▶️', 'reddit': '👽'}
 VIP_NAME = 'VIP'
 VIP_COLOUR = 0xF47FFF
 REASON = 'GamerHQ SUPPORT GAMERHQ: VIP while boosting'

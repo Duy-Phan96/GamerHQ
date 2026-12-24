@@ -99,7 +99,7 @@ Owner 2026-12-24. Code: `services/streamer_reach.py`.
 - A private chat with the event team opens, so the consent is in writing. It needs a Streamer Card (for the link) and the
   mapped Event Manager role. One open request per streamer, one per day, three per week, separate from slot requests.
 - The bot itself streams and posts nothing.
-- **Hidden until GamerHQ's own channels are known:** put the links into `data/support/gamerhq_channels.json`. Without a Twitch
+- **Active since the owner gave the links (2026-12-24):** they are in `data/support/gamerhq_channels.json`. Without a Twitch
   link that choice is missing; without any link the button and its text are hidden. Then **Apply Template**.
   The guide only names the platforms; the links are in `#vote-for-gamerhq` under [Follow us](SUPPORT_AREA.md) (owner 2026-12-24).
 - Later, separate topic: how the team shows or joins a stream technically (OBS).

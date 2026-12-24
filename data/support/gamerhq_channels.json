@@ -1,6 +1,7 @@
 {
   "_comment": "GamerHQ's own channels for Follow us in #vote-for-gamerhq and Get Featured in #streamer-guide. Only https URLs. Empty = this platform is hidden; all empty = no buttons and no text about it.",
-  "twitch": "",
-  "tiktok": "",
-  "youtube": ""
+  "twitch": "https://www.twitch.tv/gamerhq_twitch",
+  "tiktok": "https://www.tiktok.com/@gamerhq_",
+  "youtube": "https://www.youtube.com/@GamerHQ_YT",
+  "reddit": "https://www.reddit.com/r/GamerHQ_Community/"
 }
