@@ -92,7 +92,8 @@ class PlayTests(Base):
         self.assertEqual(db.get_setting(game.last_key(self.guild)), '101')
 
     async def test_short_pause_per_member_is_answered_privately(self):
-        with patch.object(game.time, 'monotonic', side_effect=[10.0, 11.0, 11.0, 13.0]):
+        clock = SimpleNamespace(monotonic=MagicMock(side_effect=[10.0, 11.0, 11.0, 13.0]))
+        with patch.object(game, 'time', clock):  # Not the real clock: asyncio reads it too.
             await game.play(self.interaction(100, 7), game.COIN)
             early = self.interaction(101, 7)
             await game.play(early, game.COIN)

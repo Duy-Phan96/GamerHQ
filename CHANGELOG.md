@@ -2,9 +2,15 @@
 
 ## [Unreleased]
 
-- **Mobile app sign-in**: the website's Caddyfile keeps the `Authorization` header under `/api/app/v1/`, where the app signs in with it, and still removes it everywhere else. Template only; the bot is unchanged.
+- **Fix: raw placeholder in the website news**: `GET /public/v1/news` returned `{event-announcements}` in the announcement of 2026-12-20. Leftover channel placeholders now become the name of today's channel, also for merged channels.
 - **Own streamer card for the website** (owner 2026-12-23): a signed-in streamer can read and change their Streamer Card and decide whether the public website shows it, the same as in `#streamer-lounge`. No database migration. See `docs/public-api.md`.
 - **Coin & Dice, the third minigame** (owner 2026-12-24): new channel `#coin-and-dice` in 🎲 MINIGAMES with the buttons **Flip a Coin**, **Roll 1 Die** and **Roll 2 Dice**. Everyone sees the result with a picture of the coin or the dice; the newest result carries the buttons again. No XP, nothing to win or lose. **Apply Template** creates the channel. Host-only, no role change, no database migration. See `docs/MINIGAMES.md`.
+
+## [1.0.0-beta.2-rc62] - 2026-12-24
+
+Host-only on the RC61 image; Skills unchanged. Contains all of `develop`, now with private temporary voice (#688).
+
+- **Mobile app sign-in**: the website's Caddyfile keeps the `Authorization` header under `/api/app/v1/`, where the app signs in with it, and still removes it everywhere else. Template only; the bot is unchanged.
 - **Monster Hunt, the second minigame** (owner 2026-12-24): new channel `#monster-hunt` in 🎲 MINIGAMES. Monster cards from rank F to SSS appear one after another, the stronger the rarer (48 own monsters with pictures, most of them in the common ranks). Members press **Hit** or use `/hit` once every 2 hours; the damage is random and grows a little with the rank. Everyone who hit a beaten monster gets the same XP (10 to 300). **Apply Template** creates the channel, adds the XP source `minigames` and renews `#xp-progression`. Host-only, no role change, no database migration. See `docs/MINIGAMES.md`.
 - **Fix: members who left the server stayed on event cards** (owner 2026-12-24): the bot now takes them out of their events, usually within a minute, and refreshes card, calendar and player count. Older cases are cleaned up at the first check after the update. If a host leaves the server, the event stays as it is for staff to decide. Host-only, no role or channel change, no database migration. The private event chat also forgets their access, without the user lookup that two-server mode refuses (Staging showed the Event Manager as degraded).
 - **Public API: Top 100 Legends and news** for the app and the website (owner 2026-12-24): `GET /public/v1/me/legends` gives signed-in members place, name and level, no XP; `GET /public/v1/news` gives the announcements the owner sent through the bot, without the technical part, IDs or member names. Host-only, no database migration.

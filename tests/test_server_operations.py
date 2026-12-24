@@ -1689,6 +1689,8 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_configured_selector_id_prevents_duplicate_after_rename(self):
         import config
+        # Copies the ID on its first import; imported inside the patch it would keep the fake ID for later tests.
+        from services import game_service  # noqa: F401
         actor = self.owner()
         channel = next(c for c in self.guild.text_channels if c.name == 'choose-your-games')
         channel.name = 'My renamed selector'
