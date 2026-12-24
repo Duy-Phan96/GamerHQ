@@ -244,6 +244,20 @@ member's own; `place` is `null` outside the list. `entries` has at most 100 rows
 someone reaches the rank, and equal XP shares a place. `name` is `null` for a member who hid their
 card on the website; their place and level stay, and they still see their own name.
 
+### Own streamer card
+
+For members with the Streamer role, the same card as **Set up Streamer Card** and the same choice as
+**Card on Website** in `#streamer-lounge` (`hosts/gamerhq/member_streamer.py`).
+
+| Route | Answer or body |
+| --- | --- |
+| `GET /public/v1/me/streamer-card` | `{"streamer": true, "visible", "ready", "card": {"link", "games", "when", "about", "languages", "url"}, "limits", "languages": [{"code", "name"}]}`. `card` is `null` before the first save, `url` is the card in Discord, `ready` is `false` until staff has set up the channel. Without the role only `{"streamer": false, "visible"}` |
+| `PUT /public/v1/me/streamer-card` | `{"link", "games", "when", "about", "languages": ["en", "de"]}`, all fields, main language first, at most two. Posts or edits the card in `#streamer-cards` and answers `{"saved": true, "url"}` |
+| `PUT /public/v1/me/streamer-card-visible` | `{"visible": true}` shows the card to everyone on the internet, `false` hides it. Saving a card never changes this. The website has to say so before it sends `true` |
+
+Extra error codes: `403 not_streamer`, `400 missing` (empty field), `400 too_long`, `400 link` (not
+Twitch, YouTube, Kick or TikTok), `409 not_ready`.
+
 ### Member cards
 
 Same switch and sign-in (`hosts/gamerhq/member_cards.py`), so only signed-in members of the
