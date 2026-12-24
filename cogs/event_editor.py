@@ -533,29 +533,103 @@ class EventPreviewView(discord.ui.View):
             await interaction.response.edit_message(content=view.content(), view=view)
 
 
+class GameSearchModal(discord.ui.Modal, title="Search Game"):
+    query = discord.ui.TextInput(label="Game", placeholder="e.g. Path of Exile. Empty shows all games.",
+                                 required=False, max_length=100)
+
+    def __init__(self, page):
+        super().__init__()
+        self.page = page
+
+    async def on_submit(self, interaction):
+        await self.page.search(interaction, str(self.query).strip())
+
+
 class GameView(DraftPage):
+    # Discord allows 25 options: "No game", the general choices and the current game stay on every page.
+    PAGE_SIZE = 21
+
     def __init__(self, builder):
         from database import db
+        from services.event_game_link import GENERAL_CHOICES
         super().__init__(builder)
+        self.general = GENERAL_CHOICES
+        taken = {name.casefold() for name in self.general}
+        self.library = sorted((game for game in db.get_all_games(active_only=True)
+                               if 0 < len(game["name"]) <= 100 and game["name"].casefold() not in taken),
+                              key=lambda game: game["name"].casefold())
+        self.found = [game["name"] for game in self.library]
+        self.query = ""
         current = self.draft.get("game", "")
-        games = [game["name"] for game in db.get_all_games(active_only=True) if 0 < len(game["name"]) <= 100]
-        options = list(dict.fromkeys(["", current, *games]))[:25]
-        selector = discord.ui.Select(placeholder="Choose a game", options=[
-            discord.SelectOption(label=name or "No game", value=str(index), default=name == current)
-            for index, name in enumerate(options)])
-
-        async def choose(interaction):
-            if await self.interaction_check(interaction):
-                self.draft["game"] = options[int(selector.values[0])]
-                for option in selector.options:
-                    option.default = option.value == selector.values[0]
-                await interaction.response.edit_message(content=self.content(), view=self)
-
-        selector.callback = choose
-        self.add_item(selector)
+        self.page = self.found.index(current) // self.PAGE_SIZE if current in self.found else 0
+        self.selector = discord.ui.Select(placeholder="Choose a game")
+        self.selector.callback = self.choose_game
+        self.show_games()
+        self.add_item(self.selector)
         self.languages = builder.languages  # None = never chosen for this event
         self.add_language_select(0, "Main language", "No language")
         self.add_language_select(1, "Second language (optional)", "No second language")
+
+    @property
+    def pages(self):
+        return max(1, -(-len(self.found) // self.PAGE_SIZE))
+
+    def shown_games(self):
+        return self.found[self.page * self.PAGE_SIZE:(self.page + 1) * self.PAGE_SIZE]
+
+    def show_games(self):
+        current = self.draft.get("game", "")
+        self.options = list(dict.fromkeys(["", *self.general, current, *self.shown_games()]))
+        self.selector.options = [
+            discord.SelectOption(label=name or "No game", value=str(index), default=name == current)
+            for index, name in enumerate(self.options)]
+        self.previous.disabled = self.page == 0
+        self.next.disabled = self.page >= self.pages - 1
+
+    async def choose_game(self, interaction):
+        if await self.interaction_check(interaction):
+            self.draft["game"] = self.options[int(self.selector.values[0])]
+            self.show_games()
+            await interaction.response.edit_message(content=self.content(), view=self)
+
+    async def turn(self, interaction, step):
+        if await self.interaction_check(interaction):
+            self.page = min(max(self.page + step, 0), self.pages - 1)
+            self.show_games()
+            await interaction.response.edit_message(content=self.content(), view=self)
+
+    async def search(self, interaction, query):
+        if not await self.interaction_check(interaction):
+            return
+        from services.event_game_link import search_games
+        games = search_games(query, self.library) if query else self.library
+        if not games:
+            return await interaction.response.send_message(
+                f"No game found for **{safe(query)}**. Choose **Other Games**, or type the name in Title & Details.",
+                ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+        self.found, self.query, self.page = [game["name"] for game in games], query, 0
+        self.show_games()
+        await interaction.response.edit_message(content=self.content(), view=self)
+
+    @discord.ui.button(label="Previous Games", style=discord.ButtonStyle.secondary, row=3)
+    async def previous(self, interaction, button):
+        await self.turn(interaction, -1)
+
+    @discord.ui.button(label="Next Games", style=discord.ButtonStyle.secondary, row=3)
+    async def next(self, interaction, button):
+        await self.turn(interaction, 1)
+
+    @discord.ui.button(label="Search Game", emoji="🔎", style=discord.ButtonStyle.primary, row=3)
+    async def find_game(self, interaction, button):
+        if await self.interaction_check(interaction):
+            await interaction.response.send_modal(GameSearchModal(self))
+
+    def list_label(self):
+        shown = self.shown_games()
+        if not shown:
+            return "No library games yet"
+        return (f"{f'Search “{safe(self.query)}”: ' if self.query else ''}{safe(shown[0])} – {safe(shown[-1])}"
+                f" (page {self.page + 1} of {self.pages})")
 
     def add_language_select(self, position, placeholder, empty):
         from services.event_languages import LANGUAGES
@@ -607,6 +681,7 @@ class GameView(DraftPage):
     def content(self):
         from services.event_languages import label
         return (f"# Game & Language\n\n**Game:** {safe(self.draft.get('game') or 'No game')}\n"
+                f"**Games in the list:** {self.list_label()}\n"
                 f"**Language:** {label(self.spoken()) or 'Not set'}\n\n"
                 "Members see both on the event card and in the calendar. The first language is the main one. "
                 "Use Title & Details to type any other game.")
