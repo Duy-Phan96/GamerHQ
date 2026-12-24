@@ -20,6 +20,9 @@ from database import db, tenants
 from skill_runtime.contracts.errors import CapabilityUnavailableError, InvalidHostOperationError, TransientHostError
 from .skill_host import _valid_identity
 
+MEMBER_OVERWRITE = 1  # Discord's overwrite type for a member
+UNKNOWN_OVERWRITE = 10009
+
 
 def event_channel_identity(channel, *, guild_id, message_id=None, control_id=None):
     """Resolve only the stored channel, guild and ownership marker."""
@@ -310,14 +313,13 @@ def enable_event_public_areas(guild, actor_id, reviewed):
 
 
 class GamerHQManagedResources:
-    def __init__(self, *, guild, skill_id, permissions, policy=None, clock=time.time, user_lookup=None,
+    def __init__(self, *, guild, skill_id, permissions, policy=None, clock=time.time,
                  voice_on_demand=False, voice_join_authorized=None, voice_observations=None,
                  direct_invites_enabled=False, voice_join_actor=None, voice_departure=None):
         _valid_identity(guild.id, skill_id)
         self.guild, self.skill_id, self.permissions = guild, skill_id, permissions
         self.policy = policy or {}
         self.clock = clock
-        self.user_lookup = user_lookup
         self.voice_on_demand = skill_id == "event-manager" and voice_on_demand is True
         self.voice_join_authorized = voice_join_authorized
         self.voice_observations = voice_observations
@@ -429,15 +431,32 @@ class GamerHQManagedResources:
             members.append(member)
         return members
 
-    async def _revocation_target(self, member_id):
-        target = self.guild.get_member(int(member_id))
-        if target is None and self.user_lookup is not None:
-            # Discord permits member overwrites by User identity, including a
-            # departed guild member. Clear access before a future rejoin.
-            target = await self.user_lookup(int(member_id))
-        if target is None:
-            raise TransientHostError("Member revocation requires verified user identity; mapping retained.")
-        return target
+    async def _revoke(self, channel, member_id, *, view, speak, reason):
+        """Give back the two managed fields; every other bit of the member stays.
+
+        ``view``/``speak`` are ``(field, original value)``. A departed member keeps
+        their channel overwrite in Discord, so a later rejoin would reopen the
+        channel. It is changed by ID: looking the user up is not possible in
+        two-server mode, which refuses requests without a server (2026-12-24:
+        Staging stayed "degraded" after a player left the server).
+        """
+        member = self.guild.get_member(int(member_id))
+        overwrite = channel.overwrites_for(member or discord.Object(int(member_id)))
+        overwrite.update(**dict((view, speak)))
+        if member is not None:
+            await channel.set_permissions(member, overwrite=overwrite, reason=reason)
+            return
+        http = self.guild._state.http
+        if not overwrite.is_empty():
+            allow, deny = overwrite.pair()
+            await http.edit_channel_permissions(channel.id, int(member_id), str(allow.value), str(deny.value),
+                                                MEMBER_OVERWRITE, reason=reason)
+            return
+        try:
+            await http.delete_channel_permissions(channel.id, int(member_id), reason=reason)
+        except discord.NotFound as error:
+            if error.code != UNKNOWN_OVERWRITE:
+                raise  # only an overwrite that is already gone is done
 
     async def _channel(self, state, kind, parent, name, members, visibility="private", chat=True, save=None,
                        allow_create=True):
@@ -529,10 +548,8 @@ class GamerHQManagedResources:
             requested = {str(member.id): member for member in members}
             for member_id, original in list(state["members"].items()):
                 if member_id not in requested:
-                    member = await self._revocation_target(member_id)
-                    overwrite = channel.overwrites_for(member)
-                    overwrite.view_channel, overwrite.send_messages = original
-                    await channel.set_permissions(member, overwrite=overwrite, reason="Skill membership removed")
+                    await self._revoke(channel, member_id, view=("view_channel", original[0]),
+                                       speak=("send_messages", original[1]), reason="Skill membership removed")
                     del state["members"][member_id]
             for member_id, member in requested.items():
                 overwrite = channel.overwrites_for(member)
@@ -663,10 +680,8 @@ class GamerHQManagedResources:
             requested = {str(member.id): member for member in members}
             for member_id, original in list(state["members"].items()):
                 if member_id not in requested:
-                    member = await self._revocation_target(member_id)
-                    overwrite = channel.overwrites_for(member)
-                    overwrite.view_channel, overwrite.connect = original
-                    await channel.set_permissions(member, overwrite=overwrite, reason="Voice participant removed")
+                    await self._revoke(channel, member_id, view=("view_channel", original[0]),
+                                       speak=("connect", original[1]), reason="Voice participant removed")
                     del state["members"][member_id]
             for member_id, member in requested.items():
                 overwrite = channel.overwrites_for(member)
