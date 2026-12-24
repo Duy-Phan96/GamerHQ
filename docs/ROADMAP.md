@@ -73,7 +73,7 @@ with others, events/LFG, first game, boosting).
 ### In develop (next release)
 
 - **One announcement for the releases of 2026-12-24** (owner): RC57 to RC59 together in the evening.
-- **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** work on Staging. Open before a release: moderators without Administrator cannot see a private room, although the text says staff can.
+- **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** work on Staging. Fixed 2026-12-24: moderators without Administrator see private rooms too (Staging check of this part open).
 
 ### Shipped in RC38 (2026-12-20)
 
