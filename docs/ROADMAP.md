@@ -187,9 +187,9 @@ Owner wish 2026-12-24: GamerHQ is international, and some streamers only stream 
 
 Owner wish 2026-12-24: a **Say Thanks** button when viewing another member's profile or member card.
 
-- Can be used once a day. Never for yourself or for bots.
+- Once a day per member you thank (owner 2026-12-24). Never for yourself or for bots.
 - Today Say Thanks needs a shared event, so this is a second, simpler way next to it.
-- Open: once a day in total or once a day per member, and whether it gives the same XP.
+- Open: whether it gives the same XP as thanks from an event.
 
 ## Minigames
 
