@@ -162,6 +162,7 @@ Owner wish 2026-12-24: the "max XP/day" limits feel restrictive. This is separat
 - Same patch: the words "(no limit)" after *level* leave `#xp-progression`; *Legend · Level 100+* is enough. Announce it in the one collected announcement at the end of 2026-12-24, not per release (owner 2026-12-24).
 - The time windows (XP per 10 minutes) and the spam protection stay. If someone exploits the missing limits, fix that case then.
 - **No extra XP for time in the event voice** (owner 2026-12-24, after seeing it on Staging): an event gives its fixed XP, time in any voice channel is normal Voice XP. Built in #806 and removed again, never released. **Apply Template** removes the entry on Staging.
+- **One value for every event** (owner 2026-12-24): 50 XP for taking part, also in official events (before 40 and 75); hosts get 50 XP on top. In `develop`, Staging check open; after the release: **Apply Template**.
 
 ## Top 100 Legends
 

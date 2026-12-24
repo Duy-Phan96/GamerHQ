@@ -515,9 +515,9 @@ def planned_rewards(config, roles):
 SOURCE_BALANCE = {
     'chat': (({'xp': 3, 'cooldownMinutes': 5}, {'xp': 2, 'cooldownMinutes': 10}),
              {'xp': 3, 'cooldownMinutes': 10}),
-    'lfgParticipation': (({'xp': 25},), {'xp': 40}),
+    # Owner 2026-12-24: one value for every event (before: 40, official events 75).
+    'lfgParticipation': (({'xp': 25}, {'xp': 40}), {'xp': 50}),
     'eventHost': (({'xp': 40},), {'xp': 50}),
-    'communityEvent': (({'xp': 50},), {'xp': 75}),
 }
 # Daily limits GamerHQ or the Skill shipped. Owner 2026-12-24: no daily limits, so
 # these are lifted. A limit equal to one award is what the Skill fills in when a
@@ -526,9 +526,8 @@ SOURCE_BALANCE = {
 SHIPPED_LIMITS = {
     'voice': (180, 120),
     'chat': (120, 40, 30),
-    'lfgParticipation': (125, 80),
+    'lfgParticipation': (125, 80, progression_board.NO_DAILY_LIMIT),
     'eventHost': (120, 100),
-    'communityEvent': (100, 150),
     'tournamentParticipation': (75,),
     'tournamentWin': (100,),
 }

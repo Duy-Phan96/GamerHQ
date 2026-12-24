@@ -43,9 +43,9 @@ the anti-spam rules below stay.
 | --- | --- | --- | --- |
 | Voice | 5 XP / 10 min, max 180/day | 5 XP / 10 min | unchanged amount |
 | Chat | 2 XP / 10 min, max 40/day | **3** XP / 10 min | normal chatting counts more |
-| Event joined | 25 XP, max 125/day | **40** XP | events are what we want most |
+| Event joined | 25 XP, max 125/day | **50** XP | events are what we want most; same for every event (2026-12-24, before 40) |
 | Event hosted (on top) | 40 XP, max 120/day | **50** XP | hosting is more work than joining |
-| Official event | 50 XP, max 100/day | **75** XP | clearly above a normal event |
+| Official event | 50 XP, max 100/day | same as every event | owner 2026-12-24: an event is an event (before 75). The Skill's `communityEvent` source stays stored but is not used |
 | Say Thanks (giver) | 5 XP, max 100/day | 5 XP | unchanged amount |
 | Dailies | 10 XP each + 10 bonus | unchanged | owner decision 2026-12-17 |
 | Server boost | 2,500 XP | unchanged | owner decision 2026-12-21; lifts a new member to Level 12 |
