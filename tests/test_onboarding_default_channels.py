@@ -73,6 +73,15 @@ class AddDefaultChannelsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(changed, [])
         self.assertEqual(len(failed), 1)
 
+    async def test_discord_rejection_names_the_reason(self):
+        response = SimpleNamespace(status=400, reason="Bad Request")
+        self.guild.edit_onboarding.side_effect = discord.HTTPException(
+            response, {"code": 50035, "message": "Invalid Form Body"})
+        with self.assertLogs("services.member_onboarding_service", "WARNING"):
+            changed, failed = await self.run_add([channel(3)])
+        self.assertEqual(changed, [])
+        self.assertIn("50035: Invalid Form Body", failed[0])
+
 
 class ReleasePostNewChannelsTests(unittest.TestCase):
     def test_front_matter_lists_new_channels_with_hint(self):
