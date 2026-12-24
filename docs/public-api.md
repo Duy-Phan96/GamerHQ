@@ -179,8 +179,9 @@ only of events the member belongs to or takes part in. Players are a count, neve
 | `PUT /public/v1/me/invitations` | `{"event", "revision", "accept"}` | Event Invitations |
 | `PUT /public/v1/me/reminders` | `{"on": false}` | **DM Reminder** |
 
-Success is `{"saved": true}`; `"pending": true` in it means the choice is saved, but Discord access
-still follows. Extra error codes, all `409`: `full`, `paused`, `application` (apply in Discord),
+Success is `{"saved": true}`. `"pending": true` in it is the normal answer: the choice is saved and
+`GET /public/v1/me/events` already shows it; event chat, access and event card follow within seconds.
+Show it as done, not as a warning. Extra error codes, all `409`: `full`, `paused`, `application` (apply in Discord),
 `host` (a host leaves in Discord, because the event is handed over or removed), `events_off`, `changed`.
 
 ### Member requests

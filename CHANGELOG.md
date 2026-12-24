@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Faster event changes in the app and on the website**: joining, leaving and answering an invitation now answer as soon as the choice is saved. Event chat, access and event card follow in the background, one change after the other per event. Host-only, no role or channel change, no database migration.
 - **Fix: only the first 25 games could be chosen for an event** (owner 2026-12-24): **Preview** → **Game & Language** now lists every library game over several pages (**Previous Games**, **Next Games**), and **Search Game** finds one by name or alias, for example Path of Exile. New choices **Other Games** and **Party & Chill** for events without one library game. Host-only, no role or channel change, no database migration.
 - **Fix: archived channels in the website news**: old announcements named channels merged on 2026-12-22 as "a channel"; they now show the channel that replaced them, once per *New channels* line.
 - **Community numbers for the website** (website project 2026-12-24): `GET /public/v1/pulse` gives voice hours, unlocked achievements and events of the last 7 days and the five most chosen games. Totals only, no names or IDs. Host-only, no database migration. See `docs/public-api.md`.
