@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Short read-only daily check of the VPS (#446). Run as root: python3 -I daily_check.py
+"""Short read-only weekly check of the VPS (#446). Run as root: python3 -I weekly_check.py
 
 Ends with ERGEBNIS: ALLES_OK or ERGEBNIS: PRUEFEN and the reasons. It changes
 nothing and prints no log texts, environment values, tokens or addresses.
@@ -22,6 +22,7 @@ BACKUPS = '/opt/gamerhq/backups/gamerhq-daily-*.db'
 AWIN_LIVE = 'awin-affiliate-live-bot-1'
 AWIN_BACKUPS = '/opt/awin-affiliate-bot/live/backups/awin-????-??-??.sqlite'
 DAY = 86400
+DAYS = 7  # Errors, restarts and backups are checked back to the last weekly run.
 # name: must it run? Everything else that is found is checked when it is running.
 EXPECTED = {'gamerhq-bot': True, 'amazon-affiliate-bot-1': True, 'gamerhq-staging-bot': True,
             'gamerhq-web-staging': True, 'gamerhq-web': True, 'gamerhq-web-caddy': True,
@@ -31,8 +32,9 @@ EXPECTED = {'gamerhq-bot': True, 'amazon-affiliate-bot-1': True, 'gamerhq-stagin
 STRICT = re.compile(r'awin-|n8n')
 # Every error of these bots counts; for the others only a flood does.
 WATCHED = ('gamerhq-bot', 'gamerhq-staging-bot')
-# Known noise per day: missing channel rights on the Staging server (24.12.2026: 30).
-KNOWN_ERRORS = {('gamerhq-staging-bot', 'discord.errors.Forbidden'): 60}
+# Known noise per week: missing channel rights on the Staging server (24.12.2026: 30 a day).
+KNOWN_ERRORS = {('gamerhq-staging-bot', 'discord.errors.Forbidden'): 60 * DAYS}
+FLOOD = 20 * DAYS
 KNOWN_FAILED_UNITS = ('cloud-init',)  # Harmless boot command of the provider image.
 OPEN_SERVICES = {'ssh', 'dhcpv6-client'}
 ERROR_TYPE = re.compile(r'^([A-Za-z_][\w.]*(?:Error|Exception|Forbidden|NotFound|Timeout|InvalidData))(?::|$)')
@@ -84,14 +86,14 @@ def containers():
             problems.append('%s hat keinen Healthcheck' % name)
         if health == 'unhealthy' or (health == 'starting' and age(state['StartedAt']) > 600):
             problems.append('%s ist %s' % (name, health))
-        if restarts and age(state['StartedAt']) < DAY:
+        if restarts and age(state['StartedAt']) < DAYS * DAY:
             problems.append('%s wurde neu gestartet (%s)' % (name, restarts))
         errors(name, docker)
     return found
 
 
 def errors(name, docker):
-    _, text = run(*docker, 'logs', '--since', '24h', name)
+    _, text = run(*docker, 'logs', '--since', '%dh' % (24 * DAYS), name)
     kinds = {}
     for line in text.splitlines():
         match = ERROR_TYPE.match(line)
@@ -100,10 +102,10 @@ def errors(name, docker):
     count = len(re.findall(r'\b(?:ERROR|CRITICAL)\b', text))
     if count or kinds:
         top = sorted(kinds.items(), key=lambda item: -item[1])[:4]
-        print('    Fehler 24h: %d %s' % (count, ', '.join('%s %d' % pair for pair in top)))
+        print('    Fehler in %d Tagen: %d %s' % (DAYS, count, ', '.join('%s %d' % pair for pair in top)))
         known = sum(number for kind, number in kinds.items() if number <= KNOWN_ERRORS.get((name, kind), 0))
         rest = max(count, sum(kinds.values()) - known)
-        if rest > (0 if name in WATCHED else 20):
+        if rest > (0 if name in WATCHED else FLOOD):
             problems.append('Fehler im Log von %s' % name)
         else:
             hints.append('%s im Log von %s' % ('Fehler' if rest else 'nur bekannte Fehler', name))
@@ -117,6 +119,16 @@ def quick_check(path):
         return state
     except sqlite3.Error:
         return 'FEHLER'
+
+
+def gaps(files, name):
+    """Report days without a backup since the last check; the newest file is judged on its own."""
+    days = {match.group() for match in (re.search(r'\d{4}-\d\d-\d\d', os.path.basename(path)) for path in files) if match}
+    today = datetime.now(timezone.utc)
+    wanted = [(today - timedelta(days=back)).strftime('%Y-%m-%d') for back in range(1, DAYS)]
+    missing = sorted(day for day in wanted if day not in days and days and day > min(days))
+    if missing:
+        problems.append('%s: Backup fehlt vom %s' % (name, ', '.join(missing)))
 
 
 def awin_backup(found):
@@ -139,6 +151,7 @@ def awin_backup(found):
         problems.append('Awin: Backup von heute fehlt')
     if state != 'ok':
         problems.append('Awin: Backup ist nicht lesbar')
+    gaps(files, 'Awin')
 
 
 def backup():
@@ -155,6 +168,7 @@ def backup():
         problems.append('Backup ist aelter als ein Tag')
     if state != 'ok':
         problems.append('Backup ist nicht lesbar')
+    gaps(files, 'GamerHQ')
     if 'Result=success' not in run('systemctl', 'show', '-p', 'Result', 'gamerhq-backup.service')[1]:
         problems.append('Backup-Dienst meldet einen Fehler')
 
@@ -210,9 +224,9 @@ def resources():
             problems.append('Speicher von Staging knapp')
         if kills:
             hints.append('oom_kill bei Staging seit dem Start: %d' % kills)
-    _, kernel = run('journalctl', '-k', '--since', '-24 h', '--no-pager')
+    _, kernel = run('journalctl', '-k', '--since', '-%d days' % DAYS, '--no-pager')
     if re.search(r'out of memory|oom-kill', kernel, re.I):
-        problems.append('Speicher ging in den letzten 24 h aus (OOM)')
+        problems.append('Speicher ging in den letzten %d Tagen aus (OOM)' % DAYS)
 
 
 def system(found):
@@ -258,8 +272,8 @@ def system(found):
         if packages:
             hints.append('%d Sicherheitsupdates offen' % len(packages))
     with open('/proc/uptime') as source:
-        if float(source.read().split()[0]) < DAY:
-            hints.append('Server wurde in den letzten 24 h neu gestartet')
+        if float(source.read().split()[0]) < DAYS * DAY:
+            hints.append('Server wurde in den letzten %d Tagen neu gestartet' % DAYS)
 
 
 def section(name, action, *args):
@@ -275,7 +289,7 @@ def section(name, action, *args):
 def main():
     if os.geteuid():
         raise SystemExit('Bitte als root ausfuehren.')
-    print('== TAGES-CHECK %s' % time.strftime('%d.%m.%Y %H:%M %Z'))
+    print('== WOCHEN-CHECK %s' % time.strftime('%d.%m.%Y %H:%M %Z'))
     found = section('CONTAINER', containers) or {}
     section('BACKUP', backup)
     section('BACKUP AWIN', awin_backup, found)
