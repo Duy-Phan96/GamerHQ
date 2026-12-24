@@ -64,8 +64,8 @@ Owner 2026-12-23/24: streamers of similar size find each other for joint project
 Code: `services/streamer_collab.py`.
 
 1. A streamer with a Streamer Card presses **Find Collab Partners** in the pinned `#streamer-lounge` post and
-   fills in team size (2, 3, 4, 5 or more), length, games, usual viewers and the idea. Link and language flags
-   come from the Streamer Card.
+   fills in team size (2, 3, 4, 5 or more), length, the stream language of the project (one or two, suggested
+   from the Streamer Card), games and the idea with times and usual viewers. The link comes from the Streamer Card.
 2. The bot posts the card in `#streamer-lounge` with the tag *Collab*. Filter the forum by that tag to see all
    cards. Only streamers and staff see them; they are not in the website API.
 3. Other streamers press **I'm Interested** (again to withdraw). The searching streamer is pinged once per

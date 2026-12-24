@@ -293,7 +293,7 @@ def guide_text(guild):
             'and sets it up. Afterwards you host the event and manage it under **My Events → Official Events**.\n'
             f'**3. Go live.** Your slot is listed in {at(calendar, "#streamer-schedule")}. Members get a reminder; '
             'voice opens as soon as the first person joins.\n\n'
-            '**Find collab partners.** Post a search card with team size, games and length (1–4 weeks). Streamers of '
+            '**Find collab partners.** Post a search card with team size, language, games and length (1–4 weeks). Streamers of '
             'a similar size press **I\'m Interested** and you plan it in the post. All cards have the tag **Collab**.\n\n'
             '**Talk shop here:** press **New Post** and pick **Setup**, **Tools**, **Growth** or **Collab**. '
             'Only streamers and staff see this forum. Together we grow! 🌱\n\n'
