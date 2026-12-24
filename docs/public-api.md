@@ -123,17 +123,16 @@ are not included.
 `text` is Markdown (bold, lists, links). Channel and role mentions are names, members are always
 "a member", times are UTC. A leftover `{channel-name}` in an old post becomes the name of today's channel. `id` stays the same after an edit.
 
-`GET /public/v1/achievements`: hidden achievements members have found (`services/website_discoveries.py`),
-the latest first find on top.
+`GET /public/v1/achievements`: hidden achievements found so far, the most common first (`services/website_achievements.py`).
+No names of members, IDs or dates (owner 2026-12-24).
 
 ```json
-{"total": 60, "hidden": 24, "discovered": 1, "discoveries": [{"name": "Lone Wolf", "emoji": "🐺", "xp": 25, "members": 2, "finders": [{"name": null, "date": "2026-12-26"}, {"name": "Example", "date": "2026-12-28"}]}]}
+{"total": 60, "hidden": 24, "discovered": 1, "discoveries": [{"name": "Lone Wolf", "xp": 25, "percent": 2.5}]}
 ```
 
-`total` counts all achievements, `hidden` the hidden ones among them. Undiscovered ones are only counted, and the answer
-never says how to get one, so show "???" for the rest. `members` is how many members found it; `finders` are the first 10,
-the discoverer first. `name` is `null` ("Anonymous") unless the member chose **My Achievements → Show My Name on the
-Website** in Discord or on the website, and for people who left. `date` is the day in Berlin time.
+`percent` has at most one decimal and is the share of everyone on the server now, without bots, also counting people who
+never earned XP. `total` counts all achievements, `hidden` the hidden ones among them, `discovered` those a current member
+has. The other hidden ones are only counted, and the answer never says how to get one.
 
 `GET /public/v1/pulse`: community totals of the last 7 days (`services/website_pulse.py`). Numbers
 only, never names or IDs; bots do not count.
@@ -233,11 +232,11 @@ finish the setup), `429 wait` (one event idea per day, three per week).
 
 `GET /public/v1/me/achievements`: the member's own collection, the same as **My Achievements** in
 Discord (`hosts/gamerhq/member_achievements.py`): `{"total", "earned", "hidden", "achievements":
-[{"name", "description", "kind", "category", "unlocked", "times", "progress", "unlockedAt"}]}`.
+[{"name", "description", "kind", "category", "unlocked", "times", "percent", "progress", "unlockedAt"}]}`.
 `hidden` only counts the undiscovered hidden ones; their names are never sent. `progress` is
-`{"current", "target"}` for a locked achievement with a counter, otherwise `null`. `nameVisible` says whether the
-public list of discoveries shows the member's name; `PUT /public/v1/me/achievement-name` with `{"visible": true}` or
-`false` changes it (off by default).
+`{"current", "target"}` for a locked achievement with a counter, otherwise `null`. `percent` is the
+share of current members without bots who have it, or `null` if it is not known. `unlockedAt` is the
+UTC time of the first unlock, or `null` when it is locked or older than the stored dates.
 
 ### Dailies and XP history
 

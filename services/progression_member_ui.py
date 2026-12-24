@@ -547,26 +547,25 @@ class VisibilityConfirm(OwnedView):
     async def apply(self, interaction):
         await member_call(interaction, VISIBILITY, {"visible": self.desired})
 
-    async def leave(self, interaction):
-        """Back to the page this question was opened from."""
-        status = await member_call(interaction, STATUS)
-        await interaction.edit_original_response(embed=await progress_page(interaction, status), view=ProgressionView(interaction, status),
-            allowed_mentions=discord.AllowedMentions.none())
-        self.stop()
-
     @discord.ui.button(label="Confirm", style=discord.ButtonStyle.success)
     async def confirm(self, interaction, button):
         if not await self.interaction_check(interaction):
             return
         await interaction.response.defer()
         await self.apply(interaction)
-        await self.leave(interaction)
+        status = await member_call(interaction, STATUS)
+        await interaction.edit_original_response(embed=await progress_page(interaction, status), view=ProgressionView(interaction, status),
+            allowed_mentions=discord.AllowedMentions.none())
+        self.stop()
 
     @discord.ui.button(label="Cancel")
     async def cancel(self, interaction, button):
         if await self.interaction_check(interaction):
             await interaction.response.defer()
-            await self.leave(interaction)
+            status = await member_call(interaction, STATUS)
+            await interaction.edit_original_response(embed=await progress_page(interaction, status), view=ProgressionView(interaction, status),
+                allowed_mentions=discord.AllowedMentions.none())
+            self.stop()
 
 
 class WebsiteConfirm(VisibilityConfirm):

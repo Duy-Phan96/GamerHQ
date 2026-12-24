@@ -95,8 +95,8 @@ nothing counts before that. Older numbers and monsters are not counted afterward
 | 🐺 Lone Wolf (hidden) | Beat a monster alone | 25 |
 
 *One of Each* and *Giant Slayer* do not count for GamerHQ Legend while the server is small. The owner's later
-change to Legend stays. Hidden finds are not posted; members see them in **My Achievements**, and the website lists
-[what was found](public-api.md) with the finder's name only after **Show My Name on the Website**.
+change to Legend stays. Hidden finds are not posted; members see them in **My Achievements**, and the website shows
+[how many percent of the members](public-api.md) have each one, without names.
 
 To add one: a row in `ACHIEVEMENTS` and, if needed, its signal in the same file. Host-only, no Progression update.
 
