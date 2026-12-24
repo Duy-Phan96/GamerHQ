@@ -679,6 +679,22 @@ async def ensure_catalog(runtime, guild, config, changed):
     return dict((response or {}).get('config') or config)
 
 
+async def ensure_minigame_achievements(runtime, guild, config, changed):
+    """Add missing achievements of the minigames once, then let the games send their signals."""
+    from services import minigame_achievements
+    if runtime is None or config is None:
+        return config
+    achievements, added = minigame_achievements.planned(config)
+    if added:
+        response = await runtime.call_management(guild_id=guild.id, skill_id='progression',
+            contract_id=UPDATE_CONFIG_API, payload={'config': dict(config, achievements=achievements),
+                                                    'expectedRevision': int(config.get('revision', 1))})
+        config = dict((response or {}).get('config') or dict(config, achievements=achievements))
+        changed.append(f'[XP] Added {added} minigame achievements (Counting and Monster Hunt, most of them hidden)')
+    minigame_achievements.remember(guild.id, config)
+    return config
+
+
 async def rank_diagnosis(runtime, guild):
     """Read-only, short reason why no rank ladder is active (self-test detail)."""
     problems = []
@@ -743,6 +759,10 @@ async def follow_up_config(runtime, guild):
         notes.append('XP & Progression: link rank roles Bronze … Legend to Progression levels')
     if planned_policy(config)[2] or planned_balance(config)[1]:
         notes.append('XP & Progression: apply the current XP values, limits and level curve')
+    from services import minigame_achievements
+    added = minigame_achievements.planned(config)[1]
+    if added:
+        notes.append(f'XP & Progression: add {added} minigame achievements')
     return notes
 
 
@@ -992,6 +1012,7 @@ async def sync(guild, bot, changed, failed, *, actor_id=None, create_channel=Tru
         roles = await ensure_roles(guild, changed, failed)
         config = await ensure_rewards(runtime, guild, roles, changed, failed)
         config = await ensure_catalog(runtime, guild, config, changed)
+        config = await ensure_minigame_achievements(runtime, guild, config, changed)
         if channel is not None and config is not None:
             await publish(guild, channel, runtime, config, actor_id or guild.owner_id, changed)
     except ValueError as error:

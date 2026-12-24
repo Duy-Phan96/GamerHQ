@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import test_member_api as fixtures
 from database import db
 from hosts.gamerhq import member_achievements, public_api
+from services import progression_ranks
 
 ITEMS = [
     {"name": "First Steps", "description": "Join a voice channel", "kind": "standard", "category": "voice",
@@ -23,11 +24,17 @@ class MemberAchievementTests(unittest.IsolatedAsyncioTestCase):
 
     async def open_client(self, **switches):
         async def page(**call):
+            if call["contract_id"] == progression_ranks.GET_CONFIG_API:
+                return {"config": {"achievements": [dict(item, id=item["name"], enabled=True) for item in ITEMS]}}
             self.calls.append(call)
             number = call["payload"]["page"]
             return {"page": number, "pageCount": 3, "catalogCount": 2, "earnedCount": 1, "hiddenLockedCount": 1,
                     "entries": [ITEMS[number]]}
         self.calls = []
+        self.guild.members = [SimpleNamespace(id=ident, bot=False) for ident in (self.member.id, 1, 2)]
+        with db.connect() as conn:
+            conn.execute("INSERT INTO skill_storage VALUES(?,'progression',?,?,1)", (
+                self.guild.id, f"member.v1:{self.member.id}", '{"achievements": ["First Steps"]}'))
         self.state = SimpleNamespace(installed=True, enabled=True, running=True)
         runtime = SimpleNamespace(status=AsyncMock(side_effect=lambda **_: self.state), call_management=page)
         bot = SimpleNamespace(get_guild=lambda ident: self.guild if ident == self.guild.id else None, skill_runtime=runtime)
@@ -49,6 +56,7 @@ class MemberAchievementTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((first["name"], first["category"], first["times"], first["unlockedAt"], first["progress"]),
                          ("First Steps", "Voice", 2, "2026-12-23T04:26:40Z", None))
         self.assertEqual((second["unlocked"], second["progress"]), (False, {"current": 40, "target": 100}))
+        self.assertEqual((first["percent"], second["percent"]), (33.3, 0.0))
         self.assertEqual({call["actor_id"] for call in self.calls}, {self.member.id})
         self.assertNotIn("Secret", await response.text())
 

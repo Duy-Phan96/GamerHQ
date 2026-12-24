@@ -409,6 +409,7 @@ class SyncRewardTests(Base):
         changed = []
         roles = {rank.key: structure.find_role(self.guild, rank) for rank in structure.RANKS}
         applied = await structure.ensure_rewards(rt, self.guild, roles, changed, [])
+        applied = await structure.ensure_minigame_achievements(rt, self.guild, applied, changed)
         self.assertEqual(await structure.follow_up_config(self.runtime(applied), self.guild), [])
         self.assertEqual(await structure.follow_up_config(self.runtime(config(), enabled=False), self.guild), [])
 
