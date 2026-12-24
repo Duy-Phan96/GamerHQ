@@ -12,6 +12,6 @@
 **Can I have a private voice room?** Join **➕ Create Voice**, open `/voice manage` and press **Make Private**. Only people inside, staff and players you invite can see it.
 **How do I thank someone?** **Say Thanks** on their card in {membercards}, once a day per member.
 **How do I change my member card?** {choose-your-roles} → **Update Profile**.
-**I stream. Can I play with the community?** Press **Apply as Streamer** in {applications}.
+**I stream. Can I play with the community?** Yes. You get your own regular slot, a Streamer Card and collab partners. Press **Apply as Streamer** in {applications}.
 **Someone breaks the rules or something is broken?** Open a private ticket in {need-support}. Only you and the team see it.
 **I have an idea for GamerHQ.** {suggestions} → **Submit Suggestion**.

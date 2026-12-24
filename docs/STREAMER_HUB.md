@@ -18,10 +18,14 @@ idempotent and reuses stored IDs (`services/streamer_area.py`):
 | 🎥 STREAMERS category | everyone | Holds the boards below. |
 | `📅・streamer-schedule` (key `streamer-calendar`) | everyone (read-only) | Pinned weekly plan of all streamer slots with Join links. |
 | `🎙️・streamer-cards` | everyone (read-only) | One card per streamer: link (Twitch, YouTube, Kick, TikTok), games, usual times, about. |
-| `💬・streamer-lounge` (forum) | streamers + staff | Pinned post: guide plus **Set up Streamer Card** and **Request a Streamer Slot** and **Find Collab Partners** ([search cards](#collab-search-cards)). While the public website API is on also **Card on Website**: the streamer's own consent to show the card on the website, off by default ([public-api.md](public-api.md)). Exchange about setup, tools, growth, collabs (tags). |
+| `📖・streamer-guide` | streamers + staff (read-only) | What streamers get, how to start, and the buttons **Set up Streamer Card**, **Request a Streamer Slot**, **Find Collab Partners** and [**Get Featured**](#get-featured). While the public website API is on also **Card on Website**: the streamer's own consent to show the card on the website, off by default ([public-api.md](public-api.md)). |
+| `💬・streamer-lounge` (forum) | streamers + staff | Exchange about setup, tools, growth, collabs (tags). Pinned post with **Find Collab Partners** ([search cards](#collab-search-cards)) and one post *New Streamers* ([welcome](#welcome-for-new-streamers)). |
+| 🔊 Streamer Lounge (voice) | streamers + staff | Fixed voice room. |
+| ➕ Create Streamer Voice | streamers + staff | Joining opens an own temporary room that only streamers and staff can see. Same controls as every Create Voice room; deleted when empty. Code: `services/streamer_voice.py`, `cogs/voice.py`. |
 
-`#streamer-guide` and `#streamer-events` were merged on 2026-12-22 (guide into the lounge, cards into
-`#events`). They are never created again; existing ones stay until the owner uses **Archive Merged Channels**.
+`#streamer-events` was merged into `#events` on 2026-12-22 and is never created again; an existing one stays until the
+owner uses **Archive Merged Channels**. `#streamer-guide` was part of that merge and is its own channel again since
+2026-12-24 (owner): an existing channel is reused, an archived one stays archived and a new one is created.
 
 A channel with the same name outside the category, or several of them, is reported
 and never moved or duplicated. Once the area exists, the Twitch beta no longer
@@ -32,7 +36,7 @@ manages `#streamer-guide`.
 1. **Apply as Streamer** on the applications board (HELP & FEEDBACK). Staff accept the
    application; the existing reviewed flow grants the Streamer role. Setup binds the
    role for this position automatically (`/applications configure` can change it).
-2. In the pinned post of `#streamer-lounge` the streamer presses **Set up Streamer Card** (modal; the
+2. In `#streamer-guide` the streamer presses **Set up Streamer Card** (modal; the
    card is updated in place) and **Request a Streamer Slot** (same form as Suggest an
    Event, titled *Request a Streamer Slot*: game, title, day/time/timezone, how
    often, description). A private request chat with the event team opens. See
@@ -63,7 +67,7 @@ Twitch live notices below remain a separate, optional beta.
 Owner 2026-12-23/24: streamers of similar size find each other for joint projects of 1 to 4 weeks.
 Code: `services/streamer_collab.py`.
 
-1. A streamer with a Streamer Card presses **Find Collab Partners** in the pinned `#streamer-lounge` post and
+1. A streamer with a Streamer Card presses **Find Collab Partners** in `#streamer-guide` or the pinned `#streamer-lounge` post and
    fills in team size (2, 3, 4, 5 or more), length, the stream language of the project (one or two, suggested
    from the Streamer Card), games and the idea with times and usual viewers. The link comes from the Streamer Card.
 2. The bot posts the card in `#streamer-lounge` with the tag *Collab*. Filter the forum by that tag to see all
@@ -76,6 +80,28 @@ Code: `services/streamer_collab.py`.
 
 No expiry date and no project channel. State is in `settings` (`streamer_collab:*`, `streamer_collab_post:*`).
 After the release: **Apply Template**, which updates the pinned post.
+
+### Welcome for new streamers
+
+Owner 2026-12-24. Code: `services/streamer_welcome.py`, `cogs/streamer_welcome.py`.
+
+When a member gets the Streamer role (accepted application or given by hand), the bot welcomes them in the post
+*New Streamers* in `#streamer-lounge` and points to `#streamer-guide`. Once per member; only the new streamer is pinged.
+Streamers who already have the role get no late welcome. **Apply Template** creates the post; if it is deleted, the next
+welcome creates it again. A role given while the bot is offline gets no welcome.
+
+### Get Featured
+
+Owner 2026-12-24. Code: `services/streamer_reach.py`.
+
+- Streamers never have to mention GamerHQ on stream. Who wants more reach presses **Get Featured** and chooses what
+  GamerHQ may do: show the stream on the GamerHQ Twitch, post clips on GamerHQ TikTok and YouTube, or both.
+- A private chat with the event team opens, so the consent is in writing. It needs a Streamer Card (for the link) and the
+  mapped Event Manager role. One open request per streamer, one per day, three per week, separate from slot requests.
+- The bot itself streams and posts nothing.
+- **Hidden until GamerHQ's own channels are known:** put the links into `data/support/gamerhq_channels.json`. Without a Twitch
+  link that choice is missing; without any link the button and its text are hidden. Then **Apply Template**.
+- Later, separate topic: how the team shows or joins a stream technically (OBS).
 
 ---
 

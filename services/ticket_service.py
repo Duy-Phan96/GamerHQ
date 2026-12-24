@@ -244,6 +244,36 @@ def event_request_payload(game, schedule, rhythm, description, level, streamer=F
     return encoded
 
 
+FEATURE_CHOICES = ('twitch', 'clips')
+
+
+def feature_request_payload(choices, link, note):
+    """A streamer's written OK to be featured, stored like an event request (owner 2026-12-24)."""
+    chosen = [choice for choice in FEATURE_CHOICES if choice in choices]
+    link, note = link.strip(), note.strip()
+    if not chosen or len(chosen) != len(set(choices)):
+        raise ValueError('Choose what GamerHQ may do.')
+    if not 1 <= len(link) <= 200 or any(char in link for char in '\r\n'):
+        raise ValueError('Set up your Streamer Card first.')
+    if len(note) > 300:
+        raise ValueError('Please shorten your note (max. 300 characters).')
+    encoded = json.dumps({'feature': chosen, 'link': link, 'note': note}, ensure_ascii=False, separators=(',', ':'))
+    if len(encoded) > 900:
+        raise ValueError('Please shorten your note.')
+    return encoded
+
+
+def feature_request_data(item):
+    """The saved Get Featured request, or None for every other ticket."""
+    if item['ticket_type'] != EVENT_REQUEST:
+        return None
+    try:
+        data = json.loads(item['description'])
+        return data if feature_request_payload(data['feature'], data['link'], data['note']) == item['description'] else None
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
 def event_request_data(description):
     """Decode a saved request; only the exact canonical encoding is accepted."""
     data = json.loads(description)
@@ -280,6 +310,15 @@ async def open_event_request(guild, actor, title, game, schedule, rhythm, descri
     payload = event_request_payload(game, schedule, rhythm, description, level,
                                     streamer_member(guild, member))
     return await open_ticket(guild, member, title, payload, 'LFG', ticket_type=EVENT_REQUEST)
+
+
+async def open_feature_request(guild, actor, choices, link, note):
+    """Private chat with the event team; the same access rules as an event request."""
+    member = event_request_member(guild, actor)
+    if not streamer_member(guild, member):
+        raise ValueError('Get Featured is for members with the Streamer role.')
+    return await open_ticket(guild, member, 'Get Featured', feature_request_payload(choices, link, note),
+                             'LFG', ticket_type=EVENT_REQUEST)
 
 
 def recruitment_key(guild, kind):
@@ -495,7 +534,8 @@ def marker(guild_id,ticket_id): return f'gamerhq:ticket:{guild_id}:{ticket_id}'
 def ticket_title(item):
     kind = item.get('ticket_type', 'GENERAL_SUPPORT')
     if kind == EVENT_REQUEST:
-        return f'# Event Request · #{item["id"]:04d}'
+        name = 'Get Featured' if feature_request_data(item) else 'Event Request'
+        return f'# {name} · #{item["id"]:04d}'
     if kind in TEAM_APPLICATIONS:
         return f'# {TEAM_APPLICATIONS[kind][0]} Application · #{item["id"]:04d}'
     return '# ' + REQUEST_COPY[kind][0] if kind in REQUEST_COPY else f'# 🎫 Support Ticket #{item["id"]:04d}'
@@ -505,6 +545,19 @@ def opening_text(item):
     assigned = f'<@{item["assigned_staff_id"]}>' if item['assigned_staff_id'] else 'Not assigned'
     unavailable = ' (left/unavailable)' if item['creator_left'] else ''
     kind = item.get('ticket_type', 'GENERAL_SUPPORT')
+    if kind == EVENT_REQUEST and (feature := feature_request_data(item)):
+        escape = lambda value: discord.utils.escape_markdown(discord.utils.escape_mentions(value))
+        labels = {'twitch': 'show my stream on the GamerHQ Twitch channel',
+                  'clips': 'post clips of my stream on GamerHQ TikTok and YouTube'}
+        return (f'{ticket_title(item)}\n\n'
+                f'Opened by: <@{item["creator_discord_id"]}>{unavailable}\n'
+                f'Assigned to: {assigned}\nStatus: {item["status"]}\n\n'
+                '**The streamer agrees that GamerHQ may:**\n'
+                + ''.join(f'- {labels[choice]}\n' for choice in feature['feature'])
+                + f'\n**Channel:** {feature["link"]}\n'
+                + (f'**Note:** {escape(feature["note"])}\n' if feature['note'] else '')
+                + '\nAn Event Manager plans the details with you here. Nothing is shown or posted before that. '
+                'Changed your mind? Write it here at any time.')
     if kind == EVENT_REQUEST:
         try:
             data = event_request_data(item['description'])
@@ -602,7 +655,8 @@ async def publish(guild,item, *, channel=None):
             if db.get_setting(f'ticket_opening:{guild.id}:{item["id"]}') != str(original.id):
                 raise ServerMessageError('Application pin mapping needs review.')
     else:
-        view = TicketActions(status=item['status'], event_request=event_request)
+        view = TicketActions(status=item['status'], event_request=event_request,
+                             feature=bool(feature_request_data(item)))
     message = await upsert_fixed_message(channel,setting_key=f'ticket_opening:{guild.id}:{item["id"]}',
         content=opening_text(item),allowed_mentions=discord.AllowedMentions.none(),view=view,pin=True,
         create_missing=not (item['ticket_type'] in TEAM_APPLICATIONS and item['opening_message_id']),
@@ -661,11 +715,14 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
         raise ValueError('Enter a subject (1–100 characters), description (1–900) and feature: Bot, LFG, Voice, Roles, Game Areas or Other.')
     if member.guild.id!=guild.id or member.bot:
         raise ValueError('Tickets are available to server members.')
+    # Get Featured and event requests share the type and its access, but not the limits.
+    feature = bool(feature_request_data(dict(ticket_type=ticket_type, description=description)))
     async with _user_locks.setdefault((guild.id,member.id),asyncio.Lock()):
         if ticket_type == EVENT_REQUEST:
             member = event_request_member(guild, member)
             try:
-                event_request_data(description)
+                if not feature:
+                    event_request_data(description)
                 valid = ( 1 <= len(subject.encode('utf-16-le')) // 2 <= 80
                          and not any(char in subject for char in '\r\n'))
             except (ValueError, KeyError, TypeError, AttributeError):
@@ -685,17 +742,19 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
         with db.connect() as conn:
             conn.execute('BEGIN IMMEDIATE')
             rows=conn.execute("SELECT * FROM support_tickets WHERE guild_id=? AND creator_discord_id=? AND ticket_type=? AND status!='CLOSED' ORDER BY id",(guild.id,member.id,ticket_type)).fetchall()
+            rows = [row for row in rows if bool(feature_request_data(dict(row))) == feature]
             if len(rows) >= (1 if ticket_type in TEAM_APPLICATIONS or ticket_type == EVENT_REQUEST else limit(guild)):
                 return dict(rows[0]),False
             same=next((r for r in rows if r['subject']==subject and r['description']==description and r['created_at']>=now-30),None)
             if same:return dict(same),False
             if ticket_type == EVENT_REQUEST:
                 recent = conn.execute(
-                    "SELECT created_at FROM support_tickets WHERE guild_id=? AND creator_discord_id=? "
+                    "SELECT created_at,ticket_type,description FROM support_tickets WHERE guild_id=? AND creator_discord_id=? "
                     "AND ticket_type=? AND created_at>=? ORDER BY created_at DESC",
                     (guild.id, member.id, EVENT_REQUEST, now - 7 * 86400)).fetchall()
+                recent = [row for row in recent if bool(feature_request_data(dict(row))) == feature]
                 if len(recent) >= 3 or (recent and recent[0]['created_at'] > now - 86400):
-                    raise ValueError('Please wait before opening another event request (one per day, three per week).')
+                    raise ValueError('Please wait before opening another request (one per day, three per week).')
             problem = creation_problem(guild, category)
             if problem:
                 raise ServerMessageError(problem)

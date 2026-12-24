@@ -1,4 +1,4 @@
-"""Owner-confirmed archive of merged channels and the guide in #streamer-lounge."""
+"""Owner-confirmed archive of merged channels and the pinned #streamer-lounge post."""
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -62,7 +62,8 @@ class ArchiveTests(unittest.IsolatedAsyncioTestCase):
         with patch('services.public_event_cards.records', return_value={'a': {'channelId': old.id}}):
             draft = archive.preview(self.guild, self.owner)
         self.assertEqual(draft['ready'], [])
-        self.assertEqual({ident for ident, _ in draft['waiting']}, {self.newbies.id, old.id, guide.id})
+        self.assertEqual({ident for ident, _ in draft['waiting']}, {self.newbies.id, old.id})
+        self.assertNotIn(guide.mention, archive.text(draft))  # Its own channel again since 2026-12-24.
         self.assertIn('Review System Messages', archive.text(draft))
         self.guild.system_channel = events
         self.assertEqual(self.names(archive.preview(self.guild, self.owner)), ['newbies', 'streamer-events'])
@@ -93,15 +94,17 @@ class LoungeGuideTests(unittest.IsolatedAsyncioTestCase):
         message.edit = AsyncMock(side_effect=edit)
         thread = SimpleNamespace(id=900, parent_id=lounge.id, archived=True, edit=AsyncMock(),
                                  fetch_message=AsyncMock(return_value=message))
-        self.assertFalse(area.guide_in_lounge(self.guild))
+        guide = self.guild.add_channel('📖・streamer-guide', self.streamers)
+        db.set_setting('managed_channel:1:streamer-guide', guide.id)
         with patch.object(self.guild, 'get_thread', lambda _: thread, create=True):
             await area.publish_guide(self.guild)
             await area.publish_guide(self.guild)
         message.edit.assert_awaited_once()
         thread.edit.assert_awaited_once()
-        self.assertTrue(message.content.startswith(area.GUIDE_HEADER))
+        self.assertIn(guide.mention, message.content)
+        self.assertEqual([b.label for b in message.components[0].children], ['Find Collab Partners'])
+        self.assertTrue(next(iter(guide.messages.values())).content.startswith(area.GUIDE_HEADER))
         self.assertLess(len(message.content), 2000)
-        self.assertTrue(area.guide_in_lounge(self.guild))
 
 
 if __name__ == '__main__':

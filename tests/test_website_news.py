@@ -76,7 +76,7 @@ class NewsTests(fixtures.Base):
         hidden.permissions_for.return_value = SimpleNamespace(view_channel=False)
         text = "{event-announcements} {public-events} {streamer-guide} {create-event} {Not a channel}"
         self.assertEqual(website_news.plain(self.guild, text),
-                         "#🎉・events #🎉・events #streamer-lounge #suggest-event {Not a channel}")
+                         "#🎉・events #🎉・events #streamer-guide #suggest-event {Not a channel}")
 
     def test_text_has_no_ids_and_no_member_names(self):
         private = self.text_channel(43, "staff")

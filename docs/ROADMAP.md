@@ -100,7 +100,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Search cards in develop (first version); German area later | After the release: **Apply Template** (button in the pinned streamer guide). [Notes](#streamer-collaborations) |
-| Next | **Streamer guide channel and streamer welcome** (owner 2026-12-24): own text channel `#streamer-guide` that shows streamers their benefits, and a welcome post when someone gets the Streamer role | — | Proposal, waiting for the owner's OK | [Notes](#streamer-guide-and-streamer-welcome) |
+| Next | **Streamer guide channel and streamer welcome** (owner 2026-12-24): own text channel `#streamer-guide` that shows streamers their benefits, and a welcome post when someone gets the Streamer role | #846 | Built, Staging check open | After the release: **Apply Template**. [Notes](#streamer-guide-and-streamer-welcome) |
 | Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Live with RC57 | Owner: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
@@ -278,24 +278,15 @@ Open: size ranges, minimum age, who looks after the projects.
 
 ## Streamer guide and streamer welcome
 
-Owner wish 2026-12-24, extends the [Streamer Hub](STREAMER_HUB.md). Not built yet.
+Owner wish 2026-12-24, extends the [Streamer Hub](STREAMER_HUB.md). **Built 2026-12-24, Staging check open.** The owner chose the welcome in `#streamer-lounge`.
 
-What the owner wants:
+- `#streamer-guide` is its own read-only channel again: benefits first, three steps, buttons. The pinned `#streamer-lounge` post is about the forum only. This reverses that part of the merge of 2026-12-22.
+- The bot welcomes everyone who gets the Streamer role in the post *New Streamers* in `#streamer-lounge` ([details](STREAMER_HUB.md#welcome-for-new-streamers)).
+- GamerHQ connects streamers in the background; they never have to mention it on stream. Who wants more reach presses **Get Featured** ([details](STREAMER_HUB.md#get-featured)). **Hidden until the owner gives the links of GamerHQ's Twitch, TikTok and YouTube.**
+- 🔊 Streamer Lounge and ➕ Create Streamer Voice: voice that only streamers and staff can see (owner 2026-12-24).
+- **Apply as Streamer** names the same benefits. An existing board shows the new text after **Reset to Default**.
 
-- A text channel `#streamer-guide`: easy to follow, shows streamers what they gain and where to find collabs, Streamer Card and slots.
-- A welcome message like the one in `#introductions` when someone gets the Streamer role: look around in `#streamer-guide`.
-- GamerHQ connects streamers in the background. They never have to mention on stream that they met here.
-- Who wants more reach talks to the Event Managers: GamerHQ can show the stream on its own Twitch and post content on its TikTok and YouTube, only if the streamer agrees.
-
-Proposal by Claude, **not confirmed by the owner**:
-
-- `#streamer-guide` is read-only and visible to streamers and staff. One message: benefits, three steps, reach, buttons. This reverses the merge into `#streamer-lounge` of 2026-12-22: reuse the old channel if it still exists and remove it from `services/channel_archive.py`.
-- The pinned `#streamer-lounge` post gets shorter, links to the guide and keeps **Find Collab Partners**.
-- New button **Get Featured**: the streamer chooses Twitch, clips or both; a private chat with the event team opens, so the consent is in writing.
-- The welcome goes into one lasting post "New Streamers" in `#streamer-lounge`, once per member, triggered by the role itself. No posts for existing streamers.
-- **Apply as Streamer** lists the same benefits.
-
-Before release: Staging check with **Apply Template** (channels and permissions change). Leave out the reach part until the GamerHQ channels exist.
+Before the release: **Apply Template** on Staging (channels and permissions change).
 
 Later, separate topic: how to show or join the streams technically (OBS).
 

@@ -464,13 +464,13 @@ class TeamApplicationActions(SafeView):
 
 
 class TicketActions(SafeView):
-    def __init__(self, *, status=None, event_request=False):
+    def __init__(self, *, status=None, event_request=False, feature=False):
         super().__init__(timeout=None)
         if event_request:
             self.take.label = 'Claim Request'
             self.wait.label = 'Request Changes'
             self.close.label = 'Close Request'
-        if status is not None and not event_request:
+        if status is not None and (feature or not event_request):
             # Rendered support tickets; the status-less registry view keeps
             # every persistent callback.
             self.remove_item(self.create_event)
@@ -512,6 +512,8 @@ class TicketActions(SafeView):
             item = bound_ticket(interaction)
             if not item or item['ticket_type'] != tickets.EVENT_REQUEST:
                 raise ValueError('Create Event is only available in event requests.')
+            if tickets.feature_request_data(item):
+                raise ValueError('This request is about being featured, not about an event.')
             if item['status'] == 'CLOSED':
                 raise ValueError('This request is closed.')
             tickets.authorize(interaction.guild, interaction.user, item, staff_only=True, event_request_actions=True)

@@ -123,11 +123,12 @@ An example of the current managed layout, with decorative channel prefixes omitt
 └─ AFK
 
 🎥 STREAMERS
-├─ streamer-calendar
-├─ streamer-events
+├─ streamer-schedule
 ├─ streamer-cards
 ├─ streamer-guide (streamers only)
-└─ streamer-lounge (forum, streamers only)
+├─ streamer-lounge (forum, streamers only)
+├─ Streamer Lounge (voice, streamers only)
+└─ Create Streamer Voice (streamers only)
 
 🎮 GAMES A–D / E–L / M–R / S–Z (each channel needs its game role)
 ├─ counter-strike-2
