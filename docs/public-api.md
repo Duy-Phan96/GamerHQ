@@ -199,6 +199,16 @@ Discord (`hosts/gamerhq/member_achievements.py`): `{"total", "earned", "hidden",
 `hidden` only counts the undiscovered hidden ones; their names are never sent. `progress` is
 `{"current", "target"}` for a locked achievement with a counter, otherwise `null`.
 
+### Dailies and XP history
+
+The member's own numbers, the same as **My Dailies** and **Recent XP** in Discord
+(`hosts/gamerhq/member_progress.py`). Never cached.
+
+| Route | Answer |
+| --- | --- |
+| `GET /public/v1/me/dailies` | `{"resetAt", "tasks": [{"key", "label", "value", "goal", "unit", "done", "xp"}], "bonus": {"xp", "done"}}`; only `{"tasks": []}` while Dailies are off. `unit` is `""` or `"min"` |
+| `GET /public/v1/me/xp-history?page=0` | `{"page", "more", "entries": [{"at", "source", "xp"}]}`, newest first, up to ten awards per page. `source` is the same label as in `sources` of `/public/v1/me`. A page that is not a number answers `400 invalid` |
+
 ### Member cards
 
 Same switch and sign-in (`hosts/gamerhq/member_cards.py`), so only signed-in members of the
