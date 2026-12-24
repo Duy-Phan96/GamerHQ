@@ -17,7 +17,9 @@ from aiohttp import web
 
 from database import db
 from database import member_profiles as store
-from hosts.gamerhq import member_achievements, member_cards, member_events, member_requests, member_vote, public_api
+from hosts.gamerhq import (
+    member_achievements, member_cards, member_events, member_legends, member_requests, member_vote, public_api,
+)
 from hosts.gamerhq.public_api import Refused
 from services import profile_directory_service as directory
 from services import role_service, website_consent
@@ -204,6 +206,7 @@ def add_routes(app, *, bot, guild_id, client_id):
     async def achievements(guild, member, _body):
         return await member_achievements.collection(bot, guild, member)
     app.router.add_get("/public/v1/me/achievements", route(achievements, write=False))
+    app.router.add_get("/public/v1/me/legends", route(member_legends.Legends(bot).read, write=False))
     app.router.add_get("/public/v1/me/vote", route(member_vote.read, write=False))
     cards = member_cards.Cards(bot)
     app.router.add_get("/public/v1/me/members", route(cards.read, write=False))

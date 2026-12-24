@@ -99,6 +99,18 @@ Streamer role who pressed **Card on Website** in the pinned `#streamer-lounge` p
 {"streamers": [{"name": "Example", "link": "https://twitch.tv/example", "games": "Rocket League", "when": "Wed, 8 PM CET", "about": "Relaxed ranked games."}]}
 ```
 
+`GET /public/v1/news`: the last 20 announcements, newest first (`services/website_news.py`). Only
+posts the owner sent through the bot to `#announcements`; the bot reads them from Discord, so an
+edit or a deletion there counts here too. Posts written by hand and the staff-only technical part
+are not included.
+
+```json
+{"news": [{"id": "release-1.0.0-beta.2-rc59", "title": "🎮 GamerHQ update", "text": "**New:** read #guide.", "publishedAt": "2026-12-24T19:00:00Z", "editedAt": null}]}
+```
+
+`text` is Markdown (bold, lists, links). Channel and role mentions are names, members are always
+"a member", times are UTC. `id` stays the same after an edit.
+
 ### Member profile
 
 Only with `GAMERHQ_PUBLIC_API_MEMBER_WRITES` (`hosts/gamerhq/member_api.py`). Every request
@@ -197,6 +209,29 @@ Discord (`hosts/gamerhq/member_achievements.py`): `{"total", "earned", "hidden",
 `hidden` only counts the undiscovered hidden ones; their names are never sent. `progress` is
 `{"current", "target"}` for a locked achievement with a counter, otherwise `null`.
 
+### Top 100 Legends
+
+`GET /public/v1/me/legends`: the same list as **Top 100 Legends** in Discord
+(`hosts/gamerhq/member_legends.py`), only for signed-in members of the server. No XP and no member
+IDs. The list is kept for 30 seconds.
+
+```json
+{
+  "rank": {"name": "Legend", "level": 100},
+  "level": 100,
+  "place": 2,
+  "entries": [
+    {"place": 1, "name": "Example", "level": 104, "isMe": false},
+    {"place": 2, "name": "Me", "level": 100, "isMe": true}
+  ]
+}
+```
+
+`rank` is the rank to reach (`null` while no ranks are set up), `level` and `place` are the
+member's own; `place` is `null` outside the list. `entries` has at most 100 rows, is empty until
+someone reaches the rank, and equal XP shares a place. `name` is `null` for a member who hid their
+card on the website; their place and level stay, and they still see their own name.
+
 ### Member cards
 
 Same switch and sign-in (`hosts/gamerhq/member_cards.py`), so only signed-in members of the
@@ -220,9 +255,9 @@ Errors use `{"code", "message"}`: `401 unauthorized` (website secret),
 Add a field only if every visitor of the website may see it. Member IDs,
 Discord channel, message and event IDs, private events and the names of participants or
 hosts stay out. The routes under `/public/v1/me` are the exception: they answer only the member
-they are about, and member cards only to signed-in members.
+they are about, and member cards and the Top 100 Legends only to signed-in members.
 
-Member names appear only on the leaderboard and on streamer cards, and only with the
+For everyone on the internet, member names appear only on the leaderboard and on streamer cards, and only with the
 member's own consent for the website (owner 2026-12-22). Each of the two is a separate
 choice, and both are separate from what is visible inside Discord. Consent is stored in the
 settings `website_consent:leaderboard:<guild>` and `website_consent:streamer:<guild>` as

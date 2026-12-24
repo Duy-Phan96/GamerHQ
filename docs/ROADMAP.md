@@ -359,6 +359,11 @@ the same private ticket. No e-mail addresses are collected (owner 2026-12-24).
 
 Next: language flags for events and streamers, once the public API provides them (#801).
 
+Built 2026-12-24, Staging check open: **Top 100 Legends and news for the app and the website**
+(`/public/v1/me/legends`, `/public/v1/news`, see [public-api.md](public-api.md)). Legends show place,
+name and level to signed-in members only; news are the announcements sent through the bot.
+Host-only. The app and the website still have to show them.
+
 Still open from the first proposal: Dailies and XP history, editing the own streamer card.
 Not planned: Discord messages on the website; a link opens Discord in a new tab (owner 2026-12-23).
 

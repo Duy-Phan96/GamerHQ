@@ -25,6 +25,7 @@ from aiohttp import ClientSession, ClientTimeout, web
 from database import db
 from services import (
     event_calendar, progression_member_ui, progression_ranks, streamer_area, website_leaderboard,
+    website_news,
 )
 
 log = logging.getLogger(__name__)
@@ -88,8 +89,13 @@ async def streamers(runtime, guild):
     return {"streamers": streamer_area.website_streamers(guild)}
 
 
+async def news(runtime, guild):
+    """Announcements the owner sent through the bot, without the staff-only technical part."""
+    return {"news": await website_news.read(guild)}
+
+
 ROUTES = {"/public/v1/events": events, "/public/v1/games": games, "/public/v1/leaderboard": leaderboard,
-          "/public/v1/streamers": streamers}
+          "/public/v1/streamers": streamers, "/public/v1/news": news}
 
 
 def _error(status, code, message):
