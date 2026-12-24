@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 import discord
 
 from database import db
-from services import progression_structure as structure
+from services import progression_board as board, progression_structure as structure
 
 
 class Role:
@@ -468,13 +468,39 @@ class PolicyTests(unittest.TestCase):
         cfg['xpSources']['chat'] = {'enabled': True, 'xp': 3, 'cooldownMinutes': 5, 'dailyCap': 120}
         cfg['achievements'].append({'id': 'server-booster', 'repeatable': False})
         sources, achievements, notes = structure.planned_policy(cfg)
-        self.assertEqual(sources['chat'], {'enabled': True, 'xp': 3, 'cooldownMinutes': 10, 'dailyCap': 30})
-        self.assertEqual(sources['voice']['dailyCap'], 120)
+        self.assertEqual(sources['chat'], {'enabled': True, 'xp': 3, 'cooldownMinutes': 10,
+                                           'dailyCap': board.NO_DAILY_LIMIT})
+        self.assertEqual(sources['voice']['dailyCap'], board.NO_DAILY_LIMIT)
         self.assertTrue(achievements[-1]['repeatable'])
-        self.assertEqual(len(notes), 3)
+        self.assertEqual(sources['dailies']['dailyCap'], 100)
+        self.assertEqual(len(notes), 4)
         self.assertEqual(cfg['xpSources']['chat']['xp'], 3)
         again = dict(cfg, xpSources=sources, achievements=achievements)
         self.assertEqual(structure.planned_policy(again)[2], [])
+
+    def test_event_values_with_a_limit_of_one_award_are_corrected(self):
+        """Live finding 2026-12-24: the Skill had filled a missing limit with the XP of one award."""
+        cfg = config()
+        cfg['xpSources'] = {'lfgParticipation': {'enabled': True, 'xp': 25, 'dailyCap': 25},
+                            'eventHost': {'enabled': True, 'xp': 40, 'dailyCap': 40},
+                            'communityEvent': {'enabled': True, 'xp': 50, 'dailyCap': 50},
+                            'dailies': {'enabled': True, 'xp': 10, 'dailyCap': 100}}
+        sources, achievements, _ = structure.planned_policy(cfg)
+        self.assertEqual([sources[key]['xp'] for key in ('lfgParticipation', 'eventHost', 'communityEvent')],
+                         [40, 50, 75])
+        after = dict(cfg, xpSources=sources, achievements=achievements)
+        self.assertEqual(structure.planned_policy(after)[2], [])
+        self.assertNotIn('/day', structure.info_text(after))
+
+    def test_balanced_values_lose_only_their_limit_and_owner_limits_stay(self):
+        cfg = config()
+        cfg['xpSources'] = {'lfgParticipation': {'enabled': True, 'xp': 40, 'dailyCap': 80},
+                            'eventHost': {'enabled': True, 'xp': 50, 'dailyCap': 100},
+                            'communityEvent': {'enabled': True, 'xp': 50, 'dailyCap': 500},
+                            'dailies': {'enabled': True, 'xp': 10, 'dailyCap': 100}}
+        sources = structure.planned_policy(cfg)[0]
+        self.assertEqual([(sources[key]['xp'], board.daily_limit(sources[key])) for key in
+                          ('lfgParticipation', 'eventHost', 'communityEvent')], [(40, None), (50, None), (50, 500)])
 
     def test_default_boost_xp_becomes_2500_once(self):
         cfg = config()
@@ -492,11 +518,12 @@ class PolicyTests(unittest.TestCase):
                    appreciationXp={'enabled': True, 'epoch': 5, 'xp': 5, 'dailyCap': 100})
         updates, notes = structure.planned_balance(cfg)
         self.assertEqual(updates['levelCurve'], dict(structure.NEW_CURVE, unlimited=True))
-        self.assertEqual(updates['appreciationXp'], {'enabled': True, 'epoch': 5, 'xp': 5, 'dailyCap': 25})
+        self.assertEqual(updates['appreciationXp'], {'enabled': True, 'epoch': 5, 'xp': 5,
+                                                      'dailyCap': board.NO_DAILY_LIMIT})
         self.assertEqual(len(notes), 3)
         self.assertEqual(structure.planned_balance(dict(cfg, **updates)), ({}, []))
         own = dict(cfg, levelCurve={'base': 50, 'linear': 20, 'quadratic': 2, 'maxLevel': 80},
-                   appreciationXp={'enabled': True, 'epoch': 5, 'xp': 10, 'dailyCap': 100})
+                   appreciationXp={'enabled': True, 'epoch': 5, 'xp': 10, 'dailyCap': 60})
         self.assertEqual(structure.planned_balance(own), ({}, []))
         self.assertEqual(structure.planned_balance({}), ({}, []))
 
@@ -510,9 +537,9 @@ class PolicyTests(unittest.TestCase):
             self.assertEqual(structure.planned_balance({'levelCurve': dict(structure.NEW_CURVE, **own)}), ({}, []))
 
     def test_guide_names_the_level_range_that_is_configured(self):
-        for curve, expected in (({'maxLevel': 100}, '(1–100)'), ({'maxLevel': 80, 'unlimited': False}, '(1–80)'),
-                                ({'maxLevel': 100, 'unlimited': True}, '(no limit)')):
-            self.assertIn(f'**level** {expected}', structure.info_text(dict(config(), levelCurve=curve)))
+        for curve, expected in (({'maxLevel': 100}, ' (1–100), your'), ({'maxLevel': 80, 'unlimited': False}, ' (1–80), your'),
+                                ({'maxLevel': 100, 'unlimited': True}, ', your')):
+            self.assertIn(f'**level**{expected}', structure.info_text(dict(config(), levelCurve=curve)))
 
     def test_new_curve_never_costs_a_level(self):
         def total(level, curve):

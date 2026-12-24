@@ -526,7 +526,7 @@ class EventPreviewView(discord.ui.View):
             view = SettingsView(self.builder)
             await interaction.response.edit_message(content=view.content(), view=view)
 
-    @discord.ui.button(label="Game", style=discord.ButtonStyle.secondary, row=2)
+    @discord.ui.button(label="Game & Language", style=discord.ButtonStyle.secondary, row=2)
     async def game(self, interaction, button):
         if await self.interaction_check(interaction):
             view = GameView(self.builder)
@@ -553,9 +553,63 @@ class GameView(DraftPage):
 
         selector.callback = choose
         self.add_item(selector)
+        self.languages = builder.languages  # None = never chosen for this event
+        self.add_language_select(0, "Main language", "No language")
+        self.add_language_select(1, "Second language (optional)", "No second language")
+
+    def add_language_select(self, position, placeholder, empty):
+        from services.event_languages import LANGUAGES
+        shown = self.spoken()
+        current = shown[position] if len(shown) > position else ""
+        select = discord.ui.Select(placeholder=placeholder, options=[
+            discord.SelectOption(label=empty, value="none"),
+            *(discord.SelectOption(label=f"{name} ({own})" if own != name else name, value=code, emoji=flag,
+                                   default=code == current) for code, (flag, name, own) in LANGUAGES.items())])
+
+        async def choose(interaction):
+            if not await self.interaction_check(interaction):
+                return
+            chosen = "" if select.values[0] == "none" else select.values[0]
+            pair = [*self.spoken(), "", ""][:2]
+            if position == 0:
+                # Without a main language there is no second one either.
+                pair = [chosen, pair[1] if chosen else ""]
+            elif chosen and not pair[0]:
+                return await interaction.response.send_message("Choose the main language first.", ephemeral=True)
+            else:
+                pair[1] = chosen
+            from services.event_languages import clean
+            self.languages = clean(pair)
+            for child, value in zip(self.language_selects, [*self.languages, "", ""]):
+                for option in child.options:
+                    option.default = option.value == value
+            await interaction.response.edit_message(content=self.content(), view=self)
+
+        select.callback = choose
+        self.add_item(select)
+        self.language_selects = [*getattr(self, "language_selects", ()), select]
+
+    def spoken(self):
+        """The choice on this page, else what the event shows already (streamer card)."""
+        return self.languages if self.languages is not None else self.builder.spoken()
+
+    async def finish(self, interaction, *, apply):
+        if apply and await self.interaction_check(interaction):
+            self.builder.languages = self.languages
+            if self.draft.get("game") != self.original.get("game"):
+                from services.event_game_link import match_game
+                game = match_game(self.draft.get("game")) if self.draft.get("game") else None
+                self.builder.game_role = int(game["role_id"]) if game else None
+        elif apply:
+            return
+        await super().finish(interaction, apply=apply)
 
     def content(self):
-        return f"# Game\n\n**Selected:** {safe(self.draft.get('game') or 'No game')}\n\nUse Title to enter a custom game."
+        from services.event_languages import label
+        return (f"# Game & Language\n\n**Game:** {safe(self.draft.get('game') or 'No game')}\n"
+                f"**Language:** {label(self.spoken()) or 'Not set'}\n\n"
+                "Members see both on the event card and in the calendar. The first language is the main one. "
+                "Use Title & Details to type any other game.")
 
 
 class SkillEventEditor(discord.ui.View):
@@ -588,6 +642,11 @@ class SkillEventEditor(discord.ui.View):
             from services import event_game_link
             self.game_role = event_game_link.get(guild_id, event_id)
         self.original_game_role = self.game_role
+        self.languages = None
+        if event_id and guild_id:
+            from services import event_languages
+            self.languages = event_languages.get(guild_id, event_id)
+        self.original_languages = self.languages
         self.rebuild()
 
     # Transient presentation properties expected by the existing builder controls.
@@ -634,6 +693,22 @@ class SkillEventEditor(discord.ui.View):
             return f"<#{self.voice_place}> (existing channel)"
         return "On" if self.draft.get("voiceEnabled") else "Off"
 
+    def spoken(self):
+        """Languages members will see; official events fall back to the host's streamer card."""
+        if self.languages is not None or not self.guild_id:
+            return self.languages or ()
+        from services.event_languages import of_streamer
+        return of_streamer(self.guild_id, self.owner_id) if self.draft.get("official") is True else ()
+
+    def game_text(self):
+        if self.draft.get("game"):
+            return f"{safe(self.draft['game'], 100)}{self.game_channel_note()}"
+        return "Not set · add it under Title & Details"
+
+    def language_text(self):
+        from services.event_languages import label
+        return label(self.spoken()) or "Not set · Preview → Game & Language"
+
     def cohost_text(self):
         hosts = list(getattr(self, "cohosts", None) or ())
         return f"**👥 Co-hosts:** {', '.join(f'<@{h}>' for h in hosts)}\n" if hosts else ""
@@ -662,7 +737,7 @@ class SkillEventEditor(discord.ui.View):
         return (f"# 📅 {'Edit' if self.event_id else 'Create'} GamerHQ Event\n\n"
             f"**📝 Title:** {safe(self.title, 100)}\n"
             + ("🏆 **Official GamerHQ Event**\n" if self.draft.get("official") is True else "")
-            + (f"**Game:** {safe(self.draft['game'], 100)}{self.game_channel_note()}\n" if self.draft.get("game") else "")
+            + f"**🎮 Game:** {self.game_text()}\n**💬 Language:** {self.language_text()}\n"
             + (f"{safe(self.draft['description'], 180)}\n" if self.draft.get("description") else "")
             + f"**📅 Date:** {safe(date)}\n**🕐 Time:** {self._display_time()} · {safe(self.timezone_name)}\n"
             f"**👥 Players:** {self.max_players}\n**🔁 Repeat:** {self.recurrence_label()}\n"
@@ -794,13 +869,16 @@ class SkillEventEditor(discord.ui.View):
                 if self.game_role != self.original_game_role and getattr(interaction, "guild", None) is not None:
                     from services import event_game_link
                     event_game_link.set_role(interaction.guild.id, event["id"], self.game_role)
+                if self.languages != self.original_languages and getattr(interaction, "guild", None) is not None:
+                    from services import event_languages
+                    event_languages.set_languages(interaction.guild.id, event["id"], self.languages)
                 synchronized = False
                 try:
                     synced = await api(interaction, "reconcile", {"eventId": event["id"]})
                     synchronized = True
                     message = "Event saved and its persistent area synchronized." if event.get("config", {}).get("chatEnabled", True) else "Event saved. Event chat is off."
                     if synced and synced.get("publicCard") == "PUBLISHED":
-                        message += " Public event card published in Looking for Group."
+                        message += " The public event card is up to date in the events channel."
                     elif synced and synced.get("publicCard") == "NO_OPEN_OCCURRENCE":
                         message += " No upcoming public occurrence to publish."
                 except Exception as error:

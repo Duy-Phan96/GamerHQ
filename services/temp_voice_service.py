@@ -109,6 +109,7 @@ def forget(channel_id):
     db.remove_temp_voice(channel_id)
     db.set_setting(f'temp_voice_lock:{channel_id}', '')
     db.set_setting(block_key(channel_id), '')
+    db.set_setting(private_key(channel_id), '')
 
 
 async def restrict_legacy_owner(channel):
@@ -172,6 +173,102 @@ def review_block(guild, actor, channel_id, target_id):
     return member
 
 
+def private_key(channel_id):
+    return f'temp_voice_private:{channel_id}'
+
+
+def private_state(channel_id):
+    """Saved original role visibility and the member grants added while private."""
+    raw = db.get_setting(private_key(channel_id))
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw)
+    except (ValueError, TypeError):
+        raise ValueError('Saved private-room state needs staff review.')
+    roles, members = data.get('roles') if isinstance(data, dict) else None, data.get('members') if isinstance(data, dict) else None
+    if (not isinstance(roles, dict) or not isinstance(members, list)
+            or any(not str(k).isdecimal() or (v is not None and type(v) is not bool) for k, v in roles.items())
+            or any(not str(m).isdecimal() for m in members)):
+        raise ValueError('Saved private-room state needs staff review.')
+    return {'roles': roles, 'members': [str(m) for m in members]}
+
+
+def save_private(channel_id, state):
+    db.set_setting(private_key(channel_id), json.dumps(state) if state else '')
+
+
+def is_private(channel_id):
+    return private_state(channel_id) is not None
+
+
+async def grant_private_access(channel, member, state, reason):
+    """Let one invited member see and join a private room; remembered for Make Public."""
+    overwrite = channel.overwrites_for(member)
+    if overwrite.view_channel is True and overwrite.connect is not False:
+        return
+    if str(member.id) not in state['members']:
+        state['members'].append(str(member.id))
+        # Store before the edit so Make Public can always remove the grant.
+        save_private(channel.id, state)
+    overwrite.view_channel = True
+    if overwrite.connect is None:
+        overwrite.connect = True
+    await channel.set_permissions(member, overwrite=overwrite, reason=reason)
+
+
+async def make_private(guild, channel, row, reason):
+    """Hide the room from everyone except its owner, current occupants, invitees and staff."""
+    state = private_state(channel.id)
+    music, _ = resolve_music_role(guild, persist=False)
+    overwrites = dict(channel.overwrites)
+    if state is None:
+        state = {'roles': {}, 'members': []}
+        for target in {guild.default_role} | {r for r in guild.roles if r in overwrites}:
+            if target == music or is_staff(target):
+                continue
+            state['roles'][str(target.id)] = channel.overwrites_for(target).view_channel
+        save_private(channel.id, state)
+    for target in guild.roles:
+        if str(target.id) in state['roles']:
+            overwrite = channel.overwrites_for(target)
+            overwrite.view_channel = False
+            overwrites[target] = overwrite
+    if music in channel.overwrites:
+        overwrites = with_music_access(guild, overwrites, parent=channel.category)
+    await channel.edit(overwrites=overwrites, reason=reason)
+    for member in list(channel.members):
+        if member.id != row['host_id'] and not member.bot and str(member.id) not in blocks(channel.id):
+            await grant_private_access(channel, member, state, reason)
+
+
+async def make_public(guild, channel, reason):
+    state = private_state(channel.id)
+    if state is None:
+        return False
+    overwrites = dict(channel.overwrites)
+    for target in guild.roles:
+        if str(target.id) in state['roles']:
+            overwrite = channel.overwrites_for(target)
+            overwrite.view_channel = state['roles'][str(target.id)]
+            overwrites[target] = overwrite
+    for member_id in state['members']:
+        member = guild.get_member(int(member_id))
+        if member is None or member not in overwrites:
+            continue
+        overwrite = channel.overwrites_for(member)
+        overwrite.view_channel = None
+        if overwrite.connect is True:
+            overwrite.connect = None
+        if overwrite.is_empty():
+            overwrites.pop(member, None)
+        else:
+            overwrites[member] = overwrite
+    await channel.edit(overwrites=overwrites, reason=reason)
+    save_private(channel.id, None)
+    return True
+
+
 _invite_cooldowns = {}
 
 
@@ -188,24 +285,29 @@ def reserve_invitation(guild_id, actor_id, target_id):
     _invite_cooldowns[keys[1]] = now + 300
 
 
-async def notify_player(guild, actor, channel, member):
+async def notify_player(guild, actor, channel, member, *, granted=False):
     if member.bot or member.id == actor.id:
         raise ValueError('Select another server member.')
     permissions = channel.permissions_for(member)
-    if not permissions.view_channel or not permissions.connect:
+    if not granted and (not permissions.view_channel or not permissions.connect):
         raise ValueError('This player cannot currently join the room. Review its access settings first.')
     if str(member.id) in blocks(channel.id):
         raise ValueError('Unblock this player before inviting them.')
-    reserve_invitation(guild.id, actor.id, member.id)
+    if not granted:
+        reserve_invitation(guild.id, actor.id, member.id)
     try:
         await member.send(
             f'You have been invited to a temporary voice room by a member of {guild.name}.\n'
             f'https://discord.com/channels/{guild.id}/{channel.id}',
             allowed_mentions=discord.AllowedMentions.none())
     except discord.Forbidden:
+        if granted:
+            return '✅ Player can now see and join this private room. Their DMs are closed, so share the room link.'
         return 'Could not deliver a private invitation. Share the room link manually.'
     except (discord.HTTPException, TimeoutError):
         return 'Invitation delivery could not be confirmed. Please do not retry immediately.'
+    if granted:
+        return '✅ Player can now see and join this private room. Invitation sent.'
     return '✅ Private voice invitation sent.'
 
 
@@ -315,11 +417,26 @@ async def act(guild, actor, channel_id, action, value=None):
             if member is None or member.guild.id != guild.id:
                 raise ValueError('Select a current server member.')
             if action == 'invite':
+                state = private_state(channel.id)
+                if state is not None and not member.bot and member.id != actor.id:
+                    if str(member.id) in blocks(channel.id):
+                        raise ValueError('Unblock this player before inviting them.')
+                    reserve_invitation(guild.id, actor.id, member.id)
+                    await grant_private_access(channel, member, state, reason)
+                    return await notify_player(guild, actor, channel, member, granted=True)
                 return await notify_player(guild, actor, channel, member)
             result = await apply_exclusion(guild, row, channel, member, action, reason)
             log.warning('GamerHQ voice timestamp=%s actor=%s channel=%s action=%s target=%s',
                         int(time.time()), actor.id, channel.id, action, member.id)
             return result
+        elif action == 'private':
+            await make_private(guild, channel, row, reason)
+            return ('🔒 Room is now private. Only you, people already inside, staff and players you '
+                    'invite can see and join it. Use **Invite a player** to add someone.')
+        elif action == 'public':
+            if not await make_public(guild, channel, reason):
+                return 'This room is already public.'
+            return '🔓 Room is public again. Everyone who could see it before can see and join it.'
         elif action == 'close':
             await channel.delete(reason=reason)
             forget(channel.id)

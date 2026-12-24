@@ -2,6 +2,12 @@
 
 _Owner direction clarified 2026-12-03; actionable plan, not a claim that all checks passed._
 
+## Channel layout cleanup — owner decision 2026-12-22
+
+Planned: ten clearly named categories, one `#events` channel, one `#streamer-schedule`.
+Channels are renamed and moved, never recreated. Target layout, rules and PR split:
+[ROADMAP.md](../ROADMAP.md#channel-layout-cleanup). Next gate: owner OK on the plan.
+
 ## Events V2 + Streamer Hub — high priority (owner 2026-12-17)
 
 Owner direction: the event team (admins, Event Managers) creates events; members

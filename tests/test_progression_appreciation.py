@@ -3,17 +3,18 @@ and Progression 0.4.0 Skill code, with in-memory storage and Discord fakes.
 
 Offline only: this proves the Host/Skill dataflow, not live Discord behaviour.
 """
+import asyncio
 from copy import deepcopy
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import discord
 
 from database import db
-from services import progression_appreciation as bridge
+from services import profile_thanks, progression_appreciation as bridge
 
 try:
     from gamerhq_skill_event_manager.skill import EventManagerSkill
@@ -100,6 +101,7 @@ class Runtime:
         handlers = {"progression.get-config.v1": self.xp_skill.get_config,
                     "progression.appreciation-award.v1": self.xp_skill.record_appreciation_receipt,
                     "progression.appreciation-setup.v1": self.xp_skill.appreciation_setup,
+                    "progression.member-status.v1": self.xp_skill.member_status,
                     "progression.achievement-collection.v1": self.xp_skill.achievement_collection}
         return await handlers[contract_id](ctx, payload)
 
@@ -251,6 +253,98 @@ class SayThanksEndToEndTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(data["giverSeconds"], 3600 - 60)  # 30 + 29 paired minutes
         result = await bridge.accept(self.bot, self.guild, "raid", START, 11, [22])
         self.assertFalse(result["results"][0]["accepted"])
+
+
+@unittest.skipUnless(SKILLS, "Say Thanks Skill packages are not installed")
+class ProfileThanksTests(unittest.IsolatedAsyncioTestCase):
+    """Owner 24.12.: Say Thanks on member cards and profiles, once a day per member."""
+    setUp, tearDown = SayThanksEndToEndTests.setUp, SayThanksEndToEndTests.tearDown
+    seed_event, connect = SayThanksEndToEndTests.seed_event, SayThanksEndToEndTests.connect
+    fetch_member = SayThanksEndToEndTests.fetch_member
+
+    async def asyncSetUp(self):
+        self.connect(11, 22, 33, bot_ids=(77,))
+        await bridge.set_enabled(self.bot, GUILD, True, now=EPOCH)
+
+    async def thank(self, giver, recipient, now=START):
+        return await profile_thanks.send(self.bot, self.guild, self.members[giver], recipient, now=now)
+
+    def xp(self, ident):
+        return self.runtime.stores["progression"].data[f"member.v1:{ident}"]
+
+    async def test_once_a_day_per_member_with_xp_achievements_and_stats(self):
+        self.assertEqual(await self.thank(11, 22), 5)
+        with self.assertRaisesRegex(profile_thanks.ThanksError, "already thanked"):
+            await self.thank(11, 22, START + 60)
+        self.assertEqual(await self.thank(11, 33), 5)
+        self.assertEqual(await self.thank(22, 11), 5)
+        self.assertEqual(await self.thank(11, 22, START + 86400), 5)
+        self.assertEqual((self.xp(11)["sourceXp"]["sayThanks"], self.xp(33)["totalXp"]), (15, 0))
+        self.assertTrue(any("Thank You" in dm for dm in self.members[22].dms))
+        self.assertEqual(await bridge.member_stats(self.bot, GUILD, 11),
+                         {"given": 3, "received": 1, "distinctRecipients": 2, "distinctGivers": 1})
+
+    async def test_refused_achievement_dm_does_not_hide_the_thanks(self):
+        # Staging 24.12.: two-server mode refuses DMs with GuildAdmissionError (a PermissionError).
+        with patch.object(Member, "send", side_effect=PermissionError("no guild resource")):
+            self.assertEqual(await self.thank(11, 22), 5)
+
+    async def test_day_changes_at_berlin_midnight(self):
+        midnight = profile_thanks.next_reset(START)
+        await self.thank(11, 22, midnight - 1)
+        self.assertEqual(await self.thank(11, 22, midnight), 5)
+
+    async def test_switching_off_and_on_does_not_allow_a_second_thanks(self):
+        await self.thank(11, 22)
+        await bridge.set_enabled(self.bot, GUILD, False)
+        with self.assertRaisesRegex(profile_thanks.ThanksError, "not enabled"):
+            await self.thank(11, 33)
+        await bridge.set_enabled(self.bot, GUILD, True, now=START + 10)
+        with self.assertRaisesRegex(profile_thanks.ThanksError, "already thanked"):
+            await self.thank(11, 22, START + 20)
+        self.assertEqual(await self.thank(11, 33, START + 20), 5)
+
+    async def test_never_yourself_bots_or_former_members(self):
+        for recipient, reason in ((11, "yourself"), (77, "Bots")):
+            with self.assertRaisesRegex(profile_thanks.ThanksError, reason):
+                await self.thank(11, recipient)
+        gone = discord.NotFound(SimpleNamespace(status=404, reason="Not Found"), {"code": 10007, "message": "x"})
+        with patch.object(self.guild, "fetch_member", side_effect=gone), \
+                self.assertRaisesRegex(profile_thanks.ThanksError, "no longer"):
+            await self.thank(11, 99)
+
+    async def test_double_click_and_lost_answer_count_once(self):
+        results = await asyncio.gather(self.thank(11, 22), self.thank(11, 22), return_exceptions=True)
+        self.assertEqual([r for r in results if r == 5], [5])
+        call, lost = self.runtime.call_management, []
+
+        async def lose_answer(**kwargs):
+            result = await call(**kwargs)
+            if kwargs["contract_id"] == bridge.AWARD:
+                lost.append(result)
+                raise RuntimeError("lost response")
+            return result
+        with patch.object(self.runtime, "call_management", lose_answer), \
+                self.assertRaisesRegex(profile_thanks.ThanksError, "try again"):
+            await self.thank(11, 33)
+        self.assertEqual(len(lost), 2)
+        self.assertEqual(await self.thank(11, 33, START + 30), 5)  # reports the XP already given
+        self.assertEqual(self.xp(11)["totalXp"], 10)
+
+    async def test_button_answers_privately_and_never_pings(self):
+        button = profile_thanks.ProfileThanksButton
+        self.assertIsNotNone(profile_thanks.view(GUILD, 22))
+        match = button.__discord_ui_compiled_template__.fullmatch("gamerhq:profile-thanks:22")
+        item = await button.from_custom_id(None, None, match)
+        giver = MagicMock(spec=discord.Member, id=11, bot=False)
+        interaction = SimpleNamespace(client=self.bot, guild=self.guild, user=giver,
+                                      response=SimpleNamespace(defer=AsyncMock()),
+                                      followup=SimpleNamespace(send=AsyncMock()))
+        await item.callback(interaction)
+        text, kwargs = interaction.followup.send.await_args.args[0], interaction.followup.send.await_args.kwargs
+        self.assertIn("Thanks sent to <@22>. **+5 XP**", text)
+        self.assertTrue(kwargs["ephemeral"])
+        self.assertEqual(kwargs["allowed_mentions"].to_dict(), {"parse": []})
 
 
 class SamplerTests(unittest.TestCase):

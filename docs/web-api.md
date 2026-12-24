@@ -4,6 +4,11 @@ The Host Web API is a thin authenticated transport over
 `GamerHQWebPlatformService`. It does not own Skill state, configuration, or a
 second database.
 
+The public website uses a different, read-only listener: [public-api.md](public-api.md).
+
+New to GamerHQ? Read the [platform overview](PLATFORM_OVERVIEW.md) first: it explains
+the product, the data and what this API does not cover yet.
+
 ## Boundary
 
 ```text
@@ -55,12 +60,36 @@ This header is trusted only because the request itself is authenticated as the
 server-side BFF. The browser must never be allowed to set or forward this value
 directly to the Host API.
 
+For actions of a signed-in person the BFF also sends their Discord user ID:
+
+```http
+X-GamerHQ-Actor-Id: 123456789
+```
+
+The Host checks that this person is a member of the server and, for everything except
+the member event contracts below, that they may manage it. Without the header a call
+counts as a trusted service call, so the BFF must always send it for browser requests
+and must never copy it from the browser.
+
+### Contracts an ordinary member may call
+
+`event-manager.my-events.v1`, `event-manager.attendance-plan.v1`,
+`event-manager.attendance-save.v1`, `event-manager.invitations.v1` and
+`event-manager.invite-response.v1`. All other contracts need a server manager. Event
+voice, reminders, invitation delivery, lobbies, applications, official events,
+completion, Say Thanks and the achievement catalogue setup are Discord-only and
+answer `403` with the code `guild_forbidden` (`hosts/gamerhq/web_platform.py`).
+
 ## V1 routes
 
 - `GET /api/v1/me/servers`
 - `GET /api/v1/servers/{guildId}/skills`
 - `GET /api/v1/servers/{guildId}/skills/{skillId}`
 - `GET /api/v1/servers/{guildId}/skills/{skillId}/management-schema`
+- `GET /api/v1/servers/{guildId}/skills/{skillId}/deployments`
+- `POST /api/v1/servers/{guildId}/skills/{skillId}/install`
+- `GET /api/v1/servers/{guildId}/resources/channels`
+- `GET /api/v1/servers/{guildId}/resources/roles`
 - `POST /api/v1/servers/{guildId}/skills/{skillId}/management/{contractId}`
 - `PUT /api/v1/servers/{guildId}/skills/{skillId}/enabled`
 

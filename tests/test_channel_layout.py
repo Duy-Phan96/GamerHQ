@@ -169,6 +169,25 @@ class LayoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(failed, [])
         self.assertIs(self.channels['faq'].category, self.categories['help-feedback'])
 
+    async def test_new_category_is_placed_once_and_only_it_moves(self):
+        await self.apply()
+        old = [name for name, _ in self.tree()]
+        category = self.guild.add_category('🎲 MINIGAMES')  # Discord appends it below STAFF
+        db.set_setting('managed_category:1:minigames', category.id)
+        self.assertEqual([name for name, _ in self.tree()][-1], '🎲 MINIGAMES')
+        self.assertTrue(layout.pending_new(self.guild, 'minigames', '🎲 MINIGAMES'))
+        changed, failed = [], []
+        await layout.place_new(self.guild, 'minigames', changed, failed, actor_id=7)
+        self.assertEqual((failed, len(changed)), ([], 1))
+        names = [name for name, _ in self.tree()]
+        self.assertEqual(names[names.index('🏆 EVENTS') + 1], '🎲 MINIGAMES')
+        self.assertEqual([name for name in names if name != '🎲 MINIGAMES'], old)
+        # The owner moves it afterwards: the step never touches it again.
+        category.position = 99
+        await layout.place_new(self.guild, 'minigames', changed, failed, actor_id=7)
+        self.assertEqual(category.position, 99)
+        self.assertEqual(layout.pending_new(self.guild, 'minigames', '🎲 MINIGAMES'), [])
+
 
 class NameTests(unittest.TestCase):
     def test_old_and_new_names_are_the_same_resource(self):

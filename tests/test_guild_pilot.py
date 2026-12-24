@@ -469,8 +469,24 @@ def test_protected_startup_checks_every_guild_before_touching_application(pilot)
         assert route.path == "/guilds/{guild_id}"
         return {"id": guild, "owner_id": "21"}
 
+    for guild_id in (1, 2):
+        with store.scope(guild_id), db.connect() as conn:
+            conn.execute("DELETE FROM games")
+            conn.execute("INSERT INTO games(name,emoji,display_group,active,selectable,role_id) "
+                         "VALUES('Minecraft','x','x',1,1,?)", (guild_id,))
+            conn.execute("INSERT INTO deleted_games(name_key) VALUES('raft')")
+
     async def prepare():
         assert db.get_setting("customer") == "1"
+        assert len(db.get_all_games()) > 200
+
+    def check_catalogs(seeded):
+        for guild_id in (1, 2):
+            with store.scope(guild_id):
+                games = {row["name"]: row for row in db.get_all_games()}
+                assert (len(games) > 200) is seeded and "Raft" not in games
+                assert [row["name"] for row in db.get_selector_games()] == ["Minecraft"]
+                assert games["Minecraft"]["role_id"] == guild_id
 
     async def verify():
         with patch.object(bot.http, "request", side_effect=read), patch.object(bot, "_prepare_application", side_effect=prepare) as app:
@@ -478,9 +494,11 @@ def test_protected_startup_checks_every_guild_before_touching_application(pilot)
             with pytest.raises(GuildAdmissionError, match="Pin Messages"):
                 await bot.setup_hook()
             app.assert_not_awaited()
+            check_catalogs(seeded=False)
             core.pin_messages = True
             await bot.setup_hook()
             app.assert_awaited_once()
+            check_catalogs(seeded=True)
             assert bot.guild_routes.accepting is False
 
     asyncio.run(verify())

@@ -40,8 +40,8 @@ Then in the GamerHQ Discord server:
 ## Manual acceptance
 
 - [x] Staging: welcome post, rules gate cleanup, `#xp-progression` without a limit, forum buttons (owner, 2026-12-24)
-- [ ] `RELEASE_RESULT ACTIVE`
-- [ ] Production: `#xp-progression` says "no limit"
+- [x] `RELEASE_RESULT ACTIVE` (2026-12-24 08:51 UTC, recovery `/opt/gamerhq/reviewed-update.mL0oYq`)
+- [x] Production: `#xp-progression` says "no limit" (owner, 2026-12-24; the wording goes in the next patch)
 - [ ] Production: buttons in the pinned posts of `#discussions` and `#hobbies` answer
 - [ ] Production: welcome post is on
 

@@ -2,6 +2,9 @@
 
 _Last reviewed: 2026-10-12_
 
+> **Historical snapshot.** For today's state read the [roadmap and live status](../ROADMAP.md)
+> and, for the product as a whole, the [platform overview](../PLATFORM_OVERVIEW.md).
+
 This document is a concise strategic snapshot of the GamerHQ repository. It is
 not a second operational backlog and does not replace GitHub Issues, pull
 requests, the changelog, release snapshots or feature-specific documentation.

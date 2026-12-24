@@ -17,6 +17,7 @@ import time
 import discord
 
 from database import db, tenants
+from services.progression_board import NO_DAILY_LIMIT
 
 log = logging.getLogger(__name__)
 EVENT_SKILL = "event-manager"
@@ -136,7 +137,11 @@ async def set_enabled(bot, guild_id, enabled, *, now=None):
         raise ValueError("Say Thanks needs the current Event Manager and Progression Skills enabled.")
     now = int(time.time()) if now is None else now
     if enabled:
-        result = await _call(bot, guild_id, XP_SKILL, SETUP, {"enabled": True, "epoch": now})
+        payload = {"enabled": True, "epoch": now}
+        config = await _call(bot, guild_id, XP_SKILL, CONFIG, {})
+        if not ((config or {}).get("config") or {}).get("appreciationXp"):
+            payload["dailyCap"] = NO_DAILY_LIMIT  # First time on: no daily limit (owner 2026-12-24).
+        result = await _call(bot, guild_id, XP_SKILL, SETUP, payload)
         db.set_setting(activation_key(guild_id), str(now))
     else:
         db.set_setting(activation_key(guild_id), "")
@@ -365,8 +370,8 @@ async def notify_unlocks(bot, guild, unlocked):
                 continue
             await member.send(f"{item.get('emoji') or '🏆'} Achievement unlocked in **{guild.name}**: "
                               f"**{item['name']}**. See it under My Progress → My Achievements.")
-        except (discord.HTTPException, KeyError, TypeError, ValueError):
-            continue
+        except Exception as exc:  # For example closed DMs, or DMs refused in two-server mode.
+            log.info("Achievement DM skipped guild=%s error=%s", guild.id, type(exc).__name__)
 
 
 # ---------------------------------------------------------------- entry
@@ -500,10 +505,19 @@ async def accept(bot, guild, event_id, start_at, giver_id, recipient_ids):
         "recipientIds": [str(r) for r in recipient_ids], "epoch": epoch, "verifiedHumans": humans})
 
 
+STATUS = "progression.member-status.v1"
+METRICS = {"given": "thanksGiven", "received": "thanksReceived",
+           "distinctRecipients": "thanksDistinctRecipients", "distinctGivers": "thanksDistinctGivers"}
+
+
 async def member_stats(bot, guild_id, member):
+    """Event Manager knows event thanks at once; Progression also counts thanks
+    from member cards. The higher number of each is the complete one."""
     if not await running(bot, guild_id):
         return None
     try:
-        return await _call(bot, guild_id, EVENT_SKILL, em("stats"), {"memberId": str(member)})
+        stats = await _call(bot, guild_id, EVENT_SKILL, em("stats"), {"memberId": str(member)})
+        status = await _call(bot, guild_id, XP_SKILL, STATUS, {"memberId": str(member)})
+        return {key: max(stats[key], int(status["metrics"].get(metric, 0))) for key, metric in METRICS.items()}
     except Exception:
         return None

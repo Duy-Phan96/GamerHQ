@@ -29,7 +29,7 @@ ACTION = 'layout_update'
 REASON = 'GamerHQ channel layout 2026-12-22'
 
 # Logical category keys, top to bottom. 'games' stands for all game categories.
-CATEGORY_ORDER = ('start-here', 'set-up-your-profile', 'community', 'events', 'voice-channels',
+CATEGORY_ORDER = ('start-here', 'set-up-your-profile', 'community', 'events', 'minigames', 'voice-channels',
                   'streamers', 'games', 'partners-benefits', 'support-area', 'help-feedback')
 # Logical channel keys in display order. Channels not listed follow in their old order.
 CHANNEL_ORDER = {
@@ -44,6 +44,7 @@ CHANNEL_ORDER = {
     # #streamer-guide and #streamer-events were merged; last until the owner archives them.
     'streamers': ('stream-updates', 'streamer-calendar', 'streamer-cards', 'streamer-lounge',
                   'streamer-guide', 'streamer-events'),
+    'minigames': ('counting',),
     'support-area': ('server-boosters', 'server-promotion', 'donations'),
     'help-feedback': ('faq', 'need-support', 'suggestions', 'applications'),
 }
@@ -203,6 +204,56 @@ def pending(guild):
             or _channel_positions(categories, channels, inventory)):
         notes.append('Channel layout: sort categories and channels')
     return notes
+
+
+def placed_key(guild, name):
+    return f'channel_layout_placed:{guild.id}:{name}'
+
+
+def _new_category_positions(guild, name, inventory):
+    """Only ``name`` moves: behind its nearest existing predecessor in CATEGORY_ORDER."""
+    categories = _categories(guild, inventory)
+    category = categories.get(name)
+    earlier = [categories[key] for key in CATEGORY_ORDER[:CATEGORY_ORDER.index(name)] if key in categories]
+    if category is None or not earlier:
+        return []
+    current = sorted((c for c in inventory if isinstance(c, discord.CategoryChannel)),
+                     key=lambda c: (c.position, c.id))
+    ordered = [c for c in current if c.id != category.id]
+    ordered.insert(next(i for i, c in enumerate(ordered) if c.id == earlier[-1].id) + 1, category)
+    if ordered == current:
+        return []
+    return [{'id': c.id, 'position': i} for i, c in enumerate(ordered) if c.position != i]
+
+
+def pending_new(guild, name, label):
+    if db.get_setting(placed_key(guild, name)):
+        return []
+    return [f'Channel layout: place {label} below its neighbours, all other categories keep their order']
+
+
+async def place_new(guild, name, changed, failed, *, actor_id=None):
+    """Put a category added after the 2026-12-22 layout in its place, once.
+
+    Discord appends new categories at the very bottom, below STAFF. The relative
+    order of all other categories stays; one Undo in the Owner Change Log.
+    """
+    if db.get_setting(placed_key(guild, name)):
+        return
+    from services.channel_change_service import bulk_positions
+    from services.channel_inventory import fetch
+    try:
+        inventory = await fetch(guild)
+        payload = _new_category_positions(guild, name, inventory)
+        if payload:
+            before = _state(inventory)
+            await bulk_positions(guild, payload, reason='GamerHQ new category')
+            await _record(guild, before, await fetch(guild), actor_id)
+            changed.append(f'[LAYOUT] Placed the new category {name.upper()}')
+        db.set_setting(placed_key(guild, name), '1')
+    except Exception:
+        log.exception('New category placement failed guild=%s category=%s', guild.id, name)
+        failed.append(f'[LAYOUT] The category {name.upper()} could not be placed. Run Apply Template again.')
 
 
 def _state(inventory):

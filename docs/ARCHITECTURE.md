@@ -2,7 +2,8 @@
 
 This map describes the current working tree, not a deployed release.
 [Development workflow](DEVELOPMENT_WORKFLOW.md) routes validation; read only the
-feature references needed for the task.
+feature references needed for the task. Building a website or app around GamerHQ?
+Start with the [platform overview](PLATFORM_OVERVIEW.md).
 
 ## Layers and ownership
 
@@ -13,7 +14,10 @@ feature references needed for the task.
 | cogs/ | Slash commands, buttons, modals, event listeners, scheduling and authorization at interaction boundaries |
 | services/ | Feature rules, permissions, identity resolution, rendering and Discord/DB coordination |
 | database/db.py | SQLite schema, additive initialization/migrations and domain data-access functions |
+| hosts/gamerhq/ | GamerHQ adapter for the Skill Runtime: packages, storage, secrets, scheduler, Discord resources and the internal [Host Web API](web-api.md) |
+| skill_runtime/ | Portable Skill Runtime and SDK contracts ([Skills](skills/README.md)) |
 | data/games_seed.json | Public seed catalog; no live server IDs, members or private state |
+| data/faq, data/support, data/bot_posts, data/release_announcements | Member texts, link buttons and prepared posts shipped with the image |
 | tools/ | Offline runner/audit, verified backups, migration preflight and container heartbeat |
 | tests/ | unittest/IsolatedAsyncioTestCase tests run through pytest or tools.test with synthetic Discord and temporary SQLite |
 
@@ -66,7 +70,8 @@ See [Repository Ownership and Handoffs](development/REPOSITORY_OWNERSHIP_AND_HAN
 2. The __main__ path validates token/guild before bot.run. Import is not a login,
    but config import still reads local environment unless tests disable it.
 3. setup_hook initializes SQLite and seeds the catalog, loads games/voice/area/
-   server/roles/suggestions/tickets/LFG/streamer extensions and persistent views.
+   server/roles/suggestions/tickets/LFG/streamer extensions and persistent views. With the Event Manager Skill installed, `cogs/event_manager.py`
+   is loaded instead of the older `cogs/lfg.py` and `cogs/lobby_admin.py`.
    It synchronizes guild commands and clears legacy global commands.
 4. In a container, a local heartbeat reports event-loop/gateway readiness.
 5. on_ready cleans empty tracked voice and reports legacy state. It never runs
@@ -91,7 +96,14 @@ records the shared-application migration and its activation gates.
 | Read-only diagnostics | health_service.scan; cogs/health.py | test_acceptance_health; health must not repair |
 | Fixed pins/editor | server_service.upsert_fixed_message + managed_message_service; cogs/managed_messages.py | [Managed messages](MANAGED_MESSAGES.md); test_managed_messages |
 | Games/areas | game_service, area_management_service, game_area_safety/cleanup; cogs/games.py and area.py | [Games](GAME_SYSTEM.md); test_voice_area, test_music_cleanup |
-| LFG | lobby_service, lobby_dashboard, lfg_service; cogs/lfg.py and lobby_management.py | [LFG](LFG_EVENTS.md); test_lobby_management, test_stability |
+| Events | Event Manager Skill; cogs/event_manager.py, event_editor.py, services/public_event_cards.py, event_calendar.py, discord_scheduled_events.py, event_reminders.py | [Events](LFG_EVENTS.md); test_event_calendar |
+| XP, ranks, Dailies, thanks | Progression Skill; services/progression_*.py, cogs/progression_*.py | [Progression](skills/progression.md); test_progression_structure, test_progression_appreciation |
+| Member cards | services/member_profile_service.py, profile_directory_service.py; cogs/profile.py | [Profiles](MEMBER_PROFILE.md) |
+| Streamer area | services/streamer_area.py, streamer_schedule.py | [Streamer Hub](STREAMER_HUB.md) |
+| Support GamerHQ | services/support_area.py, server_booster_service.py | [Support area](SUPPORT_AREA.md); test_support_area |
+| Minigames (Counting) | services/counting.py; cogs/minigames.py | [Minigames](MINIGAMES.md); test_counting |
+| Website/app interface | hosts/gamerhq/web_api.py, web_platform.py | [Web API](web-api.md); test_web_api, test_web_platform_service |
+| LFG (older engine, without Event Manager) | lobby_service, lobby_dashboard, lfg_service; cogs/lfg.py and lobby_management.py | [LFG](LFG_EVENTS.md); test_lobby_management, test_stability |
 | Temporary voice | temp_voice_service; cogs/voice.py and voice_controls.py | [Permissions](PERMISSIONS.md); test_voice_area |
 | Tickets/electricity requests | ticket_service; cogs/tickets.py | test_tickets, test_energy_offers; private creator/Staff access and retained closed history |
 | Suggestions | cogs/suggestions.py + community_structure_service | test_community_structure; private Staff delivery/review state |

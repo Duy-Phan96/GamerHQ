@@ -152,6 +152,20 @@ class OtherMemberCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("https://discord.com/channels/1/2/3", kwargs["content"])
         self.assertNotIn("view", kwargs)
 
+    async def test_other_member_gets_say_thanks_with_and_without_a_card(self):
+        guild = SimpleNamespace(id=1)
+        actor, other = member(7, guild), member(8, guild)
+        other.bot = False
+        for card in ((discord.Embed(description="card"), "https://discord.com/channels/1/2/3"), None):
+            interaction = SimpleNamespace(guild=guild, user=actor, response=SimpleNamespace(send_message=AsyncMock()))
+            with patch.object(cog, "project_member_profile"), patch.object(cog, "profile_embed"), \
+                 patch.object(cog, "profile_game_list_file", return_value=None), \
+                 patch.object(cog.profile_thanks, "view", return_value="thanks") as view, \
+                 patch.object(cog.directory, "published_card", return_value=card):
+                await cog.Profile.profile.callback(cog.Profile(MagicMock()), interaction, other)
+            view.assert_called_once_with(1, 8)
+            self.assertEqual(interaction.response.send_message.await_args.kwargs["view"], "thanks")
+
     async def test_own_profile_never_looks_up_a_card(self):
         guild = SimpleNamespace(id=1)
         actor = member(7, guild)
