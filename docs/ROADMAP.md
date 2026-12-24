@@ -193,7 +193,8 @@ Owner wish 2026-12-24: a **Say Thanks** button when viewing another member's pro
 
 Owner idea 2026-12-24: a new category **MINIGAMES** with small games. Details: [MINIGAMES.md](MINIGAMES.md).
 
-- **Counting** (built, Staging check open): members count up together in `#counting`. A wrong number or the same member twice in a row starts over at 0. The bot joins in at 3 random times a day. At 1,000 the community gets a gift and a new round starts.
+- **Counting** (live with RC59): members count up together in `#counting`. A wrong number, the same number from a second member or the same member twice in a row starts over at 0. The bot joins in at 3 random times a day.
+- **Counting feedback** (owner 2026-12-24, built, next release): no fixed end and no gift in the text ("Let's see how far we can get"), the second of two same numbers is a mistake, and the rules are posted again once a day.
 - Needs **Message Content Intent** in the Developer Portal, for the Staging and the Production bot, before the update starts.
 - **Luck game** (slots or something to pull): only an idea, rules and rewards open. Not built.
 - Open: what the gift is.
