@@ -760,8 +760,10 @@ async def add_new_default_channels(guild, changed, failed):
     Owner wish 2026-12-20: a patch's new channels should reach members without
     manual onboarding work. Discord only gives default channels to members who
     join later; existing members see them under "Recommended" and in Browse
-    Channels. Additive only: never removes a default channel, never changes
-    questions, the enabled state or the mode, never widens permissions. Skips
+    Channels. Additive: never changes questions, the enabled state or the mode,
+    never widens permissions. The only defaults it leaves out are channels that
+    @everyone can no longer view, because Discord then rejects the whole update
+    (50035 "Default channel requires @everyone access", 2026-12-24). Skips
     while onboarding is off or an owner publication is unresolved. Reports,
     never raises.
     """
@@ -778,6 +780,10 @@ async def add_new_default_channels(guild, changed, failed):
         new = [channel for channel in public_core_channels(guild) if channel.id not in existing]
         if not new:
             return
+        known = {cid: guild.get_channel(cid) for cid in existing}
+        hidden = [channel for _, channel in sorted(known.items()) if channel is not None
+                  and not channel.permissions_for(guild.default_role).view_channel]
+        existing -= {channel.id for channel in hidden}
         before = [_prompt_content(prompt) for prompt in current.prompts]
         await guild.edit_onboarding(
             prompts=list(current.prompts),
@@ -791,6 +797,9 @@ async def add_new_default_channels(guild, changed, failed):
             return
         changed.append("[ONBOARDING] New default channels for new members: "
                        + ", ".join("#" + channel.name for channel in new))
+        if hidden:
+            changed.append("[ONBOARDING] No longer default channels, because @everyone cannot see them: "
+                           + ", ".join("#" + channel.name for channel in hidden))
     except discord.Forbidden:
         failed.append("[ONBOARDING] Missing permission to edit Discord onboarding default channels.")
     except discord.HTTPException as error:

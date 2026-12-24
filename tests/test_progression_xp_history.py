@@ -54,7 +54,7 @@ class XpHistoryTests(unittest.IsolatedAsyncioTestCase):
         ]})
         lines = embed.description.splitlines()
         self.assertEqual(lines, ["<t:1790000100:f> · 📣 Hosting events · **+40 XP**",
-                                 "<t:1790000050:f> · ✨ Event voice time and other · **+3 XP**"])
+                                 "<t:1790000050:f> · ✨ Other · **+3 XP**"])
         self.assertIn("No XP recorded yet", ui.history_embed({"entries": []}).description)
         self.assertIn("Only you", ui.history_embed({}).footer.text)
 

@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc59` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc60` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC60 `1.0.0-beta.2-rc60` | 2026-12-24 | Counting follows the owner's feedback (no fixed end, same number twice is a mistake, rules posted daily); old LFG roles removed, rank steps IV–I | Host-only on RC59; [snapshot](development/RC60_RELEASE_SNAPSHOT.md) |
 | RC59 `1.0.0-beta.2-rc59` | 2026-12-24 | No daily XP limits, Say Thanks on member cards and profiles, languages and game on events, 🎲 MINIGAMES with Counting, Top 100 Legends | Host-only on RC58; [snapshot](development/RC59_RELEASE_SNAPSHOT.md) |
 | RC58 `1.0.0-beta.2-rc58` | 2026-12-24 | For the website gamerhq.app: own achievement collection, links to game channels, weekly game night vote with the result in `#staff-suggestions` | Host-only on RC57; [snapshot](development/RC58_RELEASE_SNAPSHOT.md) |
 | RC57 `1.0.0-beta.2-rc57` | 2026-12-24 | Welcome post for new members (owner switch), no level cap, buttons in the pinned posts of #discussions and #hobbies | Skill upgrade Progression 0.8.0 on RC56; [snapshot](development/RC57_RELEASE_SNAPSHOT.md) |
@@ -105,7 +106,6 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
 | Now | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | Progression 0.8.0 | Live with RC57 | [Notes](#remove-the-level-cap) |
 | Now | **XP without daily limits** (owner 2026-12-24) | #791 | Live with RC59 | After the release: **Apply Template**. [Notes](#xp-without-daily-limits) |
-| Now | **More varied event XP** (owner 2026-12-24): XP for time in the event voice | #806 | In `develop`, Staging check open; after the release: **Apply Template** | [Notes](#xp-without-daily-limits) |
 | Now | **Top 100 Legends** by XP (owner 2026-12-24) | builds on #785 | Live with RC59 | [Notes](#top-100-legends) |
 | Now | **Languages and game on events and streams** (owner 2026-12-24): flags for the main and an optional second language | related: #415 | Live with RC59 | [Notes](#languages-and-game-on-events) |
 | Now | **Say Thanks from profiles and member cards** (owner 2026-12-24) | — | Live with RC59 | After the release: **Apply Template** for the text in `#xp-progression`. [Notes](#say-thanks-from-profiles) |
@@ -161,7 +161,8 @@ Owner wish 2026-12-24: the "max XP/day" limits feel restrictive. This is separat
 - **Built 2026-12-24, Staging check open:** no daily limit for voice, chat, events and Say Thanks, and the event XP accepted on 2026-12-22 (40 / 50 / 75) also where the server still had 25 / 40 / 50. **Apply Template** changes the values once and renews `#xp-progression`. Host-only, no Skill release. Details: [progression.md](skills/progression.md#xp-balance-on-gamerhq-2026-12-22-no-daily-limits-since-2026-12-24).
 - Same patch: the words "(no limit)" after *level* leave `#xp-progression`; *Legend · Level 100+* is enough. Announce it in the one collected announcement at the end of 2026-12-24, not per release (owner 2026-12-24).
 - The time windows (XP per 10 minutes) and the spam protection stay. If someone exploits the missing limits, fix that case then.
-- **Event XP for time, built 2026-12-24, Staging check open:** 5 XP per 10 minutes in the event voice and 20 XP once after about an hour, on top of the fixed event XP and Voice XP. Host-only; **Apply Template** turns it on. The amounts are a first proposal and can be changed under **XP Sources**. Details: [progression.md](skills/progression.md#time-in-the-event-voice). Later, with the next Progression release: its own name in the XP history (until then "Event voice time and other").
+- **No extra XP for time in the event voice** (owner 2026-12-24, after seeing it on Staging): an event gives its fixed XP, time in any voice channel is normal Voice XP. Built in #806 and removed again, never released. **Apply Template** removes the entry on Staging.
+- **One value for every event** (owner 2026-12-24): 50 XP for taking part, also in official events (before 40 and 75); hosts get 50 XP on top. In `develop`, Staging check open; after the release: **Apply Template**.
 
 ## Top 100 Legends
 

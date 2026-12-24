@@ -38,7 +38,7 @@ class CompletedOccurrenceTests(unittest.IsolatedAsyncioTestCase):
             self.runtime.call_management.reset_mock()
             await self.consume(replace(self.evidence,official=True))
             official = [x.kwargs["payload"] for x in self.runtime.call_management.await_args_list]
-            self.assertEqual([x["source"] for x in official],["communityEvent","eventHost","communityEvent"])
+            self.assertEqual([x["source"] for x in official],["lfgParticipation","eventHost","lfgParticipation"])
             self.assertEqual([x["dedupeKey"] for x in payloads],[x["dedupeKey"] for x in official])
 
     async def test_event_alone_gives_no_xp_and_is_final(self):
