@@ -160,6 +160,7 @@ def guide_text(guild):
         '## 🎮 Play together\n'
         f'- **Events:** all dates in {link("event-calendar")}; press **Join** in {link("public-events")} for a DM reminder.\n'
         f'- **Your idea:** suggest it to our Event Managers in {link("create-event")}.\n'
+        f'- **Game night:** vote for the next game in {link("discussions")}.\n'
         f'- **Voice:** join **➕ Create Voice** for your own room, {manage}.\n'
         + minigames +
         '\n'

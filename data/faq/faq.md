@@ -5,7 +5,7 @@
 **How do I get pings for my games?** Pick them in {choose-your-games}.
 **How do I join an event?** Press **Join** on the card in {public-events}. You get a DM reminder before it starts.
 **When are the next events?** All dates of the next two weeks are in {event-calendar}, in your time zone, and in the server's **Events** list above the channels. A flag shows the spoken language.
-**Can I create my own event?** Our Event Managers run the events. Suggest yours with **Create Event** in {create-event}.
+**Can I create my own event?** Our Event Managers run the events. Suggest yours with **Create Event** in {create-event}, or vote for the next game night in {discussions}.
 **How do I earn XP?** Voice with others, events, Dailies, Say Thanks. More in {xp-progression}.
 **How do ranks work?** Your level sets your rank: Bronze, Silver, Gold, Platinum, Diamond, Master, Grandmaster, Legend. Legends compete for the **Top 100 Legends**.
 **How do I fight monsters?** Press **Hit** in {monster-hunt}, once every 2 hours. Everyone who helped gets XP.

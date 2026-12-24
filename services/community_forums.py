@@ -79,7 +79,8 @@ WELCOME = {
                     "3. React with 👍 to posts you like.\n\n"
                     "**Topic Idea** · get a question to start a post with.\n"
                     "**Suggest an Event** · tell the event team what you want to play.\n"
-                    "**Submit Suggestion** · send an idea for the server to the team.\n\n"
+                    "**Submit Suggestion** · send an idea for the server to the team.\n"
+                    "**Game Night Vote** · choose the game for the next game night.\n\n"
                     "Be respectful, search before posting, no spam or unauthorized promotion."),
     "hobbies": ("👋 Welcome to Hobbies", "Other",
                 "Share what you enjoy besides gaming: movies, anime, music, sports, food, travel and more.\n"
@@ -202,13 +203,15 @@ def _fingerprint(guild, name):
 def pending(guild):
     """Read-only preview: forums whose welcome post lacks the current text and buttons."""
     from database import db
+    from services import game_vote_post
     return [f"[FORUM] Update the pinned welcome post with buttons in #{name}" for name in TAGS
             if managed_forum(guild, name) is not None
-            and db.get_setting(_posted_key(guild, name)) != _fingerprint(guild, name)]
+            and db.get_setting(_posted_key(guild, name)) != _fingerprint(guild, name)] + game_vote_post.pending(guild)
 
 
 async def ensure_starters(guild, changed, failed):
     from database import db
+    from services import game_vote_post
     from services.forum_buttons import VIEWS
     for name in TAGS:
         forum = managed_forum(guild, name)
@@ -224,3 +227,4 @@ async def ensure_starters(guild, changed, failed):
             db.set_setting(_posted_key(guild, name), _fingerprint(guild, name))
         if edited:
             changed.append(f"[FORUM] Updated welcome post and buttons in #{name}")
+    await game_vote_post.ensure(guild, changed, failed)

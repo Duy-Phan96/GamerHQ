@@ -107,6 +107,11 @@ class DiscussionsView(discord.ui.View):
         from cogs.suggestions import SuggestionModal
         await interaction.response.send_modal(SuggestionModal())
 
+    @discord.ui.button(label="Game Night Vote", emoji="🗳️", custom_id="gamerhq:forum:discussions:game-vote")
+    async def game_vote(self, interaction, button):
+        from services.game_vote_post import open_picker
+        await open_picker(interaction)
+
 
 class HobbiesView(discord.ui.View):
     def __init__(self):
