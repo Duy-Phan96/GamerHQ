@@ -493,7 +493,9 @@ class OnboardingTests(unittest.IsolatedAsyncioTestCase):
             patch('services.support_service.resolve', return_value=channel),
             patch('services.counting.channel', return_value=channel),
             patch('services.monster_hunt.channel', return_value=channel),
+            patch('services.streamer_reach.links', return_value={'twitch': 'https://www.twitch.tv/gamerhq'}),
         ):
+            self.assertIn('vote and follow us in', guide_text(self.guild))  # The longest wording.
             for voice_board in (None, channel):
                 with (
                     self.subTest(has_voice_board=voice_board is not None),
