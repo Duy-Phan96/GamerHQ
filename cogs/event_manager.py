@@ -753,15 +753,20 @@ class SuggestEventRedirect(discord.ui.View):
 
     @discord.ui.button(label="Suggest an Event", emoji="💡", style=discord.ButtonStyle.primary)
     async def suggest(self, interaction, button):
-        from cogs.tickets import EventRequestModal
-        from services import ticket_service as tickets
         if interaction.user.id != self.actor_id:
             return await interaction.response.send_message("This button belongs to another member.", ephemeral=True)
-        if tickets.event_request_role(interaction.guild) is None:
-            return await interaction.response.send_message(
-                "Event suggestions open once the event team is set up. Until then, share your idea in suggestions.",
-                ephemeral=True)
-        await interaction.response.send_modal(EventRequestModal(interaction, bound_entry=False))
+        await open_event_request(interaction)
+
+
+async def open_event_request(interaction):
+    """The member's event suggestion form; also used by the #discussions welcome post."""
+    from cogs.tickets import EventRequestModal
+    from services import ticket_service as tickets
+    if tickets.event_request_role(interaction.guild) is None:
+        return await interaction.response.send_message(
+            "Event suggestions open once the event team is set up. Until then, share your idea in suggestions.",
+            ephemeral=True)
+    await interaction.response.send_modal(EventRequestModal(interaction, bound_entry=False))
 
 
 async def redirect_to_suggestion(interaction):

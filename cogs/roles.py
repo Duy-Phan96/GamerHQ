@@ -411,6 +411,9 @@ class Roles(commands.Cog):
         from services.role_panel_service import SECTIONS
         for _, group, _ in SECTIONS:
             add_shared_entry_view(self.bot, RoleToggleView(group))
+        from services.forum_buttons import VIEWS
+        for view in VIEWS.values():
+            add_shared_entry_view(self.bot, view())
 
 
 async def setup(bot: commands.Bot):

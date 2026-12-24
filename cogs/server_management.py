@@ -14,7 +14,7 @@ from skill_runtime.contracts.schedule import DailySchedule, IntervalSchedule, We
 TITLE = ('# ⚙️ GamerHQ Server Management\nChoose an area. Every change shows a preview first.\n'
          '• **Update Server** (owner) — one preview of everything the template sets up, then **Apply Template**\n'
          '• **Server & Structure** — check, set up or repair channels, roles and permissions\n'
-         '• **Members** — onboarding, boosters and support\n'
+         '• **Members** — onboarding, welcome post, boosters and support\n'
          '• **Community Features** — games, Skills (XP, events), pinned messages, lobbies, bots\n'
          '• **Logs** — private server log and owner change log\n'
          '• **Help** — where to find what')
@@ -24,9 +24,11 @@ MANAGE_AREAS = (
     ('Server & Structure', 'Check the server, set up or repair channels and roles, review permissions.', (
         ('Server Check', 'server_check', False), ('Server Structure', 'structure', False),
         ('Roles & Permissions', 'roles', False), ('Host Permission Check', 'host_permissions', True))),
-    ('Members', 'Member onboarding, booster perks and the Support entry.', (
-        ('Member Onboarding', 'member_onboarding', False), ('Server Boosters', 'server_boosters', False),
-        ('Support & Requests', 'support_entries', True))),
+    ('Members', 'Member onboarding, welcome post, booster perks and the Support entry.', (
+        ('Member Onboarding', 'member_onboarding', False), ('Welcome Post', 'welcome_post', False),
+        ('Server Boosters', 'server_boosters', False),
+        ('Support & Requests', 'support_entries', True)),
+        ),
     ('Community Features', 'Games, Skills such as XP & Progression and Events, pinned messages, lobbies and external bots.', (
         ('Games', 'games', False), ('Skills', 'skills', False), ('Managed Messages', 'messages', False),
         ('Lobby Admin', 'lobby_admin', False), ('Integrations', 'integrations', False))),
@@ -282,6 +284,9 @@ class ManagementView(Menu):
 
     async def server_boosters(self, interaction):
         await open_server_boosters(interaction, self.guild, self.admin_id)
+
+    async def welcome_post(self, interaction):
+        await open_welcome_post(interaction, self.guild, self.admin_id)
 
     async def skills(self, interaction):
         await open_skills(interaction, self.guild, self.admin_id)
@@ -1070,6 +1075,71 @@ def _server_booster_text(guild):
     return "\n".join(lines)[:1950]
 
 
+async def open_welcome_post(interaction, guild, actor_id, notice=''):
+    from services.welcome_post import status_text
+    content = ((notice + '\n\n') if notice else '') + status_text(guild, interaction.user)
+    await interaction.response.edit_message(content=content[:2000], view=WelcomePostView(guild, actor_id),
+                                            allowed_mentions=discord.AllowedMentions.none())
+
+
+class WelcomePostView(Menu):
+    """Switch and text of the short post for new members."""
+    def __init__(self, guild, actor_id):
+        super().__init__(guild, actor_id)
+        from services.welcome_post import is_enabled
+        if is_enabled(guild):
+            self.action('Turn Off', self.turn_off, style=discord.ButtonStyle.danger)
+        else:
+            self.action('Turn On', self.turn_on, style=discord.ButtonStyle.success)
+        self.action('Edit Text', self.edit_text)
+        self.action('Back to Management', self.back)
+
+    async def turn_on(self, interaction):
+        await self._switch(interaction, True, '✅ New members now get this welcome post.')
+
+    async def turn_off(self, interaction):
+        await self._switch(interaction, False, '✅ The welcome post is off.')
+
+    async def _switch(self, interaction, value, notice):
+        from services.welcome_post import set_enabled
+        if not await check_admin(interaction, self.guild):
+            return
+        try:
+            set_enabled(self.guild, value)
+        except ServerMessageError as exc:
+            notice = f'❌ {exc}'
+        await open_welcome_post(interaction, self.guild, self.admin_id, notice)
+
+    async def edit_text(self, interaction):
+        await interaction.response.send_modal(WelcomePostModal(self.guild, self.admin_id))
+
+    async def back(self, interaction):
+        await interaction.response.edit_message(content=TITLE, view=ManagementView(self.guild, self.admin_id))
+
+
+class WelcomePostModal(discord.ui.Modal, title='Edit Welcome Post'):
+    def __init__(self, guild, actor_id):
+        super().__init__()
+        from services.welcome_post import MAX_TEXT, template
+        self.guild, self.actor_id = guild, actor_id
+        self.text = discord.ui.TextInput(
+            label='Text (empty = default)', style=discord.TextStyle.paragraph, required=False,
+            default=template(guild), max_length=MAX_TEXT,
+            placeholder='{member} {server} {guide} {rules} {choose-your-games}')
+        self.add_item(self.text)
+
+    async def on_submit(self, interaction):
+        from services.welcome_post import set_text
+        if interaction.user.id != self.actor_id or not await check_admin(interaction, self.guild):
+            return
+        try:
+            set_text(self.guild, self.text.value)
+            notice = '✅ Text saved.'
+        except ServerMessageError as exc:
+            notice = f'❌ {exc}'
+        await open_welcome_post(interaction, self.guild, self.actor_id, notice)
+
+
 async def open_server_boosters(interaction, guild, actor_id):
     await interaction.response.edit_message(
         content=_server_booster_text(guild),
@@ -1463,6 +1533,11 @@ async def _progression_call(interaction, guild, contract_id, payload):
     )
 
 
+def _max_level_text(config):
+    curve = config.get('levelCurve') or {}
+    return 'No limit' if curve.get('unlimited') is True else str(curve.get('maxLevel', 100))
+
+
 def _progression_overview(config):
     enabled_sources = [
         key for key, value in (config.get('xpSources') or {}).items()
@@ -1473,7 +1548,7 @@ def _progression_overview(config):
         '# 🏆 Progression & Achievements\n'
         'Configure XP, levels, achievements, rewards and announcements.\n\n'
         f'**XP sources enabled:** {len(enabled_sources)}\n'
-        f'**Max level:** {config.get("levelCurve", {}).get("maxLevel", 100)}\n'
+        f'**Max level:** {_max_level_text(config)}\n'
         f'**Achievements:** {len(config.get("achievements") or [])}\n'
         f'**Rewards:** {len(config.get("rewards") or [])}\n'
         f'**Announcements:** {"Enabled" if announcements.get("enabled") else "Disabled"}\n\n'
@@ -1766,21 +1841,27 @@ class ProgressionLevelCurveModal(discord.ui.Modal, title='Edit Level Curve'):
         self.base = discord.ui.TextInput(label='Base XP', default=str(curve.get('base',100)), max_length=8)
         self.linear = discord.ui.TextInput(label='Linear increase', default=str(curve.get('linear',20)), max_length=8)
         self.quadratic = discord.ui.TextInput(label='Quadratic increase', default=str(curve.get('quadratic',2)), max_length=8)
-        self.max_level = discord.ui.TextInput(label='Maximum level', default=str(curve.get('maxLevel',100)), max_length=4)
+        self.max_level = discord.ui.TextInput(label='Maximum level (empty = no limit)', required=False, max_length=4,
+            default='' if curve.get('unlimited') is True else str(curve.get('maxLevel',100)))
         for item in (self.base,self.linear,self.quadratic,self.max_level): self.add_item(item)
 
     async def on_submit(self, interaction):
         if interaction.user.id != self.actor_id or not await check_admin(interaction, self.guild):
             return
         try:
-            values = [int(str(x)) for x in (self.base,self.linear,self.quadratic,self.max_level)]
-            if values[0] <= 0 or min(values[1:]) < 0 or values[3] <= 0:
+            values = [int(str(x)) for x in (self.base,self.linear,self.quadratic)]
+            cap = str(self.max_level).strip()
+            max_level = int(cap) if cap else None
+            if values[0] <= 0 or min(values[1:]) < 0 or (max_level is not None and max_level <= 0):
                 raise ValueError
         except ValueError:
             return await interaction.response.send_message('Use valid whole numbers.', ephemeral=True)
         draft = dict(self.config)
+        # The stored maximum stays next to "no limit", so an older Skill can still read it.
+        stored = (self.config.get('levelCurve') or {}).get('maxLevel', 100)
         draft['levelCurve'] = {
-            'base': values[0], 'linear': values[1], 'quadratic': values[2], 'maxLevel': values[3],
+            'base': values[0], 'linear': values[1], 'quadratic': values[2],
+            'maxLevel': stored if max_level is None else max_level, 'unlimited': max_level is None,
         }
         from cogs.progression_admin import review
         await review(interaction, self.guild, self.actor_id, self.config, draft, 'Update Level Curve')

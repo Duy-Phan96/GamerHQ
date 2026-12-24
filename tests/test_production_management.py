@@ -1,3 +1,4 @@
+import asyncio
 """Production recovery and administration, using synthetic offline state only."""
 from contextlib import closing
 import sqlite3
@@ -444,6 +445,30 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
             announcement_labels,
             ['Enable', 'Edit Template / Triggers', 'Back'],
         )
+
+    def test_level_curve_editor_offers_no_limit_and_keeps_the_stored_maximum(self):
+        from cogs.server_management import ProgressionLevelCurveModal, _progression_overview
+        owner = self.actor()
+        curve = {'base': 75, 'linear': 25, 'quadratic': 0, 'maxLevel': 100}
+
+        def submit(current, typed):
+            config = {'revision': 1, 'levelCurve': current}
+            modal = ProgressionLevelCurveModal(self.guild, owner.id, config)
+            shown = modal.max_level.default
+            modal.max_level._value = typed
+            for item in (modal.base, modal.linear, modal.quadratic):
+                item._value = item.default
+            interaction = SimpleNamespace(user=owner, response=SimpleNamespace(send_message=AsyncMock()))
+            with patch('cogs.server_management.check_admin', AsyncMock(return_value=True)), \
+                    patch('cogs.progression_admin.review', AsyncMock()) as review:
+                asyncio.run(modal.on_submit(interaction))
+            return shown, review.await_args.args[4]['levelCurve'] if review.await_args else None
+
+        self.assertEqual(submit(curve, ''), ('100', dict(curve, unlimited=True)))
+        self.assertEqual(submit(dict(curve, unlimited=True), '80'), ('', dict(curve, maxLevel=80, unlimited=False)))
+        self.assertEqual(submit(curve, '0'), ('100', None))
+        self.assertIn('**Max level:** No limit', _progression_overview({'levelCurve': dict(curve, unlimited=True)}))
+        self.assertIn('**Max level:** 100', _progression_overview({'levelCurve': curve}))
 
     def test_progression_skill_details_offer_configure_when_enabled(self):
         from cogs.server_management import SkillDetailsView

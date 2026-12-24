@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc57] - 2026-12-24
+
+Skill upgrade Progression 0.7.0 → 0.8.0 on the RC56 image. Only the code of #780, #782, #784, #785 and #786 on RC56; the other changes on `develop` are not part of it.
+
+- **Buttons in the pinned forum posts** (owner 2026-12-22): the bot's welcome posts in `#discussions` and `#hobbies` get buttons, like the streamer guide. Discussions: **Topic Idea**, **Suggest an Event**, **Submit Suggestion**. Hobbies: **Choose My Hobbies**, **Posts for My Hobbies**, **Topic Idea**. Answers are private; the buttons use the existing forms and hobby roles. **Apply Template** updates the existing posts in place and lists the change in the preview. No new role, channel, permission or database migration.
+- **No level cap** (owner 2026-12-23; Progression 0.7.0 → 0.8.0): members keep levelling after Level 100 with the same XP curve; Legend stays the top rank and is shown as *Level 100+*. **Apply Template** lifts the shipped cap once and renews `#xp-progression`; under **Level Curve**, *Maximum level* can be left empty (no limit) or set to a cap, which is then kept. No role or channel change, no database migration.
+- **Rules gate and tutorial dropped** (owner 2026-12-23; never released): menu, join handling and tutorial buttons are removed from the code. Where it was tried (Staging), **Apply Template** deletes *📜 Rules Pending*, *🌱 New Member* and `#🎓・tutorial`: only the resources the bot stored, only roles without permissions and only a channel without messages from others. No database migration.
+- **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot can post one short welcome with a link to `#guide` in the channel Discord uses for join messages (GamerHQ: `#introductions`). Off until turned on under `/server manage` → **Members** → **Welcome Post** (**Turn On**, **Edit Text**). Only the new member is pinged; no post for bots, quick rejoins or beyond 5 joins in 10 minutes. No role or channel change, no database migration.
+
 ## [1.0.0-beta.2-rc56] - 2026-12-23
 
 Host-only on the RC55 image; Skills unchanged. Only the website code from `develop`. The public API is off by default.
