@@ -67,3 +67,41 @@ def test_an_interrupted_update_is_repeated_right_after_the_restart():
         asyncio.run(event_manager.EventManager.public_cards.coro(cog))
     assert runtime.call_management.await_args_list[0].kwargs == {
         "guild_id": 1, "skill_id": "event-manager", "contract_id": "event-manager.reconcile.v1", "payload": {"eventId": "e"}}
+
+
+def test_a_change_waits_for_the_running_update_of_its_event():
+    async def scenario():
+        order = []
+
+        async def update():
+            async with event_manager.event_turn(1, "e"):
+                await asyncio.sleep(0.01)
+                order.append("updated")
+
+        async def write():
+            order.append("saved")
+            return "message"
+        running = asyncio.create_task(update())
+        await asyncio.sleep(0)
+        assert await event_manager.member_write(1, "e", write) == "message"
+        await running
+        assert order == ["updated", "saved"]
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("conflict", event_manager.CONFLICTS)
+def test_a_change_is_repeated_while_the_event_manager_is_busy(conflict):
+    write = AsyncMock(side_effect=[conflict("busy"), conflict("busy"), "message"])
+    with patch.object(event_manager.asyncio, "sleep", AsyncMock()):
+        assert asyncio.run(event_manager.member_write(1, "e", write)) == "message"
+        assert write.await_count == 3
+        write.side_effect = conflict("busy")
+        with pytest.raises(conflict):  # it does not try forever
+            asyncio.run(event_manager.member_write(1, "e", write))
+
+
+def test_a_refusal_is_not_repeated():
+    write = AsyncMock(side_effect=ValueError("This session is full."))
+    with pytest.raises(ValueError):
+        asyncio.run(event_manager.member_write(1, "e", write))
+    write.assert_awaited_once()

@@ -17,7 +17,7 @@ from hosts.gamerhq.skill_resources import (event_channel_identity, event_voice_i
     event_invitation_identity, event_voice_departure_identity)
 from hosts.gamerhq.event_voice_observations import DEPARTURE_GRACE_SECONDS
 from skill_runtime import ManagementConflictError
-from skill_runtime.runtime.management_router import SkillManagementError
+from skill_runtime.runtime.management_router import SkillManagementConflictError, SkillManagementError
 from cogs.event_navigation import EventPicker, EventActions, ConfirmEventChange, session_open, EVENT_MENU_NAMES
 from cogs.event_attendance import AttendanceView, InvitationView, LeaveMembershipView
 
@@ -536,6 +536,27 @@ async def event_turn(guild_id, event_id):
         entry[1] -= 1
         if not entry[1]:
             del _turns[key]
+
+
+CONFLICTS = (ManagementConflictError, SkillManagementConflictError)
+WRITE_RETRIES = 15  # seconds
+
+
+async def member_write(guild_id, event_id, write):
+    """Save a member's change even while this event's Discord update still runs.
+
+    The Event Manager refuses writes during that update without saving anything
+    (2026-12-24: Join two seconds after Leave). ``write`` checks everything again
+    on each attempt, so real changes in the meantime still end in their own refusal.
+    """
+    for _ in range(WRITE_RETRIES):
+        async with event_turn(guild_id, event_id):
+            pass  # our own update of this event is through
+        try:
+            return await write()
+        except CONFLICTS:
+            await asyncio.sleep(1)  # an update by the Event Manager's own schedule
+    return await write()
 
 
 async def require_event_ready(interaction, *, public=False, recovery=False, voice_join=False):
@@ -1454,10 +1475,12 @@ class EventManager(commands.Cog):
         if public and not interaction.response.is_done() and interaction.guild and interaction.message:
             await interaction.response.defer(ephemeral=True)
             try:
-                member_message = None
-                async with public_event_cards.guild_lock(interaction.guild.id):
-                    identity = public_event_cards.resolve_control(interaction.guild, interaction.channel,
+                def resolve():
+                    return public_event_cards.resolve_control(interaction.guild, interaction.channel,
                         interaction.message, public[2], int(public[3]))
+
+                async def current_card():
+                    identity = resolve()
                     if not identity:
                         raise ValueError("This public card is no longer available.")
                     await require_event_ready(interaction, public=True)
@@ -1465,13 +1488,25 @@ class EventManager(commands.Cog):
                     cards = public_event_cards.project(await call(interaction, "list", {}))
                     if event_id not in cards or cards[event_id].start_at != start_at:
                         raise ValueError("This session has changed. Use the updated public event card.")
-                    if public[1] in ("join", "leave"):
+                    return event_id, start_at, cards
+
+                if public[1] in ("join", "leave"):
+                    async def write():
                         # Keep identity/visibility and the attendance write serialized.
                         # finish() reconciles the public projection and takes this same
                         # non-reentrant lock, so it must run after we release it.
-                        member_message = await self.member_action(
-                            interaction, event_id, public[1], start_at=start_at, defer_finish=True)
-                    elif public[1] == "apply":
+                        async with public_event_cards.guild_lock(interaction.guild.id):
+                            event_id, start_at, _ = await current_card()
+                            return event_id, await self.member_action(
+                                interaction, event_id, public[1], start_at=start_at, defer_finish=True)
+                    event_id, member_message = await member_write(
+                        interaction.guild.id, (resolve() or ("",))[0], write)
+                    if member_message is not None:
+                        await self.finish(interaction, event_id, member_message, after_member_change=True)
+                    return
+                async with public_event_cards.guild_lock(interaction.guild.id):
+                    event_id, start_at, cards = await current_card()
+                    if public[1] == "apply":
                         if not cards[event_id].application_required:
                             raise ValueError("This event changed. Use the updated public card.")
                         await open_application(self, interaction, event_id)
@@ -1490,8 +1525,6 @@ class EventManager(commands.Cog):
                             f"```\n{url}\n```"
                             "-# The link opens the event card; it does not join the event.",
                             view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
-                if member_message is not None:
-                    await self.finish(interaction, event_id, member_message, after_member_change=True)
             except (ValueError, PermissionError, RuntimeError, ManagementConflictError) as error:
                 # Log why, so a failing card action can be diagnosed (2026-12-22:
                 # Join/Share failed in Production without any trace).

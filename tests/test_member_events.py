@@ -182,6 +182,15 @@ def test_event_manager_refusals_stay_short(world):
     world.cog.finish.assert_not_awaited()
 
 
+def test_changes_during_a_discord_update_are_saved_after_it(world):
+    busy = event_manager.SkillManagementConflictError("busy")
+    world.cog.member_action.side_effect = [busy, "You joined the next session."]
+    with patch.object(event_manager.asyncio, "sleep", AsyncMock()):
+        assert world.write("events", attend("join"))["saved"] is True
+        world.cog.member_action.side_effect = busy
+        assert refused(world, "events", attend("join")) == "changed"
+
+
 def test_invitations(world):
     assert refused(world, "invitations", {"event": "x", "revision": 1, "accept": True}) == "changed"
     world.invitations.append({"eventId": "x", "name": "Raid", "revision": 1})
