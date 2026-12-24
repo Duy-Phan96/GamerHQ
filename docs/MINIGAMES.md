@@ -34,20 +34,21 @@ Owner idea 2026-12-24: monster cards appear, members beat them together and get 
 - One monster at a time. **Hit** on the card or `/hit` in the channel, once every **2 hours** per member. The rest also counts for the next monster.
 - When it falls, **everyone who hit it gets the same XP** (owner 2026-12-24), no matter how much damage. The next monster appears after a random break of 10–60 minutes.
 - Damage is random and grows by 1 per rank: Bronze 1–6, Silver 2–7, Gold 3–8, Platinum 4–9, Diamond 5–10, Master 6–11, Grandmaster 7–12, Legend 8–13. It follows the rank role; without one it is 1–6.
-- A monster stays until it is beaten. Hits are answered privately; the card shows health, hunters and the last 5 hits. Nobody is pinged.
+- The card counts down until the monster gets away (owner 2026-12-24): 6 hours for F up to 72 hours for SSS. Then its card is removed, nobody gets XP, and a new monster appears within a minute. The card of a beaten monster counts down to the next one.
+- Hits are answered privately; the card shows health, hunters and the last 5 hits. Nobody is pinged.
 - A card that chat has pushed up is posted again at the bottom, at most once an hour.
 
-| Rank | Chance | HP | XP for everyone | Monsters |
-| --- | --- | --- | --- | --- |
-| F | 30 % | 12–18 | 10 | Lag Snail, Crumb Goblin, Cable Worm, Pixel Blob, Lost Sock, Burnt Toast, Dust Moth, Mute Mushroom |
-| E | 22 % | 20–30 | 15 | Tilt Toad, Spam Bat, Popup Imp, Autocorrect Parrot, Low Battery Bug, AFK Sloth, Loading Turtle |
-| D | 17 % | 35–45 | 25 | Queue Crab, Cooldown Golem, Rubberband Eel, Salty Cactus, Open Mic Walrus, Captcha Robot |
-| C | 12 % | 55–70 | 40 | Glitch Fox, Camper Spider, Rage Boar, Backseat Raven, Password Mummy, Phishing Angler |
-| B | 8 % | 80–100 | 60 | Crash Wolf, Overheat Salamander, Grind Ogre, Memory Leak Jelly, Spoiler Yeti |
-| A | 5 % | 120–150 | 90 | Firewall Wyvern, Blackout Owl, Desync Hydra, Trojan Rhino, Paywall Gargoyle |
-| S | 3 % | 170–210 | 130 | Bluescreen Kraken, Server Titan, Midnight Reaper, Subscription Vampire |
-| SS | 2 % | 240–280 | 200 | Zero Day Dragon, Packet Leviathan, Error Sphinx, Legacy Mammoth |
-| SSS | 1 % | 330–400 | 300 | The Last Update, Infinity Loop, The Unpatched One |
+| Rank | Chance | HP | Stays | XP for everyone | Monsters |
+| --- | --- | --- | --- | --- | --- |
+| F | 30 % | 12–18 | 6 h | 10 | Lag Snail, Crumb Goblin, Cable Worm, Pixel Blob, Lost Sock, Burnt Toast, Dust Moth, Mute Mushroom |
+| E | 22 % | 20–30 | 8 h | 15 | Tilt Toad, Spam Bat, Popup Imp, Autocorrect Parrot, Low Battery Bug, AFK Sloth, Loading Turtle |
+| D | 17 % | 35–45 | 12 h | 25 | Queue Crab, Cooldown Golem, Rubberband Eel, Salty Cactus, Open Mic Walrus, Captcha Robot |
+| C | 12 % | 55–70 | 18 h | 40 | Glitch Fox, Camper Spider, Rage Boar, Backseat Raven, Password Mummy, Phishing Angler |
+| B | 8 % | 80–100 | 24 h | 60 | Crash Wolf, Overheat Salamander, Grind Ogre, Memory Leak Jelly, Spoiler Yeti |
+| A | 5 % | 120–150 | 36 h | 90 | Firewall Wyvern, Blackout Owl, Desync Hydra, Trojan Rhino, Paywall Gargoyle |
+| S | 3 % | 170–210 | 48 h | 130 | Bluescreen Kraken, Server Titan, Midnight Reaper, Subscription Vampire |
+| SS | 2 % | 240–280 | 60 h | 200 | Zero Day Dragon, Packet Leviathan, Error Sphinx, Legacy Mammoth |
+| SSS | 1 % | 330–400 | 72 h | 300 | The Last Update, Infinity Loop, The Unpatched One |
 
 48 monsters; the common ranks have the most, so they repeat less often (owner 2026-12-24). Names and pictures are our own, never from existing games. To add one: `MONSTERS` in `services/monster_hunt.py`, a drawing in `tools/monster_cards.py`, then run that tool.
 
