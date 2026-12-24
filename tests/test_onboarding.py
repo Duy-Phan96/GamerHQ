@@ -133,7 +133,9 @@ class FakeForum(FakeChannel):
         self.guild.sequence += 1
         thread = SimpleNamespace(id=self.guild.sequence, name=name, content=content, parent_id=self.id,
                                  flags=SimpleNamespace(pinned=False), archived=False)
-        starter = SimpleNamespace(id=thread.id, author=self.guild.me, content=content, components=[])
+        view = kwargs.get('view')
+        starter = SimpleNamespace(id=thread.id, author=self.guild.me, content=content,
+                                  components=[SimpleNamespace(children=list(view.children))] if view else [])
 
         async def edit(**changes):
             thread.flags.pinned = changes.get('pinned', thread.flags.pinned)

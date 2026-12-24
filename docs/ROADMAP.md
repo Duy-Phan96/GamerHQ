@@ -81,6 +81,8 @@ with others, events/LFG, first game, boosting).
 - **Top 100 Legends for the app** (app project 2026-12-24): the public API returns the list since RC62; the app still has to show it.
 - **Community numbers for the website** (website project 2026-12-24): `GET /public/v1/pulse` gives voice hours, achievements and events of the last 7 days and the most chosen games. Online members are left out, the bot has no presence permission.
 
+- **Game night vote in `#discussions`** (owner 2026-12-24: out of place on the website): own forum post with standings and **Vote**, plus a button in the pinned post. The website routes are removed ([details](development/COMMUNITY_FORUMS.md#game-night-vote-2026-12-24)). Built, Staging check open; needs **Apply Template**.
+
 ### Shipped in RC38 (2026-12-20)
 
 Events V2, Events V2 polish, Streamer area, Dailies, more achievements, new channels as
@@ -382,7 +384,7 @@ First update (owner 2026-12-23), live since 2026-12-24 with bot RC59:
 
 1. **Game pages**: one page per game with players, next events and the link to its channel.
 2. **Achievement gallery**: all achievements with the own progress and what is missing for the next rank.
-3. **Game night vote**: removed from the website on 2026-12-24 (owner). The page with links to vote for the server stays.
+3. **Game night vote**: removed from the website on 2026-12-24 (owner), now [in Discord](development/COMMUNITY_FORUMS.md#game-night-vote-2026-12-24). The page with links to vote for the server stays.
 4. **Personal start page**: next events, invitations and progress at a glance after signing in.
 
 Later (owner 2026-12-23, "with time"): show *looking for players now* in more places. The start

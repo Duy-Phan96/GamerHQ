@@ -277,6 +277,7 @@ change the channel text in the same PR as the feature. Where each text lives:
 | `#applications` | `services/team_recruitment_board.py` | `/applications configure` |
 | `#event-calendar` | `services/event_calendar.py` (`render`), from the live Event Manager list | Every 30 s when events change; channel created on first sync |
 | Pinned welcome posts in `#discussions` and `#hobbies` | `services/community_forums.py` (`WELCOME`), buttons and topic ideas in `services/forum_buttons.py` | Apply Template |
+| Post *Game Night Vote* in `#discussions` | `services/game_vote_post.py` (`text`) | Every vote, new week, Apply Template |
 | `#streamer-guide`, pinned `#streamer-lounge` post and STREAMERS | `services/streamer_area.py` | Streamer setup, Apply Template |
 | `#counting` | `services/counting.py` (`intro_text`) | Every start, Apply Template |
 | `#monster-hunt` | `services/monster_hunt.py` (`intro_text`) | Every start, Apply Template |
