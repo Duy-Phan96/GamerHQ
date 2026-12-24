@@ -19,6 +19,7 @@ HISTORY = 100
 
 CHANNEL_MENTION = re.compile(r"<#(\d+)>")
 CHANNEL_PLACEHOLDER = re.compile(r"\{([a-z][a-z0-9-]*)\}")
+NEW_CHANNELS = re.compile(r"(🆕 \*\*New channels:\*\* )(.+)")
 ROLE_MENTION = re.compile(r"<@&(\d+)>")
 MEMBER_MENTION = re.compile(r"<@!?\d+>")
 TIMESTAMP = re.compile(r"<t:(-?\d{1,12})(?::[A-Za-z])?>")
@@ -45,16 +46,28 @@ def _public(guild, channel):
 
 def plain(guild, text):
     """Markdown that reads well outside Discord, without IDs or member names."""
+    def today(name):
+        """The channel members use today; merged channels have a replacement."""
+        name = channel_archive.MERGED.get(name, name)
+        found = channel_archive.find(guild, name)
+        return f"#{found.name if _public(guild, found) else shown_name(name)}"
+
     def channel(match):
         found = guild.get_channel(int(match.group(1)))
-        return f"#{found.name}" if _public(guild, found) else "a channel"
+        if _public(guild, found):
+            return f"#{found.name}"
+        # The archive step names a merged channel "archived-<logical name>".
+        merged = found.name.removeprefix(channel_archive.PREFIX) if found else None
+        return today(merged) if merged in channel_archive.MERGED else "a channel"
 
     def placeholder(match):
         # Discord keeps {channel-name} as text when the channel did not exist (or was
-        # merged) at the time of posting. Name the channel members use today.
-        name = channel_archive.MERGED.get(match.group(1), match.group(1))
-        found = channel_archive.find(guild, name)
-        return f"#{found.name if _public(guild, found) else shown_name(name)}"
+        # merged) at the time of posting.
+        return today(match.group(1))
+
+    def new_channels(match):
+        # Two merged channels can share one replacement.
+        return match.group(1) + " · ".join(dict.fromkeys(match.group(2).split(" · ")))
 
     def role(match):
         found = guild.get_role(int(match.group(1)))
@@ -72,6 +85,7 @@ def plain(guild, text):
     text = BARE_DISCORD_URL.sub("Discord", text)
     text = CHANNEL_MENTION.sub(channel, text)
     text = CHANNEL_PLACEHOLDER.sub(placeholder, text)
+    text = NEW_CHANNELS.sub(new_channels, text)
     text = ROLE_MENTION.sub(role, text)
     text = MEMBER_MENTION.sub("a member", text)
     text = TIMESTAMP.sub(moment, text)
