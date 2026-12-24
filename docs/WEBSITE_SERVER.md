@@ -21,6 +21,8 @@ Staging:    owner's SSH tunnel → 127.0.0.1:13100 → website → gamerhq-stagi
   256 MB and 0.5 CPU, Caddy 128 MB.
 - SELinux stays on. Only the Caddyfile is mounted, with a private label (`:Z`).
 - No access log: visitor addresses are not stored.
+- Caddy removes the `Authorization` header, except under `/api/app/v1/`: the mobile app
+  signs in with it there.
 - No database migration.
 
 ## Who does what (owner rules, 2026-12-23)

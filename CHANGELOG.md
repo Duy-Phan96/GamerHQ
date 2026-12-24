@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Mobile app sign-in**: the website's Caddyfile keeps the `Authorization` header under `/api/app/v1/`, where the app signs in with it, and still removes it everywhere else. Template only; the bot is unchanged.
 - **Languages in the Web API** (part of *Languages and game on events*): public events, a member's own events and streamer cards return their language codes, so the website and the app can show the flags. The website question before showing a streamer card names the languages too. No database migration.
 - **Dailies and XP history for the website** (owner 2026-12-23): a signed-in member can read their own Dailies of today and their own XP history, the same as **My Dailies** and **Recent XP** in Discord. Read-only, no database migration. See `docs/public-api.md`.
 - **Same XP for every event** (owner 2026-12-24): taking part gives 50 XP, whether the event is official or not (before 40 and 75). Hosts still get 50 XP on top, and time in voice is normal Voice XP. **Apply Template** changes the value once and renews `#xp-progression`. Host-only, no role or channel change, no database migration.
