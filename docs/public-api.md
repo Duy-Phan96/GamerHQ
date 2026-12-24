@@ -61,8 +61,18 @@ HEAD exist, except for the [member profile](#member-profile). All data belongs t
 `GET /public/v1/games`: games members can currently choose, sorted by name.
 
 ```json
-{"games": [{"name": "Minecraft", "tags": ["Sandbox", "Survival"]}]}
+{"games": [
+  {"name": "Minecraft", "tags": ["Sandbox", "Survival"], "players": 17,
+   "platforms": [{"name": "PC", "players": 11}], "alsoPlay": [{"name": "Overwatch 2", "players": 8}]},
+  {"name": "Osu!", "tags": ["Rhythm"]}
+]}
 ```
+
+`players` (members who chose the game now, no bots), `platforms` (their platforms) and `alsoPlay` (up
+to 5 other games they chose) exist only for games with at least 8 players. Below that all three fields
+are missing, so nobody can be recognised. Platforms and other games with fewer than 3 of these players
+are left out; the lists can be empty. Highest number first, no names or IDs (`services/website_games.py`).
+A member can have several platforms and games, so the numbers do not add up to `players`.
 
 `GET /public/v1/me`: the signed-in member's own progress, the same numbers as
 **My Progression**. Also needs `X-Discord-Access-Token`, the token from the member's

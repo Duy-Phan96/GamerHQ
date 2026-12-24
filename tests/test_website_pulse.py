@@ -101,7 +101,7 @@ class PulseTests(fixtures.Base):
                              (f"Game {index}", 9000 + index))
         for index in range(6):  # Game 6 lost its role.
             self.roles[9000 + index] = SimpleNamespace(
-                members=[SimpleNamespace(bot=False)] * index + [SimpleNamespace(bot=True)] * 9)
+                members=[SimpleNamespace(id=ident, bot=ident >= index) for ident in range(index + 9)])
         body = await self.read()
         self.assertEqual(body["games"], [{"name": f"Game {index}", "players": index} for index in (5, 4, 3, 2, 1)])
         self.assertNotIn("900", json.dumps(body))
