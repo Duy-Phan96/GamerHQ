@@ -132,7 +132,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             install.pin_messages = True
             first = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertEqual(templates.counts(first), {
-                'Already configured': 0, 'Will reuse': 0, 'Will create': 66, 'Needs review': 2,  # 2026-12-24: +MINIGAMES, +#counting, +#monster-hunt; 2026-12-22: +2 categories, -#newbies, -#community-events
+                'Already configured': 0, 'Will reuse': 0, 'Will create': 67, 'Needs review': 2,  # 2026-12-24: +MINIGAMES, +#counting, +#monster-hunt, +#coin-and-dice; 2026-12-22: +2 categories, -#newbies, -#community-events
                 'Blocked': 8, 'Optional/Skipped': 0, 'Optional modules': 14, 'Skill-owned': 0,
             })
             self.assertIn('create-event', first['new_boards'])
@@ -142,11 +142,11 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             optional = [row for row in first['structure']['rows']
                         if templates.template_decision(row, first['choices']) == 'optional']
             result, counts, remaining = await templates.apply(self.guild, owner, first, self.bot)
-            self.assertEqual((counts['Already configured'], remaining), (78, 10))  # +3 MINIGAMES 2026-12-24; LFG entry message retired 2026-12-20; +4 SUPPORT GAMERHQ 2026-12-21
+            self.assertEqual((counts['Already configured'], remaining), (79, 10))  # +4 MINIGAMES 2026-12-24; LFG entry message retired 2026-12-20; +4 SUPPORT GAMERHQ 2026-12-21
             self.assertFalse(result['failed'])
             resumed = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             result, counts, remaining = await templates.apply(self.guild, owner, resumed, self.bot)
-            self.assertEqual(counts['Already configured'], 88)  # +3 MINIGAMES 2026-12-24; LFG entry message retired 2026-12-20; +4 SUPPORT GAMERHQ
+            self.assertEqual(counts['Already configured'], 89)  # +4 MINIGAMES 2026-12-24; LFG entry message retired 2026-12-20; +4 SUPPORT GAMERHQ
             self.assertEqual(len(result['created']), 10)
             game_draft = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertTrue(templates.can_apply(game_draft))
@@ -1689,6 +1689,8 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_configured_selector_id_prevents_duplicate_after_rename(self):
         import config
+        # Copies the ID on its first import; imported inside the patch it would keep the fake ID for later tests.
+        from services import game_service  # noqa: F401
         actor = self.owner()
         channel = next(c for c in self.guild.text_channels if c.name == 'choose-your-games')
         channel.name = 'My renamed selector'

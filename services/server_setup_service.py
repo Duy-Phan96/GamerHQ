@@ -60,8 +60,8 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
         ),
     ),
     CategorySpec("🏆 EVENTS", (ChannelSpec("🎉・events"), ChannelSpec("✨・suggest-event"), ChannelSpec("🏆・tournaments"), ChannelSpec("🎁・giveaways"))),
-    # Owner wish 2026-12-24: small games. See services/counting.py and services/monster_hunt.py.
-    CategorySpec("🎲 MINIGAMES", (ChannelSpec("🔢・counting"), ChannelSpec("🐲・monster-hunt"))),
+    # Owner wish 2026-12-24: small games. See services/counting.py, monster_hunt.py and coin_and_dice.py.
+    CategorySpec("🎲 MINIGAMES", (ChannelSpec("🔢・counting"), ChannelSpec("🐲・monster-hunt"), ChannelSpec("🎲・coin-and-dice"))),
     CategorySpec(
         "🔊 VOICE CHANNELS",
         (
