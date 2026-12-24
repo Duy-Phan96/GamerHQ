@@ -24,10 +24,15 @@ AWIN_BACKUPS = '/opt/awin-affiliate-bot/live/backups/awin-????-??-??.sqlite'
 DAY = 86400
 # name: must it run? Everything else that is found is checked when it is running.
 EXPECTED = {'gamerhq-bot': True, 'amazon-affiliate-bot-1': True, 'gamerhq-staging-bot': True,
-            'gamerhq-web-staging': True, 'amazon-affiliate-staging-bot-1': False,
-            'awin-affiliate-test-bot-1': False, AWIN_LIVE: False}
-# These may be missing, but must be running and healthy as soon as they exist.
+            'gamerhq-web-staging': True, 'gamerhq-web': True, 'gamerhq-web-caddy': True,
+            'n8n-n8n-1': True, 'n8n-runners-1': True, 'awin-affiliate-test-bot-1': True,
+            'amazon-affiliate-staging-bot-1': False}
+# These must be running as soon as they exist, whatever their exact name is.
 STRICT = re.compile(r'awin-|n8n')
+# Every error of these bots counts; for the others only a flood does.
+WATCHED = ('gamerhq-bot', 'gamerhq-staging-bot')
+# Known noise per day: missing channel rights on the Staging server (24.12.2026: 30).
+KNOWN_ERRORS = {('gamerhq-staging-bot', 'discord.errors.Forbidden'): 60}
 KNOWN_FAILED_UNITS = ('cloud-init',)  # Harmless boot command of the provider image.
 OPEN_SERVICES = {'ssh', 'dhcpv6-client'}
 ERROR_TYPE = re.compile(r'^([A-Za-z_][\w.]*(?:Error|Exception|Forbidden|NotFound|Timeout|InvalidData))(?::|$)')
@@ -96,8 +101,12 @@ def errors(name, docker):
     if count or kinds:
         top = sorted(kinds.items(), key=lambda item: -item[1])[:4]
         print('    Fehler 24h: %d %s' % (count, ', '.join('%s %d' % pair for pair in top)))
-        # A few single errors are normal, a flood is not.
-        (problems if max(count, sum(kinds.values())) > 20 else hints).append('Fehler im Log von %s' % name)
+        known = sum(number for kind, number in kinds.items() if number <= KNOWN_ERRORS.get((name, kind), 0))
+        rest = max(count, sum(kinds.values()) - known)
+        if rest > (0 if name in WATCHED else 20):
+            problems.append('Fehler im Log von %s' % name)
+        else:
+            hints.append('%s im Log von %s' % ('Fehler' if rest else 'nur bekannte Fehler', name))
 
 
 def quick_check(path):
@@ -222,16 +231,16 @@ def system(found):
     allowed = OPEN_SERVICES | ({'http', 'https', 'http3'} if public else set())
     extra = set(run('firewall-cmd', '--list-services')[1].split()) - allowed
     ports = set(run('firewall-cmd', '--list-ports')[1].split())
-    if public:
-        ports -= {'80/tcp', '443/tcp', '443/udp'}
     # Ports published by Docker bypass firewalld, so look at the listeners too.
     for line in run('ss', '-tulnpH')[1].splitlines():
         row = line.split()
         if len(row) < 7 or not re.search(r'docker-proxy|rootlesskit|slirp4netns|rootlessport', row[6]):
             continue
         address, port = row[4].rsplit(':', 1)
-        if not address.strip('[]').startswith(('127.', '::1')) and not (public and port in ('80', '443')):
+        if not address.strip('[]').startswith(('127.', '::1')):
             ports.add('%s/%s' % (port, row[0]))
+    web = ports & {'80/tcp', '443/tcp', '443/udp'} if public else set()
+    ports -= web
     if extra or ports:
         problems.append('unerwartet offen: ' + ', '.join(sorted(extra | ports)))
     if run('getenforce')[1] != 'Enforcing':
@@ -239,7 +248,7 @@ def system(found):
     if run('timedatectl', 'show', '-p', 'NTPSynchronized', '--value')[1] != 'yes':
         problems.append('Uhrzeit nicht synchron')
     print('  SSH nur mit Schluessel: %s, von aussen offen: %s' % (
-        'ja' if 'passwordauthentication no' in ssh else 'NEIN', ', '.join(sorted({'ssh'} | extra | ports))))
+        'ja' if 'passwordauthentication no' in ssh else 'NEIN', ', '.join(sorted({'ssh'} | web | extra | ports))))
     code, advisories = run('dnf', '-q', 'updateinfo', 'list', '--security', timeout=120)
     if code:
         hints.append('Updates konnten nicht abgefragt werden')
