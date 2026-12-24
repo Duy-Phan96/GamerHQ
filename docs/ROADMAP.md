@@ -319,7 +319,7 @@ Goal (owner 2026-12-23): after signing in with Discord, members can do on the we
 they can do on the server, perhaps more. Code: `Duy-Phan96/gamerhq-web` (guide there:
 `docs/WEBSITE.md`); the bot side is [public-api.md](public-api.md), server and switches are
 [WEBSITE_SERVER.md](WEBSITE_SERVER.md). [gamerhq.app](https://gamerhq.app) is
-public since 2026-12-23, connected to the Production bot (RC56). New versions run on Staging first,
+public since 2026-12-23, connected to the Production bot. New versions run on Staging first,
 until the owner has tested them.
 
 | Part | Status |
@@ -328,8 +328,7 @@ until the owner has tested them.
 | Sign-in with Discord, own progress, profile with games and member card | Live 2026-12-23 |
 | Events, requests, faster saving, member cards, looking for players now (#764, #766, #769–#771) | Live 2026-12-23 |
 
-Next (owner 2026-12-23): the first update. All four are built; the owner tests them on Staging, then
-a bot release and a website release bring them to Production:
+First update (owner 2026-12-23), live since 2026-12-24 with bot RC59:
 
 1. **Game pages**: one page per game with players, next events and the link to its channel.
 2. **Achievement gallery**: all achievements with the own progress and what is missing for the next rank.
@@ -339,8 +338,10 @@ a bot release and a website release bring them to Production:
 Later (owner 2026-12-23, "with time"): show *looking for players now* in more places. The start
 page and the game pages already do; open is a place in Discord, for example the game's channel.
 
-Built 2026-12-24, next for Staging (gamerhq-web PR 101, website only, no bot change):
+Also live since 2026-12-24 (website only, no bot change):
 
+- **Calmer look** after Material Design 3 with a night mode switch, and the new GamerHQ brand
+  (owner 2026-12-24).
 - **Achievement pictures and progress bars** (owner 2026-12-23): every achievement has its own
   picture and a progress bar. The website matches pictures by name; a renamed or new
   achievement shows the picture of its category until one is drawn.
@@ -350,14 +351,12 @@ Built 2026-12-24, next for Staging (gamerhq-web PR 101, website only, no bot cha
   voting for the server (owner 2026-12-24). Voting and changing the vote was tested on Staging
   on 2026-12-24.
 
-Planned, not started (owner 2026-12-23): **streamer application page**. Streamers apply themselves
-through one link that the owner can promote. The page belongs to an applications area on the
-website. Open questions:
+Built 2026-12-24, Staging check open (gamerhq-web PR 106, no bot change): **streamer application
+page** at gamerhq.app/streamers/apply (owner 2026-12-23), one link the owner can promote. Applying
+needs a Discord sign-in and server membership, as with **Apply as Streamer**; the application opens
+the same private ticket. No e-mail addresses are collected (owner 2026-12-24).
 
-- Consent in the form that GamerHQ may contact the streamer by e-mail: a suggestion, the owner
-  has not decided.
-- Applying without a Discord account or server membership. Today **Apply as Streamer** and the
-  website requests need both. If e-mail addresses are collected, the privacy page has to cover it.
+Next: language flags for events and streamers, once the public API provides them (#801).
 
 Still open from the first proposal: Dailies and XP history, editing the own streamer card.
 Not planned: Discord messages on the website; a link opens Discord in a new tab (owner 2026-12-23).
