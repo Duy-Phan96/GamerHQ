@@ -230,7 +230,7 @@ def intro_text():
     )
 
 
-def health_bar(health, maximum, width=14):
+def health_bar(health, maximum, width=10):  # longer bars wrap on phones
     filled = 0 if health <= 0 else max(1, round(width * health / maximum))
     return '🟥' * filled + '⬛' * (width - filled)
 
