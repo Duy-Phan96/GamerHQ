@@ -102,7 +102,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
 | Now | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | Progression 0.8.0 | Live with RC57 | [Notes](#remove-the-level-cap) |
 | Now | **XP without daily limits** (owner 2026-12-24) | #791 | Live with RC59 | After the release: **Apply Template**. [Notes](#xp-without-daily-limits) |
-| Now | **More varied event XP** (owner 2026-12-24): XP for time in the event voice | this PR | In `develop`, Staging check open; after the release: **Apply Template** | [Notes](#xp-without-daily-limits) |
+| Now | **More varied event XP** (owner 2026-12-24): XP for time in the event voice | #806 | In `develop`, Staging check open; after the release: **Apply Template** | [Notes](#xp-without-daily-limits) |
 | Now | **Top 100 Legends** by XP (owner 2026-12-24) | builds on #785 | Live with RC59 | [Notes](#top-100-legends) |
 | Now | **Languages and game on events and streams** (owner 2026-12-24): flags for the main and an optional second language | related: #415 | Live with RC59 | [Notes](#languages-and-game-on-events) |
 | Now | **Say Thanks from profiles and member cards** (owner 2026-12-24) | — | Live with RC59 | After the release: **Apply Template** for the text in `#xp-progression`. [Notes](#say-thanks-from-profiles) |
