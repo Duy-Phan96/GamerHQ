@@ -74,12 +74,18 @@ class PublicApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(payload["available"])
         self.assertEqual(len(payload["events"]), 1)
         item = payload["events"][0]
-        self.assertEqual(set(item), {"title", "game", "startsAt", "players", "capacity",
+        self.assertEqual(set(item), {"title", "game", "languages", "startsAt", "players", "capacity",
                                      "recurring", "official", "streamer"})
         self.assertEqual((item["title"], item["players"], item["capacity"]), ("public night", 2, 8))
         self.assertTrue(item["startsAt"].endswith("Z"))
         for private in ("private night", "111222333", "777888999", "event-a", str(GUILD)):
             self.assertNotIn(private, text)
+
+    async def test_events_show_their_languages(self):
+        with patch.object(public_api.event_languages, "resolve", return_value=("en", "de")) as resolve:
+            payload = await (await self.get("/public/v1/events")).json()
+        self.assertEqual(payload["events"][0]["languages"], ["en", "de"])
+        resolve.assert_called_once_with(GUILD, "event-a", "111222333", True)
 
     async def test_events_report_when_the_event_manager_is_off(self):
         self.runtime.registry.contains.return_value = False

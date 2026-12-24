@@ -24,7 +24,7 @@ from aiohttp import ClientSession, ClientTimeout, web
 
 from database import db
 from services import (
-    event_calendar, progression_member_ui, progression_ranks, streamer_area, website_leaderboard,
+    event_calendar, event_languages, progression_member_ui, progression_ranks, streamer_area, website_leaderboard,
 )
 
 log = logging.getLogger(__name__)
@@ -47,13 +47,14 @@ def _iso(timestamp):
 async def events(runtime, guild):
     """Public sessions of the next days. ``available`` is false while events are off."""
     snapshot = await event_calendar.read_snapshot(runtime, guild)
-    items = [] if snapshot is None else event_calendar.sessions(snapshot)
+    items = [] if snapshot is None else [event_languages.attach(guild.id, item) for item in event_calendar.sessions(snapshot)]
     return {
         "available": snapshot is not None,
         "days": event_calendar.DAYS,
         "events": [{
             "title": item.title,
             "game": item.game or None,
+            "languages": list(item.languages),
             "startsAt": _iso(item.start_at),
             "players": item.registered,
             "capacity": item.capacity or None,

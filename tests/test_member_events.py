@@ -15,7 +15,7 @@ from hosts.gamerhq import member_events
 from hosts.gamerhq.public_api import Refused
 from hosts.gamerhq.skill_packages import load_external_skill_packages
 from hosts.gamerhq.skill_runtime import GamerHQSkillRuntime
-from services import event_reminders, public_event_cards
+from services import event_languages, event_reminders, public_event_cards
 from test_skill_managed_resources import fixture as resources  # noqa: F401
 
 HOUR = 3600
@@ -90,6 +90,12 @@ def test_members_see_public_sessions_and_only_their_own_private_ones(world):
     assert (mine["member"], mine["joined"], guest["member"], guest["joined"]) == (True, False, False, True)
     assert (hosted["host"], hosted["paused"]) == (True, True)
     assert '"7"' not in json.dumps(body)  # nobody else's identity
+
+
+def test_sessions_show_the_languages_of_their_event(world):
+    assert world.read()["sessions"][0]["languages"] == []
+    event_languages.set_languages(world.guild.id, "open", ["de", "en"])
+    assert world.read()["sessions"][0]["languages"] == ["de", "en"]
 
 
 def test_join_uses_the_same_steps_as_the_card(world):

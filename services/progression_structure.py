@@ -749,8 +749,8 @@ def _safe(value, limit=100):
 
 HIDDEN_NOTE = ('-# There are also hidden achievements to discover. '
                'We are working on more and better achievements.')
-LEGEND_NOTE = ('-# There are also hidden achievements to discover. Found one? It is celebrated here, '
-               'but never how. Collect every achievement for **GamerHQ Legend**.')
+LEGEND_NOTE = ('-# There are also hidden achievements to discover. Found one? You see it in '
+               '**My Progression** → **My Achievements**. Collect every achievement for **GamerHQ Legend**.')
 
 
 def hidden_note(config):

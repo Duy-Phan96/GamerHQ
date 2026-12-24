@@ -94,6 +94,8 @@ class CollabTests(unittest.IsolatedAsyncioTestCase):
         closed = self.posts[900].message.edit.await_args.kwargs
         self.assertIn('Search closed', closed['content'])
         self.assertEqual([item.label for item in closed['view'].children], ['Stream'])
+        self.assertEqual(closed['embed'].fields[-1].value, 'Nobody')
+        self.assertTrue(self.posts[900].edit.await_args.kwargs['name'].startswith('✅ Closed: Ann'))
         with self.assertRaisesRegex(ValueError, 'closed'):
             await collab.toggle_interest(self.guild, self.other, 900)
         await collab.save(self.guild, self.owner, VALUES)

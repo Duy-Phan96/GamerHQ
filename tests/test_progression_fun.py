@@ -111,33 +111,32 @@ class VoiceTrackerTests(unittest.TestCase):
 
 
 class CelebrationTests(unittest.IsolatedAsyncioTestCase):
-    def test_text_never_contains_requirement(self):
+    def test_only_special_unlocks_have_a_public_text(self):
         member = SimpleNamespace(mention='<@7>')
-        text = fun.celebration_text(member, {'name': 'Night Owl', 'emoji': '🦉', 'kind': 'hidden',
-                                             'description': 'Spend an hour in voice between 2 and 5 AM'})
-        self.assertIn('Night Owl', text)
-        self.assertNotIn('2 and 5', text)
+        self.assertIsNone(fun.celebration_text(member, {'name': 'Night Owl', 'emoji': '🦉', 'kind': 'hidden'}))
         self.assertIsNone(fun.celebration_text(member, {'name': 'Collector', 'kind': 'standard'}))
         self.assertIn('GamerHQ Legend', fun.celebration_text(member, {'name': 'GamerHQ Legend', 'kind': 'special'}))
 
-    async def test_only_hidden_and_special_are_posted_without_pings(self):
+    async def test_hidden_unlocks_stay_private_and_legend_is_posted_without_pings(self):
         from cogs import progression_activity
         channel = SimpleNamespace(send=AsyncMock())
         guild = SimpleNamespace(id=1, get_member=lambda _: SimpleNamespace(mention='<@7>'))
         response = {'unlockedAchievements': (
             {'id': 'collector', 'name': 'Collector', 'kind': 'standard'},
-            {'id': 'marathon', 'name': 'Marathon', 'kind': 'hidden'})}
+            {'id': 'marathon', 'name': 'Marathon', 'kind': 'hidden'},
+            {'id': 'gamerhq-legend', 'name': 'GamerHQ Legend', 'kind': 'special'})}
         with patch('services.progression_structure.find_channel', return_value=channel):
             sent = await progression_activity.celebrate_unlocks(guild, {'memberId': 7}, response)
         self.assertEqual(sent, 1)
         args, kwargs = channel.send.call_args
-        self.assertIn('Marathon', args[0])
+        self.assertIn('GamerHQ Legend', args[0])
+        self.assertNotIn('Marathon', args[0])
         self.assertFalse(kwargs['allowed_mentions'].users)
 
     async def test_missing_or_ambiguous_channel_skips(self):
         from cogs import progression_activity
         guild = SimpleNamespace(id=1, get_member=lambda _: None)
-        response = {'unlockedAchievements': ({'name': 'Marathon', 'kind': 'hidden'},)}
+        response = {'unlockedAchievements': ({'name': 'GamerHQ Legend', 'kind': 'special'},)}
         with patch('services.progression_structure.find_channel', side_effect=ValueError('MANUAL_REVIEW')):
             self.assertEqual(await progression_activity.celebrate_unlocks(guild, {}, response), 0)
 
