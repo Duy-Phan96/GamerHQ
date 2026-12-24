@@ -177,13 +177,16 @@ def progression_member_signals(before, after, *, now: int | None = None) -> tupl
 
 
 async def celebrate_unlocks(guild, payload: dict, response: dict) -> int:
-    """Celebrate hidden and special unlocks in #xp-progression, never the requirement.
+    """Celebrate the special GamerHQ Legend unlock in #xp-progression.
+
+    Hidden unlocks are not posted (owner 2026-12-24): members see them in My
+    Achievements and on the website.
 
     The Skill reports each unlock exactly once (replays return no unlocks), so
     this needs no own receipt. Best effort: a missing channel skips quietly.
     """
     achievements = [item for item in tuple(response.get("unlockedAchievements") or ())
-                    if item.get("kind") in ("hidden", "special")]
+                    if item.get("kind") == "special"]
     if not achievements or guild is None:
         return 0
     from services import progression_structure
