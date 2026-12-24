@@ -878,7 +878,7 @@ class SkillEventEditor(discord.ui.View):
                     synchronized = True
                     message = "Event saved and its persistent area synchronized." if event.get("config", {}).get("chatEnabled", True) else "Event saved. Event chat is off."
                     if synced and synced.get("publicCard") == "PUBLISHED":
-                        message += " Public event card published in Looking for Group."
+                        message += " The public event card is up to date in the events channel."
                     elif synced and synced.get("publicCard") == "NO_OPEN_OCCURRENCE":
                         message += " No upcoming public occurrence to publish."
                 except Exception as error:

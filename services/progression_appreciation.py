@@ -370,8 +370,8 @@ async def notify_unlocks(bot, guild, unlocked):
                 continue
             await member.send(f"{item.get('emoji') or '🏆'} Achievement unlocked in **{guild.name}**: "
                               f"**{item['name']}**. See it under My Progress → My Achievements.")
-        except (discord.HTTPException, KeyError, TypeError, ValueError):
-            continue
+        except Exception as exc:  # For example closed DMs, or DMs refused in two-server mode.
+            log.info("Achievement DM skipped guild=%s error=%s", guild.id, type(exc).__name__)
 
 
 # ---------------------------------------------------------------- entry
