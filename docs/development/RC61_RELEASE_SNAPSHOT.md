@@ -11,7 +11,7 @@
 - **Same XP for every event** (#815): taking part 50 XP, hosting 50 XP on top. The earlier draft with extra XP for time in the event voice (#806) is reverted and never went live.
 - **Hidden achievements stay private** (#821): no post in `#xp-progression`; members see theirs in My Achievements.
 - **Collab search cards for streamers** (#807, #814) in `#streamer-lounge`.
-- **Default channels for new members** (#812, #818): a hidden default channel or a deleted role in the onboarding answers no longer blocks the update.
+- **Default channels for new members** (#812, #818, #825): a hidden default channel or a deleted role in the onboarding answers no longer blocks the update.
 - **Web API** (#801, #819): languages of events and streamer cards; own Dailies and XP history for signed-in members.
 
 **Not included** (stays on `develop`): private temporary voice (#688, #804). Its Staging check with a moderator account is open.

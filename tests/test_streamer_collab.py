@@ -11,7 +11,7 @@ from services import streamer_area as area
 from services import streamer_collab as collab
 from tests import test_onboarding as fixtures
 
-VALUES = collab.payload('3', '2', 'Valorant', 'About 15', 'Ranked nights @everyone')
+VALUES = collab.payload('3', '2', ['de', 'en'], 'Valorant', 'Ranked nights @everyone')
 
 
 class CollabTests(unittest.IsolatedAsyncioTestCase):
@@ -133,18 +133,32 @@ class CollabTests(unittest.IsolatedAsyncioTestCase):
         modal.to_dict()
         self.assertEqual(modal.games.component.default, 'Valorant')
         self.assertEqual([o.value for o in modal.team.component.options if o.default], ['3'])
+        self.assertEqual({o.value for o in modal.languages.component.options if o.default}, {'de', 'en'})
+        self.assertLessEqual(len(modal.children), 5)
+        modal.languages.component._values = ['en', 'de']
         modal.team.component._values, modal.length.component._values = ['4'], ['any']
-        for name in ('games', 'viewers', 'idea'):
+        for name in ('games', 'idea'):
             getattr(modal, name).component._value = 'New'
         await modal.on_submit(opened)
         self.assertIn('✅', opened.followup.send.await_args.args[0])
-        self.assertEqual(collab.load(1, 60)['team'], '4')
+        card = collab.load(1, 60)
+        self.assertEqual((card['team'], card['languages']), ('4', ['de', 'en']))
+        fresh = collab.CollabModal(1, 61, None, ('fr',))  # A new card suggests the Streamer Card language.
+        self.assertEqual([o.value for o in fresh.languages.component.options if o.default], ['fr'])
+
+    async def test_project_language_wins_over_the_streamer_card(self):
+        await collab.save(self.guild, self.owner, {**VALUES, 'languages': ['fr']})
+        sent = self.forum.create_thread.await_args.kwargs['content']
+        self.assertIn('🇫🇷 French', sent)
+        self.assertNotIn('German', sent)
 
     def test_views_fit_discord(self):
         self.assertTrue(collab.CollabCardView().is_persistent())
         self.assertLess(len(area.guide_text(self.guild)), 2000)
         with self.assertRaises(ValueError):
-            collab.payload('9', '2', 'x', 'x', 'x')
+            collab.payload('9', '2', ['en'], 'x', 'x')
+        with self.assertRaisesRegex(ValueError, 'language'):
+            collab.payload('3', '2', [], 'x', 'x')
 
 
 if __name__ == '__main__':
