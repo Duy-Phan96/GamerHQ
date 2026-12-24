@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Fix: members who left the server stayed on event cards** (owner 2026-12-24): the bot now takes them out of their events, usually within a minute, and refreshes card, calendar and player count. Older cases are cleaned up at the first check after the update. If a host leaves the server, the event stays as it is for staff to decide. Host-only, no role or channel change, no database migration.
 - **Languages in the Web API** (part of *Languages and game on events*): public events, a member's own events and streamer cards return their language codes, so the website and the app can show the flags. The website question before showing a streamer card names the languages too. No database migration.
 - **Dailies and XP history for the website** (owner 2026-12-23): a signed-in member can read their own Dailies of today and their own XP history, the same as **My Dailies** and **Recent XP** in Discord. Read-only, no database migration. See `docs/public-api.md`.
 - **Same XP for every event** (owner 2026-12-24): taking part gives 50 XP, whether the event is official or not (before 40 and 75). Hosts still get 50 XP on top, and time in voice is normal Voice XP. **Apply Template** changes the value once and renews `#xp-progression`. Host-only, no role or channel change, no database migration.

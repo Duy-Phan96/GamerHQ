@@ -74,6 +74,7 @@ with others, events/LFG, first game, boosting).
 ### In develop (next release)
 
 - **One announcement for the releases of 2026-12-24** (owner): RC57 to RC60 together in the evening.
+- **Members who left the server leave their events too** (owner 2026-12-24): they no longer stay on the event card. Staging check open.
 - **Collab search cards for streamers** (owner 2026-12-23/24): first version, Staging check open. [Notes](#streamer-collaborations)
 - **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** work on Staging. Fixed 2026-12-24: moderators without Administrator see private rooms too (Staging check of this part open).
 - **Default channels for new members** (found with RC59 on Production 2026-12-24): Apply Template could not add `#counting`. Causes found: on Staging a default channel hidden from @everyone, on Production a game answer in the onboarding questions with a deleted role. Fixed on `develop`; Staging check and release open.
