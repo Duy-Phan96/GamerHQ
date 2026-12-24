@@ -3,11 +3,16 @@
 ## [Unreleased]
 
 - **XP for time in the event voice** (owner 2026-12-24): members who joined an event get 5 XP for every 10 minutes in its voice channel or meeting place, plus 20 XP once per session after about an hour. On top of Voice XP and the fixed event XP; at least two participants, not deafened, no daily limit. **Apply Template** adds the source once and renews `#xp-progression`; under **XP Sources** (`eventVoice`) it can be changed or turned off. Needs Say Thanks turned on, which measures the time. Host-only, no role or channel change, no database migration.
-- **Counting: owner feedback** (2026-12-24): when two members send the same number, the second one is wrong and the count starts over. No fixed end any more: every full thousand is celebrated and the count goes on; the texts say "Let's see how far we can get" instead of promising a gift. The rules are posted again once a day (yesterday's copy is removed, the pinned one stays).
 - **Private temporary voice**: the voice controls (`/voice manage`, **Manage Voice**) get **Make Private** / **Make Public**. A private room is hidden for everyone except the owner, people inside, staff and invited players; **Invite a player** gives access in a private room. Make Public restores the saved permissions. Guide `35-private-voice.md`.
+- **Collab search cards for streamers** (owner 2026-12-23): the pinned post in `#streamer-lounge` gets **Find Collab Partners**. A streamer says team size (2 to 5+), length (1–4 weeks), games, usual viewers and the idea; link and language flags come from the Streamer Card. The card is a post with the tag *Collab* in the same forum, so only streamers and staff see it. Others press **I'm Interested** and plan it in the post; the searching streamer or staff press **Close Search**. **Apply Template** updates the pinned post and lists it in the preview. Host-only, no role, channel or permission change, no database migration.
+
+## [1.0.0-beta.2-rc60] - 2026-12-24
+
+Host-only on the RC59 image; Skills unchanged. Private temporary voice (#688) stays on `develop`.
+
+- **Counting: owner feedback** (2026-12-24): when two members send the same number, the second one is wrong and the count starts over. No fixed end any more: every full thousand is celebrated and the count goes on; the texts say "Let's see how far we can get" instead of promising a gift. The rules are posted again once a day (yesterday's copy is removed, the pinned one stays).
 - **Old LFG roles** (owner 2026-12-24): **Apply Template** and **Cleanup Roles** now also find the 🔔 … LFG roles that GamerHQ no longer had on record: only with this exact name, without permissions and without members. That frees the role slots for the rank steps IV–I.
 - **Apply Template** names Discord's reason when new channels cannot become default channels for new members, and logs it.
-- **Collab search cards for streamers** (owner 2026-12-23): the pinned post in `#streamer-lounge` gets **Find Collab Partners**. A streamer says team size (2 to 5+), length (1–4 weeks), games, usual viewers and the idea; link and language flags come from the Streamer Card. The card is a post with the tag *Collab* in the same forum, so only streamers and staff see it. Others press **I'm Interested** and plan it in the post; the searching streamer or staff press **Close Search**. **Apply Template** updates the pinned post and lists it in the preview. Host-only, no role, channel or permission change, no database migration.
 
 ## [1.0.0-beta.2-rc59] - 2026-12-24
 
