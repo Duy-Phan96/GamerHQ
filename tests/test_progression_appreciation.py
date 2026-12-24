@@ -284,6 +284,11 @@ class ProfileThanksTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await bridge.member_stats(self.bot, GUILD, 11),
                          {"given": 3, "received": 1, "distinctRecipients": 2, "distinctGivers": 1})
 
+    async def test_refused_achievement_dm_does_not_hide_the_thanks(self):
+        # Staging 24.12.: two-server mode refuses DMs with GuildAdmissionError (a PermissionError).
+        with patch.object(Member, "send", side_effect=PermissionError("no guild resource")):
+            self.assertEqual(await self.thank(11, 22), 5)
+
     async def test_day_changes_at_berlin_midnight(self):
         midnight = profile_thanks.next_reset(START)
         await self.thank(11, 22, midnight - 1)

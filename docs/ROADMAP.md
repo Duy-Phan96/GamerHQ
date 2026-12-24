@@ -334,9 +334,16 @@ a bot release and a website release bring them to Production:
 Later (owner 2026-12-23, "with time"): show *looking for players now* in more places. The start
 page and the game pages already do; open is a place in Discord, for example the game's channel.
 
-Planned, not started (owner 2026-12-23): **achievement pictures and progress bars**. Every
-achievement gets its own picture and a progress bar. The gallery already shows a bar where
-Progression reports a count; open are the pictures and a bar for the other achievements.
+Built 2026-12-24, next for Staging (gamerhq-web PR 101, website only, no bot change):
+
+- **Achievement pictures and progress bars** (owner 2026-12-23): every achievement has its own
+  picture and a progress bar. The website matches pictures by name; a renamed or new
+  achievement shows the picture of its category until one is drawn.
+- **Page to vote for the server** (owner 2026-12-24): gamerhq.app/vote links to the server lists
+  in `data/support/links.json` (`promotion`). Change both places together.
+- The game night vote is called **Game night vote** in the menu, because *Vote* was read as
+  voting for the server (owner 2026-12-24). Voting and changing the vote was tested on Staging
+  on 2026-12-24.
 
 Planned, not started (owner 2026-12-23): **streamer application page**. Streamers apply themselves
 through one link that the owner can promote. The page belongs to an applications area on the
