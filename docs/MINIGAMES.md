@@ -39,17 +39,17 @@ Owner idea 2026-12-24: monster cards appear, members beat them together and get 
 
 | Rank | Chance | HP | XP for everyone | Monsters |
 | --- | --- | --- | --- | --- |
-| F | 30 % | 12–18 | 10 | Lag Snail, Crumb Goblin, Cable Worm |
-| E | 22 % | 20–30 | 15 | Tilt Toad, Spam Bat, Popup Imp |
-| D | 17 % | 35–45 | 25 | Queue Crab, Cooldown Golem, Rubberband Eel |
-| C | 12 % | 55–70 | 40 | Glitch Fox, Camper Spider, Rage Boar |
-| B | 8 % | 80–100 | 60 | Crash Wolf, Overheat Salamander, Grind Ogre |
-| A | 5 % | 120–150 | 90 | Firewall Wyvern, Blackout Owl, Desync Hydra |
-| S | 3 % | 170–210 | 130 | Bluescreen Kraken, Server Titan, Midnight Reaper |
-| SS | 2 % | 240–280 | 200 | Zero Day Dragon, Packet Leviathan, Error Sphinx |
+| F | 30 % | 12–18 | 10 | Lag Snail, Crumb Goblin, Cable Worm, Pixel Blob, Lost Sock, Burnt Toast, Dust Moth, Mute Mushroom |
+| E | 22 % | 20–30 | 15 | Tilt Toad, Spam Bat, Popup Imp, Autocorrect Parrot, Low Battery Bug, AFK Sloth, Loading Turtle |
+| D | 17 % | 35–45 | 25 | Queue Crab, Cooldown Golem, Rubberband Eel, Salty Cactus, Open Mic Walrus, Captcha Robot |
+| C | 12 % | 55–70 | 40 | Glitch Fox, Camper Spider, Rage Boar, Backseat Raven, Password Mummy, Phishing Angler |
+| B | 8 % | 80–100 | 60 | Crash Wolf, Overheat Salamander, Grind Ogre, Memory Leak Jelly, Spoiler Yeti |
+| A | 5 % | 120–150 | 90 | Firewall Wyvern, Blackout Owl, Desync Hydra, Trojan Rhino, Paywall Gargoyle |
+| S | 3 % | 170–210 | 130 | Bluescreen Kraken, Server Titan, Midnight Reaper, Subscription Vampire |
+| SS | 2 % | 240–280 | 200 | Zero Day Dragon, Packet Leviathan, Error Sphinx, Legacy Mammoth |
 | SSS | 1 % | 330–400 | 300 | The Last Update, Infinity Loop, The Unpatched One |
 
-Names and pictures are our own, never from existing games. To add one: `MONSTERS` in `services/monster_hunt.py`, a drawing in `tools/monster_cards.py`, then run that tool.
+48 monsters; the common ranks have the most, so they repeat less often (owner 2026-12-24). Names and pictures are our own, never from existing games. To add one: `MONSTERS` in `services/monster_hunt.py`, a drawing in `tools/monster_cards.py`, then run that tool.
 
 XP goes through Progression as the source `minigames` (1 unit = 1 XP, no daily limit). **Apply Template** adds the source once; an owner's later change stays. If Progression is unavailable, the XP is delivered later (tried for 7 days), never twice. Progression 0.8.0 shows this XP as *Other* in Recent XP; My Progression names it *Minigames*.
 

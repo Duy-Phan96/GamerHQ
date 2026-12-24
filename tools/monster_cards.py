@@ -378,6 +378,152 @@ def unpatched_one():
             + eye(400, 178, 36, iris='#ff2f6e', white='#ffe9a8') + slit(338, 190, '#ff5c9a', 16, 8) + slit(462, 190, '#ff5c9a', 16, 8) + maw(400, 226, 60, 42, 8) + ''.join(star(x, y, r, '#ff9ac0') for x, y, r in ((400, 62, 18), (300, 90, 10), (505, 92, 10))))
 
 
+# ---------------------------------------------------------------- more variety for the common ranks (owner 2026-12-24)
+
+def text(x, y, size, value, fill=INK):
+    return f'<text x="{x}" y="{y}" font-size="{size}" font-weight="800" text-anchor="middle" font-family="DejaVu Sans, sans-serif" fill="{fill}">{value}</text>'
+
+
+def box(x, y, w, h, fill, r=8, line=6):
+    return tag('rect', x=x, y=y, width=w, height=h, rx=r, fill=fill, stroke=INK, stroke_width=line)
+
+
+def pixel_blob():
+    steps = 'M290,364 V290 H314 V242 H342 V212 H458 V242 H486 V290 H510 V364 Z'
+    return (path(steps, '#6fd06f') + path('M356,240 v-12 h34', stroke='#c9f7c0', line=10) + box(344, 270, 30, 34, '#fff', 0, 5) + box(426, 270, 30, 34, '#fff', 0, 5)
+            + box(356, 282, 14, 18, INK, 0, 0) + box(438, 282, 14, 18, INK, 0, 0) + path('M376,326 h48', line=8) + pixels(5, ['#6fd06f', '#a5ec9d'], 7, (300, 120, 480, 190), (9, 14)))
+
+
+def lost_sock():
+    return (path('M330,110 H452 V250 Q456,290 510,300 Q560,312 548,344 Q536,370 480,366 L370,358 Q322,350 326,290 Z', '#f4f1ea') + path('M328,132 H452 M328,158 H452', stroke='#e0563f', line=14)
+            + path('M500,300 Q480,330 498,364', stroke='#e0563f', line=8) + eyes(218, 28, 19, x=390, look=(2, 3)) + smile(390, 262, 16, 8) + box(346, 290, 42, 36, '#7c9ad6', 4, 5) + path('M340,298 l12,0 M382,318 l12,0 M356,284 v12 M376,320 v12', line=4)
+            + mirror(path('M286,170 q-16,-10 -10,-28', stroke='#fff', line=6, opacity=.6)))
+
+
+def burnt_toast():
+    return (mirror(limb('M362,330 L356,356', '#6b3d1f', 12) + limb('M318,260 Q286,270 280,240', '#6b3d1f', 12)) + path('M310,340 V210 C270,190 282,126 340,126 H460 C518,126 530,190 490,210 V340 Z', '#6b3d1f')
+            + path('M330,322 V200 C304,184 312,148 346,148 H454 C488,148 496,184 470,200 V322 Z', '#c98b4d', 0) + tag('ellipse', cx=440, cy=290, rx=26, ry=20, fill='#4a2a18', opacity=.7) + tag('ellipse', cx=348, cy=172, rx=22, ry=14, fill='#4a2a18', opacity=.6)
+            + eyes(220, 32, 18, angry=True) + path('M376,270 Q400,252 424,270', line=7) + ''.join(path(f'M{x},104 q-14,-16 0,-32 q14,-16 0,-30', stroke='#fff', line=7, opacity=.6) for x in (360, 400, 440)))
+
+
+def dust_moth():
+    return (mirror(path('M384,220 C330,110 230,100 210,160 C200,210 260,250 384,250 Z', '#cdbfae') + path('M384,250 C310,250 270,290 290,324 C320,350 370,320 390,280 Z', '#b3a18d') + oval(280, 176, 24, 24, '#8a7663') + oval(280, 176, 9, 9, '#fff', 0) + limb('M390,170 Q370,120 340,116', '#8a7663', 5))
+            + oval(400, 270, 26, 66, '#e6dccf') + path('M377,262 h46 M378,286 h44 M384,308 h32', stroke='#8a7663', line=6) + oval(400, 196, 44, 40, '#e6dccf') + eyes(192, 19, 17, look=(0, 3)) + smile(400, 216, 9, 4, 5)
+            + ''.join(tag('circle', cx=x, cy=y, r=r, fill='#fff', opacity=.6) for x, y, r in ((220, 270, 7), (250, 330, 9), (560, 290, 8), (590, 240, 6), (540, 340, 7), (320, 90, 6))))
+
+
+def mute_mushroom():
+    return (path('M350,240 Q340,330 326,362 H474 Q460,330 450,240 Z', '#f6e7cf') + path('M250,250 C250,150 320,96 400,96 C480,96 550,150 550,250 Q400,282 250,250 Z', '#b5578f') + ''.join(oval(x, y, r, r * .8, '#fff', 5) for x, y, r in ((320, 190, 22), (396, 142, 18), (484, 186, 24), (424, 218, 13)))
+            + eyes(292, 24, 15, look=(0, 2)) + path('M380,334 H420 M388,325 v18 M400,325 v18 M412,325 v18', line=5)
+            + '<g transform="translate(610,150)">' + oval(0, 0, 40, 40, '#fff') + box(-9, -24, 18, 30, INK, 9, 0) + path('M-16,2 q16,22 32,0 M0,14 v10', line=5) + path('M-24,-24 L24,24', stroke='#d43a3a', line=9) + '</g>')
+
+
+def autocorrect_parrot():
+    return (path('M360,300 L330,380 L370,362 L392,384 L410,300 Z', '#2f8f5b') + oval(400, 250, 78, 92, '#3fbf74') + path('M452,200 C510,230 510,300 450,330 C430,290 430,240 452,200 Z', '#e0563f') + oval(385, 282, 40, 48, '#ffe27a', 0)
+            + oval(385, 160, 66, 60, '#3fbf74') + spikes(((370, 106, -20), (394, 102, 6), (418, 110, 28)), 34, '#e0563f') + oval(372, 150, 26, 26, '#fff') + eye(370, 150, 17) + path('M332,150 C286,150 286,200 318,206 C322,190 330,184 346,180 Z', '#ffb347')
+            + limb('M378,340 L374,358', '#8a5a3b', 8) + limb('M414,340 L414,358', '#8a5a3b', 8) + limb('M260,366 L540,366', '#8a5a3b', 14)
+            + path('M170,86 h120 q14,0 14,14 v44 q0,14 -14,14 h-14 l12,26 l-38,-26 h-80 q-14,0 -14,-14 v-44 q0,-14 14,-14 Z', '#fff') + text(230, 134, 34, 'DUCK') + path('M180,122 H280', stroke='#d43a3a', line=6))
+
+
+def low_battery_bug():
+    return (mirror(''.join(limb(f'M320,{y} L274,{y + 14} L262,{y + 46}', '#4a5568', 8) for y in (226, 264, 300)) + limb('M372,146 Q356,110 330,108', '#4a5568', 6) + oval(328, 108, 8, 8, '#ff5c5c', 4))
+            + box(310, 190, 180, 150, '#3c4052', 26) + box(330, 210, 140, 110, '#1d1b2e', 12, 0) + box(340, 286, 120, 24, '#3c4052', 5, 0) + box(340, 286, 14, 24, '#ff5c5c', 4, 0) + text(400, 262, 34, '1 %', '#ff8a8a')
+            + box(366, 336, 68, 20, '#9aa3b8', 6) + oval(400, 166, 62, 42, '#5b657d') + path('M355,150 Q400,120 445,150', stroke='#7d88a3', line=6) + eyes(164, 26, 16, look=(0, 5)) + path('M374,150 h-26 M426,150 h26', line=6) + smile(400, 188, 9, -4, 5))
+
+
+def afk_sloth():
+    return (limb('M150,96 L650,96', '#7a5230', 22) + limb('M330,250 C290,190 300,140 316,92', '#8f7355', 34) + limb('M470,250 C510,190 500,140 484,92', '#8f7355', 34) + mirror(path('M304,92 v-22 M318,90 v-24 M332,92 v-22', stroke='#fff8e6', line=7))
+            + oval(400, 292, 92, 74, '#a58763') + oval(400, 306, 56, 48, '#d9c3a0', 0) + oval(400, 212, 78, 64, '#a58763') + oval(400, 218, 60, 46, '#f0e0c4', 0) + mirror(path('M346,206 Q360,186 386,206 L376,224 Q356,226 346,206 Z', '#6d5237', 0) + path('M358,210 q9,8 18,0', stroke='#fff', line=5))
+            + oval(400, 224, 11, 8, INK, 0) + smile(400, 238, 14, 6, 5) + text(530, 180, 34, 'z', '#fff') + text(566, 146, 46, 'z', '#fff') + text(612, 100, 58, 'Z', '#fff'))
+
+
+def loading_turtle():
+    dots = ''.join(tag('circle', cx=round(400 + 44 * math.cos(a)), cy=round(232 + 44 * math.sin(a)), r=10, fill='#fff', opacity=round(.2 + .8 * i / 7, 2)) for i, a in enumerate(math.pi * i / 4 for i in range(8)))
+    return (limb('M300,330 L290,356', '#8fcf7a', 34) + limb('M480,330 L490,356', '#8fcf7a', 34) + poly([(258, 316), (222, 340), (270, 344)], '#8fcf7a') + limb('M500,300 C550,300 560,260 566,236', '#8fcf7a', 40) + oval(580, 210, 50, 42, '#8fcf7a') + eye(592, 200, 16, look=(3, 1)) + smile(592, 226, 14, 6, 5)
+            + path('M250,320 C250,190 320,134 400,134 C480,134 550,190 550,320 Z', '#2f7d6b') + path('M250,320 H550', line=14) + path('M288,318 C288,250 300,210 322,184 M512,318 C512,250 500,210 478,184', stroke='#4fae95', line=7) + oval(400, 232, 72, 72, '#1c5a4c', 5) + dots)
+
+
+def salty_cactus():
+    needles = ''.join(path(f'M{x},{y} l-8,-7 M{x},{y} l8,-7', stroke='#eafbd8', line=4) for x, y in ((362, 160), (438, 170), (366, 300), (436, 306), (400, 130), (400, 290), (276, 210), (524, 190)))
+    return (limb('M360,270 H280 V200', '#4fa35a', 42) + limb('M440,250 H524 V170', '#4fa35a', 42) + box(338, 94, 124, 240, '#5cb868', 60) + needles + path('M306,322 H494 L476,376 H324 Z', '#c9714a') + path('M298,312 H502 V336 H298 Z', '#e08a5f')
+            + eyes(204, 27, 18, angry=True) + path('M374,256 Q400,238 426,256', line=7) + oval(400, 88, 22, 14, '#ff8fb8', 5)
+            + '<g transform="translate(610,130) rotate(-140)">' + poly([(-22, 34), (22, 34), (16, -20), (-16, -20)], '#eaf6ff') + box(-18, -40, 36, 22, '#9aa3b8', 6, 5) + '</g>' + ''.join(tag('rect', x=x, y=y, width=8, height=8, fill='#fff') for x, y in ((570, 180), (548, 206), (582, 214), (560, 240), (596, 246), (540, 268))))
+
+
+def open_mic_walrus():
+    return (path('M290,366 C250,260 300,120 400,120 C500,120 550,260 510,366 Z', '#8d7f94') + mirror(path('M296,300 C240,310 226,350 250,368 L320,366 Z', '#786b80')) + eyes(188, 36, 15) + mirror(oval(372, 232, 42, 32, '#b9aabf') + ''.join(tag('circle', cx=x, cy=y, r=4, fill=INK) for x, y in ((356, 228), (370, 238), (352, 242)))) + oval(400, 208, 17, 12, INK, 0)
+            + mirror(path('M356,258 L364,326 L382,262 Z', '#fff8e6')) + maw(400, 266, 16, 20, 2) + limb('M560,366 L520,276', '#3c4052', 10) + box(490, 214, 44, 66, '#c9ced8', 22) + path('M492,236 h40 M492,254 h40', line=4)
+            + mirror(''.join(path(f'M{250 - i * 28},{170 - i * 14} q-{16 + i * 4},{36 + i * 12} 0,{72 + i * 26}', stroke='#fff', line=8, opacity=.8 - i * .2) for i in range(3))))
+
+
+def captcha_robot():
+    cells = ''.join(box(322 + c * 54, 190 + r * 46, 48, 40, ('#8fd6a0', '#7c9ad6', '#e8b46a')[(r * 2 + c) % 3], 4, 4) for r in range(3) for c in range(3))
+    return (mirror(limb('M308,230 C250,240 250,290 262,312', '#5c7cfa', 24) + oval(264, 320, 22, 20, '#8fa6ff') + box(332, 340, 44, 30, '#5c7cfa', 6)) + box(304, 172, 192, 172, '#eef1ff', 14) + cells + path('M330,256 l14,14 l24,-30 M438,302 l14,14 l24,-30', stroke='#1f8a4c', line=8)
+            + box(334, 66, 132, 92, '#8fa6ff', 20) + eye(370, 106, 17, look=(3, 0)) + eye(430, 106, 17, look=(3, 0)) + path('M376,138 h48', line=6) + limb('M400,64 V38', '#8fa6ff', 6) + oval(400, 32, 11, 11, '#ff6b6b', 5) + text(560, 120, 78, '?', '#fff'))
+
+
+def backseat_raven():
+    return (path('M440,300 L560,372 L470,366 L400,330 Z', '#2b2d42') + path('M320,250 C310,170 350,130 400,130 C470,130 520,200 500,300 C490,350 430,366 390,356 C340,344 324,300 320,250 Z', '#3b3e5c') + path('M430,200 C520,220 540,300 480,346 C440,310 420,260 430,200 Z', '#2b2d42')
+            + limb('M396,356 L392,368', '#ffb347', 8) + limb('M430,356 L434,368', '#ffb347', 8) + oval(368, 150, 70, 62, '#3b3e5c') + eye(350, 140, 20, angry=True, look=(-4, 1)) + poly([(306, 142), (228, 166), (312, 184)], '#ffb347') + path('M240,166 L312,166', line=5) + spikes(((370, 92, -14), (394, 94, 10), (416, 104, 30)), 30, '#2b2d42')
+            + path('M138,70 h150 q14,0 14,14 v36 q0,14 -14,14 h-40 l-2,26 l-26,-26 h-82 q-14,0 -14,-14 v-36 q0,-14 14,-14 Z', '#fff') + text(213, 114, 30, 'GO LEFT'))
+
+
+def password_mummy():
+    wraps = ''.join(path(f'M{x1},{y} Q400,{y + d} {x2},{y - 6}', stroke='#bfae8a', line=6) for x1, x2, y, d in ((326, 474, 96, 14), (318, 482, 126, -10), (322, 478, 214, 16), (300, 500, 250, -8), (296, 504, 282, 16), (304, 496, 314, -8), (314, 486, 344, 14)))
+    return (limb('M310,250 C250,250 210,230 190,210', '#eadfc4', 40) + limb('M490,250 C550,250 590,230 610,210', '#eadfc4', 40) + path('M190,214 q-20,40 -6,80 M610,214 q24,30 8,70', stroke='#eadfc4', line=12) + path('M322,190 C300,60 500,60 478,190 L506,372 H294 Z', '#eadfc4') + wraps
+            + path('M330,146 H470 V196 H330 Z', '#1d1b2e', 0) + slit(368, 171, '#7dff9b', 17, 9, 4) + slit(432, 171, '#7dff9b', 17, 9, 4) + box(338, 256, 124, 42, '#fff', 8) + ''.join(tag('circle', cx=x, cy=277, r=7, fill=INK) for x in (362, 381, 400, 419, 438))
+            + box(376, 330, 48, 36, '#ffd75a', 6, 5) + path('M386,330 v-10 a14,14 0 0 1 28,0 v10', line=6))
+
+
+def phishing_angler():
+    return (path('M520,250 L620,170 L606,250 L626,330 Z', '#2c5f7a') + path('M400,130 L460,80 L486,160 Z', '#2c5f7a') + path('M200,250 C230,150 330,120 420,130 C500,140 550,200 550,250 C550,310 490,360 390,360 C300,360 220,330 200,250 Z', '#3f86a8')
+            + path('M206,262 Q300,220 396,262 Q380,344 290,340 Q222,326 206,262 Z', '#0f2233') + ''.join(poly([(x, y), (x + 20, y - 4), (x + 8, y + 34)], '#fff', 4) for x, y in ((226, 256), (258, 246), (292, 242), (326, 246), (358, 254))) + ''.join(poly([(x, y), (x + 20, y + 2), (x + 10, y - 28)], '#fff', 4) for x, y in ((244, 324), (278, 334), (312, 336), (344, 326)))
+            + eye(368, 194, 26, iris='#ffce3a', look=(-5, 0), angry=True) + path('M450,240 C500,230 506,290 456,300 C466,280 466,260 450,240 Z', '#2c5f7a') + limb('M350,140 C330,50 220,50 190,120', '#3f86a8', 8)
+            + tag('circle', cx=186, cy=158, r=62, fill='#ffe98a', opacity=.35) + '<g transform="translate(186,160)">' + tag('rect', x=-34, y=-23, width=68, height=46, rx=5, fill='#fff', stroke=INK, stroke_width=5) + path('M-34,-20 L0,8 L34,-20', line=5) + '</g>' + path('M186,186 v26 q0,16 -16,16 q-14,0 -14,-14', stroke='#c9ced8', line=7))
+
+
+def memory_leak_jelly():
+    arms = ''.join(limb(f'M{x},260 q{d},40 0,70 q{-d},30 {d // 2},{e}', '#c77dff', 13) for x, d, e in ((310, -30, 30), (355, 24, 44), (400, -24, 34), (445, 24, 44), (490, 30, 30)))
+    drops = ''.join(path(f'M{x},{y} q-13,20 0,28 q13,-8 0,-28 Z', '#8be9ff', 4) for x, y in ((250, 270), (560, 250), (584, 320), (226, 334), (532, 330)))
+    return (arms + path('M260,256 C250,130 320,76 400,76 C480,76 550,130 540,256 Q520,282 496,258 Q472,286 448,260 Q424,288 400,262 Q376,288 352,260 Q328,286 304,258 Q280,282 260,256 Z', '#a45cf0') + path('M300,170 C310,120 350,106 380,102', stroke='#e6ccff', line=9)
+            + box(352, 122, 96, 40, '#1f8a4c', 5, 5) + ''.join(box(x, 130, 14, 22, INK, 2, 0) for x in (362, 384, 406, 426)) + path('M360,162 v10 M376,162 v10 M392,162 v10 M408,162 v10 M424,162 v10 M440,162 v10', stroke='#ffd75a', line=5) + eyes(208, 40, 21, look=(0, 4), angry=True) + path('M380,246 q20,-14 40,0', line=6) + drops)
+
+
+def spoiler_yeti():
+    fur = ''.join(poly([(x, 352), (x + 34, 352), (x + 17, 380)], '#e8f3ff', 5) for x in range(284, 500, 34))
+    return (mirror(limb('M310,240 C240,230 220,180 236,130', '#e8f3ff', 48) + oval(238, 116, 30, 28, '#8fb4d9')) + fur + path('M280,356 C270,200 300,86 400,86 C500,86 530,200 520,356 Z', '#e8f3ff') + spikes(ring(400, 180, 108, 92, 7, -60, 60), 30, '#e8f3ff') + path('M330,190 C330,130 470,130 470,190 C470,250 440,262 400,262 C360,262 330,250 330,190 Z', '#8fb4d9')
+            + eyes(180, 28, 17, angry=True) + maw(400, 212, 36, 34, 5) + mirror(poly([(322, 122), (286, 70), (350, 96)], '#5c6b8a')) + '<g transform="rotate(-5 400 312)">' + box(286, 288, 228, 50, INK, 6) + text(400, 324, 31, 'THE END IS', '#fff') + '</g>' + path('M326,322 h0', line=0))
+
+
+def trojan_rhino():
+    wood = '#b97a45'
+    planks = ''.join(path(f'M{x},186 V318', stroke='#8a5a3b', line=5) for x in (400, 440, 480, 520))
+    return (''.join(box(x, 316, 38, 40, '#8a5a3b', 5) + oval(x + 19, 360, 25, 25, '#d9a066') + oval(x + 19, 360, 6, 6, INK, 0) for x in (356, 500)) + path('M340,190 Q450,150 556,190 L566,320 H330 Z', wood) + planks + box(430, 222, 62, 66, '#1d1b2e', 5) + slit(448, 254, '#ff5c5c', 9, 6, 6) + slit(474, 254, '#ff5c5c', 9, 6, 6)
+            + path('M370,176 L300,150 L214,212 L196,270 Q220,310 290,296 L372,290 Z', '#cf9158') + poly([(212, 218), (166, 118), (256, 184)], '#f1ead8') + poly([(266, 176), (258, 128), (294, 158)], '#f1ead8') + poly([(326, 160), (330, 104), (366, 170)], wood) + eye(290, 210, 17, iris='#d43a3a', angry=True) + path('M206,276 Q240,286 276,270', line=6) + tag('circle', cx=218, cy=244, r=6, fill=INK)
+            + ''.join(tag('circle', cx=x, cy=y, r=5, fill='#5a3a22') for x, y in ((350, 206), (350, 304), (548, 206), (552, 304))) + limb('M560,200 Q600,210 596,260', '#8a5a3b', 8))
+
+
+def paywall_gargoyle():
+    return (mirror(wing('#5d6478', '#9aa3b8', lift=8, span=1.05)) + box(286, 338, 228, 36, '#7a8196', 4) + mirror(limb('M350,330 C310,320 316,290 340,280', '#8b93a8', 34) + poly([(352, 128), (312, 62), (386, 98)], '#c9ced8')) + path('M326,336 C320,230 350,210 400,210 C450,210 480,230 474,336 Z', '#8b93a8')
+            + path('M326,160 C326,100 474,100 474,160 Q466,226 400,234 Q334,226 326,160 Z', '#9aa3b8') + slit(366, 158, '#ffd75a', 20, 9) + slit(434, 158, '#ffd75a', 20, 9) + path('M358,196 Q400,212 442,196', line=6) + poly([(370, 199), (386, 203), (378, 176)], '#fff', 4) + poly([(414, 203), (430, 199), (422, 176)], '#fff', 4)
+            + oval(400, 288, 40, 40, '#ffd75a') + oval(400, 288, 28, 28, '#f2b92e', 4) + path('M388,286 v-8 a12,12 0 0 1 24,0 v8', line=6) + box(382, 284, 36, 24, INK, 4, 0) + path('M340,122 l16,12 l-6,14 M462,250 l-12,10 l8,14', line=4))
+
+
+def subscription_vampire():
+    return (path('M400,200 C300,190 230,270 216,372 L286,346 L330,376 L400,350 L470,376 L514,346 L584,372 C570,270 500,190 400,200 Z', '#3a1030') + mirror(path('M400,250 L310,150 L296,250 L356,340 Z', '#c0392b')) + path('M352,240 H448 L436,366 H364 Z', '#1d1b2e') + poly([(400, 252), (372, 238), (372, 268)], '#ffd75a', 5) + poly([(400, 252), (428, 238), (428, 268)], '#ffd75a', 5)
+            + mirror(poly([(336, 150), (296, 112), (344, 190)], '#efe3ee')) + path('M334,130 C334,70 466,70 466,130 Q466,220 400,236 Q334,220 334,130 Z', '#efe3ee') + path('M330,146 C322,60 478,60 470,146 L446,112 L400,142 L354,112 Z', '#1d1b2e') + slit(370, 158, '#ff2f5e', 18, 9) + slit(430, 158, '#ff2f5e', 18, 9)
+            + path('M370,196 Q400,210 430,196', line=6) + poly([(376, 199), (390, 203), (383, 222)], '#fff', 4) + poly([(410, 203), (424, 199), (417, 222)], '#fff', 4)
+            + '<g transform="translate(610,130) rotate(10)">' + box(-52, -62, 104, 124, '#fff', 8) + box(-52, -62, 104, 30, '#d43a74', 8) + text(0, 22, 48, '30') + path('M-24,42 h48', stroke='#d43a74', line=7) + '</g>' + mirror(''.join(poly([(x, y), (x + 22, y - 8), (x + 34, y + 4), (x + 46, y - 8), (x + 68, y), (x + 34, y + 20)], '#1d1b2e', 0) for x, y in ((130, 210), (190, 260)))))
+
+
+def legacy_mammoth():
+    fur = ''.join(poly([(x, 318), (x + 36, 318), (x + 18, 352)], '#6b4226', 5) for x in range(236, 560, 36))
+    disk = '<g transform="translate(400,104)">' + box(-34, -30, 68, 60, '#3a7bcb', 4, 5) + box(-18, -30, 36, 22, '#c9ced8', 2, 4) + box(-22, 2, 44, 26, '#fff', 2, 4) + '</g>'
+    return (''.join(limb(f'M{x},320 V352', '#5a3520', 50) for x in (276, 350, 450, 524)) + fur + path('M220,320 C210,190 290,130 400,130 C510,130 590,190 580,320 Z', '#7d4f2e') + mirror(path('M318,170 C240,150 214,220 244,284 C280,290 316,260 330,220 Z', '#8f5d38')) + path('M322,190 C322,80 478,80 478,190 Q470,262 400,266 Q330,262 322,190 Z', '#8f5d38')
+            + spikes(ring(400, 150, 66, 62, 5, -50, 50), 34, '#6b4226') + disk + limb('M400,240 C400,320 372,344 356,330', '#8f5d38', 36) + path('M384,270 h32 M382,294 h30', line=4) + mirror(path('M352,250 C300,330 220,340 180,270 C230,296 290,280 326,232 Z', '#fff8e6')) + slit(362, 196, '#7ff0ff', 19, 9) + slit(438, 196, '#7ff0ff', 19, 9)
+            + ''.join(star(x, y, r, '#dff8ff', .9) for x, y, r in ((150, 130, 14), (650, 120, 16), (600, 70, 9), (210, 80, 9), (690, 250, 11), (110, 240, 11))))
+
+
 DRAWINGS = {
     'lag-snail': lag_snail, 'crumb-goblin': crumb_goblin, 'cable-worm': cable_worm,
     'tilt-toad': tilt_toad, 'spam-bat': spam_bat, 'popup-imp': popup_imp,
@@ -388,6 +534,27 @@ DRAWINGS = {
     'bluescreen-kraken': bluescreen_kraken, 'server-titan': server_titan, 'midnight-reaper': midnight_reaper,
     'zero-day-dragon': zero_day_dragon, 'packet-leviathan': packet_leviathan, 'error-sphinx': error_sphinx,
     'last-update': last_update, 'infinity-loop': infinity_loop, 'unpatched-one': unpatched_one,
+    'pixel-blob': pixel_blob,
+    'lost-sock': lost_sock,
+    'burnt-toast': burnt_toast,
+    'dust-moth': dust_moth,
+    'mute-mushroom': mute_mushroom,
+    'autocorrect-parrot': autocorrect_parrot,
+    'low-battery-bug': low_battery_bug,
+    'afk-sloth': afk_sloth,
+    'loading-turtle': loading_turtle,
+    'salty-cactus': salty_cactus,
+    'open-mic-walrus': open_mic_walrus,
+    'captcha-robot': captcha_robot,
+    'backseat-raven': backseat_raven,
+    'password-mummy': password_mummy,
+    'phishing-angler': phishing_angler,
+    'memory-leak-jelly': memory_leak_jelly,
+    'spoiler-yeti': spoiler_yeti,
+    'trojan-rhino': trojan_rhino,
+    'paywall-gargoyle': paywall_gargoyle,
+    'subscription-vampire': subscription_vampire,
+    'legacy-mammoth': legacy_mammoth,
 }
 
 

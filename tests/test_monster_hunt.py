@@ -90,8 +90,9 @@ class Base(unittest.IsolatedAsyncioTestCase):
 class RulesTests(Base):
     def test_every_rank_has_monsters_and_every_monster_a_picture(self):
         self.assertEqual(sum(rank.chance for rank in hunt.RANKS.values()), 100)
-        for rank in hunt.RANKS:
-            self.assertGreaterEqual(sum(m.rank == rank for m in hunt.MONSTERS), 2, rank)
+        counts = [sum(m.rank == rank for m in hunt.MONSTERS) for rank in hunt.RANKS]
+        self.assertEqual(counts, sorted(counts, reverse=True))  # The most variety where it is seen most.
+        self.assertGreaterEqual(counts[-1], 2)
         self.assertEqual(len(hunt.BY_KEY), len(hunt.MONSTERS))
         self.assertEqual({p.stem for p in hunt.PICTURES.glob('*.webp')}, set(hunt.BY_KEY))
 
