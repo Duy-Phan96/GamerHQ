@@ -24,7 +24,9 @@ STEPS = (
         "title": "🎮 Choose your games",
         "body": (
             "Pick the games you actually play or follow. Your game choices control the game roles "
-            "and the game channels you can see. You can change them again at any time."
+            "and the game channels you can see. You can change them again at any time.\n\n"
+            "A game channel is only about that game. Its updates and patch notes are posted there "
+            "automatically. Don't let them put you off, just keep chatting."
         ),
         "channels": (("choose-your-games", "Open Choose Games"),),
         "games": True,
@@ -42,7 +44,7 @@ STEPS = (
     {
         "title": "🎯 Find people to play with",
         "body": (
-            "Play right now? Write in Gaming Chat and ping your game. Planned events are in "
+            "Gaming Chat is for games in general and for finding a group: write there and ping your game. Planned events are in "
             "Public Events; our Event Managers run them and you can suggest your own."
         ),
         "channels": (("gaming-chat", "Open Gaming Chat"), ("public-events", "Open Events")),
