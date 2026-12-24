@@ -352,12 +352,13 @@ Also live since 2026-12-24 (website only, no bot change):
   voting for the server (owner 2026-12-24). Voting and changing the vote was tested on Staging
   on 2026-12-24.
 
-Built 2026-12-24, Staging check open (gamerhq-web PR 106, no bot change): **streamer application
+Live since 2026-12-24, tested by the owner on Staging (no bot change): **streamer application
 page** at gamerhq.app/streamers/apply (owner 2026-12-23), one link the owner can promote. Applying
 needs a Discord sign-in and server membership, as with **Apply as Streamer**; the application opens
 the same private ticket. No e-mail addresses are collected (owner 2026-12-24).
 
-Next: language flags for events and streamers, once the public API provides them (#801).
+Built 2026-12-24 (gamerhq-web PR 108): **language flags** in the calendar, the event lists and on the
+streamer cards. They appear as soon as the public API returns the languages (#801).
 
 Still open from the first proposal: Dailies and XP history, editing the own streamer card.
 Not planned: Discord messages on the website; a link opens Discord in a new tab (owner 2026-12-23).
