@@ -865,7 +865,8 @@ def info_text(config, *, say_thanks=True):
               'Events need at least two people.']
     if say_thanks:
         parts += ['', '## 💌 Say Thanks',
-                  'After an event, use **Say Thanks** on the event to thank people who made it fun '
+                  'Press **Say Thanks** on a card in {membercards} or in `/profile` of another member, '
+                  'once a day per member. After an event, thank people who made it fun on the event '
                   '(about an hour in the event voice, up to 2 hours after it ends). '
                   f'It gives **you** {thanks_xp(config)}; receiving thanks unlocks private achievements.']
     if ladder:

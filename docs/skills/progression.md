@@ -82,6 +82,19 @@ voice, 3 Dailies, 2 events; *Very active* daily 4 h voice, all Dailies, 4 events
 - Unchanged: chat cooldown, voice only with 2+ people who are not AFK or deafened,
   one award per event and member.
 
+## Say Thanks on member cards
+
+`services/profile_thanks.py` (owner 2026-12-24): the **Say Thanks** button on every card in
+`#membercards` and in `/profile` of another member, while Say Thanks is turned on.
+
+- Once per Berlin calendar day for each member you thank. Not for yourself, bots or former members.
+- No shared event needed. The Host sends Progression the same receipt as for event thanks, with
+  `profile-<day>` in place of the event, so XP, limits and achievements follow the same rules.
+- The day's thanks are kept in the setting `profile_thanks:<guild>`; a retry sends the same receipt
+  and never counts twice.
+- **My Achievements** takes its thanks numbers from Event Manager and Progression, whichever is
+  higher, because Event Manager only knows event thanks.
+
 ## Skill default level curve
 
 The default XP required to advance from level `L` is:

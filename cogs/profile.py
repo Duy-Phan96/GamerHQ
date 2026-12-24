@@ -6,7 +6,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from database import member_profiles as profile_store
-from services import profile_directory_service as directory
+from services import profile_directory_service as directory, profile_thanks
 from services.tenant_routing import tenant_cycle
 from services.member_profile_service import profile_embed, profile_game_list_file, project_member_profile
 from services.progression_member_ui import ProgressionProfileEntry, supports_member_progression
@@ -147,9 +147,13 @@ class Profile(commands.Cog):
             )
 
         profile = project_member_profile(target)
+        kwargs = {}
         if target.id != interaction.user.id:
             # Owner wish 2026-12-17: /profile member:<name> shows that
             # member's card from #membercards (privately, nothing new is shared).
+            thanks = None if target.bot else profile_thanks.view(target.guild.id, target.id)
+            if thanks is not None:
+                kwargs["view"] = thanks
             card = directory.published_card(target)
             if card is not None:
                 embed, link = card
@@ -158,8 +162,8 @@ class Profile(commands.Cog):
                     embed=embed,
                     ephemeral=True,
                     allowed_mentions=discord.AllowedMentions.none(),
+                    **kwargs,
                 )
-        kwargs = {}
         game_list = profile_game_list_file(profile)
         if game_list is not None:
             if (interaction.app_permissions.attach_files
