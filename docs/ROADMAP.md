@@ -374,7 +374,10 @@ Planned, not started (owner 2026-12-24):
   settle with the owner: legal and tax questions (no business is registered yet), the legal
   notice, the payment provider, and which figures are shown.
 
-Still open from the first proposal: Dailies and XP history, editing the own streamer card.
+In work (2026-12-24): **Dailies and XP history** on the website. The bot side is built (#819), the
+website side follows.
+
+Still open from the first proposal: editing the own streamer card.
 Not planned: Discord messages on the website; a link opens Discord in a new tab (owner 2026-12-23).
 
 ## How to use this file (for people and AI agents)
