@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Collab search cards for streamers** (owner 2026-12-23): the pinned post in `#streamer-lounge` gets **Find Collab Partners**. A streamer says team size (2 to 5+), length (1–4 weeks), games, usual viewers and the idea; link and language flags come from the Streamer Card. The card is a post with the tag *Collab* in the same forum, so only streamers and staff see it. Others press **I'm Interested** and plan it in the post; the searching streamer or staff press **Close Search**. **Apply Template** updates the pinned post and lists it in the preview. Host-only, no role, channel or permission change, no database migration.
 - **Private temporary voice**: the voice controls (`/voice manage`, **Manage Voice**) get **Make Private** / **Make Public**. A private room is hidden for everyone except the owner, people inside, staff and invited players; **Invite a player** gives access in a private room. Make Public restores the saved permissions. Guide `35-private-voice.md`.
 
 ## [1.0.0-beta.2-rc59] - 2026-12-24

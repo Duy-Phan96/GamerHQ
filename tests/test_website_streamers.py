@@ -84,7 +84,7 @@ class WebsiteStreamerTests(unittest.IsolatedAsyncioTestCase):
             asked = self.interaction(self.first)
             await view.website.callback(asked)
         self.assertNotIn("view", asked.response.send_message.await_args.kwargs)
-        self.assertEqual(len(area.StreamerGuideView(website=False).children), 2)
+        self.assertEqual(len(area.StreamerGuideView(website=False).children), 3)
 
 
 if __name__ == "__main__":
