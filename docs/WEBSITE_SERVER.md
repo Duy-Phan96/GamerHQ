@@ -91,19 +91,21 @@ After the owner accepted Staging:
 9. Website release to Production. Expect `WEB_ACTIVE target=production`. Still not public.
 10. Provider firewall: ports 80 and 443 (TCP) and 443 (UDP) open.
 11. DNS: `gamerhq.app` and `www.gamerhq.app` point to the server.
-12. `gamerhq-web-release production go-live`: checks DNS, legal pages and free ports, starts
+12. `sudo /usr/local/sbin/gamerhq-web-release production go-live`: checks DNS, legal pages and free ports, starts
     Caddy and waits for a valid certificate. Expect `WEB_PUBLIC`. Otherwise it closes again.
 
 ## Afterwards
 
 `TARGET` is `staging` or `production`.
 
+Use the full path: `sudo` on this server does not search `/usr/local/sbin`.
+
 | Command (root) | Effect |
 | --- | --- |
-| `gamerhq-web-release TARGET status` | reads only: versions, health, free disk and memory |
-| `gamerhq-web-release TARGET rollback` | previous website version |
-| `gamerhq-web-release TARGET apply-settings` | restart with changed settings files |
-| `gamerhq-web-release production take-down` | close the site to the public, bot untouched |
+| `sudo /usr/local/sbin/gamerhq-web-release TARGET status` | reads only: versions, health, free disk and memory |
+| `sudo /usr/local/sbin/gamerhq-web-release TARGET rollback` | previous website version |
+| `sudo /usr/local/sbin/gamerhq-web-release TARGET apply-settings` | restart with changed settings files |
+| `sudo /usr/local/sbin/gamerhq-web-release production take-down` | close the site to the public, bot untouched |
 | `sign-in.sh TARGET status` / `disable` | reads only / sign-in off (restarts that bot and website once) |
 | `bot-api-TARGET.sh disable` | API off, secret removed (restarts that bot once) |
 | `install.sh COMMIT --uninstall` | remove both websites, account and key |

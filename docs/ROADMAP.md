@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc57` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc58` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC58 `1.0.0-beta.2-rc58` | 2026-12-24 | For the website gamerhq.app: own achievement collection, links to game channels, weekly game night vote with the result in `#staff-suggestions` | Host-only on RC57; [snapshot](development/RC58_RELEASE_SNAPSHOT.md) |
 | RC57 `1.0.0-beta.2-rc57` | 2026-12-24 | Welcome post for new members (owner switch), no level cap, buttons in the pinned posts of #discussions and #hobbies | Skill upgrade Progression 0.8.0 on RC56; [snapshot](development/RC57_RELEASE_SNAPSHOT.md) |
 | RC56 `1.0.0-beta.2-rc56` | 2026-12 | Connection for the public website gamerhq.app: sign-in, profile, events, requests, member cards, looking for players; off until the owner switches it on. Many choices saved together are faster | Host-only on RC55; [snapshot](development/RC56_RELEASE_SNAPSHOT.md); [server steps](WEBSITE_SERVER.md) |
 | RC55 `1.0.0-beta.2-rc55` | 2026-12-23 | Fix: Event Manager health no longer stuck on a deleted event whose chat channel is gone | Host-only on RC54; [snapshot](development/RC55_RELEASE_SNAPSHOT.md) |

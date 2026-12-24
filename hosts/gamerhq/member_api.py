@@ -17,7 +17,7 @@ from aiohttp import web
 
 from database import db
 from database import member_profiles as store
-from hosts.gamerhq import member_cards, member_events, member_requests, public_api
+from hosts.gamerhq import member_achievements, member_cards, member_events, member_requests, member_vote, public_api
 from hosts.gamerhq.public_api import Refused
 from services import profile_directory_service as directory
 from services import role_service, website_consent
@@ -57,6 +57,14 @@ async def _member(guild, user_id):
     return member
 
 
+def _chat_link(guild, member, game):
+    """The game's own channel, if this member can open it."""
+    channel = guild.get_channel(int(game["channel_id"])) if game["channel_id"] else None
+    if channel is None or not channel.permissions_for(member).view_channel:
+        return None
+    return f"https://discord.com/channels/{guild.id}/{channel.id}"
+
+
 async def read(guild, member, body):
     held = {role.id for role in member.roles}
     groups = []
@@ -76,7 +84,7 @@ async def read(guild, member, body):
     return {
         "name": member.display_name,
         "games": [{"id": str(game["id"]), "name": game["name"], "tags": public_api._tags(game["tags_json"]),
-                   "selected": int(game["role_id"]) in held} for game in db.get_selector_games()],
+                   "selected": int(game["role_id"]) in held, "url": _chat_link(guild, member, game)} for game in db.get_selector_games()],
         "groups": groups,
         "texts": {name: {"value": record[column], "limit": store.LIMITS[column]}
                   for name, column in TEXTS.items()},
@@ -192,9 +200,14 @@ def add_routes(app, *, bot, guild_id, client_id):
         read_action, changes = module.actions(bot)
         app.router.add_get(f"/public/v1/me/{name}", route(read_action, write=False))
         writes.update(changes)
+
+    async def achievements(guild, member, _body):
+        return await member_achievements.collection(bot, guild, member)
+    app.router.add_get("/public/v1/me/achievements", route(achievements, write=False))
+    app.router.add_get("/public/v1/me/vote", route(member_vote.read, write=False))
     cards = member_cards.Cards(bot)
     app.router.add_get("/public/v1/me/members", route(cards.read, write=False))
     app.router.add_get(r"/public/v1/me/members/{card:\d+}", route(cards.read_one, write=False))
-    writes.update(card=cards.save, looking=cards.look)
+    writes.update(card=cards.save, looking=cards.look, vote=member_vote.save)
     for name, action in writes.items():
         app.router.add_put(f"/public/v1/me/{name}", route(action, write=True))
