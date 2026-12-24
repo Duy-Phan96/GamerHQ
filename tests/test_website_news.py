@@ -65,6 +65,19 @@ class NewsTests(fixtures.Base):
         with self.assertRaises(LookupError):
             await website_news.read(self.guild)
 
+    def test_leftover_placeholders_name_the_channel_of_today(self):
+        self.guild.text_channels = []
+        events = self.text_channel(50, "public-events")
+        events.name = "🎉・events"
+        archived = self.text_channel(51, "event-announcements")
+        archived.name = "archived-event-announcements"
+        hidden = self.text_channel(52, "streamer-lounge")
+        hidden.name = "staff-name"
+        hidden.permissions_for.return_value = SimpleNamespace(view_channel=False)
+        text = "{event-announcements} {public-events} {streamer-guide} {create-event} {Not a channel}"
+        self.assertEqual(website_news.plain(self.guild, text),
+                         "#🎉・events #🎉・events #streamer-lounge #suggest-event {Not a channel}")
+
     def test_text_has_no_ids_and_no_member_names(self):
         private = self.text_channel(43, "staff")
         private.name = "staff-chat"
