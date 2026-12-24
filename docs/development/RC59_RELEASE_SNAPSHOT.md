@@ -4,7 +4,7 @@
 
 - **Release version:** `1.0.0-beta.2-rc59`
 - **Release candidate PR:** `release/1.0.0-beta.2-rc59` → `main`
-- **Prepared at:** 2026-12-24 from `main` RC58 (`fc3e4f8`) with the code of `develop` `ad1d966`.
+- **Prepared at:** 2026-12-24 from `main` RC58 (`fc3e4f8`) with the code of `develop` `ad1d966`, without #688.
 - **Why:** owner decision 2026-12-24: several releases today, one announcement in the evening.
 
 ## Integrated scope
@@ -14,9 +14,10 @@
 - **Languages and game on events** (#793): flags on the event card, calendar, streamer schedule and announcement.
 - **🎲 MINIGAMES with `#counting`** (#796): counting to 1,000 together. Needs **Message Content Intent** in the Discord Developer Portal.
 - **Top 100 Legends** (#795): list below `#xp-progression` and in My Progression.
-- **Private voice rooms** (#688): **Make Private** / **Make Public** in the voice controls.
 - **RAM limit for the bot** (#794): 512 MB, set by the update script.
 - No effect in Production: Staging game catalog at startup (#762), faster CI (#797), documentation.
+
+**Not included** (stays on `develop`): private temporary voice (#688). Moderators without Administrator cannot see a private room yet.
 
 ## External Skills
 
@@ -41,7 +42,6 @@ Then on the GamerHQ Discord server: `/server manage` → **Update Server** → c
 - [x] Staging: XP values and text, flags and game on events, member list and profile after Apply Template (2026-12-24)
 - [ ] Staging: Say Thanks answer after #800
 - [ ] Staging: Apply Template with MINIGAMES, Counting, Top 100 Legends
-- [ ] Staging: Make Private / Make Public
 - [ ] `RELEASE_RESULT ACTIVE`
 - [ ] Production after Apply Template: 🎲 MINIGAMES below EVENTS, other categories in the same order; `#counting` accepts `1`
 - [ ] Production: `#xp-progression` without "max XP/day"

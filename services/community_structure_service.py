@@ -153,7 +153,7 @@ def guide_text(guild):
         f'- **Right now:** post in **{link("gaming-chat")}** and ping the game role.\n'
         f'- **Events:** all dates in **{link("event-calendar")}**; press **Join** in **{link("public-events")}** for a DM reminder.\n'
         f'- **Your idea:** **Create Event** in **{link("create-event")}**. Our Event Managers set it up with you.\n'
-        f'- **Voice:** join **➕ Create Voice** for your own room, {manage} (also **Make Private**).\n'
+        f'- **Voice:** join **➕ Create Voice** for your own room, {manage}.\n'
         + minigames +
         '\n'
         '## 🏆 XP & Ranks\n'

@@ -4,7 +4,7 @@
 
 ## [1.0.0-beta.2-rc59] - 2026-12-24
 
-Host-only on the RC58 image; Skills unchanged.
+Host-only on the RC58 image; Skills unchanged. Private temporary voice (#688) stays on `develop`.
 
 - **Counting, the first minigame** (owner 2026-12-24): new category 🎲 MINIGAMES with `#counting`. Members count to 1,000 together; a wrong number or the same member twice in a row starts over. The bot joins in three times a day, and at 1,000 it announces a gift and tells staff. Needs the **Message Content Intent** switch in the Discord Developer Portal; without it the bot runs normally and the game stays paused. **Apply Template** creates the category below EVENTS, the order of all others stays. No role change, no database migration. See `docs/MINIGAMES.md`.
 - **Top 100 Legends** (owner 2026-12-24): a list of the 100 members with the most XP among everyone who reached Legend. New button under `#xp-progression` and in My Progression; Legends also see their own place there. Shows names and levels, not XP. No new role, no database migration, Skill unchanged.
@@ -15,7 +15,6 @@ Host-only on the RC58 image; Skills unchanged.
 - **Fix: Say Thanks answered "unavailable" although it was sent** (found on Staging 2026-12-24): when the private achievement message could not be delivered, the member saw an error. Only the message is skipped now; thanks, XP and achievements were always counted.
 - **Languages and game on events** (owner 2026-12-24): events get a main language and optionally a second one, shown as flags on the event card, in Details, `#event-calendar`, `#streamer-schedule`, Discord's event list and Announce Event. Set under **Preview** → **Game & Language** (before: **Game**); the builder says *Not set* while game or language is missing. The streamer card gets *Stream languages*; official events use them until they have their own choice. Choosing a library game there now also updates the game channel copy. No Skill change, no role, channel or permission change, no database migration.
 - **Documentation**: new [platform overview](docs/PLATFORM_OVERVIEW.md) for the website and app projects (product, data model, Web API, gaps); README, roadmap, architecture, commands and Web API reference brought to the RC51 state. No code change.
-- **Private temporary voice**: the voice controls (`/voice manage`, **Manage Voice**) get **Make Private** / **Make Public**. A private room is hidden for everyone except the owner, people inside, staff and invited players; **Invite a player** gives access in a private room. Make Public restores the saved permissions. Guide `35-private-voice.md`.
 - **RAM limit for the Production bot**: each approved release limits the bot container to 512 MB RAM without swap, like Staging. Set by the update script, because a changed `compose.yaml` would stop the release button. If the limit cannot be set, the release continues and the log says so. No bot behaviour or database change.
 
 ## [1.0.0-beta.2-rc58] - 2026-12-24

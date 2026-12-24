@@ -67,40 +67,6 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(db.get_setting('temp_voice_lock:200'))
         self.category.set_permissions.assert_not_awaited()
 
-    async def test_private_room_hides_room_grants_invitees_and_restores_on_public(self):
-        self.room.members = [self.actor]
-        self.other.send = AsyncMock()
-        before_everyone = self.room.overwrites_for(self.everyone).view_channel
-        before_game = self.room.overwrites_for(self.game_role).view_channel
-        result = await voice.act(self.guild, self.actor, 200, 'private')
-        self.assertIn('private', result)
-        self.assertFalse(self.room.overwrites_for(self.everyone).view_channel)
-        self.assertFalse(self.room.overwrites_for(self.game_role).view_channel)
-        self.assertTrue(self.room.overwrites_for(self.music).view_channel)
-        self.assertTrue(self.room.overwrites_for(self.actor).view_channel)
-        self.assertTrue(voice.is_private(200))
-        with patch.dict(voice._invite_cooldowns, {}, clear=True):
-            result = await voice.act(self.guild, self.actor, 200, 'invite', 21)
-        self.assertIn('can now see and join', result)
-        self.other.send.assert_awaited_once()
-        self.assertTrue(self.room.overwrites_for(self.other).view_channel)
-        self.assertTrue(self.room.overwrites_for(self.other).connect)
-        voice._locks.clear()
-        await voice.act(self.guild, self.actor, 200, 'public')
-        self.assertEqual(self.room.overwrites_for(self.everyone).view_channel, before_everyone)
-        self.assertEqual(self.room.overwrites_for(self.game_role).view_channel, before_game)
-        self.assertNotIn(self.other, self.room.overwrites)
-        self.assertFalse(voice.is_private(200))
-        self.assertEqual(await voice.act(self.guild, self.actor, 200, 'public'), 'This room is already public.')
-        with self.assertRaises(ValueError):
-            await voice.act(self.guild, self.other, 200, 'private')
-
-    async def test_private_state_is_forgotten_with_the_room(self):
-        self.room.members = []
-        await voice.act(self.guild, self.actor, 200, 'private')
-        voice.forget(200)
-        self.assertFalse(db.get_setting('temp_voice_private:200'))
-
     async def test_invite_remove_does_not_grant_access_or_moderate_another_room(self):
         self.other.send = AsyncMock()
         original = self.room.overwrites_for(self.other).pair()
@@ -143,9 +109,7 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('0 means unlimited', message)
         self.assertIn('restore previous access', message)
         self.assertIn('private message', message)
-        self.assertIn('invite also gives them access', message)
-        self.assertIn('Make Private', message)
-        self.assertIn('🔓 Public', message)
+        self.assertIn('no access is granted', message)
         self.assertIn('remove the room block', message)
         self.assertIn('after confirmation', message)
         self.assertTrue(kwargs['ephemeral'])
