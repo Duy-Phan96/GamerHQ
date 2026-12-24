@@ -17,7 +17,9 @@ from aiohttp import web
 
 from database import db
 from database import member_profiles as store
-from hosts.gamerhq import member_achievements, member_cards, member_events, member_requests, member_vote, public_api
+from hosts.gamerhq import (
+    member_achievements, member_cards, member_events, member_progress, member_requests, member_vote, public_api,
+)
 from hosts.gamerhq.public_api import Refused
 from services import profile_directory_service as directory
 from services import role_service, website_consent
@@ -175,7 +177,8 @@ def add_routes(app, *, bot, guild_id, client_id):
                     request.headers.get(public_api.SIGN_IN_HEADER, ""), client_id)
                 if user_id is None:
                     raise Refused(403, "sign_in_required", "Sign in with Discord again.")
-                body = request.match_info.get("card")
+                # What a read asks for: one card or one page of a list.
+                body = request.match_info.get("card") or request.query.get("page")
                 if write:
                     limit.take(user_id)
                     body = await _json(request)
@@ -204,6 +207,14 @@ def add_routes(app, *, bot, guild_id, client_id):
     async def achievements(guild, member, _body):
         return await member_achievements.collection(bot, guild, member)
     app.router.add_get("/public/v1/me/achievements", route(achievements, write=False))
+
+    async def dailies(guild, member, _body):
+        return await member_progress.dailies(bot, guild, member)
+
+    async def history(guild, member, page):
+        return await member_progress.history(bot, guild, member, page)
+    app.router.add_get("/public/v1/me/dailies", route(dailies, write=False))
+    app.router.add_get("/public/v1/me/xp-history", route(history, write=False))
     app.router.add_get("/public/v1/me/vote", route(member_vote.read, write=False))
     cards = member_cards.Cards(bot)
     app.router.add_get("/public/v1/me/members", route(cards.read, write=False))
