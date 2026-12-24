@@ -374,11 +374,16 @@ Live since 2026-12-24:
   Members who hide their card are listed without their name.
 - **App API**: members change their own profile and read the news in the app (gamerhq-web PRs 112
   and 115).
+- **Editing the own streamer card** (gamerhq-web PR 114, #831), linked under *Your profile*, with
+  RC63. The last item of the first proposal.
+- **New home page and member start page** (owner 2026-12-24, gamerhq-web PR 120): how many people are
+  online on Discord, news and the links to vote for the server; members first see their rank, the
+  Dailies and their achievements.
 
 Built 2026-12-24, waiting for a bot release:
 
-- **Editing the own streamer card** (gamerhq-web PR 114, #831), the last item of the first proposal.
-  The Staging check passed on 2026-12-24; the link appears on gamerhq.app with RC63.
+- **Most chosen games and the totals of the last 7 days** on the home page (gamerhq-web PR 121, #850).
+  They appear on gamerhq.app with RC64. The Staging check passed on 2026-12-24.
 
 Planned, not started (owner 2026-12-24):
 
