@@ -8,7 +8,7 @@ import logging
 import discord
 from discord.ext import commands, tasks
 
-from services import progression_appreciation as bridge
+from services import profile_thanks, progression_appreciation as bridge
 from services.tenant_routing import tenant_cycle
 
 log = logging.getLogger(__name__)
@@ -177,6 +177,7 @@ class ProgressionAppreciation(commands.Cog):
 
 async def setup(bot):
     await bot.add_cog(ProgressionAppreciation(bot))
+    bot.add_dynamic_items(profile_thanks.ProfileThanksButton)
 
 
 # ---------------------------------------------------------------- admin
@@ -185,7 +186,10 @@ def admin_text(state):
     lines = ["# 🙏 Say Thanks",
              "Members thank each other after playing at least 60 minutes together in an event voice "
              "channel or meeting place. The button appears in the event voice chat and in the event "
-             "chat. Thanks stay private: members see them in My Progress, nobody gets a public post."]
+             "chat.",
+             "Every member card and `/profile` of another member also has the button: once a day per "
+             "member, without an event. Cards get or lose it within a few passes of 10 minutes.",
+             "Thanks stay private: members see them in My Progress, nobody gets a public post."]
     if not state.get("supported"):
         lines.append("\n**Not available:** this server needs Event Manager 0.1.13 and Progression 0.4.0 "
                      "enabled.")

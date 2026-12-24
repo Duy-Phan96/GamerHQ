@@ -29,8 +29,11 @@ def unavailable():
 
 
 class Card(fixtures.FakeMessage):
-    async def edit(self, *, embed, allowed_mentions):
+    components = ()
+
+    async def edit(self, *, embed, view, allowed_mentions):
         self.edits += 1
+        self.components = [SimpleNamespace(children=view.children)] if view else ()
         self.embeds = [embed]
         assert allowed_mentions.to_dict() == {"parse": []}
         return self
@@ -51,11 +54,12 @@ class DirectoryChannel(fixtures.FakeChannel):
             rights.handle_overwrite(allow.value, deny.value)
         return rights
 
-    async def send(self, *, embed, allowed_mentions):
+    async def send(self, *, embed, view, allowed_mentions):
         assert allowed_mentions.to_dict() == {"parse": []}
         self.sends += 1
         self.guild.sequence += 1
         message = Card(self, self.guild.sequence, embeds=[embed], author=self.guild.me.id)
+        message.components = [SimpleNamespace(children=view.children)] if view else ()
         self.messages[message.id] = message
         return message
 
@@ -409,6 +413,21 @@ class DirectoryTests(unittest.IsolatedAsyncioTestCase):
         del self.intro.messages[card.id]
         self.assertEqual(await directory.sync_card(self.guild, self.member.id), "created")
         self.assertEqual(self.intro.sends, 2)
+
+    async def test_say_thanks_button_follows_the_switch_on_existing_cards(self):
+        from services import profile_thanks, progression_appreciation as bridge
+        self.assertEqual(await directory.sync_card(self.guild, self.member.id), "created")
+        card = self.intro.messages[store.get(self.guild.id, self.member.id)["message_id"]]
+        self.assertFalse(profile_thanks.shown(card))
+        db.set_setting(bridge.activation_key(self.guild.id), "1760000000")
+        self.assertEqual(await directory.sync_card(self.guild, self.member.id), "updated")
+        self.assertTrue(profile_thanks.shown(card))
+        self.assertEqual(card.components[0].children[0].custom_id, "gamerhq:profile-thanks:42")
+        self.assertEqual(await directory.sync_card(self.guild, self.member.id), "unchanged")
+        db.set_setting(bridge.activation_key(self.guild.id), "")
+        self.assertEqual(await directory.sync_card(self.guild, self.member.id), "updated")
+        self.assertFalse(profile_thanks.shown(card))
+        self.assertEqual(self.intro.sends, 1)
 
     async def test_preview_member_card_is_private_and_links_live_card(self):
         interaction = self.ui_interaction()
