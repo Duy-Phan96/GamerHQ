@@ -78,7 +78,7 @@ with others, events/LFG, first game, boosting).
 - **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** in the voice controls. Ships with the next release.
 
 - **Rules gate and tutorial: dropped** (owner 2026-12-23): code removed; **Apply Template** deletes the two roles and `#tutorial` where they were tried (Staging). Staging check open. For accepting the rules, Discord's own Rules Screening is recommended.
-- **Public website with member area** (owner 2026-12-22): on Staging since 2026-12-23, not public. See [Website](#website).
+- **Website update** (owner 2026-12-23): start page after sign-in, game pages, achievement gallery and game night vote. [gamerhq.app](https://gamerhq.app) is public since 2026-12-23; Staging check of the update open. See [Website](#website).
 
 ### Shipped in RC38 (2026-12-20)
 
