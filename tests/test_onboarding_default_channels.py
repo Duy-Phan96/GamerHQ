@@ -21,7 +21,8 @@ class AddDefaultChannelsTests(unittest.IsolatedAsyncioTestCase):
         self.state = SimpleNamespace(enabled=True, mode=discord.OnboardingMode.default,
                                      default_channel_ids={1, 2}, prompts=[self.prompt])
         self.known = {}
-        self.guild = SimpleNamespace(id=5, default_role=object(), get_channel=lambda cid: self.known.get(cid))
+        self.guild = SimpleNamespace(id=5, default_role=object(), get_channel=lambda cid: self.known.get(cid),
+                                     get_role=lambda rid: object() if rid in (10, 11) else None)
         self.guild.onboarding = AsyncMock(side_effect=lambda: self.state)
         self.guild.edit_onboarding = AsyncMock(side_effect=self.write)
         self.store = {}
@@ -59,6 +60,18 @@ class AddDefaultChannelsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.state.default_channel_ids, {1, 3})
         self.assertIn("#c3", changed[0])
         self.assertIn("cannot see them: #c2", changed[1])
+
+    async def test_deleted_roles_in_answers_no_longer_block_the_update(self):
+        def option(title, roles, channels=()):
+            return SimpleNamespace(title=title, description=None, emoji=None,
+                                   role_ids=set(roles), channel_ids=set(channels))
+        self.prompt.options = [option("Alive", {10}), option("Gone", {99}), option("Partly", {11, 99}),
+                               option("Channel", {99}, {1})]
+        changed, failed = await self.run_add([channel(3)])
+        self.assertEqual(failed, [])
+        self.assertEqual([(o.title, o.role_ids) for o in self.state.prompts[0].options],
+                         [("Alive", {10}), ("Partly", {11}), ("Channel", set())])
+        self.assertIn("deleted roles from the answers: Gone, Partly, Channel", changed[1])
 
     async def test_nothing_new_writes_nothing(self):
         changed, failed = await self.run_add([channel(1), channel(2)])

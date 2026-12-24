@@ -174,15 +174,13 @@ class FunVoiceTracker:
 
 
 def celebration_text(member, achievement) -> str | None:
-    """Public line for hidden/special unlocks; never the requirement."""
+    """Public line for special unlocks (GamerHQ Legend); None for all others."""
     import discord
     name = discord.utils.escape_markdown(discord.utils.escape_mentions(str(achievement.get('name') or '')))[:60]
     emoji = str(achievement.get('emoji') or '')[:16]
     who = getattr(member, 'mention', None) or 'Someone'
     if not name:
         return None
-    if achievement.get('kind') == 'hidden':
-        return f'🔍 {who} discovered a hidden achievement: {emoji} **{name}**'
     if achievement.get('kind') == 'special':
         return f'🏅 {who} unlocked {emoji} **{name}**! Every achievement collected. Respect.'
     return None
