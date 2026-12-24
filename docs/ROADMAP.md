@@ -99,12 +99,14 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | **Staging like the real server** (owner 2026-12-23, not urgent): create the current games, channels and roles in the Staging Discord | #762 (startup fix) | Startup fix in develop, Discord steps not confirmed | Staging last showed 45 games, the curated list has 142. Owner clicks: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Done when the Staging games, channels and roles match the current template |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
+| Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Concept, nothing built | Search cards may start empty, no pilot first. [Notes](#streamer-collaborations) |
 | Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Live with RC57 | Owner: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
-| Now | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | Progression 0.8.0 | Live with RC57 |  [Notes](#remove-the-level-cap) |
-| Planned | **XP without daily limits, more varied event XP** (owner 2026-12-24) | — | Not started | [Notes](#xp-without-daily-limits) |
+| Now | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | Progression 0.8.0 | Live with RC57 | [Notes](#remove-the-level-cap) |
+| Now | **XP without daily limits** (owner 2026-12-24) | #791 | Built, Staging check open | After the release: **Apply Template**. [Notes](#xp-without-daily-limits) |
+| Planned | **More varied event XP** (owner 2026-12-24): XP for time in the event voice | — | Not started | [Notes](#xp-without-daily-limits) |
 | Planned | **Top 100 among Legends** by XP (owner 2026-12-24) | builds on #785 | Not started | [Notes](#top-100-legends) |
 | Planned | **Languages and game on events and streams** (owner 2026-12-24): flags for the main and an optional second language | related: #415 | Not started | [Notes](#languages-and-game-on-events) |
 | Planned | **Say Thanks from profiles and member cards** (owner 2026-12-24) | — | Not started | [Notes](#say-thanks-from-profiles) |
@@ -157,13 +159,10 @@ Owner wish 2026-12-23, built the same day. Members keep levelling after Level 10
 
 Owner wish 2026-12-24: the "max XP/day" limits feel restrictive. This is separate from the level cap (#785, stays removed).
 
-- Remove the daily limit from all activity sources: voice, chat, events joined and hosted, official events, Say Thanks. If someone exploits it, fix that case then.
-- Event XP feels the same everywhere (one fixed amount per event). Wanted: other ways to earn it, for example XP per 10 minutes or per full hour in the event voice.
-- Keep the time windows (XP per 10 minutes) and the existing spam protection; they are not daily limits.
-- Technical: the Skill requires a positive `dailyCap` for each source, and fills a missing one with the XP of a single award. So this needs a Progression release with an optional "no limit", like `levelCurve.unlimited`.
-- Check first: the owner sees 25/25, 40/40 and 50/50 XP per day for events, not the balanced values from 2026-12-22 (40/80, 50/100, 75/150). **Apply Template** only replaces values it knows, and a limit equal to one award is not among them. The change must cover these stored values too.
-- Update the text in `#xp-progression` in the same PR.
-- Open: XP amounts for time in event voice, and whether they replace or add to the fixed amount.
+- **Built 2026-12-24, Staging check open:** no daily limit for voice, chat, events and Say Thanks, and the event XP accepted on 2026-12-22 (40 / 50 / 75) also where the server still had 25 / 40 / 50. **Apply Template** changes the values once and renews `#xp-progression`. Host-only, no Skill release. Details: [progression.md](skills/progression.md#xp-balance-on-gamerhq-2026-12-22-no-daily-limits-since-2026-12-24).
+- Same patch: the words "(no limit)" after *level* leave `#xp-progression`; *Legend · Level 100+* is enough. Announce it in the one collected announcement at the end of 2026-12-24, not per release (owner 2026-12-24).
+- The time windows (XP per 10 minutes) and the spam protection stay. If someone exploits the missing limits, fix that case then.
+- **Next, not started:** more varied event XP, for example per 10 minutes or per full hour in the event voice. Open: the amounts, and whether they replace or add to the fixed amount per event.
 
 ## Top 100 Legends
 
@@ -236,6 +235,34 @@ Owner decision 2026-12-22 ([concept](https://claude.ai/artifact/5fP8HG5AYo2WYdja
 - Old names stay recognised as aliases; Health and Repair accept the new layout.
 - Unchanged: bot-commands, membercards, manage-voice, tournaments, giveaways, donations, discussions, hobbies. No special-events channel.
 - PRs: (1) #737 renames, START HERE split, order (`services/channel_layout.py`); (2)+(3) #743 events, streamers, owner step **Archive Merged Channels** (`services/channel_archive.py`). Staging first, Production only after owner approval with preview and confirm.
+
+## Streamer collaborations
+
+Owner idea 2026-12-23, extends the [Streamer Hub](STREAMER_HUB.md). Concept only; nothing is built.
+
+What the owner wants:
+
+- Streamers of similar size team up and make content together, in projects of 1 to 4 weeks.
+- GamerHQ helps them find each other, gives them their own area and supports the planning.
+- **Search cards** say how many streamers they want to work with (2–4 or more) and which games. They are visible to streamers and staff only, never to members or on the website.
+- GamerHQ posts or clips their content only if they want that.
+- **Languages:** the server is international, but some German streamers do not want to stream in English. They can join English events and get their own German streaming area. Flags show the language. Flags and game on events and in the calendar are planned separately in #788.
+
+Already there: **Apply as Streamer**, Streamer role, `#streamer-lounge` with the tag *Collab*, Streamer Cards, streamer slots, up to three co-hosts per event. Twitch live notices stay a hidden beta.
+
+Owner decisions 2026-12-24:
+
+- **No manual pilot first.** The search cards may start empty; the first streamers are told that they are the first.
+- **The German area comes later**, when the time is right. Its timing and channels are still open.
+
+Proposals, **not confirmed by the owner**:
+
+- A form for the search card (size, team size, games, language, length, times, clip consent), cards that expire, a private project channel.
+- Clips only with a yes from every streamer involved, recorded per project.
+
+Decide before building the German area: [ROLE_SETTINGS.md](ROLE_SETTINGS.md) still defines GamerHQ as an English-language server without a language setting. A German area changes that rule.
+
+Open: when the search cards are built, size ranges, minimum age, who looks after the projects.
 
 ## Admin UX simplification
 

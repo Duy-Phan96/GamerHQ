@@ -434,7 +434,7 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         source_view = ProgressionSourcesView(self.guild, owner.id, config)
         self.assertTrue(any(isinstance(child, discord.ui.Select) for child in source_view.children))
         self.assertIn('Voice', _progression_sources_text(config))
-        self.assertIn('180/day', _progression_sources_text(config))
+        self.assertIn('max 180 XP/day', _progression_sources_text(config))
 
         announcement_view = ProgressionAnnouncementsView(self.guild, owner.id, config)
         announcement_labels = [
@@ -469,6 +469,27 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(submit(curve, '0'), ('100', None))
         self.assertIn('**Max level:** No limit', _progression_overview({'levelCurve': dict(curve, unlimited=True)}))
         self.assertIn('**Max level:** 100', _progression_overview({'levelCurve': curve}))
+
+    def test_source_editor_offers_no_daily_limit(self):
+        from cogs.server_management import ProgressionSourceModal, _progression_sources_text
+        owner = self.actor()
+
+        def submit(cap, typed):
+            config = {'revision': 1, 'xpSources': {'eventHost': {'enabled': True, 'xp': 50, 'dailyCap': cap}}}
+            modal = ProgressionSourceModal(self.guild, owner.id, config, 'eventHost')
+            shown = modal.cap.default
+            modal.xp._value, modal.cap._value = '50', typed
+            interaction = SimpleNamespace(user=owner, response=SimpleNamespace(send_message=AsyncMock()))
+            with patch('cogs.server_management.check_admin', AsyncMock(return_value=True)), \
+                    patch('cogs.progression_admin.review', AsyncMock()) as review:
+                asyncio.run(modal.on_submit(interaction))
+            return shown, review.await_args.args[4]['xpSources']['eventHost']['dailyCap'] if review.await_args else None
+
+        self.assertEqual(submit(100, ''), ('100', 1_000_000))
+        self.assertEqual(submit(1_000_000, '80'), ('', 80))
+        self.assertEqual(submit(100, '0'), ('100', None))
+        text = _progression_sources_text({'xpSources': {'eventHost': {'enabled': True, 'xp': 50, 'dailyCap': 1_000_000}}})
+        self.assertIn('50 XP · no daily limit', text)
 
     def test_progression_skill_details_offer_configure_when_enabled(self):
         from cogs.server_management import SkillDetailsView

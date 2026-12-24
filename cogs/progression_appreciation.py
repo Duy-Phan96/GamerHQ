@@ -8,7 +8,7 @@ import logging
 import discord
 from discord.ext import commands, tasks
 
-from services import progression_appreciation as bridge
+from services import progression_appreciation as bridge, progression_board
 from services.tenant_routing import tenant_cycle
 
 log = logging.getLogger(__name__)
@@ -191,7 +191,7 @@ def admin_text(state):
                      "enabled.")
         return "\n".join(lines)
     lines.append(f"\n**Status:** {'On' if state.get('enabled') else 'Off'}")
-    lines.append(f"**XP for the giver:** {state.get('xp', 5)} per thanks, max {state.get('dailyCap', 100)} per day. "
+    lines.append(f"**XP for the giver:** {state.get('xp', 5)} per thanks, {progression_board.limit_text(state)}. "
                  "The thanked member gets no XP but counts toward private achievements.")
     lines.append("Turning on starts counting from now (nothing earlier counts). Turning off keeps all "
                  "earned thanks and achievements.")
