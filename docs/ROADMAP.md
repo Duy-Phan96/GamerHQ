@@ -73,11 +73,11 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **Old LFG roles and rank steps IV–I** (owner 2026-12-24): Production still has 48 🔔 … LFG roles without a registration, so Apply Template never deleted them and 17 role slots are missing for the steps. The next Apply Template deletes them and creates the steps.
-- **One announcement for the releases of 2026-12-24** (owner): RC57 to RC59 together in the evening.
+- **One announcement for the releases of 2026-12-24** (owner): RC57 to RC60 together in the evening.
 - **Collab search cards for streamers** (owner 2026-12-23/24): first version, Staging check open. [Notes](#streamer-collaborations)
 - **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** work on Staging. Fixed 2026-12-24: moderators without Administrator see private rooms too (Staging check of this part open).
-- **Default channels for new members** (found with RC59 on Production 2026-12-24): Apply Template could not add `#counting`. The reason was hidden; the report now names it. Next: read it after the next Apply Template and fix the cause.
+- **Default channels for new members** (found with RC59 on Production 2026-12-24): Apply Template could not add `#counting`. Causes found: on Staging a default channel hidden from @everyone, on Production a game answer in the onboarding questions with a deleted role. Fixed on `develop`; Staging check and release open.
+- **Top 100 Legends for the app** (app project 2026-12-24, no hurry): return the list over the public API; the app shows sample data until then.
 
 ### Shipped in RC38 (2026-12-20)
 
