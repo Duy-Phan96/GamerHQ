@@ -108,9 +108,9 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Now | **XP without daily limits** (owner 2026-12-24) | #791 | Built, Staging check open | After the release: **Apply Template**. [Notes](#xp-without-daily-limits) |
 | Planned | **More varied event XP** (owner 2026-12-24): XP for time in the event voice | — | Not started | [Notes](#xp-without-daily-limits) |
 | Planned | **Top 100 among Legends** by XP (owner 2026-12-24) | builds on #785 | Not started | [Notes](#top-100-legends) |
-| Planned | **Languages and game on events and streams** (owner 2026-12-24): flags for the main and an optional second language | related: #415 | Not started | [Notes](#languages-and-game-on-events) |
-| Planned | **Say Thanks from profiles and member cards** (owner 2026-12-24) | — | Not started | [Notes](#say-thanks-from-profiles) |
-| Now | **MINIGAMES category** (owner 2026-12-24), starting with Counting | this PR | Counting built, Staging check open | [Notes](#minigames) |
+| Planned | **Languages and game on events and streams** (owner 2026-12-24): flags for the main and an optional second language | related: #415 | In develop, Staging check open | [Notes](#languages-and-game-on-events) |
+| Now | **Say Thanks from profiles and member cards** (owner 2026-12-24) | — | Built, Staging check open | After the release: **Apply Template** for the text in `#xp-progression`. [Notes](#say-thanks-from-profiles) |
+| Now | **MINIGAMES category** (owner 2026-12-24), starting with Counting | #796 | Counting built, Staging check open | [Notes](#minigames) |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
@@ -179,15 +179,16 @@ Owner wish 2026-12-24: GamerHQ is international, and some streamers only stream 
 - Events and streamers get a main language and optionally a second one, shown as flags (for example 🇬🇧 or 🇬🇧 🇩🇪). Usually one flag.
 - Show them in `#event-calendar`, on event cards and in the streamer schedule; elsewhere where it helps.
 - Show the game there too. The calendar and Discord's event list already show it when it is filled in, so ask for it clearly when creating an event and check that no view leaves it out.
-- Related: spoken language for temporary voice (#415). Use one shared list of languages. No language set means no flag.
+- Built 2026-12-24: **Preview** → **Game & Language** in the event builder and *Stream languages* on the streamer card; official events use the card of their streamer until they have their own choice. Not yet: flags on the website (public API unchanged).
+- Related: spoken language for temporary voice (#415). Use one shared list of languages (`services/event_languages.py`). No language set means no flag.
 
 ## Say Thanks from profiles
 
 Owner wish 2026-12-24: a **Say Thanks** button when viewing another member's profile or member card.
 
-- Once a day per member you thank (owner 2026-12-24). Never for yourself or for bots.
-- Today Say Thanks needs a shared event, so this is a second, simpler way next to it.
-- Open: whether it gives the same XP as thanks from an event.
+- **Built 2026-12-24, Staging check open.** Once a day per member you thank, new at midnight (Berlin). Never for yourself or for bots.
+- Works without a shared event, next to the event flow. Same XP for the giver and the same private achievements as thanks from an event.
+- Existing cards get the button within the normal 10-minute passes (25 members each). Host-only, no database migration. Details: [progression.md](skills/progression.md#say-thanks-on-member-cards).
 
 ## Minigames
 

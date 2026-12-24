@@ -505,10 +505,19 @@ async def accept(bot, guild, event_id, start_at, giver_id, recipient_ids):
         "recipientIds": [str(r) for r in recipient_ids], "epoch": epoch, "verifiedHumans": humans})
 
 
+STATUS = "progression.member-status.v1"
+METRICS = {"given": "thanksGiven", "received": "thanksReceived",
+           "distinctRecipients": "thanksDistinctRecipients", "distinctGivers": "thanksDistinctGivers"}
+
+
 async def member_stats(bot, guild_id, member):
+    """Event Manager knows event thanks at once; Progression also counts thanks
+    from member cards. The higher number of each is the complete one."""
     if not await running(bot, guild_id):
         return None
     try:
-        return await _call(bot, guild_id, EVENT_SKILL, em("stats"), {"memberId": str(member)})
+        stats = await _call(bot, guild_id, EVENT_SKILL, em("stats"), {"memberId": str(member)})
+        status = await _call(bot, guild_id, XP_SKILL, STATUS, {"memberId": str(member)})
+        return {key: max(stats[key], int(status["metrics"].get(metric, 0))) for key, metric in METRICS.items()}
     except Exception:
         return None

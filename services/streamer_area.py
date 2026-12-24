@@ -285,7 +285,7 @@ def guide_text(guild):
     return (f'{GUIDE_HEADER}\n\n'
             'Welcome to the GamerHQ streamer team. Here you play **with** the community: every streamer '
             'gets a fixed, recurring slot that members can join.\n\n'
-            '**1. Set up your Streamer Card.** Stream link, games, when you are usually live and a few words about '
+            '**1. Set up your Streamer Card.** Stream link, games, languages, when you are usually live and a few words about '
             f'you. It appears in {at(cards, "#streamer-cards")}.\n'
             '**2. Request your slot.** Game, day, time and how often. The event team reviews it in a private chat '
             'and sets it up. Afterwards you host the event and manage it under **My Events → Official Events**.\n'
@@ -388,13 +388,15 @@ def validate_link(value):
     return value
 
 
-def card_payload(link, games, when, about):
+def card_payload(link, games, when, about, languages=''):
+    from services.event_languages import parse
     values = {'link': validate_link(link)}
     for key, raw, maximum in (('games', games, 100), ('when', when, 100), ('about', about, 300)):
         text = (raw or '').strip()
         if not 1 <= len(text) <= maximum:
             raise ValueError(f'Provide {key} (1–{maximum} characters).')
         values[key] = text
+    values['languages'] = list(parse(languages))
     return values
 
 
@@ -404,6 +406,9 @@ def render_card(member, data):
     embed = discord.Embed(title=f'🎥 {clean(member.display_name)[:80]}', description=clean(data['about']),
                           color=discord.Color.purple())
     embed.add_field(name='Games', value=clean(data['games']), inline=False)
+    from services.event_languages import label
+    if label(data.get('languages')):
+        embed.add_field(name='Language', value=label(data['languages']), inline=False)
     embed.add_field(name='Usually live', value=clean(data['when']), inline=False)
     embed.set_footer(text=f'GamerHQ streamer card • {member.id}')
     view = discord.ui.View(timeout=None)
@@ -477,6 +482,8 @@ class StreamerCardModal(discord.ui.Modal, title='Your Streamer Card'):
     link = discord.ui.TextInput(label='Stream link', placeholder='https://twitch.tv/yourname', max_length=200)
     games = discord.ui.TextInput(label='Games you stream', max_length=100)
     when = discord.ui.TextInput(label='When are you usually live?', placeholder='Wed and Sun, 8 PM CET', max_length=100)
+    languages = discord.ui.TextInput(label='Stream languages, main one first (max. 2)', required=False,
+                                     placeholder='English, German', max_length=60)
     about = discord.ui.TextInput(label='About you', style=discord.TextStyle.paragraph, max_length=300)
 
     def __init__(self, guild_id, actor_id, existing=None):
@@ -485,13 +492,16 @@ class StreamerCardModal(discord.ui.Modal, title='Your Streamer Card'):
         for field in ('link', 'games', 'when', 'about'):
             if existing and existing.get(field):
                 getattr(self, field).default = existing[field]
+        from services.event_languages import LANGUAGES, clean
+        self.languages.default = ', '.join(LANGUAGES[code][1] for code in clean((existing or {}).get('languages'))) or None
 
     async def on_submit(self, interaction):
         await interaction.response.defer(ephemeral=True)
         try:
             if interaction.guild_id != self.guild_id or interaction.user.id != self.actor_id:
                 raise PermissionError('This form belongs to another member.')
-            data = card_payload(str(self.link), str(self.games), str(self.when), str(self.about))
+            data = card_payload(str(self.link), str(self.games), str(self.when), str(self.about),
+                                str(self.languages))
             message = await save_card(interaction.guild, interaction.user, data)
             await interaction.followup.send(f'✅ Your streamer card is live: {message.jump_url}', ephemeral=True)
         except (ValueError, PermissionError, ServerMessageError, discord.HTTPException) as error:

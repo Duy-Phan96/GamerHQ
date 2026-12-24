@@ -232,6 +232,10 @@ class EventActions(EventView):
             lines.append("Official organizer assignment is only available for official events. Normal host succession is unchanged.")
         if config.get("game"):
             lines.append(f"Game: {safe(config['game'], 100)}")
+        from services import event_languages
+        spoken = event_languages.label(event_languages.for_state(self.guild_id, event))
+        if spoken:
+            lines.append(f"Language: {spoken}")
         if event.get("summary"):
             lines.append(safe(event["summary"], 300))
         lines.append(f"{len(event['members'])} event members")
