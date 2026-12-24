@@ -90,9 +90,10 @@ SOURCE_LABELS = {
     "communityEvent": "🏆 Official events", "achievement": "🏅 Achievements", "reward": "🎁 Rewards",
     "chat": "💬 Chat", "tournamentParticipation": "⚔️ Tournaments", "tournamentWin": "🥇 Tournament wins",
     "sayThanks": "🙏 Say Thanks", "dailies": "📅 Dailies", "eventVoice": "⏱️ Event voice time",
-    # The XP history of Progression 0.8.0 stores sources it does not know as "other".
-    "other": "✨ Event voice time and other",
+    "other": "✨ Other",
 }
+# The XP history of Progression 0.8.0 stores sources it does not know as "other".
+HISTORY_OTHER = "✨ Event voice time and other"
 
 
 def source_lines(status, limit=8):
@@ -163,7 +164,7 @@ def history_embed(result):
             continue
         if xp <= 0 or at <= 0:
             continue
-        label = SOURCE_LABELS.get(str(row.get("source")), SOURCE_LABELS["other"])
+        label = {**SOURCE_LABELS, "other": HISTORY_OTHER}.get(str(row.get("source")), HISTORY_OTHER)
         lines.append(f"<t:{at}:f> · {label} · **+{xp:,} XP**")
     paged = "page" in (result or {})
     page = int((result or {}).get("page") or 0)
