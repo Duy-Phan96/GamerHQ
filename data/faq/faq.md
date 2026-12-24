@@ -8,6 +8,7 @@
 **How do I earn XP?** Be active: voice with others, events, Dailies, Say Thanks. Everything in {xp-progression}.
 **How do ranks work?** Your level sets your rank, from Bronze IV up to Bronze I, then Silver, Gold, Platinum and Diamond. Master, Grandmaster and Legend are at the top. Legends compete for a place in the **Top 100 Legends**.
 **How do I fight monsters?** Press **Hit** on the card in {monster-hunt}, once every 2 hours. Everyone who helped gets XP.
+**Can I have a private voice room?** Join **➕ Create Voice**, open `/voice manage` and press **Make Private**. Only people inside, staff and players you invite can see it.
 **How do I thank someone?** **Say Thanks** on their card in {membercards}, once a day per member.
 **How do I change my member card?** {choose-your-roles} → **Update Profile**.
 **I stream. Can I play with the community?** Press **Apply as Streamer** in {applications}.
