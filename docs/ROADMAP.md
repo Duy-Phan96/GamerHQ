@@ -66,6 +66,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Buttons in the pinned posts of `#discussions` and `#hobbies`** (owner 2026-12-22, like the streamer guide): topic ideas, event and server suggestions, hobby roles and posts matching them. After the release: **Apply Template** once. Staging check open. [Details](development/COMMUNITY_FORUMS.md#buttons-in-the-welcome-posts-2026-12-23).
 - **Event Manager health after a deleted event lost its channel** (fix 2026-12-23): the Host closes the area of a chat-off event whose channel no longer exists instead of waiting for a review that no button offers. Next fix release.
 
 - **Staging closer to Production** (owner 2026-12-23): Staging startup now loads the full game library (it was stuck at 60 games). Owner clicks on Staging: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production).
@@ -76,7 +77,7 @@ with others, events/LFG, first game, boosting).
 
 - **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** in the voice controls. Ships with the next release.
 
-- **Rules gate and tutorial: frozen** (owner 2026-12-21, #700): no menu entry, stays off, must not ship. [NEWCOMER_GATE.md](NEWCOMER_GATE.md). For accepting the rules, Discord's own Rules Screening is recommended.
+- **Rules gate and tutorial: dropped** (owner 2026-12-23): code removed; **Apply Template** deletes the two roles and `#tutorial` where they were tried (Staging). Staging check open. For accepting the rules, Discord's own Rules Screening is recommended.
 - **Public website with member area** (owner 2026-12-22): on Staging since 2026-12-23, not public. See [Website](#website).
 
 ### Shipped in RC38 (2026-12-20)
@@ -99,16 +100,16 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | **Staging like the real server** (owner 2026-12-23, not urgent): create the current games, channels and roles in the Staging Discord | #762 (startup fix) | Startup fix in develop, Discord steps not confirmed | Staging last showed 45 games, the curated list has 142. Owner clicks: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Done when the Staging games, channels and roles match the current template |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
-| Frozen | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Built, frozen | Redesign first: show what members can do, not a channel list (see *Ideas*) |
+| Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Built, off until turned on | After the release: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
-| Later | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | — | Planned, not started | [Notes](#remove-the-level-cap) |
+| Now | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | Progression 0.8.0 | Built, Staging check open | Skill-upgrade release, then **Apply Template**. [Notes](#remove-the-level-cap) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
 ## Ideas (not scheduled)
 
-- **"What can you do here?" showcase** (replacement idea for the frozen tutorial, owner 2026-12-21: not now): one post with feature cards (games, events, own voice room, XP and ranks, Say Thanks, deals, streamers), each with a button that does the thing directly.
+- **"What can you do here?" showcase** (owner 2026-12-21: not now; the tutorial itself is dropped): one post with feature cards (games, events, own voice room, XP and ranks, Say Thanks, deals, streamers), each with a button that does the thing directly.
 
 - **Quests**: multi-step or weekly tasks on top of Dailies (needs a quest system).
 - Leaderboard and Recent XP for members again, once Recent XP works reliably
@@ -125,7 +126,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 Owner idea 2026-12-23, after an example from another server ("Welcome to …, please go check #rules and pick a role in #… Have fun").
 
 - One short, plain English post per new member, in the channel Discord uses for its own join messages (GamerHQ: `#introductions`; fallback when none is set). Never in a private channel.
-- Default text only points to `#guide` (owner 2026-12-23: keep it simple). No tutorial and no channel list; the rules gate stays frozen.
+- Default text only points to `#guide` (owner 2026-12-23: keep it simple). No tutorial and no channel list; the rules gate is dropped.
 - Off by default. Admins switch it and edit the text under `/server manage` → **Members** → **Welcome Post**.
 - Only the new member is pinged. No post for bots, for a member who rejoins within a day, or beyond 5 joins in 10 minutes (limits restart with the bot).
 - No role, channel or permission change, no database migration. Code: `services/welcome_post.py`.
@@ -141,11 +142,11 @@ Owner idea 2026-12-23, after an example from another server ("Welcome to …, pl
 
 ## Remove the level cap
 
-Owner wish 2026-12-23. Today levels stop at 100; XP is still collected, but the level no longer rises.
+Owner wish 2026-12-23, built the same day. Members keep levelling after Level 100 with the same XP curve; Legend stays the top rank from Level 100.
 
-- The cap is `levelCurve.maxLevel` in the Progression config (default 100). The Progression Skill accepts values up to 1000, so a real "no limit" needs a Skill change; raising the value is only a workaround.
-- Suggested: Legend stays the top rank from Level 100, higher levels only raise the number. The XP curve stays as it is.
-- In the same PR, update what assumes 100: the Level Curve editor and the texts "1–100" (`#xp-progression` in `services/progression_structure.py`) and "Level 100" for Legend (`services/progression_ranks.py`), plus their tests.
+- Progression 0.8.0 adds the optional `levelCurve.unlimited`. An update alone changes nothing: **Apply Template** sets it once where the shipped maximum of 100 is still in place, and renews the text in `#xp-progression`.
+- A cap can be set again under `/server manage` in the Level Curve editor (*Maximum level*, empty = no limit). Details: [progression.md](skills/progression.md).
+- No roles, channels or database migration. Rollback to 0.7.0 works: the stored maximum of 100 applies again, XP is kept. Only a level reward above 100 would have to be removed first.
 
 ## Channel layout cleanup
 

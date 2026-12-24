@@ -32,7 +32,7 @@ Income comes from partner links in the deals channels.
 | Games | Choose games from a library of 220 (about 144 have their own chat, visible with the game role) | `games` table; membership = Discord role | [GAME_SYSTEM.md](GAME_SYSTEM.md) |
 | Profile and member card | Optional gender/age, platforms, hobbies, notifications; about me, interests, looking for. Every member has a card in `#membercards` | Discord roles + `member_profile_cards` | [MEMBER_PROFILE.md](MEMBER_PROFILE.md) |
 | Events | Join, leave, reminders, event voice, 14-day calendar, copy in Discord's event list. The event team creates events, members suggest them | Event Manager Skill | [LFG_EVENTS.md](LFG_EVENTS.md), [EVENT_REQUESTS.md](EVENT_REQUESTS.md) |
-| XP, ranks, achievements | XP for voice, chat, events, Dailies, thanks and boosts; level 1–100; private progress and XP history | Progression Skill | [progression.md](skills/progression.md) |
+| XP, ranks, achievements | XP for voice, chat, events, Dailies, thanks and boosts; levels without a cap; private progress and XP history | Progression Skill | [progression.md](skills/progression.md) |
 | Voice rooms | Own temporary room: rename, limit, lock, invite, block. Private rooms: `develop` only | `temp_voice_channels` + Discord | [PERMISSIONS.md](PERMISSIONS.md) |
 | Streamers | Apply as Streamer, streamer cards, streamer calendar and events | Settings + Event Manager; Twitch live notices are a disabled beta | [STREAMER_HUB.md](STREAMER_HUB.md) |
 | Deals | Gaming news, gaming deals, free games, Amazon, AI tools, electricity (Germany only) | Discord channels; `curated_deals` for deals posted through the bot | [DEALS.md](DEALS.md), [PARTNERS.md](PARTNERS.md) |

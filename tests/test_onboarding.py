@@ -132,11 +132,20 @@ class FakeForum(FakeChannel):
     async def create_thread(self, *, name, content, **kwargs):
         self.guild.sequence += 1
         thread = SimpleNamespace(id=self.guild.sequence, name=name, content=content, parent_id=self.id,
-                                 flags=SimpleNamespace(pinned=False))
+                                 flags=SimpleNamespace(pinned=False), archived=False)
+        starter = SimpleNamespace(id=thread.id, author=self.guild.me, content=content, components=[])
 
         async def edit(**changes):
             thread.flags.pinned = changes.get('pinned', thread.flags.pinned)
-        thread.edit = edit
+
+        async def edit_message(*, content, view, **_):
+            starter.content = content
+            starter.components = [SimpleNamespace(children=list(view.children))]
+
+        async def fetch_message(message_id):
+            assert message_id == thread.id
+            return starter
+        thread.edit, thread.fetch_message, starter.edit = edit, fetch_message, edit_message
         self.threads.append(thread)
         return SimpleNamespace(thread=thread)
 
