@@ -358,18 +358,21 @@ page** at gamerhq.app/streamers/apply (owner 2026-12-23), one link the owner can
 needs a Discord sign-in and server membership, as with **Apply as Streamer**; the application opens
 the same private ticket. No e-mail addresses are collected (owner 2026-12-24).
 
+Built 2026-12-24, next for Staging (website only, no bot change):
+
+- **Application page for the other roles** (owner 2026-12-24, gamerhq-web PR 109): casters, event
+  managers and moderators apply at gamerhq.app/team, the same way as streamers. Only positions that
+  are open in Discord can be picked.
+- **Language flags** (gamerhq-web PR 108) in the calendar, the event lists and on the streamer
+  cards. They appear as soon as the public API returns the languages (#801).
+
 Planned, not started (owner 2026-12-24):
 
-- **Application page for the other roles**: casters, event managers and moderators are always
-  wanted, so they get what streamers have at gamerhq.app/streamers/apply. The website requests
-  can already send a team application for every position that is open in Discord.
 - **Vision and open finances on the website**: the community account, the donations and the shared
   fund are shown on the website too. The idea is described under
   [GamerHQ vision and open finances](#gamerhq-vision-and-open-finances). Before anything is built,
   settle with the owner: legal and tax questions (no business is registered yet), the legal
   notice, the payment provider, and which figures are shown.
-
-Next: language flags for events and streamers, once the public API provides them (#801).
 
 In work (2026-12-24): **Dailies and XP history** on the website. The bot side is built (#819), the
 website side follows.
