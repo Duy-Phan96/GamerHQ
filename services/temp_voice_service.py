@@ -228,11 +228,15 @@ async def make_private(guild, channel, row, reason):
             if target == music or is_staff(target):
                 continue
             state['roles'][str(target.id)] = channel.overwrites_for(target).view_channel
+        # The @everyone deny also hides the room from staff roles without Administrator.
+        for target in guild.roles:
+            if target != music and is_staff(target) and not target.permissions.administrator:
+                state['roles'][str(target.id)] = channel.overwrites_for(target).view_channel
         save_private(channel.id, state)
     for target in guild.roles:
         if str(target.id) in state['roles']:
             overwrite = channel.overwrites_for(target)
-            overwrite.view_channel = False
+            overwrite.view_channel = is_staff(target)
             overwrites[target] = overwrite
     if music in channel.overwrites:
         overwrites = with_music_access(guild, overwrites, parent=channel.category)
@@ -251,7 +255,10 @@ async def make_public(guild, channel, reason):
         if str(target.id) in state['roles']:
             overwrite = channel.overwrites_for(target)
             overwrite.view_channel = state['roles'][str(target.id)]
-            overwrites[target] = overwrite
+            if overwrite.is_empty() and target != guild.default_role:
+                overwrites.pop(target, None)
+            else:
+                overwrites[target] = overwrite
     for member_id in state['members']:
         member = guild.get_member(int(member_id))
         if member is None or member not in overwrites:

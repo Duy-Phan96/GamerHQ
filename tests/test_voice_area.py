@@ -95,6 +95,18 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await voice.act(self.guild, self.other, 200, 'private')
 
+    async def test_private_room_stays_visible_for_moderators_without_administrator(self):
+        mod = self.role(5, 'Mod'); mod.permissions = discord.Permissions(manage_messages=True)
+        self.guild.roles.append(mod)
+        self.room.members = []
+        self.assertNotIn(mod, self.room.overwrites)
+        await voice.act(self.guild, self.actor, 200, 'private')
+        self.assertFalse(self.room.overwrites_for(self.everyone).view_channel)
+        self.assertTrue(self.room.overwrites_for(mod).view_channel)
+        voice._locks.clear()
+        await voice.act(self.guild, self.actor, 200, 'public')
+        self.assertNotIn(mod, self.room.overwrites)
+
     async def test_private_state_is_forgotten_with_the_room(self):
         self.room.members = []
         await voice.act(self.guild, self.actor, 200, 'private')
