@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc58` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc59` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC59 `1.0.0-beta.2-rc59` | 2026-12-24 | No daily XP limits, Say Thanks on member cards and profiles, languages and game on events, 🎲 MINIGAMES with Counting, Top 100 Legends | Host-only on RC58; [snapshot](development/RC59_RELEASE_SNAPSHOT.md) |
 | RC58 `1.0.0-beta.2-rc58` | 2026-12-24 | For the website gamerhq.app: own achievement collection, links to game channels, weekly game night vote with the result in `#staff-suggestions` | Host-only on RC57; [snapshot](development/RC58_RELEASE_SNAPSHOT.md) |
 | RC57 `1.0.0-beta.2-rc57` | 2026-12-24 | Welcome post for new members (owner switch), no level cap, buttons in the pinned posts of #discussions and #hobbies | Skill upgrade Progression 0.8.0 on RC56; [snapshot](development/RC57_RELEASE_SNAPSHOT.md) |
 | RC56 `1.0.0-beta.2-rc56` | 2026-12 | Connection for the public website gamerhq.app: sign-in, profile, events, requests, member cards, looking for players; off until the owner switches it on. Many choices saved together are faster | Host-only on RC55; [snapshot](development/RC56_RELEASE_SNAPSHOT.md); [server steps](WEBSITE_SERVER.md) |
@@ -71,9 +72,8 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- Nothing yet (RC41 shipped everything from develop).
-
-- **📅 Event calendar** (owner 2026-12-21): read-only `#📅・event-calendar` in EVENTS (next to `#public-events`). The bot creates it on its own and keeps one pinned message with every public event session of the next 14 days, grouped by day, times in each member's own time zone, 🏆 official / 🎥 streamer / 🔁 weekly, host, players and a **Join** link to the event card. `#streamer-calendar` stays. Public events also appear in Discord's own **Events** list (needs **Manage Events** for the bot). [LFG_EVENTS.md](LFG_EVENTS.md#event-calendar). Next: Staging check ("Do you see #event-calendar?").
+- **One announcement for the releases of 2026-12-24** (owner): RC57 to RC59 together in the evening.
+- **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** work on Staging. Open before a release: moderators without Administrator cannot see a private room, although the text says staff can.
 
 ### Shipped in RC38 (2026-12-20)
 
@@ -89,20 +89,30 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 
 | Order | Feature | Issue / PR | State | Notes |
 | --- | --- | --- | --- | --- |
-| 1 (start 2026-12-18) | **Games library expansion**: every game PatchBot sends updates for, game channels split into four categories (**Games A–D**, **E–L**, **M–R**, **S–Z**, owner 2026-12-20: about 145 chats). No duplicates: parts of one series count as one game (e.g. Age of Empires 2 and 4 = *Age of Empires*) | — | In progress (catalog PR 2026-12-20) | Builds on [GAME_CATALOG_EXPANSION.md](GAME_CATALOG_EXPANSION.md); catalog = PatchBot PC Games (220), 144 default chats in Games A–D / E–L / M–R / S–Z |
-| 2 | **XP tuning**: balance sources and daily caps with Dailies and Achievements, review level curve (Legend 100) | — | Planned | Proposals from dev, owner decides |
-| 3 | **Private temp voice**: a temporary voice channel only invited members can see and join | — | Planned (next update) | Extends temporary voice |
-| 4 | **Onboarding like a game**: channels unlock step by step (introduce yourself → main chat → marketplace → gaming chat) plus a tutorial channel only new members see | — | Planned | After Events V2; texts/guides change too |
-| 5 | Event Membership V2: one roster, direct join/add/leave | #551, concept #608, #617 | Draft | Changes Event Manager like #651: after Events V2 |
+| 1 | **Channel layout cleanup** (owner decision 2026-12-22): START HERE split into START HERE / SET UP YOUR PROFILE / HELP & FEEDBACK, one `#events` channel, one `#streamer-schedule`, clearer names and order | — | All 3 parts in develop, Staging check open | [Target layout and rules](#channel-layout-cleanup) |
+| 2 | **Say Thanks** in fixed meeting places and the event chat (Event Manager 0.1.15) | #738 | In review | Staging check, then a Skill-upgrade release together with Join once |
+| 3 | Event Membership V2: one roster, direct join/add/leave | #551, concept #608, #617 | Draft | Changes Event Manager like #651: after Events V2 |
+| Later | **Staging like the real server** (owner 2026-12-23, not urgent): create the current games, channels and roles in the Staging Discord | #762 (startup fix) | Startup fix in develop, Discord steps not confirmed | Staging last showed 45 games, the curated list has 142. Owner clicks: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Done when the Staging games, channels and roles match the current template |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
-| Later | **Event calendar**: one calendar of all upcoming events (owner wish 2026-12-20), like `#streamer-calendar` for all events | — | Planned | Bigger patch after Events V2 |
-| Later | **Rules confirmation** (owner 2026-12-20): members confirm `#rules` (button) before the rest of the server opens, as many servers do | — | Planned | Fits "Onboarding like a game" (order 4); do not build before that is planned |
-| Later | **Tutorial tool** (owner 2026-12-20): guided first steps for new members | — | Idea | Together with order 4 and the rules confirmation |
+| Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Concept, nothing built | Search cards may start empty, no pilot first. [Notes](#streamer-collaborations) |
+| Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
+| Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Live with RC57 | Owner: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
+| Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
+| Now | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | Progression 0.8.0 | Live with RC57 | [Notes](#remove-the-level-cap) |
+| Now | **XP without daily limits** (owner 2026-12-24) | #791 | Live with RC59 | After the release: **Apply Template**. [Notes](#xp-without-daily-limits) |
+| Planned | **More varied event XP** (owner 2026-12-24): XP for time in the event voice | — | Not started | [Notes](#xp-without-daily-limits) |
+| Now | **Top 100 Legends** by XP (owner 2026-12-24) | builds on #785 | Live with RC59 | [Notes](#top-100-legends) |
+| Now | **Languages and game on events and streams** (owner 2026-12-24): flags for the main and an optional second language | related: #415 | Live with RC59 | [Notes](#languages-and-game-on-events) |
+| Now | **Say Thanks from profiles and member cards** (owner 2026-12-24) | — | Live with RC59 | After the release: **Apply Template** for the text in `#xp-progression`. [Notes](#say-thanks-from-profiles) |
+| Now | **MINIGAMES category** (owner 2026-12-24), starting with Counting | #796 | Live with RC59 | [Notes](#minigames) |
+| Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
 ## Ideas (not scheduled)
+
+- **"What can you do here?" showcase** (owner 2026-12-21: not now; the tutorial itself is dropped): one post with feature cards (games, events, own voice room, XP and ranks, Say Thanks, deals, streamers), each with a button that does the thing directly.
 
 - **Quests**: multi-step or weekly tasks on top of Dailies (needs a quest system).
 - Leaderboard and Recent XP for members again, once Recent XP works reliably
@@ -113,6 +123,144 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
   matched to one member without doubt (e.g. a SubID per member). Check feasibility,
   partner terms and data protection first.
 - Marketing dailies run in the separate marketing project, not in this repo.
+
+## Welcome post for new members
+
+Owner idea 2026-12-23, after an example from another server ("Welcome to …, please go check #rules and pick a role in #… Have fun").
+
+- One short, plain English post per new member, in the channel Discord uses for its own join messages (GamerHQ: `#introductions`; fallback when none is set). Never in a private channel.
+- Default text only points to `#guide` (owner 2026-12-23: keep it simple). No tutorial and no channel list; the rules gate is dropped.
+- Off by default. Admins switch it and edit the text under `/server manage` → **Members** → **Welcome Post**.
+- Only the new member is pinged. No post for bots, for a member who rejoins within a day, or beyond 5 joins in 10 minutes (limits restart with the bot).
+- No role, channel or permission change, no database migration. Code: `services/welcome_post.py`.
+
+## Member list by main game
+
+**Frozen (owner decision 2026-12-23): the member list stays grouped by rank.** Do not rebuild or release without a new owner decision.
+
+- Idea: members pick a main game in their profile and the member list is grouped by it, with ranks as fallback.
+- Built in #777 (commit `768c0d6`) and removed from `develop` again before any release. #778 (closed) let the most picked games get the groups.
+- Why it does not scale: each group needs its own role, because members hold several game roles and Discord groups by the highest one. Discord allows 250 roles per server, so not every game can have a group on a large server.
+- To resume: revert the removal commit, take the ranking from #778, decide on an "Other Games" group for the rest, then do the Staging check.
+
+## Remove the level cap
+
+Owner wish 2026-12-23, built the same day. Members keep levelling after Level 100 with the same XP curve; Legend stays the top rank from Level 100.
+
+- Progression 0.8.0 adds the optional `levelCurve.unlimited`. An update alone changes nothing: **Apply Template** sets it once where the shipped maximum of 100 is still in place, and renews the text in `#xp-progression`.
+- A cap can be set again under `/server manage` in the Level Curve editor (*Maximum level*, empty = no limit). Details: [progression.md](skills/progression.md).
+- No roles, channels or database migration. Rollback to 0.7.0 works: the stored maximum of 100 applies again, XP is kept. Only a level reward above 100 would have to be removed first.
+
+## XP without daily limits
+
+Owner wish 2026-12-24: the "max XP/day" limits feel restrictive. This is separate from the level cap (#785, stays removed).
+
+- **Built 2026-12-24, Staging check open:** no daily limit for voice, chat, events and Say Thanks, and the event XP accepted on 2026-12-22 (40 / 50 / 75) also where the server still had 25 / 40 / 50. **Apply Template** changes the values once and renews `#xp-progression`. Host-only, no Skill release. Details: [progression.md](skills/progression.md#xp-balance-on-gamerhq-2026-12-22-no-daily-limits-since-2026-12-24).
+- Same patch: the words "(no limit)" after *level* leave `#xp-progression`; *Legend · Level 100+* is enough. Announce it in the one collected announcement at the end of 2026-12-24, not per release (owner 2026-12-24).
+- The time windows (XP per 10 minutes) and the spam protection stay. If someone exploits the missing limits, fix that case then.
+- **Next, not started:** more varied event XP, for example per 10 minutes or per full hour in the event voice. Open: the amounts, and whether they replace or add to the fixed amount per event.
+
+## Top 100 Legends
+
+Owner idea 2026-12-24, using the removed level cap: the 100 members with the most XP among those who reached Legend (Level 100).
+
+- **Built 2026-12-24, Staging check open.** Button **Top 100 Legends** under `#xp-progression` and in My Progression, which also shows a Legend their own place. Host-only, no database migration.
+- Calculated from the stored XP, always current. No Discord role.
+- Reaching Legend is the condition, so the list may be shorter than 100, and is empty until someone gets there.
+- Every Legend is on it. It shows names and levels, not XP. The website leaderboard stays opt-in; member cards do not show XP or ranks.
+- Details: [progression.md](skills/progression.md#top-100-legends).
+
+## Languages and game on events
+
+Owner wish 2026-12-24: GamerHQ is international, and some streamers only stream in German or English. So far members mostly see the host and the event name.
+
+- Events and streamers get a main language and optionally a second one, shown as flags (for example 🇬🇧 or 🇬🇧 🇩🇪). Usually one flag.
+- Show them in `#event-calendar`, on event cards and in the streamer schedule; elsewhere where it helps.
+- Show the game there too. The calendar and Discord's event list already show it when it is filled in, so ask for it clearly when creating an event and check that no view leaves it out.
+- Built 2026-12-24: **Preview** → **Game & Language** in the event builder and *Stream languages* on the streamer card; official events use the card of their streamer until they have their own choice. Not yet: flags on the website (public API unchanged).
+- Related: spoken language for temporary voice (#415). Use one shared list of languages (`services/event_languages.py`). No language set means no flag.
+
+## Say Thanks from profiles
+
+Owner wish 2026-12-24: a **Say Thanks** button when viewing another member's profile or member card.
+
+- **Built 2026-12-24, Staging check open.** Once a day per member you thank, new at midnight (Berlin). Never for yourself or for bots.
+- Works without a shared event, next to the event flow. Same XP for the giver and the same private achievements as thanks from an event.
+- Existing cards get the button within the normal 10-minute passes (25 members each). Host-only, no database migration. Details: [progression.md](skills/progression.md#say-thanks-on-member-cards).
+
+## Minigames
+
+Owner idea 2026-12-24: a new category **MINIGAMES** with small games. Details: [MINIGAMES.md](MINIGAMES.md).
+
+- **Counting** (built, Staging check open): members count up together in `#counting`. A wrong number or the same member twice in a row starts over at 0. The bot joins in at 3 random times a day. At 1,000 the community gets a gift and a new round starts.
+- Needs **Message Content Intent** in the Developer Portal, for the Staging and the Production bot, before the update starts.
+- **Luck game** (slots or something to pull): only an idea, rules and rewards open. Not built.
+- Open: what the gift is.
+
+## GamerHQ vision and open finances
+
+Owner vision 2026-12-24: all income goes back into the community, and everyone can see it. **Roadmap only; ask the owner before building any part.**
+
+- A text channel such as `#gamerhq-vision` explains the idea.
+- 💜 SUPPORT GAMERHQ shows how much has been donated and the current balance of the community account.
+- **Phase 1:** community events and giveaways.
+- **Phase 2:** moderators, event managers and other helpers get something for the work they really do. No fixed amount; it is appreciation, not a wage.
+- **Later:** members decide together what the money is used for.
+- Builds on **Donations** (see *Next*). Open: provider and account, how the balance is updated, and legal and tax questions for donations and payments to helpers.
+
+## Channel layout cleanup
+
+Owner decision 2026-12-22 ([concept](https://claude.ai/artifact/5fP8HG5AYo2WYdja5XDwAe)). Target, top to bottom:
+
+| # | Category | Channels |
+| --- | --- | --- |
+| 1 | 👋 START HERE | welcome, rules, announcements, guide |
+| 2 | ⚙️ SET UP YOUR PROFILE (new) | choose-your-games, choose-your-roles, xp-progression |
+| 3 | 💬 COMMUNITY | general, gaming-chat, introductions, membercards, discussions, hobbies, bot-commands |
+| 4 | 🏆 EVENTS | event-calendar, events, suggest-event, tournaments, giveaways |
+| 5 | 🔊 VOICE | manage-voice, Chill Lounge, Create Voice, AFK |
+| 6 | 🎥 STREAMERS | stream-updates, streamer-schedule, streamer-cards, streamer-lounge |
+| 7 | 🎮 GAMES A–D / E–L / M–R / S–Z | unchanged |
+| 8 | 🛍️ DEALS & SHOPPING (was MARKETPLACE) | the same six channels, visible to everyone |
+| 9 | 💜 SUPPORT GAMERHQ | server-boosters, vote-for-gamerhq (was server-promotion), donations |
+| 10 | 🆘 HELP & FEEDBACK (new) | faq, need-support, suggestions, applications |
+
+- Rename: `create-event` → `suggest-event`, `server-promotion` → `vote-for-gamerhq`, MARKETPLACE → DEALS & SHOPPING.
+- Merge: `public-events`, `event-announcements`, `community-events` → `events`; `newbies` → `introductions`;
+  `streamer-calendar`, `streamer-events` → `streamer-schedule`; `streamer-guide` → pinned in `streamer-lounge`.
+- Existing channels are renamed and moved, never recreated: IDs, history, pins and permissions stay.
+  Merged channels are archived only after owner review, never deleted.
+- Old names stay recognised as aliases; Health and Repair accept the new layout.
+- Unchanged: bot-commands, membercards, manage-voice, tournaments, giveaways, donations, discussions, hobbies. No special-events channel.
+- PRs: (1) #737 renames, START HERE split, order (`services/channel_layout.py`); (2)+(3) #743 events, streamers, owner step **Archive Merged Channels** (`services/channel_archive.py`). Staging first, Production only after owner approval with preview and confirm.
+
+## Streamer collaborations
+
+Owner idea 2026-12-23, extends the [Streamer Hub](STREAMER_HUB.md). Concept only; nothing is built.
+
+What the owner wants:
+
+- Streamers of similar size team up and make content together, in projects of 1 to 4 weeks.
+- GamerHQ helps them find each other, gives them their own area and supports the planning.
+- **Search cards** say how many streamers they want to work with (2–4 or more) and which games. They are visible to streamers and staff only, never to members or on the website.
+- GamerHQ posts or clips their content only if they want that.
+- **Languages:** the server is international, but some German streamers do not want to stream in English. They can join English events and get their own German streaming area. Flags show the language. Flags and game on events and in the calendar are planned separately in #788.
+
+Already there: **Apply as Streamer**, Streamer role, `#streamer-lounge` with the tag *Collab*, Streamer Cards, streamer slots, up to three co-hosts per event. Twitch live notices stay a hidden beta.
+
+Owner decisions 2026-12-24:
+
+- **No manual pilot first.** The search cards may start empty; the first streamers are told that they are the first.
+- **The German area comes later**, when the time is right. Its timing and channels are still open.
+
+Proposals, **not confirmed by the owner**:
+
+- A form for the search card (size, team size, games, language, length, times, clip consent), cards that expire, a private project channel.
+- Clips only with a yes from every streamer involved, recorded per project.
+
+Decide before building the German area: [ROLE_SETTINGS.md](ROLE_SETTINGS.md) still defines GamerHQ as an English-language server without a language setting. A German area changes that rule.
+
+Open: when the search cards are built, size ranges, minimum age, who looks after the projects.
 
 ## Admin UX simplification
 
@@ -148,9 +296,62 @@ services stay unchanged):
 
 ## Later / separate tracks
 
-AI server builder (#387), VPS migration (#446, #449), web API for gamerhq-web (#166),
-Awin (#151, #157), license decision (#136), TikTok growth, website and app. Not
+AI server builder (#387), VPS migration (#446, #449), private Host Web API connection for the admin dashboard (#166),
+Awin (#151, #157), license decision (#136), TikTok growth. Not
 scheduled in the packages above.
+
+**App** (owner 2026-12-22): a separate project with its own repository. Entry point:
+[PLATFORM_OVERVIEW.md](PLATFORM_OVERVIEW.md). Host changes it needs arrive as
+`[HANDOFF QUEUE]` issues.
+
+## Website
+
+Goal (owner 2026-12-23): after signing in with Discord, members can do on the website what
+they can do on the server, perhaps more. Code: `Duy-Phan96/gamerhq-web` (guide there:
+`docs/WEBSITE.md`); the bot side is [public-api.md](public-api.md), server and switches are
+[WEBSITE_SERVER.md](WEBSITE_SERVER.md). [gamerhq.app](https://gamerhq.app) is
+public since 2026-12-23, connected to the Production bot (RC56). New versions run on Staging first,
+until the owner has tested them.
+
+| Part | Status |
+| --- | --- |
+| Landing page, event calendar, game library, opt-in leaderboard and streamer cards, legal pages | Live 2026-12-23 |
+| Sign-in with Discord, own progress, profile with games and member card | Live 2026-12-23 |
+| Events, requests, faster saving, member cards, looking for players now (#764, #766, #769–#771) | Live 2026-12-23 |
+
+Next (owner 2026-12-23): the first update. All four are built; the owner tests them on Staging, then
+a bot release and a website release bring them to Production:
+
+1. **Game pages**: one page per game with players, next events and the link to its channel.
+2. **Achievement gallery**: all achievements with the own progress and what is missing for the next rank.
+3. **Game night vote**: members vote once a week; the team gets the result in `#staff-suggestions` and creates the event.
+4. **Personal start page**: next events, invitations and progress at a glance after signing in.
+
+Later (owner 2026-12-23, "with time"): show *looking for players now* in more places. The start
+page and the game pages already do; open is a place in Discord, for example the game's channel.
+
+Built 2026-12-24, next for Staging (gamerhq-web PR 101, website only, no bot change):
+
+- **Achievement pictures and progress bars** (owner 2026-12-23): every achievement has its own
+  picture and a progress bar. The website matches pictures by name; a renamed or new
+  achievement shows the picture of its category until one is drawn.
+- **Page to vote for the server** (owner 2026-12-24): gamerhq.app/vote links to the server lists
+  in `data/support/links.json` (`promotion`). Change both places together.
+- The game night vote is called **Game night vote** in the menu, because *Vote* was read as
+  voting for the server (owner 2026-12-24). Voting and changing the vote was tested on Staging
+  on 2026-12-24.
+
+Planned, not started (owner 2026-12-23): **streamer application page**. Streamers apply themselves
+through one link that the owner can promote. The page belongs to an applications area on the
+website. Open questions:
+
+- Consent in the form that GamerHQ may contact the streamer by e-mail: a suggestion, the owner
+  has not decided.
+- Applying without a Discord account or server membership. Today **Apply as Streamer** and the
+  website requests need both. If e-mail addresses are collected, the privacy page has to cover it.
+
+Still open from the first proposal: Dailies and XP history, editing the own streamer card.
+Not planned: Discord messages on the website; a link opens Discord in a new tab (owner 2026-12-23).
 
 ## How to use this file (for people and AI agents)
 

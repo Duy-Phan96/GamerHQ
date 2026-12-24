@@ -69,6 +69,9 @@ When cards are written (`profile_directory_service.sync_card`):
   cost no Discord write; an uncertain earlier write (state publishing,
   withdrawing, review) is never retried automatically.
 
+While Say Thanks is on, each card and the private `/profile member` view have a **Say Thanks**
+button ([details](skills/progression.md#say-thanks-on-member-cards)).
+
 A card shows the member as a clickable mention at the top (shows the server name, opens the Discord profile; mentions in embeds never ping; no separate title, so the name is not doubled; no username), avatar, About Me, interests, looking for (when
 filled), current games and platforms (from roles) and member since. Age,
 gender, staff/notification roles, XP/rank and booster status are never shown.

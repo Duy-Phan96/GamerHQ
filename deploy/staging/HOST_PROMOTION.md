@@ -127,8 +127,10 @@ container is healthy. Evidence must stay within the one-hour window.
 Preparation never starts the Gateway.
 
 Pilot startup verifies the two database schemas read-only, including the
-existing primary. Catalog seeding and schema migrations remain in the
-legacy startup path. Preparation readiness expires one hour after the live
+existing primary. Schema migrations remain in the legacy startup path. Since
+2026-12-23 the game catalog seed also runs here, after both databases are
+verified: Staging otherwise never received new library games. It only adds
+hidden games and refreshes seed metadata. Preparation readiness expires one hour after the live
 observation, even when its successful receipt is retained for audit. A fresh
 protected preparation is required after expiration.
 

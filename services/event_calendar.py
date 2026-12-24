@@ -96,6 +96,7 @@ class Session:
     capacity: int
     recurring: bool
     official: bool = False
+    languages: tuple = ()
 
 
 def sessions(snapshot, *, now=None, days=DAYS):
@@ -149,8 +150,11 @@ def day_label(start_at, now):
 
 
 def line(guild, session, links):
+    from services.event_languages import flags
     marks = ("🎥 " if is_streamer_session(guild, session) else "🏆 " if session.official else "")
     text = f"**<t:{session.start_at}:t>** · {marks}{_safe(session.title, 80)}"
+    if session.languages:
+        text += f" {flags(session.languages)}"
     if session.game:
         text += f" ({_safe(session.game, 50)})"
     if session.recurring:
@@ -171,7 +175,7 @@ def render(guild, items, *, links=None, now=None, board=None, create=None):
     head = [HEADER,
             f"All public events of the next {DAYS} days. Times are shown in your own time zone. "
             f"Press **Join** to open the event card, join and get a reminder.",
-            "-# 🏆 official · 🎥 streamer · 🔁 weekly", ""]
+            "-# 🏆 official · 🎥 streamer · 🔁 weekly · flag = spoken language", ""]
     foot = ["", f"💡 Your idea for an event? Press **Create Event** in {create.mention if create else '#suggest-event'}."]
     if not items:
         return "\n".join(head + ["No events planned yet. Check back soon."] + foot)
@@ -220,7 +224,9 @@ async def sync(runtime, guild):
     board = guild.get_channel(int(raw)) if raw.isdecimal() else None
     raw = db.get_setting(f"managed_channel:{guild.id}:create-event") or ""
     create = guild.get_channel(int(raw)) if raw.isdecimal() else None
-    content = render(guild, sessions(snapshot), links=links, board=board, create=create)
+    from services.event_languages import attach
+    items = [attach(guild.id, item) for item in sessions(snapshot)]
+    content = render(guild, items, links=links, board=board, create=create)
     stamp = hashlib.sha256(f"{target.id}:{content}".encode()).hexdigest()
     if db.get_setting(digest_key(guild.id)) == stamp and db.get_setting(message_key(guild.id)):
         return "UNCHANGED"

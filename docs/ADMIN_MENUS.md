@@ -51,7 +51,7 @@ Structure** → **Server Structure** → **Use Template** / **Resume Setup** / *
 
 | Start button | Who | What it does |
 | --- | --- | --- |
-| **Update Server** | owner only | Opens the full template preview directly (same as **Use Template** / **Resume Setup** / **Preview Setup**). Nothing changes until **Apply Template**. Lines starting with *Channel layout:* are the one-time move to the 2026-12-22 layout (renames, moves, order); its **Undo** is in the Owner Change Log. |
+| **Update Server** | owner only | Opens the full template preview directly (same as **Use Template** / **Resume Setup** / **Preview Setup**). Nothing changes until **Apply Template**. Lines starting with *Channel layout:* are the one-time move to the 2026-12-22 layout (renames, moves, order) or the one-time placing of a new category such as 🎲 MINIGAMES; its **Undo** is in the Owner Change Log. |
 
 | Area button | Buttons inside |
 | --- | --- |

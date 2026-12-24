@@ -131,6 +131,11 @@ async def startup(guild, bot):
         await support_area.refresh(guild)
     except Exception:
         log.warning('SUPPORT GAMERHQ texts or VIP roles were not refreshed; Server Structure updates them.')
+    try:
+        from services import counting
+        await counting.publish(guild, bot)
+    except Exception:
+        log.warning('#counting rules were not refreshed; Server Structure updates them.')
     from services.bot_posts import offer, restore_sent_views
     await offer(guild, version)
     try:

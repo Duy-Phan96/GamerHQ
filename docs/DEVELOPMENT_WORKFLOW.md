@@ -51,6 +51,7 @@ All filenames in the table are under tests/. Examples:
 ```text
 python -m pytest tests/test_instant_gaming.py -q
 python -m pytest -q
+python -m pytest -q -n auto   # full suite in parallel, as in CI
 python -m pip check
 python -m tools.repository_audit --history
 git diff --check
