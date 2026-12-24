@@ -29,6 +29,7 @@ class StreamerAreaTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_setup_creates_area_once_with_private_guide_and_lounge(self):
         self.assertTrue(area.pending(self.guild))
+        self.assertIn('Create Streamer Voice', '\n'.join(area.pending(self.guild)))
         ok, changed, _ = await self.ensure()
         self.assertTrue(ok)
         self.assertTrue(area.active(self.guild))
