@@ -107,8 +107,6 @@ def actions(bot):
             raise Refused(409, "events_off", "Events are not available right now.")
         return snapshot
 
-    turns = {}  # one follow-up at a time per event: the Event Manager refuses a second one
-
     def follow_up(caller, event_id, message):
         """Bring chat, access and card up to date after the answer.
 
@@ -118,22 +116,12 @@ def actions(bot):
         started = time.monotonic()
 
         async def run():
-            turn, waiting = turns.get(event_id, (None, 0))
-            turn = turn or asyncio.Lock()
-            turns[event_id] = turn, waiting + 1
             try:
-                async with turn:
-                    await bot.get_cog("EventManager").finish(caller, event_id, message, after_member_change=True)
+                await bot.get_cog("EventManager").finish(caller, event_id, message, after_member_change=True)
                 log.info("Website event follow-up done seconds=%.1f complete=%s",
                          time.monotonic() - started, caller.message == message)
             except Exception as error:
                 log.warning("Website event follow-up pending (%s)", type(error).__name__)
-            finally:
-                turn, waiting = turns[event_id]
-                if waiting > 1:
-                    turns[event_id] = turn, waiting - 1
-                else:
-                    del turns[event_id]
 
         routes = getattr(bot, "guild_routes", None)
         task = routes.create_retry(caller.guild.id, run) if routes is not None else asyncio.create_task(run())
