@@ -2,11 +2,13 @@
 
 A search card is one bot post in the private ``#streamer-lounge`` forum, tagged
 **Collab**, so streamers and staff see it and nobody else. It says who is searching,
-for which team size, games and length (1-4 weeks). Other streamers answer with
+for which team size, stream language, games and length (1-4 weeks). Other streamers answer with
 **I'm Interested** and talk in the post itself. No new channel, role or permission,
 and nothing is sent to the website.
 
-One open card per streamer. Link and languages come from the Streamer Card.
+One open card per streamer. The link comes from the Streamer Card, which also suggests
+the language (owner 2026-12-24: the project has its own). A Discord form holds five
+fields, so the usual viewers are part of the idea text.
 """
 from __future__ import annotations
 
@@ -17,13 +19,14 @@ import discord
 
 from database import db, tenants
 from services import streamer_area as area
-from services.event_languages import clean as language_codes, label as language_label
+from services.event_languages import (LANGUAGES, LIMIT, clean as language_codes, label as language_label,
+                                      of_streamer)
 from services.server_service import ServerMessageError
 
 TAG = 'Collab'
 TEAMS = {'2': '2 streamers', '3': '3 streamers', '4': '4 streamers', '5+': '5 or more streamers'}
 LENGTHS = {'1': '1 week', '2': '2 weeks', '3': '3 weeks', '4': '4 weeks', 'any': 'Flexible, 1–4 weeks'}
-TEXTS = {'games': 100, 'viewers': 60, 'idea': 500}
+TEXTS = {'games': 100, 'idea': 500}
 SHOWN = 20
 _locks: dict[tuple[int, int], asyncio.Lock] = {}
 
@@ -63,11 +66,14 @@ def is_staff(member):
     return member.id == member.guild.owner_id or any(staff_role(role) for role in member.roles)
 
 
-def payload(team, length, games, viewers, idea):
+def payload(team, length, languages, games, idea):
     if team not in TEAMS or length not in LENGTHS:
         raise ValueError('Choose a team size and a length from the lists.')
-    values = {'team': team, 'length': length}
-    for key, raw in (('games', games), ('viewers', viewers), ('idea', idea)):
+    chosen = language_codes(languages)
+    if not chosen:
+        raise ValueError('Choose the stream language of the project.')
+    values = {'team': team, 'length': length, 'languages': list(chosen)}
+    for key, raw in (('games', games), ('idea', idea)):
         text = (raw or '').strip()
         if not 1 <= len(text) <= TEXTS[key]:
             raise ValueError(f'Provide {key} (1–{TEXTS[key]} characters).')
@@ -81,7 +87,7 @@ def _clean(value):
 
 def render(name, data, profile, *, is_open=True):
     """(content, embed, view). The plain line is what Discord previews in the forum list."""
-    languages = language_label(language_codes(profile.get('languages')))
+    languages = language_label(data['languages'] if 'languages' in data else profile.get('languages'))
     summary = ' · '.join(filter(None, (
         '🔎 **Open**' if is_open else '✅ **Search closed**', f'Team of {TEAMS[data["team"]]}',
         LENGTHS[data['length']], _clean(' '.join(data['games'].split())), languages)))
@@ -92,8 +98,7 @@ def render(name, data, profile, *, is_open=True):
     embed.add_field(name='Length', value=LENGTHS[data['length']])
     embed.add_field(name='Games', value=_clean(data['games']), inline=False)
     if languages:
-        embed.add_field(name='Language', value=languages)
-    embed.add_field(name='Usual viewers', value=_clean(data['viewers']))
+        embed.add_field(name='Stream language', value=languages, inline=False)
     interested = data.get('interested', [])
     names = ', '.join(f'<@{user_id}>' for user_id in interested[:SHOWN]) or ('Nobody yet. Be the first!' if is_open else 'Nobody')
     if len(interested) > SHOWN:
@@ -130,7 +135,7 @@ async def save(guild, member, values):
         raise PermissionError('Collab search cards are for members with the Streamer role.')
     profile = area.load_card(guild.id, member.id)
     if not profile:
-        raise ValueError('Set up your Streamer Card first. Your stream link and languages come from there.')
+        raise ValueError('Set up your Streamer Card first. Your stream link comes from there.')
     forum = area.forum(guild)
     if forum is None:
         raise ValueError('The streamer lounge is not set up yet. Ask an admin.')
@@ -236,10 +241,11 @@ def _select(options, chosen):
 
 
 class CollabModal(discord.ui.Modal, title='Find Collab Partners'):
-    def __init__(self, guild_id, actor_id, existing=None):
+    def __init__(self, guild_id, actor_id, existing=None, languages=()):
         super().__init__(timeout=600)
         self.guild_id, self.actor_id = guild_id, actor_id
         existing = existing or {}
+        self.spoken = language_codes(existing.get('languages', languages))
 
         def field(key, text, placeholder, style=discord.TextStyle.short):
             return discord.ui.Label(text=text, component=discord.ui.TextInput(
@@ -247,11 +253,16 @@ class CollabModal(discord.ui.Modal, title='Find Collab Partners'):
         self.team = discord.ui.Label(text='Team size, you included', component=_select(TEAMS, existing.get('team')))
         self.length = discord.ui.Label(text='How long should it run?',
                                        component=_select(LENGTHS, existing.get('length')))
+        self.languages = discord.ui.Label(
+            text=f'Stream language of the project (max. {LIMIT})', component=discord.ui.Select(
+                placeholder='Choose one or two languages', min_values=1, max_values=LIMIT,
+                options=[discord.SelectOption(label=name, description=own if own != name else None, emoji=flag,
+                                              value=code, default=code in self.spoken)
+                         for code, (flag, name, own) in LANGUAGES.items()]))
         self.games = field('games', 'Games', 'Valorant, Minecraft')
-        self.viewers = field('viewers', 'Your usual viewers', 'About 15')
-        self.idea = field('idea', 'What do you want to do together, and when?',
-                          'Two evenings a week, duo ranked with both chats', discord.TextStyle.paragraph)
-        for item in (self.team, self.length, self.games, self.viewers, self.idea):
+        self.idea = field('idea', 'Your idea, times and usual viewers',
+                          'Two evenings a week, duo ranked with both chats. I usually have about 15 viewers.', discord.TextStyle.paragraph)
+        for item in (self.team, self.length, self.languages, self.games, self.idea):
             self.add_item(item)
 
     async def on_submit(self, interaction):
@@ -259,7 +270,10 @@ class CollabModal(discord.ui.Modal, title='Find Collab Partners'):
             if interaction.guild_id != self.guild_id or interaction.user.id != self.actor_id:
                 raise PermissionError('This form belongs to another member.')
             values = payload(*(next(iter(item.component.values), '') for item in (self.team, self.length)),
-                             *(item.component.value for item in (self.games, self.viewers, self.idea)))
+                             # Discord does not keep the order of choice: a known main language stays first.
+                             sorted(self.languages.component.values, key=lambda code: (
+                                 self.spoken.index(code) if code in self.spoken else LIMIT)),
+                             *(item.component.value for item in (self.games, self.idea)))
             return await save(interaction.guild, interaction.user, values)
         await _answer(interaction, action(), lambda message: f'✅ Your search card is up: {message.jump_url}')
 
@@ -270,9 +284,10 @@ async def open_form(interaction):
     if not guild or not area.is_streamer(member):
         text = 'Collab search cards are for members with the Streamer role. Apply as Streamer first.'
     elif area.load_card(guild.id, member.id) is None:
-        text = 'Set up your Streamer Card first. Your stream link and languages come from there.'
+        text = 'Set up your Streamer Card first. Your stream link comes from there.'
     else:
-        return await interaction.response.send_modal(CollabModal(guild.id, member.id, load(guild.id, member.id)))
+        return await interaction.response.send_modal(CollabModal(
+            guild.id, member.id, load(guild.id, member.id), of_streamer(guild.id, member.id)))
     await interaction.response.send_message(text, ephemeral=True)
 
 

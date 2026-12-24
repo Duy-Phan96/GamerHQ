@@ -260,8 +260,8 @@ Owner decisions 2026-12-24:
 - **The German area comes later**, when the time is right. Its timing and channels are still open.
 
 Built as the simplest version (choices by Claude, the owner can change them): **Find Collab Partners** in the pinned
-`#streamer-lounge` post opens a form; the card is a post in that forum with the tag *Collab*. Size is a free
-text (*usual viewers*), not a tier. No expiry date, no project channel, no clip rules. See
+`#streamer-lounge` post opens a form; the card is a post in that forum with the tag *Collab*. The project has its
+own stream language (owner 2026-12-24), suggested from the Streamer Card. The usual viewers are part of the idea text, no tiers. No expiry date, no project channel, no clip rules. See
 [Streamer Hub](STREAMER_HUB.md#collab-search-cards).
 
 Proposals, **not confirmed by the owner**:

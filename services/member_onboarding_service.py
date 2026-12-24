@@ -776,6 +776,23 @@ def _drop_deleted_roles(guild, prompts):
     return dropped
 
 
+async def pending_default_channels(guild):
+    """Preview line for Apply Template: the step below runs only on Apply.
+
+    Without it Apply Template stays disabled once the structure is complete,
+    and the missing default channels could never be added.
+    """
+    record = _native_record(guild.id)
+    if record and record.get("state") == "pending":
+        return []
+    current = await guild.onboarding()
+    if not current.enabled:
+        return []
+    new = [channel.name for channel in public_core_channels(guild)
+           if channel.id not in current.default_channel_ids]
+    return ["New default channels for new members: " + ", ".join("#" + name for name in new)] if new else []
+
+
 async def add_new_default_channels(guild, changed, failed):
     """Add new public Core boards (text and forums) to Discord's default channels.
 
