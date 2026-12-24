@@ -16,7 +16,7 @@ class StreamerAreaTests(unittest.IsolatedAsyncioTestCase):
 
     async def ensure(self):
         changed, failed = [], []
-        with patch('services.streamer_area.publish_guide', AsyncMock()), \
+        with patch('services.streamer_area.publish_guide', AsyncMock(return_value=None)), \
              patch('services.streamer_area.publish_cards_intro', AsyncMock()), \
              patch('services.channel_change_service.edit', AsyncMock(side_effect=self.apply_edit)):
             ok = await area.ensure(self.guild, changed, failed)
@@ -62,6 +62,22 @@ class StreamerAreaTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(ok)
         self.assertEqual(before, {channel.id for channel in self.guild.channels})
         self.assertFalse([note for note in changed if 'Created' in note])
+
+    async def test_repair_reports_a_renewed_guide_once(self):
+        note = '[STREAMERS] ✅ Streamer guide and buttons updated in #streamer-lounge'
+        _, changed, _ = await self.ensure()
+        self.assertNotIn(note, changed)  # Publishing is mocked away: nothing was updated.
+
+        async def publish(guild):
+            db.set_setting(area._guide_posted_key(guild), area._guide_fingerprint(guild))
+            return object()
+        for expected in (True, False):
+            changed = []
+            with patch('services.streamer_area.publish_guide', AsyncMock(side_effect=publish)), \
+                 patch('services.streamer_area.publish_cards_intro', AsyncMock()), \
+                 patch('services.channel_change_service.edit', AsyncMock(side_effect=self.apply_edit)):
+                await area.ensure(self.guild, changed, [])
+            self.assertEqual(note in changed, expected)
 
     async def test_streamer_role_passes_recruitment_inspection_with_lounge_grant(self):
         """2026-12-20: /applications configure Streamer failed with an unexpected grant."""

@@ -314,7 +314,9 @@ async def ensure(guild, changed, failed):
         from services.community_forums import ensure_starter
         await ensure_starter(guild, LOUNGE, lounge, changed, failed)
         db.set_setting(area_key(guild.id), '1')
-        await publish_guide(guild)
+        stale = db.get_setting(_guide_posted_key(guild)) != _guide_fingerprint(guild)
+        if await publish_guide(guild) is not None and stale:
+            changed.append('[STREAMERS] ✅ Streamer guide and buttons updated in #streamer-lounge')
         await publish_cards_intro(guild)
         from services import feature_guides
         await feature_guides.refresh(guild)
