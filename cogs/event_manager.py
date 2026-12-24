@@ -1250,22 +1250,25 @@ class EventManager(commands.Cog):
         A member's own change is saved already, so they hear that first: the update
         takes several Discord requests per player (14 seconds on 2026-12-24).
         """
-        if after_member_change:
-            try:
-                await self._notice(interaction, message)
-            except discord.HTTPException as error:
-                # The lost answer must not keep chat and card from following the change.
-                logging.getLogger(__name__).warning("Event result notice failed guild=%s error=%s",
-                    interaction.guild.id, type(error).__name__)
-        pending = ""
+        if not after_member_change:
+            return await self._notice(interaction, f"{message} {await self._follow(interaction, event_id)}".rstrip())
+        try:
+            await self._notice(interaction, message)
+        finally:  # a lost answer must not keep chat and card from following the change
+            pending = await self._follow(interaction, event_id, message, after_member_change=True)
+        if pending:
+            await self._notice(interaction, "Your change is saved. " + pending)
+
+    async def _follow(self, interaction, event_id, message="", *, after_member_change=False):
+        """Update chat, access and card in Discord; returns a notice if that is still pending."""
         async with event_turn(interaction.guild.id, event_id):
             try:
                 # Trusted continuation only after the Skill accepted the member mutation.
                 result = await call(interaction, "reconcile", {"eventId": event_id}, after_member_change=after_member_change)
             except Exception:
                 logging.getLogger(__name__).warning("Event Discord reconciliation is pending", exc_info=True)
-                pending = "Discord access and resource synchronization are pending. Ask staff to review Event Manager health."
-        if not pending and after_member_change and message == HOST_TRANSFER_MESSAGE:
+                return "Discord access and resource synchronization are pending. Ask staff to review Event Manager health."
+        if after_member_change and message == HOST_TRANSFER_MESSAGE:
             try:
                 await announce_host_transfer(interaction, event_id, result)
             except Exception as error:
@@ -1273,10 +1276,7 @@ class EventManager(commands.Cog):
                 # Never retry an uncertain send or roll back a valid transfer.
                 logging.getLogger(__name__).warning("Event host transfer notice unavailable guild=%s error=%s",
                     interaction.guild.id, type(error).__name__)
-        if not after_member_change:
-            await self._notice(interaction, f"{message} {pending}".rstrip())
-        elif pending:
-            await self._notice(interaction, "Your change is saved. " + pending)
+        return ""
 
     async def _notice(self, interaction, message):
         try:
