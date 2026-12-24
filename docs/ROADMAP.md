@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc59` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc60` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC60 `1.0.0-beta.2-rc60` | 2026-12-24 | Counting follows the owner's feedback (no fixed end, same number twice is a mistake, rules posted daily); old LFG roles removed, rank steps IV–I | Host-only on RC59; [snapshot](development/RC60_RELEASE_SNAPSHOT.md) |
 | RC59 `1.0.0-beta.2-rc59` | 2026-12-24 | No daily XP limits, Say Thanks on member cards and profiles, languages and game on events, 🎲 MINIGAMES with Counting, Top 100 Legends | Host-only on RC58; [snapshot](development/RC59_RELEASE_SNAPSHOT.md) |
 | RC58 `1.0.0-beta.2-rc58` | 2026-12-24 | For the website gamerhq.app: own achievement collection, links to game channels, weekly game night vote with the result in `#staff-suggestions` | Host-only on RC57; [snapshot](development/RC58_RELEASE_SNAPSHOT.md) |
 | RC57 `1.0.0-beta.2-rc57` | 2026-12-24 | Welcome post for new members (owner switch), no level cap, buttons in the pinned posts of #discussions and #hobbies | Skill upgrade Progression 0.8.0 on RC56; [snapshot](development/RC57_RELEASE_SNAPSHOT.md) |
@@ -72,8 +73,10 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Old LFG roles and rank steps IV–I** (owner 2026-12-24): Production still has 48 🔔 … LFG roles without a registration, so Apply Template never deleted them and 17 role slots are missing for the steps. The next Apply Template deletes them and creates the steps.
 - **One announcement for the releases of 2026-12-24** (owner): RC57 to RC59 together in the evening.
-- **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** work on Staging. Open before a release: moderators without Administrator cannot see a private room, although the text says staff can.
+- **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** work on Staging. Fixed 2026-12-24: moderators without Administrator see private rooms too (Staging check of this part open).
+- **Default channels for new members** (found with RC59 on Production 2026-12-24): Apply Template could not add `#counting`. The reason was hidden; the report now names it. Next: read it after the next Apply Template and fix the cause.
 
 ### Shipped in RC38 (2026-12-20)
 
@@ -192,7 +195,8 @@ Owner wish 2026-12-24: a **Say Thanks** button when viewing another member's pro
 
 Owner idea 2026-12-24: a new category **MINIGAMES** with small games. Details: [MINIGAMES.md](MINIGAMES.md).
 
-- **Counting** (built, Staging check open): members count up together in `#counting`. A wrong number or the same member twice in a row starts over at 0. The bot joins in at 3 random times a day. At 1,000 the community gets a gift and a new round starts.
+- **Counting** (live with RC59): members count up together in `#counting`. A wrong number, the same number from a second member or the same member twice in a row starts over at 0. The bot joins in at 3 random times a day.
+- **Counting feedback** (owner 2026-12-24, built, next release): no fixed end and no gift in the text ("Let's see how far we can get"), the second of two same numbers is a mistake, and the rules are posted again once a day.
 - Needs **Message Content Intent** in the Developer Portal, for the Staging and the Production bot, before the update starts.
 - **Luck game** (slots or something to pull): only an idea, rules and rewards open. Not built.
 - Open: what the gift is.

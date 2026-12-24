@@ -158,6 +158,19 @@ class LeftoverRoleTests(CleanupTests):
         self.assertEqual((deleted, failed), (['🔔 Minecraft LFG'], []))
         self.assertEqual(db.get_managed_roles('lfg'), [])
 
+    async def test_unregistered_lfg_leftovers_need_name_no_permissions_and_no_members(self):
+        # Production 2026-12-24: 48 old LFG roles had lost their registration.
+        leftover = Role(44, '🔔 Fall Guys LFG', 3)
+        powerful = Role(45, '🔔 Rust LFG', 3, value=discord.Permissions(manage_messages=True).value)
+        worn = Role(46, '🔔 Terraria LFG', 3)
+        worn.members = [SimpleNamespace(id=1)]
+        other = Role(47, 'LFG Team', 3)
+        used = Role(48, '🔔 Valheim LFG', 3)
+        self.roles += [leftover, powerful, worn, other, used]
+        db.upsert_managed_role(role_id=48, role_kind='custom', role_key='x', role_group='Test')
+        self.assertEqual([r.id for r in role_service.retired_lfg_roles(self.guild)], [44])
+        self.assertIn('retired LFG ping role', self.candidates()[44])
+
     async def test_role_sync_no_longer_creates_lfg_roles(self):
         from services import role_panel_service
         with patch('services.role_service.ensure_base_roles', AsyncMock()), \

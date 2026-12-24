@@ -9,6 +9,9 @@ import discord
 from database import db
 from services.discord_permissions import role_below_host
 
+# Names given by _ensure_lfg_roles; Discord may drop the emoji's variation selector.
+RETIRED_LFG_NAME = re.compile(r'🔔\ufe0f? .+ LFG')
+
 _preference_locks = {}
 _role_sync_locks = {}
 
@@ -608,13 +611,22 @@ def orphan_game_roles(guild: discord.Guild) -> list[tuple[dict, discord.Role]]:
 
 
 def retired_lfg_roles(guild: discord.Guild) -> list[discord.Role]:
-    """Registered per-game LFG ping roles; the LFG system was removed in RC41."""
+    """Per-game LFG ping roles; the LFG system was removed in RC41.
+
+    Production kept 48 of them without a registration (owner 2026-12-24). An
+    unregistered role counts only with the bot's exact name pattern, no
+    permissions, no members and no other use by GamerHQ.
+    """
     found = []
     games = {int(g['role_id']) for g in db.get_all_games() if str(g.get('role_id') or '').isdigit()}
     for row in db.get_managed_roles('lfg'):
         role = guild.get_role(int(row['role_id']))
         if role is not None and role.id not in games and _safe_role(role, guild):
             found.append(role)
+    used = games | {int(row['role_id']) for row in db.get_managed_roles()}
+    found += [role for role in guild.roles
+              if role.id not in used and RETIRED_LFG_NAME.fullmatch(role.name) and _safe_role(role, guild)
+              and role.permissions.value == 0 and not role.members]
     return found
 
 

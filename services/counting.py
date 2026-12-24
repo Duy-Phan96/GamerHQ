@@ -1,8 +1,9 @@
 """🎲 MINIGAMES → #counting (owner 2026-12-24): members and the bot count up together.
 
 Rules: one number per message, always the next one, never the same person twice in
-a row. A mistake sets the count back to 0. At ``GOAL`` the community gets a gift: the
-bot celebrates in the channel and tells staff, who decide what the gift is.
+a row. A mistake sets the count back to 0, also when two people send the same number:
+the second one is wrong. There is no end; every ``MILESTONE`` the bot celebrates and
+tells staff. The rules are pinned and posted again once a day.
 
 The bot needs Discord's **Message Content Intent** to read the numbers. It uses the
 intent only when the owner switched it on in the Developer Portal (``bot.py``); until
@@ -28,18 +29,17 @@ CATEGORY = 'minigames'
 CATEGORY_LABEL = '🎲 MINIGAMES'
 CHANNEL = 'counting'
 HEADER = '# 🔢 Counting'
-GOAL = 1000
-# Two people often send the same next number at once; the later one is not a mistake.
-SAME_TIME_SECONDS = 5
+MILESTONE = 1000
 # The bot counts once in each third of this UTC window, so its turns spread over the day.
 BOT_HOURS = (8, 22)
 BOT_TURNS = 3
+# The rules are posted again once a day from this UTC hour on; the pin alone gets overlooked.
+RULES_HOUR = 16
 NUMBER = re.compile(r'[0-9]{1,9}')
 PORTAL_HINT = ('[MINIGAMES] #counting is paused: switch on Message Content Intent for this bot at '
                'https://discord.com/developers/applications → your app → Bot, then restart the bot.')
 
-COUNTED, GOAL_REACHED, SAME_TIME, WAITING, WRONG, TWICE = (
-    'counted', 'goal', 'same-time', 'waiting', 'wrong', 'twice')
+COUNTED, MILESTONE_REACHED, WAITING, WRONG, TWICE = 'counted', 'milestone', 'waiting', 'wrong', 'twice'
 
 
 # ---------------------------------------------------------------- state
@@ -57,8 +57,9 @@ def hash_key(guild):
 
 
 def load(guild):
-    """count, last member/message/time, newest message seen, record, today's bot turns."""
-    state = dict(count=0, member=0, message=0, at=0, seen=0, best=0, warned=0, day='', turns=[])
+    """count, last member/message, newest message seen, record, today's bot turns, daily rules post."""
+    state = dict(count=0, member=0, message=0, seen=0, best=0, warned=0, day='', turns=[],
+                 rules_day='', rules_message=0)
     try:
         stored = json.loads(db.get_setting(state_key(guild)) or '{}')
     except ValueError:
@@ -78,18 +79,13 @@ def number(content):
     return int(text) if NUMBER.fullmatch(text) else None
 
 
-def play(state, member_id, value, message_id, at):
+def play(state, member_id, value, message_id):
     """Apply one number to ``state`` and say what happened."""
     if value == state['count'] + 1 and member_id != state['member']:
-        state.update(count=value, member=member_id, message=message_id, at=at, best=max(state['best'], value))
-        if value < GOAL:
-            return COUNTED
-        state.update(count=0, member=0, message=0)
-        return GOAL_REACHED
+        state.update(count=value, member=member_id, message=message_id, best=max(state['best'], value))
+        return COUNTED if value % MILESTONE else MILESTONE_REACHED
     if state['count'] == 0:
         return WAITING
-    if value == state['count'] and abs(at - state['at']) <= SAME_TIME_SECONDS:
-        return SAME_TIME
     result = TWICE if value == state['count'] + 1 else WRONG
     state.update(count=0, member=0, message=0)
     return result
@@ -112,12 +108,12 @@ def plan_turns(state, now, rng=random):
 def bot_turn(state, bot_id, now):
     """The bot's next number when a turn is due, else None.
 
-    It never counts twice in a row and leaves the winning number to a member. A due
-    turn waits until someone else counted; several missed turns become one.
+    It never counts twice in a row and leaves every full thousand to a member. A
+    due turn waits until someone else counted; several missed turns become one.
     """
     if not any(turn <= now for turn in state['turns']):
         return None
-    if state['member'] == bot_id or state['count'] + 1 >= GOAL:
+    if state['member'] == bot_id or (state['count'] + 1) % MILESTONE == 0:
         return None
     state['turns'] = [turn for turn in state['turns'] if turn > now]
     return state['count'] + 1
@@ -135,14 +131,14 @@ def intro_text(active):
         return f'{HEADER}\nCount up together with the community.\n\n⏸️ This game is not open yet. It starts soon.'
     return (
         f'{HEADER}\n'
-        f'Count up together, one number per message. The goal is **{GOAL:,}**.\n\n'
+        'Count up together, one number per message.\n\n'
         '**How it works**\n'
         '• Write the next number and nothing else. ✅ means it counted.\n'
         '• Never twice in a row: wait until someone else has counted.\n'
         '• Wrong number or twice in a row? Back to 0, start again with **1**.\n'
-        '• Two people send the same number at once? Only the first one counts, nothing breaks.\n'
+        '• Two people send the same number? The second one is wrong, so back to 0.\n'
         '• The bot joins in a few times a day.\n\n'
-        f'🎁 When you reach **{GOAL:,}**, the community gets a gift.\n\n'
+        '🚀 Let\'s see how far we can get!\n\n'
         '-# Messages that are not just a number do not count.'
     )
 
@@ -155,11 +151,10 @@ def reset_text(result, mention, value, expected, best):
     return f'💥 {reason} Back to 0, start again with **1**.\n-# Record: {best:,}'
 
 
-def goal_text(mention):
-    return (f'# 🎉 {GOAL:,}!\n'
-            f'You did it together, and {mention} wrote the last number.\n'
-            '🎁 The community gets a gift. The team will tell you soon what it is.\n\n'
-            'A new round starts with **1**.')
+def milestone_text(mention, value):
+    return (f'# 🎉 {value:,}!\n'
+            f'You did it together, and {mention} wrote the number.\n'
+            f'Let\'s see how far we can get: **{value + 1:,}** is next.')
 
 
 def changed_text(count, edited):
@@ -206,34 +201,50 @@ async def handle(message, *, missed=False):
             or message.type not in (discord.MessageType.default, discord.MessageType.reply)):
         save(guild, state)
         return None
+    if value == state['count'] and message.id < state['message']:
+        return await _was_before_the_bot(message, state)
     expected = state['count'] + 1
-    result = play(state, message.author.id, value, message.id, int(message.created_at.timestamp()))
+    result = play(state, message.author.id, value, message.id)
     # Saved before any Discord call: a failed reply never changes the count.
     save(guild, state)
     if result == COUNTED:
         if not missed:
             await _react(message, '💯' if value % 100 == 0 else '✅')
-    elif result == SAME_TIME:
-        if not missed:
-            await _react(message, '⏱️')
     elif result == WAITING:
         if not missed:
             await _react(message, '1️⃣')
-    elif result == GOAL_REACHED:
-        await _reply(message, goal_text(message.author.mention))
-        await tell_staff(guild, message)
+    elif result == MILESTONE_REACHED:
+        await _reply(message, milestone_text(message.author.mention, value))
+        await tell_staff(guild, message, value)
     else:
         await _reply(message, reset_text(result, message.author.mention, value, expected, state['best']))
     return result
 
 
-async def tell_staff(guild, message):
+async def _was_before_the_bot(message, state):
+    """A member's number arrived just before the bot's own: the member was first, so the bot steps back."""
+    extra = state['message']
+    state.update(member=message.author.id, message=message.id)
+    save(message.guild, state)
+    await _react(message, '✅')
+    await _delete(message.channel, extra)
+    return COUNTED
+
+
+async def _delete(target, message_id):
+    try:
+        await target.get_partial_message(message_id).delete()
+    except discord.HTTPException:
+        log.debug('Counting message not deleted message=%s', message_id)
+
+
+async def tell_staff(guild, message, value):
     from services import server_log_service
     await server_log_service.emit(
-        guild, f'counting-goal:{message.id}', f'🎁 Counting reached {GOAL:,}',
-        f'The community reached **{GOAL:,}** in {message.channel.mention}. The last number came from '
-        f'{message.author.mention}.\n\nThe channel says that a gift follows. Please choose the gift and '
-        'announce it. A new round has started.', management=False)
+        guild, f'counting-goal:{message.id}', f'🎉 Counting reached {value:,}',
+        f'The community reached **{value:,}** in {message.channel.mention}. The number came from '
+        f'{message.author.mention}.\n\nThe channel does not mention a gift. If you want to surprise the '
+        'community with one, now is a good moment. The count goes on.', management=False)
 
 
 async def catch_up(target, *, before=None):
@@ -275,8 +286,8 @@ async def take_turn(target, bot_id, now, rng=random):
         if planned:
             save(guild, state)
         return None
-    # Claimed first: a member who sends the same number meanwhile is "same time", not wrong.
-    play(state, bot_id, value, 0, int(now))
+    # Claimed first, so a crash after sending cannot make the bot count twice.
+    play(state, bot_id, value, 0)
     save(guild, state)
     try:
         sent = await target.send(str(value))
@@ -287,6 +298,32 @@ async def take_turn(target, bot_id, now, rng=random):
     state['message'] = sent.id
     save(guild, state)
     return value
+
+
+async def post_rules_daily(target, now):
+    """Post the rules again once a day and remove yesterday's copy; the pinned one stays."""
+    guild = target.guild
+    state = load(guild)
+    moment = datetime.fromtimestamp(now, timezone.utc)
+    today = moment.date().isoformat()
+    if moment.hour < RULES_HOUR or state['rules_day'] == today:
+        return False
+    pinned, old = int(db.get_setting(message_key(guild)) or 0), state['rules_message']
+    # Saved first: a failed post is skipped until tomorrow instead of repeated every minute.
+    state['rules_day'] = today
+    save(guild, state)
+    if target.last_message_id and target.last_message_id in (pinned, old):
+        return False  # Nobody wrote since; the rules are still the newest message.
+    try:
+        sent = await target.send(intro_text(True), silent=True, allowed_mentions=discord.AllowedMentions.none())
+    except discord.HTTPException:
+        log.warning('Counting rules not posted guild=%s', guild.id)
+        return False
+    state['rules_message'] = sent.id
+    save(guild, state)
+    if old and old != pinned:
+        await _delete(target, old)
+    return True
 
 
 async def publish(guild, bot):
