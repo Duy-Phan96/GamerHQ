@@ -36,6 +36,8 @@
 !data/faq/*.md
 !data/support/
 !data/support/*.json
+!data/monsters/
+!data/monsters/*.webp
 **/.env*
 !.env.example
 **/*.db*

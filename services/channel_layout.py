@@ -44,7 +44,7 @@ CHANNEL_ORDER = {
     # #streamer-guide and #streamer-events were merged; last until the owner archives them.
     'streamers': ('stream-updates', 'streamer-calendar', 'streamer-cards', 'streamer-lounge',
                   'streamer-guide', 'streamer-events'),
-    'minigames': ('counting',),
+    'minigames': ('counting', 'monster-hunt'),
     'support-area': ('server-boosters', 'server-promotion', 'donations'),
     'help-feedback': ('faq', 'need-support', 'suggestions', 'applications'),
 }

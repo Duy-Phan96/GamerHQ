@@ -164,12 +164,12 @@ def changed_text(count, edited):
 
 # ---------------------------------------------------------------- Discord
 
-def channel(guild):
+def channel(guild, name=CHANNEL):
     """The channel Apply Template created or linked; never guessed by name."""
     from services.channel_change_service import removed
-    if removed(guild, CHANNEL):
+    if removed(guild, name):
         return None
-    raw = db.get_setting(f'managed_channel:{guild.id}:{CHANNEL}') or ''
+    raw = db.get_setting(f'managed_channel:{guild.id}:{name}') or ''
     found = guild.get_channel(int(raw)) if raw.isdecimal() else None
     return found if isinstance(found, discord.TextChannel) else None
 
@@ -227,11 +227,11 @@ async def _was_before_the_bot(message, state):
     state.update(member=message.author.id, message=message.id)
     save(message.guild, state)
     await _react(message, '✅')
-    await _delete(message.channel, extra)
+    await delete_message(message.channel, extra)
     return COUNTED
 
 
-async def _delete(target, message_id):
+async def delete_message(target, message_id):
     try:
         await target.get_partial_message(message_id).delete()
     except discord.HTTPException:
@@ -322,7 +322,7 @@ async def post_rules_daily(target, now):
     state['rules_message'] = sent.id
     save(guild, state)
     if old and old != pinned:
-        await _delete(target, old)
+        await delete_message(target, old)
     return True
 
 
