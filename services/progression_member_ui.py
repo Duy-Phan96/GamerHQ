@@ -89,7 +89,9 @@ SOURCE_LABELS = {
     "voice": "🎙️ Voice", "lfgParticipation": "🎮 Events", "eventHost": "📣 Hosting events",
     "communityEvent": "🏆 Official events", "achievement": "🏅 Achievements", "reward": "🎁 Rewards",
     "chat": "💬 Chat", "tournamentParticipation": "⚔️ Tournaments", "tournamentWin": "🥇 Tournament wins",
-    "sayThanks": "🙏 Say Thanks", "dailies": "📅 Dailies", "other": "✨ Other",
+    "sayThanks": "🙏 Say Thanks", "dailies": "📅 Dailies", "eventVoice": "⏱️ Event voice time",
+    # The XP history of Progression 0.8.0 stores sources it does not know as "other".
+    "other": "✨ Event voice time and other",
 }
 
 
