@@ -377,6 +377,11 @@ Planned, not started (owner 2026-12-24):
 In work (2026-12-24): **Dailies and XP history** on the website. The bot side is built (#819), the
 website side follows.
 
+Built 2026-12-24, Staging check open: **Top 100 Legends and news for the app and the website**
+(`/public/v1/me/legends`, `/public/v1/news`, see [public-api.md](public-api.md)). Legends show place,
+name and level to signed-in members only; news are the announcements sent through the bot.
+Host-only. The app and the website still have to show them.
+
 Still open from the first proposal: editing the own streamer card.
 Not planned: Discord messages on the website; a link opens Discord in a new tab (owner 2026-12-23).
 
