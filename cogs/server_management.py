@@ -2789,6 +2789,7 @@ class ServerTemplatesView(Menu):
         await interaction.response.defer(ephemeral=True)
         try:
             draft = await templates.preview(self.guild, interaction.user, template, interaction.client)
+            await templates.add_onboarding_follow_up(self.guild, draft)
         except (ServerMessageError, discord.HTTPException, TimeoutError, ValueError):
             return await interaction.edit_original_response(content='The setup preview could not be verified. Open a fresh preview to try again.', view=self)
         view = TemplatePreviewView(self.guild, self.admin_id, draft)

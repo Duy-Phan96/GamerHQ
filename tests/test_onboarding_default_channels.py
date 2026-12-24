@@ -65,6 +65,18 @@ class AddDefaultChannelsTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await preview([channel(3)]), [])
         self.guild.edit_onboarding.assert_not_awaited()
 
+    async def test_missing_channel_alone_enables_apply_template(self):
+        from services import server_templates
+        draft = {"structure": {"rows": [{"name": "choose-your-roles"}]}, "follow_up": []}
+        with patch.object(native, "public_core_channels", return_value=[channel(3, name="counting")]), \
+                patch.object(server_templates, "counts", return_value={"Will create": 0, "Will reuse": 0}):
+            await server_templates.add_onboarding_follow_up(self.guild, draft)
+            self.assertTrue(server_templates.can_apply(draft))
+        self.guild.onboarding.side_effect = discord.DiscordException
+        draft["follow_up"] = []
+        await server_templates.add_onboarding_follow_up(self.guild, draft)
+        self.assertEqual(draft["follow_up"], [])
+
     async def test_default_channel_hidden_from_everyone_no_longer_blocks_the_update(self):
         for cid, visible in ((1, True), (2, False)):
             self.known[cid] = channel(cid)
