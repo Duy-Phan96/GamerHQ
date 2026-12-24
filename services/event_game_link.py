@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sqlite3
 
 import discord
@@ -40,33 +41,49 @@ def game_for_role(role_id):
     return None
 
 
+# Choices for events without one library game (owner 2026-12-24). Plain text: no game role, no game channel.
+GENERAL_CHOICES = ("Other Games", "Party & Chill")
+
+
+def _norm(value):
+    return re.sub(r"[^a-z0-9]+", "", str(value or "").lower())
+
+
+def _names(game):
+    """Normalized name first, then the aliases."""
+    try:
+        aliases = json.loads(game.get("aliases_json") or "[]")
+    except ValueError:
+        aliases = []
+    return [_norm(game["name"]), *(_norm(a) for a in aliases if isinstance(a, str))]
+
+
+def search_games(text, games):
+    """The games whose name or alias contains the text; games of a series are aliases of one entry."""
+    query = _norm(text)
+    return [game for game in games if any(query in name for name in _names(game))] if query else []
+
+
 def match_game(text):
     """The library game named by the event's Game text (name or alias), if unambiguous.
 
     Owner feedback 2026-12-20: Discord's role picker lists every role and only a few
     at a time, so the game is matched from the Game field instead.
     """
-    import re
-    norm = lambda value: re.sub(r"[^a-z0-9]+", "", str(value or "").lower())
-    query = norm(text)
+    query = _norm(text)
     if len(query) < 2:
         return None
     try:
         games = [g for g in db.get_all_games(active_only=True) if g.get("role_id")]
     except sqlite3.Error:
         return None  # no game library yet: the event simply has no game channel
-    def names(game):
-        try:
-            aliases = json.loads(game.get("aliases_json") or "[]")
-        except ValueError:
-            aliases = []
-        return [norm(game["name"]), *(norm(a) for a in aliases if isinstance(a, str))]
-    exact = [g for g in games if query in names(g)]
+    # A game's own name wins over the same text as an alias of another game (Path of Exile / Path of Exile 2).
+    exact = [g for g in games if query == _names(g)[0]] or [g for g in games if query in _names(g)]
     if len(exact) == 1:
         return exact[0]
     if exact:
         return None
-    partial = [g for g in games if len(query) >= 3 and any(query in n for n in names(g))]
+    partial = [g for g in games if len(query) >= 3 and any(query in n for n in _names(g))]
     return partial[0] if len(partial) == 1 else None
 
 

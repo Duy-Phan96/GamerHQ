@@ -118,11 +118,54 @@ class LanguageTests(unittest.IsolatedAsyncioTestCase):
         editor.game_role = 5
         with patch.object(db, "get_all_games", return_value=[{"name": "Valorant", "role_id": 77}]):
             page = GameView(editor)
-            select = page.children[2]
+            select = page.selector
             select._values = [next(o.value for o in select.options if o.label == "Valorant")]
             await select.callback(self.interaction())
             await page.apply.callback(self.interaction())
         self.assertEqual((editor.draft["game"], editor.game_role), ("Valorant", 77))
+
+    def library(self):
+        games = [{"name": f"Game {n:03}", "role_id": 1000 + n} for n in range(143)]
+        return [*games, {"name": "Path of Exile 2", "role_id": 77, "aliases_json": '["Path of Exile", "PoE"]'}]
+
+    async def test_every_library_game_can_be_reached(self):
+        editor = SkillEventEditor(10, (), {"name": "Night", "game": "Typed Game"}, guild_id=GUILD)
+        with patch.object(db, "get_all_games", return_value=self.library()):
+            page = GameView(editor)
+            seen = set()
+            while True:
+                labels = [option.label for option in page.selector.options]
+                self.assertLessEqual(len(labels), 25)
+                self.assertEqual(labels[:4], ["No game", "Other Games", "Party & Chill", "Typed Game"])
+                self.assertLess(len(page.content()), 2000)
+                seen.update(labels[4:])
+                if page.next.disabled:
+                    break
+                await page.next.callback(self.interaction())
+            self.assertEqual(seen, {game["name"] for game in self.library()})
+            page.selector._values = [next(o.value for o in page.selector.options if o.label == "Path of Exile 2")]
+            await page.selector.callback(self.interaction())
+            await page.apply.callback(self.interaction())
+            self.assertEqual((editor.draft["game"], editor.game_role), ("Path of Exile 2", 77))
+            self.assertIn("Path of Exile 2", GameView(editor).shown_games())  # reopens on its page
+
+    async def test_search_finds_a_game_by_alias_and_general_choices_have_no_channel(self):
+        editor = SkillEventEditor(10, (), {"name": "Night"}, guild_id=GUILD)
+        editor.game_role = 5
+        with patch.object(db, "get_all_games", return_value=self.library()):
+            page = GameView(editor)
+            await page.search(self.interaction(), "path of exile")
+            self.assertEqual(page.shown_games(), ["Path of Exile 2"])
+            missing = self.interaction()
+            await page.search(missing, "Unknown")
+            missing.response.send_message.assert_awaited_once()
+            self.assertEqual(page.shown_games(), ["Path of Exile 2"])
+            await page.search(self.interaction(), "")
+            self.assertEqual(len(page.found), 144)
+            page.selector._values = ["2"]
+            await page.selector.callback(self.interaction())
+            await page.apply.callback(self.interaction())
+        self.assertEqual((editor.draft["game"], editor.game_role), ("Party & Chill", None))
 
     async def test_streamer_card_languages(self):
         data = streamer_area.card_payload("https://twitch.tv/x", "Valorant", "Wed", "Hi", "Deutsch, English")
