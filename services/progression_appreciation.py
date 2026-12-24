@@ -448,18 +448,12 @@ async def ensure_entry(bot, guild, authority):
     return posted
 
 
-async def cycle(bot, guild, sampler, cursors, *, now=None, event_voice=None):
-    """One bounded pass inside the existing minute loop.
-
-    ``event_voice`` (an EventVoiceTracker) turns the same confirmed presence into
-    XP for time in the event voice.
-    """
+async def cycle(bot, guild, sampler, cursors, *, now=None):
+    """One bounded pass inside the existing minute loop."""
     now = int(time.time()) if now is None else now
     epoch = await ready(bot, guild.id, now=now)
     if epoch is None:
         sampler.clear(guild.id)
-        if event_voice is not None:
-            event_voice.clear(guild.id)
         return
     places = fixed_places(guild) if places_supported(bot) else {}
     response = await _call(bot, guild.id, EVENT_SKILL, em("authorities"),
@@ -470,19 +464,11 @@ async def cycle(bot, guild, sampler, cursors, *, now=None, event_voice=None):
             authorities.append(Authority.parse(raw))
         except ValueError:
             continue
-    segments = []
     for authority, member, start, end in sampler.sample(guild, tuple(authorities), now=now):
         try:
-            stored = await _call(bot, guild.id, EVENT_SKILL, em("presence"), authority.payload(member, start, end, epoch))
-            segments.append((authority, member, start, end, int((stored or {}).get("seconds", 0))))
+            await _call(bot, guild.id, EVENT_SKILL, em("presence"), authority.payload(member, start, end, epoch))
         except Exception as exc:
             log.debug("Say Thanks presence skipped guild=%s error=%s", guild.id, type(exc).__name__)
-    if event_voice is not None:
-        from services import progression_event_voice
-        try:
-            await progression_event_voice.cycle(bot, guild, event_voice, segments, now=now)
-        except Exception as exc:
-            log.warning("Event voice XP skipped guild=%s error=%s", guild.id, type(exc).__name__)
     for authority in authorities:
         try:
             await ensure_entry(bot, guild, authority)

@@ -515,9 +515,9 @@ def planned_rewards(config, roles):
 SOURCE_BALANCE = {
     'chat': (({'xp': 3, 'cooldownMinutes': 5}, {'xp': 2, 'cooldownMinutes': 10}),
              {'xp': 3, 'cooldownMinutes': 10}),
-    'lfgParticipation': (({'xp': 25},), {'xp': 40}),
+    # Owner 2026-12-24: one value for every event (before: 40, official events 75).
+    'lfgParticipation': (({'xp': 25}, {'xp': 40}), {'xp': 50}),
     'eventHost': (({'xp': 40},), {'xp': 50}),
-    'communityEvent': (({'xp': 50},), {'xp': 75}),
 }
 # Daily limits GamerHQ or the Skill shipped. Owner 2026-12-24: no daily limits, so
 # these are lifted. A limit equal to one award is what the Skill fills in when a
@@ -526,9 +526,8 @@ SOURCE_BALANCE = {
 SHIPPED_LIMITS = {
     'voice': (180, 120),
     'chat': (120, 40, 30),
-    'lfgParticipation': (125, 80),
+    'lfgParticipation': (125, 80, progression_board.NO_DAILY_LIMIT),
     'eventHost': (120, 100),
-    'communityEvent': (100, 150),
     'tournamentParticipation': (75,),
     'tournamentWin': (100,),
 }
@@ -552,8 +551,7 @@ def planned_policy(config):
 
     Activity sources: the balanced values of ``SOURCE_BALANCE`` and no daily limit. Boosting: XP for every boost,
     2,500 XP instead of the Skill default 250 (owner wish 2026-12-21).
-    Dailies (2026-12-17) and time in the event voice (2026-12-24): each source is
-    added once, then left alone.
+    Dailies (2026-12-17): the ``dailies`` source is added once, then left alone.
     Returns (xpSources, achievements, notes); unchanged parts are returned as-is.
     """
     sources = {key: dict(value) for key, value in ((config or {}).get('xpSources') or {}).items()}
@@ -576,12 +574,10 @@ def planned_policy(config):
     if dailies is not None:
         sources[progression_dailies.SOURCE] = dailies
         notes.append(f'[XP] Dailies on: {progression_dailies.TASK_XP} XP per daily task plus bonus')
-    from services import progression_event_voice as event_voice
-    timed = event_voice.planned_source(config)
-    if timed is not None:
-        sources[event_voice.SOURCE] = timed
-        notes.append(f'[XP] Time in the event voice: {event_voice.XP} XP per {event_voice.WINDOW_SECONDS // 60} minutes, '
-                     f'+{event_voice.XP * event_voice.HOUR_UNITS} XP after about an hour')
+    # Tried on Staging 2026-12-24 (#806) and dropped the same day: time in an event
+    # voice is normal Voice XP. Only that stored entry is removed; XP already earned stays.
+    if sources.pop('eventVoice', None) is not None:
+        notes.append('[XP] Removed the extra XP for time in the event voice')
     for item in achievements:
         if item.get('id') == 'server-booster' and item.get('repeatable') is False:
             item['repeatable'] = True

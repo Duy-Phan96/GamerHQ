@@ -115,7 +115,7 @@ class DailiesPolicyTests(unittest.TestCase):
         sources, _, notes = structure.planned_policy({"xpSources": {}})
         self.assertEqual(sources["dailies"], {"enabled": True, "xp": 10, "dailyCap": 100})
         self.assertTrue(any("Dailies" in note for note in notes))
-        owner = {"xpSources": {"dailies": {"enabled": False, "xp": 10}, "eventVoice": {"enabled": False, "xp": 5}}}
+        owner = {"xpSources": {"dailies": {"enabled": False, "xp": 10}}}
         sources, _, notes = structure.planned_policy(owner)
         self.assertFalse(sources["dailies"]["enabled"])
         self.assertEqual(notes, [])

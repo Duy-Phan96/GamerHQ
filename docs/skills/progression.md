@@ -43,10 +43,9 @@ the anti-spam rules below stay.
 | --- | --- | --- | --- |
 | Voice | 5 XP / 10 min, max 180/day | 5 XP / 10 min | unchanged amount |
 | Chat | 2 XP / 10 min, max 40/day | **3** XP / 10 min | normal chatting counts more |
-| Event joined | 25 XP, max 125/day | **40** XP | events are what we want most |
+| Event joined | 25 XP, max 125/day | **50** XP | events are what we want most; same for every event (2026-12-24, before 40) |
 | Event hosted (on top) | 40 XP, max 120/day | **50** XP | hosting is more work than joining |
-| Official event | 50 XP, max 100/day | **75** XP | clearly above a normal event |
-| Time in the event voice (on top) | — | **5** XP / 10 min, **+20** XP after about an hour | staying counts, not only showing up (2026-12-24) |
+| Official event | 50 XP, max 100/day | same as every event | owner 2026-12-24: an event is an event (before 75). The Skill's `communityEvent` source stays stored but is not used |
 | Say Thanks (giver) | 5 XP, max 100/day | 5 XP | unchanged amount |
 | Dailies | 10 XP each + 10 bonus | unchanged | owner decision 2026-12-17 |
 | Server boost | 2,500 XP | unchanged | owner decision 2026-12-21; lifts a new member to Level 12 |
@@ -82,26 +81,6 @@ voice, 3 Dailies, 2 events; *Very active* daily 4 h voice, all Dailies, 4 events
 - An event confirmed with fewer than two attendees gives no XP; the receipt is final.
 - Unchanged: chat cooldown, voice only with 2+ people who are not AFK or deafened,
   one award per event and member.
-
-## Time in the event voice
-
-`services/progression_event_voice.py` (owner 2026-12-24): source `eventVoice`, on top of Voice
-XP and the fixed XP for a completed event. Two hours in an event give a participant
-40 (event) + 60 + 20 (event voice) + 60 (Voice XP) = 180 XP; before, 100 XP.
-
-- One unit (5 XP) per 10 minutes, four units (20 XP) once per session after 55 confirmed
-  minutes. The bonus follows the configured XP. No daily limit.
-- Counts only during the session, in the event's temporary voice or fixed meeting place, for
-  members who joined the event, with at least two of them there and not AFK. Deafened members
-  follow the Voice XP setting. A short break does not lose the minutes.
-- Uses the presence that Say Thanks confirms every minute, so it needs Say Thanks turned on;
-  otherwise nothing is awarded and `#xp-progression` does not mention it.
-- A bot restart loses at most the minutes towards the next 10. The hour uses Event Manager's
-  stored presence. A repeated delivery counts once.
-- **Apply Template** adds the source once. Change it or turn it off under **XP Sources** →
-  `eventVoice`; that choice is kept.
-- Progression 0.8.0 stores the source as "other" in the XP history, so it is shown there as
-  *Event voice time and other*. XP by source in My Progression has its own line.
 
 ## Say Thanks on member cards
 
