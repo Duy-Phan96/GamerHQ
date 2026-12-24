@@ -60,14 +60,6 @@ class VoicePanel(SafeView):
     async def unlock(self, interaction, button):
         await perform(interaction, self.channel_id, 'unlock')
 
-    @discord.ui.button(label='Make Private', row=4)
-    async def private(self, interaction, button):
-        await perform(interaction, self.channel_id, 'private')
-
-    @discord.ui.button(label='Make Public', row=4)
-    async def public(self, interaction, button):
-        await perform(interaction, self.channel_id, 'public')
-
     @discord.ui.select(cls=discord.ui.UserSelect, placeholder='Invite a player', row=1)
     async def invite(self, interaction, select):
         await perform(interaction, self.channel_id, 'invite', select.values[0].id)
@@ -165,16 +157,11 @@ async def open_voice_panel(interaction, channel=None):
         service.resolve(interaction.guild, interaction.user, channel.id)
     except ValueError as exc:
         return await interaction.response.send_message(str(exc), ephemeral=True)
-    try:
-        visibility = '🔒 Private' if service.is_private(channel.id) else '🔓 Public'
-    except ValueError:
-        visibility = '⚠️ Private state needs staff review'
     await interaction.response.send_message(
-        f'🔊 Temporary Voice Controls — {channel.mention} · {visibility}\n\n'
+        f'🔊 Temporary Voice Controls — {channel.mention}\n\n'
         '**User Limit:** 0 means unlimited.\n'
         '**Lock / Unlock:** restrict new joins or restore previous access.\n'
-        '**Make Private / Make Public:** private rooms are hidden; only you, people inside, staff and invited players see them.\n'
-        '**Invite:** send a private message to a player. In a private room the invite also gives them access.\n'
+        '**Invite:** send a private message to a player who can already join; no access is granted.\n'
         '**Block / Unblock:** prevent a player from rejoining or remove the room block.\n'
         '**Close Voice:** delete the room after confirmation.',
         view=VoicePanel(channel.id), ephemeral=True)
