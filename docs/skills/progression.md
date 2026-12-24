@@ -18,28 +18,42 @@ The Skill currently owns:
 
 Voice, chat, LFG and event listeners are separate integration slices.
 
-## XP balance on GamerHQ (2026-12-22)
+## XP balance on GamerHQ (2026-12-22, no daily limits since 2026-12-24)
 
 These values apply on the server; the Skill defaults further below only matter for a
 fresh configuration. **Update Server → Apply Template** writes them once
-(`progression_structure.SOURCE_BALANCE`, `planned_balance`) and only where the stored
-value is still exactly one GamerHQ shipped before, so a value the owner tuned stays.
-Host-only: no Skill release is needed.
+(`progression_structure.SOURCE_BALANCE`, `SHIPPED_LIMITS`, `planned_balance`) and only
+where the stored value is still one GamerHQ shipped before, so a value the owner tuned
+stays. Host-only: no Skill release is needed.
+
+**No daily limits** (owner 2026-12-24): voice, chat, events and Say Thanks have no "max
+XP/day". If someone exploits this, fix that case. The time windows (XP per 10 minutes) and
+the anti-spam rules below stay.
+
+- **Apply Template** lifts the limits GamerHQ shipped, and a limit equal to one award: the
+  Skill fills that in when a configuration has none. Such event sources (25/25, 40/40, 50/50)
+  also kept their old XP until now, because only the exact old pair was replaced.
+- "No limit" is stored as `dailyCap` 1,000,000, the highest value every Progression version
+  accepts, so a rollback still reads the configuration. Texts never show that number.
+- To set a limit again: **XP Sources** → source → *Daily XP limit* (empty = no limit). Apply
+  Template keeps it, unless it equals a limit GamerHQ shipped or the XP of one award.
+- Dailies keep their technical limit; every task counts once per day anyway.
 
 | Source | Before | Now | Why |
 | --- | --- | --- | --- |
-| Voice | 5 XP / 10 min, max 180/day | 5 XP / 10 min, max **120**/day | 4 hours are enough; idling longer pays nothing |
-| Chat | 2 XP / 10 min, max 40/day | **3** XP / 10 min, max **30**/day | normal chatting counts more, all-day chatting less |
-| Event joined | 25 XP, max 125/day | **40** XP, max **80**/day | events are what we want most; two per day count |
-| Event hosted (on top) | 40 XP, max 120/day | **50** XP, max **100**/day | hosting is more work than joining |
-| Official event | 50 XP, max 100/day | **75** XP, max **150**/day | clearly above a normal event |
-| Say Thanks (giver) | 5 XP, max 100/day | 5 XP, max **25**/day | five thanks a day; further thanks still count for achievements |
+| Voice | 5 XP / 10 min, max 180/day | 5 XP / 10 min | unchanged amount |
+| Chat | 2 XP / 10 min, max 40/day | **3** XP / 10 min | normal chatting counts more |
+| Event joined | 25 XP, max 125/day | **40** XP | events are what we want most |
+| Event hosted (on top) | 40 XP, max 120/day | **50** XP | hosting is more work than joining |
+| Official event | 50 XP, max 100/day | **75** XP | clearly above a normal event |
+| Say Thanks (giver) | 5 XP, max 100/day | 5 XP | unchanged amount |
 | Dailies | 10 XP each + 10 bonus | unchanged | owner decision 2026-12-17 |
 | Server boost | 2,500 XP | unchanged | owner decision 2026-12-21; lifts a new member to Level 12 |
 
 **Level curve:** `75 + 25L` instead of `100 + 20L + 2L²`: Level 2 needs 100 XP, every
 further level 25 XP more. It is below the old curve at every level, so nobody loses a
-level. Estimated time without achievements and boosts:
+level. Estimated time without achievements and boosts (calculated with the daily limits of
+2026-12-22; very active members are faster now):
 
 | Reach | Total XP (before) | Casual (~200 XP/week) | Regular (~620) | Very active (~1,640) |
 | --- | ---: | ---: | ---: | ---: |
