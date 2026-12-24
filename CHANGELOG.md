@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Community numbers for the website** (website project 2026-12-24): `GET /public/v1/pulse` gives voice hours, unlocked achievements and events of the last 7 days and the five most chosen games. Totals only, no names or IDs. Host-only, no database migration. See `docs/public-api.md`.
 - **Fix: raw placeholder in the website news**: `GET /public/v1/news` returned `{event-announcements}` in the announcement of 2026-12-20. Leftover channel placeholders now become the name of today's channel, also for merged channels.
 - **Own streamer card for the website** (owner 2026-12-23): a signed-in streamer can read and change their Streamer Card and decide whether the public website shows it, the same as in `#streamer-lounge`. No database migration. See `docs/public-api.md`.
 - **Coin & Dice, the third minigame** (owner 2026-12-24): new channel `#coin-and-dice` in 🎲 MINIGAMES with the buttons **Flip a Coin**, **Roll 1 Die** and **Roll 2 Dice**. The channel is read-only and only the member sees the result, with a picture of the coin or the dice. **Share Result** posts it with the date and time of the roll, once per roll and only by the member who rolled. No XP, nothing to win or lose. **Apply Template** creates the channel. Host-only, no role change, no database migration. See `docs/MINIGAMES.md`.

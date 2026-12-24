@@ -25,7 +25,7 @@ from aiohttp import ClientSession, ClientTimeout, web
 from database import db
 from services import (
     event_calendar, event_languages, progression_member_ui, progression_ranks, streamer_area, website_leaderboard,
-    website_news,
+    website_news, website_pulse,
 )
 
 log = logging.getLogger(__name__)
@@ -95,8 +95,14 @@ async def news(runtime, guild):
     return {"news": await website_news.read(guild)}
 
 
+async def pulse(runtime, guild):
+    """Community totals of the last days, never names."""
+    return await website_pulse.read(runtime, guild)
+
+
 ROUTES = {"/public/v1/events": events, "/public/v1/games": games, "/public/v1/leaderboard": leaderboard,
-          "/public/v1/streamers": streamers, "/public/v1/news": news}
+          "/public/v1/streamers": streamers, "/public/v1/news": news,
+          "/public/v1/pulse": pulse}
 
 
 def _error(status, code, message):
