@@ -11,8 +11,6 @@ import logging
 import time
 from types import SimpleNamespace
 
-from skill_runtime import ManagementConflictError
-
 from services import event_calendar, event_languages, event_reminders, public_event_cards
 from hosts.gamerhq.public_api import Refused, _iso
 
@@ -148,13 +146,14 @@ def actions(bot):
 
     async def save_attendance(guild, member, body):
         """Join or leave one session, or leave a weekly event for good."""
-        from cogs.event_manager import require_event_ready
+        from cogs.event_manager import CONFLICTS, member_write, require_event_ready
         if (not isinstance(body, dict) or set(body) != {"event", "start", "action"} or not isinstance(body["event"], str)
                 or type(body["start"]) is not int or body["action"] not in ("join", "leave", "leave-event")):
             raise _invalid()
         event_id, start, action = body["event"], body["start"], body["action"]
         caller = _Caller(bot, guild, member)
-        try:
+
+        async def write():
             # The public card takes the same lock: identity check and write belong together.
             async with public_event_cards.guild_lock(guild.id):
                 snapshot = await snapshot_of(guild)
@@ -180,35 +179,44 @@ def actions(bot):
                 else:
                     message = await bot.get_cog("EventManager").member_action(
                         caller, event_id, action, start_at=start, defer_finish=True)
+            return message
+
+        try:
+            message = await member_write(guild.id, event_id, write)
             if not message:
                 raise _changed()
             return follow_up(caller, event_id, message)
-        except (ValueError, PermissionError, ManagementConflictError) as error:
+        except (ValueError, PermissionError, *CONFLICTS) as error:
             log.info("Website event change refused action=%s (%s)", action, type(error).__name__)
             if "full" in str(error):  # a weekly event can be full in a later session
                 raise Refused(409, "full", "This event is full.") from None
             raise _changed() from None
 
     async def answer_invitation(guild, member, body):
+        from cogs.event_manager import CONFLICTS, member_write
         if (not isinstance(body, dict) or set(body) != {"event", "revision", "accept"} or not isinstance(body["event"], str)
                 or type(body["revision"]) is not int or not isinstance(body["accept"], bool)):
             raise _invalid()
         await snapshot_of(guild)
         caller = _Caller(bot, guild, member)
-        try:
+
+        async def write():
             current = (await call(caller, "invitations", {}))["invitations"]
             invitation = next((item for item in current if item["eventId"] == body["event"]), None)
-            if invitation is None:
+            if invitation is None or invitation["revision"] != body["revision"]:
                 raise _changed()
             if body["accept"] and invitation.get("participationMode") == "application_required":
                 raise Refused(409, "application", "Apply for this event in Discord.")
-            result = await call(caller, "invite-response", {
+            return await call(caller, "invite-response", {
                 "eventId": body["event"], "revision": body["revision"], "accept": body["accept"]})
+
+        try:
+            result = await member_write(guild.id, body["event"], write)
             if result["state"] != ("accepted" if body["accept"] else "declined"):
                 raise _changed()
             if result.get("synchronizationPending") is True:
                 return follow_up(caller, body["event"], "Invitation answered.")
-        except (ValueError, PermissionError, ManagementConflictError) as error:
+        except (ValueError, PermissionError, *CONFLICTS) as error:
             log.info("Website invitation answer refused (%s)", type(error).__name__)
             raise _changed() from None
 
