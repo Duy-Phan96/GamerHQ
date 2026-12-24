@@ -241,12 +241,6 @@ async def preview(guild, owner, template, bot=None):
             draft['follow_up'] += community_forums.pending(guild)
     except Exception:
         log.debug('Forum welcome preview unavailable guild=%s', guild.id, exc_info=True)
-    from services import member_onboarding_service
-    try:
-        if any(row['name'] == 'choose-your-roles' for row in structure['rows']):
-            draft['follow_up'] += await member_onboarding_service.pending_default_channels(guild)
-    except Exception:
-        log.debug('Onboarding preview unavailable guild=%s', guild.id, exc_info=True)
     from services import role_dividers
     try:
         if any(row['name'] == 'choose-your-roles' for row in structure['rows']):
@@ -308,6 +302,16 @@ def core_remaining(draft):
 def game_remaining(draft):
     games = draft.get('game_roles') or {}
     return len(games.get('plans', ())) + len(games.get('blocked', ())) + int(bool(draft.get('game_review_issue')))
+
+
+async def add_onboarding_follow_up(guild, draft):
+    """Owner preview only: the read-only acceptance collector may not read onboarding."""
+    from services.member_onboarding_service import pending_default_channels
+    try:
+        if any(row['name'] == 'choose-your-roles' for row in draft['structure']['rows']):
+            draft['follow_up'] += await pending_default_channels(guild)
+    except Exception:
+        log.debug('Onboarding preview unavailable guild=%s', guild.id, exc_info=True)
 
 
 def can_apply(draft):
