@@ -34,8 +34,8 @@ Then on the GamerHQ Discord server: `/server manage` → **Update Server** → t
 
 ## Manual acceptance
 
-- [ ] Staging: Counting texts and rules after #805
-- [ ] Staging: Apply Template deletes unregistered LFG roles only; profile and member list unchanged
+- [x] Staging: Counting texts and rules after #805 (2026-12-24 12:48 UTC, one account; two accounts only in automated tests)
+- [x] Staging: Apply Template deletes unregistered LFG roles only; member list unchanged (2026-12-24 13:25 UTC, `develop` ce85e34: test role `🔔 Testcraft LFG` deleted, `LFG Testteam` kept, 0 failed)
 - [ ] `RELEASE_RESULT ACTIVE`
 - [ ] Production: new Counting rules in the pin; `#counting` accepts `1`
 - [ ] Production after Apply Template: no LFG roles, steps IV–I in profiles, member list shows only the rank
