@@ -9,11 +9,14 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 import asyncio
 import json
+import logging
 
 import discord
 
 from database import db
 from services import role_service as roles
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -790,5 +793,13 @@ async def add_new_default_channels(guild, changed, failed):
                        + ", ".join("#" + channel.name for channel in new))
     except discord.Forbidden:
         failed.append("[ONBOARDING] Missing permission to edit Discord onboarding default channels.")
+    except discord.HTTPException as error:
+        # Discord's own reason (e.g. an invalid prompt) decides what the owner has to fix.
+        log.warning("Onboarding default channels rejected guild=%s status=%s code=%s: %s",
+                    guild.id, error.status, error.code, error.text)
+        reason = discord.utils.escape_markdown(discord.utils.escape_mentions(error.text or "no reason given"))
+        failed.append(f"[ONBOARDING] Discord rejected the new default channels ({error.code}: "
+                      f"{' '.join(reason.split())[:200]}). Review Onboarding in Server Settings.")
     except Exception:
+        log.exception("Onboarding default channels failed guild=%s", guild.id)
         failed.append("[ONBOARDING] Default channels could not be updated; review Onboarding in Server Settings.")

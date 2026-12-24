@@ -18,7 +18,7 @@ idempotent and reuses stored IDs (`services/streamer_area.py`):
 | 🎥 STREAMERS category | everyone | Holds the boards below. |
 | `📅・streamer-schedule` (key `streamer-calendar`) | everyone (read-only) | Pinned weekly plan of all streamer slots with Join links. |
 | `🎙️・streamer-cards` | everyone (read-only) | One card per streamer: link (Twitch, YouTube, Kick, TikTok), games, usual times, about. |
-| `💬・streamer-lounge` (forum) | streamers + staff | Pinned post: guide plus **Set up Streamer Card** and **Request a Streamer Slot**. While the public website API is on also **Card on Website**: the streamer's own consent to show the card on the website, off by default ([public-api.md](public-api.md)). Exchange about setup, tools, growth, collabs (tags). |
+| `💬・streamer-lounge` (forum) | streamers + staff | Pinned post: guide plus **Set up Streamer Card** and **Request a Streamer Slot** and **Find Collab Partners** ([search cards](#collab-search-cards)). While the public website API is on also **Card on Website**: the streamer's own consent to show the card on the website, off by default ([public-api.md](public-api.md)). Exchange about setup, tools, growth, collabs (tags). |
 
 `#streamer-guide` and `#streamer-events` were merged on 2026-12-22 (guide into the lounge, cards into
 `#events`). They are never created again; existing ones stay until the owner uses **Archive Merged Channels**.
@@ -57,6 +57,25 @@ Not yet: running this setup from **Apply Template** (template follow-up) and a
 `#guide` entry; both come with the release of the whole Streamer area.
 
 Twitch live notices below remain a separate, optional beta.
+
+### Collab search cards
+
+Owner 2026-12-23/24: streamers of similar size find each other for joint projects of 1 to 4 weeks.
+Code: `services/streamer_collab.py`.
+
+1. A streamer with a Streamer Card presses **Find Collab Partners** in the pinned `#streamer-lounge` post and
+   fills in team size (2, 3, 4, 5 or more), length, games, usual viewers and the idea. Link and language flags
+   come from the Streamer Card.
+2. The bot posts the card in `#streamer-lounge` with the tag *Collab*. Filter the forum by that tag to see all
+   cards. Only streamers and staff see them; they are not in the website API.
+3. Other streamers press **I'm Interested** (again to withdraw). The searching streamer is pinged once per
+   person, and everyone plans in the post.
+4. **Find Collab Partners** again edits the own open card in place (one per streamer). **Close Search** (searching
+   streamer or staff, asks first) ends it; the post stays so the team can keep talking. If the searching streamer
+   left or lost the role, the next **I'm Interested** closes the card.
+
+No expiry date and no project channel. State is in `settings` (`streamer_collab:*`, `streamer_collab_post:*`).
+After the release: **Apply Template**, which updates the pinned post.
 
 ---
 

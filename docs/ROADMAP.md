@@ -72,8 +72,11 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Old LFG roles and rank steps IV–I** (owner 2026-12-24): Production still has 48 🔔 … LFG roles without a registration, so Apply Template never deleted them and 17 role slots are missing for the steps. The next Apply Template deletes them and creates the steps.
 - **One announcement for the releases of 2026-12-24** (owner): RC57 to RC59 together in the evening.
+- **Collab search cards for streamers** (owner 2026-12-23/24): first version, Staging check open. [Notes](#streamer-collaborations)
 - **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** work on Staging. Fixed 2026-12-24: moderators without Administrator see private rooms too (Staging check of this part open).
+- **Default channels for new members** (found with RC59 on Production 2026-12-24): Apply Template could not add `#counting`. The reason was hidden; the report now names it. Next: read it after the next Apply Template and fix the cause.
 
 ### Shipped in RC38 (2026-12-20)
 
@@ -95,7 +98,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | **Staging like the real server** (owner 2026-12-23, not urgent): create the current games, channels and roles in the Staging Discord | #762 (startup fix) | Startup fix in develop, Discord steps not confirmed | Staging last showed 45 games, the curated list has 142. Owner clicks: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Done when the Staging games, channels and roles match the current template |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
-| Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Concept, nothing built | Search cards may start empty, no pilot first. [Notes](#streamer-collaborations) |
+| Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Search cards in develop (first version); German area later | After the release: **Apply Template** (button in the pinned streamer guide). [Notes](#streamer-collaborations) |
 | Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Live with RC57 | Owner: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
@@ -237,7 +240,7 @@ Owner decision 2026-12-22 ([concept](https://claude.ai/artifact/5fP8HG5AYo2WYdja
 
 ## Streamer collaborations
 
-Owner idea 2026-12-23, extends the [Streamer Hub](STREAMER_HUB.md). Concept only; nothing is built.
+Owner idea 2026-12-23, extends the [Streamer Hub](STREAMER_HUB.md). The search cards are built (first version), the rest is a concept.
 
 What the owner wants:
 
@@ -254,14 +257,19 @@ Owner decisions 2026-12-24:
 - **No manual pilot first.** The search cards may start empty; the first streamers are told that they are the first.
 - **The German area comes later**, when the time is right. Its timing and channels are still open.
 
+Built as the simplest version (choices by Claude, the owner can change them): **Find Collab Partners** in the pinned
+`#streamer-lounge` post opens a form; the card is a post in that forum with the tag *Collab*. Size is a free
+text (*usual viewers*), not a tier. No expiry date, no project channel, no clip rules. See
+[Streamer Hub](STREAMER_HUB.md#collab-search-cards).
+
 Proposals, **not confirmed by the owner**:
 
-- A form for the search card (size, team size, games, language, length, times, clip consent), cards that expire, a private project channel.
+- Size tiers, clip consent on the card, cards that expire, a private project channel.
 - Clips only with a yes from every streamer involved, recorded per project.
 
 Decide before building the German area: [ROLE_SETTINGS.md](ROLE_SETTINGS.md) still defines GamerHQ as an English-language server without a language setting. A German area changes that rule.
 
-Open: when the search cards are built, size ranges, minimum age, who looks after the projects.
+Open: size ranges, minimum age, who looks after the projects.
 
 ## Admin UX simplification
 

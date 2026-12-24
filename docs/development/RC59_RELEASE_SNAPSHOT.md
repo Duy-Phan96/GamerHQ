@@ -43,9 +43,10 @@ Then on the GamerHQ Discord server: `/server manage` → **Update Server** → c
 - [x] Staging: Say Thanks answers "+5 XP for you" after #800
 - [x] Staging `ad1d966`: Apply Template (0 failed), MINIGAMES below EVENTS, Counting rules, Top 100 buttons (list empty, nobody is Legend there)
 - [ ] Staging: the bot counts along (checked in the evening of 2026-12-24)
-- [ ] `RELEASE_RESULT ACTIVE`
-- [ ] Production after Apply Template: 🎲 MINIGAMES below EVENTS, other categories in the same order; `#counting` accepts `1`
-- [ ] Production: `#xp-progression` without "max XP/day"
+- [x] `RELEASE_RESULT ACTIVE` (2026-12-24 12:20 UTC)
+- [x] Production after Apply Template (0 failed): 🎲 MINIGAMES below EVENTS, other categories in the same order
+- [ ] Production: `#counting` accepts `1`
+- [x] Production: `#xp-progression` without "max XP/day"
 - [ ] Production: **Say Thanks** on a member card answers
 
 ## Rollback

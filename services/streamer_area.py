@@ -8,7 +8,8 @@ streamer plays with the community is one of GamerHQ's main selling points.
 - `#streamer-cards`: public, read-only; one card per streamer.
 - `#streamer-lounge`: forum only for streamers, to exchange setup, tools and tips. Its
   pinned post is the streamer guide with the buttons **Set up Streamer Card**,
-  **Request a Streamer Slot** and, while the public website API is on, **Card on
+  **Request a Streamer Slot**, **Find Collab Partners** (search cards as posts in this
+  forum, services/streamer_collab.py) and, while the public website API is on, **Card on
   Website** (own consent, services/website_consent.py).
 - `#streamer-guide` and `#streamer-events` were merged on 2026-12-22: never created again;
   existing ones stay until the owner archives them (services/channel_archive.py).
@@ -19,6 +20,7 @@ The Host owns setup, IDs and permissions. The Event Manager Skill is unchanged.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 
@@ -291,6 +293,8 @@ def guide_text(guild):
             'and sets it up. Afterwards you host the event and manage it under **My Events → Official Events**.\n'
             f'**3. Go live.** Your slot is listed in {at(calendar, "#streamer-schedule")}. Members get a reminder; '
             'voice opens as soon as the first person joins.\n\n'
+            '**Find collab partners.** Post a search card with team size, games and length (1–4 weeks). Streamers of '
+            'a similar size press **I\'m Interested** and you plan it in the post. All cards have the tag **Collab**.\n\n'
             '**Talk shop here:** press **New Post** and pick **Setup**, **Tools**, **Growth** or **Collab**. '
             'Only streamers and staff see this forum. Together we grow! 🌱\n\n'
             'Keep it friendly, play with your viewers and tell the event team if a date does not work.')
@@ -325,14 +329,26 @@ def pending(guild):
     if forum(guild) is None:
         missing.append(LOUNGE)
     if not missing and role(guild) is not None and active(guild):
-        return [] if guide_in_lounge(guild) else [
-            '[STREAMERS] Put the streamer guide and its buttons into the pinned post of #streamer-lounge']
+        if not guide_in_lounge(guild):
+            return ['[STREAMERS] Put the streamer guide and its buttons into the pinned post of #streamer-lounge']
+        return [] if db.get_setting(_guide_posted_key(guild)) == _guide_fingerprint(guild) else [
+            '[STREAMERS] Update the streamer guide and its buttons in #streamer-lounge']
     return ['[STREAMERS] Create the Streamer area: role 🎥 Streamer, '
             + ', '.join(f'#{shown_name(name)}' for name in (missing or [*CHANNELS, LOUNGE]))]
 
 
 def _guide_key(guild):
     return f'streamer_lounge_guide:{guild.id}'
+
+
+def _guide_posted_key(guild):
+    return f'streamer_lounge_guide_posted:{guild.id}'
+
+
+def _guide_fingerprint(guild):
+    """Current text plus buttons, so a changed guide shows up in the Apply Template preview."""
+    buttons = [item.custom_id for item in StreamerGuideView(website=website_consent.offered(guild)).children]
+    return hashlib.sha256('\n'.join((guide_text(guild), *buttons)).encode()).hexdigest()[:16]
 
 
 def guide_in_lounge(guild):
@@ -352,6 +368,7 @@ async def publish_guide(guild):
                                       StreamerGuideView(website=website_consent.offered(guild)))
     if message is not None:
         db.set_setting(_guide_key(guild), db.get_setting(welcome_key(guild, LOUNGE)))
+        db.set_setting(_guide_posted_key(guild), _guide_fingerprint(guild))
     return message
 
 
@@ -535,6 +552,11 @@ class StreamerGuideView(discord.ui.View):
                 'Slot requests open once the event team is set up. Please ask an admin.', ephemeral=True)
         from cogs.tickets import EventRequestModal
         await interaction.response.send_modal(EventRequestModal(interaction, bound_entry=False))
+
+    @discord.ui.button(label='Find Collab Partners', emoji='🤝', custom_id='gamerhq:streamer:collab')
+    async def collab(self, interaction, button):
+        from services.streamer_collab import open_form
+        await open_form(interaction)
 
     @discord.ui.button(label='Card on Website', emoji='🌐', custom_id='gamerhq:streamer:website')
     async def website(self, interaction, button):

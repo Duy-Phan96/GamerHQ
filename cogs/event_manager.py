@@ -1509,6 +1509,8 @@ async def setup(bot):
     add_shared_entry_view(bot, EventBrowseEntry())
     from services.streamer_area import StreamerGuideView
     add_shared_entry_view(bot, StreamerGuideView())
+    from services.streamer_collab import CollabCardView
+    add_shared_entry_view(bot, CollabCardView())
     # Native startup does not load the legacy LobbyAdmin cog. Restore the
     # existing managed moderator board without republishing it.
     add_shared_entry_view(bot, ModeratorEntry())
