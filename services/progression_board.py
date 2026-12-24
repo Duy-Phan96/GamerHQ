@@ -12,7 +12,7 @@ import time
 import discord
 
 from database import db
-from services import progression_ranks
+from services import progression_event_voice, progression_ranks
 
 LEADERBOARD_API = "progression.leaderboard.v1"
 CHANNEL_KEY = "progression_board_channel_id"
@@ -27,6 +27,7 @@ SOURCES = (
     ("lfgParticipation", "Taking part in a completed event"),
     ("eventHost", "Hosting a completed event (on top)"),
     ("communityEvent", "Taking part in an official GamerHQ event"),
+    ("eventVoice", "Time in the voice of an event you joined (on top)"),
 )
 
 
@@ -59,11 +60,16 @@ def source_lines(config):
         item = sources.get(key) or {}
         if item.get("enabled") is not True:
             continue
+        if key == progression_event_voice.SOURCE and not progression_event_voice.active(config):
+            continue
         xp = int(item.get("xp", 0))
         if key == "voice":
             amount = f"{xp} XP per {int(item.get('windowMinutes', 10))} active minutes"
         elif key == "chat":
             amount = f"{xp} XP at most every {int(item.get('cooldownMinutes', 10))} minutes"
+        elif key == progression_event_voice.SOURCE:
+            amount = (f"{xp} XP per {progression_event_voice.WINDOW_SECONDS // 60} minutes, "
+                      f"+{xp * progression_event_voice.HOUR_UNITS} XP after about an hour")
         else:
             amount = f"{xp} XP"
         cap = daily_limit(item)
