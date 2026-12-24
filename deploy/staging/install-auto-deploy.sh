@@ -109,7 +109,8 @@ exec runuser -u $ACCOUNT -- env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=$STATE
 EOF
 chmod 755 "$WRAPPER"
 
-# 6. systemd service + timer (every 10 minutes).
+# 6. systemd service + timer (every 3 minutes; public GitHub API allows 60 requests/hour,
+#    one run needs at most two before a deployment).
 cat > "/etc/systemd/system/$UNIT.service" <<EOF
 [Unit]
 Description=GamerHQ Staging automatic update from develop
@@ -133,11 +134,12 @@ RestrictSUIDSGID=yes
 EOF
 cat > "/etc/systemd/system/$UNIT.timer" <<EOF
 [Unit]
-Description=GamerHQ Staging automatic update every 10 minutes
+Description=GamerHQ Staging automatic update every 3 minutes
 
 [Timer]
 OnBootSec=5min
-OnUnitActiveSec=10min
+OnUnitActiveSec=3min
+AccuracySec=10s
 Persistent=true
 
 [Install]
@@ -151,7 +153,9 @@ systemctl daemon-reload
 
 # 7. Read-only self-check as the account, then arm the timer and start one run.
 "$WRAPPER" status >/dev/null || fail 'updater self-check failed'
-systemctl enable --now "$UNIT.timer" >/dev/null
+systemctl enable "$UNIT.timer" >/dev/null
+# restart (not only start) so a re-install picks up a changed interval.
+systemctl restart "$UNIT.timer"
 systemctl start --no-block "$UNIT.service"
-echo "AUTO_DEPLOY_INSTALLED commit=$COMMIT branch=develop interval=10min"
+echo "AUTO_DEPLOY_INSTALLED commit=$COMMIT branch=develop interval=3min"
 echo "Progress: journalctl -u $UNIT -f    Status: $WRAPPER status"
