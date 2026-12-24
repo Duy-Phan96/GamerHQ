@@ -74,6 +74,7 @@ with others, events/LFG, first game, boosting).
 
 - **One announcement for the releases of 2026-12-24** (owner): RC57 to RC59 together in the evening.
 - **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** work on Staging. Fixed 2026-12-24: moderators without Administrator see private rooms too (Staging check of this part open).
+- **Default channels for new members** (found with RC59 on Production 2026-12-24): Apply Template could not add `#counting`. The reason was hidden; the report now names it. Next: read it after the next Apply Template and fix the cause.
 
 ### Shipped in RC38 (2026-12-20)
 

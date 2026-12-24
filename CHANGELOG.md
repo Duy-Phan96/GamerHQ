@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - **Private temporary voice**: the voice controls (`/voice manage`, **Manage Voice**) get **Make Private** / **Make Public**. A private room is hidden for everyone except the owner, people inside, staff and invited players; **Invite a player** gives access in a private room. Make Public restores the saved permissions. Guide `35-private-voice.md`.
+- **Apply Template** names Discord's reason when new channels cannot become default channels for new members, and logs it.
 
 ## [1.0.0-beta.2-rc59] - 2026-12-24
 
