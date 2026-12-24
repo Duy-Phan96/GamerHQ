@@ -65,13 +65,13 @@ Owner idea 2026-12-24: flip a coin or roll one or two dice, by button.
 | **Roll 1 Die** | 1 to 6 |
 | **Roll 2 Dice** | Both numbers and their sum, "Doubles!" for two equal ones |
 
-- Every result comes with a picture of the coin side or the dice (owner 2026-12-24).
-- Everyone sees the result; nobody is pinged. Every side has the same chance.
-- The buttons are on the pinned rules and on the newest result; older results lose them.
-- Each member waits 3 seconds between two presses. A press that comes too early gets a private note.
+- Members cannot write in the channel, and only they see their result, with a picture of the coin side or the dice (owner 2026-12-24: public results flooded the channel). Playing again from the private result replaces it.
+- **Share Result** posts the result for everyone with the date and time of the roll. The bot keeps the roll itself: each one can be shared once, only by the member who rolled it. Nobody is pinged.
+- 30 seconds between two shared results of one member. After a restart of the bot, older private results can no longer be shared.
+- The three buttons are on the pinned rules and on the newest shared result; older ones lose them. Every side has the same chance.
 - No XP and nothing to win or lose, so there is no reason to press over and over.
 
-Setup: **Apply Template** creates the channel and pins the rules with the buttons. Deleting the channel ends the game.
+Setup: **Apply Template** creates the channel, makes it read-only and pins the rules with the buttons. Deleting the channel ends the game.
 
 ## Owner setup (Counting)
 
@@ -88,7 +88,7 @@ yet, and Apply Template shows a hint. Deleting the channel ends the game.
 
 Monster Hunt stores one setting per server: the current monster with the IDs and damage of its hunters, the time of each member's last hit, and XP not delivered yet.
 
-Coin & Dice stores only the message IDs of its rules and of the newest result, no results or members.
+Coin & Dice stores only the message IDs of its rules and of the newest shared result. The last 2,000 rolls (member, result, time) stay in memory only, for sharing.
 
 With the switch on, Discord sends the bot the text of all messages in channels it can see.
 The Counting code looks only at `#counting`. Stored is one setting per server: count, record, IDs of the last member
