@@ -20,6 +20,10 @@ It names the release and its content first, checks that the waiting run belongs 
 version and commit, follows the run to `RELEASE_RESULT` and tells the owner the result
 and the Discord steps. Without that OK it never approves, also not through the API.
 
+As of RC57 (2026-12-24) this does not work yet: GitHub refuses the approval from the Claude
+GitHub App (`403 Resource not accessible by integration`), so the owner still clicks
+**Approve and deploy**. Do not weaken the environment protection to get around this.
+
 Manual start: Actions → **Production release** → **Run workflow** (branch `main`) →
 `status` (only look), `deploy` (current `main` again) or `rollback` (previous
 version). Each one waits for the same approval.

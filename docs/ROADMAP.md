@@ -101,6 +101,12 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Live with RC57, off until turned on | Owner: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
 | Now | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | Progression 0.8.0 | Live with RC57 after **Apply Template** |  [Notes](#remove-the-level-cap) |
+| Planned | **XP without daily limits, more varied event XP** (owner 2026-12-24) | — | Not started | [Notes](#xp-without-daily-limits) |
+| Planned | **Top 100 among Legends** by XP (owner 2026-12-24) | builds on #785 | Not started | [Notes](#top-100-legends) |
+| Planned | **Languages and game on events and streams** (owner 2026-12-24): flags for the main and an optional second language | related: #415 | Not started | [Notes](#languages-and-game-on-events) |
+| Planned | **Say Thanks from profiles and member cards** (owner 2026-12-24) | — | Not started | [Notes](#say-thanks-from-profiles) |
+| Planned | **MINIGAMES category** (owner 2026-12-24), starting with Counting | — | Not started | [Notes](#minigames) |
+| Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
 ## Ideas (not scheduled)
@@ -143,6 +149,64 @@ Owner wish 2026-12-23, built the same day. Members keep levelling after Level 10
 - Progression 0.8.0 adds the optional `levelCurve.unlimited`. An update alone changes nothing: **Apply Template** sets it once where the shipped maximum of 100 is still in place, and renews the text in `#xp-progression`.
 - A cap can be set again under `/server manage` in the Level Curve editor (*Maximum level*, empty = no limit). Details: [progression.md](skills/progression.md).
 - No roles, channels or database migration. Rollback to 0.7.0 works: the stored maximum of 100 applies again, XP is kept. Only a level reward above 100 would have to be removed first.
+
+## XP without daily limits
+
+Owner wish 2026-12-24: the "max XP/day" limits feel restrictive. This is separate from the level cap (#785, stays removed).
+
+- Remove the daily limit from all activity sources: voice, chat, events joined and hosted, official events, Say Thanks. If someone exploits it, fix that case then.
+- Event XP feels the same everywhere (one fixed amount per event). Wanted: other ways to earn it, for example XP per 10 minutes or per full hour in the event voice.
+- Keep the time windows (XP per 10 minutes) and the existing spam protection; they are not daily limits.
+- Technical: the Skill requires a positive `dailyCap` for each source, and fills a missing one with the XP of a single award. So this needs a Progression release with an optional "no limit", like `levelCurve.unlimited`.
+- Check first: the owner sees 25/25, 40/40 and 50/50 XP per day for events, not the balanced values from 2026-12-22 (40/80, 50/100, 75/150). **Apply Template** only replaces values it knows, and a limit equal to one award is not among them. The change must cover these stored values too.
+- Update the text in `#xp-progression` in the same PR.
+- Open: XP amounts for time in event voice, and whether they replace or add to the fixed amount.
+
+## Top 100 Legends
+
+Owner idea 2026-12-24, using the removed level cap: the 100 members with the most XP among those who reached Legend (Level 100).
+
+- Calculated from the stored XP, always current. No Discord role.
+- Reaching Legend is the condition, so the list may be shorter than 100.
+- Open: where members see it (My Progression, member card, website leaderboard).
+
+## Languages and game on events
+
+Owner wish 2026-12-24: GamerHQ is international, and some streamers only stream in German or English. So far members mostly see the host and the event name.
+
+- Events and streamers get a main language and optionally a second one, shown as flags (for example 🇬🇧 or 🇬🇧 🇩🇪). Usually one flag.
+- Show them in `#event-calendar`, on event cards and in the streamer schedule; elsewhere where it helps.
+- Show the game there too. The calendar and Discord's event list already show it when it is filled in, so ask for it clearly when creating an event and check that no view leaves it out.
+- Related: spoken language for temporary voice (#415). Use one shared list of languages. No language set means no flag.
+
+## Say Thanks from profiles
+
+Owner wish 2026-12-24: a **Say Thanks** button when viewing another member's profile or member card.
+
+- Once a day per member you thank (owner 2026-12-24). Never for yourself or for bots.
+- Today Say Thanks needs a shared event, so this is a second, simpler way next to it.
+- Open: whether it gives the same XP as thanks from an event.
+
+## Minigames
+
+Owner idea 2026-12-24: a new category **MINIGAMES** with small games. To be worked out before building.
+
+- **Counting**: members count up together in one channel. A wrong number resets the count to 0.
+  The bot joins in at 3 random times a day, notices mistakes and restarts the count. At 1,000 the community gets a gift.
+- **Luck game** (slots or something to pull): only an idea, rules and rewards open.
+- Open: what the gift is, whether one member may count twice in a row, and what happens after 1,000.
+- Technical: the message content intent is normally off, so the bot cannot read the numbers. Counting needs that intent turned on or another input such as a button.
+
+## GamerHQ vision and open finances
+
+Owner vision 2026-12-24: all income goes back into the community, and everyone can see it. **Roadmap only; ask the owner before building any part.**
+
+- A text channel such as `#gamerhq-vision` explains the idea.
+- 💜 SUPPORT GAMERHQ shows how much has been donated and the current balance of the community account.
+- **Phase 1:** community events and giveaways.
+- **Phase 2:** moderators, event managers and other helpers get something for the work they really do. No fixed amount; it is appreciation, not a wage.
+- **Later:** members decide together what the money is used for.
+- Builds on **Donations** (see *Next*). Open: provider and account, how the balance is updated, and legal and tax questions for donations and payments to helpers.
 
 ## Channel layout cleanup
 
