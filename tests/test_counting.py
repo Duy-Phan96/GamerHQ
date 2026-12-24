@@ -23,7 +23,7 @@ class Channel:
 
     def __init__(self, guild, ident=50):
         self.guild, self.id, self.mention = guild, ident, f'<#{ident}>'
-        self.sent, self.messages, self.last_message_id = [], [], None
+        self.sent, self.messages, self.last_message_id, self.deleted = [], [], None, []
         self.fail = False
 
     async def send(self, content=None, **kwargs):
@@ -31,7 +31,13 @@ class Channel:
             raise discord.HTTPException(SimpleNamespace(status=500, reason='down'), 'down')
         self.sent.append(content)
         self.kwargs = kwargs
-        return SimpleNamespace(id=10_000 + len(self.sent))
+        self.last_message_id = 10_000 + len(self.sent)
+        return SimpleNamespace(id=self.last_message_id)
+
+    def get_partial_message(self, ident):
+        async def delete():
+            self.deleted.append(ident)
+        return SimpleNamespace(delete=delete)
 
     async def history(self, *, limit, after, before, oldest_first):
         assert oldest_first and limit is None
@@ -114,26 +120,27 @@ class GameTests(Base):
         self.assertEqual(self.state()['count'], 0)
         self.assertIn('counted twice in a row', self.channel.sent[0])
 
-    async def test_same_number_at_the_same_time_is_no_mistake(self):
+    async def test_the_second_of_two_same_numbers_is_wrong(self):
         await self.say(1, '1', at=NOW)
-        late = await self.say(2, '1', at=NOW + 2)
-        late.add_reaction.assert_awaited_once_with('⏱️')
-        self.assertEqual((self.state()['count'], self.channel.sent), (1, []))
-        await self.say(3, '1', at=NOW + 60)
+        await self.say(2, '1', at=NOW)
         self.assertEqual(self.state()['count'], 0)
+        self.assertIn('<@2> wrote **1**, but **2** was next', self.channel.sent[0])
 
     async def test_wrong_start_is_only_hinted(self):
         message = await self.say(1, '58')
         message.add_reaction.assert_awaited_once_with('1️⃣')
         self.assertEqual(self.channel.sent, [])
 
-    async def test_goal_celebrates_tells_staff_and_starts_a_new_round(self):
-        self.set_count(counting.GOAL - 1)
+    async def test_full_thousand_celebrates_tells_staff_and_goes_on(self):
+        self.set_count(999)
         with patch('services.server_log_service.emit', AsyncMock()) as emit:
             message = await self.say(2, '1000')
-        self.assertIn('The community gets a gift', self.channel.sent[0])
+        self.assertIn('**1,001** is next', self.channel.sent[0])
+        self.assertNotIn('gift', self.channel.sent[0])
         self.assertEqual(emit.await_args.args[1], f'counting-goal:{message.id}')
-        self.assertEqual((self.state()['count'], self.state()['best']), (0, counting.GOAL))
+        self.assertEqual((self.state()['count'], self.state()['best']), (1000, 1000))
+        await self.say(1, '1001')
+        self.assertEqual(self.state()['count'], 1001)
 
     async def test_failed_discord_reply_keeps_the_result(self):
         self.set_count(5)
@@ -228,10 +235,59 @@ class BotTurnTests(Base):
         self.assertEqual((self.state()['count'], self.state()['member']), (4, 1))
         self.assertEqual(len(self.state()['turns']), 2)
 
-    async def test_the_winning_number_is_left_to_a_member(self):
-        counting.plan_turns(state := {**self.state(), 'count': counting.GOAL - 1, 'member': 1}, NOW)
+    async def test_member_just_before_the_bot_keeps_the_number(self):
+        await self.say(1, '1')
+        early = self.message(2, '2')  # written first, delivered after the bot's turn
+        counting.save(self.guild, {**self.state(), 'day': '2026-12-24', 'turns': [NOW]})
+        self.assertEqual(await counting.take_turn(self.channel, BOT_ID, NOW), 2)
+        await self.cog.on_message(early)
+        self.assertEqual((self.state()['count'], self.state()['member']), (2, 2))
+        self.assertEqual(self.channel.deleted, [10_001])
+        await self.say(1, '3')
+        self.assertEqual(self.state()['count'], 3)
+
+    async def test_same_number_after_the_bot_is_wrong(self):
+        await self.say(1, '1')
+        counting.save(self.guild, {**self.state(), 'day': '2026-12-24', 'turns': [NOW]})
+        await counting.take_turn(self.channel, BOT_ID, NOW)
+        self.ident = 20_000
+        await self.say(2, '2')
+        self.assertEqual(self.state()['count'], 0)
+
+    async def test_full_thousand_is_left_to_a_member(self):
+        counting.plan_turns(state := {**self.state(), 'count': 999, 'member': 1}, NOW)
         counting.save(self.guild, state)
         self.assertIsNone(await counting.take_turn(self.channel, BOT_ID, state['turns'][-1]))
+
+
+class DailyRulesTests(Base):
+    AFTERNOON = NOW + counting.RULES_HOUR * 3600
+
+    async def test_rules_are_posted_once_a_day_and_replace_yesterdays_copy(self):
+        db.set_setting(counting.message_key(self.guild), 7)
+        self.channel.last_message_id = 100
+        self.assertFalse(await counting.post_rules_daily(self.channel, self.AFTERNOON - 60))
+        self.assertTrue(await counting.post_rules_daily(self.channel, self.AFTERNOON))
+        self.assertFalse(await counting.post_rules_daily(self.channel, self.AFTERNOON + 60))
+        self.assertIn("Let's see how far we can get", self.channel.sent[0])
+        self.assertNotIn('gift', self.channel.sent[0])
+        self.assertTrue(self.channel.kwargs['silent'])
+        self.assertEqual(self.channel.deleted, [])
+        self.channel.last_message_id = 20_000
+        self.assertTrue(await counting.post_rules_daily(self.channel, self.AFTERNOON + 86400))
+        self.assertEqual(self.channel.deleted, [10_001])
+
+    async def test_no_new_post_while_the_rules_are_the_newest_message(self):
+        db.set_setting(counting.message_key(self.guild), 7)
+        self.channel.last_message_id = 7
+        self.assertFalse(await counting.post_rules_daily(self.channel, self.AFTERNOON))
+        self.assertEqual(self.channel.sent, [])
+
+    async def test_failed_post_is_not_repeated_every_minute(self):
+        self.channel.fail = True
+        self.assertFalse(await counting.post_rules_daily(self.channel, self.AFTERNOON))
+        self.channel.fail = False
+        self.assertFalse(await counting.post_rules_daily(self.channel, self.AFTERNOON + 60))
 
 
 class ChannelTextTests(Base):
