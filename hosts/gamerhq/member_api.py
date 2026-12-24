@@ -135,16 +135,13 @@ async def save_texts(guild, member, body):
         log.warning("Member card refresh pending after a website change (%s)", type(error).__name__)
 
 
-def _save_consent(kind):
-    async def save(guild, member, body):
-        if not isinstance(body, dict) or set(body) != {"visible"} or not isinstance(body["visible"], bool):
-            raise _invalid()
-        website_consent.set_consent(kind, member, body["visible"])
-    return save
+async def save_leaderboard(guild, member, body):
+    if not isinstance(body, dict) or set(body) != {"visible"} or not isinstance(body["visible"], bool):
+        raise _invalid()
+    website_consent.set_consent(website_consent.LEADERBOARD, member, body["visible"])
 
 
-WRITES = {"games": save_games, "options": save_options, "texts": save_texts, "leaderboard": _save_consent(website_consent.LEADERBOARD),
-          "achievement-name": _save_consent(website_consent.ACHIEVEMENTS)}
+WRITES = {"games": save_games, "options": save_options, "texts": save_texts, "leaderboard": save_leaderboard}
 
 
 class _Limit:

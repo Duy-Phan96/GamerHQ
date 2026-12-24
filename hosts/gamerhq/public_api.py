@@ -24,7 +24,7 @@ from aiohttp import ClientSession, ClientTimeout, web
 
 from database import db
 from services import (
-    event_calendar, event_languages, progression_member_ui, progression_ranks, streamer_area, website_discoveries,
+    event_calendar, event_languages, progression_member_ui, progression_ranks, streamer_area, website_achievements,
     website_games, website_leaderboard, website_news, website_pulse,
 )
 
@@ -92,8 +92,8 @@ async def streamers(runtime, guild):
 
 
 async def achievements(runtime, guild):
-    """Hidden achievements found so far. Names only of members who agreed, never how to get one."""
-    return await website_discoveries.read(runtime, guild)
+    """Hidden achievements found so far and how many percent of the members have them, never who or how."""
+    return await website_achievements.read(runtime, guild)
 
 
 async def news(runtime, guild):

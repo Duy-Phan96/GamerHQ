@@ -1,4 +1,4 @@
-"""Achievements of #counting and #monster-hunt, and the discoveries list of the website."""
+"""Achievements of #counting and #monster-hunt, and their share of members for the website."""
 import asyncio
 import importlib.util
 import json
@@ -6,7 +6,6 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-import discord
 import pytest
 
 import test_counting as counting_fixtures
@@ -14,7 +13,7 @@ import test_monster_hunt as monster_fixtures
 from database import db
 from hosts.gamerhq import public_api
 from services import minigame_achievements as feats, monster_hunt as hunt, progression_structure
-from services import progression_achievements_ui as ui, website_consent, website_discoveries
+from services import website_achievements
 from test_skill_managed_resources import fixture as resources  # noqa: F401
 
 NOW = monster_fixtures.NOW
@@ -165,82 +164,52 @@ class MonsterSignalTests(monster_fixtures.Base):
         self.send.assert_not_awaited()
 
 
-class DiscoveryTests(counting_fixtures.Base):
+class WebsiteTests(counting_fixtures.Base):
     def setUp(self):
         super().setUp()
-        joined = discord.utils.utcnow()
-        self.guild.members = {ident: SimpleNamespace(
-            id=ident, bot=False, guild=self.guild, display_name=f'Member {ident}', joined_at=joined) for ident in (5, 6)}
-        self.guild.get_member = self.guild.members.get
-        self.state_ = SimpleNamespace(installed=True, enabled=True, running=True)
-        off = dict(feats.ACHIEVEMENTS[4], id='retired', enabled=False)
+        self.guild.members = [SimpleNamespace(id=ident, bot=ident == 9) for ident in (5, 6, 7, 9)]
+        self.progression = SimpleNamespace(installed=True, enabled=True, running=True)
+        retired = dict(feats.ACHIEVEMENTS[4], id='retired', name='Retired', enabled=False)
         self.runtime = SimpleNamespace(
-            status=AsyncMock(side_effect=lambda **_: self.state_),
-            call_management=AsyncMock(return_value={'config': {'achievements': [*feats.ACHIEVEMENTS, off]}}))
+            status=AsyncMock(side_effect=lambda **_: self.progression),
+            call_management=AsyncMock(return_value={'config': {'achievements': [*feats.ACHIEVEMENTS, retired]}}))
 
-    def unlock(self, member, found, guild=1):
+    def own(self, member, *found, guild=1):
         with db.connect() as conn:
             conn.execute('INSERT INTO skill_storage VALUES(?,?,?,?,?)', (
-                guild, 'progression', f'achievement-unlocks.v1:{member}', json.dumps(found), NOW))
+                guild, 'progression', f'member.v1:{member}', json.dumps({'achievements': found}), NOW))
 
-    async def test_names_only_with_consent_and_never_how_to_get_one(self):
-        self.unlock(5, {'lone-wolf': NOW, 'human-calculator': NOW})
-        self.unlock(6, {'lone-wolf': NOW + 86400, 'overkill': NOW + 90000})
-        self.unlock(7, {'lone-wolf': NOW + 2 * 86400})  # Left the server.
-        self.unlock(5, {'math-is-hard': NOW}, guild=2)
-        website_consent.set_consent(website_consent.ACHIEVEMENTS, self.guild.members[6], True)
-        website_consent.set_consent(website_consent.LEADERBOARD, self.guild.members[5], True)
+    async def test_percent_of_the_current_members_without_names_or_hints(self):
+        self.own(5, 'lone-wolf', 'human-calculator', 'retired')
+        self.own(6, 'lone-wolf')
+        self.own(8, 'lone-wolf', 'overkill')  # Left the server.
+        self.own(5, 'math-is-hard', guild=2)
         body = await public_api.achievements(self.runtime, self.guild)
-        self.assertEqual((body['total'], body['hidden'], body['discovered']), (15, 12, 2))
-        self.assertEqual([item['name'] for item in body['discoveries']], ['Overkill', 'Lone Wolf'])
-        self.assertEqual(body['discoveries'][1], {
-            'name': 'Lone Wolf', 'emoji': '🐺', 'xp': 25, 'members': 3, 'finders': [
-                {'name': None, 'date': '2027-01-15'}, {'name': 'Member 6', 'date': '2027-01-16'},
-                {'name': None, 'date': '2027-01-17'}]})
+        self.assertEqual(body, {'total': 15, 'hidden': 12, 'discovered': 1, 'discoveries': [
+            {'name': 'Lone Wolf', 'xp': 25, 'percent': 66.7}]})
         text = json.dumps(body)
-        for secret in ('Math Is Hard', 'Member 5', 'all alone', 'lone-wolf'):
+        for secret in ('Overkill', 'Math Is Hard', 'Retired', 'all alone', 'lone-wolf'):
             self.assertNotIn(secret, text)
 
-    async def test_long_lists_are_cut_and_progression_must_run(self):
-        for member in range(20, 35):
-            self.unlock(member, {'overkill': NOW + member})
-        row = (await website_discoveries.read(self.runtime, self.guild))['discoveries'][0]
-        self.assertEqual((row['members'], len(row['finders'])), (15, website_discoveries.FINDERS))
-        self.state_.enabled = False
+    async def test_needs_progression_and_the_member_list(self):
+        members, self.guild.members = self.guild.members, []
         with self.assertRaises(LookupError):
-            await website_discoveries.read(self.runtime, self.guild)
-
-    async def test_discord_button_asks_first_and_returns_to_the_collection(self):
-        member = self.guild.members[5]
-        interaction = SimpleNamespace(
-            guild=self.guild, user=member, client=self.bot, response=SimpleNamespace(defer=AsyncMock()),
-            edit_original_response=AsyncMock(), channel_id=1, guild_id=1)
-        result = {'page': 0, 'pageCount': 1, 'filter': 'all', 'category': 'all'}
-        with patch.object(website_consent, 'offered', return_value=True), \
-                patch.object(ui.member_ui.OwnedView, 'interaction_check', AsyncMock(return_value=True)), \
-                patch.object(ui, 'show', AsyncMock()) as show:
-            view = ui.CollectionView(interaction, result)
-            self.assertEqual(view.name.label, 'Show My Name on the Website')
-            await view.name.callback(interaction)
-            confirm = interaction.edit_original_response.await_args.kwargs['view']
-            self.assertFalse(website_consent.given(website_consent.ACHIEVEMENTS, member))
-            await confirm.confirm.callback(interaction)
-            show.assert_awaited_once()
-            self.assertTrue(website_consent.given(website_consent.ACHIEVEMENTS, member))
-            self.assertEqual(ui.CollectionView(interaction, result).name.label, 'Hide My Name on the Website')
-        with patch.object(website_consent, 'offered', return_value=False):
-            self.assertNotIn(view.name.label, [getattr(item, 'label', '') for item in
-                                               ui.CollectionView(interaction, result).children])
+            await website_achievements.read(self.runtime, self.guild)
+        self.guild.members = members
+        self.progression.enabled = False
+        with self.assertRaises(LookupError):
+            await website_achievements.read(self.runtime, self.guild)
 
 
 @pytest.mark.skipif(importlib.util.find_spec('gamerhq_skill_xp_progression') is None,
                     reason='Install the approved private Skill artifacts for combined acceptance.')
-def test_real_progression_counts_unlocks_and_lists_the_find(resources):  # noqa: F811
+def test_real_progression_counts_unlocks_and_gives_the_share(resources):  # noqa: F811
     from hosts.gamerhq.skill_packages import load_external_skill_packages
     from hosts.gamerhq.skill_runtime import GamerHQSkillRuntime
 
     async def scenario():
         guild = resources.guild
+        guild.members = [SimpleNamespace(id=ident, bot=False) for ident in (60, 61)]
         bot = SimpleNamespace(guilds=[guild], get_guild=lambda ident: guild if ident == 1 else None)
         runtime = bot.skill_runtime = GamerHQSkillRuntime(bot)
         load_external_skill_packages(runtime, ('progression',))
@@ -280,7 +249,7 @@ def test_real_progression_counts_unlocks_and_lists_the_find(resources):  # noqa:
     assert 'Lone Wolf' not in text and len(text) <= 2000
     # 100 numbers include 42 and 67; eight ranks are not all nine, however often F is beaten.
     assert {item['name'] for item in before['discoveries']} == {'The Answer', 'Six Seven', 'Giant Slayer'}
-    assert 'One of Each' in {item['name'] for item in after['discoveries']}
+    assert {'name': 'One of Each', 'xp': 25, 'percent': 50.0} in after['discoveries']
 
 
 if __name__ == '__main__':

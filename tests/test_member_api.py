@@ -158,12 +158,6 @@ class MemberApiTests(unittest.IsolatedAsyncioTestCase):
         await self.put("leaderboard", {"visible": False})
         self.assertFalse(website_consent.given(website_consent.LEADERBOARD, self.member))
 
-    async def test_name_next_to_discoveries_is_an_own_choice(self):
-        await self.put("achievement-name", {"visible": True})
-        self.assertTrue(website_consent.given(website_consent.ACHIEVEMENTS, self.member))
-        self.assertFalse(website_consent.given(website_consent.LEADERBOARD, self.member))
-        await self.put("achievement-name", {"visible": "yes"}, 400)
-
     async def test_changes_per_minute_are_limited(self):
         with patch.object(member_api, "WRITES_PER_MINUTE", 2), \
                 patch.object(member_api.time, "monotonic", return_value=600.0):
