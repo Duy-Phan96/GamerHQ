@@ -40,6 +40,12 @@ version). Each one waits for the same approval.
   the token file `/etc/gamerhq-release/github-token` or the Staging one.
 - A base with more than 40 layers is flattened first.
 - Runs `scripts/update-reviewed-image.sh` of the approved commit, unchanged gates.
+- That script also limits the bot to 512 MB RAM without swap (`docker update`, log line
+  `REVIEWED_MEMORY_LIMIT_SET`). Not in `compose.yaml`: a change there stops approved
+  releases. A restart or reboot keeps the limit; `rollback` and a manual
+  `docker compose up --force-recreate` drop it until the next release or until
+  `docker update --memory 512m --memory-swap 512m gamerhq-bot`. When `compose.yaml` changes
+  in a manual release anyway, move the limit there.
 - Runs as a systemd unit: a lost SSH connection does not stop it, and the same
   GitHub run never starts it twice.
 - If the bot is not healthy after the switch, the previous image is started again.

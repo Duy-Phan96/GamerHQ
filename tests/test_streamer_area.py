@@ -54,6 +54,8 @@ class StreamerAreaTests(unittest.IsolatedAsyncioTestCase):
                           and c.name != 'streamer-commands'}, {'streamer-schedule', 'streamer-cards'})
         self.assertIn('pinned post of #streamer-lounge', area.pending(self.guild)[0])
         db.set_setting('streamer_lounge_guide:1', db.get_setting('forum_welcome:1:streamer-lounge'))
+        self.assertIn('Update the streamer guide', area.pending(self.guild)[0])
+        db.set_setting(area._guide_posted_key(self.guild), area._guide_fingerprint(self.guild))
         self.assertEqual(area.pending(self.guild), [])
         before = {channel.id for channel in self.guild.channels}
         ok, changed, _ = await self.ensure()

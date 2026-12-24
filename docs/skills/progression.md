@@ -43,9 +43,9 @@ the anti-spam rules below stay.
 | --- | --- | --- | --- |
 | Voice | 5 XP / 10 min, max 180/day | 5 XP / 10 min | unchanged amount |
 | Chat | 2 XP / 10 min, max 40/day | **3** XP / 10 min | normal chatting counts more |
-| Event joined | 25 XP, max 125/day | **40** XP | events are what we want most |
+| Event joined | 25 XP, max 125/day | **50** XP | events are what we want most; same for every event (2026-12-24, before 40) |
 | Event hosted (on top) | 40 XP, max 120/day | **50** XP | hosting is more work than joining |
-| Official event | 50 XP, max 100/day | **75** XP | clearly above a normal event |
+| Official event | 50 XP, max 100/day | same as every event | owner 2026-12-24: an event is an event (before 75). The Skill's `communityEvent` source stays stored but is not used |
 | Say Thanks (giver) | 5 XP, max 100/day | 5 XP | unchanged amount |
 | Dailies | 10 XP each + 10 bonus | unchanged | owner decision 2026-12-17 |
 | Server boost | 2,500 XP | unchanged | owner decision 2026-12-21; lifts a new member to Level 12 |
@@ -388,7 +388,7 @@ Ranks reuse the existing level-role rewards; no new Skill API or storage.
 
 ### My Progression buttons (owner fix 2026-12-17)
 
-- Members: **Refresh**, **My Achievements**, **Close**. No greyed-out buttons.
+- Members: **Refresh**, **My Achievements**, **Close**, **Top 100 Legends**. No greyed-out buttons.
 - With Progression 0.7.0+ every member also sees **Recent XP** (complete,
   paged history). With older packages it stays staff-only (latest 10).
 - Staff (Manage Server) additionally: **Leaderboard** / **Join Leaderboard**,
@@ -424,6 +424,21 @@ the **profile**. Master, Grandmaster and Legend have no steps (28 roles in total
 Owner setup per server: create one permissionless, non-hoisted role per rank
 below the GamerHQ role, then `/server manage` → Skills → Progression →
 Rewards → New Level Role for each rank, review and enable.
+
+## Top 100 Legends
+
+`services/progression_legends.py` (owner 2026-12-24): the 100 members with the most XP among
+those who reached the top rank (Legend, Level 100+). Opens privately from the button under
+`#xp-progression` or in My Progression.
+
+- Calculated on every open from `progression.member-status.v1`; nothing is stored, no extra role.
+- Only current members with the Legend role are looked up, and their level is checked too. A new
+  Legend without the role yet appears after the rank backfill.
+- Shows place, server name and level, 25 per page. Exact XP stays private. Equal XP shares a place.
+- Every Legend is listed; this is separate from the opt-in leaderboard and the website consent.
+- A Legend in the list also sees their place in My Progression.
+- `#xp-progression` mentions the list as soon as ranks are set up. The bot renews text and buttons
+  at the next start or with **Apply Template**.
 
 ## Public Progression board (Host)
 

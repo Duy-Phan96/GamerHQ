@@ -20,7 +20,8 @@ class AddDefaultChannelsTests(unittest.IsolatedAsyncioTestCase):
                                       single_select=False, required=False, in_onboarding=True, options=[])
         self.state = SimpleNamespace(enabled=True, mode=discord.OnboardingMode.default,
                                      default_channel_ids={1, 2}, prompts=[self.prompt])
-        self.guild = SimpleNamespace(id=5)
+        self.known = {}
+        self.guild = SimpleNamespace(id=5, default_role=object(), get_channel=lambda cid: self.known.get(cid))
         self.guild.onboarding = AsyncMock(side_effect=lambda: self.state)
         self.guild.edit_onboarding = AsyncMock(side_effect=self.write)
         self.store = {}
@@ -49,6 +50,16 @@ class AddDefaultChannelsTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("enabled", kwargs)
         self.assertNotIn("mode", kwargs)
 
+    async def test_default_channel_hidden_from_everyone_no_longer_blocks_the_update(self):
+        for cid, visible in ((1, True), (2, False)):
+            self.known[cid] = channel(cid)
+            self.known[cid].permissions_for.return_value = discord.Permissions(view_channel=visible)
+        changed, failed = await self.run_add([channel(3)])
+        self.assertEqual(failed, [])
+        self.assertEqual(self.state.default_channel_ids, {1, 3})
+        self.assertIn("#c3", changed[0])
+        self.assertIn("cannot see them: #c2", changed[1])
+
     async def test_nothing_new_writes_nothing(self):
         changed, failed = await self.run_add([channel(1), channel(2)])
         self.assertEqual((changed, failed), ([], []))
@@ -72,6 +83,15 @@ class AddDefaultChannelsTests(unittest.IsolatedAsyncioTestCase):
         changed, failed = await self.run_add([channel(3)])
         self.assertEqual(changed, [])
         self.assertEqual(len(failed), 1)
+
+    async def test_discord_rejection_names_the_reason(self):
+        response = SimpleNamespace(status=400, reason="Bad Request")
+        self.guild.edit_onboarding.side_effect = discord.HTTPException(
+            response, {"code": 50035, "message": "Invalid Form Body"})
+        with self.assertLogs("services.member_onboarding_service", "WARNING"):
+            changed, failed = await self.run_add([channel(3)])
+        self.assertEqual(changed, [])
+        self.assertIn("50035: Invalid Form Body", failed[0])
 
 
 class ReleasePostNewChannelsTests(unittest.TestCase):

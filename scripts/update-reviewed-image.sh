@@ -135,6 +135,15 @@ PHASE=verify
 docker exec gamerhq-bot python -m tools.container_health
 docker exec gamerhq-bot python -m tools.production_reviewed_update inventory > "$WORK/active-skills.json"
 cmp -s "$WORK/new-skills.json" "$WORK/active-skills.json"
+# RAM limit, no swap (Staging has the same 512 MB). Set here because a changed
+# compose.yaml stops approved releases (BASE_CHANGED_MANUAL_RELEASE). It survives
+# restarts, not a re-created container. A healthy bot is never rolled back for it.
+if docker update --memory 512m --memory-swap 512m gamerhq-bot >/dev/null \
+        && [[ "$(docker inspect gamerhq-bot --format '{{.HostConfig.Memory}}')" == 536870912 ]]; then
+    echo 'REVIEWED_MEMORY_LIMIT_SET 512m'
+else
+    echo 'REVIEWED_MEMORY_LIMIT_NOT_SET the bot runs without a RAM limit' >&2
+fi
 printf '%s\n' 'REVIEWED_IMAGE_ACTIVE' > "$WORK/result"
 echo "REVIEWED_IMAGE_ACTIVE recovery=$WORK"
 echo 'Live member and Skill runtime acceptance still required.'

@@ -478,6 +478,15 @@ class PolicyTests(unittest.TestCase):
         again = dict(cfg, xpSources=sources, achievements=achievements)
         self.assertEqual(structure.planned_policy(again)[2], [])
 
+    def test_dropped_event_voice_source_is_removed_once(self):
+        cfg = config()
+        clean = structure.planned_policy(cfg)[0]
+        cfg['xpSources'] = dict(clean, eventVoice={'enabled': True, 'xp': 5, 'dailyCap': board.NO_DAILY_LIMIT})
+        sources, _, notes = structure.planned_policy(cfg)
+        self.assertEqual(sources, clean)
+        self.assertEqual(notes, ['[XP] Removed the extra XP for time in the event voice'])
+        self.assertEqual(structure.planned_policy(dict(cfg, xpSources=sources))[2], [])
+
     def test_event_values_with_a_limit_of_one_award_are_corrected(self):
         """Live finding 2026-12-24: the Skill had filled a missing limit with the XP of one award."""
         cfg = config()
@@ -486,21 +495,30 @@ class PolicyTests(unittest.TestCase):
                             'communityEvent': {'enabled': True, 'xp': 50, 'dailyCap': 50},
                             'dailies': {'enabled': True, 'xp': 10, 'dailyCap': 100}}
         sources, achievements, _ = structure.planned_policy(cfg)
-        self.assertEqual([sources[key]['xp'] for key in ('lfgParticipation', 'eventHost', 'communityEvent')],
-                         [40, 50, 75])
+        self.assertEqual([sources[key]['xp'] for key in ('lfgParticipation', 'eventHost')], [50, 50])
         after = dict(cfg, xpSources=sources, achievements=achievements)
         self.assertEqual(structure.planned_policy(after)[2], [])
         self.assertNotIn('/day', structure.info_text(after))
+        self.assertNotIn('official', structure.info_text(after))
 
     def test_balanced_values_lose_only_their_limit_and_owner_limits_stay(self):
         cfg = config()
-        cfg['xpSources'] = {'lfgParticipation': {'enabled': True, 'xp': 40, 'dailyCap': 80},
-                            'eventHost': {'enabled': True, 'xp': 50, 'dailyCap': 100},
-                            'communityEvent': {'enabled': True, 'xp': 50, 'dailyCap': 500},
+        cfg['xpSources'] = {'lfgParticipation': {'enabled': True, 'xp': 60, 'dailyCap': 80},
+                            'eventHost': {'enabled': True, 'xp': 50, 'dailyCap': 500},
                             'dailies': {'enabled': True, 'xp': 10, 'dailyCap': 100}}
         sources = structure.planned_policy(cfg)[0]
         self.assertEqual([(sources[key]['xp'], board.daily_limit(sources[key])) for key in
-                          ('lfgParticipation', 'eventHost', 'communityEvent')], [(40, None), (50, None), (50, 500)])
+                          ('lfgParticipation', 'eventHost')], [(60, None), (50, 500)])
+
+    def test_every_event_gives_the_same_once_the_limits_are_gone(self):
+        cfg = config()
+        cfg['xpSources'] = {'lfgParticipation': {'enabled': True, 'xp': 40, 'dailyCap': board.NO_DAILY_LIMIT},
+                            'communityEvent': {'enabled': True, 'xp': 75, 'dailyCap': board.NO_DAILY_LIMIT},
+                            'dailies': {'enabled': True, 'xp': 10, 'dailyCap': 100}}
+        sources, _, notes = structure.planned_policy(cfg)
+        self.assertEqual(sources['lfgParticipation']['xp'], 50)
+        self.assertEqual(notes, ['[XP] Balanced lfgParticipation: 50 XP'])
+        self.assertEqual(structure.planned_policy(dict(cfg, xpSources=sources))[2], [])
 
     def test_default_boost_xp_becomes_2500_once(self):
         cfg = config()

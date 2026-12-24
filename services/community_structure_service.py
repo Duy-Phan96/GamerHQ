@@ -137,6 +137,9 @@ def guide_text(guild):
 
     link = lambda name: channel_link(guild, name)
     voice_board = temporary_voice_board(guild)
+    from services import counting
+    game = counting.channel(guild)
+    minigames = f'- **Minigames:** count up together in **{game.mention}**. How far can we get?\n' if game else ''
     manage = f'manage it in **{voice_board.mention}**' if voice_board else 'manage it with `/voice manage`'
     return (
         '# 📘 GamerHQ Guide\n'
@@ -150,7 +153,9 @@ def guide_text(guild):
         f'- **Right now:** post in **{link("gaming-chat")}** and ping the game role.\n'
         f'- **Events:** all dates in **{link("event-calendar")}**; press **Join** in **{link("public-events")}** for a DM reminder.\n'
         f'- **Your idea:** **Create Event** in **{link("create-event")}**. Our Event Managers set it up with you.\n'
-        f'- **Voice:** join **➕ Create Voice** for your own room, {manage} (also **Make Private**).\n\n'
+        f'- **Voice:** join **➕ Create Voice** for your own room, {manage} (also **Make Private**).\n'
+        + minigames +
+        '\n'
         '## 🏆 XP & Ranks\n'
         'Voice, events, Dailies and Say Thanks earn XP and ranks from Bronze IV to Legend. '
         f'Progress and achievements: **{link("xp-progression")}**.\n\n'

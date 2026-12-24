@@ -7,7 +7,7 @@ buttons in `cogs/voice_controls.py`. Tests: `tests/test_voice_area.py`.
 
 - **Make Private** (room owner or staff): saves the current `View Channel` value of every role
   overwrite (`temp_voice_private:<channel>`), denies `View Channel` for @everyone and those roles
-  (staff and Music Bots keep access) and gives everyone already in the room a member overwrite.
+  (Music Bots keep access; staff roles without Administrator get `View Channel`) and gives everyone already in the room a member overwrite.
 - **Invite a player** in a private room gives that member `View Channel` + `Connect` and sends the
   invite DM. In a public room the invite still only sends the DM.
 - **Make Public** restores the saved role values and removes the member grants it added.

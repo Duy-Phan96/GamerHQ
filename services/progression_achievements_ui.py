@@ -156,9 +156,7 @@ class CollectionView(member_ui.OwnedView):
         if await self.interaction_check(interaction):
             await interaction.response.defer()
             status = await member_ui.member_call(interaction, member_ui.STATUS)
-            ladder = getattr(member_ui, "member_ladder", None)
-            embed = (member_ui.progress_embed(status, await ladder(interaction)) if ladder
-                     else member_ui.progress_embed(status))
+            embed = await member_ui.progress_page(interaction, status)
             await interaction.edit_original_response(embed=embed, view=member_ui.ProgressionView(interaction, status),
                                                      allowed_mentions=discord.AllowedMentions.none())
             self.stop()
