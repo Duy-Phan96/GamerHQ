@@ -211,6 +211,14 @@ async def publish(guild):
     return True
 
 
+def pending(guild):
+    """Preview line while members can still write there; without one Apply Template stays grey."""
+    target = counting.channel(guild, CHANNEL)
+    if target is None or target.overwrites_for(guild.default_role).send_messages is False:
+        return []
+    return ['Coin & Dice: make #coin-and-dice read-only; members use the buttons']
+
+
 async def ensure(guild, changed, failed):
     """Apply Template step: make the channel read-only and post the rules with the buttons."""
     from services.onboarding_service import set_read_only

@@ -200,6 +200,15 @@ class SetupTests(Base):
         self.assertIsInstance(post.await_args.kwargs['view'], game.PlayView)
         self.assertTrue(post.await_args.kwargs['pin'])
 
+    def test_preview_names_the_change_only_while_members_can_write(self):
+        self.guild.default_role = object()
+        for send, lines in ((True, 1), (None, 1), (False, 0)):
+            target = SimpleNamespace(overwrites_for=lambda _role, send=send: discord.PermissionOverwrite(send_messages=send))
+            with patch('services.counting.channel', return_value=target):
+                self.assertEqual(len(game.pending(self.guild)), lines)
+        with patch('services.counting.channel', return_value=None):
+            self.assertEqual(game.pending(self.guild), [])
+
     async def test_failed_post_is_reported_and_retried(self):
         error = discord.HTTPException(SimpleNamespace(status=500, reason='down'), 'down')
         with patch('services.counting.channel', return_value=object()), \
