@@ -623,8 +623,9 @@ async def apply(guild, owner, draft, bot=None):
         await add_new_default_channels(guild, changed, failed)
         # Owner 2026-12-21: the guide was refreshed on start, before Apply Template
         # created SUPPORT GAMERHQ, so its links stayed plain text. Edit it now (never posts).
-        from services.community_structure_service import refresh_guide
+        from services.community_structure_service import refresh_guide, refresh_voice_board
         await refresh_guide(guild)
+        await refresh_voice_board(guild, changed, failed)
         from services.community_forums import TAGS, ensure_starters
         if names & set(TAGS):
             try:
