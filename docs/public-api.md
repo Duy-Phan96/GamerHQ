@@ -111,7 +111,7 @@ are not included.
 ```
 
 `text` is Markdown (bold, lists, links). Channel and role mentions are names, members are always
-"a member", times are UTC. `id` stays the same after an edit.
+"a member", times are UTC. A leftover `{channel-name}` in an old post becomes the name of today's channel. `id` stays the same after an edit.
 
 ### Member profile
 

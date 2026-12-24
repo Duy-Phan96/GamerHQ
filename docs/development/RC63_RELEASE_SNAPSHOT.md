@@ -10,6 +10,7 @@
 
 - **Coin & Dice** (#836, #840): third minigame in the new channel `#coin-and-dice`.
 - **Own streamer card for the website** (#831): Web API, checked on Staging by the website project.
+- **News API** (#843): old channel placeholders become channel names. Automated tests only.
 
 ## External Skills
 

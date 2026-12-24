@@ -10,13 +10,15 @@ import re
 from datetime import datetime, timezone
 
 from database import db
-from services import bot_posts
+from services import bot_posts, channel_archive
+from services.onboarding_service import shown_name
 
 CHANNEL = "announcements"
 LIMIT = 20
 HISTORY = 100
 
 CHANNEL_MENTION = re.compile(r"<#(\d+)>")
+CHANNEL_PLACEHOLDER = re.compile(r"\{([a-z][a-z0-9-]*)\}")
 ROLE_MENTION = re.compile(r"<@&(\d+)>")
 MEMBER_MENTION = re.compile(r"<@!?\d+>")
 TIMESTAMP = re.compile(r"<t:(-?\d{1,12})(?::[A-Za-z])?>")
@@ -47,6 +49,13 @@ def plain(guild, text):
         found = guild.get_channel(int(match.group(1)))
         return f"#{found.name}" if _public(guild, found) else "a channel"
 
+    def placeholder(match):
+        # Discord keeps {channel-name} as text when the channel did not exist (or was
+        # merged) at the time of posting. Name the channel members use today.
+        name = channel_archive.MERGED.get(match.group(1), match.group(1))
+        found = channel_archive.find(guild, name)
+        return f"#{found.name if _public(guild, found) else shown_name(name)}"
+
     def role(match):
         found = guild.get_role(int(match.group(1)))
         return f"@{found.name}" if found else "a role"
@@ -62,6 +71,7 @@ def plain(guild, text):
     text = DISCORD_LINK.sub(r"\1", text)
     text = BARE_DISCORD_URL.sub("Discord", text)
     text = CHANNEL_MENTION.sub(channel, text)
+    text = CHANNEL_PLACEHOLDER.sub(placeholder, text)
     text = ROLE_MENTION.sub(role, text)
     text = MEMBER_MENTION.sub("a member", text)
     text = TIMESTAMP.sub(moment, text)
