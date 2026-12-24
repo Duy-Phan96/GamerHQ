@@ -43,6 +43,7 @@ HEAD exist, except for the [member profile](#member-profile). All data belongs t
     {
       "title": "Friday Night",
       "game": "Rocket League",
+      "languages": ["en", "de"],
       "startsAt": "2027-01-08T19:00:00Z",
       "players": 5,
       "capacity": 8,
@@ -54,7 +55,8 @@ HEAD exist, except for the [member profile](#member-profile). All data belongs t
 }
 ```
 
-`game` and `capacity` can be `null`.
+`game` and `capacity` can be `null`. `languages` holds at most two codes from
+`services/event_languages.py`, the main language first; an empty list means none is set, so show no flag.
 
 `GET /public/v1/games`: games members can currently choose, sorted by name.
 
@@ -96,7 +98,7 @@ members who chose **My Progression → Show Me on the Website** and confirmed.
 Streamer role who pressed **Card on Website** in the pinned `#streamer-lounge` post and confirmed.
 
 ```json
-{"streamers": [{"name": "Example", "link": "https://twitch.tv/example", "games": "Rocket League", "when": "Wed, 8 PM CET", "about": "Relaxed ranked games."}]}
+{"streamers": [{"name": "Example", "link": "https://twitch.tv/example", "games": "Rocket League", "when": "Wed, 8 PM CET", "about": "Relaxed ranked games.", "languages": ["en"]}]}
 ```
 
 ### Member profile
@@ -136,7 +138,7 @@ only of events the member belongs to or takes part in. Players are a count, neve
   "invitations": [{"event": "9f…", "revision": 4, "title": "Raid", "needsApplication": false}],
   "sessions": [{
     "event": "1c…", "start": 1798398000, "startsAt": "2026-12-27T19:00:00Z", "minutes": 120,
-    "title": "Friday Raid", "game": "Destiny 2", "description": "", "players": 3, "capacity": 6,
+    "title": "Friday Raid", "game": "Destiny 2", "languages": ["en"], "description": "", "players": 3, "capacity": 6,
     "recurring": true, "official": false, "streamer": false, "public": true, "paused": false,
     "host": false, "member": false, "joined": false, "needsApplication": false
   }]
@@ -196,6 +198,16 @@ Discord (`hosts/gamerhq/member_achievements.py`): `{"total", "earned", "hidden",
 [{"name", "description", "kind", "category", "unlocked", "times", "progress", "unlockedAt"}]}`.
 `hidden` only counts the undiscovered hidden ones; their names are never sent. `progress` is
 `{"current", "target"}` for a locked achievement with a counter, otherwise `null`.
+
+### Dailies and XP history
+
+The member's own numbers, the same as **My Dailies** and **Recent XP** in Discord
+(`hosts/gamerhq/member_progress.py`). Never cached.
+
+| Route | Answer |
+| --- | --- |
+| `GET /public/v1/me/dailies` | `{"resetAt", "tasks": [{"key", "label", "value", "goal", "unit", "done", "xp"}], "bonus": {"xp", "done"}}`; only `{"tasks": []}` while Dailies are off. `unit` is `""` or `"min"` |
+| `GET /public/v1/me/xp-history?page=0` | `{"page", "more", "entries": [{"at", "source", "xp"}]}`, newest first, up to ten awards per page. `source` is the same label as in `sources` of `/public/v1/me`. A page that is not a number answers `400 invalid` |
 
 ### Member cards
 

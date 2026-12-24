@@ -754,14 +754,55 @@ async def confirm_native_undo(guild, actor_id, reviewed):
         return "Previous native onboarding configuration restored and verified. Member selections may need review."
 
 
+def _drop_deleted_roles(guild, prompts):
+    """Remove deleted roles from the answers; an answer that then gives nothing goes too.
+
+    Discord rejects every onboarding update while one answer names a deleted
+    role (50035 "Unknown role", Production 2026-12-24: a removed game).
+    """
+    dropped = []
+    for prompt in prompts:
+        kept = []
+        for option in prompt.options:
+            gone = {role_id for role_id in option.role_ids if guild.get_role(role_id) is None}
+            if gone:
+                dropped.append(option.title)
+                option.role_ids = set(option.role_ids) - gone
+                if not option.role_ids and not option.channel_ids:
+                    continue
+            kept.append(option)
+        if kept:  # Discord needs at least one answer; an empty question is left for the owner.
+            prompt.options = kept
+    return dropped
+
+
+async def pending_default_channels(guild):
+    """Preview line for Apply Template: the step below runs only on Apply.
+
+    Without it Apply Template stays disabled once the structure is complete,
+    and the missing default channels could never be added.
+    """
+    record = _native_record(guild.id)
+    if record and record.get("state") == "pending":
+        return []
+    current = await guild.onboarding()
+    if not current.enabled:
+        return []
+    new = [channel.name for channel in public_core_channels(guild)
+           if channel.id not in current.default_channel_ids]
+    return ["New default channels for new members: " + ", ".join("#" + name for name in new)] if new else []
+
+
 async def add_new_default_channels(guild, changed, failed):
     """Add new public Core boards (text and forums) to Discord's default channels.
 
     Owner wish 2026-12-20: a patch's new channels should reach members without
     manual onboarding work. Discord only gives default channels to members who
     join later; existing members see them under "Recommended" and in Browse
-    Channels. Additive only: never removes a default channel, never changes
-    questions, the enabled state or the mode, never widens permissions. Skips
+    Channels. Additive: never changes the enabled state or the mode, never
+    widens permissions. It only leaves out what makes Discord reject the whole
+    update (50035, 2026-12-24): default channels that @everyone can no longer
+    view, and deleted roles in the answers of the questions. Skips
     while onboarding is off or an owner publication is unresolved. Reports,
     never raises.
     """
@@ -778,6 +819,11 @@ async def add_new_default_channels(guild, changed, failed):
         new = [channel for channel in public_core_channels(guild) if channel.id not in existing]
         if not new:
             return
+        known = {cid: guild.get_channel(cid) for cid in existing}
+        hidden = [channel for _, channel in sorted(known.items()) if channel is not None
+                  and not channel.permissions_for(guild.default_role).view_channel]
+        existing -= {channel.id for channel in hidden}
+        dropped = _drop_deleted_roles(guild, current.prompts)
         before = [_prompt_content(prompt) for prompt in current.prompts]
         await guild.edit_onboarding(
             prompts=list(current.prompts),
@@ -791,6 +837,11 @@ async def add_new_default_channels(guild, changed, failed):
             return
         changed.append("[ONBOARDING] New default channels for new members: "
                        + ", ".join("#" + channel.name for channel in new))
+        if hidden:
+            changed.append("[ONBOARDING] No longer default channels, because @everyone cannot see them: "
+                           + ", ".join("#" + channel.name for channel in hidden))
+        if dropped:
+            changed.append("[ONBOARDING] Removed deleted roles from the answers: " + ", ".join(dropped))
     except discord.Forbidden:
         failed.append("[ONBOARDING] Missing permission to edit Discord onboarding default channels.")
     except discord.HTTPException as error:

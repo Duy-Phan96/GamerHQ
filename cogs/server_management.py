@@ -1676,19 +1676,23 @@ class ProgressionBackView(Menu):
         )
 
 
+def _used_sources(config):
+    """``communityEvent`` stays stored but pays nothing: every event uses lfgParticipation."""
+    return {key: value for key, value in (config.get('xpSources') or {}).items() if key != 'communityEvent'}
+
+
 def _progression_sources_text(config):
     from services.progression_board import limit_text
     labels = {
         'voice': '🎙️ Voice',
         'chat': '💬 Chat',
-        'lfgParticipation': '🤝 LFG Participation',
+        'lfgParticipation': '🤝 Event Participation',
         'eventHost': '🎤 Event Host',
-        'communityEvent': '📅 Community Event',
         'tournamentParticipation': '🏆 Tournament Participation',
         'tournamentWin': '🥇 Tournament Win',
     }
     lines = ['# ⚡ XP Sources', 'Choose a source to edit or enable/disable it.', '']
-    for key, source in (config.get('xpSources') or {}).items():
+    for key, source in _used_sources(config).items():
         state = '🟢' if source.get('enabled') else '⚪'
         detail = f"{int(source.get('xp', 0))} XP"
         if key == 'voice':
@@ -1704,7 +1708,7 @@ def _progression_sources_text(config):
 class ProgressionSourceSelect(discord.ui.Select):
     def __init__(self, config):
         options = []
-        for key, value in (config.get('xpSources') or {}).items():
+        for key, value in _used_sources(config).items():
             options.append(discord.SelectOption(
                 label=key[:100],
                 value=key,
@@ -2785,6 +2789,7 @@ class ServerTemplatesView(Menu):
         await interaction.response.defer(ephemeral=True)
         try:
             draft = await templates.preview(self.guild, interaction.user, template, interaction.client)
+            await templates.add_onboarding_follow_up(self.guild, draft)
         except (ServerMessageError, discord.HTTPException, TimeoutError, ValueError):
             return await interaction.edit_original_response(content='The setup preview could not be verified. Open a fresh preview to try again.', view=self)
         view = TemplatePreviewView(self.guild, self.admin_id, draft)

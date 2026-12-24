@@ -515,9 +515,9 @@ def planned_rewards(config, roles):
 SOURCE_BALANCE = {
     'chat': (({'xp': 3, 'cooldownMinutes': 5}, {'xp': 2, 'cooldownMinutes': 10}),
              {'xp': 3, 'cooldownMinutes': 10}),
-    'lfgParticipation': (({'xp': 25},), {'xp': 40}),
+    # Owner 2026-12-24: one value for every event (before: 40, official events 75).
+    'lfgParticipation': (({'xp': 25}, {'xp': 40}), {'xp': 50}),
     'eventHost': (({'xp': 40},), {'xp': 50}),
-    'communityEvent': (({'xp': 50},), {'xp': 75}),
 }
 # Daily limits GamerHQ or the Skill shipped. Owner 2026-12-24: no daily limits, so
 # these are lifted. A limit equal to one award is what the Skill fills in when a
@@ -526,9 +526,8 @@ SOURCE_BALANCE = {
 SHIPPED_LIMITS = {
     'voice': (180, 120),
     'chat': (120, 40, 30),
-    'lfgParticipation': (125, 80),
+    'lfgParticipation': (125, 80, progression_board.NO_DAILY_LIMIT),
     'eventHost': (120, 100),
-    'communityEvent': (100, 150),
     'tournamentParticipation': (75,),
     'tournamentWin': (100,),
 }
@@ -575,6 +574,10 @@ def planned_policy(config):
     if dailies is not None:
         sources[progression_dailies.SOURCE] = dailies
         notes.append(f'[XP] Dailies on: {progression_dailies.TASK_XP} XP per daily task plus bonus')
+    # Tried on Staging 2026-12-24 (#806) and dropped the same day: time in an event
+    # voice is normal Voice XP. Only that stored entry is removed; XP already earned stays.
+    if sources.pop('eventVoice', None) is not None:
+        notes.append('[XP] Removed the extra XP for time in the event voice')
     for item in achievements:
         if item.get('id') == 'server-booster' and item.get('repeatable') is False:
             item['repeatable'] = True
@@ -746,8 +749,8 @@ def _safe(value, limit=100):
 
 HIDDEN_NOTE = ('-# There are also hidden achievements to discover. '
                'We are working on more and better achievements.')
-LEGEND_NOTE = ('-# There are also hidden achievements to discover. Found one? It is celebrated here, '
-               'but never how. Collect every achievement for **GamerHQ Legend**.')
+LEGEND_NOTE = ('-# There are also hidden achievements to discover. Found one? You see it in '
+               '**My Progression** → **My Achievements**. Collect every achievement for **GamerHQ Legend**.')
 
 
 def hidden_note(config):

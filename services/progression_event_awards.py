@@ -102,7 +102,9 @@ async def award_confirmed_occurrence(bot, guild, evidence, *, not_before, now=No
         if member is None or member.bot or member.guild.id != guild.id:
             skipped.append(member_id)
             continue
-        sources = [("participant", "communityEvent" if evidence.official else "lfgParticipation")]
+        # Owner 2026-12-24: an event is an event. Official events give the same XP; the
+        # Skill's separate ``communityEvent`` source is no longer used.
+        sources = [("participant", "lfgParticipation")]
         if evidence.confirmed_host_id == member_id:
             sources.append(("host", "eventHost"))
         failed = False

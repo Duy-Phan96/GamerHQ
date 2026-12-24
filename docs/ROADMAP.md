@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc60` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc61` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC61 `1.0.0-beta.2-rc61` | 2026-12-24 | Every event gives 50 XP, hidden achievements are not posted publicly, collab search cards in `#streamer-lounge`, new channels become default channels again, languages, Dailies and XP history in the Web API | Host-only on RC60; [snapshot](development/RC61_RELEASE_SNAPSHOT.md) |
 | RC60 `1.0.0-beta.2-rc60` | 2026-12-24 | Counting follows the owner's feedback (no fixed end, same number twice is a mistake, rules posted daily); old LFG roles removed, rank steps IV–I | Host-only on RC59; [snapshot](development/RC60_RELEASE_SNAPSHOT.md) |
 | RC59 `1.0.0-beta.2-rc59` | 2026-12-24 | No daily XP limits, Say Thanks on member cards and profiles, languages and game on events, 🎲 MINIGAMES with Counting, Top 100 Legends | Host-only on RC58; [snapshot](development/RC59_RELEASE_SNAPSHOT.md) |
 | RC58 `1.0.0-beta.2-rc58` | 2026-12-24 | For the website gamerhq.app: own achievement collection, links to game channels, weekly game night vote with the result in `#staff-suggestions` | Host-only on RC57; [snapshot](development/RC58_RELEASE_SNAPSHOT.md) |
@@ -73,10 +74,10 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **Old LFG roles and rank steps IV–I** (owner 2026-12-24): Production still has 48 🔔 … LFG roles without a registration, so Apply Template never deleted them and 17 role slots are missing for the steps. The next Apply Template deletes them and creates the steps.
-- **One announcement for the releases of 2026-12-24** (owner): RC57 to RC59 together in the evening.
+- **One announcement for the releases of 2026-12-24** (owner): RC57 to RC61 together in the evening.
 - **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** work on Staging. Fixed 2026-12-24: moderators without Administrator see private rooms too (Staging check of this part open).
-- **Default channels for new members** (found with RC59 on Production 2026-12-24): Apply Template could not add `#counting`. The reason was hidden; the report now names it. Next: read it after the next Apply Template and fix the cause.
+- **Default channels for new members** (found with RC59 on Production 2026-12-24): Apply Template could not add `#counting`. Causes found: on Staging a default channel hidden from @everyone, on Production a game answer in the onboarding questions with a deleted role. Fixed with RC61; check on Production after Apply Template.
+- **Top 100 Legends for the app** (app project 2026-12-24, no hurry): return the list over the public API; the app shows sample data until then.
 
 ### Shipped in RC38 (2026-12-20)
 
@@ -98,14 +99,13 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | **Staging like the real server** (owner 2026-12-23, not urgent): create the current games, channels and roles in the Staging Discord | #762 (startup fix) | Startup fix in develop, Discord steps not confirmed | Staging last showed 45 games, the curated list has 142. Owner clicks: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Done when the Staging games, channels and roles match the current template |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
-| Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Concept, nothing built | Search cards may start empty, no pilot first. [Notes](#streamer-collaborations) |
+| Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Search cards in develop (first version); German area later | After the release: **Apply Template** (button in the pinned streamer guide). [Notes](#streamer-collaborations) |
 | Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Live with RC57 | Owner: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
 | Now | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | Progression 0.8.0 | Live with RC57 | [Notes](#remove-the-level-cap) |
 | Now | **XP without daily limits** (owner 2026-12-24) | #791 | Live with RC59 | After the release: **Apply Template**. [Notes](#xp-without-daily-limits) |
-| Planned | **More varied event XP** (owner 2026-12-24): XP for time in the event voice | — | Not started | [Notes](#xp-without-daily-limits) |
 | Now | **Top 100 Legends** by XP (owner 2026-12-24) | builds on #785 | Live with RC59 | [Notes](#top-100-legends) |
 | Now | **Languages and game on events and streams** (owner 2026-12-24): flags for the main and an optional second language | related: #415 | Live with RC59 | [Notes](#languages-and-game-on-events) |
 | Now | **Say Thanks from profiles and member cards** (owner 2026-12-24) | — | Live with RC59 | After the release: **Apply Template** for the text in `#xp-progression`. [Notes](#say-thanks-from-profiles) |
@@ -161,7 +161,8 @@ Owner wish 2026-12-24: the "max XP/day" limits feel restrictive. This is separat
 - **Built 2026-12-24, Staging check open:** no daily limit for voice, chat, events and Say Thanks, and the event XP accepted on 2026-12-22 (40 / 50 / 75) also where the server still had 25 / 40 / 50. **Apply Template** changes the values once and renews `#xp-progression`. Host-only, no Skill release. Details: [progression.md](skills/progression.md#xp-balance-on-gamerhq-2026-12-22-no-daily-limits-since-2026-12-24).
 - Same patch: the words "(no limit)" after *level* leave `#xp-progression`; *Legend · Level 100+* is enough. Announce it in the one collected announcement at the end of 2026-12-24, not per release (owner 2026-12-24).
 - The time windows (XP per 10 minutes) and the spam protection stay. If someone exploits the missing limits, fix that case then.
-- **Next, not started:** more varied event XP, for example per 10 minutes or per full hour in the event voice. Open: the amounts, and whether they replace or add to the fixed amount per event.
+- **No extra XP for time in the event voice** (owner 2026-12-24, after seeing it on Staging): an event gives its fixed XP, time in any voice channel is normal Voice XP. Built in #806 and removed again, never released. **Apply Template** removes the entry on Staging.
+- **One value for every event** (owner 2026-12-24): 50 XP for taking part, also in official events (before 40 and 75); hosts get 50 XP on top. In `develop`, Staging check open; after the release: **Apply Template**.
 
 ## Top 100 Legends
 
@@ -180,7 +181,7 @@ Owner wish 2026-12-24: GamerHQ is international, and some streamers only stream 
 - Events and streamers get a main language and optionally a second one, shown as flags (for example 🇬🇧 or 🇬🇧 🇩🇪). Usually one flag.
 - Show them in `#event-calendar`, on event cards and in the streamer schedule; elsewhere where it helps.
 - Show the game there too. The calendar and Discord's event list already show it when it is filled in, so ask for it clearly when creating an event and check that no view leaves it out.
-- Built 2026-12-24: **Preview** → **Game & Language** in the event builder and *Stream languages* on the streamer card; official events use the card of their streamer until they have their own choice. Not yet: flags on the website (public API unchanged).
+- Built 2026-12-24: **Preview** → **Game & Language** in the event builder and *Stream languages* on the streamer card; official events use the card of their streamer until they have their own choice. The Web API returns the languages of events and streamer cards. Not yet: flags on the website.
 - Related: spoken language for temporary voice (#415). Use one shared list of languages (`services/event_languages.py`). No language set means no flag.
 
 ## Say Thanks from profiles
@@ -207,6 +208,7 @@ Owner vision 2026-12-24: all income goes back into the community, and everyone c
 
 - A text channel such as `#gamerhq-vision` explains the idea.
 - 💜 SUPPORT GAMERHQ shows how much has been donated and the current balance of the community account.
+- The website shows the vision, the donations and the fund too (see [Website](#website)).
 - **Phase 1:** community events and giveaways.
 - **Phase 2:** moderators, event managers and other helpers get something for the work they really do. No fixed amount; it is appreciation, not a wage.
 - **Later:** members decide together what the money is used for.
@@ -240,7 +242,7 @@ Owner decision 2026-12-22 ([concept](https://claude.ai/artifact/5fP8HG5AYo2WYdja
 
 ## Streamer collaborations
 
-Owner idea 2026-12-23, extends the [Streamer Hub](STREAMER_HUB.md). Concept only; nothing is built.
+Owner idea 2026-12-23, extends the [Streamer Hub](STREAMER_HUB.md). The search cards are built (first version), the rest is a concept.
 
 What the owner wants:
 
@@ -257,14 +259,19 @@ Owner decisions 2026-12-24:
 - **No manual pilot first.** The search cards may start empty; the first streamers are told that they are the first.
 - **The German area comes later**, when the time is right. Its timing and channels are still open.
 
+Built as the simplest version (choices by Claude, the owner can change them): **Find Collab Partners** in the pinned
+`#streamer-lounge` post opens a form; the card is a post in that forum with the tag *Collab*. The project has its
+own stream language (owner 2026-12-24), suggested from the Streamer Card. The usual viewers are part of the idea text, no tiers. No expiry date, no project channel, no clip rules. See
+[Streamer Hub](STREAMER_HUB.md#collab-search-cards).
+
 Proposals, **not confirmed by the owner**:
 
-- A form for the search card (size, team size, games, language, length, times, clip consent), cards that expire, a private project channel.
+- Size tiers, clip consent on the card, cards that expire, a private project channel.
 - Clips only with a yes from every streamer involved, recorded per project.
 
 Decide before building the German area: [ROLE_SETTINGS.md](ROLE_SETTINGS.md) still defines GamerHQ as an English-language server without a language setting. A German area changes that rule.
 
-Open: when the search cards are built, size ranges, minimum age, who looks after the projects.
+Open: size ranges, minimum age, who looks after the projects.
 
 ## Admin UX simplification
 
@@ -314,7 +321,7 @@ Goal (owner 2026-12-23): after signing in with Discord, members can do on the we
 they can do on the server, perhaps more. Code: `Duy-Phan96/gamerhq-web` (guide there:
 `docs/WEBSITE.md`); the bot side is [public-api.md](public-api.md), server and switches are
 [WEBSITE_SERVER.md](WEBSITE_SERVER.md). [gamerhq.app](https://gamerhq.app) is
-public since 2026-12-23, connected to the Production bot (RC56). New versions run on Staging first,
+public since 2026-12-23, connected to the Production bot. New versions run on Staging first,
 until the owner has tested them.
 
 | Part | Status |
@@ -323,8 +330,7 @@ until the owner has tested them.
 | Sign-in with Discord, own progress, profile with games and member card | Live 2026-12-23 |
 | Events, requests, faster saving, member cards, looking for players now (#764, #766, #769–#771) | Live 2026-12-23 |
 
-Next (owner 2026-12-23): the first update. All four are built; the owner tests them on Staging, then
-a bot release and a website release bring them to Production:
+First update (owner 2026-12-23), live since 2026-12-24 with bot RC59:
 
 1. **Game pages**: one page per game with players, next events and the link to its channel.
 2. **Achievement gallery**: all achievements with the own progress and what is missing for the next rank.
@@ -334,8 +340,10 @@ a bot release and a website release bring them to Production:
 Later (owner 2026-12-23, "with time"): show *looking for players now* in more places. The start
 page and the game pages already do; open is a place in Discord, for example the game's channel.
 
-Built 2026-12-24, next for Staging (gamerhq-web PR 101, website only, no bot change):
+Also live since 2026-12-24 (website only, no bot change):
 
+- **Calmer look** after Material Design 3 with a night mode switch, and the new GamerHQ brand
+  (owner 2026-12-24).
 - **Achievement pictures and progress bars** (owner 2026-12-23): every achievement has its own
   picture and a progress bar. The website matches pictures by name; a renamed or new
   achievement shows the picture of its category until one is drawn.
@@ -345,16 +353,28 @@ Built 2026-12-24, next for Staging (gamerhq-web PR 101, website only, no bot cha
   voting for the server (owner 2026-12-24). Voting and changing the vote was tested on Staging
   on 2026-12-24.
 
-Planned, not started (owner 2026-12-23): **streamer application page**. Streamers apply themselves
-through one link that the owner can promote. The page belongs to an applications area on the
-website. Open questions:
+Live since 2026-12-24 (gamerhq-web PR 106, no bot change): **streamer application
+page** at gamerhq.app/streamers/apply (owner 2026-12-23), one link the owner can promote. Applying
+needs a Discord sign-in and server membership, as with **Apply as Streamer**; the application opens
+the same private ticket. No e-mail addresses are collected (owner 2026-12-24).
 
-- Consent in the form that GamerHQ may contact the streamer by e-mail: a suggestion, the owner
-  has not decided.
-- Applying without a Discord account or server membership. Today **Apply as Streamer** and the
-  website requests need both. If e-mail addresses are collected, the privacy page has to cover it.
+Planned, not started (owner 2026-12-24):
 
-Still open from the first proposal: Dailies and XP history, editing the own streamer card.
+- **Application page for the other roles**: casters, event managers and moderators are always
+  wanted, so they get what streamers have at gamerhq.app/streamers/apply. The website requests
+  can already send a team application for every position that is open in Discord.
+- **Vision and open finances on the website**: the community account, the donations and the shared
+  fund are shown on the website too. The idea is described under
+  [GamerHQ vision and open finances](#gamerhq-vision-and-open-finances). Before anything is built,
+  settle with the owner: legal and tax questions (no business is registered yet), the legal
+  notice, the payment provider, and which figures are shown.
+
+Next: language flags for events and streamers, once the public API provides them (#801).
+
+In work (2026-12-24): **Dailies and XP history** on the website. The bot side is built (#819), the
+website side follows.
+
+Still open from the first proposal: editing the own streamer card.
 Not planned: Discord messages on the website; a link opens Discord in a new tab (owner 2026-12-23).
 
 ## How to use this file (for people and AI agents)
