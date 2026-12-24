@@ -4,24 +4,28 @@ Owner idea 2026-12-24: a category for small community games. First game: **Count
 
 ## Counting (`#counting`)
 
-Members count up together, one number per message, up to **1,000**.
+Members count up together, one number per message, as far as they get. There is no end.
 
 | Situation | What happens |
 | --- | --- |
 | Next number, nothing else in the message | ✅ (💯 at every hundred) |
 | Wrong number | 💥 back to 0, next number is **1** |
 | Same member twice in a row | 💥 back to 0 |
-| The current number again within 5 seconds (two people typed at once) | ⏱️, no reset |
+| Two people send the same number | The second one is wrong: 💥 back to 0 (owner 2026-12-24) |
+| A member's number arrives just before the bot's own same number | The member counts, the bot deletes its number |
 | Any number except 1 while the count is 0 | 1️⃣, no reset |
 | Last number deleted or edited | The bot says once which number is next |
 | Text, pictures, "12 lol" | Ignored |
-| **1,000** | Bot celebrates, says a gift follows, new round starts with 1; private note in `#server-log` |
+| **1,000**, 2,000, … | Bot celebrates, the count goes on; private note in `#server-log` |
 
 - The bot counts along three times a day, at one random time in each third of 08:00–22:00 UTC.
-  It never counts twice in a row, waits when nobody has counted since, and leaves the
-  1,000 to a member.
+  It never counts twice in a row, waits when nobody has counted since, and leaves
+  every full thousand to a member.
+- The rules are pinned and posted again once a day (from 16:00 UTC), because a pin gets
+  overlooked. Yesterday's copy is deleted. No new post when nobody wrote since the last one.
 - Numbers written while the bot was offline are read afterwards and count normally.
-- The bot decides nothing about the gift. The team chooses and announces it.
+- The public texts do not mention a gift (owner 2026-12-24). The staff note at every full
+  thousand reminds the team that a surprise would fit.
 
 ## Owner setup
 

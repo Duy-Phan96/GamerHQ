@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - **XP for time in the event voice** (owner 2026-12-24): members who joined an event get 5 XP for every 10 minutes in its voice channel or meeting place, plus 20 XP once per session after about an hour. On top of Voice XP and the fixed event XP; at least two participants, not deafened, no daily limit. **Apply Template** adds the source once and renews `#xp-progression`; under **XP Sources** (`eventVoice`) it can be changed or turned off. Needs Say Thanks turned on, which measures the time. Host-only, no role or channel change, no database migration.
+- **Counting: owner feedback** (2026-12-24): when two members send the same number, the second one is wrong and the count starts over. No fixed end any more: every full thousand is celebrated and the count goes on; the texts say "Let's see how far we can get" instead of promising a gift. The rules are posted again once a day (yesterday's copy is removed, the pinned one stays).
 - **Private temporary voice**: the voice controls (`/voice manage`, **Manage Voice**) get **Make Private** / **Make Public**. A private room is hidden for everyone except the owner, people inside, staff and invited players; **Invite a player** gives access in a private room. Make Public restores the saved permissions. Guide `35-private-voice.md`.
 
 ## [1.0.0-beta.2-rc59] - 2026-12-24
