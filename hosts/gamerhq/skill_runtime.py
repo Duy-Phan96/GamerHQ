@@ -264,7 +264,7 @@ class GamerHQSkillRuntime:
             ),
             logger=logging.getLogger(f"gamerhq.skill.{skill_id}"),
             resources=GamerHQManagedResources(guild=guild, skill_id=skill_id, permissions=permissions, policy=policy,
-                user_lookup=getattr(self.bot, "fetch_user", None), voice_on_demand=on_demand_voice,
+                voice_on_demand=on_demand_voice,
                 voice_join_authorized=explicit_voice_join, voice_observations=self.event_voice_observations,
                 direct_invites_enabled=direct_invites,
                 voice_join_actor=_MANAGEMENT_ACTOR.get() if explicit_voice_join() else None,

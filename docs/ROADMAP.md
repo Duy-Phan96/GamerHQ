@@ -182,7 +182,7 @@ Owner wish 2026-12-24: GamerHQ is international, and some streamers only stream 
 - Events and streamers get a main language and optionally a second one, shown as flags (for example 🇬🇧 or 🇬🇧 🇩🇪). Usually one flag.
 - Show them in `#event-calendar`, on event cards and in the streamer schedule; elsewhere where it helps.
 - Show the game there too. The calendar and Discord's event list already show it when it is filled in, so ask for it clearly when creating an event and check that no view leaves it out.
-- Built 2026-12-24: **Preview** → **Game & Language** in the event builder and *Stream languages* on the streamer card; official events use the card of their streamer until they have their own choice. The Web API returns the languages of events and streamer cards. Not yet: flags on the website.
+- Built 2026-12-24: **Preview** → **Game & Language** in the event builder and *Stream languages* on the streamer card; official events use the card of their streamer until they have their own choice. The Web API returns the languages of events and streamer cards; the website shows them as flags.
 - Related: spoken language for temporary voice (#415). Use one shared list of languages (`services/event_languages.py`). No language set means no flag.
 
 ## Say Thanks from profiles
@@ -324,8 +324,10 @@ Goal (owner 2026-12-23): after signing in with Discord, members can do on the we
 they can do on the server, perhaps more. Code: `Duy-Phan96/gamerhq-web` (guide there:
 `docs/WEBSITE.md`); the bot side is [public-api.md](public-api.md), server and switches are
 [WEBSITE_SERVER.md](WEBSITE_SERVER.md). [gamerhq.app](https://gamerhq.app) is
-public since 2026-12-23, connected to the Production bot. New versions run on Staging first,
-until the owner has tested them.
+public since 2026-12-23, connected to the Production bot. New versions run on Staging first.
+Since 2026-12-24 the website session starts the Staging and the Production run itself, tests in
+between and reports to the owner (`docs/WEBSITE_RELEASE.md` in gamerhq-web). This is for the
+website only, not for bot releases.
 
 | Part | Status |
 | --- | --- |
@@ -361,13 +363,25 @@ page** at gamerhq.app/streamers/apply (owner 2026-12-23), one link the owner can
 needs a Discord sign-in and server membership, as with **Apply as Streamer**; the application opens
 the same private ticket. No e-mail addresses are collected (owner 2026-12-24).
 
-Built 2026-12-24, next for Staging (website only, no bot change):
+Live since 2026-12-24:
 
 - **Application page for the other roles** (owner 2026-12-24, gamerhq-web PR 109): casters, event
   managers and moderators apply at gamerhq.app/team, the same way as streamers. Only positions that
   are open in Discord can be picked.
-- **Language flags** (gamerhq-web PR 108) in the calendar, the event lists and on the streamer
-  cards. They appear as soon as the public API returns the languages (#801).
+- **Dailies and XP history** (gamerhq-web PR 110, #819) for signed-in members, with RC61.
+- **Language flags** (gamerhq-web PR 108, #801) in the calendar, the event lists and on the
+  streamer cards, with RC61. A flag shows once the host or the streamer has set a language.
+
+Built 2026-12-24, waiting for a bot release:
+
+- **News page** gamerhq.app/news (owner 2026-12-24, gamerhq-web PR 113) with the owner's
+  announcements that were sent through the bot. The links to it appear with
+  `/public/v1/news` (RC62).
+- **Top 100 Legends** (gamerhq-web PR 113) for signed-in members: place, name and level. The link
+  under *Your progress* appears with `/public/v1/me/legends` (RC62). Members who hide their card
+  are listed without their name. The app still has to show both.
+- **Editing the own streamer card** (gamerhq-web PR 114, #831), the last item of the first proposal.
+  Staging check open for the website and the bot; needs a bot release after RC62.
 
 Planned, not started (owner 2026-12-24):
 
@@ -377,18 +391,8 @@ Planned, not started (owner 2026-12-24):
   settle with the owner: legal and tax questions (no business is registered yet), the legal
   notice, the payment provider, and which figures are shown.
 
-In work (2026-12-24): **Dailies and XP history** on the website. The bot side is built (#819), the
-website side follows.
-
-Built 2026-12-24, Staging check open: **Top 100 Legends and news for the app and the website**
-(`/public/v1/me/legends`, `/public/v1/news`, see [public-api.md](public-api.md)). Legends show place,
-name and level to signed-in members only; news are the announcements sent through the bot.
-Host-only. The app and the website still have to show them.
-
-In work (2026-12-24): **editing the own streamer card** on the website, the last item of the first
-proposal. The bot side is built (`/public/v1/me/streamer-card`), the website side follows.
-
-Not planned: Discord messages on the website; a link opens Discord in a new tab (owner 2026-12-23).
+Not planned: Discord messages on the website; a link opens Discord in a new
+tab (owner 2026-12-23). The only exception is the news page above.
 
 ## How to use this file (for people and AI agents)
 
