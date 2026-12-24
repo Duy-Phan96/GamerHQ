@@ -37,7 +37,8 @@ Then on the GamerHQ Discord server: `/server manage` → **Update Server** → *
 - [x] Staging: Monster Hunt card, **Hit**, `/hit`, texts (a beaten monster only locally with Progression 0.8.0)
 - [x] Staging: member leaves the server, event card goes from 2/5 to 1/5 within a minute
 - [x] Staging: private room, invite answer, Private/Public display, moderators see private rooms
-- [ ] Staging: Apply Template renews the text in `#manage-voice`
+- [x] Staging 16:49 UTC: Apply Template renews the text in `#manage-voice` (0 failed)
+- [ ] Staging: Event Manager healthy again after a player left (fix 837, found by the self-test)
 - [ ] `RELEASE_RESULT ACTIVE`
 - [ ] Production after Apply Template: `#monster-hunt` with a card, new text in `#manage-voice`
 
