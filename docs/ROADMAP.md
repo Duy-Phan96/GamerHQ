@@ -181,7 +181,7 @@ Owner wish 2026-12-24: GamerHQ is international, and some streamers only stream 
 - Events and streamers get a main language and optionally a second one, shown as flags (for example 🇬🇧 or 🇬🇧 🇩🇪). Usually one flag.
 - Show them in `#event-calendar`, on event cards and in the streamer schedule; elsewhere where it helps.
 - Show the game there too. The calendar and Discord's event list already show it when it is filled in, so ask for it clearly when creating an event and check that no view leaves it out.
-- Built 2026-12-24: **Preview** → **Game & Language** in the event builder and *Stream languages* on the streamer card; official events use the card of their streamer until they have their own choice. Not yet: flags on the website (public API unchanged).
+- Built 2026-12-24: **Preview** → **Game & Language** in the event builder and *Stream languages* on the streamer card; official events use the card of their streamer until they have their own choice. The Web API returns the languages of events and streamer cards. Not yet: flags on the website.
 - Related: spoken language for temporary voice (#415). Use one shared list of languages (`services/event_languages.py`). No language set means no flag.
 
 ## Say Thanks from profiles
