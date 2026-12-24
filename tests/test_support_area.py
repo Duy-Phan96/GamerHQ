@@ -131,6 +131,20 @@ class TextTests(unittest.TestCase):
                 self.assertNotIn('follow soon', support_area.promotion_text())
                 self.assertIsNone(support_area.link_view('donations'))
 
+    def test_follow_us_is_hidden_without_links(self):
+        with patch('services.streamer_reach.links', return_value={}):
+            self.assertNotIn('Follow us', support_area.promotion_text())
+            self.assertFalse([b for b in support_area.link_view('promotion').children if b.label.startswith('Follow')])
+
+    def test_follow_us_shows_known_channels_in_their_own_row(self):
+        found = {'twitch': 'https://www.twitch.tv/gamerhq', 'youtube': 'https://www.youtube.com/@gamerhq'}
+        with patch('services.streamer_reach.links', return_value=found):
+            self.assertIn('## 📣 Follow us', support_area.promotion_text())
+            buttons = [b for b in support_area.link_view('promotion').children if b.label.startswith('Follow')]
+            self.assertEqual([(b.label, b.url, b.row) for b in buttons],
+                             [('Follow on Twitch', found['twitch'], 1), ('Follow on YouTube', found['youtube'], 1)])
+            self.assertIsNone(support_area.link_view('donations'))
+
     def test_shipped_links_file_is_valid(self):
         raw = json.loads(support_area.LINKS.read_text(encoding='utf-8'))
         self.assertIn('donations', raw)
@@ -272,3 +286,19 @@ class ThanksTests(Base):
         member = Member(self.guild, 1, True)
         with patch.object(support_area, 'channel', return_value=None):
             self.assertIsNone(await support_area.thank_booster(member, 'message:12'))
+
+
+class FollowPublishTests(Base):
+    async def test_new_channel_links_update_the_board_once(self):
+        upsert = AsyncMock(side_effect=lambda target, *, setting_key, **_: db.set_setting(setting_key, '1'))
+        with patch.object(support_area, 'channel', return_value=object()), \
+             patch('services.feature_guides.render', side_effect=lambda guild, text: text), \
+             patch('services.server_service.upsert_fixed_message', upsert):
+            with patch('services.streamer_reach.links', return_value={}):
+                self.assertTrue(await support_area.publish(self.guild, 'server-promotion'))
+                self.assertFalse(await support_area.publish(self.guild, 'server-promotion'))
+            for url in ('https://www.twitch.tv/gamerhq', 'https://www.twitch.tv/gamerhq2'):
+                with patch('services.streamer_reach.links', return_value={'twitch': url}):
+                    self.assertTrue(await support_area.publish(self.guild, 'server-promotion'))
+                    self.assertFalse(await support_area.publish(self.guild, 'server-promotion'))
+        self.assertEqual(upsert.await_count, 3)

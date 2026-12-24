@@ -5,7 +5,9 @@ owner now wants a category of its own with three public, read-only channels:
 
 - ``#server-boosters``: why boosting helps ("help us hit 14 boosts" for a custom
   invite link), live boost count and the rewards (2,500 XP per boost, VIP role).
-- ``#vote-for-gamerhq`` (key ``server-promotion``): vote for GamerHQ on server lists (link buttons).
+- ``#vote-for-gamerhq`` (key ``server-promotion``): vote for GamerHQ on server lists (link buttons)
+  and **Follow us** with GamerHQ's Twitch, TikTok and YouTube (owner 2026-12-24), hidden until
+  ``data/support/gamerhq_channels.json`` holds the links.
 - ``#donations``: donation buttons. Payment (PayPal, card) is not set up yet; the
   channel says so until links exist in ``data/support/links.json``.
 
@@ -44,6 +46,7 @@ HEADERS = {
 LINKS = Path(__file__).resolve().parents[1] / 'data' / 'support' / 'links.json'
 # Discord: Level 3 (14 boosts) unlocks a custom invite link (vanity URL).
 VANITY_GOAL = 14
+FOLLOW_EMOJI = {'twitch': '🟣', 'tiktok': '🎵', 'youtube': '▶️'}
 VIP_NAME = 'VIP'
 VIP_COLOUR = 0xF47FFF
 REASON = 'GamerHQ SUPPORT GAMERHQ: VIP while boosting'
@@ -177,13 +180,21 @@ def links(section):
     return result[:5]
 
 
+def follow_links():
+    """Buttons for GamerHQ's own channels; the same validated file as Get Featured."""
+    from services import streamer_reach
+    return [{'label': f'Follow on {streamer_reach.NAMES[name]}', 'url': url, 'emoji': FOLLOW_EMOJI[name]}
+            for name, url in streamer_reach.links().items()]
+
+
 def link_view(section):
-    items = links(section)
-    if not items:
+    rows = [links(section), follow_links() if section == 'promotion' else []]
+    if not any(rows):
         return None
     view = discord.ui.View(timeout=None)
-    for item in items:
-        view.add_item(discord.ui.Button(label=item['label'], url=item['url'], emoji=item['emoji']))
+    for row, items in enumerate(rows):
+        for item in items:
+            view.add_item(discord.ui.Button(label=item['label'], url=item['url'], emoji=item['emoji'], row=row))
     return view
 
 
@@ -225,6 +236,9 @@ def promotion_text():
         lines += ['', '-# Vote links follow soon.']
     else:
         lines += ['', '-# Most lists let you vote again every 12 to 24 hours.']
+    if follow_links():
+        lines += ['', '## 📣 Follow us',
+                  'Follow GamerHQ outside Discord too. Every follow helps new players find us.']
     return '\n'.join(lines)
 
 
@@ -262,6 +276,8 @@ async def publish(guild, name, *, force=False):
         return False
     content = render(guild, text(guild, name))
     buttons = links(section(name)) if section(name) else []
+    if name == 'server-promotion':
+        buttons = buttons + follow_links()
     digest = hashlib.sha256((content + json.dumps(buttons, sort_keys=True)).encode()).hexdigest()
     if not force and db.get_setting(hash_key(guild, name)) == digest and db.get_setting(message_key(guild, name)):
         return False

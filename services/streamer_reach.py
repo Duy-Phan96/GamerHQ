@@ -41,7 +41,8 @@ def links():
 
 
 def _named(found, platforms):
-    return ' and '.join(f'[{NAMES[name]}](<{found[name]}>)' for name in platforms if name in found)
+    # The links themselves are in #vote-for-gamerhq (Follow us, owner 2026-12-24).
+    return ' and '.join(NAMES[name] for name in platforms if name in found)
 
 
 def options():

@@ -143,6 +143,8 @@ def guide_text(guild):
         ('flip a coin or roll dice', counting.channel(guild, coin_and_dice.CHANNEL))) if game]
     minigames = f'- **Minigames:** {", ".join(games)}.\n' if games else ''
     manage = f'manage it in **{voice_board.mention}**' if voice_board else 'manage it with `/voice manage`'
+    from services.support_area import follow_links
+    vote = 'vote and follow us' if follow_links() else 'vote'
     return (
         '# 📘 GamerHQ Guide\n'
         f'Everything in one place. Quick answers: **{link("faq")}**.\n\n'
@@ -164,7 +166,7 @@ def guide_text(guild):
         '## 🎥 Streamers\n'
         f'Schedule in **{link("streamer-calendar")}**. You stream? **Apply as Streamer** in **{link("applications")}**.\n\n'
         '## 💜 Support GamerHQ\n'
-        f'Boost for **2,500 XP** and **VIP** in **{link("server-boosters")}**, vote in **{link("server-promotion")}**.\n\n'
+        f'Boost for **2,500 XP** and **VIP** in **{link("server-boosters")}**, {vote} in **{link("server-promotion")}**.\n\n'
         + ticket_reference(guild) + '\n\n' + guide_reference(guild) + '\n\n'
         '## 💡 More\n'
         f'- **Ideas?** Post them in **{link("suggestions")}**.\n'

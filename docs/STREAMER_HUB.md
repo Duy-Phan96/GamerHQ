@@ -101,6 +101,7 @@ Owner 2026-12-24. Code: `services/streamer_reach.py`.
 - The bot itself streams and posts nothing.
 - **Hidden until GamerHQ's own channels are known:** put the links into `data/support/gamerhq_channels.json`. Without a Twitch
   link that choice is missing; without any link the button and its text are hidden. Then **Apply Template**.
+  The guide only names the platforms; the links are in `#vote-for-gamerhq` under [Follow us](SUPPORT_AREA.md) (owner 2026-12-24).
 - Later, separate topic: how the team shows or joins a stream technically (OBS).
 
 ---
