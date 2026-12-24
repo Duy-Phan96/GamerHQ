@@ -20,6 +20,7 @@ def fixture():
         db.init_db()
         guild = MagicMock(spec=discord.Guild)
         guild.id = 1
+        guild._state = MagicMock()
         guild.me = MagicMock(spec=discord.Member)
         guild.me.id = 999
         guild.default_role = MagicMock(spec=discord.Role)
@@ -221,19 +222,37 @@ def test_policy_membership_and_ambiguity_fail_without_publication(fixture):
     asyncio.run(scenario())
 
 
-def test_uncached_or_departed_members_are_revoked_without_forgetting_their_overrides(fixture):
+@pytest.mark.parametrize("other", [False, True])
+def test_departed_members_are_revoked_by_id_without_a_user_lookup(fixture, other):
+    """2026-12-24: two-server mode refuses GET /users/{id}; the event chat stayed pending."""
     async def scenario():
         await fixture.adapter().ensure_area(**spec())
+        channel = fixture.channels[0]
+        stored = channel.test_overrides[fixture.member]
+        if other:
+            stored.attach_files = False  # set by staff, must survive
+        channel.overwrites_for.side_effect = lambda target: copy.copy(
+            stored if target.id == 50 else channel.test_overrides.get(target, discord.PermissionOverwrite()))
         fixture.guild.get_member.side_effect = lambda ident: None
+        http = fixture.guild._state.http
+        gone = lambda code: discord.NotFound(SimpleNamespace(status=404, reason="Not Found"), {"code": code, "message": "x"})
+        http.delete_channel_permissions = AsyncMock(side_effect=gone(10003))
+        http.edit_channel_permissions = AsyncMock()
         adapter = fixture.adapter()
-        with pytest.raises(TransientHostError, match="retained"):
-            await adapter.ensure_area(**spec(member_ids=()))
-        assert (await adapter.health())["state"] == "DEGRADED"
-        adapter.user_lookup = AsyncMock(return_value=fixture.member)
+        if not other:
+            with pytest.raises(discord.NotFound):  # anything but "Unknown Overwrite" stays pending
+                await adapter.ensure_area(**spec(member_ids=()))
+            assert (await adapter.health())["state"] == "DEGRADED"
+        http.delete_channel_permissions.side_effect = gone(10009)
         await adapter.ensure_area(**spec(member_ids=()))
-        assert fixture.channels[0].test_overrides[fixture.member].view_channel is None
-        adapter.user_lookup.assert_awaited_once_with(50)
         assert (await adapter.health())["state"] == "PASS"
+        if other:
+            deny = discord.Permissions(attach_files=True).value
+            assert http.edit_channel_permissions.await_args.args == (channel.id, 50, "0", str(deny), 1)
+            http.delete_channel_permissions.assert_not_awaited()
+        else:
+            assert http.delete_channel_permissions.await_args.args == (channel.id, 50)
+            http.edit_channel_permissions.assert_not_awaited()
     asyncio.run(scenario())
 
 
