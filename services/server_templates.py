@@ -246,6 +246,12 @@ async def preview(guild, owner, template, bot=None):
             draft['follow_up'] += community_forums.pending(guild)
     except Exception:
         log.debug('Forum welcome preview unavailable guild=%s', guild.id, exc_info=True)
+    from services import coin_and_dice
+    try:
+        if any(row['name'] == coin_and_dice.CHANNEL for row in structure['rows']):
+            draft['follow_up'] += coin_and_dice.pending(guild)
+    except Exception:
+        log.debug('Coin & Dice preview unavailable guild=%s', guild.id, exc_info=True)
     from services import role_dividers
     try:
         if any(row['name'] == 'choose-your-roles' for row in structure['rows']):
