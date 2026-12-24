@@ -716,12 +716,12 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
     if member.guild.id!=guild.id or member.bot:
         raise ValueError('Tickets are available to server members.')
     # Get Featured and event requests share the type and its access, but not the limits.
-    feature = bool(feature_request_data(dict(ticket_type=ticket_type, description=description)))
+    featured = bool(feature_request_data(dict(ticket_type=ticket_type, description=description)))
     async with _user_locks.setdefault((guild.id,member.id),asyncio.Lock()):
         if ticket_type == EVENT_REQUEST:
             member = event_request_member(guild, member)
             try:
-                if not feature:
+                if not featured:
                     event_request_data(description)
                 valid = ( 1 <= len(subject.encode('utf-16-le')) // 2 <= 80
                          and not any(char in subject for char in '\r\n'))
@@ -742,7 +742,7 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
         with db.connect() as conn:
             conn.execute('BEGIN IMMEDIATE')
             rows=conn.execute("SELECT * FROM support_tickets WHERE guild_id=? AND creator_discord_id=? AND ticket_type=? AND status!='CLOSED' ORDER BY id",(guild.id,member.id,ticket_type)).fetchall()
-            rows = [row for row in rows if bool(feature_request_data(dict(row))) == feature]
+            rows = [row for row in rows if bool(feature_request_data(dict(row))) == featured]
             if len(rows) >= (1 if ticket_type in TEAM_APPLICATIONS or ticket_type == EVENT_REQUEST else limit(guild)):
                 return dict(rows[0]),False
             same=next((r for r in rows if r['subject']==subject and r['description']==description and r['created_at']>=now-30),None)
@@ -752,7 +752,7 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
                     "SELECT created_at,ticket_type,description FROM support_tickets WHERE guild_id=? AND creator_discord_id=? "
                     "AND ticket_type=? AND created_at>=? ORDER BY created_at DESC",
                     (guild.id, member.id, EVENT_REQUEST, now - 7 * 86400)).fetchall()
-                recent = [row for row in recent if bool(feature_request_data(dict(row))) == feature]
+                recent = [row for row in recent if bool(feature_request_data(dict(row))) == featured]
                 if len(recent) >= 3 or (recent and recent[0]['created_at'] > now - 86400):
                     raise ValueError('Please wait before opening another request (one per day, three per week).')
             problem = creation_problem(guild, category)
