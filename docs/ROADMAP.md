@@ -72,6 +72,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Old LFG roles and rank steps IV–I** (owner 2026-12-24): Production still has 48 🔔 … LFG roles without a registration, so Apply Template never deleted them and 17 role slots are missing for the steps. The next Apply Template deletes them and creates the steps.
 - **One announcement for the releases of 2026-12-24** (owner): RC57 to RC59 together in the evening.
 - **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** work on Staging. Fixed 2026-12-24: moderators without Administrator see private rooms too (Staging check of this part open).
 

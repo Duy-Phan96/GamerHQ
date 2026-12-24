@@ -4,6 +4,7 @@
 
 - **Counting: owner feedback** (2026-12-24): when two members send the same number, the second one is wrong and the count starts over. No fixed end any more: every full thousand is celebrated and the count goes on; the texts say "Let's see how far we can get" instead of promising a gift. The rules are posted again once a day (yesterday's copy is removed, the pinned one stays).
 - **Private temporary voice**: the voice controls (`/voice manage`, **Manage Voice**) get **Make Private** / **Make Public**. A private room is hidden for everyone except the owner, people inside, staff and invited players; **Invite a player** gives access in a private room. Make Public restores the saved permissions. Guide `35-private-voice.md`.
+- **Old LFG roles** (owner 2026-12-24): **Apply Template** and **Cleanup Roles** now also find the 🔔 … LFG roles that GamerHQ no longer had on record: only with this exact name, without permissions and without members. That frees the role slots for the rank steps IV–I.
 
 ## [1.0.0-beta.2-rc59] - 2026-12-24
 
