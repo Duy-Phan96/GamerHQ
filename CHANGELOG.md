@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - **Own streamer card for the website** (owner 2026-12-23): a signed-in streamer can read and change their Streamer Card and decide whether the public website shows it, the same as in `#streamer-lounge`. No database migration. See `docs/public-api.md`.
+- **Coin & Dice, the third minigame** (owner 2026-12-24): new channel `#coin-and-dice` in 🎲 MINIGAMES with the buttons **Flip a Coin**, **Roll 1 Die** and **Roll 2 Dice**. Everyone sees the result with a picture of the coin or the dice; the newest result carries the buttons again. No XP, nothing to win or lose. **Apply Template** creates the channel. Host-only, no role change, no database migration. See `docs/MINIGAMES.md`.
 
 ## [1.0.0-beta.2-rc62] - 2026-12-24
 

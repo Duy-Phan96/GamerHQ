@@ -12,7 +12,7 @@ FROM ${BASE_IMAGE}
 USER root
 # Remove old Host sources first so deleted files cannot survive the overlay.
 RUN rm -rf /app/cogs /app/skill_runtime /app/hosts /app/skills /app/services \
-        /app/database /app/tools /app/data/games_seed.json /app/data/game_catalog_expansion.json /app/data/release_announcements /app/data/bot_posts /app/data/guides /app/data/faq /app/data/support /app/data/monsters \
+        /app/database /app/tools /app/data/games_seed.json /app/data/game_catalog_expansion.json /app/data/release_announcements /app/data/bot_posts /app/data/guides /app/data/faq /app/data/support /app/data/monsters /app/data/coin_and_dice \
         /app/bot.py /app/config.py /app/release_info.py /app/VERSION /app/CHANGELOG.md /app/BUILD_COMMIT
 
 ARG INSTALL_SKILLS=0
@@ -46,6 +46,7 @@ COPY --chown=gamerhq:gamerhq data/guides/ ./data/guides/
 COPY --chown=gamerhq:gamerhq data/faq/ ./data/faq/
 COPY --chown=gamerhq:gamerhq data/support/ ./data/support/
 COPY --chown=gamerhq:gamerhq data/monsters/ ./data/monsters/
+COPY --chown=gamerhq:gamerhq data/coin_and_dice/ ./data/coin_and_dice/
 USER gamerhq
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
