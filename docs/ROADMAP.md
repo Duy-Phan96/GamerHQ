@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc53` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc57` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,10 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC57 `1.0.0-beta.2-rc57` | 2026-12-24 | Welcome post for new members (owner switch), no level cap, buttons in the pinned posts of #discussions and #hobbies | Skill upgrade Progression 0.8.0 on RC56; [snapshot](development/RC57_RELEASE_SNAPSHOT.md) |
+| RC56 `1.0.0-beta.2-rc56` | 2026-12 | Connection for the public website gamerhq.app: sign-in, profile, events, requests, member cards, looking for players; off until the owner switches it on. Many choices saved together are faster | Host-only on RC55; [snapshot](development/RC56_RELEASE_SNAPSHOT.md); [server steps](WEBSITE_SERVER.md) |
+| RC55 `1.0.0-beta.2-rc55` | 2026-12-23 | Fix: Event Manager health no longer stuck on a deleted event whose chat channel is gone | Host-only on RC54; [snapshot](development/RC55_RELEASE_SNAPSHOT.md) |
+| RC54 `1.0.0-beta.2-rc54` | 2026-12-23 | Fix: events no longer stuck after a bot restart; no private #my-events channels (the My Events button stays); `/server manage` opens reliably; #bot-log works with the Staff role | Host-only on RC53; [snapshot](development/RC54_RELEASE_SNAPSHOT.md) |
 | RC53 `1.0.0-beta.2-rc53` | 2026-12-23 | Fix: channel checks work again with Discord's new channel types; event cards work again while one event is out of sync and show why an action failed | Host-only on RC52; [snapshot](development/RC53_RELEASE_SNAPSHOT.md) |
 | RC52 `1.0.0-beta.2-rc52` | 2026-12-22 | Clearer channel layout (one #events), Join once for recurring events, Say Thanks in fixed meeting places and event chats, release by approval | Skill upgrade Event Manager 0.1.15 on RC51; [snapshot](development/RC52_RELEASE_SNAPSHOT.md) |
 | RC51 `1.0.0-beta.2-rc51` | 2026-12-22 | XP tuning, rank steps IV–I, role sorting fixed, old LFG roles removed | Host-only on RC50; [snapshot](development/RC51_RELEASE_SNAPSHOT.md) |
@@ -66,18 +70,13 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **Buttons in the pinned posts of `#discussions` and `#hobbies`** (owner 2026-12-22, like the streamer guide): topic ideas, event and server suggestions, hobby roles and posts matching them. After the release: **Apply Template** once. Staging check open. [Details](development/COMMUNITY_FORUMS.md#buttons-in-the-welcome-posts-2026-12-23).
-- **Event Manager health after a deleted event lost its channel** (fix 2026-12-23): the Host closes the area of a chat-off event whose channel no longer exists instead of waiting for a review that no button offers. Next fix release.
-
 - **Staging closer to Production** (owner 2026-12-23): Staging startup now loads the full game library (it was stuck at 60 games). Owner clicks on Staging: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production).
 
-- **Events stuck after a bot restart** (fix 2026-12-23): a synchronization claim left by a stopped process blocked one event forever and kept Event Manager health at *requires attention*; the Host now clears such claims safely. Small, no database migration. Staging check, then next release.
-
-- **No private `#my-events` channels** (owner 2026-12-23): the **My Events** button is enough; existing channels are removed automatically. Ships with the stuck-event fix.
+- **`#xp-progression` text** (owner 2026-12-24): remove "(no limit)" after *level*; *Legend · Level 100+* is enough. Not started, next patch.
+- **Announcement for RC57** (owner 2026-12-24): goes out together with the next patch.
 
 - **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** in the voice controls. Ships with the next release.
 
-- **Rules gate and tutorial: dropped** (owner 2026-12-23): code removed; **Apply Template** deletes the two roles and `#tutorial` where they were tried (Staging). Staging check open. For accepting the rules, Discord's own Rules Screening is recommended.
 - **Website update** (owner 2026-12-23): start page after sign-in, game pages, achievement gallery and game night vote. [gamerhq.app](https://gamerhq.app) is public since 2026-12-23; Staging check of the update open. See [Website](#website).
 
 ### Shipped in RC38 (2026-12-20)
@@ -102,9 +101,9 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
-| Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Built, off until turned on | After the release: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
+| Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Live with RC57 | Owner: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
-| Now | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | Progression 0.8.0 | Built, Staging check open | Skill-upgrade release, then **Apply Template**. [Notes](#remove-the-level-cap) |
+| Now | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | Progression 0.8.0 | Live with RC57 |  [Notes](#remove-the-level-cap) |
 | Planned | **XP without daily limits, more varied event XP** (owner 2026-12-24) | — | Not started | [Notes](#xp-without-daily-limits) |
 | Planned | **Top 100 among Legends** by XP (owner 2026-12-24) | builds on #785 | Not started | [Notes](#top-100-legends) |
 | Planned | **Languages and game on events and streams** (owner 2026-12-24): flags for the main and an optional second language | related: #415 | Not started | [Notes](#languages-and-game-on-events) |

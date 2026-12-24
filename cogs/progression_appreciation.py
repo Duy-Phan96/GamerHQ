@@ -8,7 +8,7 @@ import logging
 import discord
 from discord.ext import commands, tasks
 
-from services import profile_thanks, progression_appreciation as bridge
+from services import progression_appreciation as bridge
 from services.tenant_routing import tenant_cycle
 
 log = logging.getLogger(__name__)
@@ -176,6 +176,7 @@ class ProgressionAppreciation(commands.Cog):
 
 
 async def setup(bot):
+    from services import profile_thanks
     await bot.add_cog(ProgressionAppreciation(bot))
     bot.add_dynamic_items(profile_thanks.ProfileThanksButton)
 
