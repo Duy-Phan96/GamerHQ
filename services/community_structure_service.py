@@ -139,7 +139,7 @@ def guide_text(guild):
     voice_board = temporary_voice_board(guild)
     from services import counting
     game = counting.channel(guild)
-    minigames = f'- **Minigames:** count to {counting.GOAL:,} together in **{game.mention}**.\n' if game else ''
+    minigames = f'- **Minigames:** count up together in **{game.mention}**. How far can we get?\n' if game else ''
     manage = f'manage it in **{voice_board.mention}**' if voice_board else 'manage it with `/voice manage`'
     return (
         '# 📘 GamerHQ Guide\n'
