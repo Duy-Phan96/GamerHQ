@@ -1,5 +1,6 @@
 -r requirements.txt
 pytest==9.1.1
+pytest-xdist==3.9.0
 setuptools==80.9.0
 wheel==0.45.1
 -r requirements-skills.lock
