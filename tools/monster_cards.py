@@ -360,7 +360,6 @@ def last_update():
     return (aura('#ffd75a') + mirror(limb('M320,240 C230,220 200,160 150,190', '#59d0ff', 22) + spikes(((150, 192, -100), (152, 176, -60), (160, 206, -140)), 32, '#d6f4ff'))
             + path('M290,150 L400,70 L510,150 L510,290 L400,372 L290,290 Z', '#3a4a9f') + path('M322,166 L400,110 L478,166 L478,274 L400,332 L322,274 Z', '#121a48') + path('M400,150 A72,72 0 1 1 331,202', stroke='#59d0ff', line=20) + poly([(398, 122), (398, 180), (356, 150)], '#59d0ff', 4)
             + slit(374, 214, '#ffd75a', 19, 9) + slit(426, 214, '#ffd75a', 19, 9) + path('M372,250 l9,-8 l9,8 l10,-8 l10,8 l9,-8 l9,8', stroke='#ffd75a', line=5)
-            + tag('rect', x=270, y=384, width=260, height=24, rx=12, fill='#121a48', stroke=INK, stroke_width=6) + tag('rect', x=276, y=390, width=246, height=12, rx=6, fill='#59d0ff')
             + mirror(poly([(296, 140), (258, 60), (340, 110)], '#ffd75a')) + spikes(((400, 72, 0),), 46, '#ffd75a'))
 
 
@@ -567,12 +566,15 @@ def card(monster):
     width = 58 + 34 * len(monster.rank)
     label = (tag('rect', x=26, y=24, width=width, height=74, rx=18, fill=badge, stroke='#fff', stroke_width=5)
              + f'<text x="{26 + width / 2}" y="79" font-size="50" font-weight="800" text-anchor="middle" font-family="DejaVu Sans, sans-serif" fill="#fff">{monster.rank}</text>')
+    plate = 70 + 21 * len(monster.name)
+    name = (tag('rect', x=400 - plate / 2, y=390, width=plate, height=50, rx=25, fill=INK, stroke=badge, stroke_width=4)
+            + text(400, 427, 33, monster.name, '#fff'))
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}" viewBox="0 0 {WIDTH} {HEIGHT}">'
             f'<defs><radialGradient id="sky" cx=".5" cy=".42" r=".75"><stop offset="0" stop-color="{light}"/><stop offset="1" stop-color="{dark}"/></radialGradient></defs>'
             f'<rect width="{WIDTH}" height="{HEIGHT}" fill="url(#sky)"/>{dots}'
             f'<path d="M0,372 Q200,342 400,352 T800,366 V450 H0 Z" fill="{dark}" opacity=".75"/>'
             f'<ellipse cx="400" cy="378" rx="210" ry="20" fill="{INK}" opacity=".3"/>'
-            f'{DRAWINGS[monster.key]()}{label}</svg>')
+            f'{DRAWINGS[monster.key]()}{label}{name}</svg>')
 
 
 def render(monster, browser):
