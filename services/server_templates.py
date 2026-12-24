@@ -598,6 +598,9 @@ async def apply(guild, owner, draft, bot=None):
         if 'counting' in names:
             from services import counting
             await counting.ensure(guild, bot, changed, failed, actor_id=owner.id)
+        if 'monster-hunt' in names:
+            from services import monster_hunt
+            await monster_hunt.ensure(guild, changed, failed)
         from services import channel_labels
         await channel_labels.ensure(guild, changed, failed)
         # Owner wish 2026-12-21: roles grouped under divider roles in the Discord profile.

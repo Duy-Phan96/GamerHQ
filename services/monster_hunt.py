@@ -1,0 +1,403 @@
+"""🎲 MINIGAMES → #monster-hunt (owner 2026-12-24): the community beats monster cards together.
+
+One monster at a time, rank F to SSS, the stronger the rarer. Every member can hit it
+once every two hours (button or ``/hit``); the damage is random and grows a little with
+the member's rank. When it falls, everyone who hit it gets the same XP and a new monster
+appears after a random break. Nobody loses anything and nobody is pinged.
+
+The Host keeps the game state in one setting per server and records the XP as units of
+the ``minigames`` source through ``progression.record-activity.v1``. All names and
+pictures are our own (``tools/monster_cards.py``).
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import random
+from dataclasses import dataclass
+from pathlib import Path
+
+import discord
+
+from database import db
+from services import counting
+from services.progression_board import NO_DAILY_LIMIT
+
+log = logging.getLogger(__name__)
+
+CHANNEL = 'monster-hunt'
+HEADER = '# 🐲 Monster Hunt'
+HIT_ID = 'gamerhq:monster-hunt:hit'
+COOLDOWN = 2 * 3600
+# Random break before the next monster, so nobody can wait for the exact minute.
+BREAK_MINUTES = (10, 60)
+# A card that chat has pushed up is posted again at the bottom, at most this often.
+REPOST_AFTER = 3600
+BASE_DAMAGE = (1, 6)
+LAST_HITS = 5
+SOURCE = 'minigames'
+RECORD_ACTIVITY_API = 'progression.record-activity.v1'
+# One unit is one XP: the monster's rank decides how many units are recorded.
+SOURCE_POLICY = {'enabled': True, 'xp': 1, 'dailyCap': NO_DAILY_LIMIT}
+# XP that could not be delivered (Progression off or unavailable) is tried this long.
+KEEP_REWARDS = 7 * 86400
+PICTURES = Path(__file__).resolve().parents[1] / 'data' / 'monsters'
+
+HIT, DEFEATED, RESTING, NO_MONSTER = 'hit', 'defeated', 'resting', 'no-monster'
+
+
+@dataclass(frozen=True)
+class MonsterRank:
+    chance: int  # percent, all ranks together 100
+    health: tuple[int, int]
+    xp: int
+    colour: int
+
+
+RANKS = {
+    'F': MonsterRank(30, (12, 18), 10, 0x6F8579),
+    'E': MonsterRank(22, (20, 30), 15, 0x3F9464),
+    'D': MonsterRank(17, (35, 45), 25, 0x2C8F97),
+    'C': MonsterRank(12, (55, 70), 40, 0x3A7BCB),
+    'B': MonsterRank(8, (80, 100), 60, 0x6558D6),
+    'A': MonsterRank(5, (120, 150), 90, 0x9A45C9),
+    'S': MonsterRank(3, (170, 210), 130, 0xD43A74),
+    'SS': MonsterRank(2, (240, 280), 200, 0xE3561F),
+    'SSS': MonsterRank(1, (330, 400), 300, 0xE0A013),
+}
+
+
+@dataclass(frozen=True)
+class Monster:
+    key: str
+    name: str
+    rank: str
+    line: str
+
+
+MONSTERS = (
+    Monster('lag-snail', 'Lag Snail', 'F', 'It moved. Three seconds ago.'),
+    Monster('crumb-goblin', 'Crumb Goblin', 'F', 'Lives under your keyboard and never pays rent.'),
+    Monster('cable-worm', 'Cable Worm', 'F', 'Ties knots in every cable you own.'),
+    Monster('tilt-toad', 'Tilt Toad', 'E', 'One lost round and it croaks all night.'),
+    Monster('spam-bat', 'Spam Bat', 'E', 'You have 99 new messages. All from it.'),
+    Monster('popup-imp', 'Popup Imp', 'E', 'Close it and two more appear.'),
+    Monster('queue-crab', 'Queue Crab', 'D', 'Always one place ahead of you in the queue.'),
+    Monster('cooldown-golem', 'Cooldown Golem', 'D', 'Slow, heavy and never ready when you are.'),
+    Monster('rubberband-eel', 'Rubberband Eel', 'D', 'You hit it. It was already somewhere else.'),
+    Monster('glitch-fox', 'Glitch Fox', 'C', 'Half of it is in another room.'),
+    Monster('camper-spider', 'Camper Spider', 'C', 'Has not left this corner since launch day.'),
+    Monster('rage-boar', 'Rage Boar', 'C', 'Broke three controllers this week.'),
+    Monster('crash-wolf', 'Crash Wolf', 'B', 'Howls right before you save.'),
+    Monster('overheat-salamander', 'Overheat Salamander', 'B', 'Sleeps on graphics cards.'),
+    Monster('grind-ogre', 'Grind Ogre', 'B', 'Has swung this hammer ten thousand times.'),
+    Monster('firewall-wyvern', 'Firewall Wyvern', 'A', 'Nothing gets past it. Not even friends.'),
+    Monster('blackout-owl', 'Blackout Owl', 'A', 'When it blinks, the lights go out.'),
+    Monster('desync-hydra', 'Desync Hydra', 'A', 'Three heads, three different versions of the fight.'),
+    Monster('bluescreen-kraken', 'Bluescreen Kraken', 'S', 'It drags whole evenings into the deep.'),
+    Monster('server-titan', 'Server Titan', 'S', 'Down for maintenance. Until now.'),
+    Monster('midnight-reaper', 'Midnight Reaper', 'S', 'Comes for everyone who said "one more round".'),
+    Monster('zero-day-dragon', 'Zero Day Dragon', 'SS', 'Nobody saw it coming.'),
+    Monster('packet-leviathan', 'Packet Leviathan', 'SS', 'It swallows every packet that gets lost.'),
+    Monster('error-sphinx', 'Error Sphinx', 'SS', 'Its riddle has no answer. Only a code.'),
+    Monster('last-update', 'The Last Update', 'SSS', 'Stuck at 99 percent since the beginning of time.'),
+    Monster('infinity-loop', 'Infinity Loop', 'SSS', 'It ends where it begins, and it begins again.'),
+    Monster('unpatched-one', 'The Unpatched One', 'SSS', 'Every bug that was never fixed, in one body.'),
+)
+BY_KEY = {monster.key: monster for monster in MONSTERS}
+
+
+# ---------------------------------------------------------------- state
+
+def state_key(guild):
+    return f'monster_hunt_state:{guild.id}'
+
+
+def message_key(guild):
+    return f'monster_hunt_message:{guild.id}'
+
+
+def hash_key(guild):
+    return f'monster_hunt_hash:{guild.id}'
+
+
+def load(guild):
+    """The monster (kept after its defeat until the next one), last hit per member, undelivered XP."""
+    state = dict(monster=None, next_at=0, hits={}, rewards=[])
+    try:
+        stored = json.loads(db.get_setting(state_key(guild)) or '{}')
+    except ValueError:
+        stored = {}
+    if isinstance(stored, dict):
+        state.update({key: value for key, value in stored.items() if key in state})
+    if state['monster'] and state['monster'].get('key') not in BY_KEY:
+        state['monster'] = None  # Removed from the game by an update.
+    return state
+
+
+def save(guild, state):
+    db.set_setting(state_key(guild), json.dumps(state))
+
+
+def alive(state):
+    return bool(state['monster'] and state['monster']['hp'] > 0)
+
+
+def appear(state, now, rng=random):
+    """Put a random monster into ``state``; never the same one twice in a row."""
+    rank = rng.choices(list(RANKS), weights=[item.chance for item in RANKS.values()])[0]
+    last = state['monster']['key'] if state['monster'] else None
+    chosen = rng.choice([m for m in MONSTERS if m.rank == rank and m.key != last])
+    health = rng.randint(*RANKS[rank].health)
+    state['monster'] = dict(key=chosen.key, at=int(now), hp=health, max=health, hunters={}, last=[],
+                            message=0, posted=0, stale=False)
+    return chosen
+
+
+def damage_range(step):
+    """Bronze (0) 1–6, Silver 2–7, Gold 3–8 … Legend 8–13."""
+    return BASE_DAMAGE[0] + step, BASE_DAMAGE[1] + step
+
+
+def strike(state, member_id, step, now, rng=random):
+    """One hit by a member. Returns (result, damage or time of the next hit)."""
+    if not alive(state):
+        return NO_MONSTER, state['next_at']
+    member, now = str(member_id), int(now)
+    ready = state['hits'].get(member, 0) + COOLDOWN
+    if ready > now:
+        return RESTING, ready
+    monster = state['monster']
+    damage = rng.randint(*damage_range(step))
+    state['hits'] = {key: at for key, at in state['hits'].items() if at + COOLDOWN > now}
+    state['hits'][member] = now
+    monster['hp'] = max(0, monster['hp'] - damage)
+    monster['hunters'][member] = monster['hunters'].get(member, 0) + damage
+    monster['last'] = [[member, damage], *monster['last']][:LAST_HITS]
+    monster['stale'] = True
+    if monster['hp']:
+        return HIT, damage
+    state['next_at'] = now + rng.randint(BREAK_MINUTES[0] * 60, BREAK_MINUTES[1] * 60)
+    state['rewards'].append(dict(key=f"{monster['at']}:{monster['key']}", xp=RANKS[BY_KEY[monster['key']].rank].xp,
+                                 at=now, members=list(monster['hunters'])))
+    return DEFEATED, damage
+
+
+def rank_step(ladder, role_ids):
+    """How many ranks a member stands above the first one; 0 without a rank role."""
+    ranks = [rank for rank in ladder if not rank.step]
+    return max((index for index, rank in enumerate(ranks) if rank.role_id in role_ids), default=0)
+
+
+# ---------------------------------------------------------------- texts
+
+def intro_text():
+    low, high = (RANKS[rank].xp for rank in ('F', 'SSS'))
+    return (
+        f'{HEADER}\n'
+        'Monsters show up here at random times. Beat them together!\n\n'
+        '**How it works**\n'
+        '• Press **Hit** on the card or use `/hit` in this channel, once every **2 hours**.\n'
+        f'• Your damage is random: **{BASE_DAMAGE[0]}–{BASE_DAMAGE[1]}** as Bronze, 1 more with every rank '
+        '(Silver 2–7, Gold 3–8 and so on).\n'
+        '• When the monster falls, **everyone who hit it** gets the same XP. One hit is enough.\n'
+        f'• Soon after, a new one appears. Monsters go from rank **F** ({low} XP) to **SSS** ({high} XP); '
+        'the stronger, the rarer.\n\n'
+        '-# Chatting is welcome. The card comes back down when it gets buried.'
+    )
+
+
+def health_bar(health, maximum, width=14):
+    filled = 0 if health <= 0 else max(1, round(width * health / maximum))
+    return '🟥' * filled + '⬛' * (width - filled)
+
+
+def card(state):
+    """The embed for the current monster, alive or beaten."""
+    monster, details = state['monster'], BY_KEY[state['monster']['key']]
+    rank = RANKS[details.rank]
+    hunters = sorted(monster['hunters'].items(), key=lambda item: -item[1])
+    if alive(state):
+        embed = discord.Embed(title=f'{details.name} · Rank {details.rank}', colour=rank.colour,
+                              description=f"*{details.line}*\n\n{health_bar(monster['hp'], monster['max'])}\n"
+                                          f"❤️ **{monster['hp']}** / {monster['max']} HP")
+        embed.add_field(name='Reward', value=f'+{rank.xp} XP for everyone who hits it')
+        embed.add_field(name='Hunters', value=str(len(hunters)))
+        if monster['last']:
+            embed.add_field(name='Last hits', inline=False, value='\n'.join(
+                f'🗡️ <@{member}> **{damage}**' for member, damage in monster['last']))
+        embed.set_footer(text='Press Hit or use /hit, once every 2 hours.')
+    else:
+        rows = [f'<@{member}> · {damage} damage' for member, damage in hunters[:10]]
+        if len(hunters) > 10:
+            rows.append(f'and {len(hunters) - 10} more')
+        embed = discord.Embed(title=f'🏆 {details.name} is defeated!', colour=0x5F6673,
+                              description=f"Rank {details.rank} · {monster['max']} HP\n"
+                                          f'**+{rank.xp} XP** for everyone who took part:\n\n' + '\n'.join(rows))
+        embed.set_footer(text='A new monster appears soon.')
+    embed.set_image(url=f'attachment://{details.key}.webp')
+    return embed
+
+
+def result_text(state, result, value):
+    """The private answer to one hit."""
+    if result == NO_MONSTER:
+        return '🌿 No monster is here right now. The next one appears soon.'
+    if result == RESTING:
+        return f'⏳ You need a short rest. Your next hit is ready <t:{value}:R>.'
+    monster, details = state['monster'], BY_KEY[state['monster']['key']]
+    if result == DEFEATED:
+        return (f'🏆 You hit **{details.name}** for **{value}** and it falls! Everyone who took part gets '
+                f'**+{RANKS[details.rank].xp} XP**. A new monster appears soon.')
+    ready = max(state['hits'].values(), default=0) + COOLDOWN
+    return (f"🗡️ You hit **{details.name}** for **{value}**. {monster['hp']} of {monster['max']} HP left.\n"
+            f'Your next hit is ready <t:{ready}:R>.')
+
+
+# ---------------------------------------------------------------- Discord
+
+def channel(guild):
+    """The channel Apply Template created or linked; never guessed by name."""
+    return counting.channel(guild, CHANNEL)
+
+
+def _picture(state):
+    key = state['monster']['key']
+    return discord.File(PICTURES / f'{key}.webp', filename=f'{key}.webp')
+
+
+async def _post(target, state, now, view, *, silent=False):
+    sent = await target.send(embed=card(state), file=_picture(state), view=view if alive(state) else None,
+                             silent=silent, allowed_mentions=discord.AllowedMentions.none())
+    state['monster'].update(message=sent.id, posted=int(now), stale=False)
+    save(target.guild, state)
+
+
+async def refresh_card(target, state, now, view):
+    """Show the current health on the posted card; post it again when somebody deleted it."""
+    monster = state['monster']
+    if monster['message']:
+        try:
+            await target.get_partial_message(monster['message']).edit(
+                embed=card(state), view=view if alive(state) else None,
+                allowed_mentions=discord.AllowedMentions.none())
+            monster['stale'] = False
+            save(target.guild, state)
+            return
+        except discord.NotFound:
+            pass
+    await _post(target, state, now, view, silent=True)
+
+
+async def tick(target, now, view, rng=random):
+    """The minute loop: next monster, a card that was not updated, a card buried by chat."""
+    guild = target.guild
+    if not db.get_setting(message_key(guild)):
+        return  # The rules come first; Apply Template posts them.
+    state = load(guild)
+    if not alive(state) and state['next_at'] <= now and not (state['monster'] and state['monster']['stale']):
+        appear(state, now, rng)
+        # Saved first: a failed post is repeated with the same monster.
+        save(guild, state)
+    monster = state['monster']
+    if monster is None:
+        return
+    if not monster['message'] or monster['stale']:
+        await refresh_card(target, state, now, view)
+    elif (alive(state) and monster['posted'] + REPOST_AFTER <= now
+          and target.last_message_id and target.last_message_id != monster['message']):
+        old = monster['message']
+        await _post(target, state, now, view, silent=True)
+        await counting.delete_message(target, old)
+
+
+async def _hunter(guild, member_id):
+    member = guild.get_member(member_id)
+    if member is not None:
+        return member
+    try:
+        return await guild.fetch_member(member_id)
+    except discord.NotFound:
+        return None
+
+
+async def deliver_rewards(bot, guild, now):
+    """Record the XP of beaten monsters. Safe to repeat: every hunter has one key per monster."""
+    state = load(guild)
+    if not state['rewards']:
+        return 0
+    runtime, delivered, blocked = getattr(bot, 'skill_runtime', None), 0, False
+    for reward in list(state['rewards']):
+        for member_id in list(reward['members']):
+            blocked = runtime is None or not await _reward(runtime, guild, int(member_id), reward)
+            if blocked:
+                break
+            reward['members'].remove(member_id)
+            delivered += 1
+        if not reward['members'] or reward['at'] + KEEP_REWARDS < now:
+            state['rewards'].remove(reward)
+        if blocked:
+            break
+    save(guild, state)
+    return delivered
+
+
+async def _reward(runtime, guild, member_id, reward):
+    """True when nothing is left to do for this hunter."""
+    from cogs.progression_activity import emit_progression_award_notice
+    payload = {'memberId': member_id, 'source': SOURCE, 'units': reward['xp'], 'occurredAt': reward['at'],
+               'dedupeKey': f"monster:{guild.id}:{reward['key']}:{member_id}"}
+    try:
+        if await _hunter(guild, member_id) is None:
+            return True  # Left the server.
+        response = dict(await runtime.call_management(guild_id=guild.id, skill_id='progression',
+                                                      contract_id=RECORD_ACTIVITY_API, payload=payload) or {})
+    except Exception as error:
+        log.warning('Monster Hunt XP pending guild=%s error=%s', guild.id, type(error).__name__)
+        return False
+    if response.get('reason') == 'disabled':
+        return False  # Apply Template adds the source; until then the XP waits.
+    try:
+        await emit_progression_award_notice(guild, payload, response)
+    except Exception:
+        log.warning('Progression award notice unavailable guild=%s', guild.id)
+    return True
+
+
+# ---------------------------------------------------------------- setup
+
+def enabled_in(config):
+    return bool(((config or {}).get('xpSources') or {}).get(SOURCE, {}).get('enabled'))
+
+
+def planned_source(config):
+    """Add the XP source once; an owner's later change is kept."""
+    return None if SOURCE in ((config or {}).get('xpSources') or {}) else dict(SOURCE_POLICY)
+
+
+async def publish(guild):
+    """Create or edit the pinned rules; unchanged text costs no call."""
+    from services.server_service import upsert_fixed_message
+    target = channel(guild)
+    if target is None:
+        return False
+    content = intro_text()
+    digest = hashlib.sha256(content.encode()).hexdigest()
+    if db.get_setting(hash_key(guild)) == digest and db.get_setting(message_key(guild)):
+        return False
+    await upsert_fixed_message(target, setting_key=message_key(guild), content=content, pin=True,
+                               recover_match=lambda m: (m.content or '').startswith(HEADER),
+                               allowed_mentions=discord.AllowedMentions.none())
+    db.set_setting(hash_key(guild), digest)
+    return True
+
+
+async def ensure(guild, changed, failed):
+    """Apply Template step: post the rules; the first monster follows within a minute."""
+    from services.server_service import ServerMessageError
+    try:
+        if await publish(guild):
+            changed.append('[MINIGAMES] Updated the rules in #monster-hunt')
+    except (discord.HTTPException, ServerMessageError):
+        failed.append('[MINIGAMES] The rules in #monster-hunt could not be posted. Run Apply Template again.')

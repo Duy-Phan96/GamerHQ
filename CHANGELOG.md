@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Monster Hunt, the second minigame** (owner 2026-12-24): new channel `#monster-hunt` in 🎲 MINIGAMES. Monster cards from rank F to SSS appear one after another, the stronger the rarer (27 own monsters with pictures). Members press **Hit** or use `/hit` once every 2 hours; the damage is random and grows a little with the rank. Everyone who hit a beaten monster gets the same XP (10 to 300). **Apply Template** creates the channel, adds the XP source `minigames` and renews `#xp-progression`. Host-only, no role change, no database migration. See `docs/MINIGAMES.md`.
 - **Dailies and XP history for the website** (owner 2026-12-23): a signed-in member can read their own Dailies of today and their own XP history, the same as **My Dailies** and **Recent XP** in Discord. Read-only, no database migration. See `docs/public-api.md`.
 - **Same XP for every event** (owner 2026-12-24): taking part gives 50 XP, whether the event is official or not (before 40 and 75). Hosts still get 50 XP on top, and time in voice is normal Voice XP. **Apply Template** changes the value once and renews `#xp-progression`. Host-only, no role or channel change, no database migration.
 - **Private temporary voice**: the voice controls (`/voice manage`, **Manage Voice**) get **Make Private** / **Make Public**. A private room is hidden for everyone except the owner, people inside, staff and invited players; **Invite a player** gives access in a private room. Make Public restores the saved permissions. Guide `35-private-voice.md`.

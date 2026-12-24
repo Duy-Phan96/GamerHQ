@@ -1,6 +1,6 @@
 # 🎲 MINIGAMES
 
-Owner idea 2026-12-24: a category for small community games. First game: **Counting**.
+Owner idea 2026-12-24: a category for small community games: **Counting** and **Monster Hunt**.
 
 ## Counting (`#counting`)
 
@@ -27,7 +27,35 @@ Members count up together, one number per message, as far as they get. There is 
 - The public texts do not mention a gift (owner 2026-12-24). The staff note at every full
   thousand reminds the team that a surprise would fit.
 
-## Owner setup
+## Monster Hunt (`#monster-hunt`)
+
+Owner idea 2026-12-24: monster cards appear, members beat them together and get XP.
+
+- One monster at a time. **Hit** on the card or `/hit` in the channel, once every **2 hours** per member. The rest also counts for the next monster.
+- When it falls, **everyone who hit it gets the same XP** (owner 2026-12-24), no matter how much damage. The next monster appears after a random break of 10–60 minutes.
+- Damage is random and grows by 1 per rank: Bronze 1–6, Silver 2–7, Gold 3–8, Platinum 4–9, Diamond 5–10, Master 6–11, Grandmaster 7–12, Legend 8–13. It follows the rank role; without one it is 1–6.
+- A monster stays until it is beaten. Hits are answered privately; the card shows health, hunters and the last 5 hits. Nobody is pinged.
+- A card that chat has pushed up is posted again at the bottom, at most once an hour.
+
+| Rank | Chance | HP | XP for everyone | Monsters |
+| --- | --- | --- | --- | --- |
+| F | 30 % | 12–18 | 10 | Lag Snail, Crumb Goblin, Cable Worm |
+| E | 22 % | 20–30 | 15 | Tilt Toad, Spam Bat, Popup Imp |
+| D | 17 % | 35–45 | 25 | Queue Crab, Cooldown Golem, Rubberband Eel |
+| C | 12 % | 55–70 | 40 | Glitch Fox, Camper Spider, Rage Boar |
+| B | 8 % | 80–100 | 60 | Crash Wolf, Overheat Salamander, Grind Ogre |
+| A | 5 % | 120–150 | 90 | Firewall Wyvern, Blackout Owl, Desync Hydra |
+| S | 3 % | 170–210 | 130 | Bluescreen Kraken, Server Titan, Midnight Reaper |
+| SS | 2 % | 240–280 | 200 | Zero Day Dragon, Packet Leviathan, Error Sphinx |
+| SSS | 1 % | 330–400 | 300 | The Last Update, Infinity Loop, The Unpatched One |
+
+Names and pictures are our own, never from existing games. To add one: `MONSTERS` in `services/monster_hunt.py`, a drawing in `tools/monster_cards.py`, then run that tool.
+
+XP goes through Progression as the source `minigames` (1 unit = 1 XP, no daily limit). **Apply Template** adds the source once; an owner's later change stays. If Progression is unavailable, the XP is delivered later (tried for 7 days), never twice. Progression 0.8.0 shows this XP as *Other* in Recent XP; My Progression names it *Minigames*.
+
+Setup: `/server manage` → **Update Server** → **Apply Template** creates the channel, posts the rules and adds the XP source. The first monster appears within a minute. No Message Content Intent needed. Deleting the channel ends the game.
+
+## Owner setup (Counting)
 
 1. [Discord Developer Portal](https://discord.com/developers/applications) → the bot's app →
    **Bot** → **Privileged Gateway Intents** → **Message Content Intent** on → **Save Changes**.
@@ -39,6 +67,8 @@ Without the switch the bot runs normally. `#counting` then says that the game is
 yet, and Apply Template shows a hint. Deleting the channel ends the game.
 
 ## Privacy
+
+Monster Hunt stores one setting per server: the current monster with the IDs and damage of its hunters, the time of each member's last hit, and XP not delivered yet.
 
 With the switch on, Discord sends the bot the text of all messages in channels it can see.
 The Counting code looks only at `#counting`. Stored is one setting per server: count, record, IDs of the last member
@@ -52,7 +82,8 @@ and message, today's bot times. Message text is never stored or logged. Prefix c
   switch would make Discord refuse the connection.
 - `services/channel_layout.place_new` moves a newly created category to its place once, with
   **Undo** in the Owner Change Log.
+- Monster Hunt: `services/monster_hunt.py` (rules, texts, state, XP), `cogs/monster_hunt.py` (button, `/hit`, minute loop), pictures in `data/monsters/`; state `monster_hunt_state:<guild>`.
 - State: `counting_state:<guild>`; no database migration, no role change.
-- Tests: `tests/test_counting.py`, `tests/test_channel_layout.py`.
+- Tests: `tests/test_counting.py`, `tests/test_monster_hunt.py`, `tests/test_channel_layout.py`.
 
 Not built: luck game (slots or pulls); rules and rewards are open.
