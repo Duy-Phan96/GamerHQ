@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc62] - 2026-12-24
+
+Host-only on the RC61 image; Skills unchanged. Contains all of `develop`, now with private temporary voice (#688).
+
 - **Mobile app sign-in**: the website's Caddyfile keeps the `Authorization` header under `/api/app/v1/`, where the app signs in with it, and still removes it everywhere else. Template only; the bot is unchanged.
 - **Monster Hunt, the second minigame** (owner 2026-12-24): new channel `#monster-hunt` in 🎲 MINIGAMES. Monster cards from rank F to SSS appear one after another, the stronger the rarer (48 own monsters with pictures, most of them in the common ranks). Members press **Hit** or use `/hit` once every 2 hours; the damage is random and grows a little with the rank. Everyone who hit a beaten monster gets the same XP (10 to 300). **Apply Template** creates the channel, adds the XP source `minigames` and renews `#xp-progression`. Host-only, no role change, no database migration. See `docs/MINIGAMES.md`.
 - **Fix: members who left the server stayed on event cards** (owner 2026-12-24): the bot now takes them out of their events, usually within a minute, and refreshes card, calendar and player count. Older cases are cleaned up at the first check after the update. If a host leaves the server, the event stays as it is for staff to decide. Host-only, no role or channel change, no database migration.
