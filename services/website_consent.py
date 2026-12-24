@@ -12,8 +12,9 @@ from database import db
 
 LEADERBOARD = "leaderboard"
 STREAMER = "streamer"
+ACHIEVEMENTS = "achievements"  # Name next to a discovered hidden achievement; anonymous without it.
 CARD_HIDDEN = "card-hidden"  # The reverse: signed-in members see a card unless its member hides it.
-KINDS = (LEADERBOARD, STREAMER, CARD_HIDDEN)
+KINDS = (LEADERBOARD, STREAMER, ACHIEVEMENTS, CARD_HIDDEN)
 
 
 def offered(guild):

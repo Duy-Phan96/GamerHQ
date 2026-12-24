@@ -5,6 +5,7 @@ Progression decides what a member may see. Locked hidden achievements are only c
 from __future__ import annotations
 
 from services.progression_achievements_ui import CATEGORIES, COLLECTION, PER_PAGE, supports_collection
+from services import website_consent
 from hosts.gamerhq.public_api import _iso
 
 MAX_PAGES = 50
@@ -43,4 +44,5 @@ async def collection(bot, guild, member):
         if page >= min(int(result["pageCount"]), MAX_PAGES):
             break
     return {"total": int(result["catalogCount"]), "earned": int(result["earnedCount"]),
-            "hidden": int(result.get("hiddenLockedCount", 0)), "achievements": entries}
+            "hidden": int(result.get("hiddenLockedCount", 0)),
+            "nameVisible": website_consent.given(website_consent.ACHIEVEMENTS, member), "achievements": entries}

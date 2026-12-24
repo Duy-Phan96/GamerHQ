@@ -76,6 +76,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Minigame achievements** (owner 2026-12-24): 15 for Counting and Monster Hunt, 12 hidden, plus the public list of discoveries for the website ([list](MINIGAMES.md#achievements)). More follow as the server grows. Next: Apply Template on Staging, then the website page in the web project.
 - **One announcement for the releases of 2026-12-24** (owner): RC57 to RC63 together in the evening.
 - **Default channels for new members** (found with RC59 on Production 2026-12-24): Apply Template could not add `#counting`. Causes found: on Staging a default channel hidden from @everyone, on Production a game answer in the onboarding questions with a deleted role. Fixed with RC61; check on Production after Apply Template.
 - **Top 100 Legends for the app** (app project 2026-12-24): the public API returns the list since RC62; the app still has to show it.

@@ -9,7 +9,7 @@ from collections.abc import Mapping
 
 import discord
 
-from services import progression_member_ui as member_ui
+from services import progression_member_ui as member_ui, website_consent
 
 COLLECTION = "progression.achievement-collection.v1"
 PER_PAGE = 6
@@ -118,6 +118,12 @@ class CollectionView(member_ui.OwnedView):
         self.category = result.get("category", "all")
         self.previous.disabled = self.page == 0
         self.next_page.disabled = self.page + 1 >= int(result["pageCount"])
+        if website_consent.offered(interaction.guild):
+            self.name.label = ("Hide My Name on the Website"
+                               if website_consent.given(website_consent.ACHIEVEMENTS, interaction.user)
+                               else "Show My Name on the Website")
+        else:
+            self.remove_item(self.name)
         self._select("Filter achievements", FILTERS, self.selected_filter, row=2, is_category=False)
         self._select("Filter categories", CATEGORIES, self.category, row=3, is_category=True)
 
@@ -160,3 +166,29 @@ class CollectionView(member_ui.OwnedView):
             await interaction.edit_original_response(embed=embed, view=member_ui.ProgressionView(interaction, status),
                                                      allowed_mentions=discord.AllowedMentions.none())
             self.stop()
+
+    @discord.ui.button(label="Show My Name on the Website", row=1)
+    async def name(self, interaction, button):
+        if not await self.interaction_check(interaction):
+            return
+        await interaction.response.defer()
+        desired = not website_consent.given(website_consent.ACHIEVEMENTS, interaction.user)
+        message = ("The GamerHQ website lists which hidden achievements were found and when. Everyone on the internet "
+                   "will see your server name next to the ones you found. You can hide it here at any time."
+                   if desired else "Show \"Anonymous\" instead of your name next to the hidden achievements you found? "
+                   "This can take a few minutes. Your achievements stay.")
+        await interaction.edit_original_response(
+            embed=discord.Embed(title="Your Name on the Website", description=message),
+            view=NameConfirm(interaction, desired), allowed_mentions=discord.AllowedMentions.none())
+        self.stop()
+
+
+class NameConfirm(member_ui.VisibilityConfirm):
+    """Consent for the name next to discovered hidden achievements on the public website."""
+
+    async def apply(self, interaction):
+        website_consent.set_consent(website_consent.ACHIEVEMENTS, interaction.user, self.desired)
+
+    async def leave(self, interaction):
+        await show(interaction)
+        self.stop()

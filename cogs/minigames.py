@@ -6,7 +6,7 @@ import time
 import discord
 from discord.ext import commands, tasks
 
-from services import counting
+from services import counting, minigame_achievements
 from services.tenant_routing import tenant_cycle
 
 log = logging.getLogger(__name__)
@@ -36,9 +36,9 @@ class Minigames(commands.Cog):
         channel = counting.channel(guild)
         return channel if channel is not None and channel.id == channel_id else None
 
-    async def _read_missed(self, channel, *, before=None):
+    async def _read_missed(self, channel, signals, *, before=None):
         if channel.guild.id not in self._current:
-            await counting.catch_up(channel, before=before)
+            await counting.catch_up(channel, before=before, signals=signals)
             self._current.add(channel.guild.id)
 
     @commands.Cog.listener()
@@ -52,13 +52,15 @@ class Minigames(commands.Cog):
         channel = self._channel(message.guild.id, message.channel.id)
         if channel is None:
             return
+        signals = []
         # One message after the other, in the order Discord delivered them.
         async with self._lock(message.guild.id):
             try:
-                await self._read_missed(channel, before=message)
-                await counting.handle(message)
+                await self._read_missed(channel, signals, before=message)
+                await counting.handle(message, signals=signals)
             except discord.HTTPException:
                 log.warning('Counting message skipped guild=%s', message.guild.id)
+        await minigame_achievements.send(self.bot, message.guild.id, signals)
 
     async def _changed(self, payload, message_ids, **details):
         channel = self._channel(payload.guild_id, payload.channel_id)
@@ -95,10 +97,12 @@ class Minigames(commands.Cog):
                 channel = counting.channel(guild)
                 if channel is None:
                     continue
+                signals = []
                 async with self._lock(guild.id):
-                    await self._read_missed(channel)
+                    await self._read_missed(channel, signals)
                     await counting.take_turn(channel, self.bot.user.id, time.time())
                     await counting.post_rules_daily(channel, time.time())
+                await minigame_achievements.send(self.bot, guild.id, signals)
             except Exception as error:
                 log.warning('Counting turn skipped guild=%s error=%s', guild.id, type(error).__name__)
 

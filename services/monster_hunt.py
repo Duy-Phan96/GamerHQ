@@ -22,7 +22,7 @@ from pathlib import Path
 import discord
 
 from database import db
-from services import counting
+from services import counting, minigame_achievements
 from services.progression_board import NO_DAILY_LIMIT
 
 log = logging.getLogger(__name__)
@@ -206,7 +206,7 @@ def strike(state, member_id, step, now, rng=random):
     if ready > now:
         return RESTING, ready
     monster = state['monster']
-    damage = rng.randint(*damage_range(step))
+    damage, health = rng.randint(*damage_range(step)), monster['hp']
     state['hits'] = {key: at for key, at in state['hits'].items() if at + COOLDOWN > now}
     state['hits'][member] = now
     monster['hp'] = max(0, monster['hp'] - damage)
@@ -216,8 +216,10 @@ def strike(state, member_id, step, now, rng=random):
     if monster['hp']:
         return HIT, damage
     state['next_at'] = now + rng.randint(BREAK_MINUTES[0] * 60, BREAK_MINUTES[1] * 60)
-    state['rewards'].append(dict(key=f"{monster['at']}:{monster['key']}", xp=RANKS[BY_KEY[monster['key']].rank].xp,
-                                 at=now, members=list(monster['hunters'])))
+    rank = BY_KEY[monster['key']].rank
+    state['rewards'].append(dict(key=f"{monster['at']}:{monster['key']}", xp=RANKS[rank].xp,
+                                 at=now, members=list(monster['hunters']),
+                                 **minigame_achievements.last_hit_feats(monster, rank, damage, health, now)))
     return DEFEATED, damage
 
 
@@ -381,7 +383,7 @@ async def deliver_rewards(bot, guild, now):
     runtime, delivered, blocked = getattr(bot, 'skill_runtime', None), 0, False
     for reward in list(state['rewards']):
         for member_id in list(reward['members']):
-            blocked = runtime is None or not await _reward(runtime, guild, int(member_id), reward)
+            blocked = runtime is None or not await _reward(bot, runtime, guild, int(member_id), reward)
             if blocked:
                 break
             reward['members'].remove(member_id)
@@ -394,7 +396,7 @@ async def deliver_rewards(bot, guild, now):
     return delivered
 
 
-async def _reward(runtime, guild, member_id, reward):
+async def _reward(bot, runtime, guild, member_id, reward):
     """True when nothing is left to do for this hunter."""
     from cogs.progression_activity import emit_progression_award_notice
     payload = {'memberId': member_id, 'source': SOURCE, 'units': reward['xp'], 'occurredAt': reward['at'],
@@ -413,7 +415,8 @@ async def _reward(runtime, guild, member_id, reward):
         await emit_progression_award_notice(guild, payload, response)
     except Exception:
         log.warning('Progression award notice unavailable guild=%s', guild.id)
-    return True
+    return await minigame_achievements.send(
+        bot, guild.id, minigame_achievements.monster_signals(guild.id, member_id, reward))
 
 
 # ---------------------------------------------------------------- setup
