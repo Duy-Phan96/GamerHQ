@@ -6,6 +6,7 @@ Host authorization and rendering wrap the Skill-owned management operations.
 from __future__ import annotations
 
 import asyncio
+from contextlib import asynccontextmanager
 import re
 import logging
 import time
@@ -519,6 +520,24 @@ async def deliver_application_notice(interaction, event_id, member_id, revision)
     return receipt["notificationState"]
 
 
+_turns = {}
+
+
+@asynccontextmanager
+async def event_turn(guild_id, event_id):
+    """One Discord update at a time per event: the Event Manager refuses a second one."""
+    key = guild_id, event_id
+    entry = _turns.setdefault(key, [asyncio.Lock(), 0])
+    entry[1] += 1
+    try:
+        async with entry[0]:
+            yield
+    finally:
+        entry[1] -= 1
+        if not entry[1]:
+            del _turns[key]
+
+
 async def require_event_ready(interaction, *, public=False, recovery=False, voice_join=False):
     """Guard member writes using the guild's actual lifecycle and Host policy."""
     runtime = interaction.client.skill_runtime
@@ -976,7 +995,11 @@ class EventManager(commands.Cog):
             try:
                 # A claim from a process that no longer runs (restart, server move)
                 # blocks that event's synchronization forever (2026-12-23).
-                event_claim_recovery.clear_stale(guild.id)
+                for event_id in event_claim_recovery.clear_stale(guild.id):
+                    # Its chat stayed half updated; do not leave that to the next schedule.
+                    async with event_turn(guild.id, event_id):
+                        await self.bot.skill_runtime.call_management(guild_id=guild.id, skill_id=SKILL,
+                            contract_id="event-manager.reconcile.v1", payload={"eventId": event_id})
             except Exception as error:
                 logging.getLogger(__name__).warning("Event claim recovery pending guild=%s error=%s",
                     guild.id, type(error).__name__)
@@ -1222,21 +1245,40 @@ class EventManager(commands.Cog):
         raise ValueError("Choose an event action.")
 
     async def finish(self, interaction, event_id, message, *, after_member_change=False):
-        try:
-            # Trusted continuation only after the Skill accepted the member mutation.
-            result = await call(interaction, "reconcile", {"eventId": event_id}, after_member_change=after_member_change)
-        except Exception:
-            logging.getLogger(__name__).warning("Event Discord reconciliation is pending", exc_info=True)
-            message += " Discord access and resource synchronization are pending. Ask staff to review Event Manager health."
-        else:
-            if after_member_change and message == HOST_TRANSFER_MESSAGE:
-                try:
-                    await announce_host_transfer(interaction, event_id, result)
-                except Exception as error:
-                    # Notification is not part of the membership transaction.
-                    # Never retry an uncertain send or roll back a valid transfer.
-                    logging.getLogger(__name__).warning("Event host transfer notice unavailable guild=%s error=%s",
-                        interaction.guild.id, type(error).__name__)
+        """Bring chat, access and card up to date and tell the member the result.
+
+        A member's own change is saved already, so they hear that first: the update
+        takes several Discord requests per player (14 seconds on 2026-12-24).
+        """
+        if after_member_change:
+            try:
+                await self._notice(interaction, message)
+            except discord.HTTPException as error:
+                # The lost answer must not keep chat and card from following the change.
+                logging.getLogger(__name__).warning("Event result notice failed guild=%s error=%s",
+                    interaction.guild.id, type(error).__name__)
+        pending = ""
+        async with event_turn(interaction.guild.id, event_id):
+            try:
+                # Trusted continuation only after the Skill accepted the member mutation.
+                result = await call(interaction, "reconcile", {"eventId": event_id}, after_member_change=after_member_change)
+            except Exception:
+                logging.getLogger(__name__).warning("Event Discord reconciliation is pending", exc_info=True)
+                pending = "Discord access and resource synchronization are pending. Ask staff to review Event Manager health."
+        if not pending and after_member_change and message == HOST_TRANSFER_MESSAGE:
+            try:
+                await announce_host_transfer(interaction, event_id, result)
+            except Exception as error:
+                # Notification is not part of the membership transaction.
+                # Never retry an uncertain send or roll back a valid transfer.
+                logging.getLogger(__name__).warning("Event host transfer notice unavailable guild=%s error=%s",
+                    interaction.guild.id, type(error).__name__)
+        if not after_member_change:
+            await self._notice(interaction, f"{message} {pending}".rstrip())
+        elif pending:
+            await self._notice(interaction, "Your change is saved. " + pending)
+
+    async def _notice(self, interaction, message):
         try:
             await interaction.followup.send(message, ephemeral=True)
         except discord.NotFound as error:

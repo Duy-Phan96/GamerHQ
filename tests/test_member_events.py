@@ -115,22 +115,16 @@ def test_join_uses_the_same_steps_as_the_card(world):
 
 def test_the_member_does_not_wait_for_discord(world):
     async def scenario():
-        release, order = asyncio.Event(), []
+        release = asyncio.Event()
 
-        async def slow(caller, event_id, message, **_):
-            order.append("start")
+        async def slow(*_, **__):
             await release.wait()
-            order.append("end")
         world.cog.finish.side_effect = slow
-        change = world.writes["events"]
-        assert await change(world.guild, world.member, attend("join")) == {"saved": True, "pending": True}
-        assert await change(world.guild, world.member, attend("leave")) == {"saved": True, "pending": True}
-        for _ in range(5):
-            await asyncio.sleep(0)
-        assert order == ["start"]  # two changes of one event never overlap
+        change = world.writes["events"](world.guild, world.member, attend("join"))
+        assert await asyncio.wait_for(change, 5) == {"saved": True, "pending": True}
         release.set()
         await asyncio.gather(*member_events._running)
-        assert order == ["start", "end"] * 2
+        world.cog.finish.assert_awaited_once()
     asyncio.run(scenario())
 
 

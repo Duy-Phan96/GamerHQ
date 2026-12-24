@@ -31,22 +31,22 @@ class ClaimRecoveryTests(unittest.TestCase):
         with db.connect() as conn:
             return {(r["skill_id"], r["storage_key"]) for r in conn.execute("SELECT skill_id, storage_key FROM skill_storage")}
 
-    def test_only_old_claims_from_an_earlier_process_are_removed(self):
+    def test_only_claims_from_an_earlier_process_are_removed(self):
         self.put("effect.v1:series-1", {"token": "a", "startedAt": 1_000})       # earlier process, old
         self.put("effect.v1:running", {"token": "b", "startedAt": 5_000})        # this process
-        self.put("effect.v1:young", {"token": "c", "startedAt": 4_900})          # earlier process, too young
+        self.put("effect.v1:young", {"token": "c", "startedAt": 4_949})          # earlier process, just before
         self.put("effect.v1:broken", "not-a-claim")
         self.put("event.v2:series-1", {"status": "deleted", "startedAt": 1})     # event data untouched
         self.put("effect.v1:other", {"token": "d", "startedAt": 1_000}, skill="other-skill")
-        cleared = recovery.clear_stale(GUILD, now=5_100, process_started=4_950)
-        self.assertEqual(cleared, ["effect.v1:series-1"])
+        cleared = recovery.clear_stale(GUILD, process_started=4_950)
+        self.assertEqual(sorted(cleared), ["series-1", "young"])
         self.assertEqual(self.keys(), {
-            ("event-manager", "effect.v1:running"), ("event-manager", "effect.v1:young"),
+            ("event-manager", "effect.v1:running"),
             ("event-manager", "effect.v1:broken"), ("event-manager", "event.v2:series-1"),
             ("other-skill", "effect.v1:other")})
 
     def test_nothing_to_clear(self):
-        self.assertEqual(recovery.clear_stale(GUILD, now=10_000, process_started=9_000), [])
+        self.assertEqual(recovery.clear_stale(GUILD, process_started=9_000), [])
 
 
 if __name__ == "__main__":
