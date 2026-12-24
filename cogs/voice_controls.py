@@ -31,6 +31,33 @@ class VoiceValueModal(discord.ui.Modal):
         await perform(interaction, self.channel_id, self.action, str(self.value))
 
 
+def panel_text(channel):
+    try:
+        visibility = '🔒 Private' if service.is_private(channel.id) else '🔓 Public'
+    except ValueError:
+        visibility = '⚠️ Private state needs staff review'
+    return (
+        f'🔊 Temporary Voice Controls — {channel.mention} · {visibility}\n\n'
+        '**User Limit:** 0 means unlimited.\n'
+        '**Lock / Unlock:** restrict new joins or restore previous access.\n'
+        '**Make Private / Make Public:** private rooms are hidden; only you, people inside, staff and invited players see them.\n'
+        '**Invite:** send a private message to a player. In a private room the invite also gives them access.\n'
+        '**Block / Unblock:** prevent a player from rejoining or remove the room block.\n'
+        '**Close Voice:** delete the room after confirmation.')
+
+
+async def set_visibility(interaction, channel_id, action):
+    """Run the change, then keep the Private/Public label of the open panel current."""
+    await perform(interaction, channel_id, action)
+    channel = interaction.guild.get_channel(channel_id)
+    if channel is None:
+        return
+    try:
+        await interaction.edit_original_response(content=panel_text(channel))
+    except discord.HTTPException:
+        pass  # The answer above already tells the result; only the label stays old.
+
+
 class VoicePanel(SafeView):
     def __init__(self, channel_id):
         super().__init__(timeout=300)
@@ -62,11 +89,11 @@ class VoicePanel(SafeView):
 
     @discord.ui.button(label='Make Private', row=4)
     async def private(self, interaction, button):
-        await perform(interaction, self.channel_id, 'private')
+        await set_visibility(interaction, self.channel_id, 'private')
 
     @discord.ui.button(label='Make Public', row=4)
     async def public(self, interaction, button):
-        await perform(interaction, self.channel_id, 'public')
+        await set_visibility(interaction, self.channel_id, 'public')
 
     @discord.ui.select(cls=discord.ui.UserSelect, placeholder='Invite a player', row=1)
     async def invite(self, interaction, select):
@@ -165,18 +192,8 @@ async def open_voice_panel(interaction, channel=None):
         service.resolve(interaction.guild, interaction.user, channel.id)
     except ValueError as exc:
         return await interaction.response.send_message(str(exc), ephemeral=True)
-    try:
-        visibility = '🔒 Private' if service.is_private(channel.id) else '🔓 Public'
-    except ValueError:
-        visibility = '⚠️ Private state needs staff review'
     await interaction.response.send_message(
-        f'🔊 Temporary Voice Controls — {channel.mention} · {visibility}\n\n'
-        '**User Limit:** 0 means unlimited.\n'
-        '**Lock / Unlock:** restrict new joins or restore previous access.\n'
-        '**Make Private / Make Public:** private rooms are hidden; only you, people inside, staff and invited players see them.\n'
-        '**Invite:** send a private message to a player. In a private room the invite also gives them access.\n'
-        '**Block / Unblock:** prevent a player from rejoining or remove the room block.\n'
-        '**Close Voice:** delete the room after confirmation.',
+        panel_text(channel),
         view=VoicePanel(channel.id), ephemeral=True)
 
 

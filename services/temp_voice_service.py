@@ -307,7 +307,7 @@ async def notify_player(guild, actor, channel, member, *, granted=False):
             f'You have been invited to a temporary voice room by a member of {guild.name}.\n'
             f'https://discord.com/channels/{guild.id}/{channel.id}',
             allowed_mentions=discord.AllowedMentions.none())
-    except discord.Forbidden:
+    except (discord.Forbidden, PermissionError):  # Closed DMs, or DMs refused in two-server mode.
         if granted:
             return '✅ Player can now see and join this private room. Their DMs are closed, so share the room link.'
         return 'Could not deliver a private invitation. Share the room link manually.'
