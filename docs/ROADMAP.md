@@ -76,6 +76,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **What each chat is for** (owner 2026-12-24): `#guide`, `#faq`, the Get Started tour and the daily `#gaming-chat` post explain `#general`, `#gaming-chat` and the game channels with their automatic updates. After RC64; short Staging look at the texts.
 - **One announcement for the releases of 2026-12-24** (owner): RC57 to RC63 together in the evening.
 - **Default channels for new members** (found with RC59 on Production 2026-12-24): Apply Template could not add `#counting`. Causes found: on Staging a default channel hidden from @everyone, on Production a game answer in the onboarding questions with a deleted role. Fixed with RC61; check on Production after Apply Template.
 - **Top 100 Legends for the app** (app project 2026-12-24): the public API returns the list since RC62; the app still has to show it.

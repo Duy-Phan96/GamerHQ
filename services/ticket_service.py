@@ -1279,4 +1279,4 @@ async def repair(guild,changed,failed):
 def guide_reference(guild):
     channel=mapped(guild,'need-support')
     link=channel.mention if channel else '#need-support'
-    return f'## 🆘 Need Support?\nHaving a problem? Open **{link}** to create a private ticket. Only you and the GamerHQ team can see it.'
+    return f'## 🆘 Need Support?\nOpen a private ticket in {link}. Only you and the team see it.'

@@ -49,13 +49,19 @@ def content(guild):
             'Ping the game role here (for example @Valorant) and add a few details: '
             'mode, rank and when you want to play.\n'
             f'-# Tip: pick your games in {_games_link(guild)} to get pinged when someone is looking. '
-            'Please use pings with care.')
+            'Please use pings with care.\n'
+            '-# Talking about one game only? Use its own channel, that is also where its updates are posted.')
 
 
 def _previous_contents(guild):
     """Earlier default texts; a post still showing one of them is updated, owner edits are kept."""
     where = _games_link(guild)
-    return {('🎮 **Looking for teammates?**\n'
+    return {('🎮 **Looking for someone to play with?**\n'
+             'Ping the game role here (for example @Valorant) and add a few details: '
+             'mode, rank and when you want to play.\n'
+             f'-# Tip: pick your games in {where} to get pinged when someone is looking. '
+             'Please use pings with care.'),
+            ('🎮 **Looking for teammates?**\n'
              'Write here what you want to play and ping the game role (for example @Valorant) '
              'or the people you usually play with.\n'
              f'-# Want to be pinged for your games? Pick them in {where}. Please no ping spam.'),
