@@ -151,7 +151,13 @@ jobs:
           if [[ "$channel" != "develop" ]]; then
             python -m tools.release_readiness --expect-channel "$channel"
           fi
-      - run: python -m pytest
+      # One worker per CPU; most of the time is thousands of small SQLite files,
+      # so temporary test data lives in RAM. The check names must stay
+      # `test (3.12)` / `test (3.14)`: the Staging updater waits for them.
+      - name: Run all offline tests in parallel
+        env:
+          TMPDIR: /dev/shm
+        run: python -m pytest -n auto --durations=15
       - run: python -m tools.repository_audit --history
       - run: bash -n scripts/update.sh scripts/backup.sh
         if: always()
