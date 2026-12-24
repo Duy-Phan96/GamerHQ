@@ -334,6 +334,33 @@ scheduled in the packages above.
 [PLATFORM_OVERVIEW.md](PLATFORM_OVERVIEW.md). Host changes it needs arrive as
 `[HANDOFF QUEUE]` issues.
 
+## What each part is for
+
+Owner 2026-12-24. Check a new idea against this before planning it.
+
+| Part | Job |
+| --- | --- |
+| **Discord server** | The main place. It holds everything and is where people have fun and talk in voice |
+| **Website** | Informs, shows what is going on at GamerHQ right now and makes people want to join the Discord. Members find their dashboard there |
+| **App** | See member and streamer cards and join events quickly |
+
+Fun features such as the minigames do not belong on the website.
+
+**Direction for the website** (owner 2026-12-24):
+
+- Next: what is going on right now, voting for the server, and the member dashboard with the
+  achievements. Much of it exists already; it should be easier to see.
+- The shared fund and the community account belong there too, for information, once the legal and
+  tax questions are settled ([vision and open finances](#gamerhq-vision-and-open-finances)).
+- What members can set there today (games, roles, member card, events) is enough for now. No new
+  settings pages.
+
+**App ideas, not decided and not to be built yet** (owner 2026-12-24):
+
+- Swipe to find members who play the same games, then write to them in a chat.
+- From there, invite them to a voice event that opens a temporary voice room. A chat alone may be enough.
+- Minigames in the app, perhaps as a premium feature.
+
 ## Website
 
 Goal (owner 2026-12-23): after signing in with Discord, members can do on the website what
