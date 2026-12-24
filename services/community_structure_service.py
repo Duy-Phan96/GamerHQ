@@ -137,9 +137,10 @@ def guide_text(guild):
 
     link = lambda name: channel_link(guild, name)
     voice_board = temporary_voice_board(guild)
-    from services import counting
-    game = counting.channel(guild)
-    minigames = f'- **Minigames:** count up together in **{game.mention}**. How far can we get?\n' if game else ''
+    from services import counting, monster_hunt
+    games = [f'{text} in **{game.mention}**' for text, game in (
+        ('count up together', counting.channel(guild)), ('beat monsters for XP', monster_hunt.channel(guild))) if game]
+    minigames = f'- **Minigames:** {", ".join(games)}.\n' if games else ''
     manage = f'manage it in **{voice_board.mention}**' if voice_board else 'manage it with `/voice manage`'
     return (
         '# 📘 GamerHQ Guide\n'

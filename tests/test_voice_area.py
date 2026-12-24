@@ -168,6 +168,27 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
         self.room.set_permissions.assert_not_awaited()
         self.room.delete.assert_not_awaited()
 
+    async def test_private_invite_confirms_access_when_the_dm_is_refused(self):
+        from services.tenant_routing import GuildAdmissionError
+        self.room.members = [self.actor]
+        self.other.send = AsyncMock(side_effect=GuildAdmissionError('no guild resource'))
+        await voice.act(self.guild, self.actor, 200, 'private')
+        with patch.dict(voice._invite_cooldowns, {}, clear=True):
+            result = await voice.act(self.guild, self.actor, 200, 'invite', 21)
+        self.assertIn('can now see and join', result)
+        self.assertIn('share the room link', result)
+
+    async def test_open_panel_label_follows_make_private_and_make_public(self):
+        self.room.members = [self.actor]
+        view = VoicePanel(200)
+        for name, label in (('private', '🔒 Private'), ('public', '🔓 Public')):
+            interaction = SimpleNamespace(
+                guild=self.guild, user=self.actor, edit_original_response=AsyncMock(),
+                response=SimpleNamespace(defer=AsyncMock()), followup=SimpleNamespace(send=AsyncMock()))
+            await getattr(view, name).callback(interaction)
+            interaction.followup.send.assert_awaited_once()
+            self.assertIn(label, interaction.edit_original_response.call_args.kwargs['content'])
+
     async def test_private_panel_guidance_not_sent_to_unauthorized_member(self):
         interaction = SimpleNamespace(
             guild=self.guild, user=self.other,

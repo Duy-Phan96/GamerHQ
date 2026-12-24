@@ -551,7 +551,7 @@ def planned_policy(config):
 
     Activity sources: the balanced values of ``SOURCE_BALANCE`` and no daily limit. Boosting: XP for every boost,
     2,500 XP instead of the Skill default 250 (owner wish 2026-12-21).
-    Dailies (2026-12-17): the ``dailies`` source is added once, then left alone.
+    Dailies (2026-12-17) and minigames (2026-12-24): the source is added once, then left alone.
     Returns (xpSources, achievements, notes); unchanged parts are returned as-is.
     """
     sources = {key: dict(value) for key, value in ((config or {}).get('xpSources') or {}).items()}
@@ -574,6 +574,11 @@ def planned_policy(config):
     if dailies is not None:
         sources[progression_dailies.SOURCE] = dailies
         notes.append(f'[XP] Dailies on: {progression_dailies.TASK_XP} XP per daily task plus bonus')
+    from services import monster_hunt
+    minigames = monster_hunt.planned_source(config)
+    if minigames is not None:
+        sources[monster_hunt.SOURCE] = minigames
+        notes.append('[XP] Minigames on: XP for beaten monsters')
     # Tried on Staging 2026-12-24 (#806) and dropped the same day: time in an event
     # voice is normal Voice XP. Only that stored entry is removed; XP already earned stays.
     if sources.pop('eventVoice', None) is not None:
@@ -824,8 +829,12 @@ def achievements_text(config):
 
 
 def signal_lines(config):
-    """Boosting (every boost) and achievements in general really award XP."""
+    """Monsters, boosting (every boost) and achievements in general really award XP."""
+    from services import monster_hunt
     lines = []
+    if monster_hunt.enabled_in(config):
+        xp = [rank.xp for rank in monster_hunt.RANKS.values()]
+        lines.append(f'• 🐲 **Beating monsters** in {{{monster_hunt.CHANNEL}}}: {min(xp)}–{max(xp)} XP')
     for item in (config or {}).get('achievements') or ():
         condition = item.get('condition') or {}
         if (item.get('enabled') is True and condition.get('signal') == 'server_boosted'

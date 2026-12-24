@@ -74,6 +74,7 @@ with others, events/LFG, first game, boosting).
 ### In develop (next release)
 
 - **One announcement for the releases of 2026-12-24** (owner): RC57 to RC60 together in the evening.
+- **Members who left the server leave their events too** (owner 2026-12-24): they no longer stay on the event card. Staging check open.
 - **Collab search cards for streamers** (owner 2026-12-23/24): first version, Staging check open. [Notes](#streamer-collaborations)
 - **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** work on Staging. Fixed 2026-12-24: moderators without Administrator see private rooms too (Staging check of this part open).
 - **Default channels for new members** (found with RC59 on Production 2026-12-24): Apply Template could not add `#counting`. Causes found: on Staging a default channel hidden from @everyone, on Production a game answer in the onboarding questions with a deleted role. Fixed on `develop`; Staging check and release open.
@@ -199,6 +200,7 @@ Owner idea 2026-12-24: a new category **MINIGAMES** with small games. Details: [
 - **Counting** (live with RC59): members count up together in `#counting`. A wrong number, the same number from a second member or the same member twice in a row starts over at 0. The bot joins in at 3 random times a day.
 - **Counting feedback** (owner 2026-12-24, built, next release): no fixed end and no gift in the text ("Let's see how far we can get"), the second of two same numbers is a mistake, and the rules are posted again once a day.
 - Needs **Message Content Intent** in the Developer Portal, for the Staging and the Production bot, before the update starts.
+- **Monster Hunt** (owner 2026-12-24, built, next release): members beat monster cards (rank F to SSS) together in `#monster-hunt`, one hit every 2 hours; everyone who took part gets XP. After the release: **Apply Template**.
 - **Luck game** (slots or something to pull): only an idea, rules and rewards open. Not built.
 - Open: what the gift is.
 
@@ -376,6 +378,11 @@ Planned, not started (owner 2026-12-24):
 
 In work (2026-12-24): **Dailies and XP history** on the website. The bot side is built (#819), the
 website side follows.
+
+Built 2026-12-24, Staging check open: **Top 100 Legends and news for the app and the website**
+(`/public/v1/me/legends`, `/public/v1/news`, see [public-api.md](public-api.md)). Legends show place,
+name and level to signed-in members only; news are the announcements sent through the bot.
+Host-only. The app and the website still have to show them.
 
 Still open from the first proposal: editing the own streamer card.
 Not planned: Discord messages on the website; a link opens Discord in a new tab (owner 2026-12-23).

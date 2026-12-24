@@ -89,7 +89,8 @@ SOURCE_LABELS = {
     "voice": "🎙️ Voice", "lfgParticipation": "🎮 Events", "eventHost": "📣 Hosting events",
     "communityEvent": "🏆 Official events", "achievement": "🏅 Achievements", "reward": "🎁 Rewards",
     "chat": "💬 Chat", "tournamentParticipation": "⚔️ Tournaments", "tournamentWin": "🥇 Tournament wins",
-    "sayThanks": "🙏 Say Thanks", "dailies": "📅 Dailies", "other": "✨ Other",
+    "sayThanks": "🙏 Say Thanks", "dailies": "📅 Dailies", "minigames": "🎲 Minigames",
+    "other": "✨ Other",
 }
 
 
