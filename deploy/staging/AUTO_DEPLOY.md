@@ -5,7 +5,7 @@ without a click per update. One root command installs it; afterwards a systemd
 timer on the VPS does the work. It replaces the per-RC controller generations
 (`enroll_staging_rcNN.py`, `staging-rcNN-pilot-*.yml`) for routine updates.
 
-## How one run works (every 10 minutes)
+## How one run works (every 3 minutes)
 
 1. Read the running `gamerhq-staging-bot` container in the rootless Staging
    daemon. An unhealthy bot is left alone (`HOST_NOT_HEALTHY`).
@@ -39,6 +39,16 @@ timer on the VPS does the work. It replaces the per-RC controller generations
 Build failures keep the old bot running and are retried at most three times per
 commit. Production (`/opt/gamerhq`, its Docker daemon and data) is never touched:
 the service runs as `gamerhq-staging-bridge` and those paths are inaccessible.
+
+## Time from merge to Staging
+
+Measured 2026-12-23/24: CI on `develop` 15 to 29 minutes (serial `pytest` alone
+14 to 22), then up to 10 minutes until the timer looked, then build and restart.
+Since then CI runs the tests in parallel with temporary databases in RAM, and
+the timer runs every 3 minutes. Do not go below 3 minutes: the updater reads the
+public GitHub API without a token (60 requests/hour per address, up to two per
+run). A merge cancels the running CI of the previous `develop` head, so merge
+finished PRs together rather than a few minutes apart.
 
 ## Install (one root command)
 
