@@ -473,7 +473,8 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(sources['voice']['dailyCap'], board.NO_DAILY_LIMIT)
         self.assertTrue(achievements[-1]['repeatable'])
         self.assertEqual(sources['dailies']['dailyCap'], 100)
-        self.assertEqual(len(notes), 4)
+        self.assertEqual(sources['minigames']['xp'], 1)
+        self.assertEqual(len(notes), 5)
         self.assertEqual(cfg['xpSources']['chat']['xp'], 3)
         again = dict(cfg, xpSources=sources, achievements=achievements)
         self.assertEqual(structure.planned_policy(again)[2], [])
@@ -517,7 +518,7 @@ class PolicyTests(unittest.TestCase):
                             'dailies': {'enabled': True, 'xp': 10, 'dailyCap': 100}}
         sources, _, notes = structure.planned_policy(cfg)
         self.assertEqual(sources['lfgParticipation']['xp'], 50)
-        self.assertEqual(notes, ['[XP] Balanced lfgParticipation: 50 XP'])
+        self.assertEqual(notes, ['[XP] Balanced lfgParticipation: 50 XP', '[XP] Minigames on: XP for beaten monsters'])
         self.assertEqual(structure.planned_policy(dict(cfg, xpSources=sources))[2], [])
 
     def test_default_boost_xp_becomes_2500_once(self):

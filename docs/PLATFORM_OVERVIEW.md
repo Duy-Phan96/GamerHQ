@@ -37,7 +37,7 @@ Income comes from partner links in the deals channels.
 | Streamers | Apply as Streamer, streamer cards, streamer calendar and events | Settings + Event Manager; Twitch live notices are a disabled beta | [STREAMER_HUB.md](STREAMER_HUB.md) |
 | Deals | Gaming news, gaming deals, free games, Amazon, AI tools, electricity (Germany only) | Discord channels; `curated_deals` for deals posted through the bot | [DEALS.md](DEALS.md), [PARTNERS.md](PARTNERS.md) |
 | Support | Private tickets, suggestions, applications | `support_tickets`, `suggestions` | [COMMANDS.md](COMMANDS.md) |
-| Minigames | Count up together in `#counting`; the bot counts along | Host | [MINIGAMES.md](MINIGAMES.md) |
+| Minigames | Count up together in `#counting`; beat monsters for XP in `#monster-hunt` | Host | [MINIGAMES.md](MINIGAMES.md) |
 | Support GamerHQ | Boost rewards (2,500 XP + VIP), vote links; donations are not open | Discord boosts, `data/support/links.json` | [SUPPORT_AREA.md](SUPPORT_AREA.md) |
 
 ### Ranks
@@ -111,9 +111,9 @@ Rules:
 ### Public API for the website and its members
 
 Only in `develop`, off by default: [public-api.md](public-api.md). A separate listener with
-its own secret. It serves public events and games, the opt-in leaderboard and streamer
-cards and, for a member who signed in with Discord, own progress, profile, events and
-requests. This is the interface for member features. New needs are added here.
+its own secret. It serves public events and games, announcements, the opt-in leaderboard and
+streamer cards and, for a member who signed in with Discord, own progress, profile, events,
+requests and the Top 100 Legends. This is the interface for member features. New needs are added here.
 
 ### Host Web API V1 (administration)
 

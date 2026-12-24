@@ -82,6 +82,11 @@ Ended, paused, private or deleted events lose their entry. Only IDs stored in
 `discord_scheduled_event:<guild>:<token>` are edited or deleted; at most 5 writes per cycle.
 Requires the optional **Manage Events** permission; without it nothing happens.
 
+**Members who leave the server** are taken out of their events by the 30-second
+event loop (`services/event_departures.py`), including departures missed while the
+bot was offline. Only Discord's *Unknown Member* answer counts. Past attendance is
+kept, and a host is never removed: staff decide what happens to the event.
+
 See the [staging handoff](skills/event-manager-v2.md) for release dependencies
 and manual acceptance. The sections below describe the retained V1 flow.
 

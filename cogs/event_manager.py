@@ -981,6 +981,13 @@ class EventManager(commands.Cog):
                 logging.getLogger(__name__).warning("Event claim recovery pending guild=%s error=%s",
                     guild.id, type(error).__name__)
             try:
+                # Before the cards, so they show the corrected player count.
+                from services import event_departures
+                await event_departures.sync(self.bot.skill_runtime, guild)
+            except Exception as error:
+                logging.getLogger(__name__).warning("Event departure check pending guild=%s error=%s",
+                    guild.id, type(error).__name__)
+            try:
                 await public_event_cards.sync(self.bot.skill_runtime, guild)
             except Exception as error:
                 logging.getLogger(__name__).warning("Public LFG synchronization pending guild=%s error=%s",

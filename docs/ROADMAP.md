@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc61` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc62` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC62 `1.0.0-beta.2-rc62` | 2026-12-24 | 🐲 Monster Hunt in `#monster-hunt`, **Make Private** / **Make Public** for temporary voice rooms, members who left the server leave their events, Top 100 Legends and news in the Web API | Host-only on RC61; [snapshot](development/RC62_RELEASE_SNAPSHOT.md) |
 | RC61 `1.0.0-beta.2-rc61` | 2026-12-24 | Every event gives 50 XP, hidden achievements are not posted publicly, collab search cards in `#streamer-lounge`, new channels become default channels again, languages, Dailies and XP history in the Web API | Host-only on RC60; [snapshot](development/RC61_RELEASE_SNAPSHOT.md) |
 | RC60 `1.0.0-beta.2-rc60` | 2026-12-24 | Counting follows the owner's feedback (no fixed end, same number twice is a mistake, rules posted daily); old LFG roles removed, rank steps IV–I | Host-only on RC59; [snapshot](development/RC60_RELEASE_SNAPSHOT.md) |
 | RC59 `1.0.0-beta.2-rc59` | 2026-12-24 | No daily XP limits, Say Thanks on member cards and profiles, languages and game on events, 🎲 MINIGAMES with Counting, Top 100 Legends | Host-only on RC58; [snapshot](development/RC59_RELEASE_SNAPSHOT.md) |
@@ -74,10 +75,9 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **One announcement for the releases of 2026-12-24** (owner): RC57 to RC61 together in the evening.
-- **Private temporary voice** (owner 2026-12-21, #688): **Make Private** / **Make Public** work on Staging. Fixed 2026-12-24: moderators without Administrator see private rooms too (Staging check of this part open).
+- **One announcement for the releases of 2026-12-24** (owner): RC57 to RC62 together in the evening.
 - **Default channels for new members** (found with RC59 on Production 2026-12-24): Apply Template could not add `#counting`. Causes found: on Staging a default channel hidden from @everyone, on Production a game answer in the onboarding questions with a deleted role. Fixed with RC61; check on Production after Apply Template.
-- **Top 100 Legends for the app** (app project 2026-12-24, no hurry): return the list over the public API; the app shows sample data until then.
+- **Top 100 Legends for the app** (app project 2026-12-24): the public API returns the list since RC62; the app still has to show it.
 
 ### Shipped in RC38 (2026-12-20)
 
@@ -199,6 +199,7 @@ Owner idea 2026-12-24: a new category **MINIGAMES** with small games. Details: [
 - **Counting** (live with RC59): members count up together in `#counting`. A wrong number, the same number from a second member or the same member twice in a row starts over at 0. The bot joins in at 3 random times a day.
 - **Counting feedback** (owner 2026-12-24, built, next release): no fixed end and no gift in the text ("Let's see how far we can get"), the second of two same numbers is a mistake, and the rules are posted again once a day.
 - Needs **Message Content Intent** in the Developer Portal, for the Staging and the Production bot, before the update starts.
+- **Monster Hunt** (owner 2026-12-24, built, next release): members beat monster cards (rank F to SSS) together in `#monster-hunt`, one hit every 2 hours; everyone who took part gets XP. After the release: **Apply Template**.
 - **Luck game** (slots or something to pull): only an idea, rules and rewards open. Not built.
 - Open: what the gift is.
 
@@ -358,21 +359,29 @@ page** at gamerhq.app/streamers/apply (owner 2026-12-23), one link the owner can
 needs a Discord sign-in and server membership, as with **Apply as Streamer**; the application opens
 the same private ticket. No e-mail addresses are collected (owner 2026-12-24).
 
+Built 2026-12-24, next for Staging (website only, no bot change):
+
+- **Application page for the other roles** (owner 2026-12-24, gamerhq-web PR 109): casters, event
+  managers and moderators apply at gamerhq.app/team, the same way as streamers. Only positions that
+  are open in Discord can be picked.
+- **Language flags** (gamerhq-web PR 108) in the calendar, the event lists and on the streamer
+  cards. They appear as soon as the public API returns the languages (#801).
+
 Planned, not started (owner 2026-12-24):
 
-- **Application page for the other roles**: casters, event managers and moderators are always
-  wanted, so they get what streamers have at gamerhq.app/streamers/apply. The website requests
-  can already send a team application for every position that is open in Discord.
 - **Vision and open finances on the website**: the community account, the donations and the shared
   fund are shown on the website too. The idea is described under
   [GamerHQ vision and open finances](#gamerhq-vision-and-open-finances). Before anything is built,
   settle with the owner: legal and tax questions (no business is registered yet), the legal
   notice, the payment provider, and which figures are shown.
 
-Next: language flags for events and streamers, once the public API provides them (#801).
-
 In work (2026-12-24): **Dailies and XP history** on the website. The bot side is built (#819), the
 website side follows.
+
+Built 2026-12-24, Staging check open: **Top 100 Legends and news for the app and the website**
+(`/public/v1/me/legends`, `/public/v1/news`, see [public-api.md](public-api.md)). Legends show place,
+name and level to signed-in members only; news are the announcements sent through the bot.
+Host-only. The app and the website still have to show them.
 
 Still open from the first proposal: editing the own streamer card.
 Not planned: Discord messages on the website; a link opens Discord in a new tab (owner 2026-12-23).

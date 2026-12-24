@@ -137,9 +137,10 @@ def guide_text(guild):
 
     link = lambda name: channel_link(guild, name)
     voice_board = temporary_voice_board(guild)
-    from services import counting
-    game = counting.channel(guild)
-    minigames = f'- **Minigames:** count up together in **{game.mention}**. How far can we get?\n' if game else ''
+    from services import counting, monster_hunt
+    games = [f'{text} in **{game.mention}**' for text, game in (
+        ('count up together', counting.channel(guild)), ('beat monsters for XP', monster_hunt.channel(guild))) if game]
+    minigames = f'- **Minigames:** {", ".join(games)}.\n' if games else ''
     manage = f'manage it in **{voice_board.mention}**' if voice_board else 'manage it with `/voice manage`'
     return (
         '# 📘 GamerHQ Guide\n'
@@ -153,7 +154,7 @@ def guide_text(guild):
         f'- **Right now:** post in **{link("gaming-chat")}** and ping the game role.\n'
         f'- **Events:** all dates in **{link("event-calendar")}**; press **Join** in **{link("public-events")}** for a DM reminder.\n'
         f'- **Your idea:** **Create Event** in **{link("create-event")}**. Our Event Managers set it up with you.\n'
-        f'- **Voice:** join **➕ Create Voice** for your own room, {manage}.\n'
+        f'- **Voice:** join **➕ Create Voice** for your own room, {manage} (also **Make Private**).\n'
         + minigames +
         '\n'
         '## 🏆 XP & Ranks\n'
@@ -183,6 +184,41 @@ async def refresh_guide(guild):
             pin=True, recover_match=lambda m: (m.content or '').startswith('# 📘 GamerHQ Guide'))
     except Exception:
         return None
+
+
+def pending_voice_board(guild):
+    """Preview line, so Apply Template stays available when only this text is old."""
+    from services import managed_message_service as managed
+    if managed.temporary_voice_board(guild) is None:
+        return []
+    state = managed.load(f'temporary_voice_intro:{guild.id}')
+    if not state or state.get('customized') or state.get('content') == managed.TEMP_VOICE_COPY:
+        return []
+    return ['[VOICE] Renew the Temporary Voice text in #manage-voice']
+
+
+async def refresh_voice_board(guild, changed, failed):
+    """Apply Template: bring an existing #manage-voice pin to the current default text.
+
+    The structure repair only creates missing boards. A pin the owner customized keeps its text.
+    """
+    from cogs.voice_controls import VoiceManageEntry
+    from services import managed_message_service as managed
+    board = managed.temporary_voice_board(guild)
+    key = f'temporary_voice_intro:{guild.id}'
+    before = db.get_setting(key)
+    if board is None or not before:
+        return
+    try:
+        old = managed.load(key)
+        message = await upsert_fixed_message(
+            board, setting_key=key, content=managed.TEMP_VOICE_COPY, pin=True, view=VoiceManageEntry(),
+            recover_match=lambda m: (m.content or '').startswith('# 🔊 Temporary Voice'))
+        new = managed.load(key)
+        if message and new and not new.get('customized') and (not old or old.get('content') != new.get('content')):
+            changed.append('[VOICE] Temporary Voice text renewed')
+    except Exception:
+        failed.append('[VOICE] Temporary Voice text could not be renewed; open Review Information Pins.')
 
 
 async def refresh_boards(guild):

@@ -37,7 +37,7 @@ Then on the GamerHQ Discord server: `/server manage` → **Update Server** → *
 
 - [x] Staging: collab search cards (`ce85e34`, one account; a second account only in automated tests)
 - [x] Staging: same XP for every event (`0f7a0ae`)
-- [ ] Staging: Apply Template without an onboarding error; streamer guide line in the result; new text in `#xp-progression`
+- [x] Staging (`7567fb7`, `6e97e64`): Apply Template without an onboarding error; streamer guide line in the result; new text in `#xp-progression`
 - [ ] `RELEASE_RESULT ACTIVE`
 - [ ] Production after Apply Template: `#counting` is a default channel, 50 XP in `#xp-progression`
 

@@ -230,6 +230,11 @@ async def preview(guild, owner, template, bot=None):
         draft['follow_up'] += channel_labels.pending(guild)
     except Exception:
         log.debug('Channel label preview unavailable guild=%s', guild.id, exc_info=True)
+    from services.community_structure_service import pending_voice_board
+    try:
+        draft['follow_up'] += pending_voice_board(guild)
+    except Exception:
+        log.debug('Voice text preview unavailable guild=%s', guild.id, exc_info=True)
     from services import rules_gate_retirement
     try:
         draft['follow_up'] += rules_gate_retirement.pending(guild)
@@ -608,6 +613,9 @@ async def apply(guild, owner, draft, bot=None):
         if 'counting' in names:
             from services import counting
             await counting.ensure(guild, bot, changed, failed, actor_id=owner.id)
+        if 'monster-hunt' in names:
+            from services import monster_hunt
+            await monster_hunt.ensure(guild, changed, failed)
         from services import channel_labels
         await channel_labels.ensure(guild, changed, failed)
         # Owner wish 2026-12-21: roles grouped under divider roles in the Discord profile.
@@ -620,8 +628,9 @@ async def apply(guild, owner, draft, bot=None):
         await add_new_default_channels(guild, changed, failed)
         # Owner 2026-12-21: the guide was refreshed on start, before Apply Template
         # created SUPPORT GAMERHQ, so its links stayed plain text. Edit it now (never posts).
-        from services.community_structure_service import refresh_guide
+        from services.community_structure_service import refresh_guide, refresh_voice_board
         await refresh_guide(guild)
+        await refresh_voice_board(guild, changed, failed)
         from services.community_forums import TAGS, ensure_starters
         if names & set(TAGS):
             try:

@@ -31,6 +31,7 @@ COPY --chown=gamerhq:gamerhq data/bot_posts/ ./data/bot_posts/
 COPY --chown=gamerhq:gamerhq data/guides/ ./data/guides/
 COPY --chown=gamerhq:gamerhq data/faq/ ./data/faq/
 COPY --chown=gamerhq:gamerhq data/support/ ./data/support/
+COPY --chown=gamerhq:gamerhq data/monsters/ ./data/monsters/
 USER gamerhq
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
