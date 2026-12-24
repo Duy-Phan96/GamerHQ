@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc58] - 2026-12-24
+
+Host-only on the RC57 image; Skills unchanged. Only the website code of #776 and #781 on RC57.
+
+- **Game night vote on the website** (owner 2026-12-23): signed-in members vote once a week which game the next game night should be about. The website shows counts only; after the week the team gets the result once in the private `#staff-suggestions` and can create the event. No database migration.
+- **Achievement collection and game channels for the website** (owner 2026-12-23): a signed-in member can read their own achievement collection, the same as **My Achievements**, and gets the link to a game's channel if they can open it. No database migration.
+
 ## [1.0.0-beta.2-rc57] - 2026-12-24
 
 Skill upgrade Progression 0.7.0 → 0.8.0 on the RC56 image. Only the code of #780, #782, #784, #785 and #786 on RC56; the other changes on `develop` are not part of it.
