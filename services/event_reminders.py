@@ -8,7 +8,7 @@ import discord
 
 from database import db, tenants
 from hosts.gamerhq.event_cutover import owns_events
-from hosts.gamerhq.skill_resources import event_reminder_identity, event_invitation_identity, event_card_id
+from hosts.gamerhq.skill_resources import event_reminder_identity, event_invitation_identity
 from cogs.event_editor import safe
 
 SKILL = "event-manager"
@@ -40,11 +40,10 @@ async def verified_card(guild, item):
             return None
         message = await channel.fetch_message(int(card["messageId"]))
         if message.id != int(card["messageId"]) or not event_reminder_identity(
-                channel, message, guild_id=guild.id, event_id=item["eventId"]):
+                channel, message, guild_id=guild.id, event_id=item["eventId"], voice=item["voiceEnabled"]):
             return None
         if item["voiceEnabled"] and not any(
                 getattr(component, "label", None) == "Join Event Voice"
-                and getattr(component, "custom_id", None) == event_card_id(channel.topic, "voice")
                 for row in message.components for component in row.children):
             return None
         return channel, message

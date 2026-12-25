@@ -755,3 +755,43 @@ def test_chat_off_area_with_existing_channel_is_still_refreshed(fixture):
         assert area["channelId"] == str(fixture.channels[0].id)
         assert (await adapter.health())["state"] == "PASS"
     asyncio.run(scenario())
+
+
+def test_event_chat_with_the_readable_topic_stays_owned_refreshable_and_retirable(fixture):
+    from hosts.gamerhq.skill_resources import event_reminder_identity
+    from services.event_chat_topic import TOPIC, is_skill_topic
+
+    async def scenario():
+        db.set_setting("skill_resources:1:event-manager", '{"categoryId": 10}')
+        adapter = fixture.adapter(voice_on_demand=True)
+        await adapter.ensure_area(**spec())
+        channel, card = fixture.channels[0], fixture.messages[0]
+        channel.topic = TOPIC
+        await adapter.ensure_area(**spec())
+        assert len(fixture.channels) == 1 and len(fixture.messages) == 1
+        assert event_channel_identity(channel, guild_id=1, message_id=card.id) == "raid"
+        card.channel, card.guild = channel, channel.guild
+        channel.guild.me = card.author
+        assert event_reminder_identity(channel, card, guild_id=1, event_id="raid", voice=True)
+        card.components[0].children[1].custom_id = "gamerhq:event:voice:" + "b" * 32
+        assert event_reminder_identity(channel, card, guild_id=1, event_id="raid")
+        assert not event_reminder_identity(channel, card, guild_id=1, event_id="raid", voice=True)
+        assert await adapter.retire_area(key="event:raid") is True
+        channel.delete.assert_awaited_once()
+    asyncio.run(scenario())
+    assert is_skill_topic(TOPIC) and is_skill_topic("skill-resource:x")
+    assert not is_skill_topic(None) and not is_skill_topic("Plan your week")
+
+
+def test_readable_topic_does_not_open_other_skills_or_imported_areas(fixture):
+    from services.event_chat_topic import TOPIC, owned
+
+    async def scenario():
+        adapter = fixture.adapter(skill_id="other-skill")
+        await adapter.ensure_area(**spec())
+        fixture.channels[0].topic = TOPIC
+        with pytest.raises(InvalidHostOperationError, match="marker changed"):
+            await adapter.ensure_area(**spec())
+    asyncio.run(scenario())
+    assert not owned(TOPIC, "Private GamerHQ event #1 · Raid")
+    assert not owned(None, None)

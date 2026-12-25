@@ -15,6 +15,7 @@ import discord
 
 from database import db, tenants
 from hosts.gamerhq.event_cutover import owns_events
+from services.event_chat_topic import is_skill_topic
 
 SKILL = "event-manager"
 _LOCKS = {}
@@ -208,7 +209,7 @@ async def destination(guild):
     with db.connect() as conn:
         skill_owned = conn.execute("SELECT 1 FROM skill_managed_resources WHERE guild_id=? "
             "AND json_extract(state_json,'$.channelId')=? LIMIT 1", (guild.id, channel.id)).fetchone()
-    if skill_owned or (channel.topic or "").startswith("skill-resource:"):
+    if skill_owned or is_skill_topic(channel.topic):
         raise ValueError("Public LFG destination is Skill-owned.")
     if channel.nsfw or guild.me is None or channel.category_id is None:
         raise ValueError("Public LFG destination is not a verified public board.")

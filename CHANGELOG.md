@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc67] - 2026-12-25
+
+Host-only on the RC66 image; Skills unchanged. Contains all of `develop`.
+
+- **Clearer event calendar** (owner 2026-12-25): `#event-calendar` shows each event as its own block: title first, then time, game and language, with host, players and type in small print. A **Details** button opens the event card instead of the old **Join** link, which never joined directly. The bot changes the existing message by itself. Host-only, no role or channel change, no database migration. See `docs/LFG_EVENTS.md`.
+
+- **Event chats: prepared for a readable description** (found by the owner 2026-12-25): private event chats show the internal marker `skill-resource:…` as their channel description. The bot now also accepts *Private chat for this event. Plan, talk and meet up here.*; the release after this one writes it. Two steps, so that going back one release never locks an event chat. Nothing changes in Discord yet. Host-only, no role or channel change, no database migration. See `docs/LFG_EVENTS.md`.
+
 ## [1.0.0-beta.2-rc66] - 2026-12-25
 
 Host-only on the RC65 image; Skills unchanged. Contains all of `develop`.

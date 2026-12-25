@@ -4,6 +4,7 @@ import json
 import discord
 
 from database import db, tenants
+from services.event_chat_topic import is_skill_topic
 
 BOARDS = frozenset(("create-event", "public-events", "looking-for-group", "community-events", "tournaments", "giveaways"))
 
@@ -61,7 +62,7 @@ def shared_id(guild, *, owned=None):
 
 
 def is_skill_channel(channel, owned):
-    return channel.id in owned or (getattr(channel, "topic", None) or "").startswith("skill-resource:")
+    return channel.id in owned or is_skill_topic(getattr(channel, "topic", None))
 
 
 def safe_board(guild, name, channel, shared, owned):
@@ -126,7 +127,7 @@ def safe_voice_board(guild, channel, protected, *, owned=None):
 
 def blocked_destination(guild, channel, protected, *, shared=None, owned=None):
     """Message destinations need an exact Core mapping, not merely a shared parent."""
-    if channel.id in protected or (getattr(channel, "topic", None) or "").startswith("skill-resource:"):
+    if channel.id in protected or is_skill_topic(getattr(channel, "topic", None)):
         return True
     if db.get_setting(f"managed_channel:{guild.id}:manage-voice") == str(channel.id):
         return not safe_voice_board(guild, channel, protected, owned=owned)

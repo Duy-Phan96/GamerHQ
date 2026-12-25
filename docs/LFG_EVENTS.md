@@ -66,10 +66,13 @@ sync with a running Event Manager the bot creates the channel in the mapped EVEN
 category, or adopts one of that name there (stored as `managed_channel:<guild>:event-calendar`;
 two channels or one outside EVENTS stop with a manual-review reason, nothing is created).
 The message lists every scheduled/active session of active public events for the next
-14 days, grouped by day in server time; each line shows the start as `<t:…:t>` (member's
-own time zone), 🏆 official / 🎥 streamer slot / 🔁 recurring, host, players and a
-**Join** link to the public card. It syncs in the 30-second card loop and only edits the
-message when the text changed (digest `event_calendar_digest:<guild>`). Mentions never ping.
+14 days, grouped by day in server time. Since 2026-12-25 it is a layout message (Discord
+Components V2): each event shows its title, then start as `<t:…:t>` (member's own time zone),
+game and language flags, and in small print host, players, 🏆 official / 🎥 streamer / 🔁 weekly.
+A **Details** button next to it opens the public card, where members join. At least nine events
+fit (40 components per message); the rest becomes "…and N more in #events". The old text
+message is edited in place. It syncs in the 30-second card loop and only edits the
+message when the content changed (digest `event_calendar_digest:<guild>`). Mentions never ping.
 `#streamer-schedule` stays the weekly streamer view.
 
 **Discord server events (2026-12-21).** `services/discord_scheduled_events.py` mirrors every
@@ -154,6 +157,21 @@ incomplete, and its materialization horizon limit is still an extraction blocker
 6. Closing/completing and cancellation preserve a final card before cleanup. Cancellation keeps its existing admin override and notifies participants. Occupied voice is retained until empty; terminal cards/private resources are eligible for cleanup after 24 hours. The scheduler also handles overdue sessions.
 
 Keep private tokens, invite codes, participant data and notification state in runtime storage; never log them as debugging context. Role/Discord delivery can fail after a DB transition; preserve retry/reconciliation state rather than recreating an event.
+
+### Description of the private event chats
+
+A private event chat carries the internal marker `skill-resource:…` as its
+channel description, which members can read. The replacement is *Private chat
+for this event. Plan, talk and meet up here.* and comes in two releases:
+
+1. The bot accepts both descriptions and still writes the marker.
+2. The next release writes the text, for existing chats too.
+
+This keeps the way back open: a rollback only swaps the bot version, and a bot
+that knows only the marker refuses a chat with another description. Ownership of
+a finished chat is its stored channel ID; the marker stays in the database for
+the buttons and to find a chat whose creation was interrupted. Code:
+`services/event_chat_topic.py`.
 
 ## Validation
 

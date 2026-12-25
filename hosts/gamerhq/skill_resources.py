@@ -14,7 +14,7 @@ import secrets
 import time
 
 import discord
-from services import channel_inventory
+from services import channel_inventory, event_chat_topic
 
 from database import db, tenants
 from skill_runtime.contracts.errors import CapabilityUnavailableError, InvalidHostOperationError, TransientHostError
@@ -36,7 +36,7 @@ def event_channel_identity(channel, *, guild_id, message_id=None, control_id=Non
         return None
     key, raw = rows[0]
     state = json.loads(raw)
-    if not key.startswith("event:") or state.get("marker") != channel.topic:
+    if not key.startswith("event:") or not event_chat_topic.owned(channel.topic, state.get("marker")):
         return None
     if message_id is not None and state.get("messageId") != message_id:
         return None
@@ -63,7 +63,7 @@ def event_card_controls(marker, *, voice_join=False, invitations=False):
     return view
 
 
-def event_reminder_identity(channel, message, *, guild_id, event_id):
+def event_reminder_identity(channel, message, *, guild_id, event_id, voice=False):
     """Only the currently reconciled native private event card is a destination."""
     tenants.require_guild(guild_id)
     if (not isinstance(channel, discord.TextChannel) or channel.guild.id != guild_id
@@ -79,13 +79,14 @@ def event_reminder_identity(channel, message, *, guild_id, event_id):
     try:
         state = json.loads(rows[0][2])
         policy = json.loads(db.get_setting(f"skill_resources:{guild_id}:event-manager") or "{}")
-        if (channel.category_id != int(policy["categoryId"]) or channel.topic != state.get("marker")
+        if (channel.category_id != int(policy["categoryId"]) or not event_chat_topic.owned(channel.topic, state.get("marker"))
                 or state.get("messageId") != message.id or any(state.get(flag) for flag in
                 ("creating", "retiring", "retired", "messagePending", "synchronizationPending", "retainLegacy"))):
             return False
+        buttons = {getattr(component, "custom_id", None) for row in message.components for component in row.children}
         return (channel.overwrites_for(channel.guild.default_role).view_channel is False
-                and any(getattr(component, "custom_id", None) == event_card_id(state["marker"])
-                        for row in message.components for component in row.children))
+                and event_card_id(state["marker"]) in buttons
+                and (not voice or event_card_id(state["marker"], "voice") in buttons))
     except (AttributeError, KeyError, TypeError, ValueError):
         return False
 
@@ -104,7 +105,7 @@ def event_invitation_identity(channel, member, *, guild_id, event_id):
     try:
         state = json.loads(rows[0][2])
         policy = json.loads(db.get_setting(f"skill_resources:{guild_id}:event-manager") or "{}")
-        if (channel.category_id != int(policy["categoryId"]) or channel.topic != state.get("marker")
+        if (channel.category_id != int(policy["categoryId"]) or not event_chat_topic.owned(channel.topic, state.get("marker"))
                 or not state.get("messageId") or any(state.get(flag) for flag in
                 ("creating", "retiring", "retired", "messagePending", "synchronizationPending", "retainLegacy"))
                 or str(member.id) not in state["members"]):
@@ -474,7 +475,8 @@ class GamerHQManagedResources:
             expected = discord.TextChannel if kind == "text" else discord.VoiceChannel
             if not isinstance(channel, expected) or channel.guild.id != self.guild.id or channel.category_id != parent.id:
                 raise InvalidHostOperationError("Stored resource ownership or parent changed; manual review required.")
-            if kind == "text" and channel.topic != state["marker"]:
+            if (kind == "text" and channel.topic != state["marker"] and not (
+                    self.skill_id == "event-manager" and event_chat_topic.owned(channel.topic, state["marker"]))):
                 raise InvalidHostOperationError("Stored resource ownership marker changed.")
             return channel
         if state.get("creating"):
@@ -643,7 +645,7 @@ class GamerHQManagedResources:
                 raise InvalidHostOperationError("Ambiguous event area ownership; manual review required.")
             if channel is not None:
                 if (not isinstance(channel, discord.TextChannel) or channel.guild.id != self.guild.id
-                        or channel.category_id != parent.id or channel.topic != marker):
+                        or channel.category_id != parent.id or not event_chat_topic.owned(channel.topic, marker)):
                     raise InvalidHostOperationError("Event area ownership or parent changed; manual review required.")
                 state["retiring"] = True
                 save()

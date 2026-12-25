@@ -1,5 +1,6 @@
 """Incremental core-board migration, invoked only by owner setup."""
 from database import db
+from services.event_chat_topic import is_skill_topic
 from services.onboarding_service import (alias, unique, set_read_only, set_writable, shown_name,
                                          PUBLIC_AREA, START_AREA)
 from services.server_service import ServerMessageError, upsert_fixed_message
@@ -304,7 +305,7 @@ async def migrate_boards(guild, changed, failed):
         raw = db.get_setting(resource_key(guild, name))
         if raw and (board is None or str(board.id) != str(raw)):
             raise ServerMessageError(f'{name} binding is unavailable; review before creating or moving anything.')
-        if board and (board.id in owned or (getattr(board, 'topic', None) or '').startswith('skill-resource:')
+        if board and (board.id in owned or is_skill_topic(getattr(board, 'topic', None))
                 or not board.category
                 or (alias(board.category.name) not in {'start-here', 'community', 'games', 'gaming', 'events'}
                     and not (name == 'looking-for-group' and raw and lfg_layout_migrated(guild, board)))
