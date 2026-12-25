@@ -61,7 +61,7 @@ class LanguageTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("**Language:** 🇬🇧 English · 🇩🇪 German",
                       event_announcements.text(self.guild, state, 2_000_000_000))
         session = languages.attach(GUILD, event_calendar.Session("e", "Night", "Valorant", "60", 2_000_000_000, 0, 5, True))
-        self.assertIn("Night 🇬🇧 🇩🇪 (Valorant)", event_calendar.line(self.guild, session, {}))
+        self.assertIn("🎮 Valorant · 🇬🇧 🇩🇪", event_calendar.entry(self.guild, session))
         self.assertIn("Night 🇬🇧 🇩🇪 (Valorant)", streamer_schedule.render(self.guild, [shown]))
         entry = discord_scheduled_events.payload(self.guild, state, 2_000_000_000, 60, languages=("en", "de"))
         self.assertEqual(entry["description"], "🎮 Valorant\n💬 🇬🇧 English · 🇩🇪 German")

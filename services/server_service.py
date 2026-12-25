@@ -162,7 +162,7 @@ async def _upsert_fixed_message(
     channel: discord.TextChannel,
     *,
     setting_key: str,
-    content: str,
+    content: str | None,
     pin: bool = False,
     view: discord.ui.View | None = None,
     recover_match=None,
@@ -174,8 +174,11 @@ async def _upsert_fixed_message(
     """Create or edit one bot-managed fixed message and persist its message ID.
 
     The stored message is edited in place. If it was deleted, a new one is
-    created and the stored ID is replaced.
+    created and the stored ID is replaced. A layout message (LayoutView) has no
+    text of its own: pass content=None and a recover_match that recognises it.
     """
+    if content is None and recover_match is None:
+        raise ValueError("A managed message without text needs recover_match.")
     message = prefetched
     message_id = db.get_setting(setting_key)
 
@@ -221,7 +224,7 @@ async def _upsert_fixed_message(
             # alias until all destination pins are ready. It is the same board.
             aliases = (f'support_message:{channel.guild.id}',) if setting_key == f'partner_message:{channel.guild.id}:intro' else ()
             assert_unreferenced(message.id, setting_key, equivalent_keys=aliases)
-            if canonical_equal(message.content, content) and hasattr(message, 'components'):
+            if content is not None and canonical_equal(message.content, content) and hasattr(message, 'components'):
                 expected = view.to_components() if view else []
                 if ([part.to_dict() for part in message.components] != expected
                         or message.embeds or message.attachments):

@@ -11,6 +11,7 @@ day in server time, with times in each member's own time zone.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import time
 from dataclasses import dataclass
@@ -26,7 +27,9 @@ CHANNEL = "event-calendar"
 CHANNEL_NAME = "📅・event-calendar"
 HEADER = "# 📅 Event Calendar"
 DAYS = 14
-LIMIT = 1990
+# Discord allows 40 components and 4,000 characters per message; the rest is for intro, frame and footer.
+MAX_PARTS = 36
+MAX_TEXT = 3400
 log = logging.getLogger(__name__)
 
 
@@ -149,50 +152,79 @@ def day_label(start_at, now):
     return {0: f"Today · {name}", 1: f"Tomorrow · {name}"}.get(delta, name)
 
 
-def line(guild, session, links):
+def entry(guild, session):
+    """One event: title, then when, what and in which language; host, players and type in small print."""
     from services.event_languages import flags
-    marks = ("🎥 " if is_streamer_session(guild, session) else "🏆 " if session.official else "")
-    text = f"**<t:{session.start_at}:t>** · {marks}{_safe(session.title, 80)}"
-    if session.languages:
-        text += f" {flags(session.languages)}"
+    what = [f"🕒 **<t:{session.start_at}:t>**"]
     if session.game:
-        text += f" ({_safe(session.game, 50)})"
-    if session.recurring:
-        text += " 🔁"
+        what.append(f"🎮 {_safe(session.game, 50)}")
+    if session.languages:
+        what.append(flags(session.languages))
+    who = []
     if str(session.owner_id).isdecimal():
-        text += f" · <@{session.owner_id}>"
+        who.append(f"👤 <@{session.owner_id}>")
     if session.capacity:
-        text += f" · 👥 {session.registered}/{session.capacity}"
-    if session.event_id in links:
-        text += f" · [Join]({links[session.event_id]})"
-    return text
+        who.append(f"👥 {session.registered}/{session.capacity}")
+    if is_streamer_session(guild, session):
+        who.append("🎥 streamer")
+    elif session.official:
+        who.append("🏆 official")
+    if session.recurring:
+        who.append("🔁 weekly")
+    lines = [f"### {_safe(session.title, 80)}", " · ".join(what)]
+    return "\n".join(lines + ([f"-# {' · '.join(who)}"] if who else []))
+
+
+def _entries(guild, items, links, now, *, dividers):
+    """Components for as many sessions as fit into one message, and how many that were."""
+    result, current, shown, parts, size = [], None, 0, 0, 0
+    for session in items:
+        label, text, link = day_label(session.start_at, now), entry(guild, session), links.get(session.event_id)
+        chunk, cost = [], 3 if link else 1
+        if label != current:
+            if current and dividers:
+                chunk.append(discord.ui.Separator(spacing=discord.SeparatorSpacing.large))
+            chunk.append(discord.ui.TextDisplay(f"## {label}"))
+        cost += len(chunk)
+        length = len(text) + (len(label) + 3 if label != current else 0)
+        if parts + cost > MAX_PARTS or size + length > MAX_TEXT:
+            break
+        chunk.append(discord.ui.Section(text, accessory=discord.ui.Button(label="Details", url=link))
+                     if link else discord.ui.TextDisplay(text))
+        result += chunk
+        current, shown, parts, size = label, shown + 1, parts + cost, size + length
+    return result, shown
 
 
 def render(guild, items, *, links=None, now=None, board=None, create=None):
+    """The calendar as a layout message: every event with its own **Details** button to the event card."""
     links = links or {}
     now = time.time() if now is None else now
-    where = board.mention if board else "#events"
-    head = [HEADER,
-            f"All public events of the next {DAYS} days. Times are shown in your own time zone. "
-            f"Press **Join** to open the event card, join and get a reminder.",
-            "-# 🏆 official · 🎥 streamer · 🔁 weekly · flag = spoken language", ""]
-    foot = ["", f"💡 Your idea for an event? Press **Create Event** in {create.mention if create else '#suggest-event'}."]
-    if not items:
-        return "\n".join(head + ["No events planned yet. Check back soon."] + foot)
-    body, current, shown = [], None, 0
-    budget = LIMIT - len("\n".join(head + foot)) - 80
-    for session in items:
-        label = day_label(session.start_at, now)
-        chunk = ([f"**{label}**"] if label != current else []) + [line(guild, session, links)]
-        if len("\n".join(body + chunk)) > budget:
-            break
-        if label != current and body:
-            chunk.insert(0, "")
-        body += chunk
-        current, shown = label, shown + 1
-    if shown < len(items):
-        body += ["", f"…and {len(items) - shown} more in {where}."]
-    return "\n".join(head + body + foot)[:LIMIT]
+    view = discord.ui.LayoutView(timeout=None)
+    view.add_item(discord.ui.TextDisplay(
+        f"{HEADER}\nAll public events of the next {DAYS} days, in your own time zone. "
+        "**Details** opens the event card, where you can join."))
+    if items:
+        body, shown = _entries(guild, items, links, now, dividers=True)
+        if shown < len(items):  # Dividers are the first thing to go when it gets full.
+            body, shown = _entries(guild, items, links, now, dividers=False)
+        if shown < len(items):
+            body.append(discord.ui.TextDisplay(
+                f"…and {len(items) - shown} more in {board.mention if board else '#events'}."))
+    else:
+        body = [discord.ui.TextDisplay("No events planned yet. Check back soon.")]
+    view.add_item(discord.ui.Container(*body, accent_colour=discord.Colour.blurple()))
+    view.add_item(discord.ui.TextDisplay(
+        f"💡 Your idea for an event? Press **Create Event** in {create.mention if create else '#suggest-event'}."))
+    return view
+
+
+def is_calendar(message):
+    """The bot's calendar post: the layout message, or the plain text one from before 2026-12-25."""
+    if (message.content or "").startswith(HEADER):
+        return True
+    first = next(iter(getattr(message, "components", None) or ()), None)
+    return str(getattr(first, "content", None) or "").startswith(HEADER)
 
 
 async def read_snapshot(runtime, guild):
@@ -226,12 +258,12 @@ async def sync(runtime, guild):
     create = guild.get_channel(int(raw)) if raw.isdecimal() else None
     from services.event_languages import attach
     items = [attach(guild.id, item) for item in sessions(snapshot)]
-    content = render(guild, items, links=links, board=board, create=create)
-    stamp = hashlib.sha256(f"{target.id}:{content}".encode()).hexdigest()
+    view = render(guild, items, links=links, board=board, create=create)
+    stamp = hashlib.sha256(f"{target.id}:{json.dumps(view.to_components(), sort_keys=True)}".encode()).hexdigest()
     if db.get_setting(digest_key(guild.id)) == stamp and db.get_setting(message_key(guild.id)):
         return "UNCHANGED"
-    await upsert_fixed_message(target, setting_key=message_key(guild.id), content=content, pin=True,
-                               recover_match=lambda message: (message.content or "").startswith(HEADER),
+    await upsert_fixed_message(target, setting_key=message_key(guild.id), content=None, view=view, pin=True,
+                               recover_match=is_calendar,
                                allowed_mentions=discord.AllowedMentions.none())
     db.set_setting(digest_key(guild.id), stamp)
     return "PUBLISHED"

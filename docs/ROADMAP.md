@@ -78,6 +78,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Clearer event calendar** (owner 2026-12-25): one block per event with a **Details** button ([details](LFG_EVENTS.md#event-calendar)). Next: look at it on Staging.
 - **Top 100 for the website** (owner 2026-12-25): the 100 members with the most XP, whatever their rank. The public page lists only members who agreed, signed-in members see everyone who did not hide themselves ([API](public-api.md)). Bot release first, then the website.
 - **My GamerHQ loads faster** (website project 2026-12-25, release after RC65): fewer Discord questions per page view, same answers ([details](public-api.md#member-profile)). Next: the website project measures again once it is live.
 - **Default channels for new members** (found with RC59 on Production 2026-12-24): Apply Template could not add `#counting`. Causes found: on Staging a default channel hidden from @everyone, on Production a game answer in the onboarding questions with a deleted role. Fixed with RC61; check on Production after Apply Template.

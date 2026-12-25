@@ -7,6 +7,7 @@ import discord
 
 from database import db
 from services import event_calendar as calendar
+from services.server_service import upsert_fixed_message
 
 NOW = 1_800_000_000  # Friday 2027-01-15 08:00 UTC
 
@@ -20,6 +21,14 @@ def event(event_id, *, name="Game Night", kind="recurring", visibility="public",
 
 def occ(event_id, start, *, status="scheduled", participants=("1",)):
     return {"eventId": event_id, "startAt": start, "status": status, "participants": list(participants)}
+
+
+def body(view):
+    return "\n".join(item.content for item in view.walk_children() if isinstance(item, discord.ui.TextDisplay))
+
+
+def buttons(view):
+    return [item for item in view.walk_children() if isinstance(item, discord.ui.Button)]
 
 
 class EventCalendarTests(unittest.IsolatedAsyncioTestCase):
@@ -45,27 +54,51 @@ class EventCalendarTests(unittest.IsolatedAsyncioTestCase):
     def test_render_groups_days_escapes_and_links(self):
         items = calendar.sessions({"events": [event("a", name="@everyone **raid**"), event("b", official=True)],
                                    "occurrences": [occ("a", NOW + 3600), occ("b", NOW + 86400)]}, now=NOW)
-        text = calendar.render(self.guild, items, links={"a": "https://discord.com/channels/1/2/3"}, now=NOW)
+        view = calendar.render(self.guild, items, links={"a": "https://discord.com/channels/1/2/3"}, now=NOW)
+        text = body(view)
         self.assertTrue(text.startswith(calendar.HEADER))
         self.assertNotIn("@everyone", text.replace("@\u200beveryone", ""))
-        self.assertIn("**Today · Friday, 15 Jan**", text)
-        self.assertIn("**Tomorrow · Saturday, 16 Jan**", text)
-        self.assertIn(f"<t:{NOW + 3600}:t>", text)
-        self.assertIn("[Join](https://discord.com/channels/1/2/3)", text)
-        self.assertIn("🏆 Game Night", text)
-        self.assertIn("🔁", text)
-        self.assertIn("<@60>", text)
-        self.assertIn("👥 1/10", text)
-        self.assertIn("No events planned yet", calendar.render(self.guild, [], now=NOW))
+        self.assertIn("## Today · Friday, 15 Jan", text)
+        self.assertIn("## Tomorrow · Saturday, 16 Jan", text)
+        self.assertIn(f"### Game Night\n🕒 **<t:{NOW + 86400}:t>** · 🎮 Valorant\n"
+                      "-# 👤 <@60> · 👥 1/10 · 🏆 official · 🔁 weekly", text)
+        self.assertEqual([(b.label, b.url) for b in buttons(view)], [("Details", "https://discord.com/channels/1/2/3")])
+        self.assertIn("No events planned yet", body(calendar.render(self.guild, [], now=NOW)))
 
-    def test_render_stays_under_discord_limit(self):
-        snapshot = {"events": [event(str(i), name="X" * 100) for i in range(60)],
-                    "occurrences": [occ(str(i), NOW + i * 3600) for i in range(60)]}
-        text = calendar.render(self.guild, calendar.sessions(snapshot, now=NOW), now=NOW,
-                               links={str(i): "https://discord.com/channels/1/2/3" for i in range(60)})
-        self.assertLessEqual(len(text), 2000)
-        self.assertIn("more in #events", text)
-        self.assertTrue(text.rstrip().endswith("#suggest-event."))
+    def test_render_stays_under_discord_limits(self):
+        for step in (3600, 86400 // 4, 86400):
+            snapshot = {"events": [event(str(i), name="X" * 100, game="Y" * 100) for i in range(60)],
+                        "occurrences": [occ(str(i), NOW + i * step) for i in range(60)]}
+            view = calendar.render(self.guild, calendar.sessions(snapshot, now=NOW), now=NOW,
+                                   links={str(i): "https://discord.com/channels/1/2/3" for i in range(60)})
+            self.assertLessEqual(view.total_children_count, 40)
+            self.assertLessEqual(view.content_length(), 4000)
+            self.assertGreaterEqual(len(buttons(view)), 9)
+            self.assertIn("more in #events", body(view))
+            self.assertTrue(body(view).endswith("#suggest-event."))
+
+    def test_calendar_message_is_recognised_in_both_formats(self):
+        layout = SimpleNamespace(content="", components=[SimpleNamespace(content=calendar.HEADER + "\nText")])
+        self.assertTrue(calendar.is_calendar(layout))
+        self.assertTrue(calendar.is_calendar(SimpleNamespace(content=calendar.HEADER + "\nold", components=[])))
+        self.assertFalse(calendar.is_calendar(SimpleNamespace(content="", components=[])))
+        self.assertFalse(calendar.is_calendar(SimpleNamespace(content="Hi", components=[SimpleNamespace()])))
+
+    async def test_old_text_message_is_edited_into_the_layout(self):
+        old = SimpleNamespace(id=999, author=SimpleNamespace(id=1), type=discord.MessageType.default,
+                              content=calendar.HEADER + "\nold", components=[], embeds=[], attachments=[],
+                              edit=AsyncMock(return_value=None))
+        channel = SimpleNamespace(id=777, guild=SimpleNamespace(id=6160, me=SimpleNamespace(id=1)),
+                                  fetch_message=AsyncMock(return_value=old), send=AsyncMock())
+        db.set_setting(calendar.message_key(6160), "999")
+        view = calendar.render(self.guild, [], now=NOW)
+        with patch("services.message_reconciliation.history_snapshot", AsyncMock(return_value=({999: old}, 1))), \
+             patch("services.managed_message_service.specs", return_value={}):
+            await upsert_fixed_message(channel, setting_key=calendar.message_key(6160), content=None, view=view,
+                                       recover_match=calendar.is_calendar)
+        channel.send.assert_not_awaited()
+        self.assertIsNone(old.edit.await_args.kwargs["content"])
+        self.assertIs(old.edit.await_args.kwargs["view"], view)
 
     async def test_ensure_channel_needs_events_category_and_never_duplicates(self):
         db.set_setting(calendar.channel_key(self.guild.id), "")
