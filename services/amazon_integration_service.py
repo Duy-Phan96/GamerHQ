@@ -11,9 +11,17 @@ def configured_bot(guild):
     return member(guild, 'amazon')
 
 
-def publisher_overwrite(existing=None):
+def deniable(guild):
+    """Discord refuses the whole overwrite (403) when it names a right GamerHQ itself lacks."""
+    own = getattr(getattr(guild, 'me', None), 'guild_permissions', None)
+    if own is None or own.administrator:
+        return DENIED_RIGHTS
+    return tuple(bit for bit in DENIED_RIGHTS if getattr(own, bit))
+
+
+def publisher_overwrite(existing=None, denied=DENIED_RIGHTS):
     value = discord.PermissionOverwrite.from_pair(*existing.pair()) if existing else discord.PermissionOverwrite()
-    for bit in DENIED_RIGHTS:
+    for bit in denied:
         setattr(value, bit, False)
     for bit in BOT_RIGHTS:
         setattr(value, bit, True)
@@ -25,7 +33,7 @@ def channel_overwrites(channel, name='amazon', *, bot=None):
     rights = guide_overwrites(channel)
     bot = bot or configured_bot(channel.guild)
     if bot:
-        rights[bot] = publisher_overwrite(rights.get(bot))
+        rights[bot] = publisher_overwrite(rights.get(bot), deniable(channel.guild))
     # Preserve an explicitly adopted public-board exception (for example the
     # owner's reviewed @everyone send_messages choice) just like other managed
     # Marketplace boards. Amazon publisher access remains independently scoped.
@@ -38,7 +46,7 @@ def category_overwrites(category, rights, *, bot=None):
     bot = bot or configured_bot(category.guild)
     if bot:
         value = discord.PermissionOverwrite.from_pair(*rights.get(bot, category.overwrites_for(bot)).pair())
-        for bit in DENIED_RIGHTS:
+        for bit in deniable(category.guild):
             setattr(value, bit, False)
         value.view_channel = True
         value.read_message_history = True
