@@ -131,6 +131,15 @@ class TextTests(unittest.TestCase):
                 self.assertNotIn('follow soon', support_area.promotion_text())
                 self.assertIsNone(support_area.link_view('donations'))
 
+    def test_donations_text_says_what_the_money_is_for(self):
+        for items in ([], [{'label': 'PayPal', 'url': 'https://paypal.example/x', 'emoji': None}]):
+            with patch.object(support_area, 'links', return_value=items):
+                text = support_area.donations_text()
+            self.assertIn('Everything goes back into the community', text)
+            for use in ('**Server and bot:**', '**Community events:**', '**Our team:**'):
+                self.assertIn(use, text)
+            self.assertLessEqual(len(text), 2000)
+
     def test_follow_us_is_hidden_without_links(self):
         with patch('services.streamer_reach.links', return_value={}):
             self.assertNotIn('Follow us', support_area.promotion_text())

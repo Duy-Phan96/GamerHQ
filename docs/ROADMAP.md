@@ -217,6 +217,7 @@ Owner idea 2026-12-24: a new category **MINIGAMES** with small games. Details: [
 
 Owner vision 2026-12-24: all income goes back into the community, and everyone can see it. **Roadmap only; ask the owner before building any part.**
 
+- First step (owner 2026-12-25): the text in `#donations` says that everything goes back into the community: server and bot, community events, the team.
 - A text channel such as `#gamerhq-vision` explains the idea.
 - 💜 SUPPORT GAMERHQ shows how much has been donated and the current balance of the community account.
 - The website shows the vision, the donations and the fund too (see [Website](#website)).
