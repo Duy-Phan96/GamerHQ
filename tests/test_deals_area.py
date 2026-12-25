@@ -50,6 +50,28 @@ class DealsAreaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.apply(), ([], []))
         self.assertEqual(support.resource(self.guild, 'ai-tools').name, '🤖・ai-tools')
 
+    async def test_creates_new_channels_once_unless_the_owner_removed_them(self):
+        # DEALS & SHOPPING is optional: the template itself never creates these (Staging 2026-12-25).
+        for name in deals.NEW_BOARDS:
+            channel = support.resource(self.guild, name)
+            self.guild.text_channels.remove(channel)
+            db.set_setting(support.channel_key(self.guild, name), '')
+        db.set_setting(f'managed_channel_removed:{self.guild.id}:setup-deals', '1')
+        self.assertEqual([line for line in deals.pending(self.guild) if 'create' in line],
+                         ['Deals: create #🌸・anime-deals', 'Deals: create #🖥️・tech-deals'])
+        changed, failed = await self.apply()
+        self.assertEqual(failed, [])
+        self.assertEqual(sum('Created' in line for line in changed), 2)
+        for name in ('anime-deals', 'tech-deals'):
+            channel = support.resource(self.guild, name)
+            self.assertEqual(channel.name, support.PARTNER_CHANNELS[name])
+            self.assertIs(channel.overwrites_for(self.guild.default_role).send_messages, False)
+            self.assertTrue(channel.overwrites_for(self.members['amazon']).send_messages)
+            self.assertTrue(channel.messages)
+        self.assertIsNone(support.resource(self.guild, 'setup-deals'))
+        self.assertEqual(deals.pending(self.guild), [])
+        self.assertEqual(await self.apply(), ([], []))
+
     async def test_owner_name_stays_and_adopted_old_name_is_dropped(self):
         from services.channel_adoption_service import key, stored
         support.resource(self.guild, 'amazon').name = '🛍️・my-shop'
