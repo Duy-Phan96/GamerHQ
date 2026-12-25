@@ -122,6 +122,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Now | **Say Thanks from profiles and member cards** (owner 2026-12-24) | — | Live with RC59 | After the release: **Apply Template** for the text in `#xp-progression`. [Notes](#say-thanks-from-profiles) |
 | Now | **MINIGAMES category** (owner 2026-12-24), starting with Counting | #796 | Live with RC59 | [Notes](#minigames) |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
+| Later | **DEALS & SHOPPING refresh** (owner idea 2026-12-25): AI news, random coupons, fixed Amazon categories, a question to the members | — | Planned, owner decisions open | [Notes](#deals--shopping-refresh) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
 ## Ideas (not scheduled)
@@ -254,6 +255,32 @@ Owner decision 2026-12-22 ([concept](https://claude.ai/artifact/5fP8HG5AYo2WYdja
 - Old names stay recognised as aliases; Health and Repair accept the new layout.
 - Unchanged: bot-commands, membercards, manage-voice, tournaments, giveaways, donations, discussions, hobbies. No special-events channel.
 - PRs: (1) #737 renames, START HERE split, order (`services/channel_layout.py`); (2)+(3) #743 events, streamers, owner step **Archive Merged Channels** (`services/channel_archive.py`). Staging first, Production only after owner approval with preview and confirm.
+
+## DEALS & SHOPPING refresh
+
+Owner idea 2026-12-25. Nothing is built yet; the first two open points need the owner.
+
+| Today | Plan |
+| --- | --- |
+| `#ai-tools` | Becomes `#ai-news`. The PixVerse link stays in the pinned post. |
+| `#electricity` | Becomes `#random-coupons`: Awin coupons, with the electricity offer as one of them. The **Compare Electricity Tariffs** button and existing tickets keep working. |
+| `#amazon` | Amazon offers in fixed categories. |
+| — | One poll for members: "What category would you like to see in shopping?" |
+
+Open:
+
+- Who receives the 10 € for an electricity contract, and do the partner's terms allow advertising it? No amount is published before that is clear.
+- Amazon categories as a label in one channel, or as one channel per category?
+- Where AI news comes from. Until decided, the team posts by hand.
+
+Build notes:
+
+- Channels are renamed, never recreated: ID, history, pins and the stored keys `ai-tools` and `electricity` stay; old names remain aliases. `services/channel_layout.py` runs once per `VERSION`, so the rename must not re-sort channels the owner moved by hand.
+- Same PR: pinned texts (`services/support_service.py`), `#guide`, FAQ, setup template, `docs/PARTNERS.md`, `docs/SERVER_STRUCTURE.md`. A pin the owner customised keeps its text until **Reset to Default**.
+- Coupons start by hand with the existing Awin **Post Now**. Each post names its country and end date and is marked as an affiliate link.
+- The poll uses the existing `/community poll`; no code needed.
+- Amazon posts come from the separate Amazon bot, so category labels are built in that project. This repository only changes channels and the bot's posting rights (`services/amazon_integration_service.py`, today `#amazon` only).
+- Order: Staging with **Apply Template**, owner report, then a release with the owner's approval.
 
 ## Streamer collaborations
 
