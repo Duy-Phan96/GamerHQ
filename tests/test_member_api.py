@@ -153,17 +153,17 @@ class MemberApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(store.get(self.guild.id, self.member.id)["about"], "Kept")
 
     async def test_leaderboard_route_shares_the_public_list(self):
-        row = website_leaderboard.Row(1, self.member.id, "Fixture", "Bronze", 4, 987654)
+        row = website_leaderboard.Row(self.member.id, "Fixture", "Bronze", 4, 987654)
         with patch.object(website_leaderboard, "standings", AsyncMock(return_value=(row,))) as built:
             response = await self.call("GET", "leaderboard")
             self.assertEqual(await response.json(), {"visible": True, "place": 1, "entries": [
                 {"place": 1, "name": "Fixture", "rank": "Bronze", "level": 4, "isMe": True}]})
             self.assertEqual(response.headers["Cache-Control"], "no-store")
             await self.put("card", {"visible": False})  # Works without a member card, too.
-            self.assertFalse((await (await self.call("GET", "leaderboard")).json())["visible"])
+            hidden = await (await self.call("GET", "leaderboard")).json()
+            self.assertEqual(hidden, {"visible": False, "place": None, "entries": []})
             public = await self.client.get("/public/v1/leaderboard", headers={"Authorization": f"Bearer {SECRET}"})
-            self.assertEqual(await public.json(), {"entries": [
-                {"place": 1, "name": None, "rank": "Bronze", "level": 4}]})
+            self.assertEqual(await public.json(), {"entries": []})
             built.assert_awaited_once()
 
     async def test_leaderboard_consent_is_the_members_own(self):

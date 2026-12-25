@@ -97,19 +97,15 @@ the website secret alone reads nobody's progress. Not cached.
 `{"member": false}` means the person is not in the server. `levelXpNeeded` is `null` at
 the maximum level, `rank` and `nextRank` can be `null`.
 
-`GET /public/v1/leaderboard`: the 100 current members with the most XP, whatever their rank, most XP
-first, no bots (`services/website_leaderboard.py`, owner 2026-12-25). Equal XP shares a place.
+`GET /public/v1/leaderboard`: the 100 members with the most XP among those who chose **My Progression →
+Show Me on the Website** and confirmed, whatever their rank (`services/website_leaderboard.py`, owner
+2026-12-25). Only current members, no bots. Nobody else is listed, also not without a name.
 
 ```json
-{"entries": [
-  {"place": 1, "name": null, "rank": "Gold III", "level": 13},
-  {"place": 2, "name": "Example", "rank": "Bronze I", "level": 4, "totalXp": 376}
-]}
+{"entries": [{"place": 1, "name": "Example", "level": 13, "rank": "Gold III", "totalXp": 9200}]}
 ```
 
-`name` is `null` unless the member chose **My Progression → Show Me on the Website** and confirmed.
-`rank` can be `null`. `totalXp` exists only in rows with a name, and has to stay there until the
-website with the full list is live: the version before it shows nothing without it.
+`place` counts only the listed members; equal XP shares a place. `rank` can be `null`.
 
 `GET /public/v1/streamers`: streamer cards, sorted by name. Only current members with the
 Streamer role who pressed **Card on Website** in `#streamer-guide` and confirmed.
@@ -172,7 +168,7 @@ per member and minute.
 | `PUT /public/v1/me/games` | `{"add": ["12"], "remove": []}` | Choose Your Games |
 | `PUT /public/v1/me/options` | `{"add": ["pc"], "remove": ["hobby-music"]}` | Profile Settings; a new age or gender replaces the previous one |
 | `PUT /public/v1/me/texts` | `{"about": "", "interests": "", "lookingFor": ""}` | Update Profile, then the member card is refreshed |
-| `PUT /public/v1/me/leaderboard` | `{"visible": true}` | Show Me on the Website: the own name (and total XP) on the public leaderboard. The website must say first that everyone on the internet can see it and that under 16 a parent has to agree |
+| `PUT /public/v1/me/leaderboard` | `{"visible": true}` | Show Me on the Website: the own name, rank, level and total XP on the public leaderboard. The website must say first that everyone on the internet can see it and that under 16 a parent has to agree |
 
 Success is `{"saved": true}`. Extra error codes: `400 invalid`, `400 too_long`,
 `403 not_a_member`, `403 rules_first`, `403 timed_out`, `409 changed` (reload the profile),
@@ -280,23 +276,23 @@ card on the website; their place and level stay, and they still see their own na
 
 ### Leaderboard for members
 
-`GET /public/v1/me/leaderboard`: the same list as `GET /public/v1/leaderboard`, with names, only for
-signed-in members of the server. No XP and no member IDs. Both routes share one list, kept for 30 seconds.
+`GET /public/v1/me/leaderboard`: the 100 members with the most XP, only for signed-in members of the
+server. No XP and no member IDs. The XP behind both leaderboards is read once and kept for 30 seconds.
 
 ```json
 {
   "visible": true,
   "place": 2,
   "entries": [
-    {"place": 1, "name": null, "rank": "Gold III", "level": 13, "isMe": false},
+    {"place": 1, "name": "Example", "rank": "Gold III", "level": 13, "isMe": false},
     {"place": 2, "name": "Me", "rank": "Bronze I", "level": 4, "isMe": true}
   ]
 }
 ```
 
-`visible` is `false` for a member who hid themselves with `PUT /public/v1/me/card`, which works at
-once and also without a member card. Their `name` is `null` for everyone but themselves; place, rank
-and level stay. `place` is also given outside the top 100, and `null` without XP.
+Members who hid themselves with `PUT /public/v1/me/card` are not listed; this works at once and also
+without a member card. For them `visible` is `false` and `place` is `null`. `place` counts only the
+listed members, is also given outside the top 100, and is `null` without XP.
 
 ### Own streamer card
 
@@ -322,7 +318,7 @@ level and achievements. Members without a posted card, or who hid theirs, are mi
 | --- | --- |
 | `GET /public/v1/me/members` | `{"visible", "own", "games", "cards": [{"id", "name", "rank", "games", "platforms", "lookingFor", "now"}]}`; `own` is the ID of the member's own card or `null`, `games` the own games with ID, `now` is `{"game", "until"}` while that member is looking for players |
 | `GET /public/v1/me/members/{id}` | One card, also with `about`, `interests`, `since`, `level`, `achievements` and `url` (the card in Discord). `404 gone` if it is no longer there |
-| `PUT /public/v1/me/card` | `{"visible": false}` hides the own card on the website, and the own name in the leaderboard for members and the Top 100 Legends, at once. The card in Discord stays |
+| `PUT /public/v1/me/card` | `{"visible": false}` hides the own card on the website, takes the member off the leaderboard for members and hides their name in the Top 100 Legends, at once. The card in Discord stays |
 | `PUT /public/v1/me/looking` | `{"game": "12", "hours": 2}` lists the member as looking for players in one of their own games for 1, 2 or 4 hours; `{"game": null, "hours": null}` ends it. Nothing is posted in Discord |
 
 A card is named by its Discord message, never by the member's ID. The list is cached for 30 seconds.
@@ -335,10 +331,7 @@ Errors use `{"code", "message"}`: `401 unauthorized` (website secret),
 Add a field only if every visitor of the website may see it. Member IDs,
 Discord channel, message and event IDs, private events and the names of participants or
 hosts stay out. The routes under `/public/v1/me` are the exception: they answer only the member
-they are about, and member cards, the Top 100 Legends and the leaderboard with names only to signed-in members.
-
-The public leaderboard lists the 100 members with the most XP by place, rank and level, without a name or anything else
-that identifies them (website project 2026-12-25). Members are told before this goes live.
+they are about, and member cards, the Top 100 Legends and the full leaderboard only to signed-in members.
 
 For everyone on the internet, member names appear only on the leaderboard and on streamer cards, and only with the
 member's own consent for the website (owner 2026-12-22). Under 16, a parent has to agree first;

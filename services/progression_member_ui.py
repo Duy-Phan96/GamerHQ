@@ -324,12 +324,12 @@ class ProgressionView(OwnedView):
         await interaction.response.defer()
         from services import website_consent
         desired = not website_consent.given(website_consent.LEADERBOARD, interaction.user)
-        message = ("This is about your name. The public GamerHQ website lists the 100 members with the most XP by "
-                   "place, rank and level, without a name.\n\nIf you confirm, everyone on the internet can also see your **server name** "
-                   "and total XP there. You can hide them again here at any time.\n\n"
+        message = ("This is about your name on the public GamerHQ website. Its top 100 lists only members who agreed.\n\n"
+                   "If you confirm, everyone on the internet can see your **server name**, rank, level and total XP "
+                   "there. You can hide yourself again here at any time.\n\n"
                    "**Under 16?** A parent has to agree first."
-                   if desired else "Remove your name and total XP from the public website? This can take a few minutes. "
-                   "If you are in the top 100, your place, rank and level stay there without a name. Your XP is retained.")
+                   if desired else "Remove yourself from the public website leaderboard? This can take a few minutes. "
+                   "Your XP is retained.")
         await interaction.edit_original_response(embed=discord.Embed(title="Website Leaderboard", description=message),
             view=WebsiteConfirm(interaction, desired), allowed_mentions=discord.AllowedMentions.none())
         self.stop()
