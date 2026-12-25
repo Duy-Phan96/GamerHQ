@@ -178,7 +178,7 @@ iOS / Android app --/     push)  -- private network -->  Host Web API  --> bot
 ### Things to respect
 
 - Private stays private: age, gender, private events, rosters, tickets, moderation and
-  XP of other members are not shown publicly. The leaderboard is opt-in.
+  XP of other members are not shown publicly. The public leaderboard is opt-in.
 - Member cards were made for the Discord server. Publishing them on the open web is a
   new purpose and needs the member's consent and an owner decision.
 - Website and app need their own privacy policy, legal notice (Impressum) where required, account

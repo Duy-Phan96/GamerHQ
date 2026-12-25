@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Top 100 for the website** (owner 2026-12-25): new `GET /public/v1/me/leaderboard` with the 100 members with the most XP, whatever their rank, for signed-in members; who hid themselves is not listed. `GET /public/v1/leaderboard` stays limited to members who chose **Show Me on the Website**, now with their place. That button says that under 16 a parent has to agree. Host-only, no role or channel change, no database migration. See `docs/public-api.md`.
 - **My GamerHQ loads faster** (website project 2026-12-25): the bot asked Discord twice for every part of the page. Reads now remember a confirmed sign-in for 60 seconds and use the bot's live member list; changes still ask Discord each time. The own achievements need fewer steps, and their percentages are counted at most once a minute. The answers keep their fields. Host-only, no role or channel change, no database migration. See `docs/public-api.md`.
 - **Event filter by host and players for the website** (website project 2026-12-25): `GET /public/v1/me/events` adds `hosts` and `playerNames` for signed-in members. Players appear only while their member card is visible on the website; `players` stays the full number. The public `/public/v1/events` still has no names. Host-only, no database migration. See `docs/public-api.md`.
 
