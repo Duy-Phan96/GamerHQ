@@ -77,7 +77,7 @@ with others, events/LFG, first game, boosting).
 
 ### Waiting for the notice to members
 
-- **Leaderboard of all members for the website** (website project 2026-12-25): everyone with XP by place, rank and level, names on the public page only by own choice, for signed-in members unless hidden ([API](public-api.md)). Built. Order: 1. notice to the members (the website project drafts it, the owner approves), 2. about a week later the bot release, 3. right after it the website. **In no release before step 1.**
+- **Top 100 for the website** (owner 2026-12-25): the 100 members with the most XP, whatever their rank, by place, rank and level, names on the public page only by own choice, for signed-in members unless hidden ([API](public-api.md)). Built. Order: 1. notice to the members (the website project drafts it, the owner approves), 2. about a week later the bot release, 3. right after it the website. **In no release before step 1.**
 
 ### In develop (next release)
 

@@ -97,8 +97,8 @@ the website secret alone reads nobody's progress. Not cached.
 `{"member": false}` means the person is not in the server. `levelXpNeeded` is `null` at
 the maximum level, `rank` and `nextRank` can be `null`.
 
-`GET /public/v1/leaderboard`: every current member with XP, most XP first, no bots and no upper
-limit (`services/website_leaderboard.py`, website project 2026-12-25). Equal XP shares a place.
+`GET /public/v1/leaderboard`: the 100 current members with the most XP, whatever their rank, most XP
+first, no bots (`services/website_leaderboard.py`, owner 2026-12-25). Equal XP shares a place.
 
 ```json
 {"entries": [
@@ -296,7 +296,7 @@ signed-in members of the server. No XP and no member IDs. Both routes share one 
 
 `visible` is `false` for a member who hid themselves with `PUT /public/v1/me/card`, which works at
 once and also without a member card. Their `name` is `null` for everyone but themselves; place, rank
-and level stay. `place` is `null` without XP.
+and level stay. `place` is also given outside the top 100, and `null` without XP.
 
 ### Own streamer card
 
@@ -337,7 +337,7 @@ Discord channel, message and event IDs, private events and the names of particip
 hosts stay out. The routes under `/public/v1/me` are the exception: they answer only the member
 they are about, and member cards, the Top 100 Legends and the leaderboard with names only to signed-in members.
 
-The public leaderboard lists every member with XP by place, rank and level, without a name or anything else
+The public leaderboard lists the 100 members with the most XP by place, rank and level, without a name or anything else
 that identifies them (website project 2026-12-25). Members are told before this goes live.
 
 For everyone on the internet, member names appear only on the leaderboard and on streamer cards, and only with the

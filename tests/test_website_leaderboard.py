@@ -1,4 +1,4 @@
-"""Every member with XP has a place on the website; names need the member's own choice."""
+"""The 100 members with the most XP are listed on the website; names need the member's own choice."""
 import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -83,7 +83,7 @@ class WebsiteLeaderboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first, {"place": 1, "name": "Player 2", "rank": "Bronze", "level": 3, "totalXp": 900})
         self.assertTrue(all(set(row) == {"place", "name", "rank", "level"} for row in others))
 
-    async def test_more_than_100_members(self):
+    async def test_only_the_top_100_are_shown_but_everyone_knows_their_place(self):
         server = self.server
         for ident in range(100, 250):
             member = MagicMock(spec=discord.Member)
@@ -92,7 +92,9 @@ class WebsiteLeaderboardTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(website_achievements, "member_states", lambda _: [(ident, {}) for ident in range(100, 250)]), \
                 patch.dict(XP, {ident: ident for ident in range(100, 250)}):
             rows = await public(server)
-        self.assertEqual([row["place"] for row in rows], list(range(1, 151)))
+            own = await board.Leaderboard(server.runtime).read(server.guild, server.members[100], None)
+        self.assertEqual([row["place"] for row in rows], list(range(1, 101)))
+        self.assertEqual((own["place"], len(own["entries"])), (150, 100))
 
     async def test_signed_in_members_see_names_unless_hidden_at_once(self):
         server, viewer = self.server, self.server.members[1]

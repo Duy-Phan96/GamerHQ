@@ -1,6 +1,6 @@
-"""Leaderboard of all current members with XP for the website (website project 2026-12-25).
+"""Top 100 members by XP for the website, whatever their rank (owner 2026-12-25).
 
-Everyone has a place with rank and level. Names are separate: on the public page only with the
+Everyone in it has a place with rank and level. Names are separate: on the public page only with the
 member's consent (website_consent.LEADERBOARD), for signed-in members unless that member hid
 themselves (CARD_HIDDEN). Never member IDs.
 """
@@ -14,6 +14,7 @@ from database import tenants
 from services import progression_member_ui, progression_ranks, website_achievements, website_consent
 
 CACHE_SECONDS = 30
+LIMIT = 100  # Rows shown; a member further down still sees their own place.
 
 
 @dataclass(frozen=True)
@@ -72,7 +73,7 @@ class Leaderboard:
 
     async def public(self, _runtime, guild):
         """For every visitor of the website."""
-        rows = await self._current(guild)
+        rows = (await self._current(guild))[:LIMIT]
         named = {member.id for member in website_consent.members(website_consent.LEADERBOARD, guild)}
         entries = []
         for row in rows:
@@ -96,5 +97,5 @@ class Leaderboard:
                 "rank": row.rank,
                 "level": row.level,
                 "isMe": row.member_id == member.id,
-            } for row in rows],
+            } for row in rows[:LIMIT]],
         }
