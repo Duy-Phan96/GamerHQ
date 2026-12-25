@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-25 · Production `1.0.0-beta.2-rc65` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-25 · Production `1.0.0-beta.2-rc66` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC66 `1.0.0-beta.2-rc66` | 2026-12-25 | Website: My GamerHQ loads faster, Top 100 for signed-in members, event hosts and players; clearer `#donations` text | Host-only on RC65; [snapshot](development/RC66_RELEASE_SNAPSHOT.md) |
 | RC65 `1.0.0-beta.2-rc65` | 2026-12-25 | 🗳️ Game Night Vote in `#discussions`, **Follow us** buttons, monsters leave after 2 to 3 hours with a countdown, 15 minigame achievements, `#guide` explains each chat | Host-only on RC64; [snapshot](development/RC65_RELEASE_SNAPSHOT.md) |
 | RC64 `1.0.0-beta.2-rc64` | 2026-12-24 | 🎮 Every library game selectable for events with search, **Other Games** and **Party & Chill**; own `#streamer-guide`, welcome for new streamers and streamer voice; event buttons answer at once | Host-only on RC63; [snapshot](development/RC64_RELEASE_SNAPSHOT.md) |
 | RC63 `1.0.0-beta.2-rc63` | 2026-12-24 | 🎲 Coin & Dice in `#coin-and-dice`, streamers can edit their own Streamer Card on the website (Web API) | Host-only on RC62; [snapshot](development/RC63_RELEASE_SNAPSHOT.md) |
@@ -80,11 +81,11 @@ with others, events/LFG, first game, boosting).
 
 - **Clearer event calendar** (owner 2026-12-25): one block per event with a **Details** button ([details](LFG_EVENTS.md#event-calendar)). Next: look at it on Staging.
 - **Top 100 for the website** (owner 2026-12-25): the 100 members with the most XP, whatever their rank. The public page lists only members who agreed, signed-in members see everyone who did not hide themselves ([API](public-api.md)). Bot release first, then the website.
-- **My GamerHQ loads faster** (website project 2026-12-25, release after RC65): fewer Discord questions per page view, same answers ([details](public-api.md#member-profile)). Next: the website project measures again once it is live.
+- **My GamerHQ loads faster** (website project 2026-12-25, live with RC66): fewer Discord questions per page view, same answers ([details](public-api.md#member-profile)). Next: the website project measures again once it is live.
 - **Default channels for new members** (found with RC59 on Production 2026-12-24): Apply Template could not add `#counting`. Causes found: on Staging a default channel hidden from @everyone, on Production a game answer in the onboarding questions with a deleted role. Fixed with RC61; check on Production after Apply Template.
 - **Top 100 Legends for the app** (app project 2026-12-24): the public API returns the list since RC62; the app still has to show it.
 - **Community numbers for the website** (website project 2026-12-24): live with RC64, `GET /public/v1/pulse` gives voice hours, achievements and events of the last 7 days and the most chosen games. Online members are left out, the bot has no presence permission.
-- **Event filter by host and players for the website** (website project 2026-12-25, release after RC65): `GET /public/v1/me/events` adds the names of hosts and of players with a visible member card, only for signed-in members ([API](public-api.md#member-events)).
+- **Event filter by host and players for the website** (website project 2026-12-25, live with RC66): `GET /public/v1/me/events` adds the names of hosts and of players with a visible member card, only for signed-in members ([API](public-api.md#member-events)).
 
 ### Shipped in RC38 (2026-12-20)
 

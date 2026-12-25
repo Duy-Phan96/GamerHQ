@@ -3,6 +3,11 @@
 ## [Unreleased]
 
 - **Clearer event calendar** (owner 2026-12-25): `#event-calendar` shows each event as its own block: title first, then time, game and language, with host, players and type in small print. A **Details** button opens the event card instead of the old **Join** link, which never joined directly. The bot changes the existing message by itself. Host-only, no role or channel change, no database migration. See `docs/LFG_EVENTS.md`.
+
+## [1.0.0-beta.2-rc66] - 2026-12-25
+
+Host-only on the RC65 image; Skills unchanged. Contains all of `develop`.
+
 - **Donations text** (owner 2026-12-25): `#donations` now says that everything goes back into the community: server and bot, community events, and a thank-you for the team. Donations themselves are still not open. The bot updates the message at its next start. Host-only, no role or channel change, no database migration. See `docs/SUPPORT_AREA.md`.
 - **Top 100 for the website** (owner 2026-12-25): new `GET /public/v1/me/leaderboard` with the 100 members with the most XP, whatever their rank, for signed-in members; who hid themselves is not listed. `GET /public/v1/leaderboard` stays limited to members who chose **Show Me on the Website**, now with their place. That button says that under 16 a parent has to agree. Host-only, no role or channel change, no database migration. See `docs/public-api.md`.
 - **My GamerHQ loads faster** (website project 2026-12-25): the bot asked Discord twice for every part of the page. Reads now remember a confirmed sign-in for 60 seconds and use the bot's live member list; changes still ask Discord each time. The own achievements need fewer steps, and their percentages are counted at most once a minute. The answers keep their fields. Host-only, no role or channel change, no database migration. See `docs/public-api.md`.
