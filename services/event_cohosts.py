@@ -44,11 +44,16 @@ def set_hosts(guild_id, event_id, user_ids):
     db.set_setting(key(guild_id, event_id), json.dumps(ids[:LIMIT]))
 
 
-def mentions(owner_id, cohost_ids):
-    """Owner first, then co-hosts, each once, as ``<@id>`` mentions."""
+def ordered(owner_id, cohost_ids):
+    """Owner first, then co-hosts, each once, as ID texts."""
     result = []
     for value in (owner_id, *(cohost_ids or ())):
         text = str(value or "")
-        if text.isdecimal() and len(text) <= 20 and f"<@{text}>" not in result:
-            result.append(f"<@{text}>")
+        if text.isdecimal() and len(text) <= 20 and text not in result:
+            result.append(text)
     return result
+
+
+def mentions(owner_id, cohost_ids):
+    """The same order as ``<@id>`` mentions."""
+    return [f"<@{text}>" for text in ordered(owner_id, cohost_ids)]

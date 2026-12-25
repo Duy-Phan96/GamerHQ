@@ -3,6 +3,13 @@
 ## [Unreleased]
 
 - **Top 100 for the website** (owner 2026-12-25): new `GET /public/v1/me/leaderboard` with the 100 members with the most XP, whatever their rank, for signed-in members; who hid themselves is not listed. `GET /public/v1/leaderboard` stays limited to members who chose **Show Me on the Website**, now with their place. That button says that under 16 a parent has to agree. Host-only, no role or channel change, no database migration. See `docs/public-api.md`.
+- **My GamerHQ loads faster** (website project 2026-12-25): the bot asked Discord twice for every part of the page. Reads now remember a confirmed sign-in for 60 seconds and use the bot's live member list; changes still ask Discord each time. The own achievements need fewer steps, and their percentages are counted at most once a minute. The answers keep their fields. Host-only, no role or channel change, no database migration. See `docs/public-api.md`.
+- **Event filter by host and players for the website** (website project 2026-12-25): `GET /public/v1/me/events` adds `hosts` and `playerNames` for signed-in members. Players appear only while their member card is visible on the website; `players` stays the full number. The public `/public/v1/events` still has no names. Host-only, no database migration. See `docs/public-api.md`.
+
+## [1.0.0-beta.2-rc65] - 2026-12-25
+
+Host-only on the RC64 image; Skills unchanged. Contains all of `develop`.
+
 - **Minigame achievements** (owner 2026-12-24): 15 new achievements for `#counting` and `#monster-hunt`, 12 of them hidden. **Apply Template** adds them once and renews `#xp-progression`; counting starts then. The website can show how many percent of the members have each achievement (`GET /public/v1/achievements`, `percent` in the member's own list), without names, dates or how to get a hidden one. Host-only, no role or channel change, no database migration. See `docs/MINIGAMES.md` and `docs/public-api.md`.
 - **Streamer guide: event voice, event chat and community** (owner 2026-12-24): *What you get* in `#streamer-guide` now says that every slot has its own chat, that the streamer opens its voice channel at any time, and that this is how a real community grows. After the update: **Update Server** → **Apply Template**.
 - **Monsters get away** (owner 2026-12-24): a card in `#monster-hunt` counts down how long the monster stays, 2 to 3 hours for every rank. If nobody beats it in time, its card disappears without XP and a new monster takes its place. A beaten card counts down to the next monster. Host-only, no role or channel change, no database migration.

@@ -15,6 +15,7 @@ import asyncio
 from contextlib import nullcontext
 from contextvars import Context
 from datetime import datetime, timezone
+import hashlib
 import hmac
 import json
 import logging
@@ -30,6 +31,7 @@ from services import (
 
 log = logging.getLogger(__name__)
 CACHE_SECONDS = 30
+SIGN_IN_SECONDS = 60
 DISCORD_IDENTITY_URL = "https://discord.com/api/v10/oauth2/@me"
 SIGN_IN_HEADER = "X-Discord-Access-Token"
 
@@ -178,6 +180,40 @@ async def verified_user_id(token, client_id):
     return int(body["user"]["id"])
 
 
+class SignIns:
+    """Remembers a confirmed sign-in briefly, so one page view asks Discord once.
+
+    Only confirmed sign-ins are kept, by a hash of the token. Requests that arrive
+    together share one question to Discord.
+    """
+
+    def __init__(self, client_id):
+        self.client_id, self.known, self.asking = client_id, {}, {}
+
+    async def user_id(self, token, *, fresh=False):
+        """The member of this token, or None. ``fresh`` always asks Discord."""
+        key = hashlib.sha256(token.encode("utf-8", "surrogateescape")).digest()
+        if fresh:
+            return await self._ask(key, token)
+        user_id, expires = self.known.get(key, (None, 0.0))
+        if time.monotonic() < expires:
+            return user_id
+        task = self.asking.get(key)
+        if task is None:
+            task = self.asking[key] = asyncio.create_task(self._ask(key, token))
+            task.add_done_callback(lambda _: self.asking.pop(key, None))
+        # One visitor who leaves must not cancel the answer for the others.
+        return await asyncio.shield(task)
+
+    async def _ask(self, key, token):
+        user_id = await verified_user_id(token, self.client_id)
+        now = time.monotonic()
+        self.known = {other: entry for other, entry in self.known.items() if entry[1] > now and other != key}
+        if user_id is not None:
+            self.known[key] = (user_id, now + SIGN_IN_SECONDS)
+        return user_id
+
+
 def _rank(rank):
     return None if rank is None else {"name": rank.name, "level": rank.level}
 
@@ -222,10 +258,10 @@ async def progress(bot, runtime, guild, user_id):
     }
 
 
-def _member_reader(bot, runtime, guild_id, client_id):
+def _member_reader(bot, runtime, guild_id, sign_ins):
     async def me(request):
         try:
-            user_id = await verified_user_id(request.headers.get(SIGN_IN_HEADER, ""), client_id)
+            user_id = await sign_ins.user_id(request.headers.get(SIGN_IN_HEADER, ""))
             if user_id is None:
                 return _error(403, "sign_in_required", "Sign in with Discord again.")
             body = await _in_guild(bot, guild_id, lambda guild: progress(bot, runtime, guild, user_id))
@@ -244,10 +280,11 @@ def create_public_api_app(*, bot, skill_runtime, guild_id, secret, client_id="",
     for path, source in {**ROUTES, "/public/v1/leaderboard": board.public}.items():
         app.router.add_get(path, _Reader(bot, skill_runtime, guild_id, source))
     if client_id:
-        app.router.add_get("/public/v1/me", _member_reader(bot, skill_runtime, guild_id, client_id))
+        sign_ins = SignIns(client_id)
+        app.router.add_get("/public/v1/me", _member_reader(bot, skill_runtime, guild_id, sign_ins))
         if member_writes:
             from hosts.gamerhq import member_api
-            member_api.add_routes(app, bot=bot, guild_id=guild_id, client_id=client_id, leaderboard=board)
+            member_api.add_routes(app, bot=bot, guild_id=guild_id, sign_ins=sign_ins, leaderboard=board)
     return app
 
 

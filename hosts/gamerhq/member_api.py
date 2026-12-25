@@ -2,9 +2,10 @@
 
 Part of the public website listener, but off unless
 ``GAMERHQ_PUBLIC_API_MEMBER_WRITES`` is true. Every request carries the member's own
-Discord sign-in, which Discord confirms each time: the website secret alone changes
-nothing, and nobody can name another member. The bot applies each change through the
-same services as the buttons in Discord. See docs/public-api.md.
+Discord sign-in. Discord confirms it for every change, and at most a minute earlier for
+a read: the website secret alone changes nothing, and nobody can name another member. The
+bot applies each change through the same services as the buttons in Discord. See
+docs/public-api.md.
 """
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ from services.server_service import ServerMessageError
 log = logging.getLogger(__name__)
 MAX_CHANGES = 250
 WRITES_PER_MINUTE = 20
+SETTLE_SECONDS = 10  # until Discord has surely told the bot about a change it just made
 # Website name of each option group, and whether only one option can be chosen.
 GROUPS = (
     ("platforms", "🖥️ Platform", False),
@@ -45,12 +47,18 @@ def _invalid():
     return Refused(400, "invalid", "This change is not valid.")
 
 
-async def _member(guild, user_id):
-    """The current member with their current roles, under Discord's own rules for buttons."""
-    try:
-        member = await guild.fetch_member(user_id)
-    except discord.NotFound:
-        raise Refused(403, "not_a_member", "Join our Discord first.") from None
+async def _member(guild, user_id, *, fresh):
+    """The current member with their current roles, under Discord's own rules for buttons.
+
+    Discord keeps the bot's member list up to date, which is enough for most reads.
+    ``fresh`` asks Discord instead.
+    """
+    member = None if fresh else guild.get_member(user_id)
+    if member is None:
+        try:
+            member = await guild.fetch_member(user_id)
+        except discord.NotFound:
+            raise Refused(403, "not_a_member", "Join our Discord first.") from None
     if member.bot:
         raise Refused(403, "not_a_member", "Join our Discord first.")
     if member.pending:
@@ -159,6 +167,21 @@ class _Limit:
             raise Refused(429, "too_many", "Too many changes. Wait a minute.")
 
 
+class _Changed:
+    """Members who just changed something: the bot's member list may not show it yet."""
+
+    def __init__(self):
+        self.until = {}
+
+    def mark(self, user_id):
+        now = time.monotonic()
+        self.until = {other: until for other, until in self.until.items() if until > now}
+        self.until[user_id] = now + SETTLE_SECONDS
+
+    def recently(self, user_id):
+        return time.monotonic() < self.until.get(user_id, 0.0)
+
+
 async def _json(request):
     if request.content_type != "application/json":
         raise _invalid()
@@ -168,14 +191,14 @@ async def _json(request):
         raise _invalid() from None
 
 
-def add_routes(app, *, bot, guild_id, client_id, leaderboard):
-    limit = _Limit()
+def add_routes(app, *, bot, guild_id, sign_ins, leaderboard):
+    limit, changed = _Limit(), _Changed()
 
     def route(action, *, write):
         async def handle(request):
             try:
-                user_id = await public_api.verified_user_id(
-                    request.headers.get(public_api.SIGN_IN_HEADER, ""), client_id)
+                user_id = await sign_ins.user_id(
+                    request.headers.get(public_api.SIGN_IN_HEADER, ""), fresh=write)
                 if user_id is None:
                     raise Refused(403, "sign_in_required", "Sign in with Discord again.")
                 # What a read asks for: one card or one page of a list.
@@ -185,7 +208,13 @@ def add_routes(app, *, bot, guild_id, client_id, leaderboard):
                     body = await _json(request)
 
                 async def run(guild):
-                    return await action(guild, await _member(guild, user_id), body)
+                    member = await _member(guild, user_id, fresh=write or changed.recently(user_id))
+                    if not write:
+                        return await action(guild, member, body)
+                    try:
+                        return await action(guild, member, body)
+                    finally:
+                        changed.mark(user_id)  # A failed change can still have changed a part.
                 answer = await public_api._in_guild(bot, guild_id, run)
             except Refused as refused:
                 return public_api._error(refused.status, refused.code, refused.message)
@@ -205,9 +234,7 @@ def add_routes(app, *, bot, guild_id, client_id, leaderboard):
         app.router.add_get(f"/public/v1/me/{name}", route(read_action, write=False))
         writes.update(changes)
 
-    async def achievements(guild, member, _body):
-        return await member_achievements.collection(bot, guild, member)
-    app.router.add_get("/public/v1/me/achievements", route(achievements, write=False))
+    app.router.add_get("/public/v1/me/achievements", route(member_achievements.Collection(bot).read, write=False))
 
     async def dailies(guild, member, _body):
         return await member_progress.dailies(bot, guild, member)

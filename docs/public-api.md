@@ -78,7 +78,8 @@ A member can have several platforms and games, so the numbers do not add up to `
 **My Progression**. Also needs `X-Discord-Access-Token`, the token from the member's
 sign-in on the website (scope `identify`). The bot asks Discord whose token it is and
 refuses tokens of other applications. There is no way to ask for another member, and
-the website secret alone reads nobody's progress. Not cached.
+the website secret alone reads nobody's progress. The numbers are not cached; a confirmed
+sign-in is remembered for 60 seconds (by a hash of the token, in memory only).
 
 ```json
 {
@@ -162,6 +163,10 @@ buttons, so roles, member card and game chats follow as usual. Members who have 
 accepted the server rules, or are timed out, are refused as in Discord. At most 20 changes
 per member and minute.
 
+Reads use a sign-in Discord confirmed within the last 60 seconds and the bot's live member list.
+Every change asks Discord again for both, and so do the member's reads in the 10 seconds after it,
+so a reload right after saving shows the new choice.
+
 | Route | Body | Same as in Discord |
 | --- | --- | --- |
 | `GET /public/v1/me/profile` | | Current choices: `games` (with `url`, the game's own channel if the member can open it, otherwise `null`), `groups` (platforms, hobbies, notifications, content, age, gender), `texts`, `leaderboard` |
@@ -181,7 +186,14 @@ Same switch, sign-in and limits as the profile (`hosts/gamerhq/member_events.py`
 Manager decides; then chat, access and event card follow as after a button in Discord.
 
 `GET /public/v1/me/events`: open sessions of the next 28 days: all public ones, plus private ones
-only of events the member belongs to or takes part in. Players are a count, never names.
+only of events the member belongs to or takes part in.
+
+`hosts` and `playerNames` are server display names, so the website can filter by them. They exist only
+here for signed-in members, never in the public `/public/v1/events`. `hosts` has the organizer first,
+then the co-hosts, as on the event card in Discord. `playerNames` holds only players with a card in
+[Member cards](#member-cards), sorted by name; whoever hides that card disappears here at once.
+`players` stays the full number, so it can be higher than the number of names. Both lists can be empty,
+and there are no member IDs. Two members can have the same name.
 
 ```json
 {
@@ -191,6 +203,7 @@ only of events the member belongs to or takes part in. Players are a count, neve
   "sessions": [{
     "event": "1c…", "start": 1798398000, "startsAt": "2026-12-27T19:00:00Z", "minutes": 120,
     "title": "Friday Raid", "game": "Destiny 2", "languages": ["en"], "description": "", "players": 3, "capacity": 6,
+    "playerNames": ["Luna", "Nova"], "hosts": ["Example"],
     "recurring": true, "official": false, "streamer": false, "public": true, "paused": false,
     "host": false, "member": false, "joined": false, "needsApplication": false
   }]
@@ -238,7 +251,7 @@ Discord (`hosts/gamerhq/member_achievements.py`): `{"total", "earned", "hidden",
 [{"name", "description", "kind", "category", "unlocked", "times", "percent", "progress", "unlockedAt"}]}`.
 `hidden` only counts the undiscovered hidden ones; their names are never sent. `progress` is
 `{"current", "target"}` for a locked achievement with a counter, otherwise `null`. `percent` is the
-share of current members without bots who have it, or `null` if it is not known. `unlockedAt` is the
+share of current members without bots who have it, or `null` if it is not known; it can be a minute old. `unlockedAt` is the
 UTC time of the first unlock, or `null` when it is locked or older than the stored dates.
 
 ### Dailies and XP history
@@ -331,7 +344,7 @@ Errors use `{"code", "message"}`: `401 unauthorized` (website secret),
 Add a field only if every visitor of the website may see it. Member IDs,
 Discord channel, message and event IDs, private events and the names of participants or
 hosts stay out. The routes under `/public/v1/me` are the exception: they answer only the member
-they are about, and member cards, the Top 100 Legends and the full leaderboard only to signed-in members.
+they are about, and member cards, the Top 100 Legends, the full leaderboard and the hosts and players of events only to signed-in members.
 
 For everyone on the internet, member names appear only on the leaderboard and on streamer cards, and only with the
 member's own consent for the website (owner 2026-12-22). Under 16, a parent has to agree first;

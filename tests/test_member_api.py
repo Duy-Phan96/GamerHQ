@@ -78,6 +78,32 @@ class MemberApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.put("options", body, 403))["code"], "not_a_member")
         self.member.add_roles.assert_not_awaited()
 
+    async def test_reads_use_the_member_list_and_changes_ask_discord(self):
+        for _ in range(2):
+            self.assertEqual((await self.call("GET", "profile")).status, 200)
+        self.guild.fetch_member.assert_not_awaited()
+        self.verified.assert_awaited_once()
+        with patch.object(member_api.time, "monotonic", return_value=member_api.time.monotonic()) as clock:
+            await self.put("options", {"add": ["pc"], "remove": []})
+            self.assertEqual(self.verified.await_count, 2)
+            self.guild.fetch_member.assert_awaited()
+            # Right after a change the member list can still be behind.
+            self.guild.fetch_member.reset_mock()
+            await self.call("GET", "profile")
+            self.assertEqual(self.guild.fetch_member.await_count, 1)
+            clock.return_value += member_api.SETTLE_SECONDS
+            await self.call("GET", "profile")
+            self.assertEqual(self.guild.fetch_member.await_count, 1)
+
+    async def test_reads_follow_the_same_rules_and_find_new_members(self):
+        self.member.is_timed_out.return_value = True
+        self.assertEqual((await self.call("GET", "profile")).status, 403)
+        self.member.is_timed_out.return_value = False
+        with patch.object(self.guild, "get_member", return_value=None):
+            self.assertEqual((await self.call("GET", "profile")).status, 200)
+            self.guild.fetch_member.side_effect = discord.NotFound(MagicMock(status=404), "")
+            self.assertEqual((await (await self.call("GET", "profile")).json())["code"], "not_a_member")
+
     async def test_games_and_options_round_trip(self):
         game = str(self.game["id"])
         await self.put("games", {"add": [game], "remove": []})
@@ -179,8 +205,8 @@ class MemberApiTests(unittest.IsolatedAsyncioTestCase):
                 await self.put("leaderboard", {"visible": False}, status)
 
     async def test_failures_hide_details(self):
-        self.guild.fetch_member.side_effect = RuntimeError("secret detail")
-        with self.assertLogs(public_api.log, "WARNING"):
+        failing = patch.object(self.guild, "get_member", side_effect=RuntimeError("secret detail"))
+        with failing, self.assertLogs(public_api.log, "WARNING"):
             response = await self.call("GET", "profile")
         self.assertEqual(response.status, 503)
         self.assertNotIn("secret detail", await response.text())
