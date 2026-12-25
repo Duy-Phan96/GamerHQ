@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc65] - 2026-12-25
+
+Host-only on the RC64 image; Skills unchanged. Contains all of `develop`.
+
+- **Minigame achievements** (owner 2026-12-24): 15 new achievements for `#counting` and `#monster-hunt`, 12 of them hidden. **Apply Template** adds them once and renews `#xp-progression`; counting starts then. The website can show how many percent of the members have each achievement (`GET /public/v1/achievements`, `percent` in the member's own list), without names, dates or how to get a hidden one. Host-only, no role or channel change, no database migration. See `docs/MINIGAMES.md` and `docs/public-api.md`.
+- **Streamer guide: event voice, event chat and community** (owner 2026-12-24): *What you get* in `#streamer-guide` now says that every slot has its own chat, that the streamer opens its voice channel at any time, and that this is how a real community grows. After the update: **Update Server** → **Apply Template**.
+- **Monsters get away** (owner 2026-12-24): a card in `#monster-hunt` counts down how long the monster stays, 2 to 3 hours for every rank. If nobody beats it in time, its card disappears without XP and a new monster takes its place. A beaten card counts down to the next monster. Host-only, no role or channel change, no database migration.
+- **What each chat is for** (owner 2026-12-24): `#guide` (new part *Which chat?*), `#faq`, the **Get Started** tour and the daily post in `#gaming-chat` now say it: `#general` for anything, `#gaming-chat` for games in general and finding a group, a game's own channel only for that game, with its updates and patch notes posted there automatically. Other guide and FAQ lines are shorter, because both messages were at Discord's 2,000-character limit. `#guide` and `#faq` update on start, the daily post with **Apply Template**. Host-only, no role or channel change, no database migration.
+- **Game night vote in Discord** (owner 2026-12-24): members vote in the new post *Game Night Vote* in `#discussions`, or with **Game Night Vote** in the pinned post there. One vote per week, changeable; the post shows the standings, never who voted. After a week with votes the post names the winner once and the event team gets the result in `#staff-suggestions` as before. The website routes `GET`/`PUT /public/v1/me/vote` are removed. `#guide` links the forum. **Apply Template** creates the post. Host-only, no role or channel change, no database migration.
+- **Player numbers per game for the website** (website project 2026-12-24): `GET /public/v1/games` adds how many members play a game, on which platforms and what else they play. Totals only, and only for games with at least 8 players. Host-only, no database migration. See `docs/public-api.md`.
+- **Fix: the Apply Template preview named only part of the new Streamer area**: when `#streamer-guide` is missing, the full report now also lists the voice channels that are created.
+- **Follow us** (owner 2026-12-24): `#vote-for-gamerhq` shows buttons for GamerHQ's own Twitch, TikTok, YouTube and Reddit, and `#guide` mentions it. The links in `data/support/gamerhq_channels.json` also open **Get Featured** in `#streamer-guide`, which only names the platforms. **Apply Template** updates both guides. Host-only, no database migration.
+
 ## [1.0.0-beta.2-rc64] - 2026-12-24
 
 Host-only on the RC63 image; Skills unchanged. Contains all of `develop`.

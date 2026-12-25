@@ -82,7 +82,8 @@ class Base(unittest.IsolatedAsyncioTestCase):
 
     def monster(self, key='lag-snail', hp=15):
         state = hunt.load(self.guild)
-        state['monster'] = dict(key=key, at=NOW, hp=hp, max=15, hunters={}, last=[], message=77, posted=NOW, stale=False)
+        state['monster'] = dict(key=key, at=NOW, hp=hp, max=15, hunters={}, last=[], message=77, posted=NOW, stale=False,
+                                until=NOW + 9999)
         hunt.save(self.guild, state)
         return state
 
@@ -175,6 +176,36 @@ class CardTests(Base):
         await hunt.tick(self.channel, NOW + 9000, 'view')
         self.assertEqual((len(self.channel.sent), self.channel.deleted), (1, [77]))
         self.assertTrue(self.channel.sent[0]['silent'])
+
+    async def test_monster_gets_away_and_the_next_one_replaces_its_card(self):
+        state = self.monster()
+        state['monster']['until'] = NOW + 7200
+        hunt.save(self.guild, state)
+        self.channel.last_message_id = 77
+        self.assertIn(f'Gets away <t:{NOW + 7200}:R>', hunt.card(state).description)
+        await hunt.tick(self.channel, NOW + 7199, 'view')
+        self.assertFalse(self.channel.sent)
+        self.assertEqual(hunt.strike(state, 7, 0, NOW + 7200)[0], hunt.NO_MONSTER)
+        self.channel.fail = True
+        with self.assertRaises(discord.HTTPException):
+            await hunt.tick(self.channel, NOW + 7200, 'view')
+        self.assertFalse(self.channel.deleted)  # The old card stays until the new one is there.
+        self.channel.fail = False
+        await hunt.tick(self.channel, NOW + 7260, 'view')
+        await hunt.tick(self.channel, NOW + 7320, 'view')
+        self.assertEqual((len(self.channel.sent), self.channel.deleted), (1, [77]))
+        self.assertIn('Lag Snail got away.', self.channel.sent[0]['embed'].description)
+        after = hunt.load(self.guild)
+        self.assertEqual(after['rewards'], [])
+        self.assertGreater(after['monster']['until'], NOW + 7200)
+
+    async def test_monster_from_before_the_time_limit_gets_its_full_time(self):
+        state = self.monster()
+        del state['monster']['until']
+        hunt.save(self.guild, state)
+        await hunt.tick(self.channel, NOW + 999_999, 'view')
+        self.assertIn(hunt.load(self.guild)['monster']['until'] - NOW - 999_999, range(7200, 10801))
+        self.assertEqual((len(self.channel.edits), self.channel.sent), (1, []))
 
     async def test_deleted_card_is_posted_again(self):
         state = self.monster()

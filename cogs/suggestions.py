@@ -8,7 +8,7 @@ import discord
 from discord.ext import commands, tasks
 
 from database import db, tenants
-from services import game_vote
+from services import game_vote, game_vote_post
 from services.staff_access import is_mapped
 from services.tenant_routing import add_shared_entry_view, tenant_cycle
 from services.onboarding_service import alias, is_staff, unique
@@ -186,6 +186,7 @@ class Suggestions(commands.Cog):
     async def cog_load(self):
         add_shared_entry_view(self.bot, SuggestionEntryView())
         add_shared_entry_view(self.bot, StaffSuggestionView())
+        add_shared_entry_view(self.bot, game_vote_post.PostView())
         self.game_vote_results.start()
 
     def cog_unload(self):
@@ -194,7 +195,7 @@ class Suggestions(commands.Cog):
     @tasks.loop(minutes=10)
     @tenant_cycle
     async def game_vote_results(self):
-        """Once a week: last week's result of the website vote, for the event team."""
+        """Keep the vote post in #discussions current; once a week the result for the event team."""
         tenant = tenants.current()
         for guild in tuple(self.bot.guilds):
             if tenant is not None and tenant.guild_id != guild.id:
@@ -203,6 +204,7 @@ class Suggestions(commands.Cog):
                 await game_vote.report(guild)
             except (ServerMessageError, discord.HTTPException, sqlite3.Error) as error:
                 log.warning('Game vote result not posted in guild %s (%s)', guild.id, type(error).__name__)
+            await game_vote_post.refresh_safely(guild)
 
     @game_vote_results.before_loop
     async def before_game_vote_results(self):

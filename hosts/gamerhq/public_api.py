@@ -24,8 +24,8 @@ from aiohttp import ClientSession, ClientTimeout, web
 
 from database import db
 from services import (
-    event_calendar, event_languages, progression_member_ui, progression_ranks, streamer_area, website_leaderboard,
-    website_news, website_pulse,
+    event_calendar, event_languages, progression_member_ui, progression_ranks, streamer_area, website_achievements,
+    website_games, website_leaderboard, website_news, website_pulse,
 )
 
 log = logging.getLogger(__name__)
@@ -75,8 +75,9 @@ def _tags(raw):
 
 
 async def games(runtime, guild):
-    """The games members can currently choose, by name."""
-    return {"games": [{"name": row["name"], "tags": _tags(row["tags_json"])}
+    """The games members can currently choose, by name; numbers only for games with enough players."""
+    numbers = website_games.details(guild)
+    return {"games": [{"name": row["name"], "tags": _tags(row["tags_json"]), **numbers.get(row["name"], {})}
                       for row in db.get_selector_games()]}
 
 
@@ -90,6 +91,11 @@ async def streamers(runtime, guild):
     return {"streamers": streamer_area.website_streamers(guild)}
 
 
+async def achievements(runtime, guild):
+    """Hidden achievements found so far and how many percent of the members have them, never who or how."""
+    return await website_achievements.read(runtime, guild)
+
+
 async def news(runtime, guild):
     """Announcements the owner sent through the bot, without the staff-only technical part."""
     return {"news": await website_news.read(guild)}
@@ -100,7 +106,7 @@ async def pulse(runtime, guild):
     return await website_pulse.read(runtime, guild)
 
 
-ROUTES = {"/public/v1/events": events, "/public/v1/games": games, "/public/v1/leaderboard": leaderboard,
+ROUTES = {"/public/v1/achievements": achievements, "/public/v1/events": events, "/public/v1/games": games, "/public/v1/leaderboard": leaderboard,
           "/public/v1/streamers": streamers, "/public/v1/news": news,
           "/public/v1/pulse": pulse}
 

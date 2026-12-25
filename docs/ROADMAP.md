@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc64` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-25 · Production `1.0.0-beta.2-rc65` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC65 `1.0.0-beta.2-rc65` | 2026-12-25 | 🗳️ Game Night Vote in `#discussions`, **Follow us** buttons, monsters leave after 2 to 3 hours with a countdown, 15 minigame achievements, `#guide` explains each chat | Host-only on RC64; [snapshot](development/RC65_RELEASE_SNAPSHOT.md) |
 | RC64 `1.0.0-beta.2-rc64` | 2026-12-24 | 🎮 Every library game selectable for events with search, **Other Games** and **Party & Chill**; own `#streamer-guide`, welcome for new streamers and streamer voice; event buttons answer at once | Host-only on RC63; [snapshot](development/RC64_RELEASE_SNAPSHOT.md) |
 | RC63 `1.0.0-beta.2-rc63` | 2026-12-24 | 🎲 Coin & Dice in `#coin-and-dice`, streamers can edit their own Streamer Card on the website (Web API) | Host-only on RC62; [snapshot](development/RC63_RELEASE_SNAPSHOT.md) |
 | RC62 `1.0.0-beta.2-rc62` | 2026-12-24 | 🐲 Monster Hunt in `#monster-hunt`, **Make Private** / **Make Public** for temporary voice rooms, members who left the server leave their events, Top 100 Legends and news in the Web API | Host-only on RC61; [snapshot](development/RC62_RELEASE_SNAPSHOT.md) |
@@ -77,10 +78,9 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **One announcement for the releases of 2026-12-24** (owner): RC57 to RC64 together in the evening.
 - **Default channels for new members** (found with RC59 on Production 2026-12-24): Apply Template could not add `#counting`. Causes found: on Staging a default channel hidden from @everyone, on Production a game answer in the onboarding questions with a deleted role. Fixed with RC61; check on Production after Apply Template.
 - **Top 100 Legends for the app** (app project 2026-12-24): the public API returns the list since RC62; the app still has to show it.
-- **Community numbers for the website** (website project 2026-12-24): `GET /public/v1/pulse` gives voice hours, achievements and events of the last 7 days and the most chosen games. Online members are left out, the bot has no presence permission.
+- **Community numbers for the website** (website project 2026-12-24): live with RC64, `GET /public/v1/pulse` gives voice hours, achievements and events of the last 7 days and the most chosen games. Online members are left out, the bot has no presence permission.
 
 ### Shipped in RC38 (2026-12-20)
 
@@ -104,6 +104,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Search cards in develop (first version); German area later | After the release: **Apply Template** (button in the pinned streamer guide). [Notes](#streamer-collaborations) |
 | Next | **Streamer guide channel and streamer welcome** (owner 2026-12-24): own text channel `#streamer-guide` that shows streamers their benefits, and a welcome post when someone gets the Streamer role | #846 | Built, Staging check open | After the release: **Apply Template**. [Notes](#streamer-guide-and-streamer-welcome) |
+| Next | **Follow us** (owner 2026-12-24): buttons for GamerHQ's Twitch, TikTok, YouTube and Reddit in `#vote-for-gamerhq` | #856 | Built with the owner's links, Staging check open | After the release: **Apply Template**. [Details](SUPPORT_AREA.md) |
 | Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Live with RC57 | Owner: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
@@ -201,10 +202,11 @@ Owner wish 2026-12-24: a **Say Thanks** button when viewing another member's pro
 Owner idea 2026-12-24: a new category **MINIGAMES** with small games. Details: [MINIGAMES.md](MINIGAMES.md).
 
 - **Counting** (live with RC59): members count up together in `#counting`. A wrong number, the same number from a second member or the same member twice in a row starts over at 0. The bot joins in at 3 random times a day.
-- **Counting feedback** (owner 2026-12-24, built, next release): no fixed end and no gift in the text ("Let's see how far we can get"), the second of two same numbers is a mistake, and the rules are posted again once a day.
+- **Counting feedback** (owner 2026-12-24, live with RC60): no fixed end and no gift in the text ("Let's see how far we can get"), the second of two same numbers is a mistake, and the rules are posted again once a day.
 - Needs **Message Content Intent** in the Developer Portal, for the Staging and the Production bot, before the update starts.
-- **Monster Hunt** (owner 2026-12-24, built, next release): members beat monster cards (rank F to SSS) together in `#monster-hunt`, one hit every 2 hours; everyone who took part gets XP. After the release: **Apply Template**.
-- **Coin & Dice** (owner 2026-12-24, built, next release): `#coin-and-dice` with buttons to flip a coin and roll one or two dice, just for fun without XP. Read-only channel; only the member sees the result and can share it with date and time. After the release: **Apply Template**.
+- **Monster Hunt** (owner 2026-12-24, live with RC62): members beat monster cards (rank F to SSS) together in `#monster-hunt`, one hit every 2 hours; everyone who took part gets XP. Since RC65 a monster leaves after 2 to 3 hours.
+- **Coin & Dice** (owner 2026-12-24, live with RC63): `#coin-and-dice` with buttons to flip a coin and roll one or two dice, just for fun without XP. Read-only channel; only the member sees the result and can share it with date and time.
+- **Minigame achievements** (owner 2026-12-24, live with RC65): 15 for Counting and Monster Hunt, 12 hidden ([list](MINIGAMES.md#achievements)). More follow as the server grows. Next: the website page in the web project.
 - **Luck game** (slots or something to pull): only an idea, rules and rewards open. Not built.
 - Open: what the gift is.
 
@@ -285,7 +287,7 @@ Owner wish 2026-12-24, extends the [Streamer Hub](STREAMER_HUB.md). **Built 2026
 
 - `#streamer-guide` is its own read-only channel again: benefits first, three steps, buttons. The pinned `#streamer-lounge` post is about the forum only. This reverses that part of the merge of 2026-12-22.
 - The bot welcomes everyone who gets the Streamer role in the post *New Streamers* in `#streamer-lounge` ([details](STREAMER_HUB.md#welcome-for-new-streamers)).
-- GamerHQ connects streamers in the background; they never have to mention it on stream. Who wants more reach presses **Get Featured** ([details](STREAMER_HUB.md#get-featured)). **Hidden until the owner gives the links of GamerHQ's Twitch, TikTok and YouTube.**
+- GamerHQ connects streamers in the background; they never have to mention it on stream. Who wants more reach presses **Get Featured** ([details](STREAMER_HUB.md#get-featured)). The owner gave the links 2026-12-24, so it opens with the release that contains Follow us.
 - 🔊 Streamer Lounge and ➕ Create Streamer Voice: voice that only streamers and staff can see (owner 2026-12-24).
 - **Apply as Streamer** names the same benefits. An existing board shows the new text after **Reset to Default**.
 
@@ -383,7 +385,7 @@ First update (owner 2026-12-23), live since 2026-12-24 with bot RC59:
 
 1. **Game pages**: one page per game with players, next events and the link to its channel.
 2. **Achievement gallery**: all achievements with the own progress and what is missing for the next rank.
-3. **Game night vote**: removed from the website on 2026-12-24 (owner). The page with links to vote for the server stays.
+3. **Game night vote**: removed from the website on 2026-12-24 (owner), now [in Discord](development/COMMUNITY_FORUMS.md#game-night-vote-2026-12-24). The page with links to vote for the server stays.
 4. **Personal start page**: next events, invitations and progress at a glance after signing in.
 
 Later (owner 2026-12-23, "with time"): show *looking for players now* in more places. The start

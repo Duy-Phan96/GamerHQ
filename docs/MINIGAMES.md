@@ -34,7 +34,8 @@ Owner idea 2026-12-24: monster cards appear, members beat them together and get 
 - One monster at a time. **Hit** on the card or `/hit` in the channel, once every **2 hours** per member. The rest also counts for the next monster.
 - When it falls, **everyone who hit it gets the same XP** (owner 2026-12-24), no matter how much damage. The next monster appears after a random break of 10–60 minutes.
 - Damage is random and grows by 1 per rank: Bronze 1–6, Silver 2–7, Gold 3–8, Platinum 4–9, Diamond 5–10, Master 6–11, Grandmaster 7–12, Legend 8–13. It follows the rank role; without one it is 1–6.
-- A monster stays until it is beaten. Hits are answered privately; the card shows health, hunters and the last 5 hits. Nobody is pinged.
+- The card counts down until the monster gets away (owner 2026-12-24): a random 2 to 3 hours, the same for every rank. Then its card is removed, nobody gets XP, and a new monster appears within a minute. The card of a beaten monster counts down to the next one.
+- Hits are answered privately; the card shows health, hunters and the last 5 hits. Nobody is pinged.
 - A card that chat has pushed up is posted again at the bottom, at most once an hour.
 
 | Rank | Chance | HP | XP for everyone | Monsters |
@@ -73,6 +74,32 @@ Owner idea 2026-12-24: flip a coin or roll one or two dice, by button.
 
 Setup: **Apply Template** creates the channel, makes it read-only and pins the rules with the buttons. Deleting the channel ends the game.
 
+## Achievements
+
+Owner idea 2026-12-24: many hidden achievements should become something GamerHQ is known for, a few good ones at a time.
+All rows live in `ACHIEVEMENTS` in `services/minigame_achievements.py`; **Apply Template** adds missing ones once and
+nothing counts before that. Older numbers and monsters are not counted afterwards.
+
+| Achievement | How | XP |
+| --- | --- | --- |
+| 🔢 Human Calculator | 100 right numbers | 100 |
+| 🐲 Monster Hunter | Help beat 100 monsters | 200 |
+| ⚔️ The Last Word | 100 last hits | 300 |
+| 🤡 Math Is Hard (hidden) | 100 mistakes; at most 5 per day count, so nobody ruins the count on purpose | 25 |
+| 💔 So Close (hidden) | Break a count of 100 or more | 25 |
+| 🌌 The Answer, 🤷 Six Seven, 🔍 Number Not Found, 🍃 Higher and Higher, 💻 Elite Counter (hidden) | Type exactly 42, 67, 404, 420 or 1337 when it is next. The text gives the joke away after unlocking | 25 each |
+| 🏆 One of Each (hidden) | Last hit on every rank, F to SSS | 25 |
+| 🗿 Giant Slayer (hidden) | Help beat a monster of rank S or higher | 25 |
+| 💥 Overkill (hidden) | Last hit with 6 or more damage at 1 HP | 25 |
+| ⏰ Buzzer Beater (hidden) | Last hit in the last 5 minutes before the monster gets away | 25 |
+| 🐺 Lone Wolf (hidden) | Beat a monster alone | 25 |
+
+*One of Each* and *Giant Slayer* do not count for GamerHQ Legend while the server is small. The owner's later
+change to Legend stays. Hidden finds are not posted; members see them in **My Achievements**, and the website shows
+[how many percent of the members](public-api.md) have each one, without names.
+
+To add one: a row in `ACHIEVEMENTS` and, if needed, its signal in the same file. Host-only, no Progression update.
+
 ## Owner setup (Counting)
 
 1. [Discord Developer Portal](https://discord.com/developers/applications) → the bot's app →
@@ -86,13 +113,13 @@ yet, and Apply Template shows a hint. Deleting the channel ends the game.
 
 ## Privacy
 
-Monster Hunt stores one setting per server: the current monster with the IDs and damage of its hunters, the time of each member's last hit, and XP not delivered yet.
+Monster Hunt stores one setting per server: the current monster with the IDs and damage of its hunters, the time of each member's last hit, and XP not delivered yet with the member ID of the last hit.
 
 Coin & Dice stores only the message IDs of its rules and of the newest shared result. The last 2,000 rolls (member, result, time) stay in memory only, for sharing.
 
 With the switch on, Discord sends the bot the text of all messages in channels it can see.
 The Counting code looks only at `#counting`. Stored is one setting per server: count, record, IDs of the last member
-and message, today's bot times. Message text is never stored or logged. Prefix commands
+and message, today's bot times, today's mistakes per member ID (at most 5 each). Message text is never stored or logged. Prefix commands
 (`!help`) are switched off, so message text never triggers a command.
 
 ## Technical notes

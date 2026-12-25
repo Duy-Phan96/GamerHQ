@@ -6,7 +6,8 @@ edits it in place on every start; it never posts feature guides as separate mess
 
 - Update `guide_text` in the same PR as any feature change it mentions (and the
   feature's own channel text, e.g. `#xp-progression`, `#applications`, `#choose-your-roles`).
-- Keep it short (under 1,800 characters with full channel mentions). Details belong in
+- Keep it short (Discord allows 2,000 characters with full channel mentions and all
+  minigames; tested in `tests/test_onboarding.py`). Details belong in
   the feature channel; common questions in `#faq` (`data/faq/faq.md`).
 - English, member language, no internals. Only features that are live in the release.
 

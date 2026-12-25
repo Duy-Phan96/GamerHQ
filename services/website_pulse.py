@@ -10,7 +10,7 @@ import json
 import time
 
 from database import db, tenants
-from services import progression_ranks
+from services import progression_ranks, website_games
 
 DAYS = 7
 TOP_GAMES = 5
@@ -72,13 +72,8 @@ def _events(guild_id, since, now):
 
 def _games(guild):
     """Most chosen games: members holding the role of a game that can be chosen today."""
-    rows = []
-    for game in db.get_selector_games():
-        role = guild.get_role(int(game["role_id"]))
-        players = sum(1 for member in role.members if not member.bot) if role else 0
-        if players:
-            rows.append({"name": game["name"], "players": players})
-    return sorted(rows, key=lambda row: (-row["players"], row["name"].casefold()))[:TOP_GAMES]
+    counts = {name: len(members) for name, members in website_games.players(guild).items() if members}
+    return website_games.ranked(counts)[:TOP_GAMES]
 
 
 async def read(runtime, guild):

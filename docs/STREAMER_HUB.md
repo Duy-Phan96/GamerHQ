@@ -54,8 +54,9 @@ manages `#streamer-guide`.
    (`services/public_event_cards.py`). Mentions are suppressed.
    Flags show the languages from the streamer card (*Stream languages, main one first
    (max. 2)*) unless the event has its own choice under **Game & Language**.
-6. Voice is unchanged: no voice channel while nobody is there; the first join
-   creates the temporary event voice.
+6. Every slot has its own event chat and event voice (both on by default). There is no voice
+   channel while nobody is there; the first join creates it, at any time and not only during a
+   session. `#streamer-guide` promises this under *What you get*, so keep it true.
 
 Not yet: running this setup from **Apply Template** (template follow-up) and a
 `#guide` entry; both come with the release of the whole Streamer area.
@@ -99,8 +100,9 @@ Owner 2026-12-24. Code: `services/streamer_reach.py`.
 - A private chat with the event team opens, so the consent is in writing. It needs a Streamer Card (for the link) and the
   mapped Event Manager role. One open request per streamer, one per day, three per week, separate from slot requests.
 - The bot itself streams and posts nothing.
-- **Hidden until GamerHQ's own channels are known:** put the links into `data/support/gamerhq_channels.json`. Without a Twitch
+- **Active since the owner gave the links (2026-12-24):** they are in `data/support/gamerhq_channels.json`. Without a Twitch
   link that choice is missing; without any link the button and its text are hidden. Then **Apply Template**.
+  The guide only names the platforms; the links are in `#vote-for-gamerhq` under [Follow us](SUPPORT_AREA.md) (owner 2026-12-24).
 - Later, separate topic: how the team shows or joins a stream technically (OBS).
 
 ---

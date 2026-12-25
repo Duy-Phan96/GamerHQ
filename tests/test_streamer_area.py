@@ -1,4 +1,5 @@
 """Streamer Hub area: idempotent setup, privacy and streamer cards (offline fakes)."""
+import re
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -29,6 +30,7 @@ class StreamerAreaTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_setup_creates_area_once_with_private_guide_and_lounge(self):
         self.assertTrue(area.pending(self.guild))
+        self.assertIn('Create Streamer Voice', '\n'.join(area.pending(self.guild)))
         ok, changed, _ = await self.ensure()
         self.assertTrue(ok)
         self.assertTrue(area.active(self.guild))
@@ -133,7 +135,11 @@ class StreamerAreaTests(unittest.IsolatedAsyncioTestCase):
             await area.publish_guide(self.guild)
             text = area.guide_text(self.guild)
             self.assertIn('**Get Featured**', text)
-            self.assertLess(len(text), 2000)
+            self.assertNotIn('https://', text)
+            self.assertIn('event voice and chat', text)
+            self.assertIn('Your own community', text)
+            # Real channel mentions are longer than the ones of this fake server.
+            self.assertLess(len(re.sub(r'<#\d+>', '<#1234567890123456789>', text)), 2000)
             self.assertIn('Get Featured', [b.label for b in area._guide_view(self.guild).children])
         self.assertEqual(guide.sends, 1)
         self.assertLess(len(area.lounge_text(self.guild)), 2000)

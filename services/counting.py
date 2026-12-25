@@ -22,6 +22,7 @@ from datetime import datetime, timedelta, timezone
 import discord
 
 from database import db
+from services import minigame_achievements
 
 log = logging.getLogger(__name__)
 
@@ -57,9 +58,9 @@ def hash_key(guild):
 
 
 def load(guild):
-    """count, last member/message, newest message seen, record, today's bot turns, daily rules post."""
+    """count, last member/message, newest message seen, record, today's bot turns, daily rules post, today's mistakes."""
     state = dict(count=0, member=0, message=0, seen=0, best=0, warned=0, day='', turns=[],
-                 rules_day='', rules_message=0)
+                 rules_day='', rules_message=0, mistakes_day='', mistakes={})
     try:
         stored = json.loads(db.get_setting(state_key(guild)) or '{}')
     except ValueError:
@@ -189,8 +190,12 @@ async def _reply(message, text):
         log.warning('Counting message not sent guild=%s', message.guild.id)
 
 
-async def handle(message, *, missed=False):
-    """One new message in #counting. ``missed``: read later, after the bot was offline."""
+async def handle(message, *, missed=False, signals=None):
+    """One new message in #counting. ``missed``: read later, after the bot was offline.
+
+    Achievement signals are added to ``signals``; the caller sends them.
+    """
+    signals = signals if signals is not None else []
     guild = message.guild
     state = load(guild)
     if message.id <= state['seen']:
@@ -202,9 +207,14 @@ async def handle(message, *, missed=False):
         save(guild, state)
         return None
     if value == state['count'] and message.id < state['message']:
+        signals += minigame_achievements.right_number(guild.id, message.author.id, message.content, message.id)
         return await _was_before_the_bot(message, state)
     expected = state['count'] + 1
     result = play(state, message.author.id, value, message.id)
+    if result in (COUNTED, MILESTONE_REACHED):
+        signals += minigame_achievements.right_number(guild.id, message.author.id, message.content, message.id)
+    elif result in (WRONG, TWICE):
+        signals += minigame_achievements.wrong_number(guild.id, message.author.id, expected - 1, message.id, state)
     # Saved before any Discord call: a failed reply never changes the count.
     save(guild, state)
     if result == COUNTED:
@@ -247,7 +257,7 @@ async def tell_staff(guild, message, value):
         'community with one, now is a good moment. The count goes on.', management=False)
 
 
-async def catch_up(target, *, before=None):
+async def catch_up(target, *, before=None, signals=None):
     """Count numbers written while the bot was offline, so nobody is blamed for them."""
     state = load(target.guild)
     if not state['seen']:
@@ -259,7 +269,7 @@ async def catch_up(target, *, before=None):
         return
     async for message in target.history(
             limit=None, after=discord.Object(state['seen']), before=before, oldest_first=True):
-        await handle(message, missed=True)
+        await handle(message, missed=True, signals=signals)
 
 
 async def last_number_changed(target, message_ids, *, content=None, edited=False):

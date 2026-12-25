@@ -61,8 +61,18 @@ HEAD exist, except for the [member profile](#member-profile). All data belongs t
 `GET /public/v1/games`: games members can currently choose, sorted by name.
 
 ```json
-{"games": [{"name": "Minecraft", "tags": ["Sandbox", "Survival"]}]}
+{"games": [
+  {"name": "Minecraft", "tags": ["Sandbox", "Survival"], "players": 17,
+   "platforms": [{"name": "PC", "players": 11}], "alsoPlay": [{"name": "Overwatch 2", "players": 8}]},
+  {"name": "Osu!", "tags": ["Rhythm"]}
+]}
 ```
+
+`players` (members who chose the game now, no bots), `platforms` (their platforms) and `alsoPlay` (up
+to 5 other games they chose) exist only for games with at least 8 players. Below that all three fields
+are missing, so nobody can be recognised. Platforms and other games with fewer than 3 of these players
+are left out; the lists can be empty. Highest number first, no names or IDs (`services/website_games.py`).
+A member can have several platforms and games, so the numbers do not add up to `players`.
 
 `GET /public/v1/me`: the signed-in member's own progress, the same numbers as
 **My Progression**. Also needs `X-Discord-Access-Token`, the token from the member's
@@ -112,6 +122,17 @@ are not included.
 
 `text` is Markdown (bold, lists, links). Channel and role mentions are names, members are always
 "a member", times are UTC. A leftover `{channel-name}` in an old post becomes the name of today's channel. `id` stays the same after an edit.
+
+`GET /public/v1/achievements`: hidden achievements found so far, the most common first (`services/website_achievements.py`).
+No names of members, IDs or dates (owner 2026-12-24).
+
+```json
+{"total": 60, "hidden": 24, "discovered": 1, "discoveries": [{"name": "Lone Wolf", "xp": 25, "percent": 2.5}]}
+```
+
+`percent` has at most one decimal and is the share of everyone on the server now, without bots, also counting people who
+never earned XP. `total` counts all achievements, `hidden` the hidden ones among them, `discovered` those a current member
+has. The other hidden ones are only counted, and the answer never says how to get one.
 
 `GET /public/v1/pulse`: community totals of the last 7 days (`services/website_pulse.py`). Numbers
 only, never names or IDs; bots do not count.
@@ -207,26 +228,15 @@ Tickets answer `{"saved": true, "existing": false, "url": "https://discord.com/c
 sent. Extra error codes: `409 game_exists`, `409 closed` (position), `409 not_ready` (staff has to
 finish the setup), `429 wait` (one event idea per day, three per week).
 
-### Game night vote
-
-One vote per member and week (Monday to Sunday, Berlin time) for a game of the library; counts only
-(`services/game_vote.py`).
-
-| Route | Answer or body |
-| --- | --- |
-| `GET /public/v1/me/vote` | `{"endsAt", "own", "games": [{"id", "name", "votes"}], "last"}`; `own` is the voted game's ID or `null`, `last` is last week's `{"games", "votes"}` (several games on a tie) or `null` |
-| `PUT /public/v1/me/vote` | `{"game": "12"}` votes or changes the vote, `{"game": null}` takes it back |
-
-When a week with votes ends, the bot posts the result once in the private `#staff-suggestions`. The
-event team decides and creates the event; the bot never does.
-
 ### Member achievements
 
 `GET /public/v1/me/achievements`: the member's own collection, the same as **My Achievements** in
 Discord (`hosts/gamerhq/member_achievements.py`): `{"total", "earned", "hidden", "achievements":
-[{"name", "description", "kind", "category", "unlocked", "times", "progress", "unlockedAt"}]}`.
+[{"name", "description", "kind", "category", "unlocked", "times", "percent", "progress", "unlockedAt"}]}`.
 `hidden` only counts the undiscovered hidden ones; their names are never sent. `progress` is
-`{"current", "target"}` for a locked achievement with a counter, otherwise `null`.
+`{"current", "target"}` for a locked achievement with a counter, otherwise `null`. `percent` is the
+share of current members without bots who have it, or `null` if it is not known. `unlockedAt` is the
+UTC time of the first unlock, or `null` when it is locked or older than the stored dates.
 
 ### Dailies and XP history
 

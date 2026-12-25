@@ -317,9 +317,13 @@ def guide_text(guild):
             '**What you get**\n'
             f'- 📅 **Your own slot:** a regular time to play with the community. It is listed in '
             f'{_at(guild, "streamer-calendar")} and {link(guild, "public-events")}, and everyone who joins gets a reminder.\n'
+            '- 🎧 **Your own event voice and chat:** your event has its own chat, and you open its voice channel '
+            'whenever you want, also between two sessions.\n'
+            '- 🌱 **Your own community:** players who like your event come back and stay in touch in its chat. '
+            'Build a community with real bonds here.\n'
             f'- 🎙️ **Your Streamer Card:** your link, games and usual times in {_at(guild, "streamer-cards")}, '
             'visible to every member.\n'
-            f'- 🔊 **Your own voice:** meet in {_voice(guild, "LOUNGE")} or open a room with {_voice(guild, "CREATE")}. '
+            f'- 🔊 **Streamer voice:** meet in {_voice(guild, "LOUNGE")} or open a room with {_voice(guild, "CREATE")}. '
             'Only streamers and staff can see them.\n'
             '- 🤝 **Collab partners:** find streamers of a similar size for a joint project of 1 to 4 weeks.\n'
             f'- 💬 **A place to talk shop:** setup, tools and growth in {_at(guild, LOUNGE)}, only for streamers '
@@ -385,8 +389,11 @@ def pending(guild):
     if not missing and role(guild) is not None and active(guild):
         return [] if db.get_setting(_guide_posted_key(guild)) == _guide_fingerprint(guild) else [
             '[STREAMERS] Update the streamer guide in #streamer-guide and the pinned post of #streamer-lounge']
-    return ['[STREAMERS] Create the Streamer area: role 🎥 Streamer, '
-            + ', '.join(f'#{shown_name(name)}' for name in (missing or [*CHANNELS, LOUNGE]))]
+    lines = ['[STREAMERS] Create the Streamer area: role 🎥 Streamer, '
+             + ', '.join(f'#{shown_name(name)}' for name in (missing or [*CHANNELS, LOUNGE]))]
+    if voice := streamer_voice.missing(guild):
+        lines.append('[STREAMERS] Create voice channels for streamers and staff: ' + ', '.join(voice))
+    return lines
 
 
 def _guide_posted_key(guild):

@@ -19,8 +19,8 @@ from services import streamer_area as area
 
 log = logging.getLogger(__name__)
 CHANNELS = Path(__file__).resolve().parents[1] / 'data' / 'support' / 'gamerhq_channels.json'
-HOSTS = {'twitch': 'twitch.tv', 'tiktok': 'tiktok.com', 'youtube': 'youtube.com'}
-NAMES = {'twitch': 'Twitch', 'tiktok': 'TikTok', 'youtube': 'YouTube'}
+HOSTS = {'twitch': 'twitch.tv', 'tiktok': 'tiktok.com', 'youtube': 'youtube.com', 'reddit': 'reddit.com'}
+NAMES = {'twitch': 'Twitch', 'tiktok': 'TikTok', 'youtube': 'YouTube', 'reddit': 'Reddit'}
 
 
 def links():
@@ -41,7 +41,8 @@ def links():
 
 
 def _named(found, platforms):
-    return ' and '.join(f'[{NAMES[name]}](<{found[name]}>)' for name in platforms if name in found)
+    # The links themselves are in #vote-for-gamerhq (Follow us, owner 2026-12-24).
+    return ' and '.join(NAMES[name] for name in platforms if name in found)
 
 
 def options():
