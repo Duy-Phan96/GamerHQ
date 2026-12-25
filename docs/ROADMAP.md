@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-24 · Production `1.0.0-beta.2-rc64` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-25 · Production `1.0.0-beta.2-rc65` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC65 `1.0.0-beta.2-rc65` | 2026-12-25 | 🗳️ Game Night Vote in `#discussions`, **Follow us** buttons, monsters leave after 2 to 3 hours with a countdown, 15 minigame achievements, `#guide` explains each chat | Host-only on RC64; [snapshot](development/RC65_RELEASE_SNAPSHOT.md) |
 | RC64 `1.0.0-beta.2-rc64` | 2026-12-24 | 🎮 Every library game selectable for events with search, **Other Games** and **Party & Chill**; own `#streamer-guide`, welcome for new streamers and streamer voice; event buttons answer at once | Host-only on RC63; [snapshot](development/RC64_RELEASE_SNAPSHOT.md) |
 | RC63 `1.0.0-beta.2-rc63` | 2026-12-24 | 🎲 Coin & Dice in `#coin-and-dice`, streamers can edit their own Streamer Card on the website (Web API) | Host-only on RC62; [snapshot](development/RC63_RELEASE_SNAPSHOT.md) |
 | RC62 `1.0.0-beta.2-rc62` | 2026-12-24 | 🐲 Monster Hunt in `#monster-hunt`, **Make Private** / **Make Public** for temporary voice rooms, members who left the server leave their events, Top 100 Legends and news in the Web API | Host-only on RC61; [snapshot](development/RC62_RELEASE_SNAPSHOT.md) |
@@ -77,15 +78,9 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **Minigame achievements** (owner 2026-12-24): 15 for Counting and Monster Hunt, 12 hidden, plus the share of members per achievement for the website ([list](MINIGAMES.md#achievements)). More follow as the server grows. Next: Apply Template on Staging, then the website page in the web project.
-- **One announcement for the releases of 2026-12-24** (owner): RC57 to RC64 together in the evening.
-- **What each chat is for** (owner 2026-12-24): `#guide`, `#faq`, the Get Started tour and the daily `#gaming-chat` post explain `#general`, `#gaming-chat` and the game channels with their automatic updates. After RC64; short Staging look at the texts.
 - **Default channels for new members** (found with RC59 on Production 2026-12-24): Apply Template could not add `#counting`. Causes found: on Staging a default channel hidden from @everyone, on Production a game answer in the onboarding questions with a deleted role. Fixed with RC61; check on Production after Apply Template.
 - **Top 100 Legends for the app** (app project 2026-12-24): the public API returns the list since RC62; the app still has to show it.
-- **Community numbers for the website** (website project 2026-12-24): `GET /public/v1/pulse` gives voice hours, achievements and events of the last 7 days and the most chosen games. Online members are left out, the bot has no presence permission.
-- **Player numbers per game for the website** (website project 2026-12-24, release after RC64): `GET /public/v1/games` adds players, platforms and other games of the same members, for the public game pages.
-
-- **Game night vote in `#discussions`** (owner 2026-12-24: out of place on the website): own forum post with standings and **Vote**, plus a button in the pinned post. The website routes are removed ([details](development/COMMUNITY_FORUMS.md#game-night-vote-2026-12-24)). Built, Staging check open; needs **Apply Template**.
+- **Community numbers for the website** (website project 2026-12-24): live with RC64, `GET /public/v1/pulse` gives voice hours, achievements and events of the last 7 days and the most chosen games. Online members are left out, the bot has no presence permission.
 
 ### Shipped in RC38 (2026-12-20)
 
@@ -108,7 +103,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Search cards in develop (first version); German area later | After the release: **Apply Template** (button in the pinned streamer guide). [Notes](#streamer-collaborations) |
-| Next | **Streamer guide channel and streamer welcome** (owner 2026-12-24): own text channel `#streamer-guide` that shows streamers their benefits, and a welcome post when someone gets the Streamer role | #846 | Built, Staging check open | After the release: **Apply Template**. [Notes](#streamer-guide-and-streamer-welcome) |
+| Next | **Streamer guide channel and streamer welcome** (owner 2026-12-24): own text channel `#streamer-guide` that shows streamers their benefits, and a welcome post when someone gets the Streamer role | #846 | Live with RC64 | [Notes](#streamer-guide-and-streamer-welcome) |
 | Next | **Follow us** (owner 2026-12-24): buttons for GamerHQ's Twitch, TikTok, YouTube and Reddit in `#vote-for-gamerhq` | #856 | Built with the owner's links, Staging check open | After the release: **Apply Template**. [Details](SUPPORT_AREA.md) |
 | Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
@@ -207,10 +202,11 @@ Owner wish 2026-12-24: a **Say Thanks** button when viewing another member's pro
 Owner idea 2026-12-24: a new category **MINIGAMES** with small games. Details: [MINIGAMES.md](MINIGAMES.md).
 
 - **Counting** (live with RC59): members count up together in `#counting`. A wrong number, the same number from a second member or the same member twice in a row starts over at 0. The bot joins in at 3 random times a day.
-- **Counting feedback** (owner 2026-12-24, built, next release): no fixed end and no gift in the text ("Let's see how far we can get"), the second of two same numbers is a mistake, and the rules are posted again once a day.
+- **Counting feedback** (owner 2026-12-24, live with RC60): no fixed end and no gift in the text ("Let's see how far we can get"), the second of two same numbers is a mistake, and the rules are posted again once a day.
 - Needs **Message Content Intent** in the Developer Portal, for the Staging and the Production bot, before the update starts.
-- **Monster Hunt** (owner 2026-12-24, built, next release): members beat monster cards (rank F to SSS) together in `#monster-hunt`, one hit every 2 hours; everyone who took part gets XP. After the release: **Apply Template**.
-- **Coin & Dice** (owner 2026-12-24, built, next release): `#coin-and-dice` with buttons to flip a coin and roll one or two dice, just for fun without XP. Read-only channel; only the member sees the result and can share it with date and time. After the release: **Apply Template**.
+- **Monster Hunt** (owner 2026-12-24, live with RC62): members beat monster cards (rank F to SSS) together in `#monster-hunt`, one hit every 2 hours; everyone who took part gets XP. Since RC65 a monster leaves after 2 to 3 hours.
+- **Coin & Dice** (owner 2026-12-24, live with RC63): `#coin-and-dice` with buttons to flip a coin and roll one or two dice, just for fun without XP. Read-only channel; only the member sees the result and can share it with date and time.
+- **Minigame achievements** (owner 2026-12-24, live with RC65): 15 for Counting and Monster Hunt, 12 hidden ([list](MINIGAMES.md#achievements)). More follow as the server grows. Next: the website page in the web project.
 - **Luck game** (slots or something to pull): only an idea, rules and rewards open. Not built.
 - Open: what the gift is.
 
