@@ -260,6 +260,8 @@ Owner decision 2026-12-22 ([concept](https://claude.ai/artifact/5fP8HG5AYo2WYdja
 
 Owner idea 2026-12-25. Nothing is built yet; the first two open points need the owner.
 
+Owner decision 2026-12-25: GamerHQ itself gives the member a 10 € voucher after an electricity contract is concluded. Proposed handling: the member uses the existing private electricity ticket, and the team sends the voucher there by hand once the contract is confirmed.
+
 | Today | Plan |
 | --- | --- |
 | `#ai-tools` | Becomes `#ai-news`. The PixVerse link stays in the pinned post. |
@@ -269,7 +271,7 @@ Owner idea 2026-12-25. Nothing is built yet; the first two open points need the 
 
 Open:
 
-- Who receives the 10 € for an electricity contract, and do the partner's terms allow advertising it? No amount is published before that is clear.
+- Which electricity partner is it, do its terms allow a reward for a contract, and which voucher do members get? No amount is published before that is clear.
 - Amazon categories as a label in one channel, or as one channel per category?
 - Where AI news comes from. Until decided, the team posts by hand.
 
