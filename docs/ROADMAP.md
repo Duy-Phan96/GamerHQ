@@ -84,6 +84,7 @@ with others, events/LFG, first game, boosting).
 - **Top 100 Legends for the app** (app project 2026-12-24): the public API returns the list since RC62; the app still has to show it.
 - **Community numbers for the website** (website project 2026-12-24): `GET /public/v1/pulse` gives voice hours, achievements and events of the last 7 days and the most chosen games. Online members are left out, the bot has no presence permission.
 - **Player numbers per game for the website** (website project 2026-12-24, release after RC64): `GET /public/v1/games` adds players, platforms and other games of the same members, for the public game pages.
+- **Event filter by host and players for the website** (website project 2026-12-25, release after RC65): `GET /public/v1/me/events` adds the names of hosts and of players with a visible member card, only for signed-in members ([API](public-api.md#member-events)).
 
 - **Game night vote in `#discussions`** (owner 2026-12-24: out of place on the website): own forum post with standings and **Vote**, plus a button in the pinned post. The website routes are removed ([details](development/COMMUNITY_FORUMS.md#game-night-vote-2026-12-24)). Built, Staging check open; needs **Apply Template**.
 
