@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import discord
 
+from hosts.gamerhq.skill_resources import event_card_id
 from services import event_reminders as reminders
 
 ITEM = {"eventId": "raid", "name": "Raid", "startAt": 2000000000, "eventRevision": 2,
@@ -23,7 +24,7 @@ class EventReminderTests(unittest.IsolatedAsyncioTestCase):
                                                                   read_message_history=True)
         message = SimpleNamespace(id=200, channel=channel, guild=guild, author=guild.me,
             components=[SimpleNamespace(children=[SimpleNamespace(label="Join Event Voice",
-                custom_id=reminders.event_card_id(channel.topic, "voice"))])])
+                custom_id=event_card_id(channel.topic, "voice"))])])
         channel.fetch_message = AsyncMock(return_value=message)
         guild.fetch_channel = AsyncMock(return_value=channel)
         member = MagicMock(spec=discord.Member)
@@ -111,10 +112,13 @@ class EventReminderTests(unittest.IsolatedAsyncioTestCase):
         item = {**ITEM, "sendBefore": ITEM["startAt"] + 60}
         runtime.call_management.return_value = {**item, "target": "10", "sendAuthorized": True}
         with patch.object(reminders.time, "time", return_value=ITEM["startAt"]), \
-             patch.object(reminders, "event_reminder_identity", return_value=True):
+             patch.object(reminders, "event_reminder_identity", return_value=True) as identity:
             assert await reminders.dispatch(runtime, guild, item, "10", None)
             assert "Started" in member.send.await_args.args[0]
-            message.components[0].children[0].custom_id = "gamerhq:event:voice:" + "b" * 32
+            # The exact button is compared with the stored marker, not the channel topic.
+            assert await reminders.verified_card(guild, item) == (channel, message)
+            assert identity.call_args.kwargs["voice"] is True
+            identity.return_value = False
             assert await reminders.verified_card(guild, item) is None
         with patch.object(reminders.time, "time", return_value=item["sendBefore"]):
             assert not await reminders.dispatch(runtime, guild, item, "10", None)

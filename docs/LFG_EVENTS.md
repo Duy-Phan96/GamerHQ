@@ -158,6 +158,21 @@ incomplete, and its materialization horizon limit is still an extraction blocker
 
 Keep private tokens, invite codes, participant data and notification state in runtime storage; never log them as debugging context. Role/Discord delivery can fail after a DB transition; preserve retry/reconciliation state rather than recreating an event.
 
+### Description of the private event chats
+
+A private event chat carries the internal marker `skill-resource:…` as its
+channel description, which members can read. The replacement is *Private chat
+for this event. Plan, talk and meet up here.* and comes in two releases:
+
+1. The bot accepts both descriptions and still writes the marker.
+2. The next release writes the text, for existing chats too.
+
+This keeps the way back open: a rollback only swaps the bot version, and a bot
+that knows only the marker refuses a chat with another description. Ownership of
+a finished chat is its stored channel ID; the marker stays in the database for
+the buttons and to find a chat whose creation was interrupted. Code:
+`services/event_chat_topic.py`.
+
 ## Validation
 
 [test_lobby_management.py](../tests/test_lobby_management.py) and [test_stability.py](../tests/test_stability.py) cover transactional rules, concurrency and lifecycle behavior. For changes, exercise capacity races, unauthorized/stale actions, private joins, exclusions, rescheduling, missing cards, restart recovery and occupied-voice cancellation as relevant. Live multi-user/permission checks remain in [RELEASE_CHECKLIST.md](../RELEASE_CHECKLIST.md). The Community Events board is an additional entrypoint into this same event lifecycle; Tournaments and Giveaways remain separate informational boards until their own reviewed feature slices.
