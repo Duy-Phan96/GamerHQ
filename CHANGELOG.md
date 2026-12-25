@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Achievement list for the website** (owner 2026-12-25): `GET /public/v1/achievements` also lists every visible achievement with description, category, XP and the percent of members who have it. Hidden ones stay out of that list. Host-only, no role or channel change, no database migration. See `docs/public-api.md`.
 - **Readable description in event chats** (found by the owner 2026-12-25), step 2 of 2: private event chats now show *Private chat for this event. Plan, talk and meet up here.* instead of an internal marker, existing chats too. Rollback: RC67 accepts the text, RC66 and older do not. Host-only, no role change, no database migration. See `docs/LFG_EVENTS.md`.
 - **Monster Hunt: one hit every hour** (owner 2026-12-25), before it was every 2 hours. Rules, card, `/hit` and `#faq` say so. Host-only, no role or channel change, no database migration.
 - **Coin & Dice: a link instead of a post** (owner 2026-12-25): **Get Link** (was **Share Result**) gives you a link to send to anyone on the server. It opens your result with picture, date and time, posted by the bot in the thread *Shared Results* under the rules, so `#coin-and-dice` itself stays empty. New commands for any channel: `/roll dice1`, `/roll dice2` and `/roll coin`; only you see the result. The rules name them and update at the next start. Host-only, no role or channel change, no database migration. See `docs/MINIGAMES.md`.

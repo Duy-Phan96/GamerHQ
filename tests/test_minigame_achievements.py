@@ -11,7 +11,7 @@ import pytest
 import test_counting as counting_fixtures
 import test_monster_hunt as monster_fixtures
 from database import db
-from hosts.gamerhq import public_api
+from hosts.gamerhq import member_achievements, public_api
 from services import minigame_achievements as feats, monster_hunt as hunt, progression_structure
 from services import website_achievements
 from test_skill_managed_resources import fixture as resources  # noqa: F401
@@ -186,7 +186,13 @@ class WebsiteTests(counting_fixtures.Base):
         self.own(5, 'math-is-hard', guild=2)
         body = await public_api.achievements(self.runtime, self.guild)
         self.assertEqual(body, {'total': 15, 'hidden': 12, 'discovered': 1, 'discoveries': [
-            {'name': 'Lone Wolf', 'xp': 25, 'percent': 66.7}]})
+            {'name': 'Lone Wolf', 'xp': 25, 'percent': 66.7}], 'achievements': [
+            {'name': 'Human Calculator', 'description': 'Count 100 right numbers in #counting.',
+             'category': 'Community', 'xp': 100, 'percent': 33.3},
+            {'name': 'Monster Hunter', 'description': 'Help beat 100 monsters.',
+             'category': 'Community', 'xp': 200, 'percent': 0.0},
+            {'name': 'The Last Word', 'description': 'Land the last hit on 100 monsters.',
+             'category': 'Community', 'xp': 300, 'percent': 0.0}]})
         text = json.dumps(body)
         for secret in ('Overkill', 'Math Is Hard', 'Retired', 'all alone', 'lone-wolf'):
             self.assertNotIn(secret, text)
@@ -210,6 +216,7 @@ def test_real_progression_counts_unlocks_and_gives_the_share(resources):  # noqa
     async def scenario():
         guild = resources.guild
         guild.members = [SimpleNamespace(id=ident, bot=False) for ident in (60, 61)]
+        guild.get_member(50).bot = False
         bot = SimpleNamespace(guilds=[guild], get_guild=lambda ident: guild if ident == 1 else None)
         runtime = bot.skill_runtime = GamerHQSkillRuntime(bot)
         load_external_skill_packages(runtime, ('progression',))
@@ -236,6 +243,11 @@ def test_real_progression_counts_unlocks_and_gives_the_share(resources):  # noqa
                 signals += feats.monster_signals(1, 60, reward)
             assert await feats.send(bot, 1, signals) and await feats.send(bot, 1, signals)
             before = await public_api.achievements(runtime, guild)
+            own = await member_achievements.Collection(bot).read(guild, guild.get_member(50), None)
+            keys = ('name', 'description', 'category', 'percent')
+            visible = [[item[key] for key in keys] for item in own['achievements'] if item['kind'] != 'hidden']
+            assert [[item[key] for key in keys] for item in before['achievements']] == visible
+            assert len(visible) == before['total'] - before['hidden']
             await feats.send(bot, 1, feats.monster_signals(
                 1, 60, dict(key='9:x', at=NOW, rank='SSS', last='60', feats=[])))
             return changed, again, legend, text, before, await public_api.achievements(runtime, guild)

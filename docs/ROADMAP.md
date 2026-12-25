@@ -80,6 +80,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Achievement list for the website** (owner 2026-12-25): the public API lists all visible achievements, so an achievement on the website can lead to the full list. Next: Staging, then the page in the web project.
 - **Readable description in event chats** (found by the owner 2026-12-25): private event chats show an internal marker as their description. Step 1 is live with RC67; step 2 writes the text ([details](LFG_EVENTS.md#description-of-the-private-event-chats)).
 - **Clearer event calendar** (owner 2026-12-25, live with RC67): one block per event with a **Details** button ([details](LFG_EVENTS.md#event-calendar)).
 - **Top 100 for the website** (owner 2026-12-25): the 100 members with the most XP, whatever their rank. The public page lists only members who agreed, signed-in members see everyone who did not hide themselves ([API](public-api.md)). Bot release first, then the website.
