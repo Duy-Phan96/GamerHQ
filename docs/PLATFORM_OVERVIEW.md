@@ -35,7 +35,7 @@ Income comes from partner links in the deals channels.
 | XP, ranks, achievements | XP for voice, chat, events, Dailies, thanks and boosts; levels without a cap; private progress and XP history | Progression Skill | [progression.md](skills/progression.md) |
 | Voice rooms | Own temporary room: rename, limit, lock, invite, block. Private rooms: `develop` only | `temp_voice_channels` + Discord | [PERMISSIONS.md](PERMISSIONS.md) |
 | Streamers | Apply as Streamer, streamer cards, streamer calendar and events | Settings + Event Manager; Twitch live notices are a disabled beta | [STREAMER_HUB.md](STREAMER_HUB.md) |
-| Deals | Gaming news, gaming deals, free games, Amazon, AI tools, electricity (Germany only) | Discord channels; `curated_deals` for deals posted through the bot | [DEALS.md](DEALS.md), [PARTNERS.md](PARTNERS.md) |
+| Deals | Gaming news, gaming deals, free games, topic channels with Amazon offers (anime, PC gear, tech, setup), AI news, random coupons incl. electricity (Germany only) | Discord channels; `curated_deals` for deals posted through the bot | [DEALS.md](DEALS.md), [PARTNERS.md](PARTNERS.md) |
 | Support | Private tickets, suggestions, applications | `support_tickets`, `suggestions` | [COMMANDS.md](COMMANDS.md) |
 | Minigames | Count up together in `#counting`; beat monsters for XP in `#monster-hunt`; flip a coin or roll dice privately in `#coin-and-dice` and share the result | Host | [MINIGAMES.md](MINIGAMES.md) |
 | Support GamerHQ | Boost rewards (2,500 XP + VIP), vote links; donations are not open | Discord boosts, `data/support/links.json` | [SUPPORT_AREA.md](SUPPORT_AREA.md) |

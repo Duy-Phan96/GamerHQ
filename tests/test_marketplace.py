@@ -42,7 +42,7 @@ class MarketplaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(category.name, '🛍️ DEALS & SHOPPING')
         self.assertIs(support.resource(self.guild, 'partners-benefits', True), category)
         self.assertIs(support.resource(self.guild, 'electricity'), channel)
-        self.assertEqual(channel.name, '🇩🇪・electricity')
+        self.assertEqual(channel.name, '🎟️・random-coupons')
         self.assertEqual(db.get_setting(key), pin_id)
         self.assertEqual(channel.messages[int(pin_id)].content, support.ELECTRICITY_TEXT)
         self.assertFalse(note.deleted)
@@ -106,6 +106,6 @@ class MarketplaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(db.get_setting(f'managed_channel_removed:{self.guild.id}:electricity'), '1')
 
     def test_exact_english_copy(self):
-        self.assertEqual(support.ELECTRICITY_TEXT, "# 🇩🇪 Electricity\n\nAvailable for users in Germany.\n\nLooking for a better electricity tariff?\n\nYou can compare several suitable options through our partner and decide for yourself which one works best for you.")
+        self.assertEqual(support.ELECTRICITY_TEXT, "# 🎟️ Random Coupons\n\nCoupons and vouchers from our partners. Each post says where it is valid and when it ends.\n\n## 🇩🇪 Electricity\n\nAvailable for users in Germany.\n\nLooking for a better electricity tariff?\n\nYou can compare several suitable options through our partner and decide for yourself which one works best for you.\n\nSome links are affiliate / referral links")
         for term in ('haushaltscheck', 'finance', 'gas', 'kfz', 'investment', 'insurance'):
             self.assertNotIn(term, support.ELECTRICITY_TEXT.lower())

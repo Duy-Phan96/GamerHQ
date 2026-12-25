@@ -20,8 +20,8 @@ def publisher_overwrite(existing=None):
     return value
 
 
-def channel_overwrites(channel, *, bot=None):
-    """Public read-only board plus one verified Amazon publisher."""
+def channel_overwrites(channel, name='amazon', *, bot=None):
+    """Public read-only board (#amazon or one of its category channels) plus one verified Amazon publisher."""
     rights = guide_overwrites(channel)
     bot = bot or configured_bot(channel.guild)
     if bot:
@@ -30,7 +30,7 @@ def channel_overwrites(channel, *, bot=None):
     # owner's reviewed @everyone send_messages choice) just like other managed
     # Marketplace boards. Amazon publisher access remains independently scoped.
     from services.channel_change_service import public_policy
-    return public_policy(channel.guild, 'amazon', rights)
+    return public_policy(channel.guild, name, rights)
 
 
 def category_overwrites(category, rights, *, bot=None):
@@ -49,35 +49,43 @@ def category_overwrites(category, rights, *, bot=None):
     return rights
 
 
-async def repair(channel):
-    """Repair only #amazon; identity may use one exact member fetch."""
+async def repair(channel, name='amazon'):
+    """Repair only this Amazon board; identity may use one exact member fetch."""
     from services.bot_group_service import fetch_member
     from services.channel_change_service import edit
     bot = await fetch_member(channel.guild, 'amazon')
-    rights = channel_overwrites(channel, bot=bot)
+    rights = channel_overwrites(channel, name, bot=bot)
     if channel.overwrites != rights:
         await edit(channel, overwrites=rights, reason='GamerHQ Amazon publisher access')
     return bot
 
 
 def diagnostics(guild):
-    from services.support_service import resource
+    from services.support_service import AMAZON_BOARDS, resource
     from services.bot_group_service import member
+    from services.channel_change_service import removed
     from services.server_service import ServerMessageError
+    label = 'Amazon bot #amazon access'
     bot = member(guild, 'amazon')
     try:
-        channel = resource(guild, 'amazon')
+        boards = {name: resource(guild, name) for name in AMAZON_BOARDS if not removed(guild, name)}
     except ServerMessageError as exc:
-        return ('Amazon bot #amazon access', 'MANUAL_REVIEW', str(exc))
+        return (label, 'MANUAL_REVIEW', str(exc))
     if not bot:
-        return ('Amazon bot #amazon access', 'WARN',
+        return (label, 'WARN',
                 'Select the installed Amazon bot in /server manage → Community Features → Integrations, then run Preview Fixes.')
-    if not channel:
-        return ('Amazon bot #amazon access', 'WARN', 'Managed #amazon channel is unavailable; review Marketplace first.')
+    if not boards.get('amazon'):
+        return (label, 'WARN', 'Managed #amazon channel is unavailable; review Marketplace first.')
+    drifted = [name for name, channel in boards.items() if channel and not _access_ok(channel, bot)]
+    if drifted:
+        return (label, 'REPAIRABLE', 'Amazon publisher permissions drifted in ' + ', '.join('#' + n for n in drifted)
+                + '; Preview Fixes can restore the scoped overwrite.')
+    return (label, 'PASS', 'Verified bot has posting/embed access only on the managed Amazon boards.')
+
+
+def _access_ok(channel, bot):
     explicit = all(getattr(channel.overwrites_for(bot), bit) is True for bit in BOT_RIGHTS)
     effective = all(getattr(channel.permissions_for(bot), bit) for bit in BOT_RIGHTS)
     safe = not any(getattr(channel.overwrites_for(bot), bit) is True for bit in DENIED_RIGHTS)
-    category_ok = bool(channel.category and channel.category.overwrites_for(bot).view_channel is not False)
-    return ('Amazon bot #amazon access', 'PASS' if explicit and effective and safe and category_ok else 'REPAIRABLE',
-            'Verified bot has posting/embed access only on the managed Amazon board.' if explicit and effective and safe and category_ok
-            else 'Amazon publisher permissions drifted; Preview Fixes can restore the scoped overwrite.')
+    return explicit and effective and safe and bool(
+        channel.category and channel.category.overwrites_for(bot).view_channel is not False)

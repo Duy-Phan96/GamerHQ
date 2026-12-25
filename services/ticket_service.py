@@ -50,7 +50,7 @@ OPENABLE_TICKET_TYPES = ACTIVE_TICKET_TYPES | {EVENT_REQUEST} | set(TEAM_APPLICA
 # Legacy types remain readable/closable, but cannot open new requests.
 REQUEST_COPY = {
     'ELECTRICITY_REQUEST': ('⚡ Electricity Tariff Request',
-        "Your private request has been created.\n\nTell us briefly what you'd like to compare, and you'll receive suitable tariff options to review."),
+        "Your private request has been created.\n\nTell us here:\n- your current provider and tariff (a photo of the contract or last bill is fine)\n- your yearly consumption in kWh\n- your address or meter number\n\nWe look for up to 5 better offers through our partner teleson and send them here. You decide if you want one. If you prefer to talk, ask for an appointment."),
     'HOUSEHOLD_CHECK_REQUEST': ('🇩🇪 Haushaltscheck',
         'Deine private Anfrage wurde erstellt.\n\nBeschreibe hier kurz, welche Verträge oder Bereiche du prüfen lassen möchtest.'),
     'ENERGY_SUPPORT': ('⚡ Strom & Gas Support',

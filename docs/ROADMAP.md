@@ -122,7 +122,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Now | **Say Thanks from profiles and member cards** (owner 2026-12-24) | — | Live with RC59 | After the release: **Apply Template** for the text in `#xp-progression`. [Notes](#say-thanks-from-profiles) |
 | Now | **MINIGAMES category** (owner 2026-12-24), starting with Counting | #796 | Live with RC59 | [Notes](#minigames) |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
-| Later | **DEALS & SHOPPING refresh** (owner idea 2026-12-25): AI news, random coupons, fixed Amazon categories, a question to the members | — | Planned, owner decisions open | [Notes](#deals--shopping-refresh) |
+| Next | **DEALS & SHOPPING refresh** (owner 2026-12-25): topic channels for Amazon offers, AI news, random coupons | #878 | Built, Staging check open | [Notes](#deals--shopping-refresh) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
 ## Ideas (not scheduled)
@@ -243,7 +243,7 @@ Owner decision 2026-12-22 ([concept](https://claude.ai/artifact/5fP8HG5AYo2WYdja
 | 5 | 🔊 VOICE | manage-voice, Chill Lounge, Create Voice, AFK |
 | 6 | 🎥 STREAMERS | stream-updates, streamer-schedule, streamer-cards, streamer-lounge |
 | 7 | 🎮 GAMES A–D / E–L / M–R / S–Z | unchanged |
-| 8 | 🛍️ DEALS & SHOPPING (was MARKETPLACE) | the same six channels, visible to everyone |
+| 8 | 🛍️ DEALS & SHOPPING (was MARKETPLACE) | gaming-news, gaming-deals, free-games, anime-deals, pc-gear-deals, tech-deals, setup-deals, ai-news, random-coupons |
 | 9 | 💜 SUPPORT GAMERHQ | server-boosters, vote-for-gamerhq (was server-promotion), donations |
 | 10 | 🆘 HELP & FEEDBACK (new) | faq, need-support, suggestions, applications |
 
@@ -258,31 +258,22 @@ Owner decision 2026-12-22 ([concept](https://claude.ai/artifact/5fP8HG5AYo2WYdja
 
 ## DEALS & SHOPPING refresh
 
-Owner idea 2026-12-25. Nothing is built yet; the first two open points need the owner.
+Owner decisions 2026-12-25:
 
-Owner decision 2026-12-25: GamerHQ itself gives the member a 10 € voucher (Amazon or Instant Gaming, the member chooses) after an electricity contract is concluded. Proposed handling: the member uses the existing private electricity ticket, and the team sends the voucher there by hand. Owner decision: only after GamerHQ has received the commission, which can take about a month after the contract is concluded. The post must say so.
+- No `#amazon` channel any more. Amazon offers go into topic channels: `#anime-deals`, `#pc-gear-deals` (the renamed `#amazon`), `#tech-deals`, `#setup-deals`.
+- `#ai-tools` becomes `#ai-news`; the PixVerse link stays in its pinned post. The team posts the news by hand for now.
+- `#electricity` becomes `#random-coupons`: Awin coupons (posted by hand with **Post Now**) and the electricity offer.
+- Electricity partner is teleson; the owner is a sales partner there. The member opens the private ticket, gives the current contract, consumption and address or meter number, or asks for an appointment, and the team sends about 5 better offers.
+- GamerHQ gives a 10 € voucher (Amazon or Instant Gaming, the member chooses) after a contract, but only once GamerHQ has received the commission, about a month later.
+- Maybe a poll "What category would you like to see in shopping?" with the existing `/community poll`.
 
-| Today | Plan |
-| --- | --- |
-| `#ai-tools` | Becomes `#ai-news`. The PixVerse link stays in the pinned post. |
-| `#electricity` | Becomes `#random-coupons`: Awin coupons, with the electricity offer as one of them. The **Compare Electricity Tariffs** button and existing tickets keep working. |
-| `#amazon` | Amazon offers in fixed categories. |
-| — | One poll for members: "What category would you like to see in shopping?" |
+Built in #878: channels, texts, ticket questions and the Amazon bot's posting rights ([texts](PARTNERS.md)). After the release: **Apply Template**.
 
 Open:
 
-- Which electricity partner is it, and do its terms allow a reward for a contract? No amount is published before that is clear.
-- Amazon categories as a label in one channel, or as one channel per category?
-- Where AI news comes from. Until decided, the team posts by hand.
-
-Build notes:
-
-- Channels are renamed, never recreated: ID, history, pins and the stored keys `ai-tools` and `electricity` stay; old names remain aliases. `services/channel_layout.py` runs once per `VERSION`, so the rename must not re-sort channels the owner moved by hand.
-- Same PR: pinned texts (`services/support_service.py`), `#guide`, FAQ, setup template, `docs/PARTNERS.md`, `docs/SERVER_STRUCTURE.md`. A pin the owner customised keeps its text until **Reset to Default**.
-- Coupons start by hand with the existing Awin **Post Now**. Each post names its country and end date and is marked as an affiliate link.
-- The poll uses the existing `/community poll`; no code needed.
-- Amazon posts come from the separate Amazon bot, so category labels are built in that project. This repository only changes channels and the bot's posting rights (`services/amazon_integration_service.py`, today `#amazon` only).
-- Order: Staging with **Apply Template**, owner report, then a release with the owner's approval.
+- Staging check with **Apply Template**.
+- The voucher is not mentioned in any member text yet: the owner first confirms that teleson allows a reward for a contract.
+- The separate Amazon bot must post by topic; that is built in its own project.
 
 ## Streamer collaborations
 

@@ -761,7 +761,7 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_channel_single_autoselect_and_multiple_selection(self):
         states = await managed.available(self.guild)
-        self.assertEqual(len(states), 19)
+        self.assertEqual(len(states), 22)
         self.assertIn(f'community_events:{self.guild.id}', {state['key'] for state in states})
         view = ui.Channels(ui.Session(self.guild, self.admin.id), states)
         interaction = self.interaction()
@@ -779,7 +779,7 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         await view.choose(interaction, str(self.draft()['channel_id']))
         menu = interaction.response.edit_message.call_args.kwargs['view']
         self.assertIsInstance(menu, ui.Messages)
-        self.assertEqual({o.label for o in menu.children[0].options}, {'Electricity', 'Amazon'})
+        self.assertEqual({o.label for o in menu.children[0].options}, {'Random Coupons', 'PC Gear Deals'})
 
     async def test_unknown_manual_pins_and_wrong_author_excluded(self):
         state = self.draft()

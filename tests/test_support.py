@@ -152,7 +152,7 @@ class SupportTests(unittest.IsolatedAsyncioTestCase):
         text = (Path(__file__).resolve().parents[1] / 'README.md').read_text(encoding='utf-8-sig')
         structure_block = text.split('```text', 1)[1].split('```', 1)[0]
         self.assertIn('DEALS & SHOPPING', structure_block)
-        for name in support.PARTNER_CHANNELS:self.assertIn(name, structure_block)
+        for name in support.PARTNER_CHANNELS.values():self.assertIn(name, structure_block)
 
     async def test_structure_repeated_setup_preserves_ids_and_read_only(self):
         channel=await self.setup_board()
@@ -295,7 +295,7 @@ class SupportTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(support.section_view('intro',None))
         self.assertIsNone(support.section_view('direct',None))
         for name in support.PARTNER_CHANNELS:self.assertIn(support.resource(self.guild,name).mention,intro)
-        self.assertIn('Amazon',intro)
+        self.assertIn('Anime Deals',intro)
         for forbidden in ('Finanzcheck','PixVerse','Instant Gaming','PayPal'):
             self.assertNotIn(forbidden,intro)
         for _,text,_ in support.support_sections():self.assertLess(len(text),2000)
@@ -311,7 +311,7 @@ class SupportTests(unittest.IsolatedAsyncioTestCase):
                 view=support.section_view(section,entry)
                 self.assertEqual(view.children[0].url,entry.url)
                 self.assertNotIn(entry.url,guide)
-        self.assertEqual([support.section_view(k,e).children[0].label for k,_,e in support.support_sections() if e],['🛒 Open Amazon','🎮 Open Instant Gaming','🤖 Open PixVerse'])
+        self.assertEqual([support.section_view(k,e).children[0].label for k,_,e in support.support_sections() if e],['🛒 Open Amazon']*4+['🎮 Open Instant Gaming','🤖 Open PixVerse'])
 
     def old_germany(self):
         category=self.guild.add_category(support.PARTNER_CATEGORY)
@@ -329,7 +329,7 @@ class SupportTests(unittest.IsolatedAsyncioTestCase):
         unknown=self.add_message(channel,'# 🎓 Strom & Gas Vertrieb\nUnmapped manual bot pin',pinned=True)
         await self.setup_board()
         self.assertIs(support.resource(self.guild,'electricity'),channel)
-        self.assertEqual(channel.name,'🇩🇪・electricity')
+        self.assertEqual(channel.name,'🎟️・random-coupons')
         self.assertTrue(all(m.deleted for m in old.values()))
         self.assertFalse(user.deleted or unknown.deleted)
         self.assertEqual(user.edits + unknown.edits,0)
@@ -437,7 +437,6 @@ class SupportTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("useful deals, tools and services",text)
         self.assertNotIn('finanzberatung',text)
         self.assertIn("Want to support GamerHQ directly?",support.DIRECT_TEXT)
-        self.assertIn('`Ctrl + D`',support.AMAZON_TEXT)
         self.assertNotIn('automatically',support.AMAZON_TEXT)
         from services.instant_gaming_service import CHANNELS
         self.assertEqual(support.GAMING_TEXT, CHANNELS['gaming-deals'][1])

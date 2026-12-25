@@ -9,12 +9,15 @@ The editor uses existing GamerHQ message/channel mappings, bot ownership and a s
 | Channel | Managed messages |
 | --- | --- |
 | support-gamerhq | Benefits Overview |
-| amazon | Amazon |
-| electricity | Electricity |
+| amazon (shown as pc-gear-deals) | PC Gear Deals |
+| anime-deals | Anime Deals |
+| tech-deals | Tech Deals |
+| setup-deals | Setup Deals |
+| electricity (shown as random-coupons) | Random Coupons |
 | gaming-deals | Gaming Deals |
 | gaming-news | Gaming News |
 | free-games | Free Games |
-| ai-tools | AI Tools |
+| ai-tools (shown as ai-news) | AI News |
 | welcome | Welcome |
 | choose-your-roles | Profile Settings, Gaming Setup, Interests & Notifications, Missing something? |
 | guide | Guide |

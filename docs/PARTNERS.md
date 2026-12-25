@@ -11,12 +11,17 @@
 ├─ 📰・gaming-news
 ├─ 🔥・gaming-deals
 ├─ 🎁・free-games
-├─ 🛒・amazon
-├─ 🤖・ai-tools
-└─ 🇩🇪・electricity
+├─ 🌸・anime-deals
+├─ 🎧・pc-gear-deals
+├─ 🖥️・tech-deals
+├─ 🪑・setup-deals
+├─ 🤖・ai-news
+└─ 🎟️・random-coupons
 ```
 
-Seven canonical messages across the overview and six partner channels. The overview, Gaming News, Amazon, Gaming Deals and AI Tools are English; Electricity is also English and available to users in Germany. Members can view/read/use buttons but cannot post or create threads. Staff and GamerHQ retain their existing access. The optional configured external Instant Gaming bot can post in gaming-deals; see [external setup](INSTANT_GAMING.md).
+Ten canonical messages across the overview and nine partner channels, all in English. The electricity offer in Random Coupons is for users in Germany.
+
+Owner decision 2026-12-25: no `#amazon` channel; Amazon offers are posted by topic. `#pc-gear-deals`, `#ai-news` and `#random-coupons` are the renamed `#amazon`, `#ai-tools` and `#electricity`. IDs, history and the stored keys (`amazon`, `ai-tools`, `electricity`) stay; **Apply Template** renames and sorts them once (`services/deals_area.py`). Members can view/read/use buttons but cannot post or create threads. Staff and GamerHQ retain their existing access. The optional configured external Instant Gaming bot can post in gaming-deals; see [external setup](INSTANT_GAMING.md).
 
 ## Owner rollout and migration
 
@@ -25,7 +30,7 @@ Explicit owner Repair renames the existing PARTNERS & BENEFITS category to 🛍�
 Generated pin defaults update in place. Customized legacy pins remain preserved and health requests editor review or confirmed Reset to Default; the retired household action is disabled and unavailable for new editor actions. Old ticket records are never rewritten. Startup does not perform structural migration.
 
 The existing 🛍️ DEALS & SHOPPING category keeps the managed order shown above:
-News, Deals, Free Games, Amazon, AI Tools, Electricity by default. Explicitly adopted layout overrides are respected; other children retain their relative order.
+as listed, by default. Explicitly adopted layout overrides are respected; other children retain their relative order.
 Its existing channel/message IDs, customization and affiliate button are retained.
 The overview still links it. Partner repair and Instant Gaming sync share the
 same defaults and message key; neither moves it back to START HERE.
@@ -41,7 +46,7 @@ Existing custom overview/Gaming Deals copy remains customized. Repair updates de
 
 ## Final message texts
 
-Affiliate disclosures are the last line of the same message body, immediately above the Discord link button. The Amazon shortcut is a manual browser instruction; no button creates a bookmark.
+Affiliate disclosures are the last line of the same message body, immediately above the Discord link button.
 
 Mentions below are documentation placeholders. Runtime substitutes persisted Discord channel mentions once per bullet. Customized boards retain saved text until explicitly reset.
 
@@ -57,41 +62,82 @@ Explore the offers below and choose what is useful to you.
 - 📰 <gaming-news channel mention> — Gaming News
 - 🔥 <gaming-deals channel mention> — Gaming Deals
 - 🎁 <free-games channel mention> — Free Games
-- 🛒 <amazon channel mention> — Amazon
-- 🤖 <ai-tools channel mention> — AI Tools
-- 🇩🇪 <electricity channel mention> — Electricity
+- 🌸 <anime-deals channel mention> — Anime Deals
+- 🎧 <amazon channel mention> — PC Gear Deals
+- 🖥️ <tech-deals channel mention> — Tech Deals
+- 🪑 <setup-deals channel mention> — Setup Deals
+- 🤖 <ai-tools channel mention> — AI News
+- 🎟️ <electricity channel mention> — Random Coupons
 
 Some links may be affiliate or referral links.
 ```
 
 The existing pin is updated in place. No new payment link or duplicate pin is created.
 
-### amazon
+### pc-gear-deals (key `amazon`)
 
 ```text
-# 🛒 Amazon
+# 🎧 PC Gear Deals
 
-Use the link below when shopping on Amazon.
-
-Tip: Save it as a browser bookmark with `Ctrl + D` so it's easy to find later.
+Amazon offers for headsets, mice, keyboards, controllers and more.
 
 Affiliate / referral link
 ```
 
 Button: [🛒 Open Amazon](https://amzn.to/4dnxPXh).
 
-### electricity
-
-Germany-only electricity tariff comparison/request service.
+### anime-deals
 
 ```text
-# 🇩🇪 Electricity
+# 🌸 Anime Deals
+
+Amazon offers for figures, manga, merch and more.
+
+Affiliate / referral link
+```
+
+Button: [🛒 Open Amazon](https://amzn.to/4dnxPXh).
+
+### tech-deals
+
+```text
+# 🖥️ Tech Deals
+
+Amazon offers for PC parts, monitors, storage and more.
+
+Affiliate / referral link
+```
+
+Button: [🛒 Open Amazon](https://amzn.to/4dnxPXh).
+
+### setup-deals
+
+```text
+# 🪑 Setup Deals
+
+Amazon offers for chairs, desks, lights and more.
+
+Affiliate / referral link
+```
+
+Button: [🛒 Open Amazon](https://amzn.to/4dnxPXh).
+
+### random-coupons (key `electricity`)
+
+```text
+# 🎟️ Random Coupons
+
+Coupons and vouchers from our partners. Each post says where it is valid and when it ends.
+
+## 🇩🇪 Electricity
 
 Available for users in Germany.
 
 Looking for a better electricity tariff?
 
 You can compare several suitable options through our partner and decide for yourself which one works best for you.
+
+Some links are affiliate / referral links
 ```
 
 Button: ⚡ Compare Electricity Tariffs → `ELECTRICITY_REQUEST`.
@@ -108,10 +154,12 @@ Affiliate / referral link
 
 Button: [🎮 Open Instant Gaming](https://www.instant-gaming.com/?igr=gamer-0a9671a). External posts require owner configuration.
 
-### ai-tools
+### ai-news (key `ai-tools`)
 
 ```text
-# 🤖 AI & Creator Tools
+# 🤖 AI News
+
+News about AI tools and features worth knowing.
 
 ## PixVerse
 
@@ -131,7 +179,12 @@ Button: [🤖 Open PixVerse](https://motivaiprivatelimited.sjv.io/c/7668488/3811
 
 Your private request has been created.
 
-Tell us briefly what you'd like to compare, and you'll receive suitable tariff options to review.
+Tell us here:
+- your current provider and tariff (a photo of the contract or last bill is fine)
+- your yearly consumption in kWh
+- your address or meter number
+
+We look for up to 5 better offers through our partner teleson and send them here. You decide if you want one. If you prefer to talk, ask for an appointment.
 
 Status: OPEN
 ```
@@ -140,7 +193,7 @@ Creator, authorized Staff and GamerHQ can access it; unrelated members cannot (D
 
 ## Acceptance
 
-Run `python -m pytest`. Live checks: compare IDs across two repairs; inspect all seven pins and exact links; create a electricity ticket with user A and confirm user B cannot view it; take/wait/close/restart; confirm customized pins survive; inspect each MANUAL_REVIEW finding. Verify external posting permission and attribution separately. Offline tests do not imply live Discord verification.
+Run `python -m pytest`. Live checks: compare IDs across two repairs; inspect all ten pins and exact links; create a electricity ticket with user A and confirm user B cannot view it; take/wait/close/restart; confirm customized pins survive; inspect each MANUAL_REVIEW finding. Verify external posting permission and attribution separately. Offline tests do not imply live Discord verification.
 
 ## Free Games default (member benefit, not affiliate promotion)
 

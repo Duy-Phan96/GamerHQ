@@ -133,7 +133,7 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             first = await templates.preview(self.guild, owner, templates.GAMERHQ, self.bot)
             self.assertEqual(templates.counts(first), {
                 'Already configured': 0, 'Will reuse': 0, 'Will create': 67, 'Needs review': 2,  # 2026-12-24: +MINIGAMES, +#counting, +#monster-hunt, +#coin-and-dice; 2026-12-22: +2 categories, -#newbies, -#community-events
-                'Blocked': 8, 'Optional/Skipped': 0, 'Optional modules': 14, 'Skill-owned': 0,
+                'Blocked': 8, 'Optional/Skipped': 0, 'Optional modules': 17, 'Skill-owned': 0,
             })
             self.assertIn('create-event', first['new_boards'])
             self.assertIn('rules', first['new_boards'])

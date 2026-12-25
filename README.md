@@ -55,7 +55,7 @@ The GamerHQ Production community comes first. Portable Skills, server templates,
 - Use the DEALS & SHOPPING category to open the read-only partner channels through clickable list entries. Need Support remains the separate private help-ticket entry.
 - Provide community-events, tournaments and giveaways boards; community activities have their own space.
 
-Marketplace messages are English. Electricity is a Germany-only electricity tariff comparison/request service. Gaming Deals highlights current deals, promotions and releases.
+Marketplace messages are English. Random Coupons also holds the Germany-only electricity tariff comparison/request service. Gaming Deals highlights current deals, promotions and releases.
 
 ### Progression and Server Health
 
@@ -139,9 +139,12 @@ An example of the current managed layout, with decorative channel prefixes omitt
 ├─ 📰・gaming-news
 ├─ 🔥・gaming-deals
 ├─ 🎁・free-games
-├─ 🛒・amazon
-├─ 🤖・ai-tools
-└─ 🇩🇪・electricity
+├─ 🌸・anime-deals
+├─ 🎧・pc-gear-deals
+├─ 🖥️・tech-deals
+├─ 🪑・setup-deals
+├─ 🤖・ai-news
+└─ 🎟️・random-coupons
 
 💜 SUPPORT GAMERHQ
 ├─ server-boosters
@@ -174,7 +177,7 @@ STAFF (private)
 
 Optional single game channels, streamer areas, LFG resources and temporary voice rooms extend this layout. Legacy multi-channel Game Areas are deprecated and retained only for reviewed migration. Existing server resources may differ; the diagram is a reference, not a promise that setup creates every item from an empty server.
 
-**Need Support** opens a help ticket visible to its creator and authorized Staff. **🛍️ DEALS & SHOPPING** holds the six public offer channels, where offers and their actions live. Ordinary members cannot post in either public entry channel. Private ticket channels allow conversation until closure.
+**Need Support** opens a help ticket visible to its creator and authorized Staff. **🛍️ DEALS & SHOPPING** holds the nine public offer channels, where offers and their actions live. Ordinary members cannot post in either public entry channel. Private ticket channels allow conversation until closure.
 
 Gaming News covers news/releases; Gaming Deals covers discounts, promotions and Instant Gaming offers; Free Games covers free/free-to-keep offers from DealGecko. Free Games is not an affiliate promotion board.
 
@@ -343,7 +346,7 @@ Do not include real ticket text, private invite codes or unredacted user data in
 
 LICENSE is not configured. The repository is public, but no software license has been selected; that remains an owner decision.
 
-🛍️ DEALS & SHOPPING (until 2026-12-22 MARKETPLACE) contains Gaming News, Gaming Deals, Free Games, Amazon, AI Tools, Electricity. Purchases and buyer ranking stay private. Existing mappings and customized messages are preserved; legacy channel retirement requires separate owner review. See [partner details](docs/PARTNERS.md) and [production operations](docs/PRODUCTION_OPERATIONS.md).
+🛍️ DEALS & SHOPPING (until 2026-12-22 MARKETPLACE) contains Gaming News, Gaming Deals, Free Games, Anime Deals, PC Gear Deals, Tech Deals, Setup Deals, AI News, Random Coupons (topic channels since 2026-12-25). Purchases and buyer ranking stay private. Existing mappings and customized messages are preserved; legacy channel retirement requires separate owner review. See [partner details](docs/PARTNERS.md) and [production operations](docs/PRODUCTION_OPERATIONS.md).
 
 Owner/admin `/deals import-gocdkeys` imports up to ten copied deal/giveaway partner links through a private preview, editable titles and confirmed individual posts; repeated imports skip stored URLs. [Manual import workflow](docs/GOCDKEYS.md#manual-batch-import).
 

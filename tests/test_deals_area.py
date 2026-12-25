@@ -1,0 +1,82 @@
+"""Topic deal channels, #ai-news and #random-coupons (owner 2026-12-25); no Discord login."""
+import json
+import unittest
+from unittest.mock import AsyncMock, patch
+
+from database import db
+from services import amazon_integration_service as amazon
+from services import deals_area as deals
+from services import onboarding_service as onboarding
+from services import structure_adoption_service as structure
+from services import support_service as support
+from services.server_setup_service import repair_server
+import test_bot_organization as fixtures
+
+OLD = {'amazon': '🛒・amazon', 'ai-tools': '🤖・ai-tools', 'electricity': '🇩🇪・electricity'}
+
+
+class DealsAreaTests(unittest.IsolatedAsyncioTestCase):
+    setUp = fixtures.BotOrganizationTests.setUp
+
+    async def asyncSetUp(self):
+        await fixtures.BotOrganizationTests.asyncSetUp(self)
+        for patcher in (patch.object(structure, '_announce', AsyncMock()),
+                        patch.object(type(self.guild.categories[0]), 'position', 0, create=True)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        await repair_server(self.guild, self.bot)
+        for name, label in OLD.items():
+            support.resource(self.guild, name).name = label
+
+    async def apply(self):
+        changed, failed = [], []
+        await deals.ensure(self.guild, changed, failed, actor_id=7)
+        return changed, failed
+
+    async def test_renames_once_and_keeps_ids_and_pins(self):
+        ids = {name: support.resource(self.guild, name).id for name in support.PARTNER_CHANNELS}
+        pins = {name: list(support.resource(self.guild, name).messages) for name in ids}
+        self.assertEqual(sum('rename' in line for line in deals.pending(self.guild)), 3)
+        changed, failed = await self.apply()
+        self.assertEqual(failed, [])
+        self.assertEqual(len(changed), 3)
+        for name, label in support.PARTNER_CHANNELS.items():
+            channel = support.resource(self.guild, name)
+            self.assertEqual((channel.id, channel.name), (ids[name], label))
+            self.assertEqual(list(channel.messages), pins[name])
+        self.assertEqual(deals.pending(self.guild), [])
+        # Later owner changes win: the step never renames or sorts a second time.
+        support.resource(self.guild, 'ai-tools').name = '🤖・ai-tools'
+        self.assertEqual(await self.apply(), ([], []))
+        self.assertEqual(support.resource(self.guild, 'ai-tools').name, '🤖・ai-tools')
+
+    async def test_owner_name_stays_and_adopted_old_name_is_dropped(self):
+        from services.channel_adoption_service import key, stored
+        support.resource(self.guild, 'amazon').name = '🛍️・my-shop'
+        board = support.resource(self.guild, 'electricity')
+        db.set_setting(key(self.guild, 'electricity'), json.dumps({'channel_id': board.id, 'name': board.name}))
+        self.assertEqual((await self.apply())[1], [])
+        self.assertEqual(support.resource(self.guild, 'amazon').name, '🛍️・my-shop')
+        self.assertEqual(board.name, '🎟️・random-coupons')
+        self.assertNotIn('name', stored(self.guild, 'electricity'))
+
+    async def test_amazon_bot_may_post_only_in_topic_channels(self):
+        publisher = self.members['amazon']
+        for name in support.AMAZON_BOARDS:
+            support.resource(self.guild, name).overwrites.pop(publisher, None)
+        self.assertEqual(amazon.diagnostics(self.guild)[1], 'REPAIRABLE')
+        self.assertEqual((await self.apply())[1], [])
+        self.assertEqual(amazon.diagnostics(self.guild)[1], 'PASS')
+        for name in support.PARTNER_CHANNELS:
+            allowed = support.resource(self.guild, name).overwrites_for(publisher).send_messages is True
+            self.assertEqual(allowed, name in support.AMAZON_BOARDS, name)
+
+    def test_old_and_new_names_are_the_same_resource(self):
+        for name, label in support.PARTNER_CHANNELS.items():
+            self.assertEqual(onboarding.alias(label), name)
+        for name, label in OLD.items():
+            self.assertEqual(onboarding.alias(label), name)
+
+
+if __name__ == '__main__':
+    unittest.main()

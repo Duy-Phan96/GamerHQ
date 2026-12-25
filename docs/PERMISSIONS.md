@@ -83,7 +83,7 @@ The existing `onboarding_service.guide_overwrites` selects its mode by persisted
 | Mode | Boards | Member interaction |
 | --- | --- | --- |
 | READ_ONLY_STATIC | rules, announcements, guide, gaming-news, free-games; Marketplace category default | Add Reactions denied; existing application-command and external-emoji policy retained |
-| READ_ONLY_INTERACTIVE | welcome (Get Started), choose-your-games, choose-your-roles, suggestions, looking-for-group, support-gamerhq, need-support, gaming-deals, amazon, ai-tools, electricity, community-events | Add Reactions and Use Application Commands explicitly allowed; existing buttons/selects retained |
+| READ_ONLY_INTERACTIVE | welcome (Get Started), choose-your-games, choose-your-roles, suggestions, looking-for-group, support-gamerhq, need-support, gaming-deals, amazon (pc-gear-deals), anime-deals, tech-deals, setup-deals, ai-tools (ai-news), electricity (random-coupons), community-events | Add Reactions and Use Application Commands explicitly allowed; existing buttons/selects retained |
 
 Tournaments and Giveaways retain their existing permissions/content. Pure automatic news/free-game feeds do not need new reactions; deal/offer boards have link buttons or request actions. Unknown boards are not newly enrolled in repair. Custom visibility and unrelated overwrite bits remain untouched; only contract bits are repaired. Explicit child overrides override a restrictive parent on interactive boards; category changes retain the existing guard for unknown permission-synced children.
 
