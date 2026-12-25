@@ -202,12 +202,25 @@ async def shared_results(guild):
             try:
                 thread = guild.get_thread(saved) or await guild.fetch_channel(saved)
                 if thread.parent_id == target.id:
+                    await _allow_threads(guild, target)
                     return thread
             except discord.NotFound:
                 pass  # Deleted by staff: start a new one.
+        await _allow_threads(guild, target)
         thread = await _create_thread(guild, target)
         db.set_setting(thread_key(guild), str(thread.id))
         return thread
+
+
+async def _allow_threads(guild, target):
+    """Read-only boards deny threads for everyone; the bot needs its own exception in this channel."""
+    from services.channel_change_service import edit
+    rights = target.permissions_for(guild.me)
+    if rights.create_public_threads and rights.send_messages_in_threads:
+        return
+    own = target.overwrites_for(guild.me)
+    own.update(create_public_threads=True, send_messages_in_threads=True)
+    await edit(target, overwrites={**target.overwrites, guild.me: own}, reason='GamerHQ Coin & Dice links')
 
 
 async def _create_thread(guild, target):
