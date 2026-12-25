@@ -79,6 +79,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Readable description in event chats** (found by the owner 2026-12-25): private event chats show an internal marker as their description. Step 1 accepts the new text, step 2 in the release after it writes the text ([details](LFG_EVENTS.md#description-of-the-private-event-chats)).
 - **Clearer event calendar** (owner 2026-12-25): one block per event with a **Details** button ([details](LFG_EVENTS.md#event-calendar)). Next: look at it on Staging.
 - **Top 100 for the website** (owner 2026-12-25): the 100 members with the most XP, whatever their rank. The public page lists only members who agreed, signed-in members see everyone who did not hide themselves ([API](public-api.md)). Bot release first, then the website.
 - **My GamerHQ loads faster** (website project 2026-12-25, live with RC66): fewer Discord questions per page view, same answers ([details](public-api.md#member-profile)). Next: the website project measures again once it is live.
