@@ -260,7 +260,7 @@ Owner decision 2026-12-22 ([concept](https://claude.ai/artifact/5fP8HG5AYo2WYdja
 
 Owner idea 2026-12-25. Nothing is built yet; the first two open points need the owner.
 
-Owner decision 2026-12-25: GamerHQ itself gives the member a 10 € voucher after an electricity contract is concluded. Proposed handling: the member uses the existing private electricity ticket, and the team sends the voucher there by hand. Owner decision: only after GamerHQ has received the commission, which can take about a month after the contract is concluded. The post must say so.
+Owner decision 2026-12-25: GamerHQ itself gives the member a 10 € voucher (Amazon or Instant Gaming, the member chooses) after an electricity contract is concluded. Proposed handling: the member uses the existing private electricity ticket, and the team sends the voucher there by hand. Owner decision: only after GamerHQ has received the commission, which can take about a month after the contract is concluded. The post must say so.
 
 | Today | Plan |
 | --- | --- |
@@ -271,7 +271,7 @@ Owner decision 2026-12-25: GamerHQ itself gives the member a 10 € voucher afte
 
 Open:
 
-- Which electricity partner is it, do its terms allow a reward for a contract, and which voucher do members get? No amount is published before that is clear.
+- Which electricity partner is it, and do its terms allow a reward for a contract? No amount is published before that is clear.
 - Amazon categories as a label in one channel, or as one channel per category?
 - Where AI news comes from. Until decided, the team posts by hand.
 
