@@ -427,7 +427,7 @@ class TextTests(unittest.TestCase):
         self.assertIn('**1 achievement**', text)
         listing = structure.achievements_text(cfg)
         self.assertIn('**First Game**', listing)
-        self.assertIn('hidden achievements', listing)
+        self.assertIn('plus **1 hidden** to discover', listing)
         self.assertNotIn('Unsung Hero', listing)
         self.assertIn('**Bronze** · Level 1', text)
         self.assertIn('Say Thanks', text)
@@ -456,6 +456,14 @@ class TextTests(unittest.TestCase):
         self.assertLess(listing.index('## 🎧 Voice'), listing.index('Voice Rookie'))
         self.assertIn('+1,000 XP', listing)
         self.assertIn('GamerHQ Legend', structure.hidden_note(cfg))
+        visible = len(structure.visible_achievements(cfg))
+        cfg['achievements'] += [
+            {'id': f'secret-{i}', 'name': f'Secret {i}', 'description': 'Hint.', 'xp': 25, 'enabled': i < 2,
+             'collectionKind': 'hidden', 'condition': {}} for i in range(3)]
+        listing = structure.achievements_text(cfg)
+        self.assertIn(f'**{visible} achievements** to unlock, plus **3 hidden** to discover.', listing)
+        self.assertNotIn('Secret', listing)
+        self.assertNotIn('Hint.', listing)
         many = config()
         many['achievements'] = [{'id': f'a{i}', 'name': 'N' * 60, 'description': 'D' * 90, 'xp': 10,
                                  'enabled': True} for i in range(40)]

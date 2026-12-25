@@ -42,8 +42,11 @@ class Base(unittest.IsolatedAsyncioTestCase):
         self.thread = SimpleNamespace(id=50, parent_id=5, send=send)
         self.from_rules = AsyncMock(return_value=self.thread)
         self.channel = SimpleNamespace(id=5, create_thread=AsyncMock(return_value=self.thread),
-                                       get_partial_message=lambda _ident: SimpleNamespace(create_thread=self.from_rules))
-        self.guild = SimpleNamespace(id=1, get_thread=lambda ident: self.thread if ident == 50 else None,
+                                       get_partial_message=lambda _ident: SimpleNamespace(create_thread=self.from_rules),
+                                       permissions_for=lambda _me: self.rights, overwrites={'everyone': 'kept'},
+                                       overwrites_for=lambda _me: discord.PermissionOverwrite(send_messages=True))
+        self.rights = discord.Permissions(create_public_threads=True, send_messages_in_threads=True)
+        self.guild = SimpleNamespace(id=1, me='bot', get_thread=lambda ident: self.thread if ident == 50 else None,
                                      fetch_channel=AsyncMock(side_effect=http_error(discord.NotFound, 404)))
         db.set_setting(game.message_key(self.guild), '40')
         channel = patch('services.counting.channel', side_effect=lambda *_args: self.channel)
@@ -190,6 +193,16 @@ class ShareTests(Base):
         self.from_rules.assert_awaited_once()
         self.channel.create_thread.assert_not_awaited()
         self.assertEqual(len(self.posts), 2)
+
+    async def test_bot_allows_itself_threads_on_the_read_only_board(self):
+        # Found on Staging: the board denies threads for everyone, the bot included.
+        self.rights = discord.Permissions(send_messages=True)
+        with patch('services.channel_change_service.edit', AsyncMock()) as edit:
+            await game.share(self.interaction(), await self.roll())
+        overwrites = edit.await_args.kwargs['overwrites']
+        self.assertEqual(overwrites, {'everyone': 'kept', 'bot': discord.PermissionOverwrite(
+            send_messages=True, create_public_threads=True, send_messages_in_threads=True)})
+        self.assertEqual(len(self.posts), 1)
 
     async def test_deleted_thread_is_replaced(self):
         db.set_setting(game.thread_key(self.guild), '49')
