@@ -69,7 +69,7 @@ Owner idea 2026-12-24: flip a coin or roll one or two dice, by button in the cha
 - Members cannot write in the channel, and only they see their result, with a picture of the coin side or the dice (owner 2026-12-24: public results flooded the channel). Playing again from the private result replaces it.
 - **Get Link** (owner 2026-12-25) gives the member a link to send to anyone on the server. Behind it the bot posts the result with the date and time of the roll in the thread *Shared Results* under the pinned rules, so the channel itself stays empty. The bot keeps the roll itself: each one gets one link, only for the member who rolled it. Nobody is pinged.
 - 30 seconds between two links of one member. Links keep working after a restart of the bot; older private results can then no longer get one.
-- The bot creates the thread with the first link, and a new one if staff deletes it (older links then stop working). Members cannot write in it. Every side has the same chance.
+- The bot creates the thread with the first link, and a new one if staff deletes it (older links then stop working). Members cannot write in it. If the bot itself may not open threads there, it first allows it for itself in this channel only. Every side has the same chance.
 - No XP and nothing to win or lose, so there is no reason to press over and over.
 
 Setup: **Apply Template** creates the channel, makes it read-only and pins the rules with the buttons. Deleting the channel ends the game.
