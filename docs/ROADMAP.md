@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-25 · Production `1.0.0-beta.2-rc66` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-25 · Production `1.0.0-beta.2-rc67` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC67 `1.0.0-beta.2-rc67` | 2026-12-25 | Clearer `#event-calendar` with a **Details** button per event; event chats accept a readable description (written by the next release) | Host-only on RC66; [snapshot](development/RC67_RELEASE_SNAPSHOT.md) |
 | RC66 `1.0.0-beta.2-rc66` | 2026-12-25 | Website: My GamerHQ loads faster, Top 100 for signed-in members, event hosts and players; clearer `#donations` text | Host-only on RC65; [snapshot](development/RC66_RELEASE_SNAPSHOT.md) |
 | RC65 `1.0.0-beta.2-rc65` | 2026-12-25 | 🗳️ Game Night Vote in `#discussions`, **Follow us** buttons, monsters leave after 2 to 3 hours with a countdown, 15 minigame achievements, `#guide` explains each chat | Host-only on RC64; [snapshot](development/RC65_RELEASE_SNAPSHOT.md) |
 | RC64 `1.0.0-beta.2-rc64` | 2026-12-24 | 🎮 Every library game selectable for events with search, **Other Games** and **Party & Chill**; own `#streamer-guide`, welcome for new streamers and streamer voice; event buttons answer at once | Host-only on RC63; [snapshot](development/RC64_RELEASE_SNAPSHOT.md) |
@@ -79,8 +80,9 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **Readable description in event chats** (found by the owner 2026-12-25): private event chats show an internal marker as their description. Step 1 accepts the new text, step 2 in the release after it writes the text ([details](LFG_EVENTS.md#description-of-the-private-event-chats)).
-- **Clearer event calendar** (owner 2026-12-25): one block per event with a **Details** button ([details](LFG_EVENTS.md#event-calendar)). Next: look at it on Staging.
+- **Achievement list for the website** (owner 2026-12-25): the public API lists all visible achievements, so an achievement on the website can lead to the full list. Next: Staging, then the page in the web project.
+- **Readable description in event chats** (found by the owner 2026-12-25): private event chats show an internal marker as their description. Step 1 is live with RC67; step 2 writes the text ([details](LFG_EVENTS.md#description-of-the-private-event-chats)).
+- **Clearer event calendar** (owner 2026-12-25, live with RC67): one block per event with a **Details** button ([details](LFG_EVENTS.md#event-calendar)).
 - **Top 100 for the website** (owner 2026-12-25): the 100 members with the most XP, whatever their rank. The public page lists only members who agreed, signed-in members see everyone who did not hide themselves ([API](public-api.md)). Bot release first, then the website.
 - **My GamerHQ loads faster** (website project 2026-12-25, live with RC66): fewer Discord questions per page view, same answers ([details](public-api.md#member-profile)). Next: the website project measures again once it is live.
 - **Default channels for new members** (found with RC59 on Production 2026-12-24): Apply Template could not add `#counting`. Causes found: on Staging a default channel hidden from @everyone, on Production a game answer in the onboarding questions with a deleted role. Fixed with RC61; check on Production after Apply Template.
@@ -212,8 +214,9 @@ Owner idea 2026-12-24: a new category **MINIGAMES** with small games. Details: [
 - **Counting** (live with RC59): members count up together in `#counting`. A wrong number, the same number from a second member or the same member twice in a row starts over at 0. The bot joins in at 3 random times a day.
 - **Counting feedback** (owner 2026-12-24, live with RC60): no fixed end and no gift in the text ("Let's see how far we can get"), the second of two same numbers is a mistake, and the rules are posted again once a day.
 - Needs **Message Content Intent** in the Developer Portal, for the Staging and the Production bot, before the update starts.
-- **Monster Hunt** (owner 2026-12-24, live with RC62): members beat monster cards (rank F to SSS) together in `#monster-hunt`, one hit every 2 hours; everyone who took part gets XP. Since RC65 a monster leaves after 2 to 3 hours.
+- **Monster Hunt** (owner 2026-12-24, live with RC62): members beat monster cards (rank F to SSS) together in `#monster-hunt`, one hit every hour (2 hours until RC67); everyone who took part gets XP. Since RC65 a monster leaves after 2 to 3 hours.
 - **Coin & Dice** (owner 2026-12-24, live with RC63): `#coin-and-dice` with buttons to flip a coin and roll one or two dice, just for fun without XP. Read-only channel; only the member sees the result and can share it with date and time.
+- **Coin & Dice feedback** (owner 2026-12-25, built, next release): **Get Link** gives a link to send instead of a post in the channel; new commands `/roll dice1`, `/roll dice2` and `/roll coin`.
 - **Minigame achievements** (owner 2026-12-24, live with RC65): 15 for Counting and Monster Hunt, 12 hidden ([list](MINIGAMES.md#achievements)). More follow as the server grows. Next: the website page in the web project.
 - **Luck game** (slots or something to pull): only an idea, rules and rewards open. Not built.
 - Open: what the gift is.

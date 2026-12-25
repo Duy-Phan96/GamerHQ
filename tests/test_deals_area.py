@@ -3,6 +3,8 @@ import json
 import unittest
 from unittest.mock import AsyncMock, patch
 
+import discord
+
 from database import db
 from services import amazon_integration_service as amazon
 from services import deals_area as deals
@@ -92,6 +94,27 @@ class DealsAreaTests(unittest.IsolatedAsyncioTestCase):
         for name in support.PARTNER_CHANNELS:
             allowed = support.resource(self.guild, name).overwrites_for(publisher).send_messages is True
             self.assertEqual(allowed, name in support.AMAZON_BOARDS, name)
+
+    async def test_amazon_rights_never_name_a_right_the_host_lacks(self):
+        # Discord answers 403 otherwise (Staging 2026-12-25: bot without Administrator).
+        own = discord.Permissions(manage_channels=True, manage_roles=True, manage_messages=True)
+        support.resource(self.guild, 'tech-deals').overwrites.pop(self.members['amazon'], None)
+        with patch.object(self.guild.me, 'guild_permissions', own):
+            self.assertEqual((await self.apply())[1], [])
+            value = support.resource(self.guild, 'tech-deals').overwrites_for(self.members['amazon'])
+        self.assertTrue(value.send_messages)
+        self.assertIs(value.manage_channels, False)
+        self.assertIsNone(value.ban_members)
+        self.assertIsNone(value.administrator)
+
+    async def test_texts_are_posted_even_when_amazon_access_fails(self):
+        for name in support.AMAZON_BOARDS:
+            support.resource(self.guild, name).messages.clear()
+        with patch.object(amazon, 'repair', AsyncMock(side_effect=RuntimeError('Missing Permissions'))):
+            failed = (await self.apply())[1]
+        self.assertEqual(len(failed), len(support.AMAZON_BOARDS))
+        self.assertIn('Missing Permissions', failed[0])
+        self.assertTrue(all(support.resource(self.guild, name).messages for name in support.AMAZON_BOARDS))
 
     def test_old_and_new_names_are_the_same_resource(self):
         for name, label in support.PARTNER_CHANNELS.items():
