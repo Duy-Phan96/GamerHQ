@@ -244,8 +244,13 @@ def promotion_text():
 
 def donations_text():
     lines = [HEADERS['donations'],
-             'GamerHQ is free and stays free. The bot, the server and our tools cost money every month. '
-             'If you want to help, you can donate here. Every bit helps, and nobody has to.']
+             'GamerHQ is free and stays free. If you want to help us grow, you can support us here. '
+             'Every bit helps, and nobody has to.', '',
+             '## 💜 Everything goes back into the community',
+             'We want to build a great community together. That is why we use all donations for GamerHQ:', '',
+             '• **Server and bot:** hosting, maintenance and the tools we need every month',
+             '• **Community events:** game nights, tournaments and giveaways',
+             '• **Our team:** a thank-you for the people who keep GamerHQ running']
     if not links('donations'):
         lines += ['', '-# Donations are not open yet. We are setting up PayPal and card payments.']
     else:
