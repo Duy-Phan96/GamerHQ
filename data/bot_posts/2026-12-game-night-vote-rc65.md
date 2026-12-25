@@ -9,7 +9,7 @@ expires: 2027-01-20
 You decide what we play next. Open the post *Game Night Vote* in {discussions} and pick your game. You have one vote per week and can change it any time.
 
 🏆 **15 new achievements**
-They are for {counting} and {monster-hunt}, and most of them are hidden. Can you find them all? Yours are in **My Achievements** in {xp-progression}.
+They are for {counting} and {monster-hunt}, and most of them are hidden. Can you find them all? In {xp-progression}, press **My Progression** and then **My Achievements** to see yours.
 
 🐲 **Monsters no longer wait forever**
 Every monster in {monster-hunt} now stays 2 to 3 hours. The card shows how much time is left, then it gets away and the next one shows up.
