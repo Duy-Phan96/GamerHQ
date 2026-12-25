@@ -130,6 +130,11 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 
 ## Ideas (not scheduled)
 
+- **Game logo icons on game roles** (owner 2026-12-25: wait until the server has 7 boosts). Discord allows role icons from Boost Level 2 (7 boosts); the server had 0 on 2026-12-25. Nothing is built, also no icons in the game selection for now.
+  - Chat and member list show one icon per person, from their highest role with an icon. Game roles are sorted A–Z, so that is the alphabetically first game, not the main game. A profile shows all of them.
+  - Icons use no extra role slots. Files: 64x64 px, at most 256 KB.
+  - Riot forbids its logos without a written licence, so its games need our own drawings. Check every other publisher before using a real logo.
+  - Role change: Staging check with **Apply Template** first.
 - **"What can you do here?" showcase** (owner 2026-12-21: not now; the tutorial itself is dropped): one post with feature cards (games, events, own voice room, XP and ranks, Say Thanks, deals, streamers), each with a button that does the thing directly.
 
 - **Quests**: multi-step or weekly tasks on top of Dailies (needs a quest system).
