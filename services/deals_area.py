@@ -3,7 +3,8 @@
 #amazon becomes #pc-gear-deals, #ai-tools becomes #ai-news and #electricity becomes
 #random-coupons. The channels keep their ID, history, pins and stored keys. Names the
 owner chose by hand stay. Renaming and sorting happen once, with one Undo in the Owner
-Change Log. Apply Template itself creates the new topic channels; here they get the
+Change Log. DEALS & SHOPPING is an optional module, so the template does not create
+missing channels in it; this step creates the new topic channels and gives them the
 Amazon bot's posting rights and their pinned text.
 """
 import json
@@ -17,6 +18,7 @@ log = logging.getLogger(__name__)
 VERSION = '1'
 # logical key -> old default name without emoji
 OLD_NAMES = {'amazon': 'amazon', 'ai-tools': 'ai-tools', 'electricity': 'electricity'}
+NEW_BOARDS = ('anime-deals', 'tech-deals', 'setup-deals')
 
 
 def version_key(guild):
@@ -35,12 +37,37 @@ def _renames(guild):
             yield name, channel, PARTNER_CHANNELS[name]
 
 
+def _missing(guild):
+    """New topic channels to create; a channel the owner deleted on purpose stays deleted."""
+    from services.channel_change_service import removed
+    from services.support_service import resource
+    if resource(guild, 'partners-benefits', True) is None:
+        return []
+    return [name for name in NEW_BOARDS if not removed(guild, name) and resource(guild, name) is None]
+
+
+async def _create_missing(guild, changed):
+    from types import SimpleNamespace
+    import discord
+    from services.onboarding_service import guide_overwrites
+    from services.support_service import PARTNER_CHANNELS, channel_key, resource
+    for name in _missing(guild):
+        blank = SimpleNamespace(guild=guild, name=name, id=0, overwrites={},
+                                overwrites_for=lambda _target: discord.PermissionOverwrite())
+        created = await resource(guild, 'partners-benefits', True).create_text_channel(
+            PARTNER_CHANNELS[name], overwrites=guide_overwrites(blank), reason='GamerHQ deals channels 2026-12-25')
+        db.set_setting(channel_key(guild, name), created.id)
+        changed.append(f'[DEALS] Created #{PARTNER_CHANNELS[name]}')
+
+
 def pending(guild):
     """Short preview lines for Apply Template; empty once applied."""
+    from services.support_service import PARTNER_CHANNELS
+    notes = [f'Deals: create #{PARTNER_CHANNELS[name]}' for name in _missing(guild)]
     if done(guild):
-        return []
+        return notes
     from services.channel_adoption_service import order_plans
-    notes = [f'Deals: rename #{channel.name} to #{new}' for _, channel, new in _renames(guild)]
+    notes += [f'Deals: rename #{channel.name} to #{new}' for _, channel, new in _renames(guild)]
     if any([c.id for c in current] != [c.id for c in ordered]
            for current, ordered in order_plans(guild, guild.channels)):
         notes.append('Deals: sort the DEALS & SHOPPING channels once')
@@ -81,6 +108,7 @@ async def ensure(guild, changed, failed, *, actor_id=None):
     try:
         if support.resource(guild, 'partners-benefits', True) is None:
             return
+        await _create_missing(guild, changed)
         if not done(guild):
             await _layout(guild, changed, actor_id)
         for name in support.AMAZON_BOARDS:
