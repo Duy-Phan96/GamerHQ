@@ -35,3 +35,5 @@ GitHub → Actions → **Production - Release 1.0.0-beta.2-rc67** → **Review d
 ## Rollback
 
 GitHub → Actions → **Production release** → **Run workflow** (branch `main`) → `rollback` → same approval. Result: `ROLLBACK_DONE`.
+
+RC66 does not recognise the new calendar layout and posts a second message in `#event-calendar`. After a rollback, delete the message with the **Details** buttons by hand; otherwise the next release stops at two calendar messages.
