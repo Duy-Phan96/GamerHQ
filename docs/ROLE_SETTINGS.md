@@ -1,6 +1,8 @@
 # GamerHQ settings
 
-GamerHQ is an **English-language server**. Language is not a member-selectable setting.
+GamerHQ is an **English-language server**. Language is not a member-selectable setting
+and not a role. The one exception is the optional [translator channel](TRANSLATOR.md), which remembers a
+private language for its own translations.
 Choose Your Games manages game membership and the existing separate per-game LFG
 notification selector. Choose Your Roles provides personal corrections and quick
 settings for gaming platforms and interests.

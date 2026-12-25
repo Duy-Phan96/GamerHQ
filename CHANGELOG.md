@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Translator channel** (owner 2026-12-25): one channel where everybody writes in their own language with `/say` and reads with **Translate** in their own language; only the reader sees the translation. The bot posts in English with the member's name and picture. Off by default and only with the new Translator Skill and its own translation service on our server; no outside provider. Settings under `/server manage` → **Community Features** → **Skills**. No new bot permission, no role change, no database migration. See `docs/TRANSLATOR.md`.
+
 - **Achievement list for the website** (owner 2026-12-25): `GET /public/v1/achievements` also lists every visible achievement with description, category, XP and the percent of members who have it. Hidden ones stay out of that list. Host-only, no role or channel change, no database migration. See `docs/public-api.md`.
 - **Readable description in event chats** (found by the owner 2026-12-25), step 2 of 2: private event chats now show *Private chat for this event. Plan, talk and meet up here.* instead of an internal marker, existing chats too. Rollback: RC67 accepts the text, RC66 and older do not. Host-only, no role change, no database migration. See `docs/LFG_EVENTS.md`.
 - **Monster Hunt: one hit every hour** (owner 2026-12-25), before it was every 2 hours. Rules, card, `/hit` and `#faq` say so. Host-only, no role or channel change, no database migration.

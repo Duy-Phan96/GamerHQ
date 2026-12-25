@@ -282,4 +282,5 @@ change the channel text in the same PR as the feature. Where each text lives:
 | `#counting` | `services/counting.py` (`intro_text`) | Every start, Apply Template |
 | `#monster-hunt` | `services/monster_hunt.py` (`intro_text`) | Every start, Apply Template |
 | `#coin-and-dice` | `services/coin_and_dice.py` (`intro_text`) | Every start, Apply Template |
+| Translator channel (chosen by the owner, default `#world-chat`) | `services/translator.py` (`intro_text`) | Every start, **Repair Channel** in the Skill settings |
 | `#server-boosters`, `#vote-for-gamerhq`, `#donations` | `services/support_area.py`, `data/support/links.json`, `data/support/gamerhq_channels.json` | Every start, on boost changes, Apply Template |

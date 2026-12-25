@@ -125,6 +125,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Now | **MINIGAMES category** (owner 2026-12-24), starting with Counting | #796 | Live with RC59 | [Notes](#minigames) |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
 | Next | **DEALS & SHOPPING refresh** (owner 2026-12-25): topic channels for Amazon offers, AI news, random coupons | #878 | Built, Staging check open | [Notes](#deals--shopping-refresh) |
+| Next | **Translator channel** (owner 2026-12-25): one channel where everybody writes and reads in their own language, free and on the own server | [gamerhq-skill-translator](https://github.com/Duy-Phan96/gamerhq-skill-translator) | Bot side built, off by default; Staging test open | [Notes](#translator-channel) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
 ## Ideas (not scheduled)
@@ -219,6 +220,15 @@ Owner idea 2026-12-24: a new category **MINIGAMES** with small games. Details: [
 - **Minigame achievements** (owner 2026-12-24, live with RC65): 15 for Counting and Monster Hunt, 12 hidden ([list](MINIGAMES.md#achievements)). More follow as the server grows. Next: the website page in the web project.
 - **Luck game** (slots or something to pull): only an idea, rules and rewards open. Not built.
 - Open: what the gift is.
+
+## Translator channel
+
+Owner request 2026-12-25. Details: [TRANSLATOR.md](TRANSLATOR.md).
+
+- **Built 2026-12-25, Staging check open.** `/say` posts in English with the member's name and picture, **Translate** shows the message privately in the reader's language. Default off, no template channel, no database migration.
+- Next, in this order: release Skill 0.1.0 and pin it in `requirements-skills.lock`, run the translation service on Staging, test with two accounts in different languages, short report, then prepare the Production release.
+- With the release: a line in `#guide` and `#faq`. Both describe only what every member can use, and the channel exists only after the owner turned it on.
+- Later idea of the owner: an AI model instead of the current translation engine.
 
 ## GamerHQ vision and open finances
 
