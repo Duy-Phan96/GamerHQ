@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Coin & Dice: a link instead of a post** (owner 2026-12-25): **Get Link** (was **Share Result**) gives you a link to send to anyone on the server. It opens your result with picture, date and time, posted by the bot in the thread *Shared Results* under the rules, so `#coin-and-dice` itself stays empty. New commands for any channel: `/roll dice1`, `/roll dice2` and `/roll coin`; only you see the result. The rules name them and update at the next start. Host-only, no role or channel change, no database migration. See `docs/MINIGAMES.md`.
+
 - **DEALS & SHOPPING by topic** (owner 2026-12-25): `#amazon` is gone. Amazon offers go into `#anime-deals`, `#pc-gear-deals` (the renamed `#amazon`), `#tech-deals` and `#setup-deals`; the Amazon bot may post in all four. `#ai-tools` becomes `#ai-news`, `#electricity` becomes `#random-coupons`, still with the electricity comparison. Its private ticket now asks for the current contract, the yearly consumption and the address or meter number; the team answers with up to 5 offers from teleson. Channels keep their ID, history and pins. After the update: **Update Server** → **Apply Template** (renames and sorts once, one **Undo**). Host-only, no database migration.
 
 - **Clearer event calendar** (owner 2026-12-25): `#event-calendar` shows each event as its own block: title first, then time, game and language, with host, players and type in small print. A **Details** button opens the event card instead of the old **Join** link, which never joined directly. The bot changes the existing message by itself. Host-only, no role or channel change, no database migration. See `docs/LFG_EVENTS.md`.

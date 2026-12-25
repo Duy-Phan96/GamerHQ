@@ -58,18 +58,18 @@ Setup: `/server manage` → **Update Server** → **Apply Template** creates the
 
 ## Coin & Dice (`#coin-and-dice`)
 
-Owner idea 2026-12-24: flip a coin or roll one or two dice, by button.
+Owner idea 2026-12-24: flip a coin or roll one or two dice, by button in the channel or by command anywhere on the server.
 
-| Button | Result |
-| --- | --- |
-| **Flip a Coin** | Heads or Tails |
-| **Roll 1 Die** | 1 to 6 |
-| **Roll 2 Dice** | Both numbers and their sum, "Doubles!" for two equal ones |
+| Button | Command | Result |
+| --- | --- | --- |
+| **Flip a Coin** | `/roll coin` | Heads or Tails |
+| **Roll 1 Die** | `/roll dice1` | 1 to 6 |
+| **Roll 2 Dice** | `/roll dice2` | Both numbers and their sum, "Doubles!" for two equal ones |
 
 - Members cannot write in the channel, and only they see their result, with a picture of the coin side or the dice (owner 2026-12-24: public results flooded the channel). Playing again from the private result replaces it.
-- **Share Result** posts the result for everyone with the date and time of the roll. The bot keeps the roll itself: each one can be shared once, only by the member who rolled it. Nobody is pinged.
-- 30 seconds between two shared results of one member. After a restart of the bot, older private results can no longer be shared.
-- The three buttons are on the pinned rules and on the newest shared result; older ones lose them. Every side has the same chance.
+- **Get Link** (owner 2026-12-25) gives the member a link to send to anyone on the server. Behind it the bot posts the result with the date and time of the roll in the thread *Shared Results* under the pinned rules, so the channel itself stays empty. The bot keeps the roll itself: each one gets one link, only for the member who rolled it. Nobody is pinged.
+- 30 seconds between two links of one member. Links keep working after a restart of the bot; older private results can then no longer get one.
+- The bot creates the thread with the first link, and a new one if staff deletes it (older links then stop working). Members cannot write in it. Every side has the same chance.
 - No XP and nothing to win or lose, so there is no reason to press over and over.
 
 Setup: **Apply Template** creates the channel, makes it read-only and pins the rules with the buttons. Deleting the channel ends the game.
@@ -115,7 +115,7 @@ yet, and Apply Template shows a hint. Deleting the channel ends the game.
 
 Monster Hunt stores one setting per server: the current monster with the IDs and damage of its hunters, the time of each member's last hit, and XP not delivered yet with the member ID of the last hit.
 
-Coin & Dice stores only the message IDs of its rules and of the newest shared result. The last 2,000 rolls (member, result, time) stay in memory only, for sharing.
+Coin & Dice stores only the message IDs of its rules and of the thread *Shared Results*. The last 2,000 rolls (member, result, time) stay in memory only, for sharing.
 
 With the switch on, Discord sends the bot the text of all messages in channels it can see.
 The Counting code looks only at `#counting`. Stored is one setting per server: count, record, IDs of the last member
@@ -130,7 +130,7 @@ and message, today's bot times, today's mistakes per member ID (at most 5 each).
 - `services/channel_layout.place_new` moves a newly created category to its place once, with
   **Undo** in the Owner Change Log.
 - Monster Hunt: `services/monster_hunt.py` (rules, texts, state, XP), `cogs/monster_hunt.py` (button, `/hit`, minute loop), pictures in `data/monsters/`; state `monster_hunt_state:<guild>`.
-- Coin & Dice: `services/coin_and_dice.py` (texts, results, buttons), `cogs/coin_and_dice.py` (registers the buttons at start), pictures in `data/coin_and_dice/`, drawn by `tools/coin_and_dice_pictures.py`.
+- Coin & Dice: `services/coin_and_dice.py` (texts, results, buttons), `cogs/coin_and_dice.py` (`/roll`, registers the buttons at start), pictures in `data/coin_and_dice/`, drawn by `tools/coin_and_dice_pictures.py`.
 - Channel names use older emoji only: Windows shows newer ones such as 🪙 as an empty box in the channel list.
 - State: `counting_state:<guild>`; no database migration, no role change.
 - Tests: `tests/test_counting.py`, `tests/test_monster_hunt.py`, `tests/test_coin_and_dice.py`, `tests/test_channel_layout.py`.
