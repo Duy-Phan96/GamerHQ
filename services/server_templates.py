@@ -225,6 +225,12 @@ async def preview(guild, owner, template, bot=None):
                 draft['follow_up'] += channel_layout.pending_new(guild, 'minigames', '🎲 MINIGAMES')
     except Exception:
         log.warning('Channel layout preview unavailable guild=%s', guild.id, exc_info=True)
+    if any(row['name'] == 'partners-benefits' for row in structure['rows']):
+        from services import deals_area
+        try:
+            draft['follow_up'] += deals_area.pending(guild)
+        except Exception:
+            log.debug('Deals preview unavailable guild=%s', guild.id, exc_info=True)
     from services import channel_labels
     try:
         draft['follow_up'] += channel_labels.pending(guild)
@@ -616,6 +622,10 @@ async def apply(guild, owner, draft, bot=None):
         await faq_channel.ensure(guild, changed, failed)
         from services import support_area
         await support_area.ensure(guild, changed, failed)
+        # Owner 2026-12-25: topic deal channels, #ai-news and #random-coupons.
+        if 'partners-benefits' in names:
+            from services import deals_area
+            await deals_area.ensure(guild, changed, failed, actor_id=owner.id)
         if 'counting' in names:
             from services import counting
             await counting.ensure(guild, bot, changed, failed, actor_id=owner.id)

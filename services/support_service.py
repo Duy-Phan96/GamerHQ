@@ -32,28 +32,42 @@ DISCLOSURE = 'Some links may be affiliate or referral links.'
 FREE_GAMES_TEXT = '# 🎁 Free Games\n\nFree games and limited-time free-to-keep offers will be posted here automatically.\n\nKeep an eye on the channel so you don\'t miss them. 🎮'
 PARTNER_NAVIGATION = (
     ('gaming-news', '📰', 'Gaming News'), ('gaming-deals', '🔥', 'Gaming Deals'), ('free-games', '🎁', 'Free Games'),
-    ('amazon', '🛒', 'Amazon'), ('ai-tools', '🤖', 'AI Tools'),
-    ('electricity', '🇩🇪', 'Electricity'),
+    ('anime-deals', '🌸', 'Anime Deals'), ('amazon', '🎧', 'PC Gear Deals'),
+    ('tech-deals', '🖥️', 'Tech Deals'), ('setup-deals', '🪑', 'Setup Deals'),
+    ('ai-tools', '🤖', 'AI News'), ('electricity', '🎟️', 'Random Coupons'),
 )
 DIRECT_TEXT = "# 💜 Direct Support\n\nWant to support GamerHQ directly?\n\nA direct support option will be available here soon.\n\n**Coming Soon**"  # Retirement fingerprint only.
-AMAZON_TEXT = """# 🛒 Amazon
+AMAZON_TEXT = """# 🎧 PC Gear Deals
 
-Use the link below when shopping on Amazon.
-
-Tip: Save it as a browser bookmark with `Ctrl + D` so it's easy to find later.
+Amazon offers for headsets, mice, keyboards, controllers and more.
 
 Affiliate / referral link"""
-ELECTRICITY_TEXT = """# 🇩🇪 Electricity
+# Topic channels with Amazon offers (owner 2026-12-25). Section -> channel, heading, topic.
+# #amazon became #pc-gear-deals (AMAZON_TEXT); it keeps the key 'amazon', its ID and history.
+AMAZON_FEEDS = {
+    'anime_deals': ('anime-deals', '# 🌸 Anime Deals', 'figures, manga, merch and more'),
+    'tech_deals': ('tech-deals', '# 🖥️ Tech Deals', 'PC parts, monitors, storage and more'),
+    'setup_deals': ('setup-deals', '# 🪑 Setup Deals', 'chairs, desks, lights and more'),
+}
+AMAZON_BOARDS = ('amazon', *(name for name, _, _ in AMAZON_FEEDS.values()))
+# The channel was #electricity until 2026-12-25; its keys and tariff ticket stay.
+ELECTRICITY_TEXT = """# 🎟️ Random Coupons
+
+Coupons and vouchers from our partners. Each post says where it is valid and when it ends.
+
+## 🇩🇪 Electricity
 
 Available for users in Germany.
 
 Looking for a better electricity tariff?
 
-You can compare several suitable options through our partner and decide for yourself which one works best for you."""
+You can compare several suitable options through our partner and decide for yourself which one works best for you.
+
+Some links are affiliate / referral links"""
 from services.instant_gaming_service import CHANNELS as INSTANT_GAMING_CHANNELS
 GAMING_TEXT = INSTANT_GAMING_CHANNELS['gaming-deals'][1]
 PARTNER_CATEGORY = '🛍️ DEALS & SHOPPING'
-PARTNER_CHANNELS = {'gaming-news':'📰・gaming-news', 'gaming-deals':'🔥・gaming-deals', 'free-games':'🎁・free-games', 'amazon':'🛒・amazon', 'ai-tools':'🤖・ai-tools', 'electricity':'🇩🇪・electricity'}
+PARTNER_CHANNELS = {'gaming-news':'📰・gaming-news', 'gaming-deals':'🔥・gaming-deals', 'free-games':'🎁・free-games', 'anime-deals':'🌸・anime-deals', 'amazon':'🎧・pc-gear-deals', 'tech-deals':'🖥️・tech-deals', 'setup-deals':'🪑・setup-deals', 'ai-tools':'🤖・ai-news', 'electricity':'🎟️・random-coupons'}
 LEGACY_SECTIONS = ('intro','transparency','instant_gaming','pixverse','amazon','energy','energy_sales')
 LEGACY_HEADINGS = {TITLE, '# 🤝 Partners & Benefits', '# 💜 Support GamerHQ', '## ℹ️ Transparency', '## 🎮 Instant Gaming', '## 🤖 PixVerse', '## 🛒 Amazon', '## 🇩🇪 For Germany', '## 🇩🇪 For Germans', '## 🎓 Strom & Gas Vertrieb'}
 _locks = {}
@@ -96,14 +110,18 @@ def legacy_message_key(guild, section='intro'):
 
 
 def section_channel(section):
+    if section in AMAZON_FEEDS:
+        return AMAZON_FEEDS[section][0]
     return {'intro':'support-gamerhq', 'free_games':'free-games', 'amazon':'amazon', 'household':'electricity', 'instant_gaming':'gaming-deals', 'pixverse':'ai-tools'}[section]
 
 
 def support_sections(channel_name=None):
     sections = [('intro', INTRO_TEXT, None), ('free_games', FREE_GAMES_TEXT, None), ('amazon', AMAZON_TEXT, AFFILIATES[2]),
+                *((section, f'{heading}\n\nAmazon offers for {topic}.\n\nAffiliate / referral link', AFFILIATES[2])
+                  for section, (_, heading, topic) in AMAZON_FEEDS.items()),
                 ('household', ELECTRICITY_TEXT, None),
                 ('instant_gaming', GAMING_TEXT, AFFILIATES[0]),
-                ('pixverse', '# 🤖 AI & Creator Tools\n\n## PixVerse\n\n' + AFFILIATES[1].copy + '\n\nAffiliate / referral link', AFFILIATES[1])]
+                ('pixverse', '# 🤖 AI News\n\nNews about AI tools and features worth knowing.\n\n## PixVerse\n\n' + AFFILIATES[1].copy + '\n\nAffiliate / referral link', AFFILIATES[1])]
     return [row for row in sections if channel_name is None or section_channel(row[0]) == channel_name]
 
 
@@ -187,7 +205,7 @@ def guide_reference(guild):
 def matches_section(message, content):
     heading = (message.content or '').split('\n', 1)[0]
     expected = content.split('\n', 1)[0]
-    return heading == expected or (expected == TITLE and heading in {'# 💜 Support GamerHQ', '# 🤝 Partners & Benefits'}) or (expected == '# 🇩🇪 Electricity' and heading == '# 🇩🇪 Haushaltscheck') or (expected == '# 🔥 Gaming Deals' and heading == '# 🎮 Gaming Deals')
+    return heading == expected or (expected == TITLE and heading in {'# 💜 Support GamerHQ', '# 🤝 Partners & Benefits'}) or (expected == '# 🎟️ Random Coupons' and heading in {'# 🇩🇪 Electricity', '# 🇩🇪 Haushaltscheck'}) or (expected == '# 🎧 PC Gear Deals' and heading == '# 🛒 Amazon') or (expected == '# 🤖 AI News' and heading == '# 🤖 AI & Creator Tools') or (expected == '# 🔥 Gaming Deals' and heading == '# 🎮 Gaming Deals')
 
 
 async def remove_empty_legacy_category(guild):
@@ -575,7 +593,7 @@ async def repair_partner_permissions(guild, category, *, feed_ids=()):
         raw = db.get_setting(channel_key(guild, name))
         channel = guild.get_channel(int(raw)) if raw and raw.isdigit() else None
         if channel in guild.text_channels and channel.category_id == category.id:
-            if name == 'amazon':
+            if name in AMAZON_BOARDS:
                 continue  # Amazon publisher policy is owned by amazon_integration_service.
             await set_read_only(channel)
 
@@ -662,9 +680,9 @@ async def repair_support(guild, changed):
                 await tracked_edit(channel, overwrites=rights, reason='GamerHQ public feed permissions')
         elif name == 'free-games':
             await repair_free_games(channel)
-        elif name == 'amazon':
+        elif name in AMAZON_BOARDS:
             from services.amazon_integration_service import repair as repair_amazon
-            await repair_amazon(channel)
+            await repair_amazon(channel, name)
         else:
             await set_read_only(channel)
     result = await sync_support_messages(guild, order=True)

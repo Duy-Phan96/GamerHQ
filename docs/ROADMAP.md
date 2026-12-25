@@ -122,6 +122,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Now | **Say Thanks from profiles and member cards** (owner 2026-12-24) | — | Live with RC59 | After the release: **Apply Template** for the text in `#xp-progression`. [Notes](#say-thanks-from-profiles) |
 | Now | **MINIGAMES category** (owner 2026-12-24), starting with Counting | #796 | Live with RC59 | [Notes](#minigames) |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
+| Next | **DEALS & SHOPPING refresh** (owner 2026-12-25): topic channels for Amazon offers, AI news, random coupons | #878 | Built, Staging check open | [Notes](#deals--shopping-refresh) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
 ## Ideas (not scheduled)
@@ -242,7 +243,7 @@ Owner decision 2026-12-22 ([concept](https://claude.ai/artifact/5fP8HG5AYo2WYdja
 | 5 | 🔊 VOICE | manage-voice, Chill Lounge, Create Voice, AFK |
 | 6 | 🎥 STREAMERS | stream-updates, streamer-schedule, streamer-cards, streamer-lounge |
 | 7 | 🎮 GAMES A–D / E–L / M–R / S–Z | unchanged |
-| 8 | 🛍️ DEALS & SHOPPING (was MARKETPLACE) | the same six channels, visible to everyone |
+| 8 | 🛍️ DEALS & SHOPPING (was MARKETPLACE) | gaming-news, gaming-deals, free-games, anime-deals, pc-gear-deals, tech-deals, setup-deals, ai-news, random-coupons |
 | 9 | 💜 SUPPORT GAMERHQ | server-boosters, vote-for-gamerhq (was server-promotion), donations |
 | 10 | 🆘 HELP & FEEDBACK (new) | faq, need-support, suggestions, applications |
 
@@ -254,6 +255,25 @@ Owner decision 2026-12-22 ([concept](https://claude.ai/artifact/5fP8HG5AYo2WYdja
 - Old names stay recognised as aliases; Health and Repair accept the new layout.
 - Unchanged: bot-commands, membercards, manage-voice, tournaments, giveaways, donations, discussions, hobbies. No special-events channel.
 - PRs: (1) #737 renames, START HERE split, order (`services/channel_layout.py`); (2)+(3) #743 events, streamers, owner step **Archive Merged Channels** (`services/channel_archive.py`). Staging first, Production only after owner approval with preview and confirm.
+
+## DEALS & SHOPPING refresh
+
+Owner decisions 2026-12-25:
+
+- No `#amazon` channel any more. Amazon offers go into topic channels: `#anime-deals`, `#pc-gear-deals` (the renamed `#amazon`), `#tech-deals`, `#setup-deals`.
+- `#ai-tools` becomes `#ai-news`; the PixVerse link stays in its pinned post. The team posts the news by hand for now.
+- `#electricity` becomes `#random-coupons`: Awin coupons (posted by hand with **Post Now**) and the electricity offer.
+- Electricity partner is teleson; the owner is a sales partner there. The member opens the private ticket, gives the current contract, consumption and address or meter number, or asks for an appointment, and the team sends about 5 better offers.
+- GamerHQ gives a 10 € voucher (Amazon or Instant Gaming, the member chooses) after a contract, but only once GamerHQ has received the commission, about a month later.
+- Maybe a poll "What category would you like to see in shopping?" with the existing `/community poll`.
+
+Built in #878: channels, texts, ticket questions and the Amazon bot's posting rights ([texts](PARTNERS.md)). After the release: **Apply Template**.
+
+Open:
+
+- Staging check with **Apply Template**.
+- The voucher is not mentioned in any member text yet: the owner first confirms that teleson allows a reward for a contract.
+- The separate Amazon bot must post by topic; that is built in its own project.
 
 ## Streamer collaborations
 

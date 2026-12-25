@@ -172,8 +172,10 @@ def specs(guild):
     result = {}
     result[f'instant_gaming_message:{guild.id}:gaming-news'] = ('Gaming News', f'managed_channel:{guild.id}:gaming-news', [])
     for section, label in [('intro', 'Support GamerHQ'), ('free_games', 'Free Games'),
-                           ('amazon', 'Amazon'), ('household', 'Electricity'),
-                           ('instant_gaming', 'Gaming Deals'), ('pixverse', 'AI Tools')]:
+                           ('amazon', 'PC Gear Deals'), ('anime_deals', 'Anime Deals'),
+                           ('tech_deals', 'Tech Deals'), ('setup_deals', 'Setup Deals'),
+                           ('household', 'Random Coupons'),
+                           ('instant_gaming', 'Gaming Deals'), ('pixverse', 'AI News')]:
         action = 'ELECTRICITY_REQUEST' if section == 'household' else None
         result[message_key(guild, section)] = (label, f'managed_channel:{guild.id}:{section_channel(section)}', ([action, 'HOUSEHOLD_CHECK_REQUEST'] if section == 'household' else [action]) if action else [])
     for key, name, label, action in [('central_guide', 'guide', 'Guide', None),

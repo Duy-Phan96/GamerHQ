@@ -28,7 +28,7 @@ The GamerHQ template offers to create or link **GamerHQ Staff** as a server-spec
 - SET UP YOUR PROFILE: game and role selection and the read-only `🏆・xp-progression` (pinned XP explainer and public Progression board, kept by setup/repair; rank roles Bronze … Legend are created and linked to Progression in the same step, see `services/progression_structure.py`; rank roles are hoisted so the member list groups members by rank, next to hoisted Staff, Moderator and bot groups); Server Structure moves an existing COMMUNITY copy there. With Progression 0.6.0+ the same step adds the extended achievement catalogue once, and the bot celebrates hidden and special achievement unlocks in this channel (name only, no requirement, no pings).
 - HELP & FEEDBACK: faq, need-support, suggestions, applications.
 - COMMUNITY: general conversation, gaming chat, introductions, member cards, forums and bot commands. `#newbies` was merged into `#introductions` (2026-12-22): never created again, an existing one stays at the end until the owner archives it. The optional `💎・booster-lounge` is created only through explicit Server Boosters management and uses Discord's native Server Booster role as its access source of truth.
-- DEALS & SHOPPING (until 2026-12-22 MARKETPLACE; logical key `partners-benefits`): public read-only boards in managed order: Gaming News, Gaming Deals, Free Games, Amazon, AI Tools, Electricity. The former support-gamerhq overview is retired (2026-12-18): new servers no longer get it, and the #guide section points members to DEALS & SHOPPING; the former direct-support channel is retained for separate owner review.
+- DEALS & SHOPPING (until 2026-12-22 MARKETPLACE; logical key `partners-benefits`): public read-only boards in managed order: Gaming News, Gaming Deals, Free Games, Anime Deals, PC Gear Deals, Tech Deals, Setup Deals, AI News, Random Coupons. Since 2026-12-25 there is no `#amazon`: Amazon offers go into topic channels. `#pc-gear-deals`, `#ai-news` and `#random-coupons` are the renamed `#amazon`, `#ai-tools` and `#electricity` and keep those logical keys (`services/deals_area.py`, once per server in **Apply Template**). The former support-gamerhq overview is retired (2026-12-18): new servers no longer get it, and the #guide section points members to DEALS & SHOPPING; the former direct-support channel is retained for separate owner review.
 - STAFF: private staff conversation, suggestion inbox, ticket/bot/mod logs, `📜・server-log` operational notices and commands. Server Log uses the existing managed-channel key; only reviewed setup creates it.
 - AFFILIATE STATS: private purchases/buyer-ranking using existing IG channel IDs and explicit Instant Gaming access.
 - SUPPORT TICKETS: private ticket channels created on demand.
@@ -72,7 +72,7 @@ at confirmation; only the preview author may confirm. A changed Discord snapshot
 mapping or saved override invalidates the preview.
 
 Initial eligibility is deliberately limited to recorded IDs for `support-gamerhq`,
-`gaming-news`, `gaming-deals`, `free-games`, `amazon`, `ai-tools` and `electricity`. Names include
+`gaming-news`, `gaming-deals`, `free-games`, `amazon`, `anime-deals`, `tech-deals`, `setup-deals`, `ai-tools` and `electricity`. Names include
 emoji/prefixes. Category adoption accepts existing public START HERE, SET UP YOUR PROFILE,
 HELP & FEEDBACK, COMMUNITY or DEALS & SHOPPING only. Position means zero-based order among text channels in the
 category, not Discord's raw position number. To adopt both a moved parent and position,
