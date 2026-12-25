@@ -3,6 +3,7 @@ import asyncio
 import importlib.util
 import json
 import time
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -11,11 +12,13 @@ import pytest
 
 from cogs import event_manager
 from database import db
+from database import member_profiles as store
 from hosts.gamerhq import member_events
 from hosts.gamerhq.public_api import Refused
 from hosts.gamerhq.skill_packages import load_external_skill_packages
 from hosts.gamerhq.skill_runtime import GamerHQSkillRuntime
-from services import event_languages, event_reminders, public_event_cards
+from services import event_cohosts, event_languages, event_reminders, public_event_cards, website_consent
+from services import profile_directory_service as directory
 from test_skill_managed_resources import fixture as resources  # noqa: F401
 
 HOUR = 3600
@@ -36,6 +39,7 @@ def session(ident, participants=(), start=SOON, status="scheduled"):
 def world(resources):  # noqa: F811
     """The website actions with a stand-in for the Event Manager."""
     guild, member = resources.guild, resources.member
+    member.display_name = "Me"
     snapshot = {"events": [event("open")], "occurrences": [session("open", ("7",))]}
     invitations = []
     cog = SimpleNamespace(member_action=AsyncMock(return_value="You joined the next session."), finish=AsyncMock())
@@ -103,6 +107,54 @@ def test_sessions_show_the_languages_of_their_event(world):
     assert world.read()["sessions"][0]["languages"] == []
     event_languages.set_languages(world.guild.id, "open", ["de", "en"])
     assert world.read()["sessions"][0]["languages"] == ["de", "en"]
+
+
+def people(world, **names):
+    """Members by name, each with a posted member card."""
+    found = {}
+    for number, (key, name) in enumerate(names.items()):
+        person = MagicMock(spec=discord.Member)
+        person.id, person.guild, person.bot, person.display_name = 60 + number, world.guild, False, name
+        person.joined_at = datetime(2026, 12, 2, tzinfo=timezone.utc)
+        record = store.ensure(world.guild.id, person.id, directory.membership_epoch(person))
+        store.finish_publish(store.start_publish(record, 500, "digest"), 7000 + number)
+        found[key] = person
+    by_id = {person.id: person for person in found.values()}
+    world.guild.get_member.side_effect = by_id.get
+    return SimpleNamespace(by_id=by_id, **found)
+
+
+def test_sessions_name_the_organizer_before_the_co_hosts(world):
+    who = people(world, nova="Nova", ada="Ada", zoe="Zoe")
+    world.snapshot["events"] = [event("open", owner=str(who.zoe.id))]
+    event_cohosts.set_hosts(world.guild.id, "open", [who.nova.id, 99, who.ada.id])  # 99 left the server
+    website_consent.set_consent(website_consent.CARD_HIDDEN, who.zoe, True)  # hosts stay named, as in Discord
+    assert world.read()["sessions"][0]["hosts"] == ["Zoe", "Nova", "Ada"]
+
+
+def test_players_are_named_only_with_a_visible_member_card(world):
+    who = people(world, nova="nova", ada="Ada", zoe="Zoe", left="Left", kicked="Kicked", away="Away")
+    no_card = MagicMock(spec=discord.Member, id=80, bot=False, display_name="No card")
+    who.by_id[80] = no_card
+    del who.by_id[who.left.id]
+    world.snapshot["events"][0]["revokedAccess"] = [str(who.kicked.id)]
+    world.snapshot["occurrences"] = [session("open", [
+        str(ident) for ident in (who.zoe.id, who.nova.id, who.ada.id, who.left.id, who.kicked.id, 80)])]
+
+    def shown():
+        item, = world.read()["sessions"]
+        assert item["players"] == 6  # always everyone
+        return item["playerNames"]
+    assert shown() == ["Ada", "nova", "Zoe"]
+    website_consent.set_consent(website_consent.CARD_HIDDEN, who.nova, True)
+    assert shown() == ["Ada", "Zoe"]
+    website_consent.set_consent(website_consent.CARD_HIDDEN, who.nova, False)
+    assert shown() == ["Ada", "nova", "Zoe"]
+
+
+def test_names_can_be_missing_and_never_carry_ids(world):
+    item, = world.read()["sessions"]
+    assert (item["hosts"], item["playerNames"], item["players"]) == ([], [], 1)
 
 
 def test_join_uses_the_same_steps_as_the_card(world):

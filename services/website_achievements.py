@@ -13,16 +13,21 @@ from services import progression_ranks
 STATE = "member.v1:"
 
 
-def _owners(guild_id, members):
-    """Achievement ID -> how many of these members have it."""
+def member_states(guild_id):
+    """[(member ID, stored progress)] of everyone who ever earned something, also after they left."""
     with db.connect() as conn:
         rows = conn.execute(
             "SELECT storage_key, value_json FROM skill_storage WHERE guild_id=? AND skill_id='progression' "
             "AND storage_key>=? AND storage_key<?", (guild_id, STATE, STATE[:-1] + ";")).fetchall()
+    return [(int(row["storage_key"].removeprefix(STATE)), json.loads(row["value_json"])) for row in rows]
+
+
+def _owners(guild_id, members):
+    """Achievement ID -> how many of these members have it."""
     counts = {}
-    for row in rows:
-        if int(row["storage_key"].removeprefix(STATE)) in members:
-            for ident in set(json.loads(row["value_json"]).get("achievements") or ()):
+    for member_id, state in member_states(guild_id):
+        if member_id in members:
+            for ident in set(state.get("achievements") or ()):
                 counts[ident] = counts.get(ident, 0) + 1
     return counts
 

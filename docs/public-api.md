@@ -78,7 +78,8 @@ A member can have several platforms and games, so the numbers do not add up to `
 **My Progression**. Also needs `X-Discord-Access-Token`, the token from the member's
 sign-in on the website (scope `identify`). The bot asks Discord whose token it is and
 refuses tokens of other applications. There is no way to ask for another member, and
-the website secret alone reads nobody's progress. Not cached.
+the website secret alone reads nobody's progress. The numbers are not cached; a confirmed
+sign-in is remembered for 60 seconds (by a hash of the token, in memory only).
 
 ```json
 {
@@ -97,12 +98,15 @@ the website secret alone reads nobody's progress. Not cached.
 `{"member": false}` means the person is not in the server. `levelXpNeeded` is `null` at
 the maximum level, `rank` and `nextRank` can be `null`.
 
-`GET /public/v1/leaderboard`: up to 100 members, highest total XP first. Only current
-members who chose **My Progression → Show Me on the Website** and confirmed.
+`GET /public/v1/leaderboard`: the 100 members with the most XP among those who chose **My Progression →
+Show Me on the Website** and confirmed, whatever their rank (`services/website_leaderboard.py`, owner
+2026-12-25). Only current members, no bots. Nobody else is listed, also not without a name.
 
 ```json
-{"entries": [{"name": "Example", "level": 13, "rank": "Gold III", "totalXp": 9200}]}
+{"entries": [{"place": 1, "name": "Example", "level": 13, "rank": "Gold III", "totalXp": 9200}]}
 ```
+
+`place` counts only the listed members; equal XP shares a place. `rank` can be `null`.
 
 `GET /public/v1/streamers`: streamer cards, sorted by name. Only current members with the
 Streamer role who pressed **Card on Website** in `#streamer-guide` and confirmed.
@@ -159,13 +163,17 @@ buttons, so roles, member card and game chats follow as usual. Members who have 
 accepted the server rules, or are timed out, are refused as in Discord. At most 20 changes
 per member and minute.
 
+Reads use a sign-in Discord confirmed within the last 60 seconds and the bot's live member list.
+Every change asks Discord again for both, and so do the member's reads in the 10 seconds after it,
+so a reload right after saving shows the new choice.
+
 | Route | Body | Same as in Discord |
 | --- | --- | --- |
 | `GET /public/v1/me/profile` | | Current choices: `games` (with `url`, the game's own channel if the member can open it, otherwise `null`), `groups` (platforms, hobbies, notifications, content, age, gender), `texts`, `leaderboard` |
 | `PUT /public/v1/me/games` | `{"add": ["12"], "remove": []}` | Choose Your Games |
 | `PUT /public/v1/me/options` | `{"add": ["pc"], "remove": ["hobby-music"]}` | Profile Settings; a new age or gender replaces the previous one |
 | `PUT /public/v1/me/texts` | `{"about": "", "interests": "", "lookingFor": ""}` | Update Profile, then the member card is refreshed |
-| `PUT /public/v1/me/leaderboard` | `{"visible": true}` | Show Me on the Website. The website must say first that everyone on the internet can see it |
+| `PUT /public/v1/me/leaderboard` | `{"visible": true}` | Show Me on the Website: the own name, rank, level and total XP on the public leaderboard. The website must say first that everyone on the internet can see it and that under 16 a parent has to agree |
 
 Success is `{"saved": true}`. Extra error codes: `400 invalid`, `400 too_long`,
 `403 not_a_member`, `403 rules_first`, `403 timed_out`, `409 changed` (reload the profile),
@@ -178,7 +186,14 @@ Same switch, sign-in and limits as the profile (`hosts/gamerhq/member_events.py`
 Manager decides; then chat, access and event card follow as after a button in Discord.
 
 `GET /public/v1/me/events`: open sessions of the next 28 days: all public ones, plus private ones
-only of events the member belongs to or takes part in. Players are a count, never names.
+only of events the member belongs to or takes part in.
+
+`hosts` and `playerNames` are server display names, so the website can filter by them. They exist only
+here for signed-in members, never in the public `/public/v1/events`. `hosts` has the organizer first,
+then the co-hosts, as on the event card in Discord. `playerNames` holds only players with a card in
+[Member cards](#member-cards), sorted by name; whoever hides that card disappears here at once.
+`players` stays the full number, so it can be higher than the number of names. Both lists can be empty,
+and there are no member IDs. Two members can have the same name.
 
 ```json
 {
@@ -188,6 +203,7 @@ only of events the member belongs to or takes part in. Players are a count, neve
   "sessions": [{
     "event": "1c…", "start": 1798398000, "startsAt": "2026-12-27T19:00:00Z", "minutes": 120,
     "title": "Friday Raid", "game": "Destiny 2", "languages": ["en"], "description": "", "players": 3, "capacity": 6,
+    "playerNames": ["Luna", "Nova"], "hosts": ["Example"],
     "recurring": true, "official": false, "streamer": false, "public": true, "paused": false,
     "host": false, "member": false, "joined": false, "needsApplication": false
   }]
@@ -235,7 +251,7 @@ Discord (`hosts/gamerhq/member_achievements.py`): `{"total", "earned", "hidden",
 [{"name", "description", "kind", "category", "unlocked", "times", "percent", "progress", "unlockedAt"}]}`.
 `hidden` only counts the undiscovered hidden ones; their names are never sent. `progress` is
 `{"current", "target"}` for a locked achievement with a counter, otherwise `null`. `percent` is the
-share of current members without bots who have it, or `null` if it is not known. `unlockedAt` is the
+share of current members without bots who have it, or `null` if it is not known; it can be a minute old. `unlockedAt` is the
 UTC time of the first unlock, or `null` when it is locked or older than the stored dates.
 
 ### Dailies and XP history
@@ -271,6 +287,26 @@ member's own; `place` is `null` outside the list. `entries` has at most 100 rows
 someone reaches the rank, and equal XP shares a place. `name` is `null` for a member who hid their
 card on the website; their place and level stay, and they still see their own name.
 
+### Leaderboard for members
+
+`GET /public/v1/me/leaderboard`: the 100 members with the most XP, only for signed-in members of the
+server. No XP and no member IDs. The XP behind both leaderboards is read once and kept for 30 seconds.
+
+```json
+{
+  "visible": true,
+  "place": 2,
+  "entries": [
+    {"place": 1, "name": "Example", "rank": "Gold III", "level": 13, "isMe": false},
+    {"place": 2, "name": "Me", "rank": "Bronze I", "level": 4, "isMe": true}
+  ]
+}
+```
+
+Members who hid themselves with `PUT /public/v1/me/card` are not listed; this works at once and also
+without a member card. For them `visible` is `false` and `place` is `null`. `place` counts only the
+listed members, is also given outside the top 100, and is `null` without XP.
+
 ### Own streamer card
 
 For members with the Streamer role, the same card as **Set up Streamer Card** and the same choice as
@@ -295,7 +331,7 @@ level and achievements. Members without a posted card, or who hid theirs, are mi
 | --- | --- |
 | `GET /public/v1/me/members` | `{"visible", "own", "games", "cards": [{"id", "name", "rank", "games", "platforms", "lookingFor", "now"}]}`; `own` is the ID of the member's own card or `null`, `games` the own games with ID, `now` is `{"game", "until"}` while that member is looking for players |
 | `GET /public/v1/me/members/{id}` | One card, also with `about`, `interests`, `since`, `level`, `achievements` and `url` (the card in Discord). `404 gone` if it is no longer there |
-| `PUT /public/v1/me/card` | `{"visible": false}` hides the own card on the website at once. The card in Discord stays |
+| `PUT /public/v1/me/card` | `{"visible": false}` hides the own card on the website, takes the member off the leaderboard for members and hides their name in the Top 100 Legends, at once. The card in Discord stays |
 | `PUT /public/v1/me/looking` | `{"game": "12", "hours": 2}` lists the member as looking for players in one of their own games for 1, 2 or 4 hours; `{"game": null, "hours": null}` ends it. Nothing is posted in Discord |
 
 A card is named by its Discord message, never by the member's ID. The list is cached for 30 seconds.
@@ -308,10 +344,11 @@ Errors use `{"code", "message"}`: `401 unauthorized` (website secret),
 Add a field only if every visitor of the website may see it. Member IDs,
 Discord channel, message and event IDs, private events and the names of participants or
 hosts stay out. The routes under `/public/v1/me` are the exception: they answer only the member
-they are about, and member cards and the Top 100 Legends only to signed-in members.
+they are about, and member cards, the Top 100 Legends, the full leaderboard and the hosts and players of events only to signed-in members.
 
 For everyone on the internet, member names appear only on the leaderboard and on streamer cards, and only with the
-member's own consent for the website (owner 2026-12-22). Each of the two is a separate
+member's own consent for the website (owner 2026-12-22). Under 16, a parent has to agree first;
+the bot and the website say so before the choice. Each of the two is a separate
 choice, and both are separate from what is visible inside Discord. Consent is stored in the
 settings `website_consent:leaderboard:<guild>` and `website_consent:streamer:<guild>` as
 member ID and join time, so it ends when the member leaves, also after a rejoin.

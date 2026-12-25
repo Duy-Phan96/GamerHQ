@@ -13,7 +13,8 @@ that was retired on 2026-12-18 (#663) with a category of its own.
 - **`#vote-for-gamerhq`** (key `server-promotion`): vote for GamerHQ on server lists, leave a review, invite
   friends. Link buttons per list. Below that **Follow us** with buttons for GamerHQ's Twitch, TikTok, YouTube and Reddit
   (owner 2026-12-24). A platform without a link stays hidden.
-- **`#donations`**: donation buttons. Until payment is set up the channel says
+- **`#donations`**: what donations are used for (owner 2026-12-25: everything goes back into the community: server and
+  bot, community events, the team) and donation buttons. Until payment is set up the channel says
   "Donations are not open yet".
 
 All three channels are read-only for members (buttons still work).
