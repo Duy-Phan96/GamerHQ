@@ -12,7 +12,8 @@ Reviewed against the command definitions in `cogs/` on 2026-12-22, without bot l
 - `/lfg invitations` — Review your pending event invitations.
 - `/lfg join-code` — Join a migrated private session using its existing invite code.
 - `/lfg manage`, `/lfg edit`, `/lfg participants`, `/lfg active` — Open, edit, staff, pause or resume an event you may manage (Event Managers: all events).
-- `/hit` — Hit the current monster in `#monster-hunt`, once every 2 hours. See [Minigames](MINIGAMES.md).
+- `/hit` — Hit the current monster in `#monster-hunt`, once every hour. See [Minigames](MINIGAMES.md).
+- `/roll dice1`, `/roll dice2`, `/roll coin` — Roll one die or two dice, or flip a coin, in any channel. Only you see the result; **Get Link** gives you a link to it.
 - `/profile [member]` — Privately show a member profile; your own opens **My Progression**.
 - `/voice manage` — Manage your own Create Voice room; staff may select a room.
 

@@ -74,7 +74,7 @@ class MonsterHunt(commands.Cog):
     async def cog_unload(self):
         self.cycle.cancel()
 
-    @app_commands.command(name='hit', description='Hit the monster in #monster-hunt (once every 2 hours)')
+    @app_commands.command(name='hit', description='Hit the monster in #monster-hunt (once every hour)')
     @app_commands.guild_only()
     async def hit_command(self, interaction: discord.Interaction):
         await hit(interaction)

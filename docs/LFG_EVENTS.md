@@ -160,17 +160,15 @@ Keep private tokens, invite codes, participant data and notification state in ru
 
 ### Description of the private event chats
 
-A private event chat carries the internal marker `skill-resource:…` as its
-channel description, which members can read. The replacement is *Private chat
-for this event. Plan, talk and meet up here.* and comes in two releases:
+A private event chat is created with the internal marker `skill-resource:…` as
+its channel description. As soon as its channel ID is stored, the bot replaces
+the marker with *Private chat for this event. Plan, talk and meet up here.*;
+existing chats get the text at their next refresh.
 
-1. The bot accepts both descriptions and still writes the marker.
-2. The next release writes the text, for existing chats too.
-
-This keeps the way back open: a rollback only swaps the bot version, and a bot
-that knows only the marker refuses a chat with another description. Ownership of
-a finished chat is its stored channel ID; the marker stays in the database for
-the buttons and to find a chat whose creation was interrupted. Code:
+Ownership of a finished chat is its stored channel ID; the marker stays in the
+database for the buttons and to find a chat whose creation was interrupted.
+RC67 and later accept both descriptions. **A rollback to RC66 or older would
+refuse these chats.** Code:
 `services/event_chat_topic.py`.
 
 ## Validation

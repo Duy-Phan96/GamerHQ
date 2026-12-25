@@ -101,6 +101,10 @@ async def _layout(guild, changed, actor_id):
     db.set_setting(version_key(guild), VERSION)
 
 
+def _reason(exc):
+    return (str(exc) or type(exc).__name__)[:160]
+
+
 async def ensure(guild, changed, failed, *, actor_id=None):
     """Apply Template step. Reports problems instead of raising; safe to repeat."""
     from services import support_service as support
@@ -113,11 +117,17 @@ async def ensure(guild, changed, failed, *, actor_id=None):
             await _layout(guild, changed, actor_id)
         for name in support.AMAZON_BOARDS:
             channel = support.resource(guild, name)
-            if channel is not None:
+            if channel is None:
+                continue
+            try:
                 await repair(channel, name)
+            except Exception as exc:  # The pinned texts below must not depend on the Amazon bot.
+                log.warning('Amazon bot access not set guild=%s board=%s', guild.id, name, exc_info=True)
+                failed.append(f'[DEALS] Amazon bot access in #{channel.name}: {_reason(exc)}')
         result = await support.sync_support_messages(guild)
         if result and result['pin_failures']:
             failed.append('[DEALS] Some posts could not be pinned. Run Apply Template again.')
-    except Exception:
+    except Exception as exc:
         log.exception('Deals step failed guild=%s', guild.id)
-        failed.append('[DEALS] The DEALS & SHOPPING channels are not finished. Run Apply Template again.')
+        failed.append(f'[DEALS] The DEALS & SHOPPING channels are not finished ({_reason(exc)}). '
+                      'Run Apply Template again.')
