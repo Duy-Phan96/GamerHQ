@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Translator channel** (owner 2026-12-25): one channel where everybody writes in their own language with `/say` and reads with **Translate** in their own language; only the reader sees the translation. The bot posts in English with the member's name and picture. Off by default and only with the new Translator Skill and its own translation service on our server; no outside provider. Settings under `/server manage` → **Community Features** → **Skills**. No new bot permission, no role change, no database migration. See `docs/TRANSLATOR.md`.
+
 - **DEALS & SHOPPING by topic** (owner 2026-12-25): `#amazon` is gone. Amazon offers go into `#anime-deals`, `#pc-gear-deals` (the renamed `#amazon`), `#tech-deals` and `#setup-deals`; the Amazon bot may post in all four. `#ai-tools` becomes `#ai-news`, `#electricity` becomes `#random-coupons`, still with the electricity comparison. Its private ticket now asks for the current contract, the yearly consumption and the address or meter number; the team answers with up to 5 offers from teleson. Channels keep their ID, history and pins. After the update: **Update Server** → **Apply Template** (creates the three new channels, renames and sorts once, one **Undo**). Host-only, no database migration.
 
 - **Clearer event calendar** (owner 2026-12-25): `#event-calendar` shows each event as its own block: title first, then time, game and language, with host, players and type in small print. A **Details** button opens the event card instead of the old **Join** link, which never joined directly. The bot changes the existing message by itself. Host-only, no role or channel change, no database migration. See `docs/LFG_EVENTS.md`.

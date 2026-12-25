@@ -13,6 +13,7 @@ Reviewed against the command definitions in `cogs/` on 2026-12-22, without bot l
 - `/lfg join-code` — Join a migrated private session using its existing invite code.
 - `/lfg manage`, `/lfg edit`, `/lfg participants`, `/lfg active` — Open, edit, staff, pause or resume an event you may manage (Event Managers: all events).
 - `/hit` — Hit the current monster in `#monster-hunt`, once every 2 hours. See [Minigames](MINIGAMES.md).
+- `/say` — Write in your own language in the translator channel; the bot posts it in English. Only with the Translator Skill. See [Translator](TRANSLATOR.md).
 - `/profile [member]` — Privately show a member profile; your own opens **My Progression**.
 - `/voice manage` — Manage your own Create Voice room; staff may select a room.
 
