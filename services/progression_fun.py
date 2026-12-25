@@ -184,3 +184,16 @@ def celebration_text(member, achievement) -> str | None:
     if achievement.get('kind') == 'special':
         return f'🏅 {who} unlocked {emoji} **{name}**! Every achievement collected. Respect.'
     return None
+
+
+def discovery_text(guild, achievements) -> str:
+    """Direct message for newly discovered hidden achievements."""
+    import discord
+
+    def safe(value, limit):
+        return discord.utils.escape_markdown(discord.utils.escape_mentions(str(value or '')))[:limit]
+    lines = [f"{str(item.get('emoji') or '🏆')[:16]} **{safe(item.get('name'), 60)}**"
+             + (f" · +{int(item['xp']):,} XP" if item.get('xp') else '') for item in achievements[:10]]
+    title = 'a hidden achievement' if len(lines) == 1 else f'{len(lines)} hidden achievements'
+    return '\n'.join([f'🎉 You discovered {title} in **{safe(guild.name, 100)}**!', '', *lines, '',
+                      '-# See it in `/profile` → **My Progression** → **My Achievements**.'])

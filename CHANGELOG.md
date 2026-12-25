@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Private message for a hidden find** (owner 2026-12-25): whoever discovers a hidden achievement gets a direct message with its name and XP, once per achievement. Members with closed direct messages still see it in **My Achievements**. Host-only, no role or channel change, no database migration.
+- **Number of hidden achievements** (owner 2026-12-25): the list in `#xp-progression` says how many hidden achievements there are, never which. Updates by itself at the next start. Host-only, no role or channel change, no database migration.
 - **Achievement list for the website** (owner 2026-12-25): `GET /public/v1/achievements` also lists every visible achievement with description, category, XP and the percent of members who have it. Hidden ones stay out of that list. Host-only, no role or channel change, no database migration. See `docs/public-api.md`.
 - **Readable description in event chats** (found by the owner 2026-12-25), step 2 of 2: private event chats now show *Private chat for this event. Plan, talk and meet up here.* instead of an internal marker, existing chats too. Rollback: RC67 accepts the text, RC66 and older do not. Host-only, no role change, no database migration. See `docs/LFG_EVENTS.md`.
 - **Monster Hunt: one hit every hour** (owner 2026-12-25), before it was every 2 hours. Rules, card, `/hit` and `#faq` say so. Host-only, no role or channel change, no database migration.
