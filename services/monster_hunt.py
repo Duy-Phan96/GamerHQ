@@ -1,7 +1,7 @@
 """🎲 MINIGAMES → #monster-hunt (owner 2026-12-24): the community beats monster cards together.
 
 One monster at a time, rank F to SSS, the stronger the rarer. Every member can hit it
-once every two hours (button or ``/hit``); the damage is random and grows a little with
+once an hour (button or ``/hit``); the damage is random and grows a little with
 the member's rank. When it falls, everyone who hit it gets the same XP and a new monster
 appears after a random break. A monster nobody beats in time gets away and the next one
 takes its place. Nobody loses anything and nobody is pinged.
@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 CHANNEL = 'monster-hunt'
 HEADER = '# 🐲 Monster Hunt'
 HIT_ID = 'gamerhq:monster-hunt:hit'
-COOLDOWN = 2 * 3600
+COOLDOWN = 3600
 # Random break before the next monster; the beaten card counts down to it.
 BREAK_MINUTES = (10, 60)
 # How long any monster stays before it gets away (owner 2026-12-24: about 2 to 3 hours for all).
@@ -237,7 +237,7 @@ def intro_text():
         f'{HEADER}\n'
         'Monsters show up here at random times. Beat them together!\n\n'
         '**How it works**\n'
-        '• Press **Hit** on the card or use `/hit` in this channel, once every **2 hours**.\n'
+        '• Press **Hit** on the card or use `/hit` in this channel, once **every hour**.\n'
         f'• Your damage is random: **{BASE_DAMAGE[0]}–{BASE_DAMAGE[1]}** as Bronze, 1 more with every rank '
         '(Silver 2–7, Gold 3–8 and so on).\n'
         '• When the monster falls, **everyone who hit it** gets the same XP. One hit is enough.\n'
@@ -272,7 +272,7 @@ def card(state):
         if monster['last']:
             embed.add_field(name='Last hits', inline=False, value='\n'.join(
                 f'🗡️ <@{member}> **{damage}**' for member, damage in monster['last']))
-        embed.set_footer(text='Press Hit or use /hit, once every 2 hours.')
+        embed.set_footer(text='Press Hit or use /hit, once every hour.')
     else:
         rows = [f'<@{member}> · {damage} damage' for member, damage in hunters[:10]]
         if len(hunters) > 10:

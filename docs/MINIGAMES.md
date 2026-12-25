@@ -31,7 +31,7 @@ Members count up together, one number per message, as far as they get. There is 
 
 Owner idea 2026-12-24: monster cards appear, members beat them together and get XP.
 
-- One monster at a time. **Hit** on the card or `/hit` in the channel, once every **2 hours** per member. The rest also counts for the next monster.
+- One monster at a time. **Hit** on the card or `/hit` in the channel, once **every hour** per member. The rest also counts for the next monster. (Owner 2026-12-25; before that 2 hours.)
 - When it falls, **everyone who hit it gets the same XP** (owner 2026-12-24), no matter how much damage. The next monster appears after a random break of 10–60 minutes.
 - Damage is random and grows by 1 per rank: Bronze 1–6, Silver 2–7, Gold 3–8, Platinum 4–9, Diamond 5–10, Master 6–11, Grandmaster 7–12, Legend 8–13. It follows the rank role; without one it is 1–6.
 - The card counts down until the monster gets away (owner 2026-12-24): a random 2 to 3 hours, the same for every rank. Then its card is removed, nobody gets XP, and a new monster appears within a minute. The card of a beaten monster counts down to the next one.
