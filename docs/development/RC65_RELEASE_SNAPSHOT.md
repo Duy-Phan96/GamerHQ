@@ -4,7 +4,7 @@
 
 - **Release version:** `1.0.0-beta.2-rc65`
 - **Release candidate PR:** `release/1.0.0-beta.2-rc65` → `main`
-- **Prepared at:** 2026-12-24 from `develop` (`230a6e24`), which contains RC64 (`6fe5bc15`). Release only after the open Staging checks below.
+- **Prepared at:** 2026-12-24 from `develop` (`230a6e24`), which contains RC64 (`6fe5bc15`). Staging checks ran on `230a6e24` on 2026-12-25.
 
 ## Integrated scope
 
@@ -37,11 +37,11 @@ Then on the GamerHQ Discord server: `/server manage` → **Update Server** → *
 ## Manual acceptance
 
 - [x] Staging: Follow us buttons, guide line, Get Featured request, Apply Template without errors (develop `d82bfe67`)
-- [ ] Staging: Game Night Vote post, vote, change and standings; link in `#guide`
-- [ ] Staging: texts in `#guide`, `#faq`, the tour and `#gaming-chat`
-- [ ] Staging: monster countdown, a monster that gets away, the next one
-- [ ] Staging: Apply Template adds the achievements, `#xp-progression`, one unlocked live
-- [ ] Staging: streamer guide text
+- [x] Staging: Game Night Vote post, vote, search, change and remove; links in `#guide` and `#faq` (winner post: automated tests only)
+- [x] Staging: texts in `#guide`, `#faq` and the tour (daily `#gaming-chat` post: automated tests only)
+- [x] Staging: monster countdown, a monster that gets away, the next one
+- [x] Staging: Apply Template adds the achievements, `#xp-progression`, a right number counts 1 / 100 (unlocking: automated tests only)
+- [x] Staging: streamer guide text
 - [ ] `RELEASE_RESULT ACTIVE`
 - [ ] Production after Apply Template: vote post, support buttons, texts
 
