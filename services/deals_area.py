@@ -60,12 +60,29 @@ async def _create_missing(guild, changed):
         changed.append(f'[DEALS] Created #{PARTNER_CHANNELS[name]}')
 
 
+def _unfinished(guild):
+    """What a failed earlier run left open, so Apply Template stays available for it."""
+    from services import amazon_integration_service as amazon
+    from services import managed_message_service as managed
+    from services import support_service as support
+    notes = []
+    for section, _, _ in support.support_sections():
+        name = support.section_channel(section)
+        channel = support.resource(guild, name) if name in support.PARTNER_CHANNELS else None
+        if channel is not None and managed.load(support.message_key(guild, section)) is None \
+                and not db.get_setting(support.message_key(guild, section)):
+            notes.append(f'Deals: post the text in #{channel.name}')
+    if amazon.diagnostics(guild)[1] == 'REPAIRABLE':
+        notes.append('Deals: set the Amazon bot access')
+    return notes
+
+
 def pending(guild):
     """Short preview lines for Apply Template; empty once applied."""
     from services.support_service import PARTNER_CHANNELS
     notes = [f'Deals: create #{PARTNER_CHANNELS[name]}' for name in _missing(guild)]
     if done(guild):
-        return notes
+        return notes + _unfinished(guild)
     from services.channel_adoption_service import order_plans
     notes += [f'Deals: rename #{channel.name} to #{new}' for _, channel, new in _renames(guild)]
     if any([c.id for c in current] != [c.id for c in ordered]
