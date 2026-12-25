@@ -99,7 +99,7 @@ class DealsAreaTests(unittest.IsolatedAsyncioTestCase):
         # Discord answers 403 otherwise (Staging 2026-12-25: bot without Administrator).
         own = discord.Permissions(manage_channels=True, manage_roles=True, manage_messages=True)
         support.resource(self.guild, 'tech-deals').overwrites.pop(self.members['amazon'], None)
-        with patch.object(type(self.guild.me), 'guild_permissions', own, create=True):
+        with patch.object(self.guild.me, 'guild_permissions', own):
             self.assertEqual((await self.apply())[1], [])
             value = support.resource(self.guild, 'tech-deals').overwrites_for(self.members['amazon'])
         self.assertTrue(value.send_messages)
