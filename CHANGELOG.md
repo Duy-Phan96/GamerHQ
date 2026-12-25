@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Readable description in event chats** (found by the owner 2026-12-25), step 2 of 2: private event chats now show *Private chat for this event. Plan, talk and meet up here.* instead of an internal marker, existing chats too. Rollback: RC67 accepts the text, RC66 and older do not. Host-only, no role change, no database migration. See `docs/LFG_EVENTS.md`.
 - **DEALS & SHOPPING by topic** (owner 2026-12-25): `#amazon` is gone. Amazon offers go into `#anime-deals`, `#pc-gear-deals` (the renamed `#amazon`), `#tech-deals` and `#setup-deals`; the Amazon bot may post in all four. `#ai-tools` becomes `#ai-news`, `#electricity` becomes `#random-coupons`, still with the electricity comparison. Its private ticket now asks for the current contract, the yearly consumption and the address or meter number; the team answers with up to 5 offers from teleson. Channels keep their ID, history and pins. After the update: **Update Server** → **Apply Template** (renames and sorts once, one **Undo**). Host-only, no database migration.
 
 ## [1.0.0-beta.2-rc67] - 2026-12-25

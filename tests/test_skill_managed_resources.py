@@ -41,7 +41,9 @@ def fixture():
             async def set_permissions(target, *, overwrite, **kwargs):
                 overrides[target] = copy.copy(overwrite)
             channel.set_permissions = AsyncMock(side_effect=set_permissions)
-            channel.edit = AsyncMock()
+            async def edit(**kwargs):
+                channel.topic = kwargs.get("topic", channel.topic)
+            channel.edit = AsyncMock(side_effect=edit)
             async def send(**kwargs):
                 view = kwargs.get("view")
                 components = [SimpleNamespace(children=view.children)] if view else []
@@ -214,7 +216,8 @@ def test_policy_membership_and_ambiguity_fail_without_publication(fixture):
             await fixture.adapter().ensure_area(**spec(visibility="public"))
         await fixture.adapter().ensure_area(**spec())
         clone = MagicMock(spec=discord.TextChannel)
-        clone.id, clone.topic = 101, fixture.channels[0].topic
+        # A second channel with this area's marker stays ambiguous, also after ours got its readable topic.
+        clone.id, clone.topic = 101, fixture.guild.create_text_channel.await_args.kwargs["topic"]
         fixture.channels.append(clone)
         with pytest.raises(InvalidHostOperationError):
             await fixture.adapter().ensure_area(**spec())
@@ -795,3 +798,26 @@ def test_readable_topic_does_not_open_other_skills_or_imported_areas(fixture):
     asyncio.run(scenario())
     assert not owned(TOPIC, "Private GamerHQ event #1 · Raid")
     assert not owned(None, None)
+
+
+def test_finished_event_chat_gets_the_readable_topic_once(fixture):
+    from services.event_chat_topic import TOPIC
+
+    async def scenario():
+        adapter = fixture.adapter()
+        await adapter.ensure_area(**spec())
+        channel = fixture.channels[0]
+        assert fixture.guild.create_text_channel.await_args.kwargs["topic"].startswith("skill-resource:")
+        assert channel.topic == TOPIC
+        await adapter.ensure_area(**spec())
+        assert [("topic" in call.kwargs) for call in channel.edit.await_args_list] == [True, False]
+        assert len(fixture.channels) == 1
+    asyncio.run(scenario())
+
+
+def test_other_skill_channels_keep_their_marker(fixture):
+    async def scenario():
+        await fixture.adapter(skill_id="other-skill").ensure_area(**spec())
+        assert fixture.channels[0].topic.startswith("skill-resource:")
+        assert "topic" not in fixture.channels[0].edit.await_args.kwargs
+    asyncio.run(scenario())

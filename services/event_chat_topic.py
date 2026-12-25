@@ -1,12 +1,10 @@
 """The channel description of Event Manager's private event chats.
 
-Until now the description was the internal ownership marker, which members read
-in Discord. Ownership of a finished channel is its stored channel ID; the marker
-is only needed to find a channel again whose creation was interrupted.
+A new channel is created with the internal ownership marker, so it can be found
+again when its creation was interrupted. Once its ID is stored, that ID is the
+ownership and the refresh replaces the marker with ``TOPIC``, which members read.
 
-This release accepts both descriptions and still writes the marker. A later
-release writes ``TOPIC``. Going back one release then stays possible, because
-the older bot already accepts the readable text.
+RC67 and later accept both descriptions; a rollback to RC66 or older does not.
 """
 import re
 
