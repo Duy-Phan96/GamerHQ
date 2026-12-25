@@ -11,7 +11,7 @@ import test_role_settings as fixtures
 from database import db
 from database import member_profiles as store
 from hosts.gamerhq import member_api, public_api
-from services import role_service, website_consent
+from services import role_service, website_consent, website_leaderboard
 
 SECRET = "p" * 40
 CLIENT = "555000555"
@@ -151,6 +151,20 @@ class MemberApiTests(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs(member_api.log, "WARNING"):
             await self.put("texts", {"about": "Kept", "interests": "", "lookingFor": ""})
         self.assertEqual(store.get(self.guild.id, self.member.id)["about"], "Kept")
+
+    async def test_leaderboard_route_shares_the_public_list(self):
+        row = website_leaderboard.Row(1, self.member.id, "Fixture", "Bronze", 4, 987654)
+        with patch.object(website_leaderboard, "standings", AsyncMock(return_value=(row,))) as built:
+            response = await self.call("GET", "leaderboard")
+            self.assertEqual(await response.json(), {"visible": True, "place": 1, "entries": [
+                {"place": 1, "name": "Fixture", "rank": "Bronze", "level": 4, "isMe": True}]})
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+            await self.put("card", {"visible": False})  # Works without a member card, too.
+            self.assertFalse((await (await self.call("GET", "leaderboard")).json())["visible"])
+            public = await self.client.get("/public/v1/leaderboard", headers={"Authorization": f"Bearer {SECRET}"})
+            self.assertEqual(await public.json(), {"entries": [
+                {"place": 1, "name": None, "rank": "Bronze", "level": 4}]})
+            built.assert_awaited_once()
 
     async def test_leaderboard_consent_is_the_members_own(self):
         await self.put("leaderboard", {"visible": True})

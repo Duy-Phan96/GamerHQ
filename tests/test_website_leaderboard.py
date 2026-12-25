@@ -1,4 +1,4 @@
-"""Only members who agreed appear on the public website."""
+"""Every member with XP has a place on the website; names need the member's own choice."""
 import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -7,12 +7,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import discord
 
 import config
-from hosts.gamerhq import public_api
-from services import progression_member_ui as ui, website_consent as consent, website_leaderboard as board
+from database import tenants
+from services import progression_member_ui as ui, website_achievements, website_consent as consent, website_leaderboard as board
+from services.progression_ranks import Rank
 
 GUILD = 4242
 JOINED = datetime(2026, 1, 1, tzinfo=timezone.utc)
-XP = {1: 500, 2: 900, 3: 700}
+XP = {1: 500, 2: 900, 3: 700, 4: 700, 5: 0, 6: 800, 7: 950}  # 5 has no XP, 6 is a bot, 7 left
 
 
 def build(case):
@@ -24,19 +25,22 @@ def build(case):
         case.addCleanup(patcher.stop)
     replace(consent.db, "get_setting", settings.get)
     replace(consent.db, "set_setting", settings.__setitem__)
-    replace(board.progression_ranks, "load_ladder", AsyncMock(return_value=()))
+    replace(board.progression_ranks, "load_ladder", AsyncMock(return_value=(Rank(3, 11, "Bronze"),)))
+    replace(website_achievements, "member_states", lambda guild_id: [(ident, {}) for ident in XP])
+    replace(tenants, "require_guild", lambda guild_id: guild_id)
     replace(config, "GAMERHQ_PUBLIC_API_ENABLED", True)
     replace(config, "GUILD_ID", GUILD)
     members = {}
     guild = SimpleNamespace(id=GUILD, get_member=members.get)
     for ident in XP:
         member = MagicMock(spec=discord.Member)
-        member.id, member.guild, member.bot, member.joined_at = ident, guild, False, JOINED
+        member.id, member.guild, member.bot, member.joined_at = ident, guild, ident == 6, JOINED
         member.display_name = f"Player {ident}"
         members[ident] = member
+    del members[7]
 
     async def manage(*, actor_id, **_):
-        return {"level": 3, "totalXp": XP[actor_id], "currentLevelXp": 0, "xpToNextLevel": 10}
+        return {"level": 3 if actor_id != 1 else 2, "totalXp": XP[actor_id], "currentLevelXp": 0, "xpToNextLevel": 10}
     exposes = [SimpleNamespace(id=x) for x in ui.CONTRACTS]
     manifest = SimpleNamespace(management_apis=SimpleNamespace(exposes=exposes))
     runtime = SimpleNamespace(
@@ -46,8 +50,12 @@ def build(case):
     return SimpleNamespace(guild=guild, members=members, runtime=runtime, settings=settings)
 
 
+async def public(server):
+    return (await board.Leaderboard(server.runtime).public(server.runtime, server.guild))["entries"]
+
+
 async def names(server):
-    return [row["name"] for row in await board.read(server.runtime, server.guild)]
+    return [row["name"] for row in await public(server)]
 
 
 def interaction(server, ident=1):
@@ -60,29 +68,63 @@ class WebsiteLeaderboardTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.server = build(self)
 
-    async def test_nobody_is_listed_without_consent(self):
-        server = self.server
-        self.assertEqual(await names(server), [])
-        server.runtime.call_management.assert_not_awaited()
+    async def test_everyone_with_xp_has_a_place_without_a_name(self):
+        self.assertEqual(await public(self.server), [
+            {"place": 1, "name": None, "rank": "Bronze", "level": 3},
+            {"place": 2, "name": None, "rank": "Bronze", "level": 3},
+            {"place": 2, "name": None, "rank": "Bronze", "level": 3},
+            {"place": 4, "name": None, "rank": None, "level": 2}])
 
-    async def test_consenting_members_are_sorted_without_ids(self):
+    async def test_consent_adds_name_and_xp_and_nothing_else(self):
         server = self.server
+        consent.set_consent(consent.LEADERBOARD, server.members[2], True)
+        first, *others = await public(server)
+        # The website before this list needs totalXp in every named row.
+        self.assertEqual(first, {"place": 1, "name": "Player 2", "rank": "Bronze", "level": 3, "totalXp": 900})
+        self.assertTrue(all(set(row) == {"place", "name", "rank", "level"} for row in others))
+
+    async def test_more_than_100_members(self):
+        server = self.server
+        for ident in range(100, 250):
+            member = MagicMock(spec=discord.Member)
+            member.id, member.bot, member.display_name = ident, False, f"Player {ident}"
+            server.members[ident] = member
+        with patch.object(website_achievements, "member_states", lambda _: [(ident, {}) for ident in range(100, 250)]), \
+                patch.dict(XP, {ident: ident for ident in range(100, 250)}):
+            rows = await public(server)
+        self.assertEqual([row["place"] for row in rows], list(range(1, 151)))
+
+    async def test_signed_in_members_see_names_unless_hidden_at_once(self):
+        server, viewer = self.server, self.server.members[1]
+        shared = board.Leaderboard(server.runtime)
+        body = await shared.read(server.guild, viewer, None)
+        self.assertEqual((body["visible"], body["place"]), (True, 4))
+        self.assertEqual(body["entries"][0], {"place": 1, "name": "Player 2", "rank": "Bronze", "level": 3, "isMe": False})
+        calls = server.runtime.call_management.await_count
         for ident in (1, 2):
-            consent.set_consent(consent.LEADERBOARD, server.members[ident], True)
-        body = await public_api.leaderboard(server.runtime, server.guild)
-        self.assertEqual(body, {"entries": [
-            {"name": "Player 2", "level": 3, "rank": None, "totalXp": 900},
-            {"name": "Player 1", "level": 3, "rank": None, "totalXp": 500}]})
+            consent.set_consent(consent.CARD_HIDDEN, server.members[ident], True)
+        body = await shared.read(server.guild, viewer, None)
+        self.assertFalse(body["visible"])
+        self.assertEqual([row["name"] for row in body["entries"]], [None, "Player 3", "Player 4", "Player 1"])
+        self.assertEqual([row["isMe"] for row in body["entries"]], [False, False, False, True])
+        self.assertNotIn("totalXp", str(body))
+        await shared.public(server.runtime, server.guild)
+        self.assertEqual(server.runtime.call_management.await_count, calls, "one list for every viewer and page")
+
+    async def test_without_xp_there_is_no_place(self):
+        body = await board.Leaderboard(self.server.runtime).read(self.server.guild, self.server.members[5], None)
+        self.assertEqual((body["visible"], body["place"], len(body["entries"])), (True, None, 4))
 
     async def test_withdrawing_and_leaving_end_the_consent(self):
         server = self.server
-        for ident in XP:
+        for ident in (1, 2, 3, 4):
             consent.set_consent(consent.LEADERBOARD, server.members[ident], True)
         consent.set_consent(consent.LEADERBOARD, server.members[1], False)
         del server.members[2]
-        self.assertEqual(await names(server), ["Player 3"])
+        consent.forget(GUILD, 4)
+        self.assertEqual(await names(server), ["Player 3", None, None])
         consent.forget(GUILD, 3)
-        self.assertEqual(await names(server), [])
+        self.assertEqual(await names(server), [None, None, None])
 
     async def test_a_rejoin_needs_new_consent(self):
         server = self.server
@@ -90,13 +132,13 @@ class WebsiteLeaderboardTests(unittest.IsolatedAsyncioTestCase):
         consent.set_consent(consent.LEADERBOARD, member, True)
         member.joined_at = datetime(2026, 6, 1, tzinfo=timezone.utc)
         self.assertFalse(consent.given(consent.LEADERBOARD, member))
-        self.assertEqual(await names(server), [])
+        self.assertEqual(await names(server), [None] * 4)
 
     async def test_disabled_progression_is_an_error_not_an_empty_board(self):
         server = self.server
         server.runtime.status.return_value.running = False
         with self.assertRaises(LookupError):
-            await board.read(server.runtime, server.guild)
+            await public(server)
 
     async def test_member_agrees_only_after_confirming(self):
         server = self.server
@@ -105,7 +147,8 @@ class WebsiteLeaderboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(view.website.label, "Show Me on the Website")
         await view.website.callback(actor)
         sent = actor.edit_original_response.await_args.kwargs
-        self.assertIn("Everyone on the internet", sent["embed"].description)
+        self.assertIn("everyone on the internet", sent["embed"].description)
+        self.assertIn("**Under 16?** A parent has to agree first.", sent["embed"].description)
         self.assertFalse(consent.given(consent.LEADERBOARD, actor.user))
         await sent["view"].confirm.callback(actor)
         self.assertTrue(consent.given(consent.LEADERBOARD, actor.user))

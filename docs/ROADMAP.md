@@ -75,6 +75,10 @@ with others, events/LFG, first game, boosting).
 | Tooling | Feature self-test stage 2: active journeys for test accounts | — | Planned | After Events V2 |
 | UX | **Admin UX simplification** step 2 (owner choice 2026-12-21): **Update Server** for the owner, Back on every sub-screen, consistent button words ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | this PR | In develop | Short Staging look; then status per area and dead paths |
 
+### Waiting for the notice to members
+
+- **Leaderboard of all members for the website** (website project 2026-12-25): everyone with XP by place, rank and level, names on the public page only by own choice, for signed-in members unless hidden ([API](public-api.md)). Built. Order: 1. notice to the members (the website project drafts it, the owner approves), 2. about a week later the bot release, 3. right after it the website. **In no release before step 1.**
+
 ### In develop (next release)
 
 - **Minigame achievements** (owner 2026-12-24): 15 for Counting and Monster Hunt, 12 hidden, plus the share of members per achievement for the website ([list](MINIGAMES.md#achievements)). More follow as the server grows. Next: Apply Template on Staging, then the website page in the web project.
@@ -181,7 +185,7 @@ Owner idea 2026-12-24, using the removed level cap: the 100 members with the mos
 - **Built 2026-12-24, Staging check open.** Button **Top 100 Legends** under `#xp-progression` and in My Progression, which also shows a Legend their own place. Host-only, no database migration.
 - Calculated from the stored XP, always current. No Discord role.
 - Reaching Legend is the condition, so the list may be shorter than 100, and is empty until someone gets there.
-- Every Legend is on it. It shows names and levels, not XP. The website leaderboard stays opt-in; member cards do not show XP or ranks.
+- Every Legend is on it. It shows names and levels, not XP. On the website leaderboard names are opt-in; member cards do not show XP or ranks.
 - Details: [progression.md](skills/progression.md#top-100-legends).
 
 ## Languages and game on events

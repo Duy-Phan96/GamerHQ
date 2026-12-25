@@ -81,11 +81,6 @@ async def games(runtime, guild):
                       for row in db.get_selector_games()]}
 
 
-async def leaderboard(runtime, guild):
-    """Only members who agreed to appear on the public website."""
-    return {"entries": await website_leaderboard.read(runtime, guild)}
-
-
 async def streamers(runtime, guild):
     """Only streamer cards whose streamers agreed to appear on the public website."""
     return {"streamers": streamer_area.website_streamers(guild)}
@@ -106,7 +101,7 @@ async def pulse(runtime, guild):
     return await website_pulse.read(runtime, guild)
 
 
-ROUTES = {"/public/v1/achievements": achievements, "/public/v1/events": events, "/public/v1/games": games, "/public/v1/leaderboard": leaderboard,
+ROUTES = {"/public/v1/achievements": achievements, "/public/v1/events": events, "/public/v1/games": games,
           "/public/v1/streamers": streamers, "/public/v1/news": news,
           "/public/v1/pulse": pulse}
 
@@ -245,13 +240,14 @@ def create_public_api_app(*, bot, skill_runtime, guild_id, secret, client_id="",
         raise ValueError("The public API secret must be at least 32 characters.")
     app = web.Application(middlewares=[_authenticate], client_max_size=16_384)
     app["secret"] = secret
-    for path, source in ROUTES.items():
+    board = website_leaderboard.Leaderboard(skill_runtime)
+    for path, source in {**ROUTES, "/public/v1/leaderboard": board.public}.items():
         app.router.add_get(path, _Reader(bot, skill_runtime, guild_id, source))
     if client_id:
         app.router.add_get("/public/v1/me", _member_reader(bot, skill_runtime, guild_id, client_id))
         if member_writes:
             from hosts.gamerhq import member_api
-            member_api.add_routes(app, bot=bot, guild_id=guild_id, client_id=client_id)
+            member_api.add_routes(app, bot=bot, guild_id=guild_id, client_id=client_id, leaderboard=board)
     return app
 
 

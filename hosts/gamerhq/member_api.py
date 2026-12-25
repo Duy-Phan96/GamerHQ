@@ -168,7 +168,7 @@ async def _json(request):
         raise _invalid() from None
 
 
-def add_routes(app, *, bot, guild_id, client_id):
+def add_routes(app, *, bot, guild_id, client_id, leaderboard):
     limit = _Limit()
 
     def route(action, *, write):
@@ -217,6 +217,7 @@ def add_routes(app, *, bot, guild_id, client_id):
     app.router.add_get("/public/v1/me/dailies", route(dailies, write=False))
     app.router.add_get("/public/v1/me/xp-history", route(history, write=False))
     app.router.add_get("/public/v1/me/legends", route(member_legends.Legends(bot).read, write=False))
+    app.router.add_get("/public/v1/me/leaderboard", route(leaderboard.read, write=False))
     app.router.add_get("/public/v1/me/streamer-card", route(member_streamer.read, write=False))
     cards = member_cards.Cards(bot)
     app.router.add_get("/public/v1/me/members", route(cards.read, write=False))
