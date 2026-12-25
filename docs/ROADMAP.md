@@ -211,7 +211,7 @@ Owner idea 2026-12-24: a new category **MINIGAMES** with small games. Details: [
 - **Counting** (live with RC59): members count up together in `#counting`. A wrong number, the same number from a second member or the same member twice in a row starts over at 0. The bot joins in at 3 random times a day.
 - **Counting feedback** (owner 2026-12-24, live with RC60): no fixed end and no gift in the text ("Let's see how far we can get"), the second of two same numbers is a mistake, and the rules are posted again once a day.
 - Needs **Message Content Intent** in the Developer Portal, for the Staging and the Production bot, before the update starts.
-- **Monster Hunt** (owner 2026-12-24, live with RC62): members beat monster cards (rank F to SSS) together in `#monster-hunt`, one hit every 2 hours; everyone who took part gets XP. Since RC65 a monster leaves after 2 to 3 hours.
+- **Monster Hunt** (owner 2026-12-24, live with RC62): members beat monster cards (rank F to SSS) together in `#monster-hunt`, one hit every hour (2 hours until RC67); everyone who took part gets XP. Since RC65 a monster leaves after 2 to 3 hours.
 - **Coin & Dice** (owner 2026-12-24, live with RC63): `#coin-and-dice` with buttons to flip a coin and roll one or two dice, just for fun without XP. Read-only channel; only the member sees the result and can share it with date and time.
 - **Minigame achievements** (owner 2026-12-24, live with RC65): 15 for Counting and Monster Hunt, 12 hidden ([list](MINIGAMES.md#achievements)). More follow as the server grows. Next: the website page in the web project.
 - **Luck game** (slots or something to pull): only an idea, rules and rewards open. Not built.

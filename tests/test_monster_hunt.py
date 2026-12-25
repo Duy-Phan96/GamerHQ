@@ -121,14 +121,14 @@ class RulesTests(Base):
         self.assertEqual([hunt.damage_range(hunt.rank_step(ladder, roles)) for roles in (set(), {11, 12}, {13}, {13, 14})],
                          [(1, 6), (1, 6), (2, 7), (3, 8)])
 
-    def test_two_hours_between_hits_also_for_the_next_monster(self):
+    def test_one_hour_between_hits_also_for_the_next_monster(self):
         state = self.monster(hp=1)
         self.assertEqual(hunt.strike(state, 7, 0, NOW)[0], hunt.DEFEATED)
         self.assertEqual(hunt.strike(state, 8, 0, NOW), (hunt.NO_MONSTER, state['next_at']))
         self.assertTrue(NOW + 600 <= state['next_at'] <= NOW + 3600)
         hunt.appear(state, NOW + 3600)
-        self.assertEqual(hunt.strike(state, 7, 0, NOW + 3600), (hunt.RESTING, NOW + 7200))
-        self.assertIn(hunt.strike(state, 7, 0, NOW + 7200)[0], (hunt.HIT, hunt.DEFEATED))
+        self.assertEqual(hunt.strike(state, 7, 0, NOW + 1800), (hunt.RESTING, NOW + 3600))
+        self.assertIn(hunt.strike(state, 7, 0, NOW + 3600)[0], (hunt.HIT, hunt.DEFEATED))
 
     def test_unknown_stored_monster_is_dropped(self):
         self.monster(key='removed')
