@@ -260,7 +260,7 @@ Owner decision 2026-12-22 ([concept](https://claude.ai/artifact/5fP8HG5AYo2WYdja
 
 Owner idea 2026-12-25. Nothing is built yet; the first two open points need the owner.
 
-Owner decision 2026-12-25: GamerHQ itself gives the member a 10 € voucher after an electricity contract is concluded. Proposed handling: the member uses the existing private electricity ticket, and the team sends the voucher there by hand once the contract is confirmed.
+Owner decision 2026-12-25: GamerHQ itself gives the member a 10 € voucher after an electricity contract is concluded. Proposed handling: the member uses the existing private electricity ticket, and the team sends the voucher there by hand. Owner decision: only after GamerHQ has received the commission, which can take about a month after the contract is concluded. The post must say so.
 
 | Today | Plan |
 | --- | --- |
