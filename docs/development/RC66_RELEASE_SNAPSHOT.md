@@ -31,8 +31,8 @@ GitHub → Actions → **Production - Release 1.0.0-beta.2-rc66** → **Review d
 
 ## Manual acceptance
 
-- [ ] Staging: `#donations` text
-- [ ] Staging website: My GamerHQ and the Top 100
+- [x] Staging: `#donations` text (`6780cecf`)
+- [x] Staging website: My GamerHQ, public leaderboard, member card and achievements (`a907378b`). Automated tests only: `/me/leaderboard`, `hosts` and `playerNames`, not shown on the website yet
 - [ ] `RELEASE_RESULT ACTIVE`
 - [ ] Production: `#donations`, announcement preview, Self-Test
 
