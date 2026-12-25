@@ -46,7 +46,7 @@ async def candidates(channel, *, content, recover_match=None, require_complete=T
     return sorted((m for m in found.values()
                    if m.author.id == channel.guild.me.id
                    and m.type == discord.MessageType.default
-                   and (canonical_equal(m.content, content) or (recover_match and recover_match(m)))), key=lambda m: m.id)
+                   and ((content is not None and canonical_equal(m.content, content)) or (recover_match and recover_match(m)))), key=lambda m: m.id)
 
 
 def runtime_reference_locations(resource_id, key, *, equivalent_keys=(), limit=1, localized_channel_guild=None):

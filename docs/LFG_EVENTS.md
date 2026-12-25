@@ -66,10 +66,13 @@ sync with a running Event Manager the bot creates the channel in the mapped EVEN
 category, or adopts one of that name there (stored as `managed_channel:<guild>:event-calendar`;
 two channels or one outside EVENTS stop with a manual-review reason, nothing is created).
 The message lists every scheduled/active session of active public events for the next
-14 days, grouped by day in server time; each line shows the start as `<t:…:t>` (member's
-own time zone), 🏆 official / 🎥 streamer slot / 🔁 recurring, host, players and a
-**Join** link to the public card. It syncs in the 30-second card loop and only edits the
-message when the text changed (digest `event_calendar_digest:<guild>`). Mentions never ping.
+14 days, grouped by day in server time. Since 2026-12-25 it is a layout message (Discord
+Components V2): each event shows its title, then start as `<t:…:t>` (member's own time zone),
+game and language flags, and in small print host, players, 🏆 official / 🎥 streamer / 🔁 weekly.
+A **Details** button next to it opens the public card, where members join. At least nine events
+fit (40 components per message); the rest becomes "…and N more in #events". The old text
+message is edited in place. It syncs in the 30-second card loop and only edits the
+message when the content changed (digest `event_calendar_digest:<guild>`). Mentions never ping.
 `#streamer-schedule` stays the weekly streamer view.
 
 **Discord server events (2026-12-21).** `services/discord_scheduled_events.py` mirrors every

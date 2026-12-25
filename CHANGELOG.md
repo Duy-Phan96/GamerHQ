@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Clearer event calendar** (owner 2026-12-25): `#event-calendar` shows each event as its own block: title first, then time, game and language, with host, players and type in small print. A **Details** button opens the event card instead of the old **Join** link, which never joined directly. The bot changes the existing message by itself. Host-only, no role or channel change, no database migration. See `docs/LFG_EVENTS.md`.
+
 ## [1.0.0-beta.2-rc66] - 2026-12-25
 
 Host-only on the RC65 image; Skills unchanged. Contains all of `develop`.
