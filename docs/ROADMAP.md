@@ -77,6 +77,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **My GamerHQ loads faster** (website project 2026-12-25, release after RC65): fewer Discord questions per page view, same answers ([details](public-api.md#member-profile)). Next: the website project measures again once it is live.
 - **Minigame achievements** (owner 2026-12-24): 15 for Counting and Monster Hunt, 12 hidden, plus the share of members per achievement for the website ([list](MINIGAMES.md#achievements)). More follow as the server grows. Next: Apply Template on Staging, then the website page in the web project.
 - **One announcement for the releases of 2026-12-24** (owner): RC57 to RC64 together in the evening.
 - **What each chat is for** (owner 2026-12-24): `#guide`, `#faq`, the Get Started tour and the daily `#gaming-chat` post explain `#general`, `#gaming-chat` and the game channels with their automatic updates. After RC64; short Staging look at the texts.

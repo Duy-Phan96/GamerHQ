@@ -25,12 +25,13 @@ class MemberAchievementTests(unittest.IsolatedAsyncioTestCase):
     async def open_client(self, **switches):
         async def page(**call):
             if call["contract_id"] == progression_ranks.GET_CONFIG_API:
+                self.counted += 1
                 return {"config": {"achievements": [dict(item, id=item["name"], enabled=True) for item in ITEMS]}}
             self.calls.append(call)
             number = call["payload"]["page"]
             return {"page": number, "pageCount": 3, "catalogCount": 2, "earnedCount": 1, "hiddenLockedCount": 1,
                     "entries": [ITEMS[number]]}
-        self.calls = []
+        self.calls, self.counted = [], 0
         self.guild.members = [SimpleNamespace(id=ident, bot=False) for ident in (self.member.id, 1, 2)]
         with db.connect() as conn:
             conn.execute("INSERT INTO skill_storage VALUES(?,'progression',?,?,1)", (
@@ -59,6 +60,13 @@ class MemberAchievementTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((first["percent"], second["percent"]), (33.3, 0.0))
         self.assertEqual({call["actor_id"] for call in self.calls}, {self.member.id})
         self.assertNotIn("Secret", await response.text())
+
+    async def test_large_pages_and_shares_counted_once_a_minute(self):
+        for _ in range(2):
+            self.assertEqual((await self.call("GET", "achievements")).status, 200)
+        self.assertEqual([call["payload"]["page"] for call in self.calls], [0, 1, 2] * 2)
+        self.assertEqual({call["payload"]["pageSize"] for call in self.calls}, {25})
+        self.assertEqual(self.counted, 1)
 
     async def test_unavailable_while_progression_is_off(self):
         self.state.enabled = False
