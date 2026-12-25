@@ -1,6 +1,7 @@
 """The website API is read-only, authenticated and returns only public fields."""
 import json
 import time
+import asyncio
 import unittest
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -205,6 +206,51 @@ class MemberProgressTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await self.me()).status, 403)
         self.assertEqual((await self.me(token="")).status, 403)
         self.runtime.call_management.assert_not_awaited()
+
+    async def test_one_page_view_asks_discord_once_per_sign_in(self):
+        answers = await asyncio.gather(*(self.me() for _ in range(5)))
+        self.assertEqual([answer.status for answer in answers], [200] * 5)
+        await self.me()
+        self.assertEqual(self.tokens, ["Bearer member-token"])
+        self.answer[1]["user"]["id"] = "888"
+        self.assertEqual(await (await self.me(token="other-token")).json(), {"member": False})
+        self.assertEqual((await (await self.me()).json())["level"], 3)
+
+    async def test_refused_and_failed_sign_ins_are_asked_again(self):
+        good, self.answer = self.answer, (401, {})
+        self.assertEqual((await self.me()).status, 403)
+        self.answer = (500, {})
+        with self.assertLogs(public_api.log, "WARNING"):
+            self.assertEqual((await self.me()).status, 503)
+        self.answer = good
+        self.assertEqual((await self.me()).status, 200)
+        self.assertEqual(len(self.tokens), 3)
+
+    async def test_sign_in_is_forgotten_after_a_minute_or_when_a_change_finds_it_ended(self):
+        sign_ins = public_api.SignIns(self.CLIENT)
+        good = self.answer
+        with patch.object(public_api.time, "monotonic", return_value=1000.0) as clock:
+            self.assertEqual(await sign_ins.user_id("member-token"), 777)
+            self.assertNotIn("member-token", repr(sign_ins.known))
+            self.answer = (401, {})
+            self.assertEqual(await sign_ins.user_id("member-token"), 777)
+            clock.return_value += public_api.SIGN_IN_SECONDS
+            self.assertIsNone(await sign_ins.user_id("member-token"))
+            self.answer = good
+            self.assertEqual(await sign_ins.user_id("member-token"), 777)
+            self.answer = (401, {})
+            self.assertIsNone(await sign_ins.user_id("member-token", fresh=True))
+            self.assertIsNone(await sign_ins.user_id("member-token"))
+        self.assertEqual((sign_ins.known, sign_ins.asking), ({}, {}))
+
+    async def test_a_visitor_who_leaves_does_not_cancel_the_others(self):
+        sign_ins = public_api.SignIns(self.CLIENT)
+        first = asyncio.create_task(sign_ins.user_id("member-token"))
+        second = asyncio.create_task(sign_ins.user_id("member-token"))
+        await asyncio.sleep(0)
+        first.cancel()
+        self.assertEqual(await second, 777)
+        self.assertEqual(self.tokens, ["Bearer member-token"])
 
     async def test_website_secret_is_checked_before_discord_is_asked(self):
         self.assertEqual((await self.me(secret="wrong")).status, 401)

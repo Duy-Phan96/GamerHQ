@@ -78,7 +78,8 @@ A member can have several platforms and games, so the numbers do not add up to `
 **My Progression**. Also needs `X-Discord-Access-Token`, the token from the member's
 sign-in on the website (scope `identify`). The bot asks Discord whose token it is and
 refuses tokens of other applications. There is no way to ask for another member, and
-the website secret alone reads nobody's progress. Not cached.
+the website secret alone reads nobody's progress. The numbers are not cached; a confirmed
+sign-in is remembered for 60 seconds (by a hash of the token, in memory only).
 
 ```json
 {
@@ -159,6 +160,10 @@ buttons, so roles, member card and game chats follow as usual. Members who have 
 accepted the server rules, or are timed out, are refused as in Discord. At most 20 changes
 per member and minute.
 
+Reads use a sign-in Discord confirmed within the last 60 seconds and the bot's live member list.
+Every change asks Discord again for both, and so do the member's reads in the 10 seconds after it,
+so a reload right after saving shows the new choice.
+
 | Route | Body | Same as in Discord |
 | --- | --- | --- |
 | `GET /public/v1/me/profile` | | Current choices: `games` (with `url`, the game's own channel if the member can open it, otherwise `null`), `groups` (platforms, hobbies, notifications, content, age, gender), `texts`, `leaderboard` |
@@ -235,7 +240,7 @@ Discord (`hosts/gamerhq/member_achievements.py`): `{"total", "earned", "hidden",
 [{"name", "description", "kind", "category", "unlocked", "times", "percent", "progress", "unlockedAt"}]}`.
 `hidden` only counts the undiscovered hidden ones; their names are never sent. `progress` is
 `{"current", "target"}` for a locked achievement with a counter, otherwise `null`. `percent` is the
-share of current members without bots who have it, or `null` if it is not known. `unlockedAt` is the
+share of current members without bots who have it, or `null` if it is not known; it can be a minute old. `unlockedAt` is the
 UTC time of the first unlock, or `null` when it is locked or older than the stored dates.
 
 ### Dailies and XP history

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **My GamerHQ loads faster** (website project 2026-12-25): the bot asked Discord twice for every part of the page. Reads now remember a confirmed sign-in for 60 seconds and use the bot's live member list; changes still ask Discord each time. The own achievements need fewer steps, and their percentages are counted at most once a minute. The answers keep their fields. Host-only, no role or channel change, no database migration. See `docs/public-api.md`.
+
 ## [1.0.0-beta.2-rc65] - 2026-12-25
 
 Host-only on the RC64 image; Skills unchanged. Contains all of `develop`.
