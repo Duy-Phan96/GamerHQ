@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-25 · Production `1.0.0-beta.2-rc67` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-25 · Production `1.0.0-beta.2-rc68` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC68 `1.0.0-beta.2-rc68` | 2026-12-25 | DEALS & SHOPPING by topic, **Get Link** and `/roll` for Coin & Dice, a monster hit every hour, number of hidden achievements and a private message for a find, readable event chat descriptions, achievement list for the website | Host-only on RC67, **Apply Template** needed; [snapshot](development/RC68_RELEASE_SNAPSHOT.md) |
 | RC67 `1.0.0-beta.2-rc67` | 2026-12-25 | Clearer `#event-calendar` with a **Details** button per event; event chats accept a readable description (written by the next release) | Host-only on RC66; [snapshot](development/RC67_RELEASE_SNAPSHOT.md) |
 | RC66 `1.0.0-beta.2-rc66` | 2026-12-25 | Website: My GamerHQ loads faster, Top 100 for signed-in members, event hosts and players; clearer `#donations` text | Host-only on RC65; [snapshot](development/RC66_RELEASE_SNAPSHOT.md) |
 | RC65 `1.0.0-beta.2-rc65` | 2026-12-25 | 🗳️ Game Night Vote in `#discussions`, **Follow us** buttons, monsters leave after 2 to 3 hours with a countdown, 15 minigame achievements, `#guide` explains each chat | Host-only on RC64; [snapshot](development/RC65_RELEASE_SNAPSHOT.md) |
@@ -80,9 +81,9 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **Number of hidden achievements** (owner 2026-12-25): shown at the top of the list in `#xp-progression`, without naming any. Whoever finds one gets a direct message ([details](MINIGAMES.md#achievements)).
-- **Achievement list for the website** (owner 2026-12-25): the public API lists all visible achievements, so an achievement on the website can lead to the full list. Next: Staging, then the page in the web project.
-- **Readable description in event chats** (found by the owner 2026-12-25): private event chats show an internal marker as their description. Step 1 is live with RC67; step 2 writes the text ([details](LFG_EVENTS.md#description-of-the-private-event-chats)).
+- **Number of hidden achievements** (owner 2026-12-25, live with RC68): shown at the top of the list in `#xp-progression`, without naming any. Whoever finds one gets a direct message ([details](MINIGAMES.md#achievements)).
+- **Achievement list for the website** (owner 2026-12-25, live with RC68): the public API lists all visible achievements, so an achievement on the website can lead to the full list. Next: the page in the web project.
+- **Readable description in event chats** (found by the owner 2026-12-25): private event chats showed an internal marker as their description. Live with RC68 ([details](LFG_EVENTS.md#description-of-the-private-event-chats)).
 - **Clearer event calendar** (owner 2026-12-25, live with RC67): one block per event with a **Details** button ([details](LFG_EVENTS.md#event-calendar)).
 - **Top 100 for the website** (owner 2026-12-25): the 100 members with the most XP, whatever their rank. The public page lists only members who agreed, signed-in members see everyone who did not hide themselves ([API](public-api.md)). Bot release first, then the website.
 - **My GamerHQ loads faster** (website project 2026-12-25, live with RC66): fewer Discord questions per page view, same answers ([details](public-api.md#member-profile)). Next: the website project measures again once it is live.
