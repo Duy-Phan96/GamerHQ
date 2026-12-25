@@ -116,6 +116,20 @@ class DealsAreaTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Missing Permissions', failed[0])
         self.assertTrue(all(support.resource(self.guild, name).messages for name in support.AMAZON_BOARDS))
 
+    async def test_failed_run_keeps_apply_template_available(self):
+        await self.apply()
+        self.assertEqual(deals.pending(self.guild), [])
+        support.resource(self.guild, 'tech-deals').overwrites.pop(self.members['amazon'], None)
+        board = support.resource(self.guild, 'setup-deals')
+        board.messages.clear()
+        db.set_setting(support.message_key(self.guild, 'setup_deals'), '')
+        with db.connect() as conn:
+            conn.execute('DELETE FROM managed_message_content WHERE setting_key=?', (support.message_key(self.guild, 'setup_deals'),))
+        self.assertEqual(deals.pending(self.guild), ['Deals: post the text in #🪑・setup-deals',
+                                                     'Deals: set the Amazon bot access'])
+        self.assertEqual((await self.apply())[1], [])
+        self.assertEqual(deals.pending(self.guild), [])
+
     def test_old_and_new_names_are_the_same_resource(self):
         for name, label in support.PARTNER_CHANNELS.items():
             self.assertEqual(onboarding.alias(label), name)
