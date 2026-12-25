@@ -28,6 +28,13 @@ def _current(guild, record):
     return member if record["membership_epoch"] == directory.membership_epoch(member) else None
 
 
+def shown(guild):
+    """(card, member) for every posted card whose member did not hide it on the website."""
+    hidden = {member.id for member in website_consent.members(website_consent.CARD_HIDDEN, guild)}
+    found = ((record, _current(guild, record)) for record in store.published(guild.id))
+    return [(record, member) for record, member in found if member is not None and member.id not in hidden]
+
+
 def _platforms(guild):
     found = []
     for option in ROLE_GROUPS["🖥️ Platform"]:
@@ -58,12 +65,8 @@ class Cards:
         names = {game["id"]: game["name"] for game in selectable}
         looking = looking_now.current(guild)
         platforms = _platforms(guild)
-        hidden = {member.id for member in website_consent.members(website_consent.CARD_HIDDEN, guild)}
         cards = []
-        for record in store.published(guild.id):
-            member = _current(guild, record)
-            if member is None or member.id in hidden:
-                continue
+        for record, member in shown(guild):
             held = {role.id for role in member.roles}
             rank = next((rank.name for rank in reversed(ladder) if rank.role_id in held), None)
             game_id, until = looking.get(member.id, (None, 0))

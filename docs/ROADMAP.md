@@ -82,6 +82,7 @@ with others, events/LFG, first game, boosting).
 - **Default channels for new members** (found with RC59 on Production 2026-12-24): Apply Template could not add `#counting`. Causes found: on Staging a default channel hidden from @everyone, on Production a game answer in the onboarding questions with a deleted role. Fixed with RC61; check on Production after Apply Template.
 - **Top 100 Legends for the app** (app project 2026-12-24): the public API returns the list since RC62; the app still has to show it.
 - **Community numbers for the website** (website project 2026-12-24): live with RC64, `GET /public/v1/pulse` gives voice hours, achievements and events of the last 7 days and the most chosen games. Online members are left out, the bot has no presence permission.
+- **Event filter by host and players for the website** (website project 2026-12-25, release after RC65): `GET /public/v1/me/events` adds the names of hosts and of players with a visible member card, only for signed-in members ([API](public-api.md#member-events)).
 
 ### Shipped in RC38 (2026-12-20)
 

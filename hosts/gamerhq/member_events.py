@@ -11,7 +11,8 @@ import logging
 import time
 from types import SimpleNamespace
 
-from services import event_calendar, event_languages, event_reminders, public_event_cards
+from services import event_calendar, event_cohosts, event_languages, event_reminders, public_event_cards
+from hosts.gamerhq import member_cards
 from hosts.gamerhq.public_api import Refused, _iso
 
 log = logging.getLogger(__name__)
@@ -48,8 +49,22 @@ def _parts(member, event, row):
     return belongs, joined
 
 
-def _sessions(guild, member, snapshot):
-    """Open public sessions and the member's own ones. Other private events are left out."""
+def _hosts(guild, event):
+    """Display names of the people named as hosts on the event card, the organizer first."""
+    ids = event_cohosts.ordered(event.get("ownerId"), event_cohosts.get(guild.id, event["id"]))
+    return [member.display_name for member in (guild.get_member(int(ident)) for ident in ids) if member is not None]
+
+
+def _player_names(event, row, visible):
+    """Display names of the players whose member card is visible on the website."""
+    return sorted((member.display_name for member in visible if _parts(member, event, row)[1]), key=str.casefold)
+
+
+def _sessions(guild, member, snapshot, *, visible=()):
+    """Open public sessions and the member's own ones. Other private events are left out.
+
+    ``visible`` are the members whose names may be shown as players.
+    """
     now = time.time()
     events = {event["id"]: event for event in snapshot["events"]}
     found = []
@@ -77,6 +92,8 @@ def _sessions(guild, member, snapshot):
             "languages": list(event_languages.for_state(guild.id, event)),
             "description": str(config.get("description") or "")[:500],
             "players": players,
+            "playerNames": _player_names(event, row, visible),
+            "hosts": _hosts(guild, event),
             "capacity": capacity,
             "recurring": config.get("kind") != "once",
             "official": official,
@@ -137,7 +154,8 @@ def actions(bot):
         invitations = (await call(caller, "invitations", {}))["invitations"] if supports_attendance(caller) else []
         return {
             "available": True,
-            "sessions": _sessions(guild, member, snapshot),
+            # Not cached: hiding a card takes effect at once.
+            "sessions": _sessions(guild, member, snapshot, visible=[person for _, person in member_cards.shown(guild)]),
             "invitations": [{"event": item["eventId"], "revision": item["revision"], "title": str(item["name"])[:100],
                              "needsApplication": item.get("participationMode") == "application_required"}
                             for item in invitations],
