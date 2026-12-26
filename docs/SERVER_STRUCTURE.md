@@ -250,7 +250,7 @@ Part of the server template (blueprint). **Apply Template** creates the category
 
 | Channel | Content (one bot message, `services/support_area.py`) |
 | --- | --- |
-| `💎・server-boosters` | Live boost count, "help us hit 14 boosts" (Level 3 = custom invite link), rewards: 2,500 XP per boost, VIP role while boosting, achievement |
+| `💎・server-boosters` | Boost goals (7 = Level 2, game icons on game roles; 14 = Level 3, custom invite link), live boost count, rewards: 2,500 XP per boost, VIP role while boosting, achievement |
 | `🗳️・vote-for-gamerhq` (key `server-promotion`) | Vote for GamerHQ on server lists; link buttons from `data/support/links.json` (`promotion`). **Follow us** from `data/support/gamerhq_channels.json`, hidden while empty |
 | `💝・donations` | Donation buttons from `data/support/links.json` (`donations`); says "not open yet" while empty |
 

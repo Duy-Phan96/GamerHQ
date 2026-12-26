@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Boost goals with their reason** (owner 2026-12-26): `#server-boosters` now lists what each goal is for: 7 boosts for game icons on the game roles, 14 boosts for GamerHQ's own invite link. Reached goals get a ✅. The bot updates the message at its next start. Host-only, no role or channel change, no database migration. See `docs/SUPPORT_AREA.md`.
 - **Private message for a hidden find** (owner 2026-12-25): whoever discovers a hidden achievement gets a direct message with its name and XP, once per achievement. Members with closed direct messages still see it in **My Achievements**. Host-only, no role or channel change, no database migration.
 - **Number of hidden achievements** (owner 2026-12-25): the list in `#xp-progression` says how many hidden achievements there are, never which. Updates by itself at the next start. Host-only, no role or channel change, no database migration.
 - **Achievement list for the website** (owner 2026-12-25): `GET /public/v1/achievements` also lists every visible achievement with description, category, XP and the percent of members who have it. Hidden ones stay out of that list. Host-only, no role or channel change, no database migration. See `docs/public-api.md`.
