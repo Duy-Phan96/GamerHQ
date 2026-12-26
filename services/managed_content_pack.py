@@ -24,6 +24,7 @@ CHANNELS = frozenset({
     "need-support", "community-events", "looking-for-group", "create-event", "applications",
     "public-events", "bot-commands", "announcements", "general", "support-gamerhq",
     "gaming-news", "gaming-deals", "free-games", "amazon", "ai-tools", "electricity",
+    "anime-deals", "tech-deals", "setup-deals",
 })
 FIXED = {
     "rules": "rules_board", "guide": "central_guide", "suggestions-entry": "suggestions_entry",
@@ -37,6 +38,7 @@ ROLES = {
 PARTNERS = {
     "support-gamerhq": "intro", "free-games": "free_games", "amazon": "amazon",
     "electricity": "household", "gaming-deals": "instant_gaming", "ai-tools": "pixverse",
+    "anime-deals": "anime_deals", "tech-deals": "tech_deals", "setup-deals": "setup_deals",
 }
 CHANNEL_BOARDS = {"welcome", "looking-for-group", "create-event", "announcements", "general"}
 

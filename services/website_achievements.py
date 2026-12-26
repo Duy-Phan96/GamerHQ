@@ -9,6 +9,7 @@ import json
 
 from database import db, tenants
 from services import progression_ranks
+from services.progression_achievements_ui import CATEGORIES
 
 STATE = "member.v1:"
 
@@ -54,4 +55,9 @@ async def read(runtime, guild):
     found = sorted((row for row in hidden if row[2]), key=lambda row: (-row[1], row[0]["name"]))
     return {"total": len(rows), "hidden": len(hidden), "discovered": len(found),
             "discoveries": [{"name": item["name"], "xp": int(item["xp"]), "percent": percent}
-                            for item, percent, _ in found]}
+                            for item, percent, _ in found],
+            # Name, description and category read the same as in the member's own collection.
+            "achievements": [{"name": item["name"], "description": item.get("description") or "",
+                              "category": CATEGORIES.get(item.get("collectionCategory"), CATEGORIES["general"]),
+                              "xp": int(item["xp"]), "percent": percent}
+                             for item, percent, _ in rows if item.get("collectionKind") != "hidden"]}

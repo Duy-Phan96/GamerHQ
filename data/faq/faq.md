@@ -8,7 +8,7 @@
 **Can I create my own event?** Our Event Managers run the events. Suggest yours with **Create Event** in {create-event}, or vote for the next game night in {discussions}.
 **How do I earn XP?** Voice with others, events, Dailies, Say Thanks. More in {xp-progression}.
 **How do ranks work?** Your level sets your rank: Bronze, Silver, Gold, Platinum, Diamond, Master, Grandmaster, Legend. Legends compete for the **Top 100 Legends**.
-**How do I fight monsters?** Press **Hit** in {monster-hunt}, once every 2 hours. Everyone who helped gets XP.
+**How do I fight monsters?** Press **Hit** in {monster-hunt}, once every hour. Everyone who helped gets XP.
 **Can I flip a coin or roll dice?** Yes, in {coin-and-dice}.
 **Can I have a private voice room?** Join **➕ Create Voice**, then `/voice manage` → **Make Private**. Only people inside, staff and invited players see it.
 **How do I thank someone?** **Say Thanks** on their card in {membercards}, once a day per member.

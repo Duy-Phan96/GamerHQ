@@ -127,16 +127,18 @@ are not included.
 `text` is Markdown (bold, lists, links). Channel and role mentions are names, members are always
 "a member", times are UTC. A leftover `{channel-name}` in an old post becomes the name of today's channel. `id` stays the same after an edit.
 
-`GET /public/v1/achievements`: hidden achievements found so far, the most common first (`services/website_achievements.py`).
+`GET /public/v1/achievements`: all visible achievements, and the hidden ones found so far, the most common first (`services/website_achievements.py`).
 No names of members, IDs or dates (owner 2026-12-24).
 
 ```json
-{"total": 60, "hidden": 24, "discovered": 1, "discoveries": [{"name": "Lone Wolf", "xp": 25, "percent": 2.5}]}
+{"total": 60, "hidden": 24, "discovered": 1, "discoveries": [{"name": "Lone Wolf", "xp": 25, "percent": 2.5}], "achievements": [{"name": "Chatterbox", "description": "Earn chat XP 1,000 times.", "category": "Community", "xp": 150, "percent": 12.0}]}
 ```
 
 `percent` has at most one decimal and is the share of everyone on the server now, without bots, also counting people who
 never earned XP. `total` counts all achievements, `hidden` the hidden ones among them, `discovered` those a current member
-has. The other hidden ones are only counted, and the answer never says how to get one.
+has. The other hidden ones are only counted, and the answer never says how to get one. `achievements` holds the enabled ones
+that are not hidden, GamerHQ Legend included, in the order of the catalogue; hidden ones never appear there, found or not.
+`name`, `description` and `category` are the same texts as in [`/public/v1/me/achievements`](#member-achievements).
 
 `GET /public/v1/pulse`: community totals of the last 7 days (`services/website_pulse.py`). Numbers
 only, never names or IDs; bots do not count.

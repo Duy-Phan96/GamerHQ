@@ -1,0 +1,175 @@
+"""Topic deal channels, #ai-news and #random-coupons (owner 2026-12-25); no Discord login."""
+import json
+import unittest
+from unittest.mock import AsyncMock, patch
+
+import discord
+
+from database import db
+from services import amazon_integration_service as amazon
+from services import deals_area as deals
+from services import onboarding_service as onboarding
+from services import structure_adoption_service as structure
+from services import support_service as support
+from services.server_setup_service import repair_server
+import test_bot_organization as fixtures
+
+OLD = {'amazon': '🛒・amazon', 'ai-tools': '🤖・ai-tools', 'electricity': '🇩🇪・electricity'}
+
+
+class DealsAreaTests(unittest.IsolatedAsyncioTestCase):
+    setUp = fixtures.BotOrganizationTests.setUp
+
+    async def asyncSetUp(self):
+        await fixtures.BotOrganizationTests.asyncSetUp(self)
+        for patcher in (patch.object(structure, '_announce', AsyncMock()),
+                        patch.object(type(self.guild.categories[0]), 'position', 0, create=True)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        await repair_server(self.guild, self.bot)
+        for name, label in OLD.items():
+            support.resource(self.guild, name).name = label
+
+    async def apply(self):
+        changed, failed = [], []
+        await deals.ensure(self.guild, changed, failed, actor_id=7)
+        return changed, failed
+
+    async def test_renames_once_and_keeps_ids_and_pins(self):
+        ids = {name: support.resource(self.guild, name).id for name in support.PARTNER_CHANNELS}
+        pins = {name: list(support.resource(self.guild, name).messages) for name in ids}
+        self.assertEqual(sum('rename' in line for line in deals.pending(self.guild)), 3)
+        changed, failed = await self.apply()
+        self.assertEqual(failed, [])
+        self.assertEqual(len(changed), 3)
+        for name, label in support.PARTNER_CHANNELS.items():
+            channel = support.resource(self.guild, name)
+            self.assertEqual((channel.id, channel.name), (ids[name], label))
+            self.assertEqual(list(channel.messages), pins[name])
+        self.assertEqual(deals.pending(self.guild), [])
+        # Later owner changes win: the step never renames or sorts a second time.
+        support.resource(self.guild, 'ai-tools').name = '🤖・ai-tools'
+        self.assertEqual(await self.apply(), ([], []))
+        self.assertEqual(support.resource(self.guild, 'ai-tools').name, '🤖・ai-tools')
+
+    async def test_creates_new_channels_once_unless_the_owner_removed_them(self):
+        # DEALS & SHOPPING is optional: the template itself never creates these (Staging 2026-12-25).
+        for name in deals.NEW_BOARDS:
+            channel = support.resource(self.guild, name)
+            self.guild.text_channels.remove(channel)
+            db.set_setting(support.channel_key(self.guild, name), '')
+        db.set_setting(f'managed_channel_removed:{self.guild.id}:setup-deals', '1')
+        self.assertEqual([line for line in deals.pending(self.guild) if 'create' in line],
+                         ['Deals: create #🌸・anime-deals', 'Deals: create #🖥️・tech-deals'])
+        changed, failed = await self.apply()
+        self.assertEqual(failed, [])
+        self.assertEqual(sum('Created' in line for line in changed), 2)
+        for name in ('anime-deals', 'tech-deals'):
+            channel = support.resource(self.guild, name)
+            self.assertEqual(channel.name, support.PARTNER_CHANNELS[name])
+            self.assertIs(channel.overwrites_for(self.guild.default_role).send_messages, False)
+            self.assertTrue(channel.overwrites_for(self.members['amazon']).send_messages)
+            self.assertTrue(channel.messages)
+        self.assertIsNone(support.resource(self.guild, 'setup-deals'))
+        self.assertEqual(deals.pending(self.guild), [])
+        self.assertEqual(await self.apply(), ([], []))
+
+    async def test_owner_name_stays_and_adopted_old_name_is_dropped(self):
+        from services.channel_adoption_service import key, stored
+        support.resource(self.guild, 'amazon').name = '🛍️・my-shop'
+        board = support.resource(self.guild, 'electricity')
+        db.set_setting(key(self.guild, 'electricity'), json.dumps({'channel_id': board.id, 'name': board.name}))
+        self.assertEqual((await self.apply())[1], [])
+        self.assertEqual(support.resource(self.guild, 'amazon').name, '🛍️・my-shop')
+        self.assertEqual(board.name, '🎟️・random-coupons')
+        self.assertNotIn('name', stored(self.guild, 'electricity'))
+
+    async def test_amazon_bot_may_post_only_in_topic_channels(self):
+        publisher = self.members['amazon']
+        for name in support.AMAZON_BOARDS:
+            support.resource(self.guild, name).overwrites.pop(publisher, None)
+        self.assertEqual(amazon.diagnostics(self.guild)[1], 'REPAIRABLE')
+        self.assertEqual((await self.apply())[1], [])
+        self.assertEqual(amazon.diagnostics(self.guild)[1], 'PASS')
+        for name in support.PARTNER_CHANNELS:
+            allowed = support.resource(self.guild, name).overwrites_for(publisher).send_messages is True
+            self.assertEqual(allowed, name in support.AMAZON_BOARDS, name)
+
+    async def test_amazon_rights_never_name_a_right_the_host_lacks(self):
+        # Discord answers 403 otherwise (Staging 2026-12-25: bot without Administrator).
+        own = discord.Permissions(manage_channels=True, manage_roles=True, manage_messages=True)
+        support.resource(self.guild, 'tech-deals').overwrites.pop(self.members['amazon'], None)
+        with patch.object(self.guild.me, 'guild_permissions', own):
+            self.assertEqual((await self.apply())[1], [])
+            value = support.resource(self.guild, 'tech-deals').overwrites_for(self.members['amazon'])
+        self.assertTrue(value.send_messages)
+        self.assertIs(value.manage_channels, False)
+        self.assertIsNone(value.manage_roles)  # only administrators may set it in a channel
+        self.assertIsNone(value.ban_members)
+        self.assertIsNone(value.administrator)
+
+    async def test_host_without_administrator_sets_access_target_by_target(self):
+        # Staging 2026-12-26: 403 for the full edit, because threads are denied on these boards.
+        await self.apply()
+        publisher = self.members['amazon']
+        own = discord.Permissions(view_channel=True, read_message_history=True, manage_roles=True, manage_messages=True,
+                                  send_messages=True, embed_links=True, attach_files=True)
+        board = support.resource(self.guild, 'tech-deals')
+        board.overwrites.pop(publisher)
+        board.overwrites[self.guild.me] = discord.PermissionOverwrite(view_channel=True, send_messages=True)
+        write = type(board).set_permissions
+
+        async def discord_rule(channel, target, *, overwrite, **kwargs):
+            for (bit, old), (_, new) in zip(channel.overwrites_for(target), overwrite):
+                if old != new and (bit == 'manage_roles' or not getattr(own, bit)):
+                    raise RuntimeError(f'403 {bit}')
+            await write(channel, target, overwrite=overwrite, **kwargs)
+
+        with patch.object(type(board), 'set_permissions', discord_rule), \
+                patch.object(self.guild.me, 'guild_permissions', own), \
+                patch.object(type(board), 'permissions_for', lambda channel, member: own), \
+                patch.object(type(board), 'edit', AsyncMock(side_effect=RuntimeError('403 full edit'))):
+            await amazon.repair(board, 'tech-deals')
+        self.assertTrue(all(getattr(board.overwrites_for(publisher), bit) for bit in amazon.BOT_RIGHTS))
+        self.assertIsNone(board.overwrites_for(publisher).create_public_threads)
+        self.assertTrue(board.overwrites_for(self.guild.me).manage_messages)
+        self.assertEqual(deals.pending(self.guild), [])
+
+        board.overwrites.pop(publisher)
+        own.embed_links = False
+        with patch.object(type(board), 'permissions_for', lambda channel, member: own):
+            with self.assertRaisesRegex(RuntimeError, 'GamerHQ itself lacks embed_links'):
+                await amazon.repair(board, 'tech-deals')
+
+    async def test_texts_are_posted_even_when_amazon_access_fails(self):
+        for name in support.AMAZON_BOARDS:
+            support.resource(self.guild, name).messages.clear()
+        with patch.object(amazon, 'repair', AsyncMock(side_effect=RuntimeError('Missing Permissions'))):
+            failed = (await self.apply())[1]
+        self.assertEqual(len(failed), len(support.AMAZON_BOARDS))
+        self.assertIn('Missing Permissions', failed[0])
+        self.assertTrue(all(support.resource(self.guild, name).messages for name in support.AMAZON_BOARDS))
+
+    async def test_failed_run_keeps_apply_template_available(self):
+        await self.apply()
+        self.assertEqual(deals.pending(self.guild), [])
+        support.resource(self.guild, 'tech-deals').overwrites.pop(self.members['amazon'], None)
+        board = support.resource(self.guild, 'setup-deals')
+        board.messages.clear()
+        db.set_setting(support.message_key(self.guild, 'setup_deals'), '')
+        with db.connect() as conn:
+            conn.execute('DELETE FROM managed_message_content WHERE setting_key=?', (support.message_key(self.guild, 'setup_deals'),))
+        self.assertEqual(deals.pending(self.guild), ['Deals: post the text in #🪑・setup-deals',
+                                                     'Deals: set the Amazon bot access'])
+        self.assertEqual((await self.apply())[1], [])
+        self.assertEqual(deals.pending(self.guild), [])
+
+    def test_old_and_new_names_are_the_same_resource(self):
+        for name, label in support.PARTNER_CHANNELS.items():
+            self.assertEqual(onboarding.alias(label), name)
+        for name, label in OLD.items():
+            self.assertEqual(onboarding.alias(label), name)
+
+
+if __name__ == '__main__':
+    unittest.main()

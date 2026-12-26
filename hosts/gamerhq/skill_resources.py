@@ -466,7 +466,7 @@ class GamerHQManagedResources:
         owned = [c for c in channels if c.id == state.get("channelId")]
         if kind == "text":
             marked = [c for c in channels if isinstance(c, discord.TextChannel) and c.topic == state["marker"]]
-            if len(marked) > 1:
+            if len(marked) > 1 or (owned and marked and marked[0].id != owned[0].id):
                 raise InvalidHostOperationError("Ambiguous managed resource ownership; manual reconciliation required.")
             if not owned:
                 owned = marked
@@ -559,7 +559,12 @@ class GamerHQManagedResources:
                 save()  # crash recovery retains the original values
                 overwrite.view_channel, overwrite.send_messages = True, chat_enabled
                 await channel.set_permissions(member, overwrite=overwrite, reason="Skill membership reconciled")
-            await channel.edit(name=name, reason="Host-managed resource configuration")
+            changes = {"name": name}
+            # Only now is the channel ID stored, so the marker is no longer needed to find the channel.
+            if (self.skill_id == "event-manager" and channel.topic == state["marker"]
+                    and event_chat_topic.NATIVE.fullmatch(state["marker"])):
+                changes["topic"] = event_chat_topic.TOPIC
+            await channel.edit(**changes, reason="Host-managed resource configuration")
             save()
             message = None
             if state.get("messageId"):

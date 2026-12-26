@@ -772,9 +772,8 @@ def _safe(value, limit=100):
     return discord.utils.escape_markdown(discord.utils.escape_mentions(str(value)))[:limit]
 
 
-HIDDEN_NOTE = ('-# There are also hidden achievements to discover. '
-               'We are working on more and better achievements.')
-LEGEND_NOTE = ('-# There are also hidden achievements to discover. Found one? You see it in '
+HIDDEN_NOTE = '-# We are working on more and better achievements.'
+LEGEND_NOTE = ('-# Found a hidden one? You see it in '
                '**My Progression** → **My Achievements**. Collect every achievement for **GamerHQ Legend**.')
 
 
@@ -833,7 +832,11 @@ def achievements_text(config):
     items = visible_achievements(config)
     if not items:
         return None
-    parts = [ACHIEVEMENTS_HEADER, f'**{count_label(len(items))}** to unlock. Each one gives extra XP.']
+    # Owner 2026-12-25: say how many hidden ones exist, never which.
+    hidden = sum(item.get('enabled') is True and item.get('collectionKind') == 'hidden'
+                 for item in config['achievements'])
+    more = f', plus **{hidden} hidden** to discover' if hidden else ''
+    parts = [ACHIEVEMENTS_HEADER, f'**{count_label(len(items))}** to unlock{more}. Each one gives extra XP.']
     for key, title in ACHIEVEMENT_GROUPS:
         group = [item for item in items if achievement_group(item) == key]
         if group:

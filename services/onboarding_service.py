@@ -33,6 +33,10 @@ RENAMED = {
     'vote-for-gamerhq': 'server-promotion',
     'deals-shopping': 'marketplace',
     'streamer-schedule': 'streamer-calendar',
+    # Owner 2026-12-25, see services/deals_area.py.
+    'pc-gear-deals': 'amazon',
+    'ai-news': 'ai-tools',
+    'random-coupons': 'electricity',
 }
 # #events shares its slug with the EVENTS category, so it is told apart in canonical().
 DISPLAY_NAMES = {**{logical: shown for shown, logical in RENAMED.items()}, 'public-events': 'events'}
@@ -136,7 +140,7 @@ READ_ONLY_INTERACTIVE = 'interactive'
 INTERACTIVE_BOARDS = frozenset({
     'welcome', 'choose-your-games', 'choose-your-roles', 'suggestions',
     'looking-for-group', 'create-event', 'public-events', 'support-gamerhq', 'need-support', 'gaming-deals',
-    'amazon', 'ai-tools', 'electricity', 'community-events', 'manage-voice', 'applications',
+    'amazon', 'anime-deals', 'tech-deals', 'setup-deals', 'ai-tools', 'electricity', 'community-events', 'manage-voice', 'applications',
     'server-boosters', 'server-promotion', 'donations', 'coin-and-dice',
 })
 STATIC_BOARDS = frozenset({'rules', 'announcements', 'guide', 'faq', 'gaming-news', 'free-games', 'membercards', 'xp-progression'})

@@ -1,12 +1,15 @@
-"""🎲 MINIGAMES → #coin-and-dice (owner 2026-12-24): flip a coin, roll one die or two dice by button.
+"""🎲 MINIGAMES → #coin-and-dice (owner 2026-12-24): flip a coin, roll one die or two dice.
 
-Members cannot write there and only they see their result, so the channel stays tidy.
-**Share Result** lets the bot post it for everyone, with the time of the roll. The bot
-remembers the roll itself: nobody can change a result, share it twice or share somebody
-else's. No XP, nothing to win or lose, and nobody is pinged.
+By button in the channel or with ``/roll`` anywhere. Members cannot write in the channel and
+only they see their result. **Get Link** (owner 2026-12-25) gives them a link to send to
+somebody: the bot posts the result with the time of the roll in the thread *Shared Results*
+under the rules, so the channel itself stays empty. The bot remembers the roll itself: nobody
+can change a result, share it twice or share somebody else's. No XP, nothing to win or lose,
+and nobody is pinged.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import random
@@ -27,8 +30,10 @@ HEADER = '# 🪙 Coin & Dice'
 COIN, ONE_DIE, TWO_DICE = 'coin', 'die', 'dice'
 BUTTON_ID = 'gamerhq:coin-and-dice:'
 SHARE_ID = BUTTON_ID + 'share:'
-# Seconds between two shared results of one member, so sharing does not flood the channel either.
+# Seconds between two links of one member.
 SHARE_PAUSE = 30
+THREAD_NAME = 'Shared Results'
+THREAD_ARCHIVE = 10080  # Minutes (a week); links keep working and the next post opens it again.
 # Rolls that can still be shared, newest last; a restart of the bot empties the list.
 KEPT_ROLLS = 2000
 # Our own drawings, made with tools/coin_and_dice_pictures.py.
@@ -46,6 +51,7 @@ class Roll:
 
 _rolls: OrderedDict[str, Roll] = OrderedDict()
 _shared: dict[tuple[int, int], int] = {}  # last shared result per member
+_thread_lock = asyncio.Lock()  # Two first links at once must not create two threads.
 
 
 def message_key(guild):
@@ -56,9 +62,8 @@ def hash_key(guild):
     return f'coin_and_dice_hash:{guild.id}'
 
 
-def last_key(guild):
-    """The newest shared result, the only one that keeps its buttons."""
-    return f'coin_and_dice_last:{guild.id}'
+def thread_key(guild):
+    return f'coin_and_dice_thread:{guild.id}'
 
 
 def intro_text():
@@ -68,7 +73,9 @@ def intro_text():
         '• **Flip a Coin**: heads or tails.\n'
         '• **Roll 1 Die**: a number from 1 to 6.\n'
         '• **Roll 2 Dice**: two numbers and their sum.\n\n'
-        'Only you see your result. Press **Share Result** to post it here with the date and time of your roll.\n\n'
+        'Or use a command in any channel: `/roll coin`, `/roll dice1` (one die) or `/roll dice2` (two dice).\n\n'
+        'Only you see your result. Press **Get Link** to get a link you can send to others on this server. '
+        'It shows your result with the date and time of your roll, so nobody can fake it.\n\n'
         '-# Just for fun: no XP, nothing to win or lose.'
     )
 
@@ -92,7 +99,7 @@ def _file(picture):
 
 
 class PlayView(discord.ui.View):
-    """Persistent; the same buttons on the rules, private results and the newest shared result."""
+    """Persistent; the same buttons on the rules and on private results."""
 
     def __init__(self):
         super().__init__(timeout=None)
@@ -114,7 +121,7 @@ class ShareButton(discord.ui.DynamicItem[discord.ui.Button], template=SHARE_ID +
     """The custom ID only names the roll; result, member and time stay with the bot."""
 
     def __init__(self, token):
-        super().__init__(discord.ui.Button(label='Share Result', emoji='📣', style=discord.ButtonStyle.success,
+        super().__init__(discord.ui.Button(label='Get Link', emoji='🔗', style=discord.ButtonStyle.success,
                                            custom_id=SHARE_ID + token, row=1))
         self.token = token
 
@@ -152,7 +159,7 @@ async def play(interaction, game):
 
 
 async def share(interaction, token):
-    """Post the remembered roll once, only for the member who rolled it."""
+    """Post the remembered roll once, only for the member who rolled it, and give them its link."""
     guild, member, roll = interaction.guild, interaction.user, _rolls.get(token)
     if guild is None:
         return
@@ -167,31 +174,64 @@ async def share(interaction, token):
     # Taken before the first Discord call, so a double click never shares it twice.
     del _rolls[token]
     _shared[(guild.id, member.id)] = now
-    await interaction.response.edit_message(content=f'{roll.text}\n-# 📣 Shared in the channel.', view=buttons())
+    await interaction.response.edit_message(content=f'{roll.text}\n-# 🔗 Creating your link…', view=buttons())
     try:
-        sent = await interaction.channel.send(f'{roll.text}\n-# 🕒 <t:{roll.at}:D>, <t:{roll.at}:T>', file=_file(roll.picture),
-                                              view=buttons(), allowed_mentions=discord.AllowedMentions.none())
-    except discord.HTTPException:
-        log.warning('Coin & Dice result not shared guild=%s', guild.id)
+        thread = await shared_results(guild)
+        sent = await thread.send(f'{roll.text}\n-# 🕒 <t:{roll.at}:D>, <t:{roll.at}:T>', file=_file(roll.picture),
+                                 allowed_mentions=discord.AllowedMentions.none())
+    except (discord.HTTPException, LookupError):
+        log.warning('Coin & Dice result not shared guild=%s', guild.id, exc_info=True)
         _rolls[token] = roll
         del _shared[(guild.id, member.id)]
-        await interaction.edit_original_response(content=f'{roll.text}\n-# ⚠️ Sharing did not work. Please try again.',
+        await interaction.edit_original_response(content=f'{roll.text}\n-# ⚠️ That did not work. Please try again.',
                                                  view=buttons(token))
         return
-    await _keep_newest_buttons(interaction.channel, guild, sent.id)
+    # In a code block the address stays visible and Discord offers to copy it.
+    await interaction.edit_original_response(
+        content=f'{roll.text}\n🔗 Copy this link and send it to anyone on this server:\n```\n{sent.jump_url}\n```')
 
 
-async def _keep_newest_buttons(target, guild, message_id):
-    """Take the buttons off the older result, also when two members press at the same time."""
-    last = int(db.get_setting(last_key(guild)) or 0)
-    newest, older = max(last, message_id), min(last, message_id)
-    db.set_setting(last_key(guild), str(newest))
-    if not older:
+async def shared_results(guild):
+    """The thread under the pinned rules that holds the results behind the links."""
+    target = counting.channel(guild, CHANNEL)
+    if target is None:
+        raise LookupError('#coin-and-dice is missing')
+    async with _thread_lock:
+        saved = int(db.get_setting(thread_key(guild)) or 0)
+        if saved:
+            try:
+                thread = guild.get_thread(saved) or await guild.fetch_channel(saved)
+                if thread.parent_id == target.id:
+                    await _allow_threads(guild, target)
+                    return thread
+            except discord.NotFound:
+                pass  # Deleted by staff: start a new one.
+        await _allow_threads(guild, target)
+        thread = await _create_thread(guild, target)
+        db.set_setting(thread_key(guild), str(thread.id))
+        return thread
+
+
+async def _allow_threads(guild, target):
+    """Read-only boards deny threads for everyone; the bot needs its own exception in this channel."""
+    from services.channel_change_service import edit
+    rights = target.permissions_for(guild.me)
+    if rights.create_public_threads and rights.send_messages_in_threads:
         return
-    try:
-        await target.get_partial_message(older).edit(view=None)
-    except discord.HTTPException:
-        log.debug('Old result keeps its buttons message=%s', older)
+    own = target.overwrites_for(guild.me)
+    own.update(create_public_threads=True, send_messages_in_threads=True)
+    await edit(target, overwrites={**target.overwrites, guild.me: own}, reason='GamerHQ Coin & Dice links')
+
+
+async def _create_thread(guild, target):
+    options = {'name': THREAD_NAME, 'auto_archive_duration': THREAD_ARCHIVE, 'reason': 'GamerHQ Coin & Dice links'}
+    rules = int(db.get_setting(message_key(guild)) or 0)
+    if rules:
+        try:
+            return await target.get_partial_message(rules).create_thread(**options)
+        except discord.HTTPException:
+            log.info('Coin & Dice thread not possible on the rules guild=%s; using the channel', guild.id)
+    return await target.create_thread(type=discord.ChannelType.public_thread, **options)
 
 
 async def publish(guild):

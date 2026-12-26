@@ -99,7 +99,7 @@ class ElectricityRequestTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(support,'upsert_fixed_message',wraps=support.upsert_fixed_message) as publish:
             await support.refresh_support(self.guild)
             await support.refresh_support(self.guild)
-        self.assertEqual(publish.call_count,12)
+        self.assertEqual(publish.call_count,18)
         self.assertEqual([b.label for b in publish.call_args.kwargs['view'].children], ['🤖 Open PixVerse'])
         self.assertEqual(int(db.get_setting(support.message_key(self.guild))),mid)
         self.assertEqual(channel.sends,1)

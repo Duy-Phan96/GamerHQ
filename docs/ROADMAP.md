@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-25 · Production `1.0.0-beta.2-rc67` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-26 · Production `1.0.0-beta.2-rc68` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC68 `1.0.0-beta.2-rc68` | 2026-12-26 | DEALS & SHOPPING by topic, **Get Link** and `/roll` for Coin & Dice, a monster hit every hour, number of hidden achievements and a private message for a find, readable event chat descriptions, achievement list for the website | Host-only on RC67, **Apply Template** needed; [snapshot](development/RC68_RELEASE_SNAPSHOT.md) |
 | RC67 `1.0.0-beta.2-rc67` | 2026-12-25 | Clearer `#event-calendar` with a **Details** button per event; event chats accept a readable description (written by the next release) | Host-only on RC66; [snapshot](development/RC67_RELEASE_SNAPSHOT.md) |
 | RC66 `1.0.0-beta.2-rc66` | 2026-12-25 | Website: My GamerHQ loads faster, Top 100 for signed-in members, event hosts and players; clearer `#donations` text | Host-only on RC65; [snapshot](development/RC66_RELEASE_SNAPSHOT.md) |
 | RC65 `1.0.0-beta.2-rc65` | 2026-12-25 | 🗳️ Game Night Vote in `#discussions`, **Follow us** buttons, monsters leave after 2 to 3 hours with a countdown, 15 minigame achievements, `#guide` explains each chat | Host-only on RC64; [snapshot](development/RC65_RELEASE_SNAPSHOT.md) |
@@ -80,7 +81,9 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **Readable description in event chats** (found by the owner 2026-12-25): private event chats show an internal marker as their description. Step 1 accepts the new text, step 2 in the release after it writes the text ([details](LFG_EVENTS.md#description-of-the-private-event-chats)).
+- **Number of hidden achievements** (owner 2026-12-25, live with RC68): shown at the top of the list in `#xp-progression`, without naming any. Whoever finds one gets a direct message ([details](MINIGAMES.md#achievements)).
+- **Achievement list for the website** (owner 2026-12-25, live with RC68): the public API lists all visible achievements, so an achievement on the website can lead to the full list. Next: the page in the web project.
+- **Readable description in event chats** (found by the owner 2026-12-25): private event chats showed an internal marker as their description. Live with RC68 ([details](LFG_EVENTS.md#description-of-the-private-event-chats)).
 - **Clearer event calendar** (owner 2026-12-25, live with RC67): one block per event with a **Details** button ([details](LFG_EVENTS.md#event-calendar)).
 - **Top 100 for the website** (owner 2026-12-25): the 100 members with the most XP, whatever their rank. The public page lists only members who agreed, signed-in members see everyone who did not hide themselves ([API](public-api.md)). Bot release first, then the website.
 - **My GamerHQ loads faster** (website project 2026-12-25, live with RC66): fewer Discord questions per page view, same answers ([details](public-api.md#member-profile)). Next: the website project measures again once it is live.
@@ -123,10 +126,16 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Now | **Say Thanks from profiles and member cards** (owner 2026-12-24) | — | Live with RC59 | After the release: **Apply Template** for the text in `#xp-progression`. [Notes](#say-thanks-from-profiles) |
 | Now | **MINIGAMES category** (owner 2026-12-24), starting with Counting | #796 | Live with RC59 | [Notes](#minigames) |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
+| Next | **DEALS & SHOPPING refresh** (owner 2026-12-25): topic channels for Amazon offers, AI news, random coupons | #878 | Built, Staging check open | [Notes](#deals--shopping-refresh) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
 ## Ideas (not scheduled)
 
+- **Game logo icons on game roles** (owner 2026-12-25: wait until the server has 7 boosts). Discord allows role icons from Boost Level 2 (7 boosts); the server had 0 on 2026-12-25. Nothing is built, also no icons in the game selection for now.
+  - Chat and member list show one icon per person, from their highest role with an icon. Game roles are sorted A–Z, so that is the alphabetically first game, not the main game. A profile shows all of them.
+  - Icons use no extra role slots. Files: 64x64 px, at most 256 KB.
+  - Riot forbids its logos without a written licence, so its games need our own drawings. Check every other publisher before using a real logo.
+  - Role change: Staging check with **Apply Template** first.
 - **"What can you do here?" showcase** (owner 2026-12-21: not now; the tutorial itself is dropped): one post with feature cards (games, events, own voice room, XP and ranks, Say Thanks, deals, streamers), each with a button that does the thing directly.
 
 - **Quests**: multi-step or weekly tasks on top of Dailies (needs a quest system).
@@ -211,8 +220,9 @@ Owner idea 2026-12-24: a new category **MINIGAMES** with small games. Details: [
 - **Counting** (live with RC59): members count up together in `#counting`. A wrong number, the same number from a second member or the same member twice in a row starts over at 0. The bot joins in at 3 random times a day.
 - **Counting feedback** (owner 2026-12-24, live with RC60): no fixed end and no gift in the text ("Let's see how far we can get"), the second of two same numbers is a mistake, and the rules are posted again once a day.
 - Needs **Message Content Intent** in the Developer Portal, for the Staging and the Production bot, before the update starts.
-- **Monster Hunt** (owner 2026-12-24, live with RC62): members beat monster cards (rank F to SSS) together in `#monster-hunt`, one hit every 2 hours; everyone who took part gets XP. Since RC65 a monster leaves after 2 to 3 hours.
+- **Monster Hunt** (owner 2026-12-24, live with RC62): members beat monster cards (rank F to SSS) together in `#monster-hunt`, one hit every hour (2 hours until RC67); everyone who took part gets XP. Since RC65 a monster leaves after 2 to 3 hours.
 - **Coin & Dice** (owner 2026-12-24, live with RC63): `#coin-and-dice` with buttons to flip a coin and roll one or two dice, just for fun without XP. Read-only channel; only the member sees the result and can share it with date and time.
+- **Coin & Dice feedback** (owner 2026-12-25, built, next release): **Get Link** gives a link to send instead of a post in the channel; new commands `/roll dice1`, `/roll dice2` and `/roll coin`.
 - **Minigame achievements** (owner 2026-12-24, live with RC65): 15 for Counting and Monster Hunt, 12 hidden ([list](MINIGAMES.md#achievements)). More follow as the server grows. Next: the website page in the web project.
 - **Luck game** (slots or something to pull): only an idea, rules and rewards open. Not built.
 - Open: what the gift is.
@@ -243,7 +253,7 @@ Owner decision 2026-12-22 ([concept](https://claude.ai/artifact/5fP8HG5AYo2WYdja
 | 5 | 🔊 VOICE | manage-voice, Chill Lounge, Create Voice, AFK |
 | 6 | 🎥 STREAMERS | stream-updates, streamer-schedule, streamer-cards, streamer-lounge |
 | 7 | 🎮 GAMES A–D / E–L / M–R / S–Z | unchanged |
-| 8 | 🛍️ DEALS & SHOPPING (was MARKETPLACE) | the same six channels, visible to everyone |
+| 8 | 🛍️ DEALS & SHOPPING (was MARKETPLACE) | gaming-news, gaming-deals, free-games, anime-deals, pc-gear-deals, tech-deals, setup-deals, ai-news, random-coupons |
 | 9 | 💜 SUPPORT GAMERHQ | server-boosters, vote-for-gamerhq (was server-promotion), donations |
 | 10 | 🆘 HELP & FEEDBACK (new) | faq, need-support, suggestions, applications |
 
@@ -255,6 +265,25 @@ Owner decision 2026-12-22 ([concept](https://claude.ai/artifact/5fP8HG5AYo2WYdja
 - Old names stay recognised as aliases; Health and Repair accept the new layout.
 - Unchanged: bot-commands, membercards, manage-voice, tournaments, giveaways, donations, discussions, hobbies. No special-events channel.
 - PRs: (1) #737 renames, START HERE split, order (`services/channel_layout.py`); (2)+(3) #743 events, streamers, owner step **Archive Merged Channels** (`services/channel_archive.py`). Staging first, Production only after owner approval with preview and confirm.
+
+## DEALS & SHOPPING refresh
+
+Owner decisions 2026-12-25:
+
+- No `#amazon` channel any more. Amazon offers go into topic channels: `#anime-deals`, `#pc-gear-deals` (the renamed `#amazon`), `#tech-deals`, `#setup-deals`.
+- `#ai-tools` becomes `#ai-news`; the PixVerse link stays in its pinned post. The team posts the news by hand for now.
+- `#electricity` becomes `#random-coupons`: Awin coupons (posted by hand with **Post Now**) and the electricity offer.
+- Electricity partner is teleson; the owner is a sales partner there. The member opens the private ticket, gives the current contract, consumption and address or meter number, or asks for an appointment, and the team sends about 5 better offers.
+- GamerHQ gives a 10 € voucher (Amazon or Instant Gaming, the member chooses) after a contract, but only once GamerHQ has received the commission, about a month later.
+- Maybe a poll "What category would you like to see in shopping?" with the existing `/community poll`.
+
+Built in #878: channels, texts, ticket questions and the Amazon bot's posting rights ([texts](PARTNERS.md)). After the release: **Apply Template**.
+
+Open:
+
+- Staging check with **Apply Template**.
+- The voucher is not mentioned in any member text yet: the owner first confirms that teleson allows a reward for a contract.
+- The separate Amazon bot must post by topic; that is built in its own project.
 
 ## Streamer collaborations
 
