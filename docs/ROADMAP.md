@@ -126,11 +126,13 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Now | **MINIGAMES category** (owner 2026-12-24), starting with Counting | #796 | Live with RC59 | [Notes](#minigames) |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
 | Next | **DEALS & SHOPPING refresh** (owner 2026-12-25): topic channels for Amazon offers, AI news, random coupons | #878 | Built, Staging check open | [Notes](#deals--shopping-refresh) |
+| Next | **Boost goals in `#server-boosters`** (owner 2026-12-26): 7 boosts = game icons on the game roles, 14 boosts = own invite link | #894 | Built, next release | [SUPPORT_AREA.md](SUPPORT_AREA.md) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
 ## Ideas (not scheduled)
 
-- **Game logo icons on game roles** (owner 2026-12-25: wait until the server has 7 boosts). Discord allows role icons from Boost Level 2 (7 boosts); the server had 0 on 2026-12-25. Nothing is built, also no icons in the game selection for now.
+- **Own invite link** (owner 2026-12-26: goal for 14 boosts). At Server Level 3 the owner sets it in Discord under Server Settings; then check which texts and the website should show it. The link depends on Level 3, so the server has to keep its 14 boosts.
+- **Game logo icons on game roles** (owner 2026-12-25: wait until the server has 7 boosts). Discord allows role icons from Boost Level 2 (7 boosts); the server had 0 on 2026-12-25. Nothing is built, also no icons in the game selection for now. `#server-boosters` names it as the goal for 7 boosts (owner 2026-12-26).
   - Chat and member list show one icon per person, from their highest role with an icon. Game roles are sorted A–Z, so that is the alphabetically first game, not the main game. A profile shows all of them.
   - Icons use no extra role slots. Files: 64x64 px, at most 256 KB.
   - Riot forbids its logos without a written licence, so its games need our own drawings. Check every other publisher before using a real logo.

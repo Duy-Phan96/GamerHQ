@@ -109,12 +109,19 @@ class TextTests(unittest.TestCase):
         guild = SimpleNamespace(premium_subscription_count=3)
         text = support_area.boosters_text(guild)
         self.assertTrue(text.startswith('# 💎 Server Boosters'))
-        self.assertIn('Help us hit **14 boosts**', text)
+        self.assertIn('🔒 **7 boosts:** Server Level 2, so we can add small game icons', text)
+        self.assertIn('🔒 **14 boosts:** Server Level 3, so GamerHQ can get its own invite link', text)
         self.assertIn('**Boosts:** 3 / 14', text)
         self.assertIn('**2,500 XP**', text)
         self.assertIn('**VIP**', text)
         self.assertLessEqual(len(text), 2000)
-        self.assertIn('We reached', support_area.boosters_text(SimpleNamespace(premium_subscription_count=15)))
+
+    def test_boosters_text_marks_reached_goals(self):
+        for count, reached in ((6, 0), (7, 1), (13, 1), (14, 2), (15, 2)):
+            with self.subTest(count=count):
+                text = support_area.boosters_text(SimpleNamespace(premium_subscription_count=count))
+                self.assertEqual((text.count('✅'), text.count('🔒')), (reached, 2 - reached))
+                self.assertEqual('We reached all' in text, reached == 2)
 
     def test_links_only_https_and_empty_means_coming_soon(self):
         with tempfile.TemporaryDirectory() as tmp:
