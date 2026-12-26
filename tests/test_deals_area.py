@@ -126,6 +126,7 @@ class DealsAreaTests(unittest.IsolatedAsyncioTestCase):
             await write(channel, target, overwrite=overwrite, **kwargs)
 
         with patch.object(type(board), 'set_permissions', discord_rule), \
+                patch.object(self.guild.me, 'guild_permissions', own), \
                 patch.object(type(board), 'permissions_for', lambda channel, member: own), \
                 patch.object(type(board), 'edit', AsyncMock(side_effect=RuntimeError('403 full edit'))):
             await amazon.repair(board, 'tech-deals')
