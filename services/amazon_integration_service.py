@@ -12,11 +12,14 @@ def configured_bot(guild):
 
 
 def deniable(guild):
-    """Discord refuses the whole overwrite (403) when it names a right GamerHQ itself lacks."""
+    """Discord refuses the whole overwrite (403) when it names a right GamerHQ itself lacks.
+
+    manage_roles in a channel overwrite is reserved for administrators, even for a deny.
+    """
     own = getattr(getattr(guild, 'me', None), 'guild_permissions', None)
     if own is None or own.administrator:
         return DENIED_RIGHTS
-    return tuple(bit for bit in DENIED_RIGHTS if getattr(own, bit))
+    return tuple(bit for bit in DENIED_RIGHTS if bit != 'manage_roles' and getattr(own, bit))
 
 
 def publisher_overwrite(existing=None, denied=DENIED_RIGHTS):
@@ -63,9 +66,38 @@ async def repair(channel, name='amazon'):
     from services.channel_change_service import edit
     bot = await fetch_member(channel.guild, 'amazon')
     rights = channel_overwrites(channel, name, bot=bot)
-    if channel.overwrites != rights:
+    if channel.overwrites == rights:
+        return bot
+    own = channel.permissions_for(channel.guild.me)
+    if own.administrator:
         await edit(channel, overwrites=rights, reason='GamerHQ Amazon publisher access')
+        return bot
+    # Without Administrator, Discord refuses (403) an edit that names a right GamerHQ does
+    # not hold here, and one full edit names them all. Change one target at a time, the
+    # publisher first, and leave optional rights that cannot be granted as they are.
+    from services.channel_change_service import expect, permissions
+    lacking = [bit for bit in BOT_RIGHTS if bot and not getattr(own, bit)]
+    if lacking:
+        raise RuntimeError('GamerHQ itself lacks ' + ', '.join(lacking) + ' in this channel')
+    current = dict(channel.overwrites)
+    for target in sorted(rights, key=lambda target: target != bot):
+        value = _grantable(current.get(target), rights[target], own)
+        if value == current.get(target, discord.PermissionOverwrite()):
+            continue
+        current[target] = value
+        expect(channel.guild, channel.id, permissions=permissions(current))
+        await channel.set_permissions(target, overwrite=value, reason='GamerHQ Amazon publisher access')
     return bot
+
+
+def _grantable(old, new, own):
+    """The new overwrite, keeping the old value of every right GamerHQ does not hold."""
+    old = old or discord.PermissionOverwrite()
+    value = discord.PermissionOverwrite.from_pair(*new.pair())
+    for (bit, before), (_, after) in zip(old, new):
+        if before != after and not getattr(own, bit):
+            setattr(value, bit, before)
+    return value
 
 
 def diagnostics(guild):
