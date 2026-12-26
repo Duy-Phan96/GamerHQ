@@ -104,8 +104,42 @@ class DealsAreaTests(unittest.IsolatedAsyncioTestCase):
             value = support.resource(self.guild, 'tech-deals').overwrites_for(self.members['amazon'])
         self.assertTrue(value.send_messages)
         self.assertIs(value.manage_channels, False)
+        self.assertIsNone(value.manage_roles)  # only administrators may set it in a channel
         self.assertIsNone(value.ban_members)
         self.assertIsNone(value.administrator)
+
+    async def test_host_without_administrator_sets_access_target_by_target(self):
+        # Staging 2026-12-26: 403 for the full edit, because threads are denied on these boards.
+        await self.apply()
+        publisher = self.members['amazon']
+        own = discord.Permissions(view_channel=True, read_message_history=True, manage_roles=True, manage_messages=True,
+                                  send_messages=True, embed_links=True, attach_files=True)
+        board = support.resource(self.guild, 'tech-deals')
+        board.overwrites.pop(publisher)
+        board.overwrites[self.guild.me] = discord.PermissionOverwrite(view_channel=True, send_messages=True)
+        write = type(board).set_permissions
+
+        async def discord_rule(channel, target, *, overwrite, **kwargs):
+            for (bit, old), (_, new) in zip(channel.overwrites_for(target), overwrite):
+                if old != new and (bit == 'manage_roles' or not getattr(own, bit)):
+                    raise RuntimeError(f'403 {bit}')
+            await write(channel, target, overwrite=overwrite, **kwargs)
+
+        with patch.object(type(board), 'set_permissions', discord_rule), \
+                patch.object(self.guild.me, 'guild_permissions', own), \
+                patch.object(type(board), 'permissions_for', lambda channel, member: own), \
+                patch.object(type(board), 'edit', AsyncMock(side_effect=RuntimeError('403 full edit'))):
+            await amazon.repair(board, 'tech-deals')
+        self.assertTrue(all(getattr(board.overwrites_for(publisher), bit) for bit in amazon.BOT_RIGHTS))
+        self.assertIsNone(board.overwrites_for(publisher).create_public_threads)
+        self.assertTrue(board.overwrites_for(self.guild.me).manage_messages)
+        self.assertEqual(deals.pending(self.guild), [])
+
+        board.overwrites.pop(publisher)
+        own.embed_links = False
+        with patch.object(type(board), 'permissions_for', lambda channel, member: own):
+            with self.assertRaisesRegex(RuntimeError, 'GamerHQ itself lacks embed_links'):
+                await amazon.repair(board, 'tech-deals')
 
     async def test_texts_are_posted_even_when_amazon_access_fails(self):
         for name in support.AMAZON_BOARDS:
