@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-25 · Production `1.0.0-beta.2-rc68` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-26 · Production `1.0.0-beta.2-rc68` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,7 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
-| RC68 `1.0.0-beta.2-rc68` | 2026-12-25 | DEALS & SHOPPING by topic, **Get Link** and `/roll` for Coin & Dice, a monster hit every hour, number of hidden achievements and a private message for a find, readable event chat descriptions, achievement list for the website | Host-only on RC67, **Apply Template** needed; [snapshot](development/RC68_RELEASE_SNAPSHOT.md) |
+| RC68 `1.0.0-beta.2-rc68` | 2026-12-26 | DEALS & SHOPPING by topic, **Get Link** and `/roll` for Coin & Dice, a monster hit every hour, number of hidden achievements and a private message for a find, readable event chat descriptions, achievement list for the website | Host-only on RC67, **Apply Template** needed; [snapshot](development/RC68_RELEASE_SNAPSHOT.md) |
 | RC67 `1.0.0-beta.2-rc67` | 2026-12-25 | Clearer `#event-calendar` with a **Details** button per event; event chats accept a readable description (written by the next release) | Host-only on RC66; [snapshot](development/RC67_RELEASE_SNAPSHOT.md) |
 | RC66 `1.0.0-beta.2-rc66` | 2026-12-25 | Website: My GamerHQ loads faster, Top 100 for signed-in members, event hosts and players; clearer `#donations` text | Host-only on RC65; [snapshot](development/RC66_RELEASE_SNAPSHOT.md) |
 | RC65 `1.0.0-beta.2-rc65` | 2026-12-25 | 🗳️ Game Night Vote in `#discussions`, **Follow us** buttons, monsters leave after 2 to 3 hours with a countdown, 15 minigame achievements, `#guide` explains each chat | Host-only on RC64; [snapshot](development/RC65_RELEASE_SNAPSHOT.md) |

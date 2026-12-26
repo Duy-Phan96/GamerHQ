@@ -4,11 +4,11 @@
 
 - **Release version:** `1.0.0-beta.2-rc68`
 - **Release candidate PR:** `release/1.0.0-beta.2-rc68` → `main`
-- **Prepared at:** 2026-12-25 from `develop` (`79170f65`), which contains RC67 (`88b0e4b0`).
+- **Prepared at:** 2026-12-25 from `develop` (`79170f65`, plus #892 and #893), which contains RC67 (`88b0e4b0`).
 
 ## Integrated scope
 
-- **DEALS & SHOPPING by topic** (#878, #880, #884, #889): new Amazon channels, `#ai-news`, `#random-coupons`, longer electricity ticket.
+- **DEALS & SHOPPING by topic** (#878, #880, #884, #889, #893): new Amazon channels, `#ai-news`, `#random-coupons`, longer electricity ticket.
 - **Coin & Dice** (#882, #888): **Get Link** instead of a post, `/roll dice1`, `/roll dice2`, `/roll coin`.
 - **Monster Hunt** (#883): one hit every hour.
 - **Achievements** (#885, #887): visible list in the public API, number of hidden ones in `#xp-progression`, private message for a discovery.
@@ -31,8 +31,8 @@ GitHub → Actions → **Production - Release 1.0.0-beta.2-rc68** → **Review d
 
 ## Manual acceptance
 
-- [x] Staging: event chat description and **Manage**, Monster Hunt, achievement list on the website, DEALS & SHOPPING names, order, texts and electricity ticket
-- [ ] Staging: Amazon bot access, **Get Link**, hidden achievements
+- [x] Staging: event chat description and **Manage**, Monster Hunt, achievement list on the website, DEALS & SHOPPING names, order, texts and electricity ticket, **Get Link** and `/roll`, number of hidden achievements (the private message is covered by tests only, Staging cannot send it)
+- [ ] Staging: Amazon bot access
 - [ ] `RELEASE_RESULT ACTIVE`
 - [ ] Production: **Apply Template** without errors, DEALS & SHOPPING, **Get Link**, event chat, Self-Test
 

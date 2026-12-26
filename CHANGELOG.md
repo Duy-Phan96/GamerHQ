@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [1.0.0-beta.2-rc68] - 2026-12-25
+## [1.0.0-beta.2-rc68] - 2026-12-26
 
 Host-only on the RC67 image; Skills unchanged. Contains all of `develop`. Needs **Update Server** → **Apply Template** for DEALS & SHOPPING.
 
