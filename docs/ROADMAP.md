@@ -126,7 +126,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Now | **MINIGAMES category** (owner 2026-12-24), starting with Counting | #796 | Live with RC59 | [Notes](#minigames) |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
 | Next | **DEALS & SHOPPING refresh** (owner 2026-12-25): topic channels for Amazon offers, AI news, random coupons | #878 | Built, Staging check open | [Notes](#deals--shopping-refresh) |
-| Next | **Boost goals in `#server-boosters`** (owner 2026-12-26): 7 boosts = game icons on the game roles, 14 boosts = own invite link | — | Built, next release | [SUPPORT_AREA.md](SUPPORT_AREA.md) |
+| Next | **Boost goals in `#server-boosters`** (owner 2026-12-26): 7 boosts = game icons on the game roles, 14 boosts = own invite link | #894 | Built, next release | [SUPPORT_AREA.md](SUPPORT_AREA.md) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
 ## Ideas (not scheduled)
