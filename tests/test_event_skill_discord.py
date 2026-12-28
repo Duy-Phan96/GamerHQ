@@ -112,6 +112,18 @@ class EventSkillDiscordTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(interaction.followup.send.await_args.kwargs["view"].draft["name"], "Co-op Night")
             setting.assert_called_with("event_manager_default_title:12")
 
+    async def test_request_prefill_opens_public_weekly_event_on_the_requested_day(self):
+        interaction = self.interaction()
+        schema = SimpleNamespace(sections=[SimpleNamespace(fields=[SimpleNamespace(collection=SimpleNamespace(item_fields=FIELDS))])])
+        interaction.client = SimpleNamespace(skill_runtime=SimpleNamespace(management_ui_schema=lambda _: schema))
+        draft = self.builder(visibility="private").draft  # 2030-01-07 is a Monday
+        with patch("cogs.event_manager.call", AsyncMock(return_value={"defaultDraft": draft})), \
+                patch("cogs.event_manager.db.get_setting", return_value=None):
+            await open_editor(interaction, prefill={"name": "Live", "visibility": "public", "weekdays": [2]})
+        opened = interaction.followup.send.await_args.kwargs["view"].draft
+        self.assertEqual((opened["visibility"], opened["kind"], opened["weekdays"], opened["startDate"]),
+                         ("public", "recurring", [2], "2030-01-09"))
+
     async def test_new_reminder_defaults_to_15_and_can_be_configured_off(self):
         interaction = self.interaction()
         schema = SimpleNamespace(sections=[SimpleNamespace(fields=[SimpleNamespace(collection=SimpleNamespace(item_fields=FIELDS))])])
@@ -411,6 +423,30 @@ class EventSkillDiscordTests(unittest.IsolatedAsyncioTestCase):
             await editor.visibility_button.callback(self.interaction())
             self.assertEqual(editor.draft["visibility"], "public")
         api.assert_not_awaited()
+
+    async def test_weekday_page_stays_usable_when_discord_rejects_the_answer(self):
+        editor = self.builder()
+        before = dict(editor.draft)
+        page = WeekdayView(editor)
+        page.selected = {2}
+        late = self.interaction()
+        late.response.edit_message = AsyncMock(side_effect=discord.NotFound(
+            SimpleNamespace(status=404, reason="Not Found"), {"code": 10062, "message": "Unknown interaction"}))
+        with self.assertRaises(discord.NotFound):
+            await page.apply_days.callback(late)
+        self.assertEqual(editor.draft, before)
+        self.assertFalse(page.is_finished())
+        again = self.interaction()
+        await page.apply_days.callback(again)
+        again.response.edit_message.assert_awaited_once()
+        self.assertEqual((editor.draft["kind"], editor.draft["weekdays"]), ("recurring", [2]))
+        # The draft changed elsewhere: Apply is refused, Cancel still leads back.
+        stale = WeekdayView(editor)
+        editor.draft["maxPlayers"] = 7
+        self.assertFalse(await stale.interaction_check(self.interaction()))
+        leave = self.interaction()
+        leave.data = {"custom_id": stale.back.custom_id}
+        self.assertTrue(await stale.interaction_check(leave))
 
     async def test_weekday_back_empty_and_one_time_keep_review_safe(self):
         editor = self.builder(kind="recurring", weekdays=[0, 2])
