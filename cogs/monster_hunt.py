@@ -1,7 +1,8 @@
-"""Hit button, /hit and minute loop of #monster-hunt. The game lives in services/monster_hunt.py."""
+"""Hit and Adventure buttons, /hit and minute loop of #monster-hunt. The game lives in services/monster_hunt.py."""
 import asyncio
 import logging
 import time
+from functools import partial
 
 import discord
 from discord import app_commands
@@ -19,14 +20,95 @@ def _lock(guild_id):
 
 
 class HitView(discord.ui.View):
-    """Persistent; the button always hits the monster that is there now."""
+    """Persistent; the button always hits the monster that is there now. A beaten one has no Hit button."""
 
-    def __init__(self):
+    def __init__(self, alive=True):
         super().__init__(timeout=None)
+        if not alive:
+            self.remove_item(self.press)
 
     @discord.ui.button(label='Hit', emoji='🗡️', style=discord.ButtonStyle.danger, custom_id=monster_hunt.HIT_ID)
     async def press(self, interaction, _button):
         await hit(interaction)
+
+    @discord.ui.button(label='Adventure & Bag', emoji='🎒', style=discord.ButtonStyle.secondary,
+                       custom_id=monster_hunt.BAG_ID)
+    async def bag(self, interaction, _button):
+        await open_bag(interaction)
+
+
+class BagView(discord.ui.View):
+    """Buttons of the private Adventure & Bag screen; persistent, so an old screen survives a restart."""
+
+    def __init__(self, state=None, member_id=0):
+        super().__init__(timeout=None)
+        state = state or {}
+        away, bag = str(member_id) in state.get('away', {}), state.get('bag', {}).get(str(member_id), {})
+        for hours in monster_hunt.ADVENTURES:
+            self._add(f'{hours} hours', '🧭', f'go:{hours}', away, 0, partial(_depart, hours=hours))
+        for item, label, emoji in ((monster_hunt.POTION, 'Drink Potion', '🧪'), (monster_hunt.NET, 'Throw Net', '🕸️')):
+            self._add(label, emoji, f'use:{item}', bool(state) and (away or not bag.get(item)), 1,
+                      partial(_use, item=item))
+
+        trip = state.get('away', {}).get(str(member_id), ())
+        self._add('Call Back', '↩️', 'back', bool(state) and len(trip) != 2, 1, _call_back)
+
+    def _add(self, label, emoji, key, disabled, row, action):
+        button = discord.ui.Button(label=label, emoji=emoji, custom_id=f'gamerhq:monster-hunt:{key}', row=row,
+                                   disabled=disabled, style=discord.ButtonStyle.secondary)
+        button.callback = partial(bag_action, action=action)
+        self.add_item(button)
+
+
+def _depart(state, member_id, now, *, hours):
+    if monster_hunt.depart(state, member_id, hours, now):
+        return '👋 Off it goes!'
+    return ''  # The screen already says when it is back.
+
+
+def _call_back(state, member_id, now):
+    if monster_hunt.call_back(state, member_id, now):
+        return '↩️ Your hunter turns around.'
+    return 'Your hunter is almost home or already here.'
+
+
+def _use(state, member_id, now, *, item):
+    return monster_hunt.use(state, member_id, item, now)[1]
+
+
+async def open_bag(interaction):
+    if interaction.guild is None or interaction.user.bot:
+        return
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    await _show_bag(interaction)
+
+
+async def bag_action(interaction, *, action):
+    await interaction.response.defer()
+    await _show_bag(interaction, action)
+
+
+async def _show_bag(interaction, action=None):
+    """Do what the button says and show the screen again; only the member sees it."""
+    guild, member = interaction.guild, interaction.user
+    async with _lock(guild.id):
+        now = time.time()
+        state = monster_hunt.load(guild)
+        monster_hunt.settle(state, now)
+        note = action(state, member.id, now) if action else ''
+        text = monster_hunt.bag_text(state, member.id, note)
+        monster_hunt.save(guild, state)
+        await interaction.edit_original_response(content=text, view=BagView(state, member.id))
+        target = monster_hunt.channel(guild)
+        if target is not None and state['monster'] and state['monster']['stale']:
+            await _refresh(target, state, now)
+
+
+async def _refresh(target, state, now):
+    try:
+        await monster_hunt.refresh_card(target, state, now, HitView)
+    except discord.HTTPException:
+        log.warning('Monster card not updated guild=%s; the minute loop repeats it', target.guild.id)
 
 
 async def hit(interaction):
@@ -48,19 +130,20 @@ async def hit(interaction):
     async with _lock(guild.id):
         now = time.time()
         state = monster_hunt.load(guild)
+        monster_hunt.settle(state, now)
         result, value = monster_hunt.strike(state, member.id, step, now)
-        if result in (monster_hunt.HIT, monster_hunt.DEFEATED):
-            # Saved before any Discord call: a failed edit never repeats or loses a hit.
-            monster_hunt.save(guild, state)
-        await interaction.followup.send(monster_hunt.result_text(state, result, value), ephemeral=True)
+        text = '\n'.join(filter(None, (monster_hunt.returned_text(state, member.id),
+                                       monster_hunt.result_text(state, result, value))))
+        # Saved before any Discord call: a failed edit never repeats or loses a hit.
+        monster_hunt.save(guild, state)
+        await interaction.followup.send(text, ephemeral=True)
         if result not in (monster_hunt.HIT, monster_hunt.DEFEATED):
             return
-        try:
-            await monster_hunt.refresh_card(target, state, now, HitView())
-        except discord.HTTPException:
-            log.warning('Monster card not updated guild=%s; the minute loop repeats it', guild.id)
-        if result == monster_hunt.DEFEATED:
-            await monster_hunt.deliver_rewards(interaction.client, guild, now)
+        await _refresh(target, state, now)
+        await monster_hunt.deliver_rewards(interaction.client, guild, now)
+    activity = interaction.client.get_cog('ProgressionActivity')
+    if activity is not None:
+        await activity.count_daily(guild, member.id, 'hunt')
 
 
 class MonsterHunt(commands.Cog):
@@ -69,6 +152,7 @@ class MonsterHunt(commands.Cog):
 
     async def cog_load(self):
         self.bot.add_view(HitView())
+        self.bot.add_view(BagView())
         self.cycle.start()
 
     async def cog_unload(self):
@@ -89,9 +173,12 @@ class MonsterHunt(commands.Cog):
                 target = monster_hunt.channel(guild)
                 async with _lock(guild.id):
                     now = time.time()
+                    state = monster_hunt.load(guild)
+                    if monster_hunt.settle(state, now):
+                        monster_hunt.save(guild, state)
                     await monster_hunt.deliver_rewards(self.bot, guild, now)
                     if target is not None:
-                        await monster_hunt.tick(target, now, HitView())
+                        await monster_hunt.tick(target, now, HitView)
             except Exception as error:
                 log.warning('Monster Hunt pass skipped guild=%s error=%s', guild.id, type(error).__name__)
 

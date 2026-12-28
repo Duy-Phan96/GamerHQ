@@ -57,7 +57,8 @@ class Minigames(commands.Cog):
         async with self._lock(message.guild.id):
             try:
                 await self._read_missed(channel, signals, before=message)
-                await counting.handle(message, signals=signals)
+                if await counting.handle(message, signals=signals) == counting.COUNTED:
+                    await counting.take_turn(channel, self.bot.user.id, time.time())
             except discord.HTTPException:
                 log.warning('Counting message skipped guild=%s', message.guild.id)
         await minigame_achievements.send(self.bot, message.guild.id, signals)

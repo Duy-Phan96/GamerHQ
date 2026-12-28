@@ -15,6 +15,7 @@ from services.progression_ranks import Rank
 from services.progression_structure import planned_policy, signal_lines
 
 NOW = 1_800_000_000
+VIEW = {True: 'hit and bag', False: 'bag'}.get
 
 
 class Channel:
@@ -75,7 +76,9 @@ class Base(unittest.IsolatedAsyncioTestCase):
                                          SimpleNamespace(status=404, reason='gone'), 'gone')))
         self.channel = Channel(self.guild)
         self.runtime = Runtime()
-        self.bot = SimpleNamespace(skill_runtime=self.runtime, guilds=[self.guild])
+        self.activity = SimpleNamespace(count_daily=AsyncMock())
+        self.bot = SimpleNamespace(skill_runtime=self.runtime, guilds=[self.guild],
+                                   get_cog=lambda _name: self.activity)
         db.set_setting('managed_channel:1:monster-hunt', '60')
         db.set_setting(hunt.message_key(self.guild), '5')
         cog.LOCKS.clear()
@@ -150,30 +153,30 @@ class RulesTests(Base):
 class CardTests(Base):
     async def test_waits_for_the_rules_then_posts_one_monster(self):
         db.set_setting(hunt.message_key(self.guild), '')
-        await hunt.tick(self.channel, NOW, 'view')
+        await hunt.tick(self.channel, NOW, VIEW)
         self.assertFalse(self.channel.sent)
         db.set_setting(hunt.message_key(self.guild), '5')
-        await hunt.tick(self.channel, NOW, 'view')
-        await hunt.tick(self.channel, NOW + 60, 'view')
+        await hunt.tick(self.channel, NOW, VIEW)
+        await hunt.tick(self.channel, NOW + 60, VIEW)
         self.assertEqual(len(self.channel.sent), 1)
-        self.assertEqual(self.channel.sent[0]['view'], 'view')
+        self.assertEqual(self.channel.sent[0]['view'], 'hit and bag')
 
     async def test_failed_post_is_repeated_with_the_same_monster(self):
         self.channel.fail = True
         with self.assertRaises(discord.HTTPException):
-            await hunt.tick(self.channel, NOW, 'view')
+            await hunt.tick(self.channel, NOW, VIEW)
         key = hunt.load(self.guild)['monster']['key']
         self.channel.fail = False
-        await hunt.tick(self.channel, NOW + 60, 'view')
+        await hunt.tick(self.channel, NOW + 60, VIEW)
         self.assertEqual((hunt.load(self.guild)['monster']['key'], len(self.channel.sent)), (key, 1))
 
     async def test_buried_card_moves_down_once_an_hour(self):
         self.monster()
         self.channel.last_message_id = 500
-        await hunt.tick(self.channel, NOW + 60, 'view')
+        await hunt.tick(self.channel, NOW + 60, VIEW)
         self.assertFalse(self.channel.sent)
-        await hunt.tick(self.channel, NOW + 3600, 'view')
-        await hunt.tick(self.channel, NOW + 9000, 'view')
+        await hunt.tick(self.channel, NOW + 3600, VIEW)
+        await hunt.tick(self.channel, NOW + 9000, VIEW)
         self.assertEqual((len(self.channel.sent), self.channel.deleted), (1, [77]))
         self.assertTrue(self.channel.sent[0]['silent'])
 
@@ -183,16 +186,16 @@ class CardTests(Base):
         hunt.save(self.guild, state)
         self.channel.last_message_id = 77
         self.assertIn(f'Gets away <t:{NOW + 7200}:R>', hunt.card(state).description)
-        await hunt.tick(self.channel, NOW + 7199, 'view')
+        await hunt.tick(self.channel, NOW + 7199, VIEW)
         self.assertFalse(self.channel.sent)
         self.assertEqual(hunt.strike(state, 7, 0, NOW + 7200)[0], hunt.NO_MONSTER)
         self.channel.fail = True
         with self.assertRaises(discord.HTTPException):
-            await hunt.tick(self.channel, NOW + 7200, 'view')
+            await hunt.tick(self.channel, NOW + 7200, VIEW)
         self.assertFalse(self.channel.deleted)  # The old card stays until the new one is there.
         self.channel.fail = False
-        await hunt.tick(self.channel, NOW + 7260, 'view')
-        await hunt.tick(self.channel, NOW + 7320, 'view')
+        await hunt.tick(self.channel, NOW + 7260, VIEW)
+        await hunt.tick(self.channel, NOW + 7320, VIEW)
         self.assertEqual((len(self.channel.sent), self.channel.deleted), (1, [77]))
         self.assertIn('Lag Snail got away.', self.channel.sent[0]['embed'].description)
         after = hunt.load(self.guild)
@@ -203,24 +206,24 @@ class CardTests(Base):
         state = self.monster()
         del state['monster']['until']
         hunt.save(self.guild, state)
-        await hunt.tick(self.channel, NOW + 999_999, 'view')
+        await hunt.tick(self.channel, NOW + 999_999, VIEW)
         self.assertIn(hunt.load(self.guild)['monster']['until'] - NOW - 999_999, range(7200, 10801))
         self.assertEqual((len(self.channel.edits), self.channel.sent), (1, []))
 
     async def test_deleted_card_is_posted_again(self):
         state = self.monster()
         self.channel.missing = True
-        await hunt.refresh_card(self.channel, state, NOW, 'view')
+        await hunt.refresh_card(self.channel, state, NOW, VIEW)
         self.assertEqual(hunt.load(self.guild)['monster']['message'], 1001)
 
     async def test_beaten_card_loses_its_button_before_the_next_monster(self):
         state = self.monster(hp=1)
         hunt.strike(state, 7, 0, NOW)
         hunt.save(self.guild, state)  # The edit after the hit failed.
-        await hunt.tick(self.channel, NOW + 7200, 'view')
-        self.assertIsNone(self.channel.edits[0][1]['view'])
+        await hunt.tick(self.channel, NOW + 7200, VIEW)
+        self.assertEqual(self.channel.edits[0][1]['view'], 'bag')
         self.assertFalse(self.channel.sent)
-        await hunt.tick(self.channel, NOW + 7260, 'view')
+        await hunt.tick(self.channel, NOW + 7260, VIEW)
         self.assertEqual(len(self.channel.sent), 1)
 
 
@@ -232,6 +235,7 @@ class RewardTests(Base):
             hunt.strike(state, member, 0, NOW)
         state['monster']['hp'] = 1
         hunt.strike(state, 10, 0, NOW)
+        state['rewards'] = [reward for reward in state['rewards'] if 'rank' in reward]  # Hit XP: own test.
         hunt.save(self.guild, state)
 
     async def test_everyone_who_took_part_gets_the_same_xp_once(self):
@@ -271,10 +275,92 @@ class RewardTests(Base):
         self.assertEqual(signal_lines(off), [])
 
 
+class AdventureTests(Base):
+    LUCKY, UNLUCKY = SimpleNamespace(randrange=lambda _n: 0), SimpleNamespace(randrange=lambda _n: 99)
+
+    def test_longer_trips_bring_more_and_splitting_or_calling_back_never_pays_off(self):
+        trips = sorted(hunt.ADVENTURES.items())
+        self.assertEqual([hours for hours, _ in trips], [3, 6, 12, 24])
+        for (hours, trip), (longer, more) in zip(trips, trips[1:]):
+            for name in ('xp', 'potion', 'net'):
+                self.assertEqual(getattr(trip, name) * longer, getattr(more, name) * hours)
+        self.assertTrue(all(0 < trip.net < trip.potion <= 100 for _, trip in trips))
+
+    def test_hunter_cannot_hit_while_away_and_comes_back_with_items_and_xp(self):
+        state = self.monster(hp=100)
+        self.assertTrue(hunt.depart(state, 7, 6, NOW))
+        self.assertFalse(hunt.depart(state, 7, 24, NOW))
+        home = NOW + 6 * 3600
+        self.assertEqual(hunt.strike(state, 7, 0, NOW + 60), (hunt.AWAY, home))
+        self.assertFalse(hunt.settle(state, home - 1, self.LUCKY))
+        self.assertTrue(hunt.settle(state, home, self.LUCKY))
+        self.assertFalse(hunt.settle(state, home, self.LUCKY))
+        self.assertEqual(state['bag'], {'7': {'potion': 1, 'net': 1}})
+        self.assertEqual([(r['xp'], r['members']) for r in state['rewards']], [(10, ['7'])])
+        self.assertIn('+10 XP**, 1 🧪 Potion and 1 🕸️ Net', hunt.returned_text(state, 7))
+        self.assertEqual(hunt.returned_text(state, 7), '')
+
+    def test_called_back_early_takes_30_minutes_and_brings_the_share_rounded_down(self):
+        state = self.monster()
+        hunt.depart(state, 7, 24, NOW)
+        self.assertTrue(hunt.call_back(state, 7, NOW + 3 * 3600 - 60))
+        self.assertFalse(hunt.call_back(state, 7, NOW + 3 * 3600))  # Only once.
+        self.assertEqual(state['away']['7'][0], NOW + 3 * 3600 - 60 + 1800)
+        rolls = SimpleNamespace(randrange=lambda _n: 9)  # Below 10 %, not below 9.9 % rounded down.
+        hunt.settle(state, NOW + 4 * 3600, rolls)
+        self.assertEqual((state['bag']['7'], state['rewards'][0]['xp']), ({}, 4))
+        self.assertIn('back early', hunt.returned_text(state, 7))
+
+    def test_calling_back_at_once_brings_nothing_and_near_home_is_not_possible(self):
+        state = self.monster()
+        hunt.depart(state, 7, 3, NOW)
+        self.assertTrue(hunt.call_back(state, 7, NOW + 10))
+        hunt.settle(state, NOW + 1810, self.LUCKY)
+        self.assertEqual((state['bag']['7'], state['rewards']), ({}, []))
+        hunt.depart(state, 7, 3, NOW)
+        self.assertFalse(hunt.call_back(state, 7, NOW + 3 * 3600 - 1800))
+        self.assertFalse(hunt.call_back(state, 8, NOW))
+
+    def test_potion_doubles_one_hit_and_has_an_hour_cooldown(self):
+        state = self.monster(hp=100)
+        self.assertFalse(hunt.use(state, 7, hunt.POTION, NOW)[0])
+        state['bag']['7'] = {'potion': 3}
+        self.assertTrue(hunt.use(state, 7, hunt.POTION, NOW)[0])
+        self.assertIn(f'<t:{NOW + 3600}:R>', hunt.use(state, 7, hunt.POTION, NOW + 5)[1])
+        self.assertIn('already waiting', hunt.use(state, 7, hunt.POTION, NOW + 3600)[1])
+        four = SimpleNamespace(randint=lambda _low, _high: 4)
+        self.assertEqual(hunt.strike(state, 7, 0, NOW, four), (hunt.HIT, 8))
+        self.assertEqual(hunt.strike(state, 7, 0, NOW + 3600, four), (hunt.HIT, 4))
+        self.assertEqual(state['bag']['7']['potion'], 2)
+        self.assertIn('**8** 🧪', hunt.card(state).fields[2].value)
+
+    def test_net_keeps_the_monster_an_hour_longer(self):
+        state = self.monster()
+        until = state['monster']['until']
+        state['bag'] = {'7': {'net': 2}, '8': {'net': 1}}
+        self.assertTrue(hunt.use(state, 7, hunt.NET, NOW)[0])
+        self.assertFalse(hunt.use(state, 7, hunt.NET, NOW + 60)[0])
+        self.assertTrue(hunt.use(state, 8, hunt.NET, NOW + 60)[0])
+        self.assertEqual((state['monster']['until'], state['monster']['stale']), (until + 7200, True))
+        self.assertIn('Nets: 2', hunt.card(state).description)
+        state['monster']['hp'] = 0
+        self.assertIn('No monster', hunt.use(state, 7, hunt.NET, NOW + 7200)[1])
+        self.assertEqual(state['bag']['7']['net'], 1)
+
+    def test_no_items_while_away(self):
+        state = self.monster()
+        state['bag']['7'] = {'net': 1, 'potion': 1}
+        hunt.depart(state, 7, 3, NOW)
+        self.assertFalse(hunt.use(state, 7, hunt.NET, NOW)[0])
+        buttons = {b.label: b.disabled for b in cog.BagView(state, 7).children}
+        self.assertEqual([label for label, off in buttons.items() if not off], ['Call Back'])
+
+
 class HitTests(Base):
     def interaction(self, member=7, channel=60):
         return SimpleNamespace(guild=self.guild, user=Member(member), channel_id=channel, client=self.bot,
                                response=SimpleNamespace(send_message=AsyncMock(), defer=AsyncMock()),
+                               edit_original_response=AsyncMock(),
                                followup=SimpleNamespace(send=AsyncMock()))
 
     async def test_hit_answers_privately_and_updates_the_card(self):
@@ -283,17 +369,20 @@ class HitTests(Base):
         await cog.hit(interaction)
         self.assertTrue(interaction.followup.send.await_args.kwargs['ephemeral'])
         self.assertIn('Your next hit is ready', interaction.followup.send.await_args.args[0])
+        self.activity.count_daily.assert_awaited_once_with(self.guild, 7, 'hunt')
+        self.assertEqual([(c['units'], c['dedupeKey'].split(':')[2]) for c in self.runtime.calls], [(2, 'hit')])
         self.assertEqual(self.channel.edits[0][0], 77)
         again = self.interaction()
         await cog.hit(again)
         self.assertIn('short rest', again.followup.send.await_args.args[0])
         self.assertEqual(len(self.channel.edits), 1)
+        self.activity.count_daily.assert_awaited_once()
 
     async def test_last_hit_pays_everyone(self):
         self.monster(hp=1)
         await cog.hit(self.interaction())
-        self.assertEqual([c['memberId'] for c in self.runtime.calls], [7])
-        self.assertIsNone(self.channel.edits[0][1]['view'])
+        self.assertEqual([(c['memberId'], c['units']) for c in self.runtime.calls], [(7, 2), (7, 10)])
+        self.assertEqual([b.label for b in self.channel.edits[0][1]['view'].children], ['Adventure & Bag'])
 
     async def test_only_in_the_monster_channel(self):
         self.monster()
@@ -305,3 +394,36 @@ class HitTests(Base):
         await cog.hit(closed)
         self.assertIn('not open', closed.response.send_message.await_args.args[0])
         self.assertFalse(self.channel.edits)
+
+    def press(self, view, label):
+        return next(b for b in view.children if b.label == label).callback
+
+    async def test_bag_screen_sends_the_hunter_away_and_calls_it_back(self):
+        self.monster()
+        opened = self.interaction()
+        await cog.open_bag(opened)
+        self.assertTrue(opened.response.defer.await_args.kwargs['ephemeral'])
+        view = opened.edit_original_response.await_args.kwargs['view']
+        gone = self.interaction()
+        await self.press(view, '12 hours')(gone)
+        self.assertIn('on an adventure', gone.edit_original_response.await_args.kwargs['content'])
+        blocked = self.interaction()
+        await cog.hit(blocked)
+        self.assertIn('cannot hit', blocked.followup.send.await_args.args[0])
+        self.activity.count_daily.assert_not_awaited()
+        back = self.interaction()
+        await self.press(cog.BagView(), 'Call Back')(back)  # The registered view after a restart.
+        self.assertIn('on the way home', back.edit_original_response.await_args.kwargs['content'])
+
+    async def test_net_updates_the_card(self):
+        state = self.monster()
+        state['monster']['until'] = 4_000_000_000
+        state['bag']['7'] = {'net': 1}
+        hunt.save(self.guild, state)
+        await self.press(cog.BagView(), 'Throw Net')(self.interaction())
+        self.assertIn('Nets: 1', self.channel.edits[0][1]['embed'].description)
+
+    async def test_buttons_survive_a_restart(self):
+        for view in (cog.HitView(), cog.HitView(False), cog.BagView()):
+            self.assertTrue(view.is_persistent())
+        self.assertFalse(any(b.disabled for b in cog.BagView().children))

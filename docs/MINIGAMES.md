@@ -18,7 +18,10 @@ Members count up together, one number per message, as far as they get. There is 
 | Text, pictures, "12 lol" | Ignored |
 | **1,000**, 2,000, … | Bot celebrates, the count goes on; private note in `#server-log` |
 
-- The bot counts along three times a day, at one random time in each third of 08:00–22:00 UTC.
+- The bot joins in after **8 to 18 right numbers** from members, a new random number each time (owner 2026-12-29).
+  Two members may count in turns, but have to watch out for the bot's number.
+- Whoever sends the same number within 3 seconds after the bot gets 🤖 instead of a reset: both typed at the same time.
+- On quiet days the bot also counts along three times a day, at one random time in each third of 08:00–22:00 UTC.
   It never counts twice in a row, waits when nobody has counted since, and leaves
   every full thousand to a member.
 - The rules are pinned and posted again once a day (from 16:00 UTC), because a pin gets
@@ -32,7 +35,8 @@ Members count up together, one number per message, as far as they get. There is 
 Owner idea 2026-12-24: monster cards appear, members beat them together and get XP.
 
 - One monster at a time. **Hit** on the card or `/hit` in the channel, once **every hour** per member. The rest also counts for the next monster. (Owner 2026-12-25; before that 2 hours.)
-- When it falls, **everyone who hit it gets the same XP** (owner 2026-12-24), no matter how much damage. The next monster appears after a random break of 10–60 minutes.
+- Every hit gives **2 XP** at once (owner 2026-12-29).
+- When it falls, **everyone who hit it gets the same XP** on top (owner 2026-12-24), no matter how much damage. The next monster appears after a random break of 10–60 minutes.
 - Damage is random and grows by 1 per rank: Bronze 1–6, Silver 2–7, Gold 3–8, Platinum 4–9, Diamond 5–10, Master 6–11, Grandmaster 7–12, Legend 8–13. It follows the rank role; without one it is 1–6.
 - The card counts down until the monster gets away (owner 2026-12-24): a random 2 to 3 hours, the same for every rank. Then its card is removed, nobody gets XP, and a new monster appears within a minute. The card of a beaten monster counts down to the next one.
 - Hits are answered privately; the card shows health, hunters and the last 5 hits. Nobody is pinged.
@@ -49,6 +53,23 @@ Owner idea 2026-12-24: monster cards appear, members beat them together and get 
 | S | 3 % | 170–210 | 130 | Bluescreen Kraken, Server Titan, Midnight Reaper, Subscription Vampire |
 | SS | 2 % | 240–280 | 200 | Zero Day Dragon, Packet Leviathan, Error Sphinx, Legacy Mammoth |
 | SSS | 1 % | 330–400 | 300 | The Last Update, Infinity Loop, The Unpatched One |
+
+### Adventures, potions and nets
+
+Owner 2026-12-29. **Adventure & Bag** on the card opens a private screen. There a member sends their hunter away. It cannot hit or use items until it is back. A beaten monster's card keeps this button.
+
+| Trip | XP | 🧪 Potion | 🕸️ Net |
+| --- | --- | --- | --- |
+| 3 hours | 5 | 10 % | 6 % |
+| 6 hours | 10 | 20 % | 12 % |
+| 12 hours | 20 | 40 % | 24 % |
+| 24 hours | 40 | 80 % | 48 % |
+
+- **Call Back** (once per trip): the way home always takes 30 minutes. The hunter then has only the share of the trip it made before turning around: XP and both chances are multiplied by that share and rounded down to whole numbers (10 of 100 minutes = 1/10). Not possible in the last 30 minutes.
+- XP and chances per hour are the same for every length, so booking a long trip and calling back early is never better than a short trip.
+- **Potion**: the next hit counts double. **Net**: the monster stays 1 hour longer; several members can add nets. Each item can be used once an hour per member.
+- What the hunter brought is shown on the next **Hit** or **Adventure & Bag**. Nobody is pinged.
+- To change the values: `ADVENTURES`, `HIT_XP`, `WAY_HOME` in `services/monster_hunt.py`.
 
 48 monsters; the common ranks have the most, so they repeat less often (owner 2026-12-24). Names and pictures are our own, never from existing games. To add one: `MONSTERS` in `services/monster_hunt.py`, a drawing in `tools/monster_cards.py`, then run that tool.
 
@@ -114,7 +135,7 @@ yet, and Apply Template shows a hint. Deleting the channel ends the game.
 
 ## Privacy
 
-Monster Hunt stores one setting per server: the current monster with the IDs and damage of its hunters, the time of each member's last hit, and XP not delivered yet with the member ID of the last hit.
+Monster Hunt stores one setting per server: the current monster with the IDs and damage of its hunters, the time of each member's last hit, per member ID the running adventure, the bag, the last use of each item, and XP not delivered yet with the member ID of the last hit.
 
 Coin & Dice stores only the message IDs of its rules and of the thread *Shared Results*. The last 2,000 rolls (member, result, time) stay in memory only, for sharing.
 
