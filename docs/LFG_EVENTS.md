@@ -18,7 +18,9 @@ Creation and editing share date, time, player limit and One-time / Recurring
 dropdowns; Title & Details (title, game, description and an optional voice channel), AM/PM, voice reminder,
 public/private and Preview buttons. Choosing Recurring again opens the seven
 weekday controls with the current selection. Apply updates the draft. Cancel
-keeps the previous draft. Preview validates all pending changes and Save Changes
+keeps the previous draft. **Last Date** on the same page ends a recurring event
+after that day (Event Manager 0.1.17, #152); empty means no end. The event closes
+72 hours after its last session. Preview validates all pending changes and Save Changes
 or Create Event persists them with the original revision or request ID.
 The Host starts new drafts with **GamerHQ Event**. Members with Manage Server
 can set a guild default with `/lfg default-title`.

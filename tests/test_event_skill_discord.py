@@ -448,6 +448,35 @@ class EventSkillDiscordTests(unittest.IsolatedAsyncioTestCase):
         leave.data = {"custom_id": stale.back.custom_id}
         self.assertTrue(await stale.interaction_check(leave))
 
+    async def test_recurring_event_can_have_a_last_date(self):
+        from cogs.event_editor import LastDateModal
+        self.assertNotIn("Last Date", [c.label for c in WeekdayView(self.builder()).children])  # older Event Manager
+        extra = (ManagementField(key="lastDate", label="Last date", type="string", config_path="lastDate"),)
+        with patch(f"{__name__}.FIELDS", FIELDS + extra):
+            editor = self.builder(startDate="2030-01-02", kind="recurring", weekdays=[2])
+        self.assertIn(extra[0], editor.fields)
+        page = WeekdayView(editor)
+        self.assertIn("Last Date", [c.label for c in page.children])
+        self.assertIn("Repeats until", page.content())
+        for value, message in (("31.01.2030", "YYYY-MM-DD"), ("2030-01-01", "before the first date (2 January 2030)")):
+            modal, refused = LastDateModal(page), self.interaction()
+            modal.value._value = value
+            await modal.on_submit(refused)
+            self.assertIn(message, refused.response.send_message.await_args.args[0])
+            self.assertEqual(page.last_date, "")
+        modal = LastDateModal(page)
+        modal.value._value = "2030-01-31"
+        await modal.on_submit(self.interaction())
+        self.assertIn("Ends after 31 January 2030.", page.content())
+        self.assertNotIn("lastDate", editor.draft)
+        await page.apply_days.callback(self.interaction())
+        self.assertEqual(editor.draft["lastDate"], "2030-01-31")
+        self.assertIn("Every Wednesday until 31 January 2030", editor.content())
+        select = next(c for c in editor.children if isinstance(c, RecurrenceSelect))
+        select._values = ["once"]
+        await select.callback(self.interaction())
+        self.assertEqual((editor.draft["kind"], editor.draft["lastDate"]), ("once", ""))
+
     async def test_weekday_back_empty_and_one_time_keep_review_safe(self):
         editor = self.builder(kind="recurring", weekdays=[0, 2])
         page = WeekdayView(editor)
