@@ -146,6 +146,11 @@ async def startup(guild, bot):
         await coin_and_dice.publish(guild)
     except Exception:
         log.warning('#coin-and-dice rules were not refreshed; Server Structure updates them.')
+    try:
+        from cogs.translator import refresh as refresh_translator
+        await refresh_translator(guild, bot)
+    except Exception:
+        log.warning('Translator message was not refreshed; Repair Channel in its Skill settings updates it.')
     from services.bot_posts import offer, restore_sent_views
     await offer(guild, version)
     try:

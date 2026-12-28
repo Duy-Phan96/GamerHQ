@@ -90,6 +90,27 @@ If missing, it downloads the release asset with a read-only token from
 `0640`, never in Git). Without wheel and token the run stops with
 `PRIVATE_WHEEL_MISSING` and the old bot keeps running.
 
+## Skills on trial
+
+A public Skill that is not released yet can run on Staging alone. The overlay
+Dockerfile installs it from a pinned commit and names it in
+`GAMERHQ_TRIAL_SKILLS`, which the bot loads in addition to
+`GAMERHQ_EXTERNAL_SKILLS`. No server file changes, and Production images do not
+contain it. Today: Translator ([setup](../../docs/TRANSLATOR.md)); its
+translation service is a separate container the owner starts.
+
+After the trial set `ENV GAMERHQ_TRIAL_SKILLS=` (empty) instead of deleting the
+line: every image is the base of the next one and passes its variables on.
+
+## Memory and CPU of the Staging area
+
+Bot, Staging website, trial services and every image build share one limit: 2 GB
+memory and 1.5 cores (owner, 2026-12-28, with `systemctl set-property` on
+`user@UID.service` and the user's `docker.service`). The setup script still
+creates 1 GB and half a core; with that, building a second image left the bot
+online but too slow for Discord's 3 seconds. After a move to another server set
+the limit again, and do not build by hand while somebody tests on Staging.
+
 ## Not covered
 
 - Base dependency or Python version changes (owner-built base image).

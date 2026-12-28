@@ -102,6 +102,7 @@ records the shared-application migration and its activation gates.
 | Streamer area | services/streamer_area.py, streamer_schedule.py | [Streamer Hub](STREAMER_HUB.md) |
 | Support GamerHQ | services/support_area.py, server_booster_service.py | [Support area](SUPPORT_AREA.md); test_support_area |
 | Minigames (Counting, Monster Hunt, Coin & Dice) | services/counting.py, services/monster_hunt.py, services/coin_and_dice.py; cogs/minigames.py, cogs/monster_hunt.py, cogs/coin_and_dice.py | [Minigames](MINIGAMES.md); test_counting, test_monster_hunt, test_coin_and_dice |
+| Translator channel | services/translator.py; cogs/translator.py, cogs/translator_management.py; Translator Skill and its service | [Translator](TRANSLATOR.md); test_translator |
 | Website/app interface | hosts/gamerhq/web_api.py, web_platform.py | [Web API](web-api.md); test_web_api, test_web_platform_service |
 | LFG (older engine, without Event Manager) | lobby_service, lobby_dashboard, lfg_service; cogs/lfg.py and lobby_management.py | [LFG](LFG_EVENTS.md); test_lobby_management, test_stability |
 | Temporary voice | temp_voice_service; cogs/voice.py and voice_controls.py | [Permissions](PERMISSIONS.md); test_voice_area |

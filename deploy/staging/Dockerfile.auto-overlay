@@ -28,6 +28,17 @@ RUN set -e; for wheel in /tmp/private-wheels/*.whl; do \
         pip install --no-cache-dir --no-deps "$wheel"; \
     done; rm -rf /tmp/private-wheels; pip check
 
+# Skills on trial: installed and loaded in this Staging image only. Production
+# neither installs nor loads them. The active image is the next base, so ending
+# a trial needs an explicit empty ENV here, not just removed lines.
+ARG TRANSLATOR_COMMIT=bc855b3cb177bfb0fdd7910442c53b3d16937874
+RUN if [ "$(cat /app/TRIAL_TRANSLATOR 2>/dev/null)" != "$TRANSLATOR_COMMIT" ]; then \
+        pip install --no-cache-dir --no-deps --force-reinstall \
+            "gamerhq-skill-translator @ https://github.com/Duy-Phan96/gamerhq-skill-translator/archive/$TRANSLATOR_COMMIT.zip" \
+        && pip check && printf '%s\n' "$TRANSLATOR_COMMIT" > /app/TRIAL_TRANSLATOR; \
+    fi
+ENV GAMERHQ_TRIAL_SKILLS=translator
+
 # Keep in sync with the source section of the main Dockerfile.
 COPY --chown=gamerhq:gamerhq bot.py config.py release_info.py VERSION CHANGELOG.md ./
 ARG VCS_REF=unknown
