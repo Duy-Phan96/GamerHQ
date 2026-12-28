@@ -228,63 +228,6 @@ def analyze_server(guild: discord.Guild) -> dict:
     }
 
 
-def render_summary(guild: discord.Guild, report: dict) -> str:
-    lines = [
-        "# ⚙️ GamerHQ Server Setup",
-        "",
-        "**Owner-only setup & repair. Nothing changes until you confirm.**",
-        "",
-    ]
-    for row in report["categories"]:
-        spec: CategorySpec = row["spec"]
-        category = row["category"]
-        missing = sum(1 for ch in row["channels"] if ch["channel"] is None and not ch["spec"].optional)
-        if category is None:
-            status = f"❌ Missing (+{missing} channels)"
-        elif missing:
-            status = f"⚠️ {missing} channel{'s' if missing != 1 else ''} missing"
-        else:
-            status = "✅ Complete"
-        lines.append(f"**{spec.name}** — {status}")
-
-    lines.extend([
-        "",
-        f"🎮 **GAME SYSTEM** — {report['managed_games']} managed game categories detected",
-        f"🎥 **STREAMER SYSTEM** — {'✅ Installed' if report['streamer_installed'] else 'ℹ️ Not installed'}",
-        "",
-    ])
-    if report["complete"]:
-        lines.append("✅ **Core GamerHQ server structure is complete.**")
-    else:
-        lines.append(
-            "🔧 The inventory shows missing resources. This update repairs onboarding, LFG/guide boards, EVENTS and private staff suggestions. Missing unrelated resources are reported."
-        )
-    lines.extend([
-        "",
-        "Setup organizes the core boards, shared GAMES and EVENTS, publishes the central guide, and configures private suggestions. It repairs Support and DEALS & SHOPPING, public gaming-news/gaming-deals/free-games and private AFFILIATE STATS purchases/buyer-ranking with managed pins, and ensures hoisted Music Bots/Gaming Bots groups below Staff. Instant Gaming uses INSTANT_GAMING_BOT_ID. Streamer repair hides managed legacy discovery channels; Twitch controls remain disabled unless STREAMER_HUB_ENABLED is explicitly enabled.",
-    ])
-    return "\n".join(lines)
-
-
-def render_details(report: dict) -> str:
-    lines = ["# 🔍 GamerHQ Setup Details", ""]
-    for row in report["categories"]:
-        spec: CategorySpec = row["spec"]
-        category = row["category"]
-        lines.append(f"## {spec.name}")
-        lines.append("✅ Category found" if category else "⚠️ Category missing (inventory only)")
-        for ch in row["channels"]:
-            channel_spec: ChannelSpec = ch["spec"]
-            if ch["channel"]:
-                lines.append(f"✅ {channel_spec.name}")
-            else:
-                icon = "🔊" if channel_spec.kind == "voice" else "#️⃣"
-                lines.append(f"⚠️ {icon} {channel_spec.name} — missing")
-        lines.append("")
-    lines.append("**Update preserves welcome/newbies history; moves the existing LFG board into START HERE and adds separate create-event and public-events boards in EVENTS, repairs read-only interactions; maintains guide, suggestions and bot-command pins; creates a private inbox in existing STAFF. Only recognized obsolete bot guides are removed. Repair also deletes recorded legacy finanzberatung only after full content, thread and dependency checks; uncertain cases receive an exact MANUAL_REVIEW reason.**")
-    return "\n".join(lines)
-
-
 async def repair_server(guild: discord.Guild, bot=None, *, owner_id=None) -> tuple[list[str], list[str]]:
     async with _repair_locks.setdefault(guild.id, asyncio.Lock()):
         if owner_id is not None and guild.owner_id != owner_id:

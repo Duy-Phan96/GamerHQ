@@ -78,22 +78,13 @@ with others, events/LFG, first game, boosting).
 | Package | Feature | Issue / PR | State | Next step |
 | --- | --- | --- | --- | --- |
 | Tooling | Feature self-test stage 2: active journeys for test accounts | — | Planned | After Events V2 |
-| UX | **Admin UX simplification** step 2 (owner choice 2026-12-21): **Update Server** for the owner, Back on every sub-screen, consistent button words ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | this PR | In develop | Short Staging look; then status per area and dead paths |
+| UX | **Admin UX simplification** steps 3 and 4: status per area in `/server manage`, old repair panel removed ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | this PR | In develop | Short Staging look at `/server manage` |
 
 ### In develop (next release)
 
-- **Clearer XP in the achievement list** (owner 2026-12-28, live with RC69): Say Thanks achievements get their own group in `#xp-progression`, *for the honor, no XP*.
-- **Archived PatchBot games come back** (owner 2026-12-28, live with RC69): **Review Compact Catalog** also shows games with PatchBot news that were hidden before 2026-12-20, e.g. Elden Ring ([details](GAME_CATALOG_EXPANSION.md#patchbot-catalog-2026-12-20)). After the release: run it once in Production.
-- **Number of hidden achievements** (owner 2026-12-25, live with RC68): shown at the top of the list in `#xp-progression`, without naming any. Whoever finds one gets a direct message ([details](MINIGAMES.md#achievements)).
-- **Achievement list for the website** (owner 2026-12-25, live with RC68): the public API lists all visible achievements, so an achievement on the website can lead to the full list. Next: the page in the web project.
-- **Readable description in event chats** (found by the owner 2026-12-25): private event chats showed an internal marker as their description. Live with RC68 ([details](LFG_EVENTS.md#description-of-the-private-event-chats)).
-- **Clearer event calendar** (owner 2026-12-25, live with RC67): one block per event with a **Details** button ([details](LFG_EVENTS.md#event-calendar)).
-- **Top 100 for the website** (owner 2026-12-25): the 100 members with the most XP, whatever their rank. The public page lists only members who agreed, signed-in members see everyone who did not hide themselves ([API](public-api.md)). Bot release first, then the website.
-- **My GamerHQ loads faster** (website project 2026-12-25, live with RC66): fewer Discord questions per page view, same answers ([details](public-api.md#member-profile)). Next: the website project measures again once it is live.
-- **Default channels for new members** (found with RC59 on Production 2026-12-24): Apply Template could not add `#counting`. Causes found: on Staging a default channel hidden from @everyone, on Production a game answer in the onboarding questions with a deleted role. Fixed with RC61; check on Production after Apply Template.
-- **Top 100 Legends for the app** (app project 2026-12-24): the public API returns the list since RC62; the app still has to show it.
-- **Community numbers for the website** (website project 2026-12-24): live with RC64, `GET /public/v1/pulse` gives voice hours, achievements and events of the last 7 days and the most chosen games. Online members are left out, the bot has no presence permission.
-- **Event filter by host and players for the website** (website project 2026-12-25, live with RC66): `GET /public/v1/me/events` adds the names of hosts and of players with a visible member card, only for signed-in members ([API](public-api.md#member-events)).
+- **Self-Test covers the feature channels**: XP guide, minigames, event calendar and stream schedule; the run at each start waits for the Skills ([details](development/STAGING_SELFTEST.md)).
+
+Waiting for the website and app projects (bot side is live): achievement list page, Top 100 Legends in the app, new load-time measurement of My GamerHQ.
 
 ### Shipped in RC38 (2026-12-20)
 
@@ -109,29 +100,24 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 
 | Order | Feature | Issue / PR | State | Notes |
 | --- | --- | --- | --- | --- |
-| 1 | **Channel layout cleanup** (owner decision 2026-12-22): START HERE split into START HERE / SET UP YOUR PROFILE / HELP & FEEDBACK, one `#events` channel, one `#streamer-schedule`, clearer names and order | — | All 3 parts in develop, Staging check open | [Target layout and rules](#channel-layout-cleanup) |
-| 2 | **Say Thanks** in fixed meeting places and the event chat (Event Manager 0.1.15) | #738 | In review | Staging check, then a Skill-upgrade release together with Join once |
-| 3 | Event Membership V2: one roster, direct join/add/leave | #551, concept #608, #617 | Draft | Changes Event Manager like #651: after Events V2 |
+| 1 | Event Membership V2 (#551): **Add Player** makes members directly instead of sending an invitation; joining again after leaving for good works | Skill 0.1.16 (event-manager #45), Host part #899 | Event Manager 0.1.16 released, not installed yet | Install on Staging and check there, then a Skill-upgrade release. Production keeps sending invitations until then. Invitations and old records stay |
 | Later | **Staging like the real server** (owner 2026-12-23, not urgent): create the current games, channels and roles in the Staging Discord | #762 (startup fix) | Startup fix in develop, Discord steps not confirmed | Staging last showed 45 games, the curated list has 142. Owner clicks: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Done when the Staging games, channels and roles match the current template |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
-| Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Search cards in develop (first version); German area later | After the release: **Apply Template** (button in the pinned streamer guide). [Notes](#streamer-collaborations) |
-| Next | **Streamer guide channel and streamer welcome** (owner 2026-12-24): own text channel `#streamer-guide` that shows streamers their benefits, and a welcome post when someone gets the Streamer role | #846 | Live with RC64 | [Notes](#streamer-guide-and-streamer-welcome) |
-| Next | **Follow us** (owner 2026-12-24): buttons for GamerHQ's Twitch, TikTok, YouTube and Reddit in `#vote-for-gamerhq` | #856 | Live with RC65 | [Details](SUPPORT_AREA.md) |
+| Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Search cards live with RC61; German area later | [Notes](#streamer-collaborations) |
 | Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
-| Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Live with RC57 | Owner: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
-| Now | **Remove the level cap** (owner 2026-12-23): members keep levelling after Level 100 | Progression 0.8.0 | Live with RC57 | [Notes](#remove-the-level-cap) |
-| Now | **XP without daily limits** (owner 2026-12-24) | #791 | Live with RC59 | After the release: **Apply Template**. [Notes](#xp-without-daily-limits) |
-| Now | **Top 100 Legends** by XP (owner 2026-12-24) | builds on #785 | Live with RC59 | [Notes](#top-100-legends) |
-| Now | **Languages and game on events and streams** (owner 2026-12-24): flags for the main and an optional second language | related: #415 | Live with RC59 | [Notes](#languages-and-game-on-events) |
-| Now | **Say Thanks from profiles and member cards** (owner 2026-12-24) | — | Live with RC59 | After the release: **Apply Template** for the text in `#xp-progression`. [Notes](#say-thanks-from-profiles) |
-| Now | **MINIGAMES category** (owner 2026-12-24), starting with Counting | #796 | Live with RC59 | [Notes](#minigames) |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
 | Next | **DEALS & SHOPPING refresh** (owner 2026-12-25): topic channels for Amazon offers, AI news, random coupons | #878 | Live with RC68, texts with RC69 | [Notes](#deals--shopping-refresh) |
-| Next | **Boost goals in `#server-boosters`** (owner 2026-12-26): 7 boosts = game icons on the game roles, 14 boosts = own invite link | #894 | Live with RC69 | [SUPPORT_AREA.md](SUPPORT_AREA.md) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
+
+Live, with background notes further down: [channel layout](#channel-layout-cleanup),
+[streamer guide and welcome](#streamer-guide-and-streamer-welcome),
+[welcome post](#welcome-post-for-new-members), [level cap](#remove-the-level-cap),
+[XP without daily limits](#xp-without-daily-limits), [Top 100 Legends](#top-100-legends),
+[languages and game on events](#languages-and-game-on-events),
+[Say Thanks from profiles](#say-thanks-from-profiles), [minigames](#minigames).
 
 ## Ideas (not scheduled)
 
@@ -282,11 +268,11 @@ Owner decisions 2026-12-25:
 - GamerHQ gives a 10 € voucher (Amazon or Instant Gaming, the member chooses) after a contract, but only once GamerHQ has received the commission, about a month later.
 - Maybe a poll "What category would you like to see in shopping?" with the existing `/community poll`.
 
-Built in #878: channels, texts, ticket questions and the Amazon bot's posting rights ([texts](PARTNERS.md)). After the release: **Apply Template**.
+Built in #878: channels, texts, ticket questions and the Amazon bot's posting rights ([texts](PARTNERS.md)). Live with RC68, **Apply Template** ran on Production 2026-12-28.
 
 Open:
 
-- Staging check with **Apply Template**.
+- The missing fixed texts come with RC69 (#900): run **Apply Template** once more after the release.
 - The voucher is not mentioned in any member text yet: the owner first confirms that teleson allows a reward for a contract.
 - The separate Amazon bot must post by topic; that is built in its own project.
 
@@ -362,10 +348,12 @@ services stay unchanged):
    Messages* → **Preview Duplicate Cleanup**, *Review Setup / Repair* → **Preview
    Booster Setup**, *Review Profile Repair* → **Preview Profile Repair**, *Manage
    Skills* → **Skills**). Hints in bot messages name the new paths.
-3. **Next:** one status line per area (✅ / ⚠️ from the Server Check).
-4. **Remove dead paths**: the unreachable *Repair / Setup* panel
-   (`ServerSetupView`) and remaining duplicate buttons; same owner vs admin
-   screen for *Server Structure* where possible.
+3. **Done 2026-12-28:** one status per area on the start screen (✅ / 💡 / ⚠️ / ❌ with the
+   number of open points, from the Server Check); each area names its first three points.
+4. **Done 2026-12-28:** the unreachable *Repair / Setup* panel is removed. Kept on purpose:
+   *Skills* and *Host Permission Check* on the template screen (`/server setup` opens it
+   directly), and the shorter *Server Structure* screen for admins, because the template is
+   owner-only.
 
 `tests/test_admin_menus_doc.py` keeps [ADMIN_MENUS.md](ADMIN_MENUS.md) in sync with the code.
 

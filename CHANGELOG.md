@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- **Self-Test covers the feature channels**: it now also checks the XP guide, Counting, Monster Hunt, Coin & Dice, the event calendar and the stream schedule (channel, bot permissions, message). The automatic run waits for the Skills, so it no longer reports two false failures at each start. Read-only, staff only, Host-only, no role or channel change, no database migration.
+- **Add Player without an invitation** (#551): with Event Manager 0.1.16 the host or an event manager adds a player directly. The player is in every upcoming session, sees the event chat and gets a private message that also says how to leave. Until 0.1.16 is installed, and for imported or application events, Add Player keeps sending invitations. No role or channel structure change, no database migration.
+- **Status per area in `/server manage`** (roadmap *Admin UX simplification*, steps 3 and 4): the start screen shows ✅, 💡, ⚠️ or ❌ and the number of open points per area, taken from the read-only Server Check; each area names its first three points with the next step. The unreachable old *Repair / Setup* panel is removed, and two hints that named a button that does not exist now say **Update Server** → **Apply Template**. Staff only, Host-only, no role or channel change, no database migration.
+
 ## [1.0.0-beta.2-rc69] - 2026-12-28
 
 Host-only on the RC68 image; Skills unchanged. Contains all of `develop`. Needs **Update Server** → **Apply Template** for the texts in DEALS & SHOPPING, then **Review Compact Catalog** once.

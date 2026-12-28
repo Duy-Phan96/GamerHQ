@@ -574,7 +574,7 @@ async def apply(guild, owner, draft, bot=None):
                     raise ServerMessageError('Confirm the Core EVENTS mapping first.')
                 if apply_template_event_binding(row['bulk_guild'], owner.id, binding, row['bulk_member']):
                     result['reused'].append('Event Manager · EVENTS category binding (public disabled)')
-        # Same follow-up content as Update/Repair: XP explainer, rank roles and
+        # Same follow-up content as server_setup_service.repair_server: XP explainer, rank roles and
         # forum starter posts. Each step is idempotent and reports, never raises.
         # Only for resources this template actually set up; never outside its scope.
         changed, failed = [], []
@@ -655,7 +655,7 @@ async def apply(guild, owner, draft, bot=None):
             try:
                 await ensure_starters(guild, changed, failed)
             except Exception:
-                failed.append('[FORUM] Forum welcome posts could not be checked; run Update/Repair.')
+                failed.append('[FORUM] Forum welcome posts could not be checked; run Apply Template again.')
         result['created'].extend(changed)
         result['needs_review'].extend(failed)
         with apply_stage(guild, template, 'verifying the result'):
