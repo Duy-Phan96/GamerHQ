@@ -49,6 +49,11 @@ APPLICATION_FORM = {
                              'Link to your channel, and the games you play with your community'),
 }
 TICKET_TYPES.update({kind: label + ' Application' for kind, (label, _) in TEAM_APPLICATIONS.items()})
+# First line of the one message that pings the owner about an application.
+APPLICATION_PINGS = {
+    'created': 'New application. Open the ticket to accept or decline it.',
+    'creation incomplete': 'New application, but its private chat is not ready. Check it with `/tickets overview`.',
+}
 EVENT_REQUEST = 'EVENT_REQUEST'
 # The existing support/offer flows use this set. Typed event requests and
 # applications are independently admitted by the shared ticket writer.
@@ -686,12 +691,17 @@ async def audit(guild,item,actor_id,action):
     with db.connect() as conn:
         conn.execute('INSERT INTO ticket_audit(ticket_id,actor_id,action,created_at) VALUES(?,?,?,?)',(item['id'],actor_id,action,now))
     log.warning('ticket timestamp=%s actor=%s ticket=%s action=%s status=%s type=%s',now,actor_id,item['id'],action,item['status'],item['ticket_type'])
+    # Only the owner and administrators decide applications. Nobody saw new ones
+    # before (owner 2026-12-28), so the owner gets exactly one ping, without the answers.
+    notify = guild.owner_id if item['ticket_type'] in TEAM_APPLICATIONS and action in APPLICATION_PINGS else None
     try:
         channel = mapped(guild,'ticket-logs')
         if channel:
             check_private(channel)
-            await channel.send(content=f'🎫 Ticket #{item["id"]:04d} · {TICKET_TYPES[item["ticket_type"]]} · {action} · actor {actor_id} · {item["status"]}\nCreator {item["creator_discord_id"]} · assigned {item["assigned_staff_id"] or "—"}\nOpened <t:{item["created_at"]}:f>'+(f' · closed <t:{item["closed_at"]}:f>' if item['closed_at'] else '')+f' · <#{item["channel_id"]}>',allowed_mentions=discord.AllowedMentions.none())
-    except (discord.HTTPException,ServerMessageError):
+            await channel.send(content=(f'📋 <@{notify}> {APPLICATION_PINGS[action]}\n' if notify else '')
+                +f'🎫 Ticket #{item["id"]:04d} · {TICKET_TYPES[item["ticket_type"]]} · {action} · actor {actor_id} · {item["status"]}\nCreator {item["creator_discord_id"]} · assigned {item["assigned_staff_id"] or "—"}\nOpened <t:{item["created_at"]}:f>'+(f' · closed <t:{item["closed_at"]}:f>' if item['closed_at'] else '')+(f' · <#{item["channel_id"]}>' if item['channel_id'] else ' · no chat'),
+                allowed_mentions=discord.AllowedMentions(everyone=False,roles=False,users=[discord.Object(notify)] if notify else False))
+    except (discord.HTTPException,TimeoutError,ServerMessageError):
         log.exception('Ticket log delivery failed ticket=%s; DB audit retained.',item['id'])
 
 
@@ -801,6 +811,8 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
                 await audit(guild,get(ticket_id),member.id,'created')
             except Exception:
                 log.exception('Ticket creation incomplete guild=%s ticket=%s; reservation retained.',guild.id,ticket_id)
+                if ticket_type in TEAM_APPLICATIONS:
+                    await audit(guild,get(ticket_id),member.id,'creation incomplete')
                 raise
         return get(ticket_id),True
 
