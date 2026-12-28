@@ -153,8 +153,17 @@ class MissingChatsConfirm(Menu):
             return await interaction.response.send_message('This review was already used.', ephemeral=True)
         await interaction.response.defer(ephemeral=True)
         from services import game_visibility_service as visibility
+        total = len(self.draft['plans'])
+
+        async def progress(done, _):
+            # About ten seconds per chat: without a sign of life the review looks stuck.
+            if done % 5 == 0 and done < total:
+                await interaction.edit_original_response(
+                    content=f'Creating game chats: {done}/{total} done. This takes a few minutes.', view=None)
         try:
-            results = await visibility.apply_missing_chats(self.guild, interaction.user, self.draft)
+            await interaction.edit_original_response(
+                content=f'Creating game chats: 0/{total} done. This takes a few minutes.', view=None)
+            results = await visibility.apply_missing_chats(self.guild, interaction.user, self.draft, progress=progress)
             count = sum(row['ok'] for row in results)
             notice = f"Verified {count}/{len(self.draft['plans'])} reviewed game chats."
             if count != len(self.draft['plans']):

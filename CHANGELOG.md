@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Game chats in bulk finish and stay in order** (found on Staging 2026-12-28): **Split Games by Letter** puts Games E–L, M–R and S–Z directly below Games A–D; they could land between other categories. A server that was split before gets the correction in the same review, for the order only. **Initialize Missing Chats** no longer stops halfway because the confirmed review ran out after four minutes, and shows its progress while it creates chats. Host-only, no role or access change, no database migration.
 - **Self-Test tries a real event on Staging**: after each Staging deploy the bot creates a private test event with a last date, checks its sessions, edits it and deletes it again. Nothing appears in Discord. Production stays read-only. No database migration.
 - **Last date for recurring events** (#152): on the weekday page, **Last Date** ends the event after that day. Without a date it repeats as before. Details show "until …", and the event closes 72 hours after its last session. Needs Event Manager 0.1.17; no database migration, no role or channel change.
 - **Join and Apply wait instead of failing** (found on Staging 2026-12-28): while GamerHQ was updating another event's chat, a click on a public event card answered "Event Manager is not ready". It now waits up to 5 seconds for that update. Host-only, no database migration.
