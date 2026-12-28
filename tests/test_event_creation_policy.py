@@ -99,6 +99,41 @@ class EventCreationPolicyTests(unittest.IsolatedAsyncioTestCase):
         await view.suggest.callback(other)
         other.response.send_modal.assert_not_awaited()
 
+    async def handoff(self, **changes):
+        """Press Create Event in a request; returns the builder prefill and the private note."""
+        from cogs import tickets as cog
+        from services import ticket_service as tickets
+        request = dict(game='Overwatch', schedule='Fridays 19:00 Europe/Berlin', rhythm='Weekly',
+                       description='Ranked with viewers', level=5, streamer=True)
+        request.update(changes)
+        item = dict(ticket_type=tickets.EVENT_REQUEST, status='IN_PROGRESS', subject='Friday ranked',
+                    creator_discord_id=5, description=tickets.event_request_payload(**request))
+        interaction = self.interaction(member(4, guild=self.guild, roles=(700,)))
+        interaction.response.defer = AsyncMock()
+        with patch.object(cog, 'bound_ticket', return_value=item), patch.object(tickets, 'authorize'), \
+                patch.object(event_manager, 'open_editor', AsyncMock()) as editor:
+            await cog.TicketActions().create_event.callback(interaction)
+        return editor.await_args.kwargs['prefill'], interaction.followup.send.await_args.args[0]
+
+    async def test_streamer_slot_opens_public_weekly_and_keeps_the_time_private(self):
+        prefill, note = await self.handoff()
+        self.assertEqual((prefill['visibility'], prefill['weekdays']), ('public', [4]))
+        self.assertEqual(prefill['description'], 'Ranked with viewers')
+        self.assertIn('Fridays 19:00 Europe/Berlin', note)
+        self.assertIn('Assign Organizer', note)
+
+    async def test_member_request_keeps_the_builder_defaults(self):
+        prefill, note = await self.handoff(streamer=False, rhythm='One-time')
+        self.assertNotIn('visibility', prefill)
+        self.assertNotIn('weekdays', prefill)
+        self.assertNotIn('Assign Organizer', note)
+
+    def test_requested_weekdays_reads_english_and_german(self):
+        from services.ticket_service import requested_weekdays
+        self.assertEqual(requested_weekdays('Mon + Thursdays 20:00 CET'), [0, 3])
+        self.assertEqual(requested_weekdays('samstags oder Sonntag, 18 Uhr'), [5, 6])
+        self.assertEqual(requested_weekdays('monthly at sunset, any day'), [])
+
 
 def test_configure_dialog_separates_event_team_from_staff():
     from cogs.tickets import ROLE_SCOPE

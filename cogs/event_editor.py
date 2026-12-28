@@ -95,7 +95,9 @@ class WeekdayView(discord.ui.View):
             f"{retention} Nothing has been saved yet.")
 
     async def interaction_check(self, interaction):
-        if self.is_finished() or self.builder.draft != self.original:
+        # Cancel always leads back to the draft, also when it changed in the meantime.
+        leaving = (getattr(interaction, "data", None) or {}).get("custom_id") == self.back.custom_id
+        if self.is_finished() or (self.builder.draft != self.original and not leaving):
             await interaction.response.send_message("Reopen weekday settings from your current event draft.", ephemeral=True)
             return False
         return await self.builder.interaction_check(interaction)
@@ -106,10 +108,19 @@ class WeekdayView(discord.ui.View):
             return
         if not self.selected:
             return await interaction.response.send_message("Choose at least one weekday.", ephemeral=True)
-        self.builder.recurring_days = sorted(self.selected)
-        self.builder.draft.update(kind="recurring", weekdays=self.builder.recurring_days)
-        self.builder.rebuild()
-        await interaction.response.edit_message(content=self.builder.content(), view=self.builder)
+        builder, days = self.builder, self.builder.recurring_days
+        builder.recurring_days = sorted(self.selected)
+        builder.draft.update(kind="recurring", weekdays=builder.recurring_days)
+        builder.rebuild()
+        try:
+            await interaction.response.edit_message(content=builder.content(), view=builder)
+        except discord.HTTPException:
+            # Discord did not take the answer (too late): this page is still shown, so keep it usable.
+            builder.recurring_days = days
+            builder.draft.clear()
+            builder.draft.update(self.original)
+            builder.rebuild()
+            raise
         self.stop()
 
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary, row=2)

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
+from datetime import date, timedelta
 import re
 import logging
 import time
@@ -883,6 +884,14 @@ async def open_editor(interaction, event_id=None, *, players=False, convert=Fals
             extra = [str(int(user)) for user in prefill.get("members", ()) if str(user).isdecimal()]
             if extra:
                 draft["members"] = ",".join(dict.fromkeys([str(interaction.user.id), *extra]))
+            if prefill.get("visibility") == "public" and "visibility" in draft:
+                draft["visibility"] = "public"
+            if prefill.get("weekdays"):
+                days, first = list(prefill["weekdays"]), date.fromisoformat(draft["startDate"])
+                # The Skill always runs a session on the first date, even off the repeat weekdays.
+                while first.weekday() not in days:
+                    first += timedelta(days=1)
+                draft.update(kind="recurring", weekdays=days, startDate=first.isoformat())
         if "remindersEnabled" in draft:
             reminder = db.get_setting(f"event_manager_default_reminder:{interaction.guild.id}")
             if reminder not in ("off", "5", "15", "30", "45"):

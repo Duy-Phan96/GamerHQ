@@ -336,7 +336,13 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
             followup=SimpleNamespace(send=AsyncMock()))
         modal = TeamApplicationModal(self.guild.id, self.a.id, kind)
         self.assertTrue(modal.motivation.required and modal.contribution.required)
-        self.assertLessEqual(len(modal.contribution.label), 45)
+        # Discord rejects the whole form over these limits (Apply as Streamer, 2026-12-28).
+        for position in tickets.TEAM_APPLICATIONS:
+            form = TeamApplicationModal(self.guild.id, self.a.id, position)
+            self.assertLessEqual(len(form.title), 45)
+            for field in form.children:
+                self.assertLessEqual(len(field.label), 45, position)
+                self.assertLessEqual(len(field.placeholder or ''), 100, position)
         await modal.on_submit(interaction)
         interaction.followup.send.assert_awaited_once()
         self.assertIn('another member or server', interaction.followup.send.await_args.args[0])
