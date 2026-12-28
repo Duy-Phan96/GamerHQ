@@ -42,6 +42,14 @@ class StreamerScheduleTests(unittest.IsolatedAsyncioTestCase):
         empty = schedule.render(self.guild, [])
         self.assertIn("No streamer slots yet", empty)
 
+    def test_slot_names_the_repeat_day_not_the_day_of_the_first_session(self):
+        # 2027-01-15 is a Friday; the event repeats on Wednesdays.
+        slot = card("a", 60, 1_800_000_000)
+        days = schedule.repeat_days({"events": [{"id": "a", "config": {"weekdays": [2]}}, {"id": "b", "config": {}}]})
+        self.assertIn("**Wednesday · ", schedule.render(self.guild, [slot], days=days))
+        self.assertIn("**Monday + Thursday · ", schedule.render(self.guild, [slot], days={"a": [0, 3]}))
+        self.assertIn("**Friday · ", schedule.render(self.guild, [slot]))
+
     def test_many_slots_keep_whole_lines_and_the_footer(self):
         cards = [card(str(i), 60, 10**9 + i, title="T" * 80) for i in range(40)]
         links = {str(i): "https://discord.com/channels/1350808662276444291/1583153129841492219/1583153129841492219"
