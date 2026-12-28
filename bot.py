@@ -365,13 +365,6 @@ async def on_ready():
                 await bot.skill_runtime.restore_guild(guild_id=guild.id)
             except Exception:
                 logging.getLogger(__name__).exception('Skill Runtime restore failed for guild %s.', guild.id)
-        if first_start:
-            # After the restore: before it every Skill still counts as not running.
-            from services.server_log_service import startup_checks
-            try:
-                await startup_checks(guild, bot)
-            except Exception:
-                logging.getLogger(__name__).warning('Startup checks unavailable; run /server dev → Self-Test.')
 
         # Legacy channel migration is an explicit maintenance operation only.
         # Startup must not delete DB-linked game channels or rename community channels.
@@ -385,6 +378,14 @@ async def on_ready():
         voice_cog = bot.get_cog("VoiceGenerator")
         if voice_cog:
             await voice_cog.cleanup_empty_temp_channels(guild)
+
+        if first_start:
+            # After the restore: before it every Skill still counts as not running.
+            from services.server_log_service import startup_checks
+            try:
+                await startup_checks(guild, bot)
+            except Exception:
+                logging.getLogger(__name__).warning('Startup checks unavailable; run /server dev → Self-Test.')
 
         # Managed structure/message maintenance is now an explicit admin operation.
         # Persistent handlers are registered by cogs; ordinary member/event lifecycles continue.

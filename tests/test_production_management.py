@@ -754,6 +754,7 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(destination.overwrites_for(self.guild.mod).view_channel)
         self.assertFalse(destination.overwrites_for(self.guild.mod).send_messages)
         self.assertTrue(destination.overwrites_for(self.guild.me).embed_links)
+        self.enterContext(patch('services.feature_selftest.SETTLE_SECONDS', 0))
         db.set_setting('managed_category:1:staff', category.id)
         db.set_setting('managed_channel:1:server-log', destination.id)
         destination.send = AsyncMock()

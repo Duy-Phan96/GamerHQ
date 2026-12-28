@@ -39,7 +39,9 @@ FAIL and the other areas still run. Configure test accounts once in
 in `settings` as `selftest_members:<guild_id>`).
 
 The automatic run starts after the Skills are restored. Before that every Skill
-counts as not running, which used to produce a false "2 failed" at each start.
+counts as not running, which used to produce a false "2 failed" at each start. If a Skill is still
+unhealthy, the run is repeated once after 30 seconds, because event areas
+synchronize right after a start.
 
 ## Stage 2 — active journeys (next)
 
