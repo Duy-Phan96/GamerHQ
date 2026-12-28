@@ -768,10 +768,12 @@ def test_pilot_startup_notices_run_once_per_guild_inside_its_scope(pilot):
 
     async def scenario():
         proof(routes)
-        with patch("services.server_log_service.startup", side_effect=startup):
+        with patch("services.server_log_service.startup", side_effect=startup), \
+                patch("services.server_log_service.startup_checks", side_effect=startup):
             await bot._pilot_startup_notices(routes)
             await bot._pilot_startup_notices(routes)
-        assert seen == [(1, 1, "1"), (2, 2, "2")]
+        # Notices and then the checks, once per guild.
+        assert seen == [(1, 1, "1")] * 2 + [(2, 2, "2")] * 2
         assert tenants.current() is None
 
     asyncio.run(scenario())
