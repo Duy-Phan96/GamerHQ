@@ -5,7 +5,7 @@ Proposed organizational update, owner direction 2026-12-15. Replaces the permane
 ## 1. Work directly on the task
 
 - The owner chooses priorities and retains all required integration and release approvals. Any authorized session can develop, diagnose, review, test or document a scoped task. No permanent AI release-manager appointment or chat-to-chat prompt relay is required for ordinary development.
-- Use the existing issue and PR as the shared record. Read the relevant repository rules, current issue, dependencies, exact branch heads and CI before working. Check the existing handoff queue and roadmap when selecting a new task. Do not duplicate existing work.
+- Use the existing issue and PR as the shared record. Read the relevant repository rules, current issue, dependencies, exact branch heads and CI before working. Check the [shared queue](../../AGENTS.md#cross-project-handoffs) and roadmap when selecting a new task. Do not duplicate existing work.
 - Keep one active writer per task/branch. Use a dedicated branch and record scope, starting commit, current head, dependency and next gate in the existing issue at meaningful changes. Claims are advisory, not atomic locks.
 - Resolve overlap before writing. Never force-push, overwrite another worker's branch or assume an inactive chat has released a claim. A handover records the exact head, open issues, evidence and next action; preserve the prior work.
 
@@ -27,4 +27,4 @@ Proposed organizational update, owner direction 2026-12-15. Replaces the permane
 
 Use the existing issue or PR for useful updates: task, branch and head, what changed, test evidence, blocker or next action. Use targeted comments for reviews, conflicts and handovers. Do not post repetitive status messages, private logs, tokens, private data or secrets. GitHub comments neither wake inactive chats nor enforce a hard lock. The owner can assign the next independent task directly without a separate manager approval.
 
-The canonical product roadmap and existing issue queue remain the shared sources of truth. This document changes organizational guidance only; it creates no execution authority or new runtime mechanism.
+The canonical product roadmap and the issues remain the shared sources of truth. This document changes organizational guidance only; it creates no execution authority or new runtime mechanism.
