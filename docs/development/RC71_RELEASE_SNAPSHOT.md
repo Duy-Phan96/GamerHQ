@@ -34,8 +34,9 @@ GitHub → Actions → **Production - Release 1.0.0-beta.2-rc71** → **Review d
 
 - [x] Staging (2026-12-28): owner ping, website application, Move Conversation to a channel and a new topic, event application, **Assign Organizer**, weekday in the schedule
 - [ ] Only tested automatically: **Assign Organizer** for a member without the needed role, and a website applicant who is signed in but not on the server
-- [ ] `RELEASE_RESULT ACTIVE`
-- [ ] Production: Self-Test, owner ping for a new application, **Move Conversation** is offered to staff, website applications are off
+- [x] `RELEASE_RESULT ACTIVE` (2026-12-28 21:22 UTC)
+- [x] Production (2026-12-28 21:23 UTC): Self-Test (0 failed), **Move Conversation** is offered to staff
+- [ ] Production: owner ping for a new application
 
 ## Rollback
 
