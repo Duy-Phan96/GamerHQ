@@ -992,6 +992,13 @@ class Tickets(commands.Cog):
         except Exception as error:
             await reply_error(interaction, error)
 
+    @applications.command(name='website', description='Owner: accept website applications from people who are not on the server.')
+    @app_commands.describe(enabled='Accept these applications', keep_days='Delete each application after this many days')
+    async def configure_website(self, interaction: discord.Interaction, enabled: bool,
+                                keep_days: app_commands.Range[int, 1, 184]):
+        from cogs.website_applications import show_switch
+        await show_switch(interaction, enabled, keep_days)
+
     @ticket_tools.command(name='overview', description='Review active and closed support tickets.')
     async def overview(self, interaction: discord.Interaction):
         member = _current_staff(interaction.guild, interaction.user)

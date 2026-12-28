@@ -31,10 +31,11 @@ GitHub → Actions → **Production - Release 1.0.0-beta.2-rc70** → **Review d
 ## Manual acceptance
 
 - [x] Staging (2026-12-28): add, remove and add a player again, all planned sessions, event chat access, status pages, Self-Test
-- [ ] Staging: **Apply as Streamer** opens its form (#907)
+- [x] Staging (2026-12-28): **Apply as Streamer** opens its form (#907)
 - [ ] Not testable on Staging: private message to the added player
-- [ ] `RELEASE_RESULT ACTIVE`
-- [ ] Production: Self-Test with Event Manager 0.1.16, status pages, private message after **Add Player**, **Apply as Streamer** opens
+- [x] `RELEASE_RESULT ACTIVE` (2026-12-28 16:59 UTC)
+- [x] Production (2026-12-28 17:08 UTC): Self-Test with Event Manager 0.1.16 (0 failed), status pages, **Apply as Streamer** opens
+- [ ] Production: private message after **Add Player**
 
 ## Rollback
 

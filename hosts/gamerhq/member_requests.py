@@ -49,6 +49,12 @@ def _fields(body):
     return body["kind"], values
 
 
+def open_positions(guild):
+    return [{"position": kind, "label": label, "question": question}
+            for kind, (label, question) in tickets.TEAM_APPLICATIONS.items()
+            if tickets.recruitment_enabled(guild, kind)]
+
+
 def _link(guild, member, item):
     """The ticket chat, only while this member can open it."""
     channel = guild.get_channel(item["channel_id"]) if item.get("channel_id") else None
@@ -92,9 +98,7 @@ def actions(bot):
                 (guild.id, member.id, SHOWN)).fetchall()
         return {
             "eventRequests": tickets.event_request_role(guild) is not None,
-            "applications": [{"position": kind, "label": label, "question": question}
-                             for kind, (label, question) in tickets.TEAM_APPLICATIONS.items()
-                             if tickets.recruitment_enabled(guild, kind)],
+            "applications": open_positions(guild),
             "tickets": [{"type": tickets.TICKET_TYPES.get(item["ticket_type"], "Request"), "subject": item["subject"],
                          "status": item["status"], "createdAt": _iso(item["created_at"]),
                          "url": _link(guild, member, item)} for item in own],
