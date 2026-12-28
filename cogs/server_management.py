@@ -1427,7 +1427,7 @@ class SkillDetailsView(Menu):
                 self.review_toggle,
             )
         if (
-            status.skill_id in {'recurring-posts', 'progression', 'awin-affiliate'}
+            status.skill_id in {'recurring-posts', 'progression', 'awin-affiliate', 'translator'}
             and status.enabled
             and status.management_available
         ):
@@ -1459,6 +1459,9 @@ class SkillDetailsView(Menu):
         if self.skill_id == 'awin-affiliate':
             from cogs.awin_management import open_awin
             return await open_awin(interaction, self.guild, self.admin_id)
+        if self.skill_id == 'translator':
+            from cogs.translator_management import open_translator
+            return await open_translator(interaction, self.guild, self.admin_id)
         await open_recurring_posts(interaction, self.guild, self.admin_id)
 
     async def review_toggle(self, interaction):

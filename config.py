@@ -56,7 +56,8 @@ def skill_ids(name):
     return values
 
 
-EXTERNAL_SKILLS = skill_ids("GAMERHQ_EXTERNAL_SKILLS")
+# GAMERHQ_TRIAL_SKILLS is set by the Staging image only (deploy/staging/Dockerfile.auto-overlay).
+EXTERNAL_SKILLS = tuple(dict.fromkeys((*skill_ids("GAMERHQ_EXTERNAL_SKILLS"), *skill_ids("GAMERHQ_TRIAL_SKILLS"))))
 
 GAMERHQ_WEB_API_ENABLED = os.getenv("GAMERHQ_WEB_API_ENABLED", "false").lower() == "true"
 GAMERHQ_WEB_API_HOST = os.getenv("GAMERHQ_WEB_API_HOST", "127.0.0.1").strip() or "127.0.0.1"
