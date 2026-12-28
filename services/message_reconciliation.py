@@ -39,14 +39,16 @@ async def history_snapshot(channel):
     return await read_once(('history', channel.id), read)
 
 
-async def candidates(channel, *, content, recover_match=None, require_complete=True, snapshot=None):
+async def candidates(channel, *, content, recover_match=None, require_complete=True, snapshot=None, adopt_pinned=False):
+    """With adopt_pinned, one matching pin of the bot identifies the board even in a long history."""
     found, count = snapshot if snapshot is not None else await history_snapshot(channel)
-    if count > SCAN_LIMIT and require_complete:
-        raise ServerMessageError('MANUAL_REVIEW: history scan limit reached; import the runtime DB or review this channel. No replacement posted.')
-    return sorted((m for m in found.values()
+    matches = sorted((m for m in found.values()
                    if m.author.id == channel.guild.me.id
                    and m.type == discord.MessageType.default
                    and ((content is not None and canonical_equal(m.content, content)) or (recover_match and recover_match(m)))), key=lambda m: m.id)
+    if count > SCAN_LIMIT and require_complete and not (adopt_pinned and any(m.pinned for m in matches)):
+        raise ServerMessageError('MANUAL_REVIEW: history scan limit reached; import the runtime DB or review this channel. No replacement posted.')
+    return matches
 
 
 def runtime_reference_locations(resource_id, key, *, equivalent_keys=(), limit=1, localized_channel_guild=None):

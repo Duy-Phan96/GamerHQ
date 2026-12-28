@@ -80,7 +80,7 @@ async def pin_managed_message(
 
 
 async def upsert_fixed_message(channel, *, setting_key, content, pin=False, view=None,
-                               recover_match=None, allowed_mentions=None, create_missing=True):
+                               recover_match=None, allowed_mentions=None, create_missing=True, adopt_pinned=False):
     """Refresh canonical defaults while preserving explicitly customized boards."""
     from services import managed_message_service as managed
     retired = managed.load(setting_key)
@@ -91,7 +91,8 @@ async def upsert_fixed_message(channel, *, setting_key, content, pin=False, view
         async with managed.lock(setting_key):
             return await _upsert_fixed_message(channel, setting_key=setting_key, content=content,
                                               pin=pin, view=view, recover_match=recover_match,
-                                              allowed_mentions=allowed_mentions, create_missing=create_missing)
+                                              allowed_mentions=allowed_mentions, create_missing=create_missing,
+                                              adopt_pinned=adopt_pinned)
     async with managed.lock(setting_key):
         state = managed.load(setting_key)
         if not create_missing and (not state or state.get('pending') or not managed.mapped(channel.guild, state)):
@@ -143,7 +144,8 @@ async def upsert_fixed_message(channel, *, setting_key, content, pin=False, view
         message = await _upsert_fixed_message(channel, setting_key=setting_key, content=content,
                                              pin=pin, view=view, recover_match=match if state or original_match else None,
                                              allowed_mentions=discord.AllowedMentions.none(),
-                                             prefetched=current, lookup_done=lookup_done, create_missing=create_missing)
+                                             prefetched=current, lookup_done=lookup_done, create_missing=create_missing,
+                                             adopt_pinned=adopt_pinned)
         buttons = state['buttons'] if state and state['customized'] else defaults
         version = state['version'] if state else 0
         if state and any((state['content'] != content, state['buttons'] != buttons,
@@ -170,6 +172,7 @@ async def _upsert_fixed_message(
     prefetched=None,
     lookup_done=False,
     create_missing=True,
+    adopt_pinned=False,
 ):
     """Create or edit one bot-managed fixed message and persist its message ID.
 
@@ -210,7 +213,7 @@ async def _upsert_fixed_message(
             raise ServerMessageError('The existing entry could not be verified. Open Support & Requests; no replacement was created.')
 
         matches = await candidates(channel, content=content, recover_match=recover_match,
-                                   require_complete=message is None)
+                                   require_complete=message is None, adopt_pinned=adopt_pinned)
         if message is not None and all(item.id != message.id for item in matches):
             matches.append(message)
         if len(matches) > 1:
