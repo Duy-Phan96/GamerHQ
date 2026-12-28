@@ -119,6 +119,7 @@ class PublicCardTests(unittest.IsolatedAsyncioTestCase):
         original_digest.pop("cohost_ids")
         original_digest.pop("languages")
         original_digest["footer"] = 0
+        original_digest["game_url"] = "https://www.leagueoflegends.com"
         self.assertEqual(state["digest"], cards._digest(original_digest))
         mid = state["messageId"]
         snapshot["events"][0]["config"].update(participationMode="application_required",

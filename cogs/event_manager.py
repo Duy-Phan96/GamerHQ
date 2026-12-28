@@ -186,7 +186,8 @@ def details_embed(guild, state, row, start_at, place=None):
     if hosts:
         embed.add_field(name="Host" if len(hosts) == 1 else "Hosts", value=", ".join(hosts))
     if config.get("game"):
-        embed.add_field(name="Game", value=safe(config["game"], 100))
+        from services.game_websites import linked
+        embed.add_field(name="Game", value=linked(config["game"], safe(config["game"], 100)))
     from services import event_languages
     spoken = event_languages.label(event_languages.for_state(guild.id, state))
     if spoken:

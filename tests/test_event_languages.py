@@ -57,7 +57,7 @@ class LanguageTests(unittest.IsolatedAsyncioTestCase):
         shown = cards.with_voice_places(self.guild, {"e": card()})["e"]
         for embed in (cards.render(GUILD, shown), details_embed(self.guild, state, None, 2_000_000_000)):
             fields = {field.name: field.value for field in embed.fields}
-            self.assertEqual((fields["Game"], fields["Language"]), ("Valorant", "🇬🇧 English · 🇩🇪 German"))
+            self.assertEqual((fields["Game"], fields["Language"]), ("[Valorant](https://playvalorant.com)", "🇬🇧 English · 🇩🇪 German"))
         self.assertIn("**Language:** 🇬🇧 English · 🇩🇪 German",
                       event_announcements.text(self.guild, state, 2_000_000_000))
         session = languages.attach(GUILD, event_calendar.Session("e", "Night", "Valorant", "60", 2_000_000_000, 0, 5, True))

@@ -85,6 +85,7 @@ with others, events/LFG, first game, boosting).
 
 Passed on Staging unless noted:
 
+- **Game name on event cards** links to the official website of the game (owner 2026-12-28, [details](LFG_EVENTS.md); Staging check open).
 - **Last Date** for recurring events; **Join** and **Apply** wait instead of failing (#914, needs Event Manager 0.1.17).
 - **Translator channel**, off by default (#886, #916).
 - **Self-Test tries a real event** on Staging (#917).
