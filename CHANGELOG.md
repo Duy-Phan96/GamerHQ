@@ -3,6 +3,14 @@
 ## [Unreleased]
 
 - **Game name links to the official website** (owner 2026-12-28): on event cards, in their copy in the game channel and under **Details**, the game in the *Game* field opens the official website of that game. Known names, short names and spellings work (for example PoE2); free text such as "Party & Chill" stays plain text. Posted cards are updated once by themselves. Host-only, no role or channel change, no database migration.
+- **Monster Hunt: adventures, potions and nets** (owner 2026-12-29): **Adventure & Bag** on the card sends a member's hunter away for 3, 6, 12 or 24 hours. It cannot hit meanwhile, but brings XP and with luck a potion (next hit counts double) or a net (the monster stays 1 hour longer), each usable once an hour. **Call Back** brings it home in 30 minutes with the share of the trip it made, rounded down. Every hit now gives 2 XP. Host-only, no role or channel change, no database migration.
+- **Dailies: two monster hits** replace the post in `#hobbies` (owner 2026-12-29). Reacting, 10 messages and 30 minutes in voice stay. The text in `#xp-progression` follows at the next start.
+- **Counting: the bot joins in more often** (owner 2026-12-29): after 8 to 18 right numbers, at random, so two members cannot simply alternate. A member who sends the same number within 3 seconds after the bot is not blamed. Host-only.
+
+## [1.0.0-beta.2-rc72] - 2026-12-29
+
+Skill upgrade Event Manager 0.1.16 → 0.1.17 on the RC71 image. Contains all of `develop`. No **Apply Template** needed. Before a rollback, remove every **Last Date** that was set.
+
 - **Weekly team report** (owner 2026-12-28), off by default: once a week a private staff channel gets new members, how many stay, hours together in voice and event sign-ups, compared with the week before. Totals only, no names. Under `/server manage` → **Logs** → **Weekly Report** with channel, day and preview. No new permission, no role or channel change, no database migration. See `docs/WEEKLY_REPORT.md`.
 - **Own invite link per streamer** (owner 2026-12-28), off by default: streamers get their link with **My Invite Link** in the streamer guide. `/streamer-invites` shows the team how many new members came through each link and how many are still here after 7 days, in numbers only. The member ID is kept until that check, at most 7 days. An administrator turns it on in `/streamer-invites`. No new permission, no role or channel change, no database migration.
 - **Game chats in bulk finish and stay in order** (found on Staging 2026-12-28): **Split Games by Letter** puts Games E–L, M–R and S–Z directly below Games A–D; they could land between other categories. A server that was split before gets the correction in the same review, for the order only. **Initialize Missing Chats** no longer stops halfway because the confirmed review ran out after four minutes, and shows its progress while it creates chats. Host-only, no role or access change, no database migration.

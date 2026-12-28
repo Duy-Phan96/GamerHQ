@@ -34,13 +34,17 @@ MILESTONE = 1000
 # The bot counts once in each third of this UTC window, so its turns spread over the day.
 BOT_HOURS = (8, 22)
 BOT_TURNS = 3
+# It also joins in after this many right numbers, so two members cannot just alternate (owner 2026-12-29).
+JOIN_AFTER = (8, 18)
+# A member who typed the same number while the bot sent its own is not blamed (Discord IDs: milliseconds << 22).
+CROSSED_IDS = 3000 << 22
 # The rules are posted again once a day from this UTC hour on; the pin alone gets overlooked.
 RULES_HOUR = 16
 NUMBER = re.compile(r'[0-9]{1,9}')
 PORTAL_HINT = ('[MINIGAMES] #counting is paused: switch on Message Content Intent for this bot at '
                'https://discord.com/developers/applications → your app → Bot, then restart the bot.')
 
-COUNTED, MILESTONE_REACHED, WAITING, WRONG, TWICE = 'counted', 'milestone', 'waiting', 'wrong', 'twice'
+COUNTED, MILESTONE_REACHED, WAITING, WRONG, TWICE, CROSSED = 'counted', 'milestone', 'waiting', 'wrong', 'twice', 'crossed'
 
 
 # ---------------------------------------------------------------- state
@@ -58,9 +62,12 @@ def hash_key(guild):
 
 
 def load(guild):
-    """count, last member/message, newest message seen, record, today's bot turns, daily rules post, today's mistakes."""
+    """count, last member/message, newest message seen, record, today's bot turns, daily rules post, today's mistakes.
+
+    ``since``: right numbers since the bot's last one; at ``join_at`` it joins in. ``bot``: its last message.
+    """
     state = dict(count=0, member=0, message=0, seen=0, best=0, warned=0, day='', turns=[],
-                 rules_day='', rules_message=0, mistakes_day='', mistakes={})
+                 rules_day='', rules_message=0, mistakes_day='', mistakes={}, since=0, join_at=0, bot=0)
     try:
         stored = json.loads(db.get_setting(state_key(guild)) or '{}')
     except ValueError:
@@ -107,12 +114,12 @@ def plan_turns(state, now, rng=random):
 
 
 def bot_turn(state, bot_id, now):
-    """The bot's next number when a turn is due, else None.
+    """The bot's next number when a turn is due or enough members counted, else None.
 
     It never counts twice in a row and leaves every full thousand to a member. A
     due turn waits until someone else counted; several missed turns become one.
     """
-    if not any(turn <= now for turn in state['turns']):
+    if not any(turn <= now for turn in state['turns']) and not 0 < state['join_at'] <= state['since']:
         return None
     if state['member'] == bot_id or (state['count'] + 1) % MILESTONE == 0:
         return None
@@ -138,7 +145,7 @@ def intro_text(active):
         '• Never twice in a row: wait until someone else has counted.\n'
         '• Wrong number or twice in a row? Back to 0, start again with **1**.\n'
         '• Two people send the same number? The second one is wrong, so back to 0.\n'
-        '• The bot joins in a few times a day.\n\n'
+        '• The bot joins in at random moments. Watch out for its number!\n\n'
         '🚀 Let\'s see how far we can get!\n\n'
         '-# Messages that are not just a number do not count.'
     )
@@ -209,9 +216,16 @@ async def handle(message, *, missed=False, signals=None):
     if value == state['count'] and message.id < state['message']:
         signals += minigame_achievements.right_number(guild.id, message.author.id, message.content, message.id)
         return await _was_before_the_bot(message, state)
+    if value == state['count'] and state['bot'] and 0 < message.id - state['bot'] < CROSSED_IDS \
+            and state['message'] == state['bot']:
+        save(guild, state)
+        await _react(message, '🤖')
+        return CROSSED
     expected = state['count'] + 1
     result = play(state, message.author.id, value, message.id)
     if result in (COUNTED, MILESTONE_REACHED):
+        state['since'] += 1
+        state['join_at'] = state['join_at'] or random.randint(*JOIN_AFTER)
         signals += minigame_achievements.right_number(guild.id, message.author.id, message.content, message.id)
     elif result in (WRONG, TWICE):
         signals += minigame_achievements.wrong_number(guild.id, message.author.id, expected - 1, message.id, state)
@@ -286,7 +300,7 @@ async def last_number_changed(target, message_ids, *, content=None, edited=False
 
 
 async def take_turn(target, bot_id, now, rng=random):
-    """The bot counts along when one of today's random times has come."""
+    """The bot counts along at one of today's random times or after enough numbers from members."""
     guild = target.guild
     state = load(guild)
     planned = plan_turns(state, now, rng)
@@ -298,6 +312,7 @@ async def take_turn(target, bot_id, now, rng=random):
         return None
     # Claimed first, so a crash after sending cannot make the bot count twice.
     play(state, bot_id, value, 0)
+    state.update(since=0, join_at=rng.randint(*JOIN_AFTER))
     save(guild, state)
     try:
         sent = await target.send(str(value))
@@ -305,7 +320,7 @@ async def take_turn(target, bot_id, now, rng=random):
         save(guild, {**before, 'turns': state['turns']})
         log.warning('Counting turn not sent guild=%s', guild.id)
         return None
-    state['message'] = sent.id
+    state.update(message=sent.id, bot=sent.id)
     save(guild, state)
     return value
 

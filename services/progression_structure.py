@@ -862,7 +862,8 @@ def signal_lines(config):
     lines = []
     if monster_hunt.enabled_in(config):
         xp = [rank.xp for rank in monster_hunt.RANKS.values()]
-        lines.append(f'• 🐲 **Beating monsters** in {{{monster_hunt.CHANNEL}}}: {min(xp)}–{max(xp)} XP')
+        lines.append(f'• 🐲 **Beating monsters** in {{{monster_hunt.CHANNEL}}}: {min(xp)}–{max(xp)} XP, '
+                     f'{monster_hunt.HIT_XP} XP per hit, more from adventures')
     for item in (config or {}).get('achievements') or ():
         condition = item.get('condition') or {}
         if (item.get('enabled') is True and condition.get('signal') == 'server_boosted'
