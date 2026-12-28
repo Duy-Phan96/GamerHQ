@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc72] - 2026-12-29
+
+Skill upgrade Event Manager 0.1.16 → 0.1.17 on the RC71 image. Contains all of `develop`. No **Apply Template** needed. Before a rollback, remove every **Last Date** that was set.
+
+- **Weekly team report** (owner 2026-12-28), off by default: once a week a private staff channel gets new members, how many stay, hours together in voice and event sign-ups, compared with the week before. Totals only, no names. Under `/server manage` → **Logs** → **Weekly Report** with channel, day and preview. No new permission, no role or channel change, no database migration. See `docs/WEEKLY_REPORT.md`.
+- **Own invite link per streamer** (owner 2026-12-28), off by default: streamers get their link with **My Invite Link** in the streamer guide. `/streamer-invites` shows the team how many new members came through each link and how many are still here after 7 days, in numbers only. The member ID is kept until that check, at most 7 days. An administrator turns it on in `/streamer-invites`. No new permission, no role or channel change, no database migration.
+- **Game chats in bulk finish and stay in order** (found on Staging 2026-12-28): **Split Games by Letter** puts Games E–L, M–R and S–Z directly below Games A–D; they could land between other categories. A server that was split before gets the correction in the same review, for the order only. **Initialize Missing Chats** no longer stops halfway because the confirmed review ran out after four minutes, and shows its progress while it creates chats. Host-only, no role or access change, no database migration.
+- **Self-Test tries a real event on Staging**: after each Staging deploy the bot creates a private test event with a last date, checks its sessions, edits it and deletes it again. Nothing appears in Discord. Production stays read-only. No database migration.
+- **Last date for recurring events** (#152): on the weekday page, **Last Date** ends the event after that day. Without a date it repeats as before. Details show "until …", and the event closes 72 hours after its last session. Needs Event Manager 0.1.17; no database migration, no role or channel change.
+- **Join and Apply wait instead of failing** (found on Staging 2026-12-28): while GamerHQ was updating another event's chat, a click on a public event card answered "Event Manager is not ready". It now waits up to 5 seconds for that update. Host-only, no database migration.
+- **Translator channel** (owner 2026-12-25): one channel where everybody writes in their own language with `/say` and reads with **Translate** in their own language; only the reader sees the translation. The bot posts in English with the member's name and picture. Off by default and only with the new Translator Skill and its own translation service on our server; no outside provider. The channel is added to Discord's default channels, so members who join later see it in their channel list. Settings under `/server manage` → **Community Features** → **Skills**. No new bot permission, no role change, no database migration. See `docs/TRANSLATOR.md`.
+
 ## [1.0.0-beta.2-rc71] - 2026-12-28
 
 Host-only on the RC70 image; Skills unchanged. Contains `develop` up to #913, without the translator channel (#886). No **Apply Template** needed.

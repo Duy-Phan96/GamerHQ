@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-28 · Production `1.0.0-beta.2-rc71` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-28 · Production `1.0.0-beta.2-rc72` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC72 `1.0.0-beta.2-rc72` | 2026-12-29 | **Last Date** for recurring events; **Join** and **Apply** wait instead of failing; staff: game chats in bulk finish and stay in order; built but off: invite link per streamer, weekly team report, translator channel | Skill upgrade Event Manager 0.1.17 on RC71; [snapshot](development/RC72_RELEASE_SNAPSHOT.md) |
 | RC71 `1.0.0-beta.2-rc71` | 2026-12-28 | New applications ping the owner; event applications are sent with one click less; `#streamer-schedule` names the right weekday; staff: **Move Conversation** by right-click; website applications without membership are built but off | Host-only on RC70; [snapshot](development/RC71_RELEASE_SNAPSHOT.md) |
 | RC70 `1.0.0-beta.2-rc70` | 2026-12-28 | **Add Player** puts players into an event directly, without an invitation; **Apply as Streamer** opens its form again; staff: status per area in `/server manage`, Self-Test covers the feature channels | Skill upgrade Event Manager 0.1.16 on RC69; [snapshot](development/RC70_RELEASE_SNAPSHOT.md) |
 | RC69 `1.0.0-beta.2-rc69` | 2026-12-28 | Texts in all DEALS & SHOPPING channels also with a long history, archived PatchBot games come back, Say Thanks achievements in their own group without XP, boost goals with their reason | Host-only on RC68, **Apply Template** and **Review Compact Catalog** needed; [snapshot](development/RC69_RELEASE_SNAPSHOT.md) |
@@ -79,14 +80,13 @@ with others, events/LFG, first game, boosting).
 
 | Package | Feature | Issue / PR | State | Next step |
 | --- | --- | --- | --- | --- |
-| Tooling | Feature self-test stage 2: active journeys for test accounts | — | Planned | After Events V2 |
 | UX | **Admin UX simplification** steps 3 and 4: status per area in `/server manage`, old repair panel removed ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | #899, #904 | Live with RC70 | Owner feedback |
 
 ### In develop (next release)
 
-- **Self-Test covers the feature channels**: XP guide, minigames, event calendar and stream schedule; the run at each start waits for the Skills ([details](development/STAGING_SELFTEST.md)).
+Nothing yet; everything up to #923 is in RC72.
 
-Waiting for the website and app projects (bot side is live): achievement list page, Top 100 Legends in the app, new load-time measurement of My GamerHQ.
+Bot side live, open in the website and app projects: Top 100 Legends in the app.
 
 ### Shipped in RC38 (2026-12-20)
 
@@ -102,22 +102,25 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 
 | Order | Feature | Issue / PR | State | Notes |
 | --- | --- | --- | --- | --- |
-| 1 | **Applications that reach the team** (owner 2026-12-28): one ping per new application; website applications without membership, with e-mail or Discord as contact | #913 | Live with RC71 | Wanted before the first streamer post on 2026-12-30, 20:00. The second part stays off until the owner confirms the privacy text |
-| 1 | Event Membership V2 (#551): **Add Player** makes members directly instead of sending an invitation; joining again after leaving for good works | Skill 0.1.16 (event-manager #45), Host part #899 | Live with RC70 | Invitations and old records stay |
-| Later | **Staging like the real server** (owner 2026-12-23, not urgent): create the current games, channels and roles in the Staging Discord | #762 (startup fix) | Startup fix in develop, Discord steps not confirmed | Staging last showed 45 games, the curated list has 142. Owner clicks: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Done when the Staging games, channels and roles match the current template |
-| Later | Event applications without the extra **Preview** click, clear errors in **Assign Organizer** | #905, #909 | Live with RC71 | Leftovers from the old handoff queue |
+| 1 | **Applications that reach the team** (owner 2026-12-28): one ping per new application; website applications without membership, with e-mail or Discord as contact | #913 | Live with RC71 | Wanted before the first streamer post on 2026-12-30, 20:00. The owner confirmed the privacy text and the deletion period on 2026-12-28; the second part stays off until the website publishes them |
+| 2 | **Own invite link per streamer** (owner 2026-12-28): the team sees per streamer how many members joined through the link and how many are still there after 7 days | [details](STREAMER_HUB.md#invite-link-per-streamer), #920 | Live with RC72, off by default; link, button and team overview passed on Staging 2026-12-28 | Open: a real join through two links (needs accounts that were never on Staging; covered by automated tests). Numbers only, team only, no new permission. The owner confirmed the sentence for the privacy policy on 2026-12-28; turn it on in Production only after the website has published it |
+| 3 | **Weekly team report** (owner 2026-12-28): new members, how many stay, voice hours and event participation, each compared with the week before | [details](WEEKLY_REPORT.md), #920 | Live with RC72, off by default; settings and preview passed on Staging 2026-12-28 | Open: look at the first scheduled report on Staging, Monday 2027-01-04 from 10:00 Berlin. Totals only, private team channel, channel and weekday adjustable |
+| Later | **Staging like the real server** (owner 2026-12-23, not urgent): create the current games, channels and roles in the Staging Discord | #762 (startup fix) | In progress since 2026-12-28: 140 games selectable, chats split by letter, all game chats exist | Owner clicks: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Done when the Staging games, channels and roles match the current template |
+| Next | Event applications without the extra **Preview** click, clear errors in **Assign Organizer** | #905, #909 | Live with RC71 | Open: check that an Event Manager who loses the role can no longer manage an official event |
 | 2 | **Move Conversation** (#658, owner concept 2026-12-17): moderators move messages to another public channel or forum topic by right-click | #658, #912 | Live with RC71 | Copies are bot posts with the writer's name; originals are deleted only after all copies are checked |
-| Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
+| Next | Recurring events with an optional **last date** | #152, #914 | Live with RC72 | Needs Event Manager 0.1.17. Weekdays, time zones and the compact event builder are live |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Search cards live with RC61; German area later | [Notes](#streamer-collaborations) |
 | Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
+| Planned | **The server grows with the rank** (concept from the website project, owner agreed to plan it 2026-12-28): areas open with the ranks and each step has its own benefits | — | Planned, not started; next step: settle the open details with the owner, after the streamer post on 2026-12-30 | Order: Staging first, the owner tests, then only for new members on the real server. Details such as the number of recurring events per rank are **not confirmed**, ask the owner before building them |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
-| Next | **DEALS & SHOPPING refresh** (owner 2026-12-25): topic channels for Amazon offers, AI news, random coupons | #878 | Live with RC68, texts with RC69 | [Notes](#deals--shopping-refresh) |
+| Next | **Translator channel** (owner 2026-12-25): one channel where everybody writes and reads in their own language, free and on the own server | [gamerhq-skill-translator](https://github.com/Duy-Phan96/gamerhq-skill-translator) | Built, off by default; Staging test passed 2026-12-28 | [Notes](#translator-channel) |
+| Next | **Self-Test tries real paths on Staging** (stage 2, owner goal 2026-12-16: little manual testing): a private test event is created, edited and deleted after each deploy | [details](development/STAGING_SELFTEST.md) | In develop, running on Staging since 2026-12-28 | XP, Say Thanks and membercards stay out because they leave traces |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
-Live, with background notes further down: [channel layout](#channel-layout-cleanup),
+Live, with background notes further down: [DEALS & SHOPPING](#deals--shopping-refresh), [channel layout](#channel-layout-cleanup),
 [streamer guide and welcome](#streamer-guide-and-streamer-welcome),
 [welcome post](#welcome-post-for-new-members), [level cap](#remove-the-level-cap),
 [XP without daily limits](#xp-without-daily-limits), [Top 100 Legends](#top-100-legends),
@@ -176,17 +179,17 @@ Owner wish 2026-12-23, built the same day. Members keep levelling after Level 10
 
 Owner wish 2026-12-24: the "max XP/day" limits feel restrictive. This is separate from the level cap (#785, stays removed).
 
-- **Built 2026-12-24, Staging check open:** no daily limit for voice, chat, events and Say Thanks, and the event XP accepted on 2026-12-22 (40 / 50 / 75) also where the server still had 25 / 40 / 50. **Apply Template** changes the values once and renews `#xp-progression`. Host-only, no Skill release. Details: [progression.md](skills/progression.md#xp-balance-on-gamerhq-2026-12-22-no-daily-limits-since-2026-12-24).
+- **Live since RC59 (2026-12-24):** no daily limit for voice, chat, events and Say Thanks, and the event XP accepted on 2026-12-22 (40 / 50 / 75) also where the server still had 25 / 40 / 50. **Apply Template** changes the values once and renews `#xp-progression`. Host-only, no Skill release. Details: [progression.md](skills/progression.md#xp-balance-on-gamerhq-2026-12-22-no-daily-limits-since-2026-12-24).
 - Same patch: the words "(no limit)" after *level* leave `#xp-progression`; *Legend · Level 100+* is enough. Announce it in the one collected announcement at the end of 2026-12-24, not per release (owner 2026-12-24).
 - The time windows (XP per 10 minutes) and the spam protection stay. If someone exploits the missing limits, fix that case then.
 - **No extra XP for time in the event voice** (owner 2026-12-24, after seeing it on Staging): an event gives its fixed XP, time in any voice channel is normal Voice XP. Built in #806 and removed again, never released. **Apply Template** removes the entry on Staging.
-- **One value for every event** (owner 2026-12-24): 50 XP for taking part, also in official events (before 40 and 75); hosts get 50 XP on top. In `develop`, Staging check open; after the release: **Apply Template**.
+- **One value for every event** (owner 2026-12-24): 50 XP for taking part, also in official events (before 40 and 75); hosts get 50 XP on top. Live since RC61.
 
 ## Top 100 Legends
 
 Owner idea 2026-12-24, using the removed level cap: the 100 members with the most XP among those who reached Legend (Level 100).
 
-- **Built 2026-12-24, Staging check open.** Button **Top 100 Legends** under `#xp-progression` and in My Progression, which also shows a Legend their own place. Host-only, no database migration.
+- **Live since RC59 (2026-12-24).** Button **Top 100 Legends** under `#xp-progression` and in My Progression, which also shows a Legend their own place. Host-only, no database migration.
 - Calculated from the stored XP, always current. No Discord role.
 - Reaching Legend is the condition, so the list may be shorter than 100, and is empty until someone gets there.
 - Every Legend is on it. It shows names and levels, not XP. The public website leaderboard stays opt-in; member cards do not show XP or ranks.
@@ -206,7 +209,7 @@ Owner wish 2026-12-24: GamerHQ is international, and some streamers only stream 
 
 Owner wish 2026-12-24: a **Say Thanks** button when viewing another member's profile or member card.
 
-- **Built 2026-12-24, Staging check open.** Once a day per member you thank, new at midnight (Berlin). Never for yourself or for bots.
+- **Live since RC59 (2026-12-24).** Once a day per member you thank, new at midnight (Berlin). Never for yourself or for bots.
 - Works without a shared event, next to the event flow. Same XP for the giver and the same private achievements as thanks from an event.
 - Existing cards get the button within the normal 10-minute passes (25 members each). Host-only, no database migration. Details: [progression.md](skills/progression.md#say-thanks-on-member-cards).
 
@@ -219,10 +222,19 @@ Owner idea 2026-12-24: a new category **MINIGAMES** with small games. Details: [
 - Needs **Message Content Intent** in the Developer Portal, for the Staging and the Production bot, before the update starts.
 - **Monster Hunt** (owner 2026-12-24, live with RC62): members beat monster cards (rank F to SSS) together in `#monster-hunt`, one hit every hour (2 hours until RC67); everyone who took part gets XP. Since RC65 a monster leaves after 2 to 3 hours.
 - **Coin & Dice** (owner 2026-12-24, live with RC63): `#coin-and-dice` with buttons to flip a coin and roll one or two dice, just for fun without XP. Read-only channel; only the member sees the result and can share it with date and time.
-- **Coin & Dice feedback** (owner 2026-12-25, built, next release): **Get Link** gives a link to send instead of a post in the channel; new commands `/roll dice1`, `/roll dice2` and `/roll coin`.
+- **Coin & Dice feedback** (owner 2026-12-25, live since RC68): **Get Link** gives a link to send instead of a post in the channel; new commands `/roll dice1`, `/roll dice2` and `/roll coin`.
 - **Minigame achievements** (owner 2026-12-24, live with RC65): 15 for Counting and Monster Hunt, 12 hidden ([list](MINIGAMES.md#achievements)). More follow as the server grows. Next: the website page in the web project.
 - **Luck game** (slots or something to pull): only an idea, rules and rewards open. Not built.
 - Open: what the gift is.
+
+## Translator channel
+
+Owner request 2026-12-25. Details: [TRANSLATOR.md](TRANSLATOR.md).
+
+- **Built 2026-12-25, tested on Staging 2026-12-28.** `/say` posts in English with the member's name and picture, **Translate** shows the message privately in the reader's language. Default off, no template channel, no database migration.
+- Next, only after the owner's decision: release Skill 0.1.0 and pin it in `requirements-skills.lock`, run the translation service on Production, turn it on. Not tested by hand: a second member account and moderators deleting other members' messages.
+- With the release: a line in `#guide` and `#faq`. Both describe only what every member can use, and the channel exists only after the owner turned it on.
+- Later idea of the owner: an AI model instead of the current translation engine.
 
 ## GamerHQ vision and open finances
 
@@ -274,11 +286,10 @@ Owner decisions 2026-12-25:
 - GamerHQ gives a 10 € voucher (Amazon or Instant Gaming, the member chooses) after a contract, but only once GamerHQ has received the commission, about a month later.
 - Maybe a poll "What category would you like to see in shopping?" with the existing `/community poll`.
 
-Built in #878: channels, texts, ticket questions and the Amazon bot's posting rights ([texts](PARTNERS.md)). Live with RC68, **Apply Template** ran on Production 2026-12-28.
+Built in #878: channels, texts, ticket questions and the Amazon bot's posting rights ([texts](PARTNERS.md)). Live with RC68, **Apply Template** ran on Production 2026-12-28. The fixed texts missing in channels with a long history followed with RC69 (#900).
 
 Open:
 
-- The missing fixed texts come with RC69 (#900): run **Apply Template** once more after the release.
 - The voucher is not mentioned in any member text yet: the owner first confirms that teleson allows a reward for a contract.
 - The separate Amazon bot must post by topic; that is built in its own project.
 
@@ -317,7 +328,7 @@ Open: size ranges, minimum age, who looks after the projects.
 
 ## Streamer guide and streamer welcome
 
-Owner wish 2026-12-24, extends the [Streamer Hub](STREAMER_HUB.md). **Built 2026-12-24, Staging check open.** The owner chose the welcome in `#streamer-lounge`.
+Owner wish 2026-12-24, extends the [Streamer Hub](STREAMER_HUB.md). **Live since RC64 (2026-12-24).** The owner chose the welcome in `#streamer-lounge`.
 
 - `#streamer-guide` is its own read-only channel again: benefits first, three steps, buttons. The pinned `#streamer-lounge` post is about the forum only. This reverses that part of the merge of 2026-12-22.
 - The bot welcomes everyone who gets the Streamer role in the post *New Streamers* in `#streamer-lounge` ([details](STREAMER_HUB.md#welcome-for-new-streamers)).

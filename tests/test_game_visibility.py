@@ -609,6 +609,42 @@ class VisibilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(8200, room.messages)
         self.assertEqual(visibility.compact_selection_requests(self.guild, db.get_all_games()), {})
 
+    async def test_long_confirmed_batch_does_not_expire_halfway(self):
+        games = [await self.make_game('Ark'), await self.make_game('Valheim')]
+        draft = await visibility.preview_batch(self.guild, self.actor, {g['id']: True for g in games})
+        started, clock = time.time(), [time.time()]
+        original = visibility.apply
+
+        async def slow(*args, **kwargs):
+            result = await original(*args, **kwargs)
+            clock[0] = started + 300
+            return result
+        with (patch.object(visibility, 'apply', slow),
+              patch.object(visibility.time, 'time', lambda: clock[0])):
+            results = await visibility.apply_batch(self.guild, self.actor, draft, override=True)
+        self.assertEqual([row['ok'] for row in results], [True, True], results)
+
+    async def test_missing_chats_show_progress_while_running(self):
+        from cogs.game_channels import MissingChatsConfirm
+        draft = dict(plans=[dict(game={'name': f'Game {i}'}, parent_name='Games', category_action='keep')
+                            for i in range(7)], used=False, override=True, ready=0, blocked=[])
+        view = MissingChatsConfirm(self.guild, self.actor.id, draft)
+        view.interaction_check = AsyncMock(return_value=True)
+        interaction = SimpleNamespace(user=self.actor, response=SimpleNamespace(defer=AsyncMock()),
+                                      edit_original_response=AsyncMock())
+
+        async def run(guild, actor, given, *, progress):
+            for index in range(7):
+                await progress(index + 1, 7)
+            return [dict(ok=True)] * 7
+        with patch.object(visibility, 'apply_missing_chats', run):
+            await view.confirm(interaction)
+        texts = [call.kwargs['content'] for call in interaction.edit_original_response.await_args_list]
+        self.assertIn('0/7', texts[0])
+        self.assertIn('5/7', texts[1])
+        self.assertTrue(texts[2].startswith('Verified 7/7'))
+        self.assertEqual(len(texts), 3)
+
     async def test_compact_archive_rejects_unexpected_grants(self):
         hidden, other, active, overflow = await self.compact_fixture()
         draft = await visibility.preview_compact_layout(self.guild, self.actor)
@@ -691,6 +727,29 @@ class SplitLayoutTests(VisibilityTests):
 
     def split(self, slot):
         return channels.split_category(self.guild, slot)
+
+    async def test_split_places_ranges_directly_below_the_first_category(self):
+        await self.set_visible(True)
+        self.gaming.position = 5
+        deals, support = self.guild.add_category('DEALS'), self.guild.add_category('SUPPORT')
+        deals.position, support.position = 6, 7
+
+        def names():
+            wanted = {self.gaming.id, deals.id, support.id, *(p.id for _, p in channels.split_categories(self.guild))}
+            return [c.name for c in sorted(self.guild.categories, key=lambda c: (c.position, c.id)) if c.id in wanted]
+        await visibility.apply_split_layout(self.guild, self.actor,
+            await visibility.preview_split_layout(self.guild, self.actor))
+        expected = ['🎮 Games A–D', '🎮 Games E–L', '🎮 Games M–R', '🎮 Games S–Z', 'DEALS', 'SUPPORT']
+        self.assertEqual(names(), expected)
+        # A split made before this fix is offered again, for the order only.
+        deals.position, self.split('e-l').position = self.split('e-l').position, deals.position
+        draft = await visibility.preview_split_layout(self.guild, self.actor)
+        self.assertTrue(visibility.split_layout_pending(draft))
+        self.assertIn('directly below', visibility.split_layout_description(draft))
+        self.assertEqual(await visibility.apply_split_layout(self.guild, self.actor, draft), 0)
+        self.assertEqual(names(), expected)
+        self.assertFalse(visibility.split_layout_pending(
+            await visibility.preview_split_layout(self.guild, self.actor)))
 
     async def test_split_moves_chats_and_routes_new_chats(self):
         first = await self.set_visible(True)  # Terraria -> S–Z

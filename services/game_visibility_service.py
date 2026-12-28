@@ -515,6 +515,9 @@ async def apply_batch(guild, actor, draft, *, override=False, progress=None):
     parent_context, results = {}, []
     for index, original in enumerate(draft['plans']):
         plan = copy.deepcopy(original)
+        # Confirmed in time above. A long batch must not expire halfway; apply()
+        # still compares every game, role and channel with the review.
+        plan['created'] = time.time()
         context = parent_context.setdefault(plan['category_slot'], {})
         if plan['visible'] and context:
             plan.update(copy.deepcopy(context))
@@ -1317,7 +1320,29 @@ def _split_layout(guild, actor):
                 missing=missing, moves=moves, active=channels.split_active(guild),
                 archive_id=archive.id if archive else None,
                 create_archive=archive is None and any(r['target'] == ARCHIVE for r in moves),
+                misplaced=not missing and bool(_split_positions(guild, primary, splits.values())),
                 rename=primary.name != channels.PRIMARY_SPLIT_LABEL)
+
+
+def _split_positions(guild, primary, splits):
+    """Position payload that puts the letter ranges directly below the first Games category.
+
+    Discord gives a new category the position number of an existing one, so
+    creation alone leaves the ranges scattered between unrelated categories.
+    All other categories keep their relative order.
+    """
+    splits = list(splits)
+    ids = {p.id for p in splits}
+    current = sorted((c for c in guild.channels if isinstance(c, discord.CategoryChannel)),
+                     key=lambda c: (getattr(c, 'position', 0), c.id))
+    ordered = [c for c in current if c.id not in ids]
+    at = next((i for i, c in enumerate(ordered) if c.id == primary.id), None)
+    if at is None:
+        return []
+    ordered[at + 1:at + 1] = splits
+    if [c.id for c in ordered] == [c.id for c in current]:
+        return []
+    return [{'id': c.id, 'position': i} for i, c in enumerate(ordered) if getattr(c, 'position', None) != i]
 
 
 async def preview_split_layout(guild, actor):
@@ -1341,6 +1366,8 @@ def split_layout_description(draft):
         lines.append('• Create category ' + channels.range_label(slot))
     if draft.get('create_archive'):
         lines.append('• Create the staff-only category ' + ARCHIVE_NAME + ' for hidden games')
+    if draft.get('misplaced'):
+        lines.append('• Move the letter categories directly below ' + channels.PRIMARY_SPLIT_LABEL)
     if draft['rename']:
         lines.append('• Rename the Games category to ' + channels.PRIMARY_SPLIT_LABEL)
     for row in draft['moves']:
@@ -1351,7 +1378,8 @@ def split_layout_description(draft):
 
 
 def split_layout_pending(draft):
-    return bool(draft['moves'] or draft['rename'] or draft['missing'] or not draft['active'])
+    return bool(draft['moves'] or draft['rename'] or draft['missing'] or draft.get('misplaced')
+                or not draft['active'])
 
 
 ARCHIVE = 'archive'
@@ -1371,7 +1399,7 @@ async def apply_split_layout(guild, actor, draft):
         fresh = await _snapshot(guild)
         current = _split_layout(fresh, actor)
         for key in ('primary_id', 'primary_signature', 'mappings', 'splits', 'missing', 'moves',
-                    'archive_id', 'create_archive'):
+                    'archive_id', 'create_archive', 'misplaced'):
             if current[key] != draft[key]:
                 raise ValueError('The Games layout changed. Open a fresh preview.')
         primary = fresh.get_channel(current['primary_id'])
@@ -1418,6 +1446,13 @@ async def apply_split_layout(guild, actor, draft):
             result = await edit(primary, name=channels.PRIMARY_SPLIT_LABEL, reason='GamerHQ confirmed Games split by letter')
             primary = result or primary
             runtime.save_runtime_state(guild, 'category', 'games', runtime.snapshot_category(primary))
-        await channels.sort_channels(await _snapshot(guild))
+        fresh = await _snapshot(guild)
+        if current['missing'] or current['misplaced']:
+            payload = _split_positions(fresh, primary, [parents[slot] for slot in channels.SPLIT_SLOTS])
+            if payload:
+                from services.channel_change_service import bulk_positions
+                await bulk_positions(guild, payload, reason='GamerHQ confirmed Games split by letter')
+                fresh = await _snapshot(guild)
+        await channels.sort_channels(fresh)
         await channels.audit(guild, 'Split Games by Letter', f"{len(current['moves'])} chats moved; history preserved.")
         return len(current['moves'])

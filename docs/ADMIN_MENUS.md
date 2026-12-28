@@ -63,7 +63,7 @@ Structure** → **Server Structure** → **Use Template** / **Resume Setup** / *
 | **Server & Structure** | **Server Check**, **Server Structure**, **Roles & Permissions**, **Host Permission Check** (owner) |
 | **Members** | **Member Onboarding**, **Welcome Post**, **Server Boosters**, **Support & Requests** (owner) |
 | **Community Features** | **Games**, **Skills**, **Managed Messages**, **Lobby Admin**, **Integrations** |
-| **Logs** | **Server Log**, **Owner Change Log** (owner) |
+| **Logs** | **Server Log**, **Weekly Report**, **Owner Change Log** (owner) |
 | **Help** | Text only: "what do I click for …" list, Streamer Hub status. No actions. |
 
 What each button does:
@@ -79,11 +79,12 @@ What each button does:
 | **Server Boosters** | owner/admin | **Preview Booster Setup** (booster role and perks), **Back to Management**. |
 | **Support & Requests** | owner only | Checks and repairs the Support entry (tickets). |
 | **Games** | owner/admin | *Game Management*: **Manage Visible Games**, **Set up Games Channels**, **Game System Migration**, **Game Library**, **Game Channels**, **Channel Candidates**, **Create Game Channel**, **Migrate Legacy Game Chats**, **Remove Game Channel**, **Suggested Games**, **Back**. Owner also: **Initialize Default Games**, **Initialize Missing Chats**, **Review Compact Catalog**, **Compact Games Layout**, **Split Games by Letter**, **Group Game Franchises**. |
-| **Skills** | owner/admin | Dropdown *Choose a Skill*, then Skill details: **Review Enable** / **Review Disable**, **Configure**, **Review Public Events** (Event Manager), **Back to Skills**. |
+| **Skills** | owner/admin | Dropdown *Choose a Skill*, then Skill details: **Review Enable** / **Review Disable**, **Configure**, **Review Public Events** (Event Manager), **Back to Skills**. Translator: see [below](#skills--translator--configure). |
 | **Managed Messages** | owner/admin | Editor for GamerHQ pinned messages and buttons (same as `/server pinned-messages`). |
 | **Lobby Admin** | owner/admin | Lobby / temporary voice administration. |
 | **Integrations** | owner/admin | One button per external bot type (for example Music Bots); select the bot, then **Confirm Bot**; **Back to Management**. |
 | **Server Log** | owner/admin | Shows the private STAFF log channel; opens the *Server Structure* review if it needs attention. |
+| **Weekly Report** | owner/admin | [Weekly numbers for the team](WEEKLY_REPORT.md): channel, weekday, **Preview**, **Turn On** / **Turn Off**. Off by default. |
 | **Owner Change Log** | owner only | Owner change log management. |
 
 ### Skills → XP & Progression → Configure
@@ -91,6 +92,21 @@ What each button does:
 **XP Sources**, **Level Curve**, **Achievements**, **Rewards**, **Announcements**,
 **Leaderboard** (only when available), **Public Board**, **Say Thanks**,
 **Back to Skill**. Every change shows a confirm screen before saving.
+
+### Skills → Translator → Configure
+
+Shown while the Translator Skill is enabled. The screen names the channel, the limits and whether the translation service runs.
+
+| Control | What it does |
+| --- | --- |
+| Dropdown *Choose the translator channel* | Uses an existing text channel. Channels of other GamerHQ features are refused. |
+| **Create Channel** | Only without a channel: creates `#🌍・world-chat` in COMMUNITY and adds it to Discord's default channels for new members. |
+| **Repair Channel** | Only with a channel: sets it to read-only again, refreshes the pinned message and adds the channel to the default channels if it is missing there. |
+| **Edit Limits** | Characters per message, pause between two messages, days until original texts are deleted. |
+| **Edit Blocked Words** | Own blocked words, one per line; `word*` also blocks longer words. |
+| **Back to Skills** | Back to the Skill list. |
+
+Choosing or creating a channel shows a preview first: **Confirm Channel** or **Cancel**.
 
 ### Server Structure (owner) = *Server Templates*
 

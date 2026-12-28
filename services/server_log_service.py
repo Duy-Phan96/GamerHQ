@@ -59,29 +59,34 @@ def bot_log(guild):
             return None, (f'{len(matches)} channels are named bot-log and none is linked' if matches
                           else 'no bot-log channel exists')
         value = matches[0]
+    problem = private_problem(guild, value, 'bot-log')
+    return (None, problem) if problem else (value, None)
 
+
+def private_problem(guild, value, name):
+    """Why this channel is not a safe private staff destination, or None. Read-only."""
     def allowed(role):
         # The template itself opens private areas to the linked GamerHQ Staff role.
         return is_staff(role) or is_mapped(guild, role)
 
     if value.permissions_for(guild.default_role).view_channel:
-        return None, '@everyone can view bot-log'
+        return f'@everyone can view {name}'
     # Check each role: any non-staff explicit visibility grant could expose the log.
     for role in guild.roles:
         if (role != guild.default_role and not role.managed and not allowed(role)
                 and value.permissions_for(role).view_channel):
-            return None, f'non-staff role {role.id} can view bot-log'
+            return f'non-staff role {role.id} can view {name}'
     own_role = getattr(guild, 'self_role', None)
     for target, rights in value.overwrites.items():
         if rights.view_channel is not True or target == guild.me or own_role is not None and target == own_role:
             continue
         roles = [target] if target in guild.roles else getattr(target, 'roles', [])
         if not any(allowed(role) for role in roles):
-            return None, f'non-staff role or member {target.id} can view bot-log'
+            return f'non-staff role or member {target.id} can view {name}'
     permissions = value.permissions_for(guild.me)
     if not (permissions.view_channel and permissions.send_messages and permissions.read_message_history):
-        return None, 'GamerHQ needs View Channel, Send Messages and Read Message History in bot-log'
-    return value, None
+        return f'GamerHQ needs View Channel, Send Messages and Read Message History in {name}'
+    return None
 
 
 def claim(guild_id, event):
@@ -146,6 +151,11 @@ async def startup(guild, bot):
         await coin_and_dice.publish(guild)
     except Exception:
         log.warning('#coin-and-dice rules were not refreshed; Server Structure updates them.')
+    try:
+        from cogs.translator import refresh as refresh_translator
+        await refresh_translator(guild, bot)
+    except Exception:
+        log.warning('Translator message was not refreshed; Repair Channel in its Skill settings updates it.')
     from services.bot_posts import offer, restore_sent_views
     await offer(guild, version)
     try:

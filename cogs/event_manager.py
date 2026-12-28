@@ -584,6 +584,10 @@ async def member_write(guild_id, event_id, write):
     return await write()
 
 
+RESOURCE_UPDATE_RUNNING = "Interrupted resource synchronization requires Host recovery verification."
+READY_RECHECKS = 5
+
+
 async def require_event_ready(interaction, *, public=False, recovery=False, voice_join=False):
     """Guard member writes using the guild's actual lifecycle and Host policy."""
     runtime = interaction.client.skill_runtime
@@ -597,6 +601,16 @@ async def require_event_ready(interaction, *, public=False, recovery=False, voic
                 "Host managed-resource synchronization requires attention.",
                 "Interrupted resource synchronization requires Host recovery verification.")):
         await asyncio.sleep(0.5)
+        status = await runtime.status(guild_id=interaction.guild.id, skill_id=SKILL)
+    # Another event's chat update holds a short claim, and Join/Apply answered
+    # "not ready" meanwhile (Staging 2026-12-28). Wait for it, read-only; a claim
+    # that stays is still refused below.
+    for _ in range(READY_RECHECKS if public and not voice_join and not recovery else 0):
+        if not (status.installed and status.enabled and status.running
+                and str(status.health).upper() == "DEGRADED" and not status.missing_capabilities
+                and getattr(status, "health_detail", None) == RESOURCE_UPDATE_RUNNING):
+            break
+        await asyncio.sleep(1)
         status = await runtime.status(guild_id=interaction.guild.id, skill_id=SKILL)
     # A freshly installed Skill may become configured on its first event write.
     if not (status.installed and status.enabled and status.running):

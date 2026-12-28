@@ -18,7 +18,7 @@ AREA_HINTS = (
     ('Server & Structure', 'check, set up or repair channels, roles and permissions'),
     ('Members', 'onboarding, welcome post, boosters and support'),
     ('Community Features', 'games, Skills (XP, events), pinned messages, lobbies, bots'),
-    ('Logs', 'private server log and owner change log'),
+    ('Logs', 'private server log, weekly report and owner change log'),
 )
 
 # (area, intro, [(button label, ManagementView method, owner only)])
@@ -34,8 +34,9 @@ MANAGE_AREAS = (
     ('Community Features', 'Games, Skills such as XP & Progression and Events, pinned messages, lobbies and external bots.', (
         ('Games', 'games', False), ('Skills', 'skills', False), ('Managed Messages', 'messages', False),
         ('Lobby Admin', 'lobby_admin', False), ('Integrations', 'integrations', False))),
-    ('Logs', 'Private operational log and owner change log.', (
-        ('Server Log', 'server_log', False), ('Owner Change Log', 'owner_changelog', True))),
+    ('Logs', 'Private operational log, weekly team report and owner change log.', (
+        ('Server Log', 'server_log', False), ('Weekly Report', 'weekly_report', False),
+        ('Owner Change Log', 'owner_changelog', True))),
 )
 
 
@@ -327,6 +328,10 @@ class ManagementView(Menu):
 
     async def server_boosters(self, interaction):
         await open_server_boosters(interaction, self.guild, self.admin_id)
+
+    async def weekly_report(self, interaction):
+        from cogs.weekly_report import open_settings
+        await open_settings(interaction, self.guild, self.admin_id)
 
     async def welcome_post(self, interaction):
         await open_welcome_post(interaction, self.guild, self.admin_id)
@@ -1427,7 +1432,7 @@ class SkillDetailsView(Menu):
                 self.review_toggle,
             )
         if (
-            status.skill_id in {'recurring-posts', 'progression', 'awin-affiliate'}
+            status.skill_id in {'recurring-posts', 'progression', 'awin-affiliate', 'translator'}
             and status.enabled
             and status.management_available
         ):
@@ -1459,6 +1464,9 @@ class SkillDetailsView(Menu):
         if self.skill_id == 'awin-affiliate':
             from cogs.awin_management import open_awin
             return await open_awin(interaction, self.guild, self.admin_id)
+        if self.skill_id == 'translator':
+            from cogs.translator_management import open_translator
+            return await open_translator(interaction, self.guild, self.admin_id)
         await open_recurring_posts(interaction, self.guild, self.admin_id)
 
     async def review_toggle(self, interaction):
@@ -3398,10 +3406,12 @@ class SelfTestView(Menu):
         return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id
 
     async def render(self, bot):
-        from services import feature_selftest
+        from services import feature_selftest, selftest_journeys
         checks = await feature_selftest.run(self.guild, bot, messages=True)
         feature_selftest.save(checks, guild_id=self.guild.id)
-        return ('# 🧪 GamerHQ Self-Test\nRead-only. Nothing was changed.\n'
+        note = ('Staging: one test event was created and deleted again.' if selftest_journeys.allowed(bot)
+                else 'Read-only. Nothing was changed.')
+        return (f'# 🧪 GamerHQ Self-Test\n{note}\n'
                 + feature_selftest.report(checks, limit=1700))[:1990]
 
     async def again(self, interaction):

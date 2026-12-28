@@ -14,6 +14,7 @@ Reviewed against the command definitions in `cogs/` on 2026-12-22, without bot l
 - `/lfg manage`, `/lfg edit`, `/lfg participants`, `/lfg active` — Open, edit, staff, pause or resume an event you may manage (Event Managers: all events).
 - `/hit` — Hit the current monster in `#monster-hunt`, once every hour. See [Minigames](MINIGAMES.md).
 - `/roll dice1`, `/roll dice2`, `/roll coin` — Roll one die or two dice, or flip a coin, in any channel. Only you see the result; **Get Link** gives you a link to it.
+- `/say` — Write in your own language in the translator channel; the bot posts it in English. Only with the Translator Skill. See [Translator](TRANSLATOR.md).
 - `/profile [member]` — Privately show a member profile; your own opens **My Progression**.
 - `/voice manage` — Manage your own Create Voice room; staff may select a room.
 
@@ -37,6 +38,7 @@ compatibility. See [operations](PRODUCTION_OPERATIONS.md).
 
 - `/server manage` — Owner/admin: five areas, Server & Structure, Members, Community Features, Logs and Help. Exact buttons: [ADMIN_MENUS.md](ADMIN_MENUS.md).
 - `/lfg creation-policy` — Manage Server: who creates events, *Event team only* (default, members suggest) or *Everyone*.
+- `/streamer-invites` — Staff: how many members joined through each streamer's own link and stayed for 7 days; administrators turn it on or off. See [Streamer Hub](STREAMER_HUB.md#invite-link-per-streamer).
 - `/lfg streamer-hub-setup` — Manage Server: create or repair the Streamer area (🎥 Streamer role, STREAMERS category with guide, calendar, events, cards and the streamer lounge forum). See [Streamer Hub](STREAMER_HUB.md).
 - `/lfg default-title`, `/lfg default-reminder` — Server defaults for new events.
 - `/lfg cleanup`, `/lfg convert-schedule` — Administrator: review retained chats of deleted events; review an imported recurring schedule.

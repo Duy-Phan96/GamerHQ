@@ -23,7 +23,8 @@ def interaction(report):
 class PendingAreaTests(unittest.TestCase):
     def run_ready(self, report, **kwargs):
         policy = json.dumps({"allowPublic": True})
-        with patch("cogs.event_manager.db.get_setting", return_value=policy):
+        with patch("cogs.event_manager.db.get_setting", return_value=policy), \
+             patch("cogs.event_manager.asyncio.sleep", AsyncMock()):
             return asyncio.run(require_event_ready(interaction(report), **kwargs))
 
     def test_public_card_admitted_while_one_area_sync_is_pending(self):
@@ -40,6 +41,24 @@ class PendingAreaTests(unittest.TestCase):
             with self.subTest(report=report, kwargs=kwargs):
                 with self.assertRaisesRegex(ValueError, "not ready"):
                     self.run_ready(report, **kwargs)
+
+    def test_public_action_waits_for_a_running_channel_update(self):
+        busy = status("DEGRADED", "Interrupted resource synchronization requires Host recovery verification.")
+        for reports, admitted in (([busy, busy, status("PASS")], True), ([busy] * 6, False),
+                                  ([busy, status("DEGRADED", "Host resource policy requires configuration.")], False)):
+            with self.subTest(admitted=admitted, checks=len(reports)):
+                health = AsyncMock(side_effect=reports)
+                request = SimpleNamespace(guild=SimpleNamespace(id=900),
+                    client=SimpleNamespace(skill_runtime=SimpleNamespace(status=health)))
+                with patch("cogs.event_manager.db.get_setting", return_value=json.dumps({"allowPublic": True})), \
+                     patch("cogs.event_manager.asyncio.sleep", AsyncMock()) as sleep:
+                    if admitted:
+                        asyncio.run(require_event_ready(request, public=True))
+                    else:
+                        with self.assertRaisesRegex(ValueError, "not ready"):
+                            asyncio.run(require_event_ready(request, public=True))
+                self.assertEqual(health.await_count, len(reports))
+                self.assertEqual(sleep.await_count, len(reports) - 1)
 
     def test_public_policy_still_required(self):
         with patch("cogs.event_manager.db.get_setting", return_value=None):

@@ -91,6 +91,21 @@ When a member gets the Streamer role (accepted application or given by hand), th
 Streamers who already have the role get no late welcome. **Apply Template** creates the post; if it is deleted, the next
 welcome creates it again. A role given while the bot is offline gets no welcome.
 
+### Invite link per streamer
+
+Owner 2026-12-28. Code: `services/streamer_invites.py`, `cogs/streamer_invites.py`. **Off by default.**
+
+- An administrator opens `/streamer-invites` and presses **Turn On**. The streamer guide then has the button **My Invite
+  Link**: every streamer gets one own link that never expires. **Turn Off** hides the button; the links keep working.
+- `/streamer-invites` shows the team (Staff roles) how many new members came through each link, how many are still here after 7 days,
+  how many left and how many are in their first 7 days. Numbers only, never who joined. Streamers do not see the numbers.
+- Discord does not tell a bot which link was used, so GamerHQ compares the use counters after each join. Members who return
+  and bots do not count. Joins while the bot was offline count as *not followed up*. If two people join through different links in the same second, the totals are right,
+  but the 7-day result may go to the other link.
+- **Stored:** totals per week (Berlin time) in `settings`, and the member ID until the member leaves, at most 7 days. **Turn Off** deletes
+  the open IDs. No database migration.
+- **Permissions:** Manage Server (to read the counters) and Create Invite, both part of the Core install. The link leads to the rules channel.
+
 ### Get Featured
 
 Owner 2026-12-24. Code: `services/streamer_reach.py`.
