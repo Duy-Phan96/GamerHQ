@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Self-Test tries a real event on Staging**: after each Staging deploy the bot creates a private test event with a last date, checks its sessions, edits it and deletes it again. Nothing appears in Discord. Production stays read-only. No database migration.
 - **Last date for recurring events** (#152): on the weekday page, **Last Date** ends the event after that day. Without a date it repeats as before. Details show "until …", and the event closes 72 hours after its last session. Needs Event Manager 0.1.17; no database migration, no role or channel change.
 - **Join and Apply wait instead of failing** (found on Staging 2026-12-28): while GamerHQ was updating another event's chat, a click on a public event card answered "Event Manager is not ready". It now waits up to 5 seconds for that update. Host-only, no database migration.
 - **Translator channel** (owner 2026-12-25): one channel where everybody writes in their own language with `/say` and reads with **Translate** in their own language; only the reader sees the translation. The bot posts in English with the member's name and picture. Off by default and only with the new Translator Skill and its own translation service on our server; no outside provider. The channel is added to Discord's default channels, so members who join later see it in their channel list. Settings under `/server manage` → **Community Features** → **Skills**. No new bot permission, no role change, no database migration. See `docs/TRANSLATOR.md`.
