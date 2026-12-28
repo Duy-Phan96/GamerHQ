@@ -3,7 +3,7 @@
 Runs after every deploy (once per version and commit) and on demand from
 ``/server dev``. It checks what the existing Server Check does not: installed
 Skill versions against the reviewed lock, the Progression rank ladder and its
-roles, the public board, Say Thanks, published guides, profile storage and the
+roles, the public board, Say Thanks, the feature channels with their messages, published guides, profile storage and the
 real state of configured test members (readable XP, exactly the right rank
 role). It never creates, edits, assigns or deletes anything in Discord or the
 Skills; only the report itself is posted to the private server log.
@@ -182,6 +182,59 @@ async def _progression(bot, guild, add, *, messages):
     return ladder
 
 
+def _boards(guild):
+    """Feature, channel name, setting of its fixed message. Each feature owns its keys."""
+    from services import coin_and_dice, counting, event_calendar, monster_hunt, streamer_schedule
+    from services import progression_structure
+    return (
+        ("XP guide", progression_structure.CHANNEL, progression_structure.INFO_KEY.format(guild_id=guild.id)),
+        ("Counting", counting.CHANNEL, counting.message_key(guild)),
+        ("Monster Hunt", monster_hunt.CHANNEL, monster_hunt.message_key(guild)),
+        ("Coin & Dice", coin_and_dice.CHANNEL, coin_and_dice.message_key(guild)),
+        ("Event calendar", event_calendar.CHANNEL, event_calendar.message_key(guild.id)),
+        ("Stream schedule", streamer_schedule.CHANNEL, streamer_schedule.message_key(guild.id)),
+    )
+
+
+async def _board(guild, name, message_key, *, messages):
+    """State and detail of one feature channel. Reads only."""
+    from services.channel_change_service import removed
+    if removed(guild, name):
+        return SKIP, "Channel removed by an admin."
+    raw = db.get_setting(f"managed_channel:{guild.id}:{name}") or ""
+    if not raw.isdecimal():
+        return SKIP, "Not set up on this server."
+    channel = guild.get_channel(int(raw))
+    if not isinstance(channel, discord.TextChannel):
+        return FAIL, f"Linked channel {name} no longer exists."
+    perms = channel.permissions_for(guild.me) if guild.me else None
+    needed = {"View Channel": "view_channel", "Send Messages": "send_messages",
+              "Read Message History": "read_message_history"}
+    missing = [label for label, flag in needed.items() if not getattr(perms, flag, False)]
+    if missing:
+        return FAIL, f"Bot lacks {', '.join(missing)} in #{channel.name}."
+    message_id = db.get_setting(message_key) or ""
+    if not message_id.isdecimal():
+        return FAIL, f"Message not posted in #{channel.name}."
+    if messages:
+        try:
+            await channel.fetch_message(int(message_id))
+        except discord.NotFound:
+            return FAIL, f"Message missing in #{channel.name}."
+        except discord.HTTPException:
+            return WARN, f"Message in #{channel.name} could not be read right now."
+    return PASS, f"Channel and message in #{channel.name}."
+
+
+async def _features(bot, guild, add, *, messages):
+    from services import counting
+    for label, name, key in _boards(guild):
+        state, detail = await _board(guild, name, key, messages=messages)
+        if name == counting.CHANNEL and state == PASS and not counting.readable(bot):
+            state, detail = WARN, "Message Content Intent is off, so numbers are not counted."
+        add("Features", label, state, detail)
+
+
 def _storage(guild, add):
     try:
         with db.connect() as connection:
@@ -284,6 +337,7 @@ async def run(guild, bot, *, messages=True) -> list[Check]:
 
     await guarded("Skills", lambda: _skills(bot, guild, add))
     ladder = await guarded("Progression", lambda: _progression(bot, guild, add, messages=messages)) or ()
+    await guarded("Features", lambda: _features(bot, guild, add, messages=messages))
     _storage(guild, add)
     try:
         _guides(guild, add)

@@ -6,6 +6,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import discord
+
 from database import db
 from services import feature_selftest as selftest
 from services.progression_ranks import Rank
@@ -132,6 +134,72 @@ class RunTests(Storage):
         self.assertEqual(sent.call_count, 1)
         self.assertEqual(sent.call_args.kwargs["embed"].title, "🧪 Self-Test passed")
 
+
+
+class StartupOrderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_checks_run_once_and_only_after_the_skills_are_restored(self):
+        import bot as host
+        steps = []
+
+        def step(name):
+            async def call(*_, **__):
+                steps.append(name)
+            return call
+        runtime = SimpleNamespace(start_scheduler=AsyncMock(), restore_guild=step("restore"),
+                                  registry=SimpleNamespace(ids=lambda: ("progression",)))
+        client = SimpleNamespace(user="bot", skill_runtime=runtime, guilds=[SimpleNamespace(id=1)],
+                                 operational_log_started=set(), get_cog=lambda _: None)
+        with patch.object(host, "bot", client), patch.object(host.db, "get_area_games", return_value=[]), \
+             patch("services.server_log_service.startup", step("startup")), \
+             patch("services.server_log_service.startup_checks", step("checks")):
+            await host.on_ready()
+            await host.on_ready()
+        self.assertEqual(steps, ["startup", "restore", "checks", "restore"])
+
+
+class FeatureChannelTests(Storage):
+    KEY = "counting_message:1"
+
+    def server(self, *, exists=True, allowed=True, fetch=None):
+        channel = MagicMock(spec=discord.TextChannel)
+        channel.name = "counting"
+        channel.permissions_for.return_value = discord.Permissions(
+            view_channel=True, send_messages=allowed, read_message_history=True)
+        channel.fetch_message = AsyncMock(side_effect=fetch)
+        return SimpleNamespace(id=1, me=object(), get_channel=lambda _: channel if exists else None)
+
+    async def state(self, server):
+        return (await selftest._board(server, "counting", self.KEY, messages=True))[0]
+
+    async def test_unset_or_removed_channel_is_skipped(self):
+        self.assertEqual(await self.state(self.server()), "SKIP")
+        db.set_setting("managed_channel:1:counting", "5")
+        db.set_setting("managed_channel_removed:1:counting", "1")
+        self.assertEqual(await self.state(self.server()), "SKIP")
+
+    async def test_missing_channel_permission_or_message_fails(self):
+        db.set_setting("managed_channel:1:counting", "5")
+        self.assertEqual(await self.state(self.server()), "FAIL")  # never posted
+        db.set_setting(self.KEY, "9")
+        self.assertEqual(await self.state(self.server()), "PASS")
+        self.assertEqual(await self.state(self.server(exists=False)), "FAIL")
+        self.assertEqual(await self.state(self.server(allowed=False)), "FAIL")
+        gone = discord.NotFound(SimpleNamespace(status=404, reason=""), "")
+        self.assertEqual(await self.state(self.server(fetch=gone)), "FAIL")
+        busy = discord.HTTPException(SimpleNamespace(status=503, reason=""), "")
+        self.assertEqual(await self.state(self.server(fetch=busy)), "WARN")
+
+    async def test_every_feature_is_reported_and_counting_needs_message_text(self):
+        db.set_setting("managed_channel:1:counting", "5")
+        db.set_setting(self.KEY, "9")
+        for readable, wanted in ((True, "PASS"), (False, "WARN")):
+            checks = []
+            client = SimpleNamespace(intents=SimpleNamespace(message_content=readable))
+            await selftest._features(client, self.server(), lambda *r: checks.append(selftest.Check(*r)), messages=True)
+            states = {c.name: c.state for c in checks}
+            self.assertEqual(len(states), 6)
+            self.assertEqual(states["Counting"], wanted)
+            self.assertEqual(states["Monster Hunt"], "SKIP")
 
 
 class AccountsModalTests(Storage):

@@ -28,6 +28,7 @@ including every non-PASS Server Check finding (name, state, text) for follow-up 
 | Server | Existing Server Check (`health_service.scan`), critical vs. review items |
 | Skills | `progression` and `event-manager` installed, enabled, running, health PASS; released wheel versions match `requirements-skills.lock` |
 | Progression | Rank ladder present; every rank role exists and is a permissionless, manageable cosmetic role; public board linked, bot can manage it, board message exists; Say Thanks supported/enabled |
+| Features | XP guide, Counting, Monster Hunt, Coin & Dice, event calendar and stream schedule: linked channel exists, the bot can view, send and read history there, the fixed message still exists; Counting also needs the Message Content Intent. A feature that is not set up, or whose channel an admin removed, is skipped |
 | Profile | Membercard storage readable |
 | Guides | Every `data/guides/` guide is posted in the linked `#guide` |
 | Test accounts | Each configured ID is a human member; Progression status readable (`progression.member-status.v1`, scoped to that member); the member holds exactly the rank role for their level |
@@ -36,6 +37,9 @@ Nothing is created, edited, assigned or deleted. A crashing area is reported as
 FAIL and the other areas still run. Configure test accounts once in
 `/server dev` → **Self-Test** → **Test Accounts** (up to 5 IDs, stored per guild
 in `settings` as `selftest_members:<guild_id>`).
+
+The automatic run starts after the Skills are restored. Before that every Skill
+counts as not running, which used to produce a false "2 failed" at each start.
 
 ## Stage 2 — active journeys (next)
 

@@ -95,7 +95,7 @@ class GamerHQBot(commands.Bot):
         notice, feature-guide sync, bot-post previews and the after-deploy
         self-test never ran. Run them once per process inside each guild scope.
         """
-        from services.server_log_service import startup
+        from services.server_log_service import startup, startup_checks
         for guild_id in sorted(routes.allowed):
             guild = self.get_guild(guild_id)
             if guild is None or guild_id in self.operational_log_started:
@@ -104,6 +104,7 @@ class GamerHQBot(commands.Bot):
             try:
                 with routes.scope(guild_id):
                     await startup(guild, self)
+                    await startup_checks(guild, self)
             except Exception:
                 logging.getLogger(__name__).warning('Startup diagnostics unavailable guild=%s; review /server manage.', guild_id)
 
@@ -351,7 +352,8 @@ async def on_ready():
             logging.getLogger(__name__).exception('Skill Scheduler failed to start.')
 
     for guild in bot.guilds:
-        if guild.id not in bot.operational_log_started:
+        first_start = guild.id not in bot.operational_log_started
+        if first_start:
             bot.operational_log_started.add(guild.id)
             from services.server_log_service import startup
             try:
@@ -363,6 +365,13 @@ async def on_ready():
                 await bot.skill_runtime.restore_guild(guild_id=guild.id)
             except Exception:
                 logging.getLogger(__name__).exception('Skill Runtime restore failed for guild %s.', guild.id)
+        if first_start:
+            # After the restore: before it every Skill still counts as not running.
+            from services.server_log_service import startup_checks
+            try:
+                await startup_checks(guild, bot)
+            except Exception:
+                logging.getLogger(__name__).warning('Startup checks unavailable; run /server dev → Self-Test.')
 
         # Legacy channel migration is an explicit maintenance operation only.
         # Startup must not delete DB-linked game channels or rename community channels.
