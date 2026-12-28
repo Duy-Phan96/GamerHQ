@@ -102,7 +102,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 
 | Order | Feature | Issue / PR | State | Notes |
 | --- | --- | --- | --- | --- |
-| 1 | Event Membership V2 (#551): **Add Player** makes members directly instead of sending an invitation; joining again after leaving for good works | Skill 0.1.16 (event-manager #45), Host part in this repo | Host part ready, uses invitations until Event Manager 0.1.16 is released | Release 0.1.16, Staging check, then a Skill-upgrade release. Invitations and old records stay |
+| 1 | Event Membership V2 (#551): **Add Player** makes members directly instead of sending an invitation; joining again after leaving for good works | Skill 0.1.16 (event-manager #45), Host part #899 | Event Manager 0.1.16 released, not installed yet | Install on Staging and check there, then a Skill-upgrade release. Production keeps sending invitations until then. Invitations and old records stay |
 | Later | **Staging like the real server** (owner 2026-12-23, not urgent): create the current games, channels and roles in the Staging Discord | #762 (startup fix) | Startup fix in develop, Discord steps not confirmed | Staging last showed 45 games, the curated list has 142. Owner clicks: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Done when the Staging games, channels and roles match the current template |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
@@ -274,7 +274,7 @@ Built in #878: channels, texts, ticket questions and the Amazon bot's posting ri
 
 Open:
 
-- Fixed texts are missing in the deal channels on Production (#900); after that release run **Apply Template** once more.
+- Fixed texts are missing in the deal channels on Production; fixed in develop (#900). After that release run **Apply Template** once more.
 - The voucher is not mentioned in any member text yet: the owner first confirms that teleson allows a reward for a contract.
 - The separate Amazon bot must post by topic; that is built in its own project.
 

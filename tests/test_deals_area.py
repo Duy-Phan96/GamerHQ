@@ -8,6 +8,8 @@ import discord
 from database import db
 from services import amazon_integration_service as amazon
 from services import deals_area as deals
+from services import managed_message_service as managed
+from services import message_reconciliation as reconcile
 from services import onboarding_service as onboarding
 from services import structure_adoption_service as structure
 from services import support_service as support
@@ -149,6 +151,56 @@ class DealsAreaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(failed), len(support.AMAZON_BOARDS))
         self.assertIn('Missing Permissions', failed[0])
         self.assertTrue(all(support.resource(self.guild, name).messages for name in support.AMAZON_BOARDS))
+
+    def forget(self, section):
+        """The runtime DB no longer knows this board's message."""
+        key = support.message_key(self.guild, section)
+        db.set_setting(key, '')
+        with db.connect() as conn:
+            conn.execute('DELETE FROM managed_message_content WHERE setting_key=?', (key,))
+
+    async def test_long_history_adopts_the_pin_and_one_board_never_stops_the_others(self):
+        # Production 2026-12-28: #free-games came first, had a long history and no stored message.
+        await self.apply()
+        boards = {name: support.resource(self.guild, name) for name in ('free-games', 'amazon', 'electricity', 'setup-deals')}
+        old = {name: next(iter(boards[name].messages.values())) for name in ('free-games', 'amazon')}
+        old['free-games'].content = '# 🎁 Free Games\n\nAn older text.'
+        old['amazon'].content = '# 🛒 Amazon\n\nAn older text.'
+        boards['electricity'].messages.clear()
+        boards['setup-deals'].messages.clear()
+        for section in ('free_games', 'amazon', 'household', 'setup_deals'):
+            self.forget(section)
+        for name in ('free-games', 'amazon', 'electricity'):
+            for _ in range(reconcile.SCAN_LIMIT + 1):
+                await boards[name].send(content='A deal')
+        sends = {name: board.sends for name, board in boards.items()}
+        failed = (await self.apply())[1]
+        # Without a pin the bot cannot know whether an old text exists: it names that board only.
+        self.assertEqual(len(failed), 1)
+        self.assertIn('#🎟️・random-coupons', failed[0])
+        self.assertIn('history scan limit', failed[0])
+        self.assertEqual({name: board.sends - sends[name] for name, board in boards.items()},
+                         {'free-games': 0, 'amazon': 0, 'electricity': 0, 'setup-deals': 1})
+        self.assertEqual(old['free-games'].content, support.FREE_GAMES_TEXT)
+        self.assertEqual(old['amazon'].content, support.AMAZON_TEXT)
+        self.assertEqual(deals.pending(self.guild), ['Deals: post the text in #🎟️・random-coupons'])
+
+    async def test_customized_text_survives_and_outdated_text_is_announced(self):
+        await self.apply()
+        key = support.message_key(self.guild, 'amazon')
+        board = support.resource(self.guild, 'amazon')
+        state = managed.load(key)
+        message = board.messages[state['message_id']]
+        message.content = '# 🎧 Duys Text'
+        state.update(content=message.content, content_hash=managed.digest(message.content), customized=True,
+                     default_content='# 🛒 Amazon')
+        managed.store(state)
+        for _ in range(reconcile.SCAN_LIMIT + 1):
+            await board.send(content='A deal')
+        self.assertEqual(deals.pending(self.guild), ['Deals: update the text in #🎧・pc-gear-deals'])
+        self.assertEqual((await self.apply())[1], [])
+        self.assertEqual(message.content, '# 🎧 Duys Text')
+        self.assertEqual(deals.pending(self.guild), [])
 
     async def test_failed_run_keeps_apply_template_available(self):
         await self.apply()
