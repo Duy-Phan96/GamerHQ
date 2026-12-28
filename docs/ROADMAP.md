@@ -81,6 +81,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Archived PatchBot games come back** (owner 2026-12-28): **Review Compact Catalog** also shows games with PatchBot news that were hidden before 2026-12-20, e.g. Elden Ring ([details](GAME_CATALOG_EXPANSION.md#patchbot-catalog-2026-12-20)). After the release: run it once in Production.
 - **Number of hidden achievements** (owner 2026-12-25, live with RC68): shown at the top of the list in `#xp-progression`, without naming any. Whoever finds one gets a direct message ([details](MINIGAMES.md#achievements)).
 - **Achievement list for the website** (owner 2026-12-25, live with RC68): the public API lists all visible achievements, so an achievement on the website can lead to the full list. Next: the page in the web project.
 - **Readable description in event chats** (found by the owner 2026-12-25): private event chats showed an internal marker as their description. Live with RC68 ([details](LFG_EVENTS.md#description-of-the-private-event-chats)).

@@ -19,6 +19,13 @@ so existing IDs, roles and channels are untouched. Owner decision 2026-12-20:
 hide them and keep their history; **Review Compact Catalog** proposes exactly
 these (plus the Age of Empires IV / CoD Mobile variants).
 
+The other direction (owner 2026-12-28): a default game with PatchBot news must not
+stay archived. **Initialize Default Games** skips every game that was hidden once,
+so games hidden before 2026-12-20 (e.g. Elden Ring, Fall Guys, Warframe) stayed in the
+Game Archive. **Review Compact Catalog** also lists those and shows them again: role,
+old chat with its history, letter range. A game the owner hides on purpose is offered
+again too; to keep it hidden for good, remove it from `DEFAULT_COMPACT_NAMES`.
+
 New seed rows start hidden. Owner decision 2026-12-20: about 145 game chats.
 After **Review Compact Catalog** and **Cleanup Roles** (frees the roles of
 hidden games), **Initialize Default Games** gives the 142 curated PatchBot
