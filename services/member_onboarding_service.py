@@ -793,7 +793,7 @@ async def pending_default_channels(guild):
     return ["New default channels for new members: " + ", ".join("#" + name for name in new)] if new else []
 
 
-async def add_new_default_channels(guild, changed, failed):
+async def add_new_default_channels(guild, changed, failed, *, channels=None):
     """Add new public Core boards (text and forums) to Discord's default channels.
 
     Owner wish 2026-12-20: a patch's new channels should reach members without
@@ -804,7 +804,8 @@ async def add_new_default_channels(guild, changed, failed):
     update (50035, 2026-12-24): default channels that @everyone can no longer
     view, and deleted roles in the answers of the questions. Skips
     while onboarding is off or an owner publication is unresolved. Reports,
-    never raises.
+    never raises. ``channels`` names the channels to add when a feature creates
+    its own public channel outside the Core blueprint.
     """
     try:
         record = _native_record(guild.id)
@@ -816,7 +817,9 @@ async def add_new_default_channels(guild, changed, failed):
         if not current.enabled:
             return
         existing = set(current.default_channel_ids)
-        new = [channel for channel in public_core_channels(guild) if channel.id not in existing]
+        candidates = public_core_channels(guild) if channels is None else [
+            channel for channel in channels if channel.permissions_for(guild.default_role).view_channel]
+        new = [channel for channel in candidates if channel.id not in existing]
         if not new:
             return
         known = {cid: guild.get_channel(cid) for cid in existing}

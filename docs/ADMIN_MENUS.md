@@ -99,8 +99,8 @@ Shown while the Translator Skill is enabled. The screen names the channel, the l
 | Control | What it does |
 | --- | --- |
 | Dropdown *Choose the translator channel* | Uses an existing text channel. Channels of other GamerHQ features are refused. |
-| **Create Channel** | Only without a channel: creates `#🌍・world-chat` in COMMUNITY. |
-| **Repair Channel** | Only with a channel: sets it to read-only again and refreshes the pinned message. |
+| **Create Channel** | Only without a channel: creates `#🌍・world-chat` in COMMUNITY and adds it to Discord's default channels for new members. |
+| **Repair Channel** | Only with a channel: sets it to read-only again, refreshes the pinned message and adds the channel to the default channels if it is missing there. |
 | **Edit Limits** | Characters per message, pause between two messages, days until original texts are deleted. |
 | **Edit Blocked Words** | Own blocked words, one per line; `word*` also blocks longer words. |
 | **Back to Skills** | Back to the Skill list. |
