@@ -42,7 +42,7 @@ class DailiesProgressTests(DailiesBase):
 
     async def test_all_four_give_bonus_once(self):
         await dailies.progress(self.runtime, self.guild, 7, "react", now=NOON)
-        await dailies.progress(self.runtime, self.guild, 7, "hobbies", now=NOON)
+        await dailies.progress(self.runtime, self.guild, 7, "hunt", 2, now=NOON)
         await dailies.progress(self.runtime, self.guild, 7, "messages", 10, now=NOON)
         for _ in range(30):
             await dailies.progress(self.runtime, self.guild, 7, "voice", now=NOON)
@@ -103,11 +103,17 @@ class DailiesAdapterTests(DailiesBase):
                                                       message_author_id=8))
         cog._daily.assert_not_awaited()
 
-    def test_hobbies_post_is_a_thread_in_the_managed_forum(self):
-        with patch.object(activity.db, "get_setting", return_value="555"):
-            self.assertTrue(activity.is_hobbies_post(self.guild, SimpleNamespace(channel=SimpleNamespace(parent_id=555))))
-            self.assertFalse(activity.is_hobbies_post(self.guild, SimpleNamespace(channel=SimpleNamespace(parent_id=1))))
-            self.assertFalse(activity.is_hobbies_post(self.guild, SimpleNamespace(channel=SimpleNamespace())))
+    async def test_other_cogs_count_only_while_dailies_are_on(self):
+        cog = self.cog()
+        await cog.count_daily(self.guild, 7, "hunt")
+        cog._daily.assert_awaited_once_with(self.guild, 7, "hunt")
+        cog._cached_config.return_value = {"xpSources": {}}
+        await cog.count_daily(self.guild, 7, "hunt")
+        cog._daily.assert_awaited_once()
+
+    def test_two_monster_hits_replace_the_hobbies_post(self):
+        self.assertEqual(dailies.GOALS["hunt"], 2)
+        self.assertNotIn("hobbies", dailies.TASK_KEYS)
 
 
 class DailiesPolicyTests(unittest.TestCase):
