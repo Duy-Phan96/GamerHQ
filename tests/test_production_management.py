@@ -754,6 +754,7 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(destination.overwrites_for(self.guild.mod).view_channel)
         self.assertFalse(destination.overwrites_for(self.guild.mod).send_messages)
         self.assertTrue(destination.overwrites_for(self.guild.me).embed_links)
+        self.enterContext(patch('services.feature_selftest.SETTLE_SECONDS', 0))
         db.set_setting('managed_category:1:staff', category.id)
         db.set_setting('managed_channel:1:server-log', destination.id)
         destination.send = AsyncMock()
@@ -764,7 +765,9 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
                 return_value=[Finding('private-mapping-key', 'REPAIRABLE', 'private-value')]), \
                 patch('services.bot_posts.offer', new_callable=AsyncMock):
             await log.startup(self.guild, None)
+            await log.startup_checks(self.guild, None)
             await log.startup(self.guild, None)
+            await log.startup_checks(self.guild, None)
         # deployment, self-test report and one warning; no repeats on reconnect
         self.assertEqual(destination.send.await_count, 3)
         self.assertTrue(destination.send.await_args_list[1].kwargs['embed'].title.startswith('🧪 Self-Test'))
@@ -774,6 +777,7 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         with patch('release_info.get_commit', return_value='b'*40), patch('services.health_service.scan', new_callable=AsyncMock, return_value=[]), \
                 patch('services.bot_posts.offer', new_callable=AsyncMock):
             await log.startup(self.guild, None)
+            await log.startup_checks(self.guild, None)
         self.assertEqual(destination.send.await_count, 5)  # new commit: deployment plus self-test
         destination.overwrites[self.guild.custom].view_channel = True
         self.assertFalse(await log.emit(self.guild, 'unsafe', 'Test', 'Safe'))

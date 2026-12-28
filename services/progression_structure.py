@@ -772,10 +772,9 @@ def _safe(value, limit=100):
     return discord.utils.escape_markdown(discord.utils.escape_mentions(str(value)))[:limit]
 
 
-HIDDEN_NOTE = ('-# There are also hidden achievements to discover. '
-               'We are working on more and better achievements.')
-LEGEND_NOTE = ('-# There are also hidden achievements to discover. Found one? You see it in '
-               '**My Progression** → **My Achievements**. Collect every achievement for **GamerHQ Legend**.')
+HIDDEN_NOTE = '-# We are working on more and better achievements.'
+LEGEND_NOTE = ('-# Found a hidden one? See **My Progression** → **My Achievements**. '
+               'Collect them all for **GamerHQ Legend**.')
 
 
 def hidden_note(config):
@@ -793,11 +792,14 @@ ACHIEVEMENT_GROUPS = (
     ('events', '📅 Events'),
     ('voice', '🎧 Voice'),
     ('community', '💬 Community'),
+    # Receiving thanks never gives XP in the Skill, so nobody collects thanks for XP.
+    ('appreciation', '💌 Say Thanks'),
 )
 
 
 METRIC_GROUPS = {'voiceMinutes': 'voice', 'lfgParticipations': 'events', 'eventsHosted': 'events',
-                 'chatMessages': 'community'}
+                 'chatMessages': 'community', 'thanksGiven': 'appreciation', 'thanksReceived': 'appreciation',
+                 'thanksDistinctRecipients': 'appreciation', 'thanksDistinctGivers': 'appreciation'}
 
 
 def achievement_group(item):
@@ -833,11 +835,17 @@ def achievements_text(config):
     items = visible_achievements(config)
     if not items:
         return None
-    parts = [ACHIEVEMENTS_HEADER, f'**{count_label(len(items))}** to unlock. Each one gives extra XP.']
+    # Owner 2026-12-25: say how many hidden ones exist, never which.
+    hidden = sum(item.get('enabled') is True and item.get('collectionKind') == 'hidden'
+                 for item in config['achievements'])
+    more = f', plus **{hidden} hidden** to discover' if hidden else ''
+    parts = [ACHIEVEMENTS_HEADER, f'**{count_label(len(items))}** to unlock{more}.']
     for key, title in ACHIEVEMENT_GROUPS:
         group = [item for item in items if achievement_group(item) == key]
         if group:
-            parts += ['', f'## {title}'] + [achievement_line(item) for item in group]
+            # Owner 2026-12-28: some lines name XP and some do not, so the group says why.
+            honor = '' if any(int(item.get('xp') or 0) for item in group) else ' · for the honor, no XP'
+            parts += ['', f'## {title}{honor}'] + [achievement_line(item) for item in group]
     footer = ['', hidden_note(config)]
     text = '\n'.join(parts + footer)
     while len(text) > LIMIT and len(parts) > 2:
@@ -918,7 +926,7 @@ def info_text(config, *, say_thanks=True):
     achievements = visible_achievements(config)
     if achievements:
         parts += ['', '## 🎖️ Achievements',
-                  f'**{count_label(len(achievements))}** give extra XP: see the next message.']
+                  f'**{count_label(len(achievements))}** to unlock: see the next message.']
     parts += ['', '## 📈 Your progress',
               'Use the buttons below or `/profile` → **My Progression**. Only you can see it.']
     return '\n'.join(parts)[:LIMIT]

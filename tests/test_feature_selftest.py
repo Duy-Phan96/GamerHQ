@@ -6,6 +6,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import discord
+
 from database import db
 from services import feature_selftest as selftest
 from services.progression_ranks import Rank
@@ -132,6 +134,104 @@ class RunTests(Storage):
         self.assertEqual(sent.call_count, 1)
         self.assertEqual(sent.call_args.kwargs["embed"].title, "🧪 Self-Test passed")
 
+
+
+class SkillReasonTests(Storage):
+    async def test_a_degraded_skill_names_only_its_waiting_areas(self):
+        with db.connect() as connection:
+            for guild_id, key, state in ((1, "event:a", {"synchronizationPending": True}),
+                                         (1, "event:b", {"channelId": 5}), (2, "event:c", {"retiring": True})):
+                connection.execute("INSERT INTO skill_managed_resources (guild_id, skill_id, resource_key, kind, state_json) "
+                                   "VALUES (?, 'event-manager', ?, 'text', ?)", (guild_id, key, json.dumps(state)))
+        status = SimpleNamespace(skill_id="event-manager", installed=True, enabled=True, running=True,
+                                 health="degraded", version="1", source_distribution="x")
+        client = SimpleNamespace(skill_runtime=SimpleNamespace(statuses=AsyncMock(return_value=[status])))
+        checks = []
+        await selftest._skills(client, guild(), lambda *r: checks.append(selftest.Check(*r)))
+        check = next(c for c in checks if c.name == "event-manager")
+        self.assertEqual(check.state, "FAIL")
+        self.assertTrue(check.detail.endswith("waiting: event:a (synchronizationPending)"), check.detail)
+
+
+class StartupOrderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_checks_run_once_and_only_after_the_skills_are_restored(self):
+        import bot as host
+        steps = []
+
+        def step(name):
+            async def call(*_, **__):
+                steps.append(name)
+            return call
+        runtime = SimpleNamespace(start_scheduler=AsyncMock(), restore_guild=step("restore"),
+                                  registry=SimpleNamespace(ids=lambda: ("progression",)))
+        client = SimpleNamespace(user="bot", skill_runtime=runtime, guilds=[SimpleNamespace(id=1)],
+                                 operational_log_started=set(), get_cog=lambda _: None)
+        with patch.object(host, "bot", client), patch.object(host.db, "get_area_games", return_value=[]), \
+             patch("services.server_log_service.startup", step("startup")), \
+             patch("services.server_log_service.startup_checks", step("checks")):
+            await host.on_ready()
+            await host.on_ready()
+        self.assertEqual(steps, ["startup", "restore", "checks", "restore"])
+
+
+class FeatureChannelTests(Storage):
+    KEY = "counting_message:1"
+
+    def server(self, *, exists=True, allowed=True, fetch=None):
+        channel = MagicMock(spec=discord.TextChannel)
+        channel.name = "counting"
+        channel.permissions_for.return_value = discord.Permissions(
+            view_channel=True, send_messages=allowed, read_message_history=True)
+        channel.fetch_message = AsyncMock(side_effect=fetch)
+        return SimpleNamespace(id=1, me=object(), get_channel=lambda _: channel if exists else None)
+
+    async def state(self, server):
+        return (await selftest._board(server, "counting", self.KEY, messages=True))[0]
+
+    async def test_unset_or_removed_channel_is_skipped(self):
+        self.assertEqual(await self.state(self.server()), "SKIP")
+        db.set_setting("managed_channel:1:counting", "5")
+        db.set_setting("managed_channel_removed:1:counting", "1")
+        self.assertEqual(await self.state(self.server()), "SKIP")
+
+    async def test_missing_channel_permission_or_message_fails(self):
+        db.set_setting("managed_channel:1:counting", "5")
+        self.assertEqual(await self.state(self.server()), "FAIL")  # never posted
+        db.set_setting(self.KEY, "9")
+        self.assertEqual(await self.state(self.server()), "PASS")
+        self.assertEqual(await self.state(self.server(exists=False)), "FAIL")
+        self.assertEqual(await self.state(self.server(allowed=False)), "FAIL")
+        gone = discord.NotFound(SimpleNamespace(status=404, reason=""), "")
+        self.assertEqual(await self.state(self.server(fetch=gone)), "FAIL")
+        busy = discord.HTTPException(SimpleNamespace(status=503, reason=""), "")
+        self.assertEqual(await self.state(self.server(fetch=busy)), "WARN")
+
+    async def test_every_feature_is_reported_and_counting_needs_message_text(self):
+        db.set_setting("managed_channel:1:counting", "5")
+        db.set_setting(self.KEY, "9")
+        for readable, wanted in ((True, "PASS"), (False, "WARN")):
+            checks = []
+            client = SimpleNamespace(intents=SimpleNamespace(message_content=readable))
+            await selftest._features(client, self.server(), lambda *r: checks.append(selftest.Check(*r)), messages=True)
+            states = {c.name: c.state for c in checks}
+            self.assertEqual(len(states), 6)
+            self.assertEqual(states["Counting"], wanted)
+            self.assertEqual(states["Monster Hunt"], "SKIP")
+
+
+class SettlingTests(Storage):
+    async def test_a_skill_that_recovers_after_the_start_is_not_reported(self):
+        waiting = [selftest.Check("Skills", "event-manager", "FAIL", "degraded")]
+        healthy = [selftest.Check("Skills", "event-manager", "PASS", "ok")]
+        for results, runs, title in (([waiting, healthy], 2, "🧪 Self-Test passed"),
+                                     ([waiting, waiting], 2, "🧪 Self-Test: 1 failed"),
+                                     ([healthy], 1, "🧪 Self-Test passed")):
+            with patch.object(selftest, "run", AsyncMock(side_effect=results)) as run, \
+                 patch.object(selftest.asyncio, "sleep", AsyncMock()), patch.object(selftest, "save"), \
+                 patch("services.server_log_service.emit", AsyncMock()) as emit:
+                await selftest.after_deploy(SimpleNamespace(id=1), None)
+            self.assertEqual(run.await_count, runs)
+            self.assertEqual(emit.await_args.args[2], title)
 
 
 class AccountsModalTests(Storage):

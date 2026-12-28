@@ -234,9 +234,9 @@ class GamesMenu(Menu):
             report = await readiness.inventory(interaction.guild, interaction.user)
             if report['error']:
                 raise ValueError(report['error'])
-            requested = visibility.compact_selection_requests(report['games'])
+            requested = visibility.compact_selection_requests(self.guild, report['games'])
             if not requested:
-                return await interaction.edit_original_response(content='No selected reserve games remain. Review custom games individually if above the limit.', view=self)
+                return await interaction.edit_original_response(content='The game list already follows PatchBot: nothing to show or hide. Review custom games individually if above the limit.', view=self)
             draft = await visibility.preview_batch(interaction.guild, interaction.user, requested,
                 expected_games={g['id']: g for g in report['games']})
             draft['owner_only'] = True
@@ -302,8 +302,8 @@ class GamesMenu(Menu):
         await interaction.response.send_message('Review game suggestions in the existing staff suggestion inbox. Approve a game using `/game-admin create`, or enable an existing game with `/game-admin set-visible`. Show Game reviews its game role and shared Games text channel together.', ephemeral=True)
 
     async def back(self, interaction):
-        from cogs.server_management import ManagementView, TITLE
-        await interaction.response.edit_message(content=TITLE, view=ManagementView(self.guild, self.admin_id))
+        from cogs.server_management import ManagementView, manage_text
+        await interaction.response.edit_message(content=manage_text(self.guild), view=ManagementView(self.guild, self.admin_id))
 
 
 class FranchiseChoices(Menu):

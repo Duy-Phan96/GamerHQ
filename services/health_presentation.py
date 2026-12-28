@@ -42,7 +42,7 @@ RULES = {
                      "Review the runtime storage and operational logs.", "technical", core=True),
     "XP rank roles": rule("xp_rank_roles", "XP rank roles", "Community",
                           "Rank roles Bronze to Legend are missing or not safe to assign.",
-                          "Run Update/Repair in Server Management; GamerHQ creates and orders them.", "structure"),
+                          "Owner: Update Server, then Apply Template; GamerHQ creates and orders them.", "structure"),
     "Host permissions": rule("host_permissions", "Host permissions", "Security & Privacy",
                              "Required bot permissions may be missing.",
                              "Review the Host Permission Check.", "permissions", core=True),

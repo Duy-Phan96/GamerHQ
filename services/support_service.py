@@ -479,6 +479,13 @@ async def retire_direct_support(guild):
     return 'Retired direct-support channel and active mappings; support remains in support-gamerhq.'
 
 
+class SupportSyncError(ServerMessageError):
+    """Some boards could not be refreshed; every other board was. failures: [(channel, reason)]"""
+    def __init__(self, failures):
+        self.failures = failures
+        super().__init__('; '.join(f'#{channel.name}: {reason}' for channel, reason in failures))
+
+
 async def sync_support_messages(guild, channel=None, *, order=False):
     """Refresh adopted channels only; owner repair creates the structure."""
     async with _locks.setdefault(guild.id, asyncio.Lock()):
@@ -496,6 +503,7 @@ async def sync_support_messages(guild, channel=None, *, order=False):
             await order_partner_channels(guild)
         complete = len(channels) == len(active)
         result = {'messages': [], 'pin_failures': [], 'retained_messages': []}
+        failures = []
         for section, content, affiliate in support_sections():
             if removed(guild, section_channel(section)):
                 continue
@@ -505,10 +513,18 @@ async def sync_support_messages(guild, channel=None, *, order=False):
             if section == 'intro':
                 content = support_text(channels)
             previous = db.get_setting(message_key(guild, section))
-            message = await upsert_fixed_message(
-                target, setting_key=message_key(guild, section), content=content, pin=False,
-                view=section_view(section, affiliate), allowed_mentions=discord.AllowedMentions.none(),
-                recover_match=lambda item, content=content: matches_section(item, content))
+            try:
+                message = await upsert_fixed_message(
+                    target, setting_key=message_key(guild, section), content=content, pin=False,
+                    view=section_view(section, affiliate), allowed_mentions=discord.AllowedMentions.none(),
+                    recover_match=lambda item, content=content: matches_section(item, content), adopt_pinned=True)
+            except (ServerMessageError, discord.HTTPException) as exc:
+                # One board must not stop the others (Production 2026-12-28).
+                log.warning('Partner text failed guild=%s section=%s', guild.id, section, exc_info=True)
+                failures.append((target, str(exc)))
+                continue
+            if message is None:
+                continue
             log.info('Partner %s guild=%s section=%s message=%s', 'updated' if previous == str(message.id) else 'recreated' if previous else 'created', guild.id, section, message.id)
             result['messages'].append(message.id)
             try:
@@ -518,6 +534,8 @@ async def sync_support_messages(guild, channel=None, *, order=False):
             except discord.HTTPException:
                 result['pin_failures'].append(section)
                 log.exception('Partner pin failed section=%s', section)
+        if failures:
+            raise SupportSyncError(failures)  # Before any legacy board is retired.
         if not complete:
             return None  # Refresh independent boards, but never retire incomplete migrations.
         if not result['pin_failures']:

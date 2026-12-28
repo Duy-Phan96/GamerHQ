@@ -572,10 +572,42 @@ class VisibilityTests(unittest.IsolatedAsyncioTestCase):
             db.set_game_selectable(game['id'], True)
         custom = await self.make_game('Custom Community Game')
         before = db.get_all_games()
-        requests = visibility.compact_selection_requests(before)
+        requests = visibility.compact_selection_requests(self.guild, before)
         self.assertEqual(requests, {g['id']: False for g in reserves})
         self.assertNotIn(custom['id'], requests)
         self.assertEqual(db.get_all_games(), before)
+
+    async def test_compact_review_shows_archived_patchbot_games_again(self):
+        db.seed_catalog()
+        await self.set_visible(True)
+        elden = db.get_game_by_name('Elden Ring')
+        room = await self.set_visible(True, elden)
+        room.messages[8200] = SimpleNamespace(content='old history')
+        await self.set_visible(False, elden)
+        await visibility.apply_split_layout(self.guild, self.actor,
+            await visibility.preview_split_layout(self.guild, self.actor))
+        self.assertEqual(room.category_id, channels.archive_category(self.guild).id)
+        # Cleanup Roles removed the role of the hidden game.
+        with db.connect() as conn:
+            conn.execute('UPDATE games SET role_id=NULL WHERE id=?', (elden['id'],))
+        # The former catalog hid Fall Guys without ever creating a chat.
+        fall_guys = db.get_game_by_name('Fall Guys')
+        db.set_setting(channels.hidden_key(self.guild, fall_guys['id']), '1')
+        reserve = db.get_game_by_name('Party Animals')
+        db.set_game_selectable(reserve['id'], True)
+        custom = await self.make_game('Custom Community Game')
+        await self.set_visible(False, custom)
+        requests = visibility.compact_selection_requests(self.guild, db.get_all_games())
+        self.assertEqual(requests, {reserve['id']: False, elden['id']: True, fall_guys['id']: True})
+        self.assertEqual(next(iter(requests)), reserve['id'])
+        draft = await visibility.preview_batch(self.guild, self.actor, requests)
+        self.assertEqual(draft['blocked'], [])
+        results = await visibility.apply_batch(self.guild, self.actor, draft, override=True)
+        self.assertTrue(all(row['ok'] for row in results), results)
+        self.assertEqual(db.get_game_by_id(elden['id'])['channel_id'], room.id)
+        self.assertEqual(room.category_id, dict(channels.split_categories(self.guild))['e-l'].id)
+        self.assertIn(8200, room.messages)
+        self.assertEqual(visibility.compact_selection_requests(self.guild, db.get_all_games()), {})
 
     async def test_compact_archive_rejects_unexpected_grants(self):
         hidden, other, active, overflow = await self.compact_fixture()

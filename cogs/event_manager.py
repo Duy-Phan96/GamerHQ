@@ -379,6 +379,30 @@ def supports_direct_invites(interaction):
     return all(f"event-manager.{operation}.v1" in exposed for operation in INVITE_NOTIFICATION_OPERATIONS)
 
 
+def supports_direct_members(client):
+    """Event Manager 0.1.16+ lets an authorized host add members without an invitation (#551)."""
+    try:
+        version = client.skill_runtime.registry.get(SKILL).manifest.version
+        return tuple(int(part) for part in version.split(".")[:3]) >= (0, 1, 16)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return False
+
+
+async def notify_added_members(guild, event, users):
+    """Best-effort private notice; the saved membership never depends on it."""
+    counts = _invitation_delivery_counts(users)
+    name = safe(event["config"]["name"], 100)
+    for user in sorted(users)[:25]:
+        counts[await _private_event_notice_outcome(guild, user,
+            f"You were added to the event **{name}** in **{safe(guild.name, 100)}**.\n"
+            "You can see it under **My Events** on the server. Not for you? Choose "
+            "**Leave Event** or **Leave Event Permanently** there.")
+            if discord_id(user) else "skipped"] += 1
+    logging.getLogger(__name__).info("Event added-member DM outcomes %s",
+        " ".join(f"{outcome}={counts[outcome]}" for outcome in INVITE_DELIVERY_OUTCOMES))
+    return counts
+
+
 def discord_id(value):
     return isinstance(value, str) and re.fullmatch(r"[1-9][0-9]{0,19}", value) is not None and int(value) < 2**64
 
@@ -878,7 +902,10 @@ async def open_editor(interaction, event_id=None, *, players=False, convert=Fals
         guild_id=interaction.guild.id, legacy_schedule=bool(event_id and result["state"].get("legacyRecurrence")),
         owner_id=result["state"].get("ownerId") if event_id else None, participation_policy=policy,
         application_native=not event_id or not any(key in result["state"] for key in ("legacy", "legacyEventIds", "legacyRecurrence")),
-        official_policy=official)
+        official_policy=official,
+        # Imported events keep invitations: the Skill cannot prove a deciding host there.
+        direct_members=supports_direct_members(interaction.client) and not (event_id and any(
+            key in result["state"] for key in ("legacy", "legacyEventIds", "legacyRecurrence"))))
     if players:
         from cogs.event_editor import ParticipantsView
         view = ParticipantsView(view)

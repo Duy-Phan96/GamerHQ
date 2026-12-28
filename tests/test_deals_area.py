@@ -8,6 +8,8 @@ import discord
 from database import db
 from services import amazon_integration_service as amazon
 from services import deals_area as deals
+from services import managed_message_service as managed
+from services import message_reconciliation as reconcile
 from services import onboarding_service as onboarding
 from services import structure_adoption_service as structure
 from services import support_service as support
@@ -104,8 +106,42 @@ class DealsAreaTests(unittest.IsolatedAsyncioTestCase):
             value = support.resource(self.guild, 'tech-deals').overwrites_for(self.members['amazon'])
         self.assertTrue(value.send_messages)
         self.assertIs(value.manage_channels, False)
+        self.assertIsNone(value.manage_roles)  # only administrators may set it in a channel
         self.assertIsNone(value.ban_members)
         self.assertIsNone(value.administrator)
+
+    async def test_host_without_administrator_sets_access_target_by_target(self):
+        # Staging 2026-12-26: 403 for the full edit, because threads are denied on these boards.
+        await self.apply()
+        publisher = self.members['amazon']
+        own = discord.Permissions(view_channel=True, read_message_history=True, manage_roles=True, manage_messages=True,
+                                  send_messages=True, embed_links=True, attach_files=True)
+        board = support.resource(self.guild, 'tech-deals')
+        board.overwrites.pop(publisher)
+        board.overwrites[self.guild.me] = discord.PermissionOverwrite(view_channel=True, send_messages=True)
+        write = type(board).set_permissions
+
+        async def discord_rule(channel, target, *, overwrite, **kwargs):
+            for (bit, old), (_, new) in zip(channel.overwrites_for(target), overwrite):
+                if old != new and (bit == 'manage_roles' or not getattr(own, bit)):
+                    raise RuntimeError(f'403 {bit}')
+            await write(channel, target, overwrite=overwrite, **kwargs)
+
+        with patch.object(type(board), 'set_permissions', discord_rule), \
+                patch.object(self.guild.me, 'guild_permissions', own), \
+                patch.object(type(board), 'permissions_for', lambda channel, member: own), \
+                patch.object(type(board), 'edit', AsyncMock(side_effect=RuntimeError('403 full edit'))):
+            await amazon.repair(board, 'tech-deals')
+        self.assertTrue(all(getattr(board.overwrites_for(publisher), bit) for bit in amazon.BOT_RIGHTS))
+        self.assertIsNone(board.overwrites_for(publisher).create_public_threads)
+        self.assertTrue(board.overwrites_for(self.guild.me).manage_messages)
+        self.assertEqual(deals.pending(self.guild), [])
+
+        board.overwrites.pop(publisher)
+        own.embed_links = False
+        with patch.object(type(board), 'permissions_for', lambda channel, member: own):
+            with self.assertRaisesRegex(RuntimeError, 'GamerHQ itself lacks embed_links'):
+                await amazon.repair(board, 'tech-deals')
 
     async def test_texts_are_posted_even_when_amazon_access_fails(self):
         for name in support.AMAZON_BOARDS:
@@ -115,6 +151,70 @@ class DealsAreaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(failed), len(support.AMAZON_BOARDS))
         self.assertIn('Missing Permissions', failed[0])
         self.assertTrue(all(support.resource(self.guild, name).messages for name in support.AMAZON_BOARDS))
+
+    def forget(self, section):
+        """The runtime DB no longer knows this board's message."""
+        key = support.message_key(self.guild, section)
+        db.set_setting(key, '')
+        with db.connect() as conn:
+            conn.execute('DELETE FROM managed_message_content WHERE setting_key=?', (key,))
+
+    async def test_long_history_adopts_the_pin_and_one_board_never_stops_the_others(self):
+        # Production 2026-12-28: #free-games came first, had a long history and no stored message.
+        await self.apply()
+        boards = {name: support.resource(self.guild, name) for name in ('free-games', 'amazon', 'electricity', 'setup-deals')}
+        old = {name: next(iter(boards[name].messages.values())) for name in ('free-games', 'amazon')}
+        old['free-games'].content = '# 🎁 Free Games\n\nAn older text.'
+        old['amazon'].content = '# 🛒 Amazon\n\nAn older text.'
+        boards['electricity'].messages.clear()
+        boards['setup-deals'].messages.clear()
+        for section in ('free_games', 'amazon', 'household', 'setup_deals'):
+            self.forget(section)
+        for name in ('free-games', 'amazon', 'electricity'):
+            for _ in range(reconcile.SCAN_LIMIT + 1):
+                await boards[name].send(content='A deal')
+        sends = {name: board.sends for name, board in boards.items()}
+        failed = (await self.apply())[1]
+        # Without a pin the bot cannot know whether an old text exists: it names that board only.
+        self.assertEqual(len(failed), 1)
+        self.assertIn('#🎟️・random-coupons', failed[0])
+        self.assertIn('history scan limit', failed[0])
+        self.assertEqual({name: board.sends - sends[name] for name, board in boards.items()},
+                         {'free-games': 0, 'amazon': 0, 'electricity': 0, 'setup-deals': 1})
+        self.assertEqual(old['free-games'].content, support.FREE_GAMES_TEXT)
+        self.assertEqual(old['amazon'].content, support.AMAZON_TEXT)
+        self.assertEqual(deals.pending(self.guild), ['Deals: post the text in #🎟️・random-coupons'])
+
+    async def test_customized_text_survives_and_outdated_text_is_announced(self):
+        await self.apply()
+        key = support.message_key(self.guild, 'amazon')
+        board = support.resource(self.guild, 'amazon')
+        state = managed.load(key)
+        message = board.messages[state['message_id']]
+        message.content = '# 🎧 Duys Text'
+        state.update(content=message.content, content_hash=managed.digest(message.content), customized=True,
+                     default_content='# 🛒 Amazon')
+        managed.store(state)
+        for _ in range(reconcile.SCAN_LIMIT + 1):
+            await board.send(content='A deal')
+        self.assertEqual(deals.pending(self.guild), ['Deals: update the text in #🎧・pc-gear-deals'])
+        self.assertEqual((await self.apply())[1], [])
+        self.assertEqual(message.content, '# 🎧 Duys Text')
+        self.assertEqual(deals.pending(self.guild), [])
+
+    async def test_failed_run_keeps_apply_template_available(self):
+        await self.apply()
+        self.assertEqual(deals.pending(self.guild), [])
+        support.resource(self.guild, 'tech-deals').overwrites.pop(self.members['amazon'], None)
+        board = support.resource(self.guild, 'setup-deals')
+        board.messages.clear()
+        db.set_setting(support.message_key(self.guild, 'setup_deals'), '')
+        with db.connect() as conn:
+            conn.execute('DELETE FROM managed_message_content WHERE setting_key=?', (support.message_key(self.guild, 'setup_deals'),))
+        self.assertEqual(deals.pending(self.guild), ['Deals: post the text in #🪑・setup-deals',
+                                                     'Deals: set the Amazon bot access'])
+        self.assertEqual((await self.apply())[1], [])
+        self.assertEqual(deals.pending(self.guild), [])
 
     def test_old_and_new_names_are_the_same_resource(self):
         for name, label in support.PARTNER_CHANNELS.items():

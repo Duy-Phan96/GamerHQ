@@ -257,7 +257,7 @@ def test_real_progression_counts_unlocks_and_gives_the_share(resources):  # noqa
     changed, again, legend, text, before, after = asyncio.run(scenario())
     assert len(changed) == 2 and again == []
     assert legend['condition']['exclude'] == ['giant-slayer', 'one-of-each']
-    assert 'Human Calculator' in text and 'The Last Word' in text and 'hidden achievements' in text
+    assert 'Human Calculator' in text and 'The Last Word' in text and 'hidden** to discover' in text
     assert 'Lone Wolf' not in text and len(text) <= 2000
     # 100 numbers include 42 and 67; eight ranks are not all nine, however often F is beaten.
     assert {item['name'] for item in before['discoveries']} == {'The Answer', 'Six Seven', 'Giant Slayer'}

@@ -179,8 +179,8 @@ def progression_member_signals(before, after, *, now: int | None = None) -> tupl
 async def celebrate_unlocks(guild, payload: dict, response: dict) -> int:
     """Celebrate the special GamerHQ Legend unlock in #xp-progression.
 
-    Hidden unlocks are not posted (owner 2026-12-24): members see them in My
-    Achievements and on the website.
+    Hidden unlocks are not posted (owner 2026-12-24): the member gets a direct
+    message (``notify_hidden_finds``) and sees them in My Achievements.
 
     The Skill reports each unlock exactly once (replays return no unlocks), so
     this needs no own receipt. Best effort: a missing channel skips quietly.
@@ -207,12 +207,36 @@ async def celebrate_unlocks(guild, payload: dict, response: dict) -> int:
     return sent
 
 
+async def notify_hidden_finds(guild, payload: dict, response: dict) -> bool:
+    """Tell a member privately about a newly discovered hidden achievement (owner 2026-12-25).
+
+    Only the first unlock counts as a discovery, not a holiday that comes back every year.
+    """
+    found = [item for item in tuple(response.get("unlockedAchievements") or ())
+             if item.get("kind") == "hidden" and int(item.get("totalOccurrences") or 1) == 1]
+    member_id = int(payload.get("memberId") or response.get("memberId") or 0)
+    member = guild.get_member(member_id) if guild is not None and member_id and found else None
+    if member is None or member.bot:
+        return False
+    try:
+        await member.send(progression_fun.discovery_text(guild, found), allowed_mentions=discord.AllowedMentions.none())
+    except (discord.HTTPException, PermissionError) as exc:  # Closed DMs, or DMs refused in two-server mode.
+        log.info("Hidden achievement DM skipped guild=%s error=%s", guild.id, type(exc).__name__)
+        return False
+    return True
+
+
 async def emit_progression_award_notice(guild, payload: dict, response: dict) -> bool:
     """Post human-readable achievement/reward evidence to the private Server Log."""
     try:
         await celebrate_unlocks(guild, payload, response)
     except Exception:
         log.warning("Progression celebration unavailable guild=%s", getattr(guild, "id", None))
+    try:
+        await notify_hidden_finds(guild, payload, response)
+    except Exception as exc:
+        log.warning("Hidden achievement notice unavailable guild=%s error=%s",
+                    getattr(guild, "id", None), type(exc).__name__)
     achievements = tuple(response.get("unlockedAchievements") or ())
     rewards = tuple(response.get("rewardEvents") or ())
     if not achievements and not rewards:

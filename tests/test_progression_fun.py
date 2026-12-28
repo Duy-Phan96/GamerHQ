@@ -2,8 +2,10 @@
 import unittest
 from datetime import date, datetime
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from zoneinfo import ZoneInfo
+
+import discord
 
 from services import progression_fun as fun
 
@@ -132,6 +134,29 @@ class CelebrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('GamerHQ Legend', args[0])
         self.assertNotIn('Marathon', args[0])
         self.assertFalse(kwargs['allowed_mentions'].users)
+
+    async def test_a_hidden_find_is_told_privately_once(self):
+        from cogs import progression_activity
+        member = SimpleNamespace(id=7, bot=False, display_name='Mina', mention='<@7>', send=AsyncMock())
+        guild = SimpleNamespace(id=1, name='GamerHQ', get_member={7: member}.get)
+        hidden = {'id': 'marathon', 'name': 'Marathon', 'emoji': '🏃', 'kind': 'hidden', 'xp': 25, 'totalOccurrences': 1}
+        response = {'unlockedAchievements': ({'id': 'collector', 'name': 'Collector', 'kind': 'standard'}, hidden)}
+        with patch('services.server_log_service.emit', AsyncMock(return_value=True)) as staff_log:
+            await progression_activity.emit_progression_award_notice(guild, {'memberId': 7}, response)
+            text = member.send.await_args.args[0]
+            self.assertIn('You discovered a hidden achievement in **GamerHQ**', text)
+            self.assertIn('🏃 **Marathon** · +25 XP', text)
+            self.assertNotIn('Collector', text)
+            # A holiday that comes back next year is no discovery any more; closed DMs change nothing else.
+            again = {'unlockedAchievements': ({**hidden, 'totalOccurrences': 2},)}
+            self.assertFalse(await progression_activity.notify_hidden_finds(guild, {'memberId': 7}, again))
+            member.send.assert_awaited_once()
+            for refused in (discord.Forbidden(MagicMock(status=403, reason=''), 'closed'), PermissionError('two servers')):
+                member.send.side_effect = refused
+                self.assertFalse(await progression_activity.notify_hidden_finds(guild, {'memberId': 7}, response))
+                self.assertTrue(await progression_activity.emit_progression_award_notice(
+                    guild, {'memberId': 7}, response))
+        self.assertEqual(staff_log.await_count, 3)
 
     async def test_missing_or_ambiguous_channel_skips(self):
         from cogs import progression_activity

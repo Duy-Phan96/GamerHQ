@@ -5,9 +5,11 @@ that was retired on 2026-12-18 (#663) with a category of its own.
 
 ## What members see
 
-- **`#server-boosters`**: why boosting helps, the live number of boosts and the goal
-  **14 boosts** (Server Level 3 unlocks a custom invite link such as
-  `discord.gg/gamerhq`). Rewards: **2,500 XP for every boost**, the **VIP** role while
+- **`#server-boosters`**: the boost goals and what each is for (owner 2026-12-26), marked 🔒 or ✅,
+  and the live number of boosts. **7 boosts** (Server Level 2): game icons on the game roles.
+  **14 boosts** (Server Level 3): a custom invite link such as `discord.gg/gamerhq`.
+  Goals live in `BOOST_GOALS` (`services/support_area.py`). The icons themselves are not built yet,
+  see [ROADMAP.md](ROADMAP.md#ideas-not-scheduled). Rewards: **2,500 XP for every boost**, the **VIP** role while
   boosting, the Server Booster achievement. How to boost in one line. Every boost
   gets its own thank-you message there with a mention (owner 2026-12-21).
 - **`#vote-for-gamerhq`** (key `server-promotion`): vote for GamerHQ on server lists, leave a review, invite
