@@ -114,7 +114,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
 | Next | **DEALS & SHOPPING refresh** (owner 2026-12-25): topic channels for Amazon offers, AI news, random coupons | #878 | Live with RC68, texts with RC69 | [Notes](#deals--shopping-refresh) |
-| Next | **Translator channel** (owner 2026-12-25): one channel where everybody writes and reads in their own language, free and on the own server | [gamerhq-skill-translator](https://github.com/Duy-Phan96/gamerhq-skill-translator) | Bot side built, off by default; Staging test open | [Notes](#translator-channel) |
+| Next | **Translator channel** (owner 2026-12-25): one channel where everybody writes and reads in their own language, free and on the own server | [gamerhq-skill-translator](https://github.com/Duy-Phan96/gamerhq-skill-translator) | Built, off by default; Staging test passed 2026-12-28 | [Notes](#translator-channel) |
 | Next | **Self-Test tries real paths on Staging** (stage 2, owner goal 2026-12-16: little manual testing): a private test event is created, edited and deleted after each deploy | [details](development/STAGING_SELFTEST.md) | Built, Staging check open | XP, Say Thanks and membercards stay out because they leave traces |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
@@ -229,8 +229,8 @@ Owner idea 2026-12-24: a new category **MINIGAMES** with small games. Details: [
 
 Owner request 2026-12-25. Details: [TRANSLATOR.md](TRANSLATOR.md).
 
-- **Built 2026-12-25, Staging check open.** `/say` posts in English with the member's name and picture, **Translate** shows the message privately in the reader's language. Default off, no template channel, no database migration.
-- Next, in this order: release Skill 0.1.0 and pin it in `requirements-skills.lock`, run the translation service on Staging, test with two accounts in different languages, short report, then prepare the Production release.
+- **Built 2026-12-25, tested on Staging 2026-12-28.** `/say` posts in English with the member's name and picture, **Translate** shows the message privately in the reader's language. Default off, no template channel, no database migration.
+- Next, only after the owner's decision: release Skill 0.1.0 and pin it in `requirements-skills.lock`, run the translation service on Production, turn it on. Not tested by hand: a second member account and moderators deleting other members' messages.
 - With the release: a line in `#guide` and `#faq`. Both describe only what every member can use, and the channel exists only after the owner turned it on.
 - Later idea of the owner: an AI model instead of the current translation engine.
 
