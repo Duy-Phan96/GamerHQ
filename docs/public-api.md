@@ -30,7 +30,8 @@ or `bot-api-production.sh`, which set all values and test the private connection
 ## Routes
 
 Every request needs `Authorization: Bearer <GAMERHQ_PUBLIC_API_SECRET>`. Only GET and
-HEAD exist, except for the [member profile](#member-profile). All data belongs to the server in `GUILD_ID`. Answers are cached for 30 seconds.
+HEAD exist, except for the [member profile](#member-profile) and
+[applications without membership](#applications-without-membership). All data belongs to the server in `GUILD_ID`. Answers are cached for 30 seconds.
 
 `GET /public/v1/events`: public sessions of the next 14 days, the same list as
 `#event-calendar`. `available` is `false` while the Event Manager is not running events.
@@ -245,6 +246,30 @@ Tickets answer `{"saved": true, "existing": false, "url": "https://discord.com/c
 `existing: true` means the member already has such an open ticket and the new text was **not**
 sent. Extra error codes: `409 game_exists`, `409 closed` (position), `409 not_ready` (staff has to
 finish the setup), `429 wait` (one event idea per day, three per week).
+
+### Applications without membership
+
+Part of the member switch (`hosts/gamerhq/open_applications.py`), but off until the owner confirms
+`/applications website`. Until then both routes answer `404 off`: show only the way through Discord.
+Members keep using `me/requests` and get their private chat.
+
+`GET /public/v1/applications`: `{"applications": [{"position", "label", "question"}]}`, open positions only,
+the same form as in `me/requests`.
+
+`PUT /public/v1/applications` with `{"position", "motivation", "contribution", "email"}`, all text; `email`
+can be `null`. The contact is the address, the account behind `X-Discord-Access-Token`, or both. That
+account does not have to be on the server. At most 250 characters per answer and 254 for the address.
+
+Success is `{"saved": true}`. Error codes: `400 contact_missing` (no sign-in and no usable address, or a
+mistyped one), `400 invalid`, `400 too_long`, `403 sign_in_required` (a token was sent, but Discord does not
+confirm it), `409 closed`, `409 not_ready`, `429 too_many`, `503 unavailable` (not saved for certain).
+
+`too_many` means the same contact applied for the same position within a day, or the whole server got 10
+applications in an hour or 30 in a day. The bot cannot tell visitors apart, so **the website has to limit
+requests per visitor**; otherwise one script can use up the limit for everyone.
+
+The address is not confirmed and the bot never writes to it. The application exists only as one message
+in a private staff channel. It is deleted there by hand or after the number of days the owner set.
 
 ### Member achievements
 

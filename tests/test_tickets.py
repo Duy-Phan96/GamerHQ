@@ -258,6 +258,40 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(tickets.get(item['id'])['status'], 'OPEN')
         self.assertEqual(len(tickets.list_tickets(self.guild.id)), 3)
 
+    async def test_new_application_pings_the_owner_once_without_answers(self):
+        kind = 'STREAMER_APPLICATION'
+        db.set_setting(tickets.recruitment_key(self.guild, kind), '1')
+        logs = tickets.mapped(self.guild, 'ticket-logs')
+
+        def pings(send):
+            return [call.kwargs for call in send.await_args_list if '<@99>' in call.kwargs['content']]
+        with patch.object(logs, 'send', AsyncMock(wraps=logs.send)) as send:
+            await self.create(self.a)
+            self.assertEqual(pings(send), [])
+            for _ in range(2):  # The second one is refused as a duplicate and stays silent.
+                item, _ = await tickets.open_team_application(self.guild, self.a, kind, 'Fun', 'twitch.tv/example')
+            message, = pings(send)
+            self.assertEqual([user.id for user in message['allowed_mentions'].users], [99])
+            self.assertFalse(message['allowed_mentions'].everyone or message['allowed_mentions'].roles)
+            self.assertIn(f"<#{item['channel_id']}>", message['content'])
+            self.assertNotIn('twitch.tv', message['content'])
+            self.guild.owner_id = self.mod.id
+            await tickets.change(self.guild, self.mod, item['id'], 'close')
+            self.assertEqual(len(pings(send)), 1)
+
+    async def test_unfinished_application_chat_still_pings_the_owner(self):
+        kind = 'STREAMER_APPLICATION'
+        db.set_setting(tickets.recruitment_key(self.guild, kind), '1')
+        logs = tickets.mapped(self.guild, 'ticket-logs')
+        category = tickets.mapped(self.guild, 'support-tickets', True)
+        with (patch.object(logs, 'send', AsyncMock()) as send,
+              patch.object(category, 'create_text_channel', AsyncMock(side_effect=TimeoutError))):
+            with self.assertRaises(TimeoutError):
+                await tickets.open_team_application(self.guild, self.a, kind, 'Fun', 'twitch.tv/example')
+        content = send.await_args.kwargs['content']
+        self.assertIn('<@99>', content)
+        self.assertIn('no chat', content)
+
     async def test_commentator_recruitment_and_dedicated_role(self):
         from services import team_recruitment_roles as roles, team_recruitment_decisions as decisions
         from services import team_recruitment_board as board
