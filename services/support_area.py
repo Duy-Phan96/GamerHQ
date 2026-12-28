@@ -3,8 +3,8 @@
 The old single ``#support-gamerhq`` board was retired on 2026-12-18 (#663). The
 owner now wants a category of its own with three public, read-only channels:
 
-- ``#server-boosters``: why boosting helps ("help us hit 14 boosts" for a custom
-  invite link), live boost count and the rewards (2,500 XP per boost, VIP role).
+- ``#server-boosters``: the boost goals and what each unlocks (7: game icons on
+  the game roles, 14: custom invite link), live boost count and the rewards (2,500 XP per boost, VIP role).
 - ``#vote-for-gamerhq`` (key ``server-promotion``): vote for GamerHQ on server lists (link buttons)
   and **Follow us** with GamerHQ's Twitch, TikTok, YouTube and Reddit (owner 2026-12-24), hidden until
   ``data/support/gamerhq_channels.json`` holds the links.
@@ -46,6 +46,13 @@ HEADERS = {
 LINKS = Path(__file__).resolve().parents[1] / 'data' / 'support' / 'links.json'
 # Discord: Level 3 (14 boosts) unlocks a custom invite link (vanity URL).
 VANITY_GOAL = 14
+# Owner 2026-12-26: name every goal and what it is for. Level 2 (7 boosts) unlocks role
+# icons; the text says "game icons", not "official logos", because some publishers
+# (Riot) do not allow their logos.
+BOOST_GOALS = (
+    (7, 'Server Level 2, so we can add small game icons to the game roles'),
+    (VANITY_GOAL, 'Server Level 3, so GamerHQ can get its own invite link, easy to remember and share'),
+)
 FOLLOW_EMOJI = {'twitch': '🟣', 'tiktok': '🎵', 'youtube': '▶️', 'reddit': '👽'}
 VIP_NAME = 'VIP'
 VIP_COLOUR = 0xF47FFF
@@ -209,13 +216,14 @@ def boosters_text(guild):
     from services.progression_structure import BOOST_XP
     count = int(getattr(guild, 'premium_subscription_count', 0) or 0)
     if count >= VANITY_GOAL:
-        goal = (f'We reached **{VANITY_GOAL} boosts**. Thank you! Every further boost keeps '
-                'Level 3 and our custom invite link safe.')
+        intro = ('We reached all our boost goals. Thank you! Every further boost keeps '
+                 'them safe.')
     else:
-        goal = (f'Help us hit **{VANITY_GOAL} boosts**. With Server Level 3 GamerHQ can get its own '
-                'custom invite link instead of a random one, easy to remember and share.')
-    lines = [HEADERS['server-boosters'], 'Boosting helps GamerHQ grow. ' + goal, '',
-             f'**Boosts:** {count} / {VANITY_GOAL}', progress_bar(count), '',
+        intro = 'Boosting helps GamerHQ grow. Help us reach our next goals:'
+    lines = [HEADERS['server-boosters'], intro, '',
+             '## 🎯 Our boost goals',
+             *(f'{"✅" if count >= goal else "🔒"} **{goal} boosts:** {reward}' for goal, reward in BOOST_GOALS),
+             '', f'**Boosts:** {count} / {VANITY_GOAL}', progress_bar(count), '',
              '## 🎁 What you get',
              f'• **{BOOST_XP:,} XP** for every boost, see {{xp-progression}}',
              f'• The **{VIP_NAME}** role for as long as you boost',

@@ -66,12 +66,17 @@ def _unfinished(guild):
     from services import managed_message_service as managed
     from services import support_service as support
     notes = []
-    for section, _, _ in support.support_sections():
+    for section, content, _ in support.support_sections():
         name = support.section_channel(section)
         channel = support.resource(guild, name) if name in support.PARTNER_CHANNELS else None
-        if channel is not None and managed.load(support.message_key(guild, section)) is None \
-                and not db.get_setting(support.message_key(guild, section)):
+        if channel is None:
+            continue
+        key = support.message_key(guild, section)
+        state = managed.load(key)
+        if state is None and not db.get_setting(key):
             notes.append(f'Deals: post the text in #{channel.name}')
+        elif state and not state.get('retired') and state['default_content'] != content:
+            notes.append(f'Deals: update the text in #{channel.name}')
     if amazon.diagnostics(guild)[1] == 'REPAIRABLE':
         notes.append('Deals: set the Amazon bot access')
     return notes
@@ -144,6 +149,8 @@ async def ensure(guild, changed, failed, *, actor_id=None):
         result = await support.sync_support_messages(guild)
         if result and result['pin_failures']:
             failed.append('[DEALS] Some posts could not be pinned. Run Apply Template again.')
+    except support.SupportSyncError as exc:
+        failed.extend(f'[DEALS] Text in #{channel.name}: {reason[:160]}' for channel, reason in exc.failures)
     except Exception as exc:
         log.exception('Deals step failed guild=%s', guild.id)
         failed.append(f'[DEALS] The DEALS & SHOPPING channels are not finished ({_reason(exc)}). '

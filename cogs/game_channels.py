@@ -234,9 +234,9 @@ class GamesMenu(Menu):
             report = await readiness.inventory(interaction.guild, interaction.user)
             if report['error']:
                 raise ValueError(report['error'])
-            requested = visibility.compact_selection_requests(report['games'])
+            requested = visibility.compact_selection_requests(self.guild, report['games'])
             if not requested:
-                return await interaction.edit_original_response(content='No selected reserve games remain. Review custom games individually if above the limit.', view=self)
+                return await interaction.edit_original_response(content='The game list already follows PatchBot: nothing to show or hide. Review custom games individually if above the limit.', view=self)
             draft = await visibility.preview_batch(interaction.guild, interaction.user, requested,
                 expected_games={g['id']: g for g in report['games']})
             draft['owner_only'] = True

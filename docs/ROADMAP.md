@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-26 · Production `1.0.0-beta.2-rc68` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-28 · Production `1.0.0-beta.2-rc69` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC69 `1.0.0-beta.2-rc69` | 2026-12-28 | Texts in all DEALS & SHOPPING channels also with a long history, archived PatchBot games come back, Say Thanks achievements in their own group without XP, boost goals with their reason | Host-only on RC68, **Apply Template** and **Review Compact Catalog** needed; [snapshot](development/RC69_RELEASE_SNAPSHOT.md) |
 | RC68 `1.0.0-beta.2-rc68` | 2026-12-26 | DEALS & SHOPPING by topic, **Get Link** and `/roll` for Coin & Dice, a monster hit every hour, number of hidden achievements and a private message for a find, readable event chat descriptions, achievement list for the website | Host-only on RC67, **Apply Template** needed; [snapshot](development/RC68_RELEASE_SNAPSHOT.md) |
 | RC67 `1.0.0-beta.2-rc67` | 2026-12-25 | Clearer `#event-calendar` with a **Details** button per event; event chats accept a readable description (written by the next release) | Host-only on RC66; [snapshot](development/RC67_RELEASE_SNAPSHOT.md) |
 | RC66 `1.0.0-beta.2-rc66` | 2026-12-25 | Website: My GamerHQ loads faster, Top 100 for signed-in members, event hosts and players; clearer `#donations` text | Host-only on RC65; [snapshot](development/RC66_RELEASE_SNAPSHOT.md) |
@@ -81,6 +82,8 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Clearer XP in the achievement list** (owner 2026-12-28, live with RC69): Say Thanks achievements get their own group in `#xp-progression`, *for the honor, no XP*.
+- **Archived PatchBot games come back** (owner 2026-12-28, live with RC69): **Review Compact Catalog** also shows games with PatchBot news that were hidden before 2026-12-20, e.g. Elden Ring ([details](GAME_CATALOG_EXPANSION.md#patchbot-catalog-2026-12-20)). After the release: run it once in Production.
 - **Number of hidden achievements** (owner 2026-12-25, live with RC68): shown at the top of the list in `#xp-progression`, without naming any. Whoever finds one gets a direct message ([details](MINIGAMES.md#achievements)).
 - **Achievement list for the website** (owner 2026-12-25, live with RC68): the public API lists all visible achievements, so an achievement on the website can lead to the full list. Next: the page in the web project.
 - **Readable description in event chats** (found by the owner 2026-12-25): private event chats showed an internal marker as their description. Live with RC68 ([details](LFG_EVENTS.md#description-of-the-private-event-chats)).
@@ -114,7 +117,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Search cards in develop (first version); German area later | After the release: **Apply Template** (button in the pinned streamer guide). [Notes](#streamer-collaborations) |
 | Next | **Streamer guide channel and streamer welcome** (owner 2026-12-24): own text channel `#streamer-guide` that shows streamers their benefits, and a welcome post when someone gets the Streamer role | #846 | Live with RC64 | [Notes](#streamer-guide-and-streamer-welcome) |
-| Next | **Follow us** (owner 2026-12-24): buttons for GamerHQ's Twitch, TikTok, YouTube and Reddit in `#vote-for-gamerhq` | #856 | Built with the owner's links, Staging check open | After the release: **Apply Template**. [Details](SUPPORT_AREA.md) |
+| Next | **Follow us** (owner 2026-12-24): buttons for GamerHQ's Twitch, TikTok, YouTube and Reddit in `#vote-for-gamerhq` | #856 | Live with RC65 | [Details](SUPPORT_AREA.md) |
 | Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Now | **Welcome post for new members** (owner 2026-12-23): when someone joins, the bot posts a short welcome next to Discord's join message, with a link to `#guide` | — | Live with RC57 | Owner: `/server manage` → **Members** → **Welcome Post** → **Turn On**. [Notes](#welcome-post-for-new-members) |
@@ -126,12 +129,14 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Now | **Say Thanks from profiles and member cards** (owner 2026-12-24) | — | Live with RC59 | After the release: **Apply Template** for the text in `#xp-progression`. [Notes](#say-thanks-from-profiles) |
 | Now | **MINIGAMES category** (owner 2026-12-24), starting with Counting | #796 | Live with RC59 | [Notes](#minigames) |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
-| Next | **DEALS & SHOPPING refresh** (owner 2026-12-25): topic channels for Amazon offers, AI news, random coupons | #878 | Built, Staging check open | [Notes](#deals--shopping-refresh) |
+| Next | **DEALS & SHOPPING refresh** (owner 2026-12-25): topic channels for Amazon offers, AI news, random coupons | #878 | Live with RC68, texts with RC69 | [Notes](#deals--shopping-refresh) |
+| Next | **Boost goals in `#server-boosters`** (owner 2026-12-26): 7 boosts = game icons on the game roles, 14 boosts = own invite link | #894 | Live with RC69 | [SUPPORT_AREA.md](SUPPORT_AREA.md) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
 ## Ideas (not scheduled)
 
-- **Game logo icons on game roles** (owner 2026-12-25: wait until the server has 7 boosts). Discord allows role icons from Boost Level 2 (7 boosts); the server had 0 on 2026-12-25. Nothing is built, also no icons in the game selection for now.
+- **Own invite link** (owner 2026-12-26: goal for 14 boosts). At Server Level 3 the owner sets it in Discord under Server Settings; then check which texts and the website should show it. The link depends on Level 3, so the server has to keep its 14 boosts.
+- **Game logo icons on game roles** (owner 2026-12-25: wait until the server has 7 boosts). Discord allows role icons from Boost Level 2 (7 boosts); the server had 0 on 2026-12-25. Nothing is built, also no icons in the game selection for now. `#server-boosters` names it as the goal for 7 boosts (owner 2026-12-26).
   - Chat and member list show one icon per person, from their highest role with an icon. Game roles are sorted A–Z, so that is the alphabetically first game, not the main game. A profile shows all of them.
   - Icons use no extra role slots. Files: 64x64 px, at most 256 KB.
   - Riot forbids its logos without a written licence, so its games need our own drawings. Check every other publisher before using a real logo.
