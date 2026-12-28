@@ -102,6 +102,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | --- | --- | --- | --- | --- |
 | 1 | Event Membership V2 (#551): **Add Player** makes members directly instead of sending an invitation; joining again after leaving for good works | Skill 0.1.16 (event-manager #45), Host part #899 | Event Manager 0.1.16 released and pinned for Staging | Staging check, then a Skill-upgrade release. Production keeps sending invitations until then. Invitations and old records stay |
 | Later | **Staging like the real server** (owner 2026-12-23, not urgent): create the current games, channels and roles in the Staging Discord | #762 (startup fix) | Startup fix in develop, Discord steps not confirmed | Staging last showed 45 games, the curated list has 142. Owner clicks: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Done when the Staging games, channels and roles match the current template |
+| Later | Event applications without the extra **Preview** click, clear errors in **Assign Organizer** | #905 | Open | Leftovers from the old handoff queue |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Search cards live with RC61; German area later | [Notes](#streamer-collaborations) |
@@ -129,6 +130,7 @@ Live, with background notes further down: [channel layout](#channel-layout-clean
   - Role change: Staging check with **Apply Template** first.
 - **"What can you do here?" showcase** (owner 2026-12-21: not now; the tutorial itself is dropped): one post with feature cards (games, events, own voice room, XP and ranks, Say Thanks, deals, streamers), each with a button that does the thing directly.
 
+- **Own picture on the member card** (from #502): optional, next to the Discord avatar. Needs a decision on storage, moderation and removal first.
 - **Quests**: multi-step or weekly tasks on top of Dailies (needs a quest system).
 - Leaderboard and Recent XP for members again, once Recent XP works reliably
   (removed from My Progression by #652).
@@ -359,13 +361,13 @@ services stay unchanged):
 
 ## Later / separate tracks
 
-AI server builder (#387), VPS migration (#446, #449), private Host Web API connection for the admin dashboard (#166),
+AI server builder (#387), VPS migration (#446, #449), private Host Web API connection for the admin dashboard (#166, only if the frozen dashboard is resumed),
 Awin (#151, #157), license decision (#136), TikTok growth. Not
 scheduled in the packages above.
 
 **App** (owner 2026-12-22): a separate project with its own repository. Entry point:
 [PLATFORM_OVERVIEW.md](PLATFORM_OVERVIEW.md). Host changes it needs arrive as
-`[HANDOFF QUEUE]` issues.
+issues in the [shared queue](../AGENTS.md#cross-project-handoffs).
 
 ## What each part is for
 
