@@ -464,6 +464,14 @@ class TextTests(unittest.TestCase):
         self.assertIn(f'**{visible} achievements** to unlock, plus **3 hidden** to discover.', listing)
         self.assertNotIn('Secret', listing)
         self.assertNotIn('Hint.', listing)
+        self.assertNotIn('for the honor', listing)
+        thanks = {'id': 'thank-you', 'name': 'Thank You', 'description': 'Thanks.', 'xp': 0, 'enabled': True,
+                  'collectionCategory': 'appreciation', 'condition': {'metric': 'thanksReceived'}}
+        cfg['achievements'].append(thanks)
+        listing = structure.achievements_text(cfg)
+        self.assertLess(listing.index('## 💌 Say Thanks · for the honor, no XP\n'), listing.index('Thank You'))
+        thanks['xp'] = 50
+        self.assertIn('## 💌 Say Thanks\n', structure.achievements_text(cfg))
         many = config()
         many['achievements'] = [{'id': f'a{i}', 'name': 'N' * 60, 'description': 'D' * 90, 'xp': 10,
                                  'enabled': True} for i in range(40)]

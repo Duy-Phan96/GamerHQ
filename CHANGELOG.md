@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Clearer XP in the achievement list** (owner 2026-12-28): in `#xp-progression` the Say Thanks achievements have their own group, *for the honor, no XP*; every other line names its XP. Updates by itself at the next start. Host-only, no XP value, role or channel change, no database migration.
 - **Boost goals with their reason** (owner 2026-12-26): `#server-boosters` now lists what each goal is for: 7 boosts for game icons on the game roles, 14 boosts for GamerHQ's own invite link. Reached goals get a ✅. The bot updates the message at its next start. Host-only, no role or channel change, no database migration. See `docs/SUPPORT_AREA.md`.
 
 ## [1.0.0-beta.2-rc68] - 2026-12-26
