@@ -719,8 +719,20 @@ COMPACT_RESERVE_NAMES = frozenset((
 ))
 
 
-def compact_selection_requests(games):
-    return {g['id']: False for g in games if _selected(g) and g['name'] in COMPACT_RESERVE_NAMES}
+def compact_selection_requests(guild, games):
+    """Hide games without PatchBot news, show archived games that have them.
+
+    Hides come first, they free selection slots for the shows. Untouched catalog
+    rows are left to Initialize Default Games.
+    """
+    names = default_catalog_names()
+    requests = {g['id']: False for g in games if _selected(g) and g['name'] in COMPACT_RESERVE_NAMES}
+    for game in games:
+        if len(requests) >= MAX_BATCH:
+            break
+        if game['name'] in names and not _selected(game) and not untouched_default(guild, game, names):
+            requests[game['id']] = True
+    return requests
 
 
 def default_catalog_names():
