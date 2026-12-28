@@ -145,6 +145,10 @@ Official-event actions must be separately authorized by the Skill.
 Each new application mentions the server owner once in the private `#ticket-logs`, with the
 ticket link and without the answers. Everyone else is never mentioned there.
 
+`/applications website` (owner only, off by default) lets people without membership apply on the
+website. It creates one private channel with the ticket category's Staff access. The message there is
+the only record of the contact details; any Staff member can delete it, and it expires by itself.
+
 Application acceptance/decline is owner-only and separately confirmed; the
 applicant alone may withdraw an undecided open application. Decisions persist
 in the existing private ticket audit and do not assign a role, close the

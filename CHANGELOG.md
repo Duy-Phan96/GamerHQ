@@ -7,6 +7,8 @@
 - **Assign Organizer explains itself** (#905): if the chosen player is not an event member or lacks the needed role, the screen says so instead of showing an internal error.
 - **Streamer Schedule names the right day** (found on Staging 2026-12-28): a slot that repeats on Wednesdays but starts on a Tuesday was listed as "Tuesday, every week". It now shows its repeat days. Host-only, no database migration.
 
+- **Website applications without membership** (owner 2026-12-28), off by default: visitors who are not on the server can apply with an e-mail address or their Discord sign-in. The application arrives in a private staff channel, pings the owner once, has a **Delete** button and is deleted automatically after the number of days the owner sets. `/applications website` switches it on after a preview and then creates the private channel. Contact details never reach the database, the ticket log or the bot log. New routes `GET`/`PUT /public/v1/applications`. Host-only, no database migration. See `docs/public-api.md`.
+
 ## [1.0.0-beta.2-rc70] - 2026-12-28
 
 Skill upgrade Event Manager 0.1.15 → 0.1.16 on the RC69 image. Contains all of `develop`. No **Apply Template** needed.
