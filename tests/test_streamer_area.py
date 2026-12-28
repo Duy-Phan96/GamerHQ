@@ -189,8 +189,10 @@ class StreamerAreaTests(unittest.IsolatedAsyncioTestCase):
     def test_card_payload_accepts_only_stream_platform_links(self):
         data = area.card_payload('https://www.twitch.tv/someone', 'Valorant', 'Wed 8 PM', 'Chill streams')
         self.assertEqual(data['link'], 'https://www.twitch.tv/someone')
-        for link in ('http://twitch.tv/x', 'https://evil.example/twitch.tv', 'https://twitch.tv.evil.com/x'):
-            with self.assertRaises(Exception):
+        for link in ('twitch.tv/x', 'http://twitch.tv/x', ' https://twitch.tv/x '):
+            self.assertEqual(area.card_payload(link, 'Valorant', 'Wed', 'About')['link'], 'https://twitch.tv/x')
+        for link in ('ftp://twitch.tv/x', 'twitch', 'evil.example/twitch.tv', 'https://evil.example/twitch.tv', 'https://twitch.tv.evil.com/x'):
+            with self.assertRaisesRegex(ValueError, 'channel link, for example'):
                 area.card_payload(link, 'Valorant', 'Wed', 'About')
         with self.assertRaises(ValueError):
             area.card_payload('https://kick.com/x', '', 'Wed', 'About')

@@ -32,8 +32,8 @@ GitHub → Actions → **Production - Release 1.0.0-beta.2-rc69** → **Review d
 ## Manual acceptance
 
 - [x] Staging: achievement list, Review Compact Catalog, texts in DEALS & SHOPPING
-- [ ] `RELEASE_RESULT ACTIVE`
-- [ ] Production: texts in DEALS & SHOPPING, archived games, `#server-boosters`, `#xp-progression`, Self-Test
+- [x] `RELEASE_RESULT ACTIVE` (2026-12-28 14:35 UTC)
+- [x] Production (2026-12-28 14:59 UTC): texts in DEALS & SHOPPING, archived games, `#server-boosters`, `#xp-progression`, Self-Test
 - [ ] Announcement: preview in `#server-log`, the owner presses **Send**
 
 ## Rollback

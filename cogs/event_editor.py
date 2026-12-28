@@ -95,7 +95,9 @@ class WeekdayView(discord.ui.View):
             f"{retention} Nothing has been saved yet.")
 
     async def interaction_check(self, interaction):
-        if self.is_finished() or self.builder.draft != self.original:
+        # Cancel always leads back to the draft, also when it changed in the meantime.
+        leaving = (getattr(interaction, "data", None) or {}).get("custom_id") == self.back.custom_id
+        if self.is_finished() or (self.builder.draft != self.original and not leaving):
             await interaction.response.send_message("Reopen weekday settings from your current event draft.", ephemeral=True)
             return False
         return await self.builder.interaction_check(interaction)
@@ -106,10 +108,19 @@ class WeekdayView(discord.ui.View):
             return
         if not self.selected:
             return await interaction.response.send_message("Choose at least one weekday.", ephemeral=True)
-        self.builder.recurring_days = sorted(self.selected)
-        self.builder.draft.update(kind="recurring", weekdays=self.builder.recurring_days)
-        self.builder.rebuild()
-        await interaction.response.edit_message(content=self.builder.content(), view=self.builder)
+        builder, days = self.builder, self.builder.recurring_days
+        builder.recurring_days = sorted(self.selected)
+        builder.draft.update(kind="recurring", weekdays=builder.recurring_days)
+        builder.rebuild()
+        try:
+            await interaction.response.edit_message(content=builder.content(), view=builder)
+        except discord.HTTPException:
+            # Discord did not take the answer (too late): this page is still shown, so keep it usable.
+            builder.recurring_days = days
+            builder.draft.clear()
+            builder.draft.update(self.original)
+            builder.rebuild()
+            raise
         self.stop()
 
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary, row=2)
@@ -433,7 +444,8 @@ class ParticipationView(discord.ui.View):
 
 class ParticipantSelect(discord.ui.UserSelect):
     def __init__(self, page, remove):
-        label = "Choose players or invitees to remove" if remove else "Choose players to invite"
+        label = ("Choose players or invitees to remove" if remove else
+                 "Choose players to add" if page.direct() else "Choose players to invite")
         super().__init__(placeholder=label, min_values=1, max_values=25, row=0)
         self.page, self.remove = page, remove
 
@@ -447,6 +459,9 @@ class ParticipantSelect(discord.ui.UserSelect):
                 return await interaction.response.send_message("The host cannot be removed. They can leave an individual session.", ephemeral=True)
             for field in ("members", "invited"):
                 draft[field] = ",".join(sorted(selected_ids(draft.get(field, "")) - chosen))
+        elif self.page.direct():
+            draft["members"] = ",".join(sorted(selected_ids(draft.get("members", "")) | chosen))
+            draft["invited"] = ",".join(sorted(selected_ids(draft.get("invited", "")) - chosen))
         else:
             current = selected_ids(draft.get("invited", ""))
             chosen -= selected_ids(draft.get("members", ""))
@@ -455,6 +470,10 @@ class ParticipantSelect(discord.ui.UserSelect):
 
 
 class ParticipantsView(DraftPage):
+    def direct(self):
+        """Added players become members at once; application events keep their approval."""
+        return self.builder.direct_members and self.draft.get("participationMode") != "application_required"
+
     def content(self):
         members = selected_ids(self.draft.get("members", "")) | ({self.builder.owner_id} if self.builder.owner_id else set())
         invited = selected_ids(self.draft.get("invited", ""))
@@ -462,7 +481,13 @@ class ParticipantsView(DraftPage):
         def names(values):
             return ", ".join(f"<@{ident}>" for ident in sorted(values)[:15]) + (" …" if len(values) > 15 else "") if values else "None"
         host = f"<@{self.builder.owner_id}>" if self.builder.owner_id else "Unassigned"
-        return (f"# Manage Players\n\n**Host:** {host}\n**Event members ({len(members)}/{self.builder.max_players}):** {names(members)}\n"
+        roster = f"# Manage Players\n\n**Host:** {host}\n**Event members ({len(members)}/{self.builder.max_players}):** {names(members)}\n"
+        if self.direct():
+            return (roster + (f"**Pending invitations ({len(invited)}):** {names(invited)}\n" if invited else "")
+                    + "\n**Add Player** makes someone an event member right away: they are in every upcoming session, "
+                    "see the event chat and get a private message. They can leave at any time. "
+                    "Apply updates the draft; saving the event adds them.")
+        return (roster +
                 f"**Pending invitations ({len(invited)}):** {names(invited)}\n\n"
                 + ("Players can apply in /lfg invitations; host approval is required. "
                    if self.draft.get("participationMode") == "application_required" else "Players can accept in /lfg invitations. ")
@@ -689,11 +714,13 @@ class GameView(DraftPage):
 
 class SkillEventEditor(discord.ui.View):
     def __init__(self, actor_id, fields, draft, *, event_id=None, revision=None, guild_id=None, legacy_schedule=False, owner_id=None,
-                 participation_policy=None, application_native=True, official_policy=None):
+                 participation_policy=None, application_native=True, official_policy=None, direct_members=False):
         super().__init__(timeout=900)
         self.actor_id, self.fields, self.draft, self.guild_id = actor_id, fields, draft, guild_id
         self.event_id, self.revision = event_id, revision
         self.original_invites = selected_ids(draft.get("invited", ""))
+        self.original_members = selected_ids(draft.get("members", ""))
+        self.direct_members = direct_members
         self.legacy_schedule = legacy_schedule
         self.official_policy = official_policy
         self.participation_policy = participation_policy
@@ -839,7 +866,7 @@ class SkillEventEditor(discord.ui.View):
         return True
 
     def payload(self):
-        return {**self.draft, **({"eventId": self.event_id, "revision": self.revision} if self.event_id else
+        return {**self.draft, **({"directMembers": True} if self.direct_members else {}), **({"eventId": self.event_id, "revision": self.revision} if self.event_id else
             {"requestId": self.request_id, "ownerId": str(self.actor_id)})}
 
     @discord.ui.button(label="Title & Details", emoji="✏️", style=discord.ButtonStyle.secondary, row=4)
@@ -965,6 +992,15 @@ class SkillEventEditor(discord.ui.View):
                     message = "Event saved. Discord synchronization is pending. " + reason + " Open /lfg manage → Sync Event. Do not create another event."
                 await interaction.edit_original_response(content=message, view=None)
                 self.stop()
+                if self.direct_members:
+                    from cogs.event_manager import notify_added_members
+                    added = set(event.get("members", ())) - self.original_members - {self.owner_id}
+                    if added:
+                        counts = await notify_added_members(interaction.guild, event, added)
+                        await interaction.followup.send(
+                            f"Added {len(added)} player{'s' if len(added) != 1 else ''} to the event. "
+                            f"{counts['delivered']} got a private message; the others see it under My Events.",
+                            ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
                 if "invited" in event:
                     from cogs.event_manager import invitation_delivery_message, notify_saved_invites
                     recipients = set(event["invited"]) - self.original_invites

@@ -1,5 +1,7 @@
 """Friendly entry points over the existing reviewed server operations."""
+import logging
 import uuid
+from collections import Counter
 from copy import deepcopy
 from types import SimpleNamespace
 
@@ -11,13 +13,13 @@ from cogs.server import RoleAdminSession
 from cogs.report_views import ReportErrors
 from skill_runtime.contracts.schedule import DailySchedule, IntervalSchedule, WeeklySchedule, schedule_from_dict
 
-TITLE = ('# ⚙️ GamerHQ Server Management\nChoose an area. Every change shows a preview first.\n'
-         '• **Update Server** (owner) — one preview of everything the template sets up, then **Apply Template**\n'
-         '• **Server & Structure** — check, set up or repair channels, roles and permissions\n'
-         '• **Members** — onboarding, welcome post, boosters and support\n'
-         '• **Community Features** — games, Skills (XP, events), pinned messages, lobbies, bots\n'
-         '• **Logs** — private server log and owner change log\n'
-         '• **Help** — where to find what')
+TITLE = '# ⚙️ GamerHQ Server Management\nChoose an area. Every change shows a preview first.\n'
+AREA_HINTS = (
+    ('Server & Structure', 'check, set up or repair channels, roles and permissions'),
+    ('Members', 'onboarding, welcome post, boosters and support'),
+    ('Community Features', 'games, Skills (XP, events), pinned messages, lobbies, bots'),
+    ('Logs', 'private server log and owner change log'),
+)
 
 # (area, intro, [(button label, ManagementView method, owner only)])
 MANAGE_AREAS = (
@@ -35,6 +37,26 @@ MANAGE_AREAS = (
     ('Logs', 'Private operational log and owner change log.', (
         ('Server Log', 'server_log', False), ('Owner Change Log', 'owner_changelog', True))),
 )
+
+
+def manage_text(guild):
+    """Start screen with one status per area from the last Server Check (no scan here)."""
+    from services import area_status
+    checked = area_status.latest(guild.id)
+    areas = checked[1] if checked else {}
+    lines = ['• **Update Server** (owner) — one preview of everything the template sets up, then **Apply Template**']
+    for name, hint in AREA_HINTS:
+        status = areas.get(name)
+        count = len(status.open_points) if status else 0
+        lines.append(f'{status.icon if status else "•"} **{name}** — {hint}'
+                     + (f' · **{count} to review**' if count else ''))
+    lines.append('• **Help** — where to find what')
+    if checked:
+        lines.append(f'-# Status from the Server Check <t:{int(checked[0])}:R>. ✅ nothing to do · '
+                     '💡 recommendation · ⚠️ needs a look · ❌ critical')
+    return TITLE + '\n'.join(lines)
+
+
 SECTIONS = ('Core Server', 'Integrations', 'Roles & Permissions', 'Features', 'Review', 'Finish')
 
 _RECURRING_LIST_API = "recurring-posts.list.v1"
@@ -127,8 +149,24 @@ async def open_manage(interaction):
     if not await acknowledge(interaction, '`/server manage`'):
         return
     if await check_admin(interaction, interaction.guild):
-        await interaction.edit_original_response(content=TITLE,
-            view=ManagementView(interaction.guild, interaction.user.id))
+        view = ManagementView(interaction.guild, interaction.user.id)
+        await interaction.edit_original_response(content=manage_text(interaction.guild), view=view)
+        await refresh_area_status(interaction, view)
+
+
+async def refresh_area_status(interaction, view):
+    """Add the area status once the read-only check is done; the menu works meanwhile."""
+    from services import area_status, health_service
+    guild = interaction.guild
+    if area_status.is_fresh(guild.id):
+        return
+    try:
+        area_status.remember(guild.id, await health_service.scan(guild, interaction.client, messages=False))
+        if not view.used:   # never overwrite a screen the admin already opened
+            await interaction.edit_original_response(content=manage_text(guild))
+    except Exception:
+        # The status is a hint only: a failed check must not break the menu.
+        logging.getLogger(__name__).warning('Area status check failed guild=%s', guild.id, exc_info=True)
 
 
 async def open_setup(interaction):
@@ -211,12 +249,13 @@ class HostPermissionView(Menu):
         if not await self.interaction_check(interaction):
             return
         view = ServerTemplatesView(self.guild, self.admin_id) if self.setup else ManagementView(self.guild, self.admin_id)
-        await interaction.response.edit_message(content=view.text() if self.setup else TITLE, view=view)
+        await interaction.response.edit_message(content=view.text() if self.setup else manage_text(self.guild), view=view)
 
 
 class ManagementView(Menu):
     def __init__(self, guild, actor_id):
         super().__init__(guild, actor_id)
+        self.used = False
         if actor_id == guild.owner_id:
             self.action('Update Server', self.update_server, style=discord.ButtonStyle.success)
         for area in MANAGE_AREAS:
@@ -225,6 +264,10 @@ class ManagementView(Menu):
                 await interaction.response.edit_message(content=view.text(), view=view)
             self.action(area[0], open_area, style=discord.ButtonStyle.primary)
         self.action('Help', self.features)
+
+    async def interaction_check(self, interaction):
+        self.used = True
+        return await super().interaction_check(interaction)
 
     async def update_server(self, interaction):
         """Owner shortcut: the full template preview; nothing changes before Apply Template."""
@@ -328,10 +371,30 @@ class ManageAreaView(Menu):
         self.action('Back to Management', self.back, row=4)
 
     def text(self):
-        return f'# ⚙️ {self.area[0]}\n{self.area[1]}'
+        from services import area_status
+        lines = [f'# ⚙️ {self.area[0]}', self.area[1]]
+        checked = area_status.latest(self.guild.id)
+        status = checked[1].get(self.area[0]) if checked else None
+        if status:
+            lines.append('')
+            if status.open_points:
+                lines.append(f'{status.icon} **{len(status.open_points)} to review**')
+                # Unknown findings share one text; show it once with its number.
+                grouped = Counter(status.open_points)
+                shown = list(grouped.items())[:3]
+                lines.extend(f'• **{title}**{f" ({count}×)" if count > 1 else ""}: {step}'
+                             for (title, step), count in shown)
+                rest = len(status.open_points) - sum(count for _, count in shown)
+                if rest:
+                    lines.append(f'• … and {rest} more')
+                lines.append('All details: **Server & Structure** → **Server Check**.')
+            else:
+                lines.append('✅ The Server Check found nothing to do here.')
+            lines.append(f'-# Checked <t:{int(checked[0])}:R>')
+        return '\n'.join(lines)
 
     async def back(self, interaction):
-        await interaction.response.edit_message(content=TITLE, view=ManagementView(self.guild, self.admin_id))
+        await interaction.response.edit_message(content=manage_text(self.guild), view=ManagementView(self.guild, self.admin_id))
 
 
 def _member_onboarding_text(guild):
@@ -496,7 +559,7 @@ class MemberOnboardingView(Menu):
 
     async def back(self, interaction):
         await interaction.response.edit_message(
-            content=TITLE,
+            content=manage_text(self.guild),
             view=ManagementView(self.guild, self.admin_id),
         )
 
@@ -1114,7 +1177,7 @@ class WelcomePostView(Menu):
         await interaction.response.send_modal(WelcomePostModal(self.guild, self.admin_id))
 
     async def back(self, interaction):
-        await interaction.response.edit_message(content=TITLE, view=ManagementView(self.guild, self.admin_id))
+        await interaction.response.edit_message(content=manage_text(self.guild), view=ManagementView(self.guild, self.admin_id))
 
 
 class WelcomePostModal(discord.ui.Modal, title='Edit Welcome Post'):
@@ -1200,7 +1263,7 @@ class ServerBoostersView(Menu):
 
     async def back(self, interaction):
         await interaction.response.edit_message(
-            content=TITLE,
+            content=manage_text(self.guild),
             view=ManagementView(self.guild, self.admin_id),
         )
 
@@ -1351,7 +1414,7 @@ class SkillsView(Menu):
         self.action('Back to Management', self.back)
 
     async def back(self, interaction):
-        await interaction.response.edit_message(content=TITLE, view=ManagementView(self.guild, self.admin_id))
+        await interaction.response.edit_message(content=manage_text(self.guild), view=ManagementView(self.guild, self.admin_id))
 
 
 class SkillDetailsView(Menu):
@@ -2738,7 +2801,7 @@ class ServerTemplatesView(Menu):
         self.action('Back to Management', self.back_to_management, row=1)
 
     async def back_to_management(self, interaction):
-        await interaction.response.edit_message(content=TITLE, view=ManagementView(self.guild, self.admin_id))
+        await interaction.response.edit_message(content=manage_text(self.guild), view=ManagementView(self.guild, self.admin_id))
 
     async def archive_channels(self, interaction):
         if not await self.interaction_check(interaction):
@@ -3109,7 +3172,7 @@ class StructureView(Menu):
         await interaction.edit_original_response(content=view.text(), view=view)
 
     async def back(self, interaction):
-        await interaction.response.edit_message(content=TITLE, view=ManagementView(self.guild, self.admin_id))
+        await interaction.response.edit_message(content=manage_text(self.guild), view=ManagementView(self.guild, self.admin_id))
 
 
 def integration_text(guild):
@@ -3130,7 +3193,7 @@ class IntegrationsView(Menu):
         self.action('Back to Management', self.back, row=4)
 
     async def back(self, interaction):
-        await interaction.response.edit_message(content=TITLE, view=ManagementView(self.guild, self.admin_id))
+        await interaction.response.edit_message(content=manage_text(self.guild), view=ManagementView(self.guild, self.admin_id))
 
 
 class BotPicker(discord.ui.UserSelect):
@@ -3196,7 +3259,7 @@ class SetupCompleteView(Menu):
 
     @discord.ui.button(label='Open Server Management', style=discord.ButtonStyle.primary)
     async def manage(self, interaction, button):
-        await interaction.response.edit_message(content=TITLE, view=ManagementView(self.guild, self.admin_id))
+        await interaction.response.edit_message(content=manage_text(self.guild), view=ManagementView(self.guild, self.admin_id))
 
     @discord.ui.button(label='Run Setup Again — Advanced')
     async def again(self, interaction, button):

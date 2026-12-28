@@ -5,7 +5,7 @@ import discord
 
 from services.response_service import SafeView
 from services.game_area_cleanup import authorized
-from services import health_service
+from services import area_status, health_service
 from services.health_presentation import Priority, classify, project
 from cogs.report_views import ReportErrors
 
@@ -269,6 +269,7 @@ class HealthView(ReportErrors, SafeView):
         )
         try:
             self.findings = await health_service.scan(self.guild, interaction.client, messages=True)
+            area_status.remember(self.guild.id, self.findings)
         except (TimeoutError, discord.HTTPException):
             self.rebuild()
             await interaction.edit_original_response(
@@ -298,6 +299,7 @@ class HealthView(ReportErrors, SafeView):
         await interaction.edit_original_response(content="🔄 Checking GamerHQ…", view=None)
         try:
             self.findings = await health_service.scan(self.guild, interaction.client, messages=False)
+            area_status.remember(self.guild.id, self.findings)
         except (TimeoutError, discord.HTTPException):
             self.rebuild()
             return await interaction.edit_original_response(
@@ -318,7 +320,7 @@ class HealthView(ReportErrors, SafeView):
                 "Finding changed. Refresh the check.", ephemeral=True)
         from cogs.server_management import (
             ManagementView, StructureView, IntegrationsView, integration_text,
-            TITLE, open_host_permission_check,
+            manage_text, open_host_permission_check,
         )
         if destination == "games":
             from cogs.game_channels import GamesMenu
@@ -349,7 +351,7 @@ class HealthView(ReportErrors, SafeView):
         if destination == "technical":
             return await self.details(interaction)
         if destination == "management":
-            return await interaction.response.edit_message(content=TITLE, view=ManagementView(self.guild, self.actor_id))
+            return await interaction.response.edit_message(content=manage_text(self.guild), view=ManagementView(self.guild, self.actor_id))
         return await interaction.response.send_message("No supported management destination.", ephemeral=True)
 
     async def close(self, interaction):
@@ -374,5 +376,6 @@ async def open_server_check(interaction):
             content="The Server Check could not finish. Nothing was changed; retry shortly.",
             view=None,
         )
+    area_status.remember(interaction.guild.id, findings)
     view = HealthView(interaction.guild, interaction.user.id, findings)
     await interaction.edit_original_response(content=view.text(), view=view)

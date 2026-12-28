@@ -112,6 +112,18 @@ class EventSkillDiscordTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(interaction.followup.send.await_args.kwargs["view"].draft["name"], "Co-op Night")
             setting.assert_called_with("event_manager_default_title:12")
 
+    async def test_request_prefill_opens_public_weekly_event_on_the_requested_day(self):
+        interaction = self.interaction()
+        schema = SimpleNamespace(sections=[SimpleNamespace(fields=[SimpleNamespace(collection=SimpleNamespace(item_fields=FIELDS))])])
+        interaction.client = SimpleNamespace(skill_runtime=SimpleNamespace(management_ui_schema=lambda _: schema))
+        draft = self.builder(visibility="private").draft  # 2030-01-07 is a Monday
+        with patch("cogs.event_manager.call", AsyncMock(return_value={"defaultDraft": draft})), \
+                patch("cogs.event_manager.db.get_setting", return_value=None):
+            await open_editor(interaction, prefill={"name": "Live", "visibility": "public", "weekdays": [2]})
+        opened = interaction.followup.send.await_args.kwargs["view"].draft
+        self.assertEqual((opened["visibility"], opened["kind"], opened["weekdays"], opened["startDate"]),
+                         ("public", "recurring", [2], "2030-01-09"))
+
     async def test_new_reminder_defaults_to_15_and_can_be_configured_off(self):
         interaction = self.interaction()
         schema = SimpleNamespace(sections=[SimpleNamespace(fields=[SimpleNamespace(collection=SimpleNamespace(item_fields=FIELDS))])])
@@ -412,6 +424,30 @@ class EventSkillDiscordTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(editor.draft["visibility"], "public")
         api.assert_not_awaited()
 
+    async def test_weekday_page_stays_usable_when_discord_rejects_the_answer(self):
+        editor = self.builder()
+        before = dict(editor.draft)
+        page = WeekdayView(editor)
+        page.selected = {2}
+        late = self.interaction()
+        late.response.edit_message = AsyncMock(side_effect=discord.NotFound(
+            SimpleNamespace(status=404, reason="Not Found"), {"code": 10062, "message": "Unknown interaction"}))
+        with self.assertRaises(discord.NotFound):
+            await page.apply_days.callback(late)
+        self.assertEqual(editor.draft, before)
+        self.assertFalse(page.is_finished())
+        again = self.interaction()
+        await page.apply_days.callback(again)
+        again.response.edit_message.assert_awaited_once()
+        self.assertEqual((editor.draft["kind"], editor.draft["weekdays"]), ("recurring", [2]))
+        # The draft changed elsewhere: Apply is refused, Cancel still leads back.
+        stale = WeekdayView(editor)
+        editor.draft["maxPlayers"] = 7
+        self.assertFalse(await stale.interaction_check(self.interaction()))
+        leave = self.interaction()
+        leave.data = {"custom_id": stale.back.custom_id}
+        self.assertTrue(await stale.interaction_check(leave))
+
     async def test_weekday_back_empty_and_one_time_keep_review_safe(self):
         editor = self.builder(kind="recurring", weekdays=[0, 2])
         page = WeekdayView(editor)
@@ -496,6 +532,60 @@ class EventSkillDiscordTests(unittest.IsolatedAsyncioTestCase):
         await page.cancel.callback(self.interaction())
         self.assertIn("60", editor.draft["invited"].split(","))
         self.assertIsNone(editor.reviewed)
+
+    async def test_direct_add_makes_members_and_keeps_application_approval(self):
+        editor = self.builder(members="10", invited="60", maxPlayers=50)
+        editor.direct_members = True
+        page = ParticipantsView(editor)
+        self.assertIn("right away", page.content())
+        await page.add.callback(self.interaction())
+        add = next(c for c in page.children if c.row == 0)
+        self.assertEqual(add.placeholder, "Choose players to add")
+        add._values = [SimpleNamespace(id=60, bot=False), SimpleNamespace(id=70, bot=False), SimpleNamespace(id=61, bot=True)]
+        await add.callback(self.interaction())
+        await page.apply.callback(self.interaction())
+        self.assertEqual((editor.draft["members"], editor.draft["invited"]), ("10,60,70", ""))
+        self.assertIs(editor.payload()["directMembers"], True)
+        self.assertNotIn("directMembers", editor.draft)
+        editor.draft["participationMode"] = "application_required"
+        page = ParticipantsView(editor)
+        self.assertFalse(page.direct())
+        self.assertIn("host approval is required", page.content())
+        self.assertNotIn("directMembers", self.builder().payload())
+
+    async def test_saved_direct_members_get_one_private_notice_without_the_host(self):
+        editor = self.builder(members="10,20")
+        editor.direct_members = True
+        editor.reviewed = json.dumps(editor.draft, sort_keys=True)
+        interaction = self.interaction()
+        event = {"id": "one", "members": ["10", "20", "30"], "invited": [], "config": {"name": "Raid"}}
+        counts = {"delivered": 1, "blocked": 0, "rejected": 0, "skipped": 0, "unconfirmed": 0}
+        with patch("cogs.event_manager.call", AsyncMock(side_effect=[{"event": event}, {}])) as api, \
+             patch("cogs.event_manager.notify_added_members", AsyncMock(return_value=counts)) as notify:
+            await editor.save(interaction)
+        self.assertIs(api.await_args_list[0].args[2]["directMembers"], True)
+        notify.assert_awaited_once_with(interaction.guild, event, {"30"})
+        notice = interaction.followup.send.await_args
+        self.assertTrue(notice.kwargs["ephemeral"])
+        self.assertIn("Added 1 player to the event", notice.args[0])
+
+    async def test_added_member_notice_names_the_way_out_and_never_pings(self):
+        from cogs import event_manager
+        with patch.object(event_manager, "_private_event_notice_outcome", AsyncMock(side_effect=["delivered", "blocked"])) as send:
+            counts = await event_manager.notify_added_members(
+                SimpleNamespace(id=1, name="GamerHQ"), {"config": {"name": "Raid"}}, {"20", "30", "bad"})
+        self.assertEqual((counts["delivered"], counts["blocked"], counts["skipped"]), (1, 1, 1))
+        self.assertIn("Leave Event", send.await_args_list[0].args[2])
+
+    def test_direct_add_needs_event_manager_0_1_16(self):
+        from cogs.event_manager import supports_direct_members
+        def client(version):
+            return SimpleNamespace(skill_runtime=SimpleNamespace(registry=SimpleNamespace(
+                get=lambda _skill: SimpleNamespace(manifest=SimpleNamespace(version=version)))))
+        self.assertFalse(supports_direct_members(client("0.1.15")))
+        self.assertTrue(supports_direct_members(client("0.1.16")))
+        self.assertFalse(supports_direct_members(client("dev")))
+        self.assertFalse(supports_direct_members(SimpleNamespace()))
 
     async def test_title_game_description_and_advanced_settings_remain_accessible(self):
         editor = self.builder(name="X" * 90)

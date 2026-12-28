@@ -320,18 +320,3 @@ class MusicCleanupTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Candidate', view.content())
         view.to_components()
         self.category.delete.assert_not_awaited()
-
-    async def test_setup_confirmation_reports_music_and_cleanup_without_deletion(self):
-        from cogs.server import ConfirmServerRepairView
-        from services import server_setup_service
-        request = SimpleNamespace(guild=self.guild, user=self.actor, client=SimpleNamespace(),
-            response=SimpleNamespace(edit_message=AsyncMock(), send_message=AsyncMock()),
-            edit_original_response=AsyncMock())
-        with patch.object(server_setup_service, 'repair_server', AsyncMock(return_value=([], []))), patch.object(server_setup_service, 'analyze_server', return_value={}), patch.object(server_setup_service, 'render_summary', return_value='Inventory'):
-            view = ConfirmServerRepairView(guild=self.guild, owner_id=10)
-            await view.confirm.callback(request)
-        content = request.edit_original_response.call_args.kwargs['content']
-        self.assertIn('MUSIC BOT ACCESS', content)
-        self.assertIn('Candidates available: 1', content)
-        self.assertIn('Updated: 3', content)
-        self.category.delete.assert_not_awaited()

@@ -157,6 +157,10 @@ async def startup(guild, bot):
         await restore_sent_views(guild)
     except Exception:
         log.warning('Sent bot post previews were not refreshed; no retry needed.')
+
+
+async def startup_checks(guild, bot):
+    """Self-test and settings review; call after the Skills of this guild are restored."""
     from services.feature_selftest import after_deploy
     try:
         await after_deploy(guild, bot)
