@@ -78,7 +78,7 @@ with others, events/LFG, first game, boosting).
 | Package | Feature | Issue / PR | State | Next step |
 | --- | --- | --- | --- | --- |
 | Tooling | Feature self-test stage 2: active journeys for test accounts | — | Planned | After Events V2 |
-| UX | **Admin UX simplification** steps 3 and 4: status per area in `/server manage`, old repair panel removed ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | this PR | In develop | Short Staging look at `/server manage` |
+| UX | **Admin UX simplification** steps 3 and 4: status per area in `/server manage`, old repair panel removed ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | #899 | In develop | Short Staging look at `/server manage` |
 
 ### In develop (next release)
 
@@ -100,7 +100,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 
 | Order | Feature | Issue / PR | State | Notes |
 | --- | --- | --- | --- | --- |
-| 1 | Event Membership V2 (#551): **Add Player** makes members directly instead of sending an invitation; joining again after leaving for good works | Skill 0.1.16 (event-manager #45), Host part #899 | Event Manager 0.1.16 released, not installed yet | Install on Staging and check there, then a Skill-upgrade release. Production keeps sending invitations until then. Invitations and old records stay |
+| 1 | Event Membership V2 (#551): **Add Player** makes members directly instead of sending an invitation; joining again after leaving for good works | Skill 0.1.16 (event-manager #45), Host part #899 | Event Manager 0.1.16 released and pinned for Staging | Staging check, then a Skill-upgrade release. Production keeps sending invitations until then. Invitations and old records stay |
 | Later | **Staging like the real server** (owner 2026-12-23, not urgent): create the current games, channels and roles in the Staging Discord | #762 (startup fix) | Startup fix in develop, Discord steps not confirmed | Staging last showed 45 games, the curated list has 142. Owner clicks: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Done when the Staging games, channels and roles match the current template |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
