@@ -1,12 +1,13 @@
-"""Read-only feature self-test for Staging acceptance (stage 1).
+"""Feature self-test for Staging acceptance.
 
 Runs after every deploy (once per version and commit) and on demand from
 ``/server dev``. It checks what the existing Server Check does not: installed
 Skill versions against the reviewed lock, the Progression rank ladder and its
 roles, the public board, Say Thanks, the feature channels with their messages, published guides, profile storage and the
 real state of configured test members (readable XP, exactly the right rank
-role). It never creates, edits, assigns or deletes anything in Discord or the
-Skills; only the report itself is posted to the private server log.
+role). These checks never create, edit, assign or delete anything in Discord or
+the Skills; only the report itself is posted to the private server log. On
+Staging, ``selftest_journeys`` then also runs real member paths and cleans up.
 
 Discord does not let bots press other bots' buttons and user tokens are not
 allowed, so member journeys are verified through the same services the
@@ -332,8 +333,24 @@ async def _members(bot, guild, add, ladder):
                 "holds " + (", ".join(sorted(names[i] for i in held)) or "none"))
 
 
+async def _journeys(bot, guild, add):
+    from services import selftest_journeys
+    if not selftest_journeys.allowed(bot):
+        return
+    host = next((ident for ident in test_member_ids(guild.id)
+                 if (member := guild.get_member(ident)) and not member.bot), None)
+    if host is None:
+        add("Journeys", "Event", SKIP, "Needs a test account on this server.")
+        return
+    try:
+        add("Journeys", "Event", PASS, await selftest_journeys.event_journey(bot, guild, host))
+    except Exception as error:
+        log.exception("Self-test event journey failed")
+        add("Journeys", "Event", FAIL, f"{type(error).__name__}: {error}"[:200])
+
+
 async def run(guild, bot, *, messages=True) -> list[Check]:
-    """All checks are read-only; a failing area never stops the others."""
+    """Checks only read, journeys run on Staging alone; a failing area never stops the others."""
     checks = []
 
     def add(area, name, state, detail):
@@ -370,6 +387,8 @@ async def run(guild, bot, *, messages=True) -> list[Check]:
         log.exception("Self-test guides failed")
         add("Guides", "Self-test", FAIL, "Check crashed; see bot log.")
     await guarded("Test accounts", lambda: _members(bot, guild, add, ladder))
+    if not any(check.area == "Skills" and check.state == FAIL for check in checks):
+        await guarded("Journeys", lambda: _journeys(bot, guild, add))
     return checks
 
 
