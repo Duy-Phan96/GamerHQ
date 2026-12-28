@@ -261,6 +261,7 @@ For the existing GamerHQ community, use **Review Compact Catalog** to review
 the 13 named reserve entries: games without PatchBot news (owner decision
 2026-12-20) and the Age of Empires IV / Call of Duty: Mobile variants
 (not every game absent from the preset).
+It also offers to show archived default games again (owner 2026-12-28).
 The full catalog and existing member roles remain. Custom games are never
 hidden by omission. Then **Compact Games Layout** moves hidden mapped rooms to
 the existing verified overflow category, moves selected overflow rooms into
