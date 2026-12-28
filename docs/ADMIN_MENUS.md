@@ -63,7 +63,7 @@ Structure** → **Server Structure** → **Use Template** / **Resume Setup** / *
 | **Server & Structure** | **Server Check**, **Server Structure**, **Roles & Permissions**, **Host Permission Check** (owner) |
 | **Members** | **Member Onboarding**, **Welcome Post**, **Server Boosters**, **Support & Requests** (owner) |
 | **Community Features** | **Games**, **Skills**, **Managed Messages**, **Lobby Admin**, **Integrations** |
-| **Logs** | **Server Log**, **Owner Change Log** (owner) |
+| **Logs** | **Server Log**, **Weekly Report**, **Owner Change Log** (owner) |
 | **Help** | Text only: "what do I click for …" list, Streamer Hub status. No actions. |
 
 What each button does:
@@ -84,6 +84,7 @@ What each button does:
 | **Lobby Admin** | owner/admin | Lobby / temporary voice administration. |
 | **Integrations** | owner/admin | One button per external bot type (for example Music Bots); select the bot, then **Confirm Bot**; **Back to Management**. |
 | **Server Log** | owner/admin | Shows the private STAFF log channel; opens the *Server Structure* review if it needs attention. |
+| **Weekly Report** | owner/admin | [Weekly numbers for the team](WEEKLY_REPORT.md): channel, weekday, **Preview**, **Turn On** / **Turn Off**. Off by default. |
 | **Owner Change Log** | owner only | Owner change log management. |
 
 ### Skills → XP & Progression → Configure

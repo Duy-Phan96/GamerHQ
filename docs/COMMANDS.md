@@ -38,6 +38,7 @@ compatibility. See [operations](PRODUCTION_OPERATIONS.md).
 
 - `/server manage` — Owner/admin: five areas, Server & Structure, Members, Community Features, Logs and Help. Exact buttons: [ADMIN_MENUS.md](ADMIN_MENUS.md).
 - `/lfg creation-policy` — Manage Server: who creates events, *Event team only* (default, members suggest) or *Everyone*.
+- `/streamer-invites` — Staff: how many members joined through each streamer's own link and stayed for 7 days; administrators turn it on or off. See [Streamer Hub](STREAMER_HUB.md#invite-link-per-streamer).
 - `/lfg streamer-hub-setup` — Manage Server: create or repair the Streamer area (🎥 Streamer role, STREAMERS category with guide, calendar, events, cards and the streamer lounge forum). See [Streamer Hub](STREAMER_HUB.md).
 - `/lfg default-title`, `/lfg default-reminder` — Server defaults for new events.
 - `/lfg cleanup`, `/lfg convert-schedule` — Administrator: review retained chats of deleted events; review an imported recurring schedule.

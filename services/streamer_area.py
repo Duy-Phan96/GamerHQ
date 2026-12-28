@@ -28,6 +28,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import time
 
 import discord
 
@@ -307,9 +308,12 @@ def _voice(guild, which):
     return found.mention if found else f'**{streamer_voice.CHANNELS[name]}**'
 
 
+INVITE_LINE = '- 🔗 **Your own invite link** for your stream or bio.\n'
+
+
 def guide_text(guild):
     """What streamers get, how to start and, once possible, more reach (owner 2026-12-24)."""
-    from services import streamer_reach
+    from services import streamer_invites, streamer_reach
     from services.welcome_post import link
     return (f'{GUIDE_HEADER}\n\n'
             'Good to have you here! GamerHQ connects you with players and other streamers. '
@@ -325,6 +329,7 @@ def guide_text(guild):
             'visible to every member.\n'
             f'- 🔊 **Streamer voice:** meet in {_voice(guild, "LOUNGE")} or open a room with {_voice(guild, "CREATE")}. '
             'Only streamers and staff can see them.\n'
+            + (INVITE_LINE if streamer_invites.is_enabled(guild) else '') +
             '- 🤝 **Collab partners:** find streamers of a similar size for a joint project of 1 to 4 weeks.\n'
             f'- 💬 **A place to talk shop:** setup, tools and growth in {_at(guild, LOUNGE)}, only for streamers '
             'and staff.\n\n'
@@ -401,8 +406,9 @@ def _guide_posted_key(guild):
 
 
 def _guide_view(guild):
-    from services import streamer_reach
-    return StreamerGuideView(website=website_consent.offered(guild), reach=bool(streamer_reach.options()))
+    from services import streamer_invites, streamer_reach
+    return StreamerGuideView(website=website_consent.offered(guild), reach=bool(streamer_reach.options()),
+                             invite=streamer_invites.is_enabled(guild))
 
 
 def _guide_fingerprint(guild):
@@ -606,8 +612,10 @@ class LoungeView(discord.ui.View):
 
 
 class StreamerGuideView(discord.ui.View):
-    def __init__(self, website=True, reach=True):
+    def __init__(self, website=True, reach=True, invite=True):
         super().__init__(timeout=None)
+        if not invite:
+            self.remove_item(self.invite_link)
         if not website:
             self.remove_item(self.website)
         if not reach:
@@ -644,6 +652,11 @@ class StreamerGuideView(discord.ui.View):
     async def featured(self, interaction, button):
         from services.streamer_reach import open_form
         await open_form(interaction)
+
+    @discord.ui.button(label='My Invite Link', emoji='🔗', custom_id='gamerhq:streamer:invite')
+    async def invite_link(self, interaction, button):
+        from services.streamer_invites import open_link
+        await open_link(interaction, time.time())
 
     @discord.ui.button(label='Card on Website', emoji='🌐', custom_id='gamerhq:streamer:website')
     async def website(self, interaction, button):
