@@ -19,6 +19,7 @@ from services.server_service import upsert_fixed_message
 SKILL = "event-manager"
 CHANNEL = "streamer-calendar"  # Logical key of #streamer-schedule.
 HEADER = "# 📅 Streamer Schedule"
+LIMIT = 1990
 OLD_HEADER = "# 📅 Streamer Calendar"  # Until 2026-12-22.
 
 
@@ -47,7 +48,7 @@ def slots(guild, cards):
                   key=lambda card: (card.start_at, card.event_id))
 
 
-def render(guild, slot_cards, *, links=None, guide=None):
+def render(guild, slot_cards, *, links=None, guide=None, applications="the applications board"):
     from services.event_languages import flags
     links = links or {}
     lines = [HEADER, "",
@@ -56,7 +57,12 @@ def render(guild, slot_cards, *, links=None, guide=None):
     if not slot_cards:
         lines.append("No streamer slots yet. Check back soon.")
     weekdays = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-    for card in slot_cards[:20]:
+    footer = ["", f"**Want to stream here?** Press **Apply as Streamer** in {applications}. Streamers request "
+              "their slot in " + (guide.mention if guide else "the streamer guide") + "."]
+    # Whole lines only: cutting the text would break a Join link and drop the footer.
+    room = LIMIT - len("\n".join(lines + footer)) - 60
+    shown = 0
+    for card in slot_cards:
         day = weekdays[datetime.fromtimestamp(card.start_at, tz=_tz()).weekday()]
         title = discord.utils.escape_markdown(discord.utils.escape_mentions(card.title))[:80]
         game = discord.utils.escape_markdown(discord.utils.escape_mentions(card.game or ""))[:60]
@@ -67,10 +73,14 @@ def render(guild, slot_cards, *, links=None, guide=None):
                 + f"\n↳ next <t:{card.start_at}:R>, {repeat}")
         if card.event_id in links:
             line += f" · [Join]({links[card.event_id]})"
+        if len(line) + 1 > room:
+            break
+        room -= len(line) + 1
+        shown += 1
         lines.append(line)
-    lines += ["", "**Want to stream here?** Apply as Streamer on the applications board. Streamers request "
-              "their slot in " + (guide.mention if guide else "the streamer lounge") + "."]
-    return "\n".join(lines)[:1990]
+    if shown < len(slot_cards):
+        lines.append(f"… and {len(slot_cards) - shown} more")
+    return "\n".join(lines + footer)
 
 
 def _tz():
@@ -102,15 +112,17 @@ async def sync(runtime, guild):
         return None
     snapshot = await runtime.call_management(guild_id=guild.id, skill_id=SKILL,
                                              contract_id="event-manager.list.v1", payload={})
-    from services.streamer_area import forum
-    guide = forum(guild)
+    from services import streamer_area
+    # The request button is in #streamer-guide; the lounge is only the fallback without it.
+    guide = streamer_area.channel(guild, streamer_area.GUIDE) or streamer_area.forum(guild)
     try:
         links = card_links(guild)
     except Exception:
         links = {}
     from services.event_languages import attach
+    from services.welcome_post import link
     slot_cards = [attach(guild.id, card) for card in slots(guild, cards.project(snapshot))]
-    content = render(guild, slot_cards, links=links, guide=guide)
+    content = render(guild, slot_cards, links=links, guide=guide, applications=link(guild, "applications"))
     stamp = hashlib.sha256(f"{target.id}:{content}".encode()).hexdigest()
     if db.get_setting(digest_key(guild.id)) == stamp and db.get_setting(message_key(guild.id)):
         return "UNCHANGED"

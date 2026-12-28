@@ -17,7 +17,7 @@ by the Staging rollback check below.
 - **Recurring is encouraged.** The form recommends *Weekly*; *Every two weeks*,
   *Monthly* and *One-time* remain selectable.
 - **Streamers fill in the same form** (titled *Request a Streamer Slot* for the
-  🎥 Streamer role). After creation an administrator hands the event to the
+  🎥 Streamer role). After creation the event team hands the event to the
   streamer with **Assign Organizer**. See [Streamer Hub](STREAMER_HUB.md).
 
 ## Member flow
@@ -103,7 +103,7 @@ Never delete, convert or abandon request records to make a rollback pass.
   **Claim Request**, **Create Event** (prefilled builder, requester as member),
   **Close Request**. Admin and Event Manager still create events directly.
 - Streamer role: form is titled *Request a Streamer Slot*; after creation an
-  admin uses **Assign Organizer**; the event appears in `#streamer-schedule`; the
+  Event Manager or admin uses **Assign Organizer**; the event appears in `#streamer-schedule`; the
   streamer can manage it under **My Events → Official Events**.
 - Another member cannot see or use the request; removing the Event Manager role
   removes access; restart keeps channel and pin.

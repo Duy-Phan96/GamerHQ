@@ -73,7 +73,7 @@ class OrganizerPicker(EventView):
         self.add_item(select)
 
     def content(self):
-        return "# Assign Organizer\nChoose a current Event Manager or administrator who is already an event member. No membership or role is granted."
+        return "# Assign Organizer\nChoose a streamer, Event Manager or administrator who is already an event member. No membership or role is granted."
 
 
 class OrganizerConfirm(EventView):

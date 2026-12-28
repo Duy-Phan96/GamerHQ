@@ -44,7 +44,7 @@ manages `#streamer-guide`.
 3. An Event Manager or admin presses **Create Event** in that chat. The builder
    opens prefilled (requester as member, *Official Event* type). The team sets
    weekday and time and creates it.
-4. An administrator opens the event and uses **Assign Organizer** to hand it to the
+4. An Event Manager or administrator opens the event and uses **Assign Organizer** to hand it to the
    streamer. Streamer role holders are eligible official organizers
    (`hosts/gamerhq/management_actor_authority.py`); the streamer then manages the
    event under **My Events → Official Events**. Streamers cannot create events

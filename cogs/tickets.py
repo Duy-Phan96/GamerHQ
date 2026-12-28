@@ -527,7 +527,7 @@ class TicketActions(SafeView):
                 'name': item['subject'], 'game': data['game'], 'description': description[:1000],
                 'members': [item['creator_discord_id']], 'official': True})
             await interaction.followup.send(
-                ('Requester added as event member. After creating, an administrator opens the event and uses '
+                ('Requester added as event member. After creating, open the event and use '
                  '**Assign Organizer** to hand it to the streamer.')
                 if streamer else 'Requester added as event member.', ephemeral=True)
         except Exception as error:
