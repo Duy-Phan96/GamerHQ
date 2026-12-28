@@ -72,6 +72,45 @@ class OfficialEventUITests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(interaction.followup.send.await_args.kwargs["ephemeral"])
 
 
+    async def test_refused_organizer_gets_a_plain_reason(self):
+        from skill_runtime.runtime.management_router import SkillManagementConflictError, SkillManagementError
+        refused = SkillManagementError("Target Skill rejected the management request.")
+        state = {"id": "raid", "official": True, "status": "active", "canReassignOfficial": True, "members": ["10", "20"]}
+
+        def person(ident, *, admin=False, bot=False, roles=()):
+            return SimpleNamespace(id=ident, bot=bot, roles=roles, guild=SimpleNamespace(id=1),
+                                   guild_permissions=discord.Permissions(administrator=admin))
+        cases = ((person(30), refused, state, "This player is not an event member."),
+                 (person(20), refused, state, "needs the Event Manager or Streamer role"),
+                 (person(20, admin=True), refused, state, "could not be assigned"),
+                 (person(20, roles=[SimpleNamespace(id=77)]), refused, state, "could not be assigned"),
+                 (person(20), refused, {**state, "canReassignOfficial": False}, "Only an administrator or Event Manager"),
+                 (person(20), SkillManagementConflictError("Target Skill configuration changed."), state, "The event changed."))
+        for member, error, current, expected in cases:
+            with patch.object(event_manager, "call", new=AsyncMock(return_value={"state": current})), \
+                 patch("services.streamer_area.role_id", return_value=77), \
+                 patch.object(event_manager, "is_event_manager", return_value=False):
+                text = await event_official.assignment_problem(self.interaction(), "raid", member, error)
+            self.assertIn(expected, text)
+            self.assertNotIn("Target Skill", text)
+
+    async def test_organizer_confirm_reports_a_lost_role_without_saving(self):
+        from skill_runtime.runtime.management_router import SkillManagementError
+        actor = self.interaction()
+        cog = SimpleNamespace(finish=AsyncMock())
+        member = SimpleNamespace(id=20, bot=False, roles=[], guild=SimpleNamespace(id=1), guild_permissions=discord.Permissions.none())
+        view = event_official.OrganizerConfirm(cog, actor, {"eventId": "raid", "revision": 1, "organizerId": "20"},
+                                               {"currentOrganizerId": "10", "organizerId": "20"}, member)
+        state = {"official": True, "status": "active", "canReassignOfficial": True, "members": ["20"]}
+        with patch.object(event_manager, "call", new=AsyncMock(side_effect=[SkillManagementError("Target Skill failed."),
+                                                                            {"state": state}])) as api, \
+             patch("services.streamer_area.role_id", return_value=77), \
+             patch.object(event_manager, "is_event_manager", return_value=False):
+            await view.confirm.callback(actor)
+        self.assertEqual([row.args[1] for row in api.await_args_list], ["official-reassign-preview", "get"])
+        self.assertIn("Event Manager or Streamer role", actor.followup.send.await_args.args[0])
+        cog.finish.assert_not_awaited()
+
     async def test_official_and_application_controls_coexist(self):
         draft = {"name": "Raid", "startDate": "2030-01-01", "localTime": "19:00",
                  "timezone": "UTC", "kind": "once", "maxPlayers": 5, "visibility": "public"}

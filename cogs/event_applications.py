@@ -111,8 +111,7 @@ class AnswerModal(discord.ui.Modal):
         if not await self.view.interaction_check(interaction):
             return
         self.view.answers = {key: str(control) for key, control in self.inputs if str(control).strip()}
-        self.view.reviewed = None
-        self.view.confirm.disabled = True
+        self.view.refresh_submit()
         await interaction.response.edit_message(content=self.view.content(), embed=self.view.embed(), view=self.view,
             allowed_mentions=discord.AllowedMentions.none())
 
@@ -125,59 +124,48 @@ class ApplicationDraft(PrivateApplicationView):
         super().__init__(cog, interaction)
         self.event_id, self.name = preview["eventId"], preview["name"]
         self.event_revision, self.questions = preview["eventRevision"], preview["questions"]
-        self.answers, self.reviewed = {}, None
+        self.answers = {}
         self.request_id = secrets.token_hex(16)
         self.fill.disabled = not self.questions
-        self.confirm.disabled = True
+        self.refresh_submit()
+
+    def ready(self):
+        return all(self.answers.get(question["id"]) for question in self.questions if question["required"])
+
+    def refresh_submit(self):
+        self.submit.disabled = not self.ready()
 
     def content(self):
         return ("# Event Application\nYour answers are visible only to you and the current event host. "
-                "Do not include sensitive personal information. Nothing is submitted until Confirm.")
+                "Do not include sensitive personal information. Nothing is sent until **Submit Application**.")
 
     def embed(self):
         return details_embed(self.name, self.questions, self.answers,
-            description=("Reviewed. Confirm to submit." if self.reviewed is not None
-                         else "Answer the questions, then preview." if self.questions
-                         else "No questions required. Preview before confirming."))
+            description=("No questions required." if not self.questions
+                         else "Check your answers, then submit." if self.ready()
+                         else "Answer the questions first."))
 
     @discord.ui.button(label="Answer Questions", row=0)
     async def fill(self, interaction, button):
         if await self.interaction_check(interaction) and self.questions:
             await interaction.response.send_modal(AnswerModal(self))
 
-    @discord.ui.button(label="Preview", row=0)
-    async def preview(self, interaction, button):
+    @discord.ui.button(label="Submit Application", style=discord.ButtonStyle.success, row=0)
+    async def submit(self, interaction, button):
         if not await self.interaction_check(interaction):
             return
-        self.busy = True
-        self.reviewed = None
-        self.confirm.disabled = True
-        await interaction.response.defer(ephemeral=True)
-        try:
-            result = await api(interaction, "application-preview", {"eventId": self.event_id, "answers": dict(self.answers)})
-            if result["eventRevision"] != self.event_revision or result["questions"] != self.questions:
-                raise ManagementConflictError("The event changed. Reopen the application and review the current questions.")
-            self.answers = dict(result["answers"])
-            self.reviewed = dict(self.answers)
-            self.confirm.disabled = False
-            await interaction.edit_original_response(content=self.content(), embed=self.embed(), view=self,
-                allowed_mentions=discord.AllowedMentions.none())
-        except ERRORS as error:
-            await self.fail(interaction, error)
-        finally:
-            self.busy = False
-
-    @discord.ui.button(label="Confirm", style=discord.ButtonStyle.success, row=1)
-    async def confirm(self, interaction, button):
-        if not await self.interaction_check(interaction):
-            return
-        if self.reviewed is None or self.reviewed != self.answers:
-            return await interaction.response.send_message("Preview your current answers before confirming.", ephemeral=True)
+        if not self.ready():
+            return await interaction.response.send_message("Answer the required questions first.", ephemeral=True)
         self.busy = True
         await interaction.response.defer(ephemeral=True)
         try:
+            # The Skill checks the answers against the current questions first; a
+            # changed event stops here and nothing is submitted.
+            checked = await api(interaction, "application-preview", {"eventId": self.event_id, "answers": dict(self.answers)})
+            if checked["eventRevision"] != self.event_revision or checked["questions"] != self.questions:
+                raise ManagementConflictError("The event changed. Reopen the application and answer the current questions.")
             result = await api(interaction, "application-submit", {"eventId": self.event_id,
-                "eventRevision": self.event_revision, "requestId": self.request_id, "answers": dict(self.reviewed)})
+                "eventRevision": self.event_revision, "requestId": self.request_id, "answers": dict(checked["answers"])})
             self.stop()
             await interaction.edit_original_response(content=f"Application: {status_text(result)}. Open My Events → Applications to check your status.",
                 embed=None, view=None, allowed_mentions=discord.AllowedMentions.none())
@@ -186,7 +174,7 @@ class ApplicationDraft(PrivateApplicationView):
         finally:
             self.busy = False
 
-    @discord.ui.button(label="Cancel", row=1)
+    @discord.ui.button(label="Cancel", row=0)
     async def cancel(self, interaction, button):
         if await self.interaction_check(interaction):
             self.stop()
