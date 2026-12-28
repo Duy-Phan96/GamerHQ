@@ -143,7 +143,8 @@ class TeamApplicationModal(discord.ui.Modal):
         self.motivation = discord.ui.TextInput(label='Why would you like to join the team?',
             style=discord.TextStyle.paragraph, max_length=250, default=answers[0] if answers else None,
             placeholder='Visible to authorized staff; no sensitive details.')
-        self.contribution = discord.ui.TextInput(label=question,
+        form_label, hint = tickets.APPLICATION_FORM.get(kind, (question, None))
+        self.contribution = discord.ui.TextInput(label=form_label, placeholder=hint,
             style=discord.TextStyle.paragraph, max_length=250, default=answers[1] if answers else None)
         self.add_item(self.motivation)
         self.add_item(self.contribution)

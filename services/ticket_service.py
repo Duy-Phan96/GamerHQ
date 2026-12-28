@@ -41,6 +41,12 @@ TEAM_APPLICATIONS = {
     'COMMENTATOR_APPLICATION': ('Commentator', 'Which games would you like to cast?'),
     'STREAMER_APPLICATION': ('Streamer', 'Where do you stream (link) and what do you play with your community?'),
 }
+# Discord refuses form labels over 45 characters. The question itself separates the saved
+# answers, so it stays as it is and a long one gets its own label and placeholder here.
+APPLICATION_FORM = {
+    'STREAMER_APPLICATION': ('Where do you stream and what do you play?',
+                             'Link to your channel, and the games you play with your community'),
+}
 TICKET_TYPES.update({kind: label + ' Application' for kind, (label, _) in TEAM_APPLICATIONS.items()})
 EVENT_REQUEST = 'EVENT_REQUEST'
 # The existing support/offer flows use this set. Typed event requests and
