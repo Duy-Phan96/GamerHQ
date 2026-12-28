@@ -142,6 +142,9 @@ permissions. The future moderator role must not carry Administrator, Manage
 Server or Manage Roles; no automatic Kick/Ban or unrelated private-area grants.
 Official-event actions must be separately authorized by the Skill.
 
+Each new application mentions the server owner once in the private `#ticket-logs`, with the
+ticket link and without the answers. Everyone else is never mentioned there.
+
 Application acceptance/decline is owner-only and separately confirmed; the
 applicant alone may withdraw an undecided open application. Decisions persist
 in the existing private ticket audit and do not assign a role, close the
