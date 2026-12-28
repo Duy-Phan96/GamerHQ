@@ -84,6 +84,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Game name on event cards** links to the official website of the game (owner 2026-12-28, [details](LFG_EVENTS.md); Staging check open).
 - **Monster Hunt adventures**, bot joins `#counting` more often, new daily (#925, Staging check open).
 
 Bot side live, open in the website and app projects: Top 100 Legends in the app.
