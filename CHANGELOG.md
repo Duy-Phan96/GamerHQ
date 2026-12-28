@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Event applications with one click less** (#905): after the answers, **Submit Application** sends them directly; the separate Preview step is gone. The answers stay visible for a last look, and the check for changed questions, answers and free places still runs before anything is saved.
+- **Assign Organizer explains itself** (#905): if the chosen player is not an event member or lacks the needed role, the screen says so instead of showing an internal error.
 - **Streamer Schedule names the right day** (found on Staging 2026-12-28): a slot that repeats on Wednesdays but starts on a Tuesday was listed as "Tuesday, every week". It now shows its repeat days. Host-only, no database migration.
 
 ## [1.0.0-beta.2-rc70] - 2026-12-28

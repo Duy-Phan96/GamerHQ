@@ -7,7 +7,7 @@ import discord
 import pytest
 
 from cogs.event_applications import (
-    APPLICATION_CONTRACTS, ApplicationDraft, ApplicationStatus, MyApplicationsEntry,
+    APPLICATION_CONTRACTS, AnswerModal, ApplicationDraft, ApplicationStatus, MyApplicationsEntry,
     ReviewApplications, editor_policy, supports_applications,
 )
 from cogs.event_attendance import InvitationView
@@ -124,38 +124,47 @@ class EventApplicationsHostTests(unittest.IsolatedAsyncioTestCase):
         assert actor.followup.send.await_args.kwargs["view"].event_id == EVENT_ID
 
 
-    async def test_application_requires_preview_and_trusted_actor_guild(self):
+    async def test_application_submits_directly_after_required_answers(self):
         actor = interaction(20)
         view = ApplicationDraft(None, actor, PREVIEW)
-        assert view.confirm.disabled
+        assert [item.label for item in view.children] == ["Answer Questions", "Submit Application", "Cancel"]
+        assert view.submit.disabled
         with patch("cogs.event_manager.call", AsyncMock()) as api:
-            await view.confirm.callback(actor)
-            await view.preview.callback(interaction(21))
-            await view.preview.callback(interaction(20, guild_id=2))
+            await view.submit.callback(actor)
+            await view.submit.callback(interaction(21))
+            await view.submit.callback(interaction(20, guild_id=2))
             api.assert_not_awaited()
-        view.answers = {"rank": "Gold"}
-        with patch("cogs.event_manager.call", AsyncMock(side_effect=[{**PREVIEW, "answers": view.answers}, PENDING])) as api:
-            await view.preview.callback(actor)
-            assert not view.confirm.disabled
-            await view.confirm.callback(actor)
-            assert api.await_args_list[1].args[1] == "application-submit"
+        modal = AnswerModal(view)
+        modal.inputs[0][1]._value = "Gold"
+        await modal.on_submit(actor)
+        assert not view.submit.disabled
+        assert "Gold" in actor.response.edit_message.await_args.kwargs["embed"].fields[0].value
+        with patch("cogs.event_manager.call", AsyncMock(side_effect=[{**PREVIEW, "answers": {"rank": "Gold"}}, PENDING])) as api:
+            await view.submit.callback(actor)
+            assert [item.args[1] for item in api.await_args_list] == ["application-preview", "application-submit"]
             assert api.await_args_list[1].args[2] == {"eventId": EVENT_ID, "eventRevision": 7,
                 "requestId": view.request_id, "answers": {"rank": "Gold"}}
             assert actor.edit_original_response.await_args.kwargs["embed"] is None
-            await view.confirm.callback(actor)
+            await view.submit.callback(actor)
             assert api.await_count == 2
 
 
-    async def test_stale_preview_and_cancel_do_not_write(self):
+    async def test_application_without_required_questions_can_be_sent_at_once(self):
+        optional = {**QUESTION, "required": False}
+        assert not ApplicationDraft(None, interaction(20), {**PREVIEW, "questions": [optional]}).submit.disabled
+        empty = ApplicationDraft(None, interaction(20), {**PREVIEW, "questions": []})
+        assert empty.fill.disabled and not empty.submit.disabled
+
+
+    async def test_changed_event_and_cancel_do_not_submit(self):
         actor = interaction(20)
         view = ApplicationDraft(None, actor, PREVIEW)
         view.answers = {"rank": "Gold"}
         with patch("cogs.event_manager.call", AsyncMock(return_value={**PREVIEW, "eventRevision": 8, "answers": view.answers})) as api:
-            await view.preview.callback(actor)
-            assert view.confirm.disabled
-            await view.confirm.callback(actor)
+            await view.submit.callback(actor)
             await view.cancel.callback(actor)
             assert [item.args[1] for item in api.await_args_list] == ["application-preview"]
+        assert "The event changed" in actor.followup.send.await_args.args[0]
 
 
     async def test_owner_review_requires_explicit_confirmation_and_fresh_revision(self):
