@@ -14,6 +14,7 @@ buttons call, not by simulating clicks.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -32,6 +33,7 @@ PASS, WARN, FAIL, SKIP = "PASS", "WARN", "FAIL", "SKIP"
 ICONS = {PASS: "✅", WARN: "⚠️", FAIL: "❌", SKIP: "➖"}
 REQUIRED_SKILLS = ("progression", "event-manager")
 MAX_TEST_MEMBERS = 5
+SETTLE_SECONDS = 30
 LOCK = Path(__file__).resolve().parents[1] / "requirements-skills.lock"
 WHEEL = re.compile(r"/([A-Za-z0-9_.]+)-(\d+(?:\.\d+)*(?:[a-z]+\d*)?)-py3-none-any\.whl")
 
@@ -411,6 +413,10 @@ async def after_deploy(guild, bot):
     from release_info import get_commit, get_version
     from services.server_log_service import emit
     checks = await run(guild, bot, messages=True)
+    if any(check.area == "Skills" and check.state == FAIL for check in checks):
+        # Event areas synchronize right after a start; only a Skill that stays unhealthy is a finding.
+        await asyncio.sleep(SETTLE_SECONDS)
+        checks = await run(guild, bot, messages=True)
     save(checks, guild_id=guild.id)
     total = counts(checks)
     title = ("🧪 Self-Test passed" if not total[FAIL] else f"🧪 Self-Test: {total[FAIL]} failed")

@@ -63,6 +63,17 @@ class MenuTests(unittest.IsolatedAsyncioTestCase):
                                      is_done=lambda: False),
             followup=SimpleNamespace(send=AsyncMock()), edit_original_response=AsyncMock())
 
+    async def test_same_points_take_one_line_with_their_number(self):
+        from cogs.server_management import ManageAreaView
+        self.interaction()
+        unknown = [Finding(f'Unknown thing {n}', 'MANUAL_REVIEW', 'x') for n in range(4)]
+        area_status.remember(self.guild.id, [DATABASE, *unknown])
+        text = ManageAreaView(self.guild, 42, ('Server & Structure', 'Intro', ())).text()
+        self.assertIn('**4 to review**', text)
+        self.assertEqual(text.count('Additional diagnostic finding'), 1)
+        self.assertIn('(4×)', text)
+        self.assertNotIn('more', text)
+
     async def test_menu_opens_first_and_gets_the_status_afterwards(self):
         from cogs.server_management import MANAGE_AREAS, ManageAreaView, open_manage
         interaction = self.interaction()

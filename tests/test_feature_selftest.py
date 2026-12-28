@@ -219,6 +219,21 @@ class FeatureChannelTests(Storage):
             self.assertEqual(states["Monster Hunt"], "SKIP")
 
 
+class SettlingTests(Storage):
+    async def test_a_skill_that_recovers_after_the_start_is_not_reported(self):
+        waiting = [selftest.Check("Skills", "event-manager", "FAIL", "degraded")]
+        healthy = [selftest.Check("Skills", "event-manager", "PASS", "ok")]
+        for results, runs, title in (([waiting, healthy], 2, "🧪 Self-Test passed"),
+                                     ([waiting, waiting], 2, "🧪 Self-Test: 1 failed"),
+                                     ([healthy], 1, "🧪 Self-Test passed")):
+            with patch.object(selftest, "run", AsyncMock(side_effect=results)) as run, \
+                 patch.object(selftest.asyncio, "sleep", AsyncMock()), patch.object(selftest, "save"), \
+                 patch("services.server_log_service.emit", AsyncMock()) as emit:
+                await selftest.after_deploy(SimpleNamespace(id=1), None)
+            self.assertEqual(run.await_count, runs)
+            self.assertEqual(emit.await_args.args[2], title)
+
+
 class AccountsModalTests(Storage):
     async def test_only_owner_can_store_test_accounts(self):
         from cogs.server_management import SelfTestAccountsModal

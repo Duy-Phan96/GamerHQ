@@ -1,6 +1,7 @@
 """Friendly entry points over the existing reviewed server operations."""
 import logging
 import uuid
+from collections import Counter
 from copy import deepcopy
 from types import SimpleNamespace
 
@@ -378,9 +379,14 @@ class ManageAreaView(Menu):
             lines.append('')
             if status.open_points:
                 lines.append(f'{status.icon} **{len(status.open_points)} to review**')
-                lines.extend(f'• **{title}**: {step}' for title, step in status.open_points[:3])
-                if len(status.open_points) > 3:
-                    lines.append(f'• … and {len(status.open_points) - 3} more')
+                # Unknown findings share one text; show it once with its number.
+                grouped = Counter(status.open_points)
+                shown = list(grouped.items())[:3]
+                lines.extend(f'• **{title}**{f" ({count}×)" if count > 1 else ""}: {step}'
+                             for (title, step), count in shown)
+                rest = len(status.open_points) - sum(count for _, count in shown)
+                if rest:
+                    lines.append(f'• … and {rest} more')
                 lines.append('All details: **Server & Structure** → **Server Check**.')
             else:
                 lines.append('✅ The Server Check found nothing to do here.')
