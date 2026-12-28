@@ -233,7 +233,7 @@ GamerHQ is the first/reference customer and gaming community, not the boundary o
 | **Website (future)** | Public portal / management experience for server owners and gaming communities | Separate web project; no production web feature commitment here |
 | **Mobile app (future)** | Companion experience if member demand and contracts justify it | Separate future project; not a dependency for current launch |
 
-Cross-project requests follow the [repository ownership and handoff contract](REPOSITORY_OWNERSHIP_AND_HANDOFFS.md) and existing GitHub handoff queue. Do not merge independent roadmaps into one mega-PR or central context thread.
+Cross-project requests follow the [repository ownership and handoff contract](REPOSITORY_OWNERSHIP_AND_HANDOFFS.md) and the [shared queue](../../AGENTS.md#cross-project-handoffs). Do not merge independent roadmaps into one mega-PR or central context thread.
 
 ## Existing server/environment contract
 
@@ -256,7 +256,7 @@ A mirror means **functional/configuration parity**, not identical Discord snowfl
 - Use authenticated **read-only** bot/Host inventory and existing `/server health`, Games administration, setup/permissions and release-snapshot tools; prefer automation and redacted evidence to Computer Use.
 - Capture desired vs observed categories, managed messages, game roles, games visible/hidden, canonical game channels, permissions, linked resource IDs, LFG/event/voice destinations, Staff/Support visibility and unresolved setup journals.
 - Record each feature as `PASS`, `PARTIAL`, `BUG`, `NOT_CONFIGURED` or `UNVERIFIED` with issue links, owner, severity and reproduction. Never infer a Production state from Staging alone.
-- Inventory existing GitHub Issues and the `[HANDOFF QUEUE]` before opening duplicates.
+- Inventory existing GitHub Issues and the [shared queue](../../AGENTS.md#cross-project-handoffs) before opening duplicates.
 
 **Gate:** baseline evidence published to a normal development PR/issue, no production writes and no accidentally copied secrets or member data.
 

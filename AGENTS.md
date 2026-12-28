@@ -95,16 +95,16 @@ Apply this policy to Host, Skills, Web and future platform components. See
 - The owner retains release and integration approval under the existing rules. Coordinate responsibility per release, not by chat title; no competing live operations. Existing active release checkpoints and assigned responsibilities remain intact until explicitly resolved by the owner at a safe checkpoint.
 - Use the normal protected PR and release workflow, exact-head CI and environment-specific acceptance. Preserve all security, backup, rollback, privacy, permissions, tool safety and release gates, including documented blocked operations. This organizational change does not authorize any previously blocked operation, grant additional permissions, or change any frozen candidate.
 
-## Cross-project handoff queue
-- GitHub Issues in `Duy-Phan96/GamerHQ` are the durable queue for shared worker tasks and requests originating in gamerhq-web, external Skills or other repositories.
-- Queue issues use the title prefix `[HANDOFF QUEUE]`, include a priority such as `[P0]`–`[P3]`, and record the source repository, problem, requested public outcome, acceptance criteria, compatibility/security constraints and release impact.
-- At the start of every new work session, and whenever the owner says `weiter` or asks for the next task, inspect open `[HANDOFF QUEUE]` issues before inventing or selecting new work.
-- Do not interrupt an active coherent workstream merely because a new queue item appears. Respect priority, dependencies and safe checkpoints. P0 incidents/release blockers may supersede normal work; otherwise leave the item queued.
-- Search existing open and recently closed queue issues before creating another one. Update the existing item when it represents the same outcome.
-- When work starts, add a queue comment with `STATUS: IN PROGRESS` plus the branch/PR. Use `STATUS: BLOCKED` with the exact dependency when applicable. When accepted, add the final commit/release evidence and close the issue.
-- A prompt in another ChatGPT conversation is not the durable source of truth by itself. The corresponding GitHub queue issue is authoritative for cross-project scheduling and must be checked without requiring the owner to paste the prompt again.
-- If GitHub write access is unavailable, return the complete handoff prompt and state clearly that it was **not queued**. Never imply that another project was notified when no queue record exists.
-- A queue item never bypasses repository ownership, review, CI, release or production rules. It authorizes scheduling, not automatic implementation or deployment.
+## Cross-project handoffs
+- Handoffs between GamerHQ projects live in one queue: the issues of the private repository [`Duy-Phan96/gamerhq-zentrale`](https://github.com/Duy-Phan96/gamerhq-zentrale) (owner decision 2026-12-28). It replaces the former `[HANDOFF QUEUE]` issues in this repository; do not create new ones here.
+- At the start of every new work session, and whenever the owner says `weiter` or asks for the next task, read `PRIORITAETEN.md` and `REGELN.md` there, then its open issues with the label `an:entwicklung`, before inventing or selecting new work.
+- Need something from another project: search open and recently closed issues there first, then open one with that project's label `an:<project>`. State the source, what, why, how to tell it is done and by when.
+- Work that stays inside this project (bot, Skills, interfaces, releases) remains an ordinary issue or PR in this repository or the Skill's own repository.
+- **This repository is public, the queue is private.** Never copy its content here; a bare link is enough.
+- Do not interrupt an active coherent workstream merely because a new item appears. Respect priority, dependencies and safe checkpoints; P0 incidents and release blockers may supersede normal work.
+- When work starts, comment with the branch or PR and set the label `in-arbeit`; use `blockiert` with the exact dependency when applicable. When accepted, add the final commit or release evidence and close the issue.
+- If the queue is not accessible, return the complete handoff text and state clearly that it was **not queued**. Never imply that another project was notified when no issue exists.
+- A handoff never bypasses repository ownership, review, CI, release or production rules, and it is not the owner's approval. It authorizes scheduling, not automatic implementation or deployment.
 
 ## Validation and handoff
 - Run relevant offline tests for behavior changes; add regression coverage for bugs, authorization, retries and persistence where affected.
