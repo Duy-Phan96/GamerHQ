@@ -3401,10 +3401,12 @@ class SelfTestView(Menu):
         return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id
 
     async def render(self, bot):
-        from services import feature_selftest
+        from services import feature_selftest, selftest_journeys
         checks = await feature_selftest.run(self.guild, bot, messages=True)
         feature_selftest.save(checks, guild_id=self.guild.id)
-        return ('# 🧪 GamerHQ Self-Test\nRead-only. Nothing was changed.\n'
+        note = ('Staging: one test event was created and deleted again.' if selftest_journeys.allowed(bot)
+                else 'Read-only. Nothing was changed.')
+        return (f'# 🧪 GamerHQ Self-Test\n{note}\n'
                 + feature_selftest.report(checks, limit=1700))[:1990]
 
     async def again(self, interaction):

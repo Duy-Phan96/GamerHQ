@@ -13,7 +13,7 @@ only reviews one report.
   that its buttons call, for configured **test accounts** (Discord user IDs, not
   secrets). UI callbacks stay covered by the offline tests with Discord fakes.
 
-## Stage 1 — read-only self-test (this change)
+## Stage 1 — read-only self-test
 
 `services/feature_selftest.py`, owner-only under `/server dev` → **Self-Test**,
 and automatically once per version + commit at startup (so after every
@@ -43,9 +43,19 @@ counts as not running, which used to produce a false "2 failed" at each start. I
 unhealthy, the run is repeated once after 30 seconds, because event areas
 synchronize right after a start.
 
-## Stage 2 — active journeys (next)
+## Stage 2 — active journeys (Staging only)
 
-The bot runs the service paths behind the buttons for the test accounts and
-cleans up afterwards: e.g. award test XP and verify rank change, publish and
-withdraw a membercard, Say Thanks between two test accounts. Each journey must
-be Staging-only, idempotent and leave no public trace.
+`services/selftest_journeys.py` runs the operations behind the buttons for the
+first test account and cleans up afterwards. It runs in the same Self-Test, after
+the checks above, and only if the Skills are healthy.
+
+Safety: journeys need the protected Staging tenant binding (`bot.guild_routes`),
+which refuses the Production bot and server. Production stays read-only.
+
+| Journey | What runs |
+| --- | --- |
+| Event | Creates a private recurring event with a last date (no chat, voice or reminder, so nothing appears in Discord), checks host and sessions, changes the player limit, deletes it. Leftovers of an interrupted run are removed first |
+
+Not automated on purpose: awarding XP and Say Thanks cannot be taken back in
+Progression, and publishing a membercard would show up for members. They stay
+covered by the offline tests.
