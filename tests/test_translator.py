@@ -147,7 +147,7 @@ class Base(unittest.IsolatedAsyncioTestCase):
     def make_guild(self, ident):
         role = Role(ident)
         guild = SimpleNamespace(id=ident, default_role=role, me=Role(99, 'GamerHQ'), roles=[role], categories=[],
-                                owner_id=42)
+                                owner_id=42, onboarding=AsyncMock(return_value=SimpleNamespace(enabled=False)))
         guild.text_channels = [Channel(guild), Channel(guild, 61, 'other')]
         guild.get_channel = lambda cid: next((c for c in guild.text_channels if c.id == cid), None)
         return guild
@@ -498,6 +498,26 @@ class ManagementTests(Base):
         interaction = self.interaction(member_id=42)
         await self.view(channelId=None).review_new(interaction)
         self.assertEqual(interaction.shown['view'].channel_id, 70)
+
+    async def test_new_members_get_the_channel_in_their_list(self):
+        state = SimpleNamespace(enabled=True, prompts=[], default_channel_ids={5})
+        self.guild.onboarding = AsyncMock(return_value=state)
+
+        async def write(*, default_channels, **_kwargs):
+            state.default_channel_ids = {channel.id for channel in default_channels}
+        self.guild.edit_onboarding = AsyncMock(side_effect=write)
+        self.assertEqual(await admin.open_channel(self.guild, self.channel, CONFIG), '✅ <#60> is ready.')
+        self.assertEqual(state.default_channel_ids, {5, 60})
+        # Repair Channel writes nothing twice, and a channel nobody can see is left out.
+        await admin.open_channel(self.guild, self.channel, CONFIG)
+        hidden = self.guild.get_channel(61)
+        hidden.rights = discord.Permissions.none()
+        await admin.open_channel(self.guild, hidden, CONFIG)
+        self.guild.edit_onboarding.assert_awaited_once()
+        # Discord refuses: the channel works, and the owner reads what is missing.
+        state.default_channel_ids = {5}
+        self.guild.edit_onboarding = AsyncMock(side_effect=RuntimeError('boom'))
+        self.assertIn('is ready, but it could not be added', await admin.open_channel(self.guild, self.channel, CONFIG))
 
     async def test_somebody_elses_change_is_never_overwritten(self):
         self.runtime.answers['get-config'] = {'config': {**CONFIG, 'revision': 4}}

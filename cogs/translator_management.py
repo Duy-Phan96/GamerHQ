@@ -96,7 +96,8 @@ class TranslatorView(Menu):
             content=(f'# Use {target.mention} for the translator?\n'
                      '• Members can no longer write normal messages there, only with `/say`.\n'
                      '• The bot posts and pins a short explanation.\n'
-                     '• Existing messages stay.\n\nNothing changes until you confirm.'),
+                     '• Existing messages stay.\n'
+                     '• New members get it in their channel list.\n\nNothing changes until you confirm.'),
             view=TranslatorChannelConfirmView(self.guild, self.admin_id, self.config, target.id))
 
     async def review_new(self, interaction):
@@ -106,7 +107,8 @@ class TranslatorView(Menu):
         await interaction.response.edit_message(
             content=(f'# Create #{translator.CHANNEL_NAME}?\n'
                      '• A new channel in COMMUNITY. Members write there only with `/say`.\n'
-                     '• The bot posts and pins a short explanation.\n\nNothing changes until you confirm.'),
+                     '• The bot posts and pins a short explanation.\n'
+                     '• New members get it in their channel list.\n\nNothing changes until you confirm.'),
             view=TranslatorChannelConfirmView(self.guild, self.admin_id, self.config, None))
 
     async def repair(self, interaction):
@@ -146,6 +148,13 @@ async def open_channel(guild, target, config):
     except (discord.HTTPException, ServerMessageError) as error:
         log.warning('Translator channel not finished guild=%s error=%s', guild.id, type(error).__name__)
         return f'⚠️ {target.mention} is not finished. Check the bot permissions and press **Repair Channel**.'
+    # Without this Discord hides the channel from members who join later (onboarding).
+    from services.member_onboarding_service import add_new_default_channels
+    failed = []
+    await add_new_default_channels(guild, [], failed, channels=[target])
+    if failed:
+        return (f'⚠️ {target.mention} is ready, but it could not be added to the default channels for new members. '
+                'Check **Server Settings → Onboarding** and press **Repair Channel**.')
     return f'✅ {target.mention} is ready.'
 
 
