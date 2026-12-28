@@ -41,7 +41,24 @@ class StreamerScheduleTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("every week", text)
         empty = schedule.render(self.guild, [])
         self.assertIn("No streamer slots yet", empty)
-        self.assertLessEqual(len(schedule.render(self.guild, [card(str(i), 60, 10**9 + i) for i in range(40)])), 1990)
+
+    def test_slot_names_the_repeat_day_not_the_day_of_the_first_session(self):
+        # 2027-01-15 is a Friday; the event repeats on Wednesdays.
+        slot = card("a", 60, 1_800_000_000)
+        days = schedule.repeat_days({"events": [{"id": "a", "config": {"weekdays": [2]}}, {"id": "b", "config": {}}]})
+        self.assertIn("**Wednesday · ", schedule.render(self.guild, [slot], days=days))
+        self.assertIn("**Monday + Thursday · ", schedule.render(self.guild, [slot], days={"a": [0, 3]}))
+        self.assertIn("**Friday · ", schedule.render(self.guild, [slot]))
+
+    def test_many_slots_keep_whole_lines_and_the_footer(self):
+        cards = [card(str(i), 60, 10**9 + i, title="T" * 80) for i in range(40)]
+        links = {str(i): "https://discord.com/channels/1350808662276444291/1583153129841492219/1583153129841492219"
+                 for i in range(40)}
+        text = schedule.render(self.guild, cards, links=links, applications="<#7>")
+        self.assertLessEqual(len(text), 1990)
+        self.assertEqual(text.count("[Join]("), text.count("1583153129841492219)"))
+        self.assertIn(f"… and {40 - text.count('[Join](')} more", text)
+        self.assertTrue(text.endswith("in <#7>. Streamers request their slot in the streamer guide."))
 
     async def test_sync_without_channel_does_nothing(self):
         runtime = MagicMock()
@@ -54,7 +71,10 @@ class StreamerScheduleTests(unittest.IsolatedAsyncioTestCase):
     async def test_sync_publishes_once_and_skips_unchanged(self):
         target = MagicMock(spec=discord.TextChannel)
         target.id = 777
-        self.guild.get_channel = {777: target}.get
+        guide = SimpleNamespace(id=778, mention="<#778>")
+        self.guild.text_channels = [target, guide]
+        self.guild.get_channel = {777: target, 778: guide}.get
+        db.set_setting("managed_channel:5150:streamer-guide", "778")
         db.set_setting(schedule.channel_key(self.guild.id), "777")
         db.set_setting(schedule.digest_key(self.guild.id), "")
         runtime = MagicMock()
@@ -71,4 +91,5 @@ class StreamerScheduleTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await schedule.sync(runtime, self.guild), "PUBLISHED")
             self.assertEqual(await schedule.sync(runtime, self.guild), "UNCHANGED")
         publish.assert_awaited_once()
+        self.assertIn("Streamers request their slot in <#778>.", publish.call_args.kwargs["content"])
         self.assertIsInstance(publish.call_args.kwargs["allowed_mentions"], discord.AllowedMentions)

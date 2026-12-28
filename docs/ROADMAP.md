@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-28 · Production `1.0.0-beta.2-rc69` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-28 · Production `1.0.0-beta.2-rc70` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC70 `1.0.0-beta.2-rc70` | 2026-12-28 | **Add Player** puts players into an event directly, without an invitation; **Apply as Streamer** opens its form again; staff: status per area in `/server manage`, Self-Test covers the feature channels | Skill upgrade Event Manager 0.1.16 on RC69; [snapshot](development/RC70_RELEASE_SNAPSHOT.md) |
 | RC69 `1.0.0-beta.2-rc69` | 2026-12-28 | Texts in all DEALS & SHOPPING channels also with a long history, archived PatchBot games come back, Say Thanks achievements in their own group without XP, boost goals with their reason | Host-only on RC68, **Apply Template** and **Review Compact Catalog** needed; [snapshot](development/RC69_RELEASE_SNAPSHOT.md) |
 | RC68 `1.0.0-beta.2-rc68` | 2026-12-26 | DEALS & SHOPPING by topic, **Get Link** and `/roll` for Coin & Dice, a monster hit every hour, number of hidden achievements and a private message for a find, readable event chat descriptions, achievement list for the website | Host-only on RC67, **Apply Template** needed; [snapshot](development/RC68_RELEASE_SNAPSHOT.md) |
 | RC67 `1.0.0-beta.2-rc67` | 2026-12-25 | Clearer `#event-calendar` with a **Details** button per event; event chats accept a readable description (written by the next release) | Host-only on RC66; [snapshot](development/RC67_RELEASE_SNAPSHOT.md) |
@@ -78,7 +79,7 @@ with others, events/LFG, first game, boosting).
 | Package | Feature | Issue / PR | State | Next step |
 | --- | --- | --- | --- | --- |
 | Tooling | Feature self-test stage 2: active journeys for test accounts | — | Planned | After Events V2 |
-| UX | **Admin UX simplification** steps 3 and 4: status per area in `/server manage`, old repair panel removed ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | #899 | In develop | Short Staging look at `/server manage` |
+| UX | **Admin UX simplification** steps 3 and 4: status per area in `/server manage`, old repair panel removed ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | #899, #904 | Live with RC70 | Owner feedback |
 
 ### In develop (next release)
 
@@ -100,8 +101,9 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 
 | Order | Feature | Issue / PR | State | Notes |
 | --- | --- | --- | --- | --- |
-| 1 | Event Membership V2 (#551): **Add Player** makes members directly instead of sending an invitation; joining again after leaving for good works | Skill 0.1.16 (event-manager #45), Host part #899 | Event Manager 0.1.16 released and pinned for Staging | Staging check, then a Skill-upgrade release. Production keeps sending invitations until then. Invitations and old records stay |
+| 1 | Event Membership V2 (#551): **Add Player** makes members directly instead of sending an invitation; joining again after leaving for good works | Skill 0.1.16 (event-manager #45), Host part #899 | Live with RC70 | Invitations and old records stay |
 | Later | **Staging like the real server** (owner 2026-12-23, not urgent): create the current games, channels and roles in the Staging Discord | #762 (startup fix) | Startup fix in develop, Discord steps not confirmed | Staging last showed 45 games, the curated list has 142. Owner clicks: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Done when the Staging games, channels and roles match the current template |
+| Later | Event applications without the extra **Preview** click, clear errors in **Assign Organizer** | #905 | Open | Leftovers from the old handoff queue |
 | Later | Recurring events, compact event builder | #152/#153, #172, #208 | Planned | Partly covered by #651 (recurring suggestions) |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Search cards live with RC61; German area later | [Notes](#streamer-collaborations) |
@@ -130,6 +132,7 @@ Live, with background notes further down: [channel layout](#channel-layout-clean
   - Role change: Staging check with **Apply Template** first.
 - **"What can you do here?" showcase** (owner 2026-12-21: not now; the tutorial itself is dropped): one post with feature cards (games, events, own voice room, XP and ranks, Say Thanks, deals, streamers), each with a button that does the thing directly.
 
+- **Own picture on the member card** (from #502): optional, next to the Discord avatar. Needs a decision on storage, moderation and removal first.
 - **Quests**: multi-step or weekly tasks on top of Dailies (needs a quest system).
 - Leaderboard and Recent XP for members again, once Recent XP works reliably
   (removed from My Progression by #652).
@@ -369,13 +372,13 @@ services stay unchanged):
 
 ## Later / separate tracks
 
-AI server builder (#387), VPS migration (#446, #449), private Host Web API connection for the admin dashboard (#166),
+AI server builder (#387), VPS migration (#446, #449), private Host Web API connection for the admin dashboard (#166, only if the frozen dashboard is resumed),
 Awin (#151, #157), license decision (#136), TikTok growth. Not
 scheduled in the packages above.
 
 **App** (owner 2026-12-22): a separate project with its own repository. Entry point:
 [PLATFORM_OVERVIEW.md](PLATFORM_OVERVIEW.md). Host changes it needs arrive as
-`[HANDOFF QUEUE]` issues.
+issues in the [shared queue](../AGENTS.md#cross-project-handoffs).
 
 ## What each part is for
 

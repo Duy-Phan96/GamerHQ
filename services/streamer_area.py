@@ -455,10 +455,19 @@ def validate_link(value):
     from urllib.parse import urlsplit
     from services.url_service import validate_url
     value = value.strip()
-    validate_url(value)
+    # People type twitch.tv/name; the closed form would lose everything else they wrote.
+    if value.lower().startswith('http://'):
+        value = value[len('http://'):]
+    if '://' not in value:
+        value = f'https://{value}'
+    hint = 'Use your Twitch, YouTube, Kick or TikTok channel link, for example https://twitch.tv/yourname.'
+    try:
+        validate_url(value)
+    except ServerMessageError:
+        raise ValueError(hint) from None
     host = (urlsplit(value).hostname or '').lower()
     if not any(host == allowed or host.endswith('.' + allowed) for allowed in LINK_HOSTS):
-        raise ValueError('Use your Twitch, YouTube, Kick or TikTok channel link.')
+        raise ValueError(hint)
     return value
 
 
