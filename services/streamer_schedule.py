@@ -48,9 +48,15 @@ def slots(guild, cards):
                   key=lambda card: (card.start_at, card.event_id))
 
 
-def render(guild, slot_cards, *, links=None, guide=None, applications="the applications board"):
+def repeat_days(snapshot):
+    """Repeat weekdays per event; the first session may be on another day."""
+    return {event["id"]: sorted(int(day) for day in event["config"].get("weekdays") or ())
+            for event in snapshot["events"]}
+
+
+def render(guild, slot_cards, *, links=None, guide=None, applications="the applications board", days=None):
     from services.event_languages import flags
-    links = links or {}
+    links, days = links or {}, days or {}
     lines = [HEADER, "",
              "Our streamers play **with** the community. Every slot is a regular event: "
              "join it, get a reminder and hop into voice when the stream starts.", ""]
@@ -63,7 +69,8 @@ def render(guild, slot_cards, *, links=None, guide=None, applications="the appli
     room = LIMIT - len("\n".join(lines + footer)) - 60
     shown = 0
     for card in slot_cards:
-        day = weekdays[datetime.fromtimestamp(card.start_at, tz=_tz()).weekday()]
+        repeats = days.get(card.event_id) or [datetime.fromtimestamp(card.start_at, tz=_tz()).weekday()]
+        day = "Every day" if len(repeats) == 7 else " + ".join(weekdays[index] for index in repeats)
         title = discord.utils.escape_markdown(discord.utils.escape_mentions(card.title))[:80]
         game = discord.utils.escape_markdown(discord.utils.escape_mentions(card.game or ""))[:60]
         repeat = "every week" if card.recurring else "once"
@@ -122,7 +129,8 @@ async def sync(runtime, guild):
     from services.event_languages import attach
     from services.welcome_post import link
     slot_cards = [attach(guild.id, card) for card in slots(guild, cards.project(snapshot))]
-    content = render(guild, slot_cards, links=links, guide=guide, applications=link(guild, "applications"))
+    content = render(guild, slot_cards, links=links, guide=guide, applications=link(guild, "applications"),
+                     days=repeat_days(snapshot))
     stamp = hashlib.sha256(f"{target.id}:{content}".encode()).hexdigest()
     if db.get_setting(digest_key(guild.id)) == stamp and db.get_setting(message_key(guild.id)):
         return "UNCHANGED"
