@@ -90,7 +90,8 @@ Passed on Staging unless noted:
 - **Last Date** for recurring events; **Join** and **Apply** wait instead of failing (#914, needs Event Manager 0.1.17).
 - **Translator channel**, off by default (#886, #916).
 - **Self-Test tries a real event** on Staging (#917).
-- **Game chats in bulk** finish and stay in order (#919, Staging check open).
+- **Game chats in bulk** finish and stay in order (#919).
+- **Own invite link per streamer** and **weekly team report**, both off by default (#920).
 
 Bot side live, open in the website and app projects: Top 100 Legends in the app.
 
@@ -109,9 +110,9 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Order | Feature | Issue / PR | State | Notes |
 | --- | --- | --- | --- | --- |
 | 1 | **Applications that reach the team** (owner 2026-12-28): one ping per new application; website applications without membership, with e-mail or Discord as contact | #913 | In develop, Staging passed 2026-12-28 | Wanted before the first streamer post on 2026-12-30, 20:00. The owner confirmed the privacy text and the deletion period on 2026-12-28; the second part stays off until the website publishes them |
-| 2 | **Own invite link per streamer** (owner 2026-12-28): the team sees per streamer how many members joined through the link and how many are still there after 7 days | [details](STREAMER_HUB.md#invite-link-per-streamer) | Built, off by default, Staging check open | Numbers only, team only, no new permission. Before it is turned on in Production the owner decides on the sentence for the privacy policy |
-| 3 | **Weekly team report** (owner 2026-12-28): new members, how many stay, voice hours and event participation, each compared with the week before | [details](WEEKLY_REPORT.md) | Built, off by default, Staging check open | Totals only, private team channel, channel and weekday adjustable |
-| Later | **Staging like the real server** (owner 2026-12-23, not urgent): create the current games, channels and roles in the Staging Discord | #762 (startup fix) | In progress since 2026-12-28: 140 games selectable, chats split by letter, missing chats being created | Owner clicks: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Done when the Staging games, channels and roles match the current template |
+| 2 | **Own invite link per streamer** (owner 2026-12-28): the team sees per streamer how many members joined through the link and how many are still there after 7 days | [details](STREAMER_HUB.md#invite-link-per-streamer), #920 | In develop, off by default; link, button and team overview passed on Staging 2026-12-28 | Open: a real join through two links (needs accounts that were never on Staging; covered by automated tests). Numbers only, team only, no new permission. Before it is turned on in Production the owner decides on the sentence for the privacy policy |
+| 3 | **Weekly team report** (owner 2026-12-28): new members, how many stay, voice hours and event participation, each compared with the week before | [details](WEEKLY_REPORT.md), #920 | In develop, off by default; settings and preview passed on Staging 2026-12-28 | Open: look at the first scheduled report on Staging, Monday 2027-01-04 from 10:00 Berlin. Totals only, private team channel, channel and weekday adjustable |
+| Later | **Staging like the real server** (owner 2026-12-23, not urgent): create the current games, channels and roles in the Staging Discord | #762 (startup fix) | In progress since 2026-12-28: 140 games selectable, chats split by letter, all game chats exist | Owner clicks: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Done when the Staging games, channels and roles match the current template |
 | Next | Event applications without the extra **Preview** click, clear errors in **Assign Organizer** | #905, #909 | In develop, Staging passed 2026-12-28 | Open: check that an Event Manager who loses the role can no longer manage an official event |
 | 2 | **Move Conversation** (#658, owner concept 2026-12-17): moderators move messages to another public channel or forum topic by right-click | #658 | In develop, Staging passed 2026-12-28 | Copies are bot posts with the writer's name; originals are deleted only after all copies are checked |
 | Next | Recurring events with an optional **last date** | #152 | In develop, Staging test passed 2026-12-28 | Needs Event Manager 0.1.17. Weekdays, time zones and the compact event builder are live |
