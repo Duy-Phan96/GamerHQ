@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- **Monster Hunt: adventures, potions and nets** (owner 2026-12-29): **Adventure & Bag** on the card sends a member's hunter away for 3, 6, 12 or 24 hours. It cannot hit meanwhile, but brings XP and with luck a potion (next hit counts double) or a net (the monster stays 1 hour longer), each usable once an hour. **Call Back** brings it home in 30 minutes with the share of the trip it made, rounded down. Every hit now gives 2 XP. Host-only, no role or channel change, no database migration.
+- **Dailies: two monster hits** replace the post in `#hobbies` (owner 2026-12-29). Reacting, 10 messages and 30 minutes in voice stay. The text in `#xp-progression` follows at the next start.
+- **Counting: the bot joins in more often** (owner 2026-12-29): after 8 to 18 right numbers, at random, so two members cannot simply alternate. A member who sends the same number within 3 seconds after the bot is not blamed. Host-only.
+
 ## [1.0.0-beta.2-rc72] - 2026-12-29
 
 Skill upgrade Event Manager 0.1.16 → 0.1.17 on the RC71 image. Contains all of `develop`. No **Apply Template** needed. Before a rollback, remove every **Last Date** that was set.

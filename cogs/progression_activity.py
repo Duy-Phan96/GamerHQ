@@ -78,16 +78,6 @@ BOOST_TYPES = tuple(getattr(discord.MessageType, name) for name in (
     if hasattr(discord.MessageType, name))
 
 
-def is_hobbies_post(guild, message) -> bool:
-    """A new post or a reply inside the managed #hobbies forum."""
-    channel = getattr(message, "channel", None)
-    parent_id = getattr(channel, "parent_id", None)
-    if parent_id is None:
-        return False
-    raw = db.get_setting(f"managed_channel:{guild.id}:hobbies")
-    return bool(raw) and str(raw).isdigit() and int(raw) == int(parent_id)
-
-
 def boost_messages_enabled(guild) -> bool:
     """Discord posts one system message per boost when the system channel allows it."""
     flags = getattr(guild, "system_channel_flags", None)
@@ -467,8 +457,6 @@ class ProgressionActivity(commands.Cog):
             sent_at = int(created.timestamp()) if created else int(time.time())
             if progression_dailies.message_counts(guild.id, message.author.id, sent_at, self._daily_message_last):
                 await self._daily(guild, message.author.id, "messages")
-            if is_hobbies_post(guild, message):
-                await self._daily(guild, message.author.id, "hobbies")
         source = dict(((config or {}).get("xpSources") or {}).get("chat") or {})
         if not source.get("enabled"):
             return
@@ -490,6 +478,11 @@ class ProgressionActivity(commands.Cog):
             await progression_dailies.progress(getattr(self.bot, "skill_runtime", None), guild, member_id, task, amount)
         except Exception:
             log.warning("Dailies progress unavailable guild=%s task=%s", guild.id, task, exc_info=True)
+
+    async def count_daily(self, guild, member_id, task):
+        """For other cogs: count a task while Dailies are on."""
+        if progression_dailies.enabled_in(await self._cached_config(guild)):
+            await self._daily(guild, member_id, task)
 
     @commands.Cog.listener()
     async def on_raw_reaction_add(self, payload):

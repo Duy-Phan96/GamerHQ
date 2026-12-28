@@ -53,6 +53,9 @@ class Base(unittest.IsolatedAsyncioTestCase):
         patcher = patch.object(db, 'DB_PATH', Path(temp.name) / 'test.db')
         patcher.start()
         self.addCleanup(patcher.stop)
+        clock = patch('cogs.minigames.time.time', return_value=NOW)  # Before the bot's own times of the day.
+        clock.start()
+        self.addCleanup(clock.stop)
         db.init_db()
         self.guild, self.channel = self.make_guild(1, 50)
         self.bot = SimpleNamespace(
@@ -251,8 +254,26 @@ class BotTurnTests(Base):
         counting.save(self.guild, {**self.state(), 'day': '2026-12-24', 'turns': [NOW]})
         await counting.take_turn(self.channel, BOT_ID, NOW)
         self.ident = 20_000
+        crossed = await self.say(2, '2')  # Typed while the bot sent its own.
+        crossed.add_reaction.assert_awaited_once_with('🤖')
+        self.assertEqual((self.state()['count'], self.state()['member']), (2, BOT_ID))
+        self.ident = 20_000 + counting.CROSSED_IDS
         await self.say(2, '2')
         self.assertEqual(self.state()['count'], 0)
+
+    async def test_bot_joins_in_after_8_to_18_numbers_of_two_members(self):
+        gaps, last, value = [], 0, 0
+        for turn in range(400):
+            value += 1
+            await self.say(1 + turn % 2, str(value))
+            if len(self.channel.sent) > len(gaps):
+                value += 1
+                self.assertEqual((self.channel.sent[-1], self.state()['member']), (str(value), BOT_ID))
+                gaps.append(turn + 1 - last)
+                last = turn + 1
+        self.assertEqual(self.state()['count'], value)
+        self.assertTrue(gaps and all(8 <= gap <= 18 for gap in gaps))
+        self.assertGreater(len(set(gaps)), 3)
 
     async def test_full_thousand_is_left_to_a_member(self):
         counting.plan_turns(state := {**self.state(), 'count': 999, 'member': 1}, NOW)
