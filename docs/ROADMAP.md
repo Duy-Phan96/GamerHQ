@@ -270,11 +270,11 @@ Owner decisions 2026-12-25:
 - GamerHQ gives a 10 € voucher (Amazon or Instant Gaming, the member chooses) after a contract, but only once GamerHQ has received the commission, about a month later.
 - Maybe a poll "What category would you like to see in shopping?" with the existing `/community poll`.
 
-Built in #878: channels, texts, ticket questions and the Amazon bot's posting rights ([texts](PARTNERS.md)). After the release: **Apply Template**.
+Built in #878: channels, texts, ticket questions and the Amazon bot's posting rights ([texts](PARTNERS.md)). Live with RC68, **Apply Template** ran on Production 2026-12-28.
 
 Open:
 
-- Staging check with **Apply Template**.
+- Fixed texts are missing in the deal channels on Production (#900); after that release run **Apply Template** once more.
 - The voucher is not mentioned in any member text yet: the owner first confirms that teleson allows a reward for a contract.
 - The separate Amazon bot must post by topic; that is built in its own project.
 
