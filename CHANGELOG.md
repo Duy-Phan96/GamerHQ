@@ -5,6 +5,11 @@
 - **Event applications with one click less** (#905): after the answers, **Submit Application** sends them directly; the separate Preview step is gone. The answers stay visible for a last look, and the check for changed questions, answers and free places still runs before anything is saved.
 - **Assign Organizer explains itself** (#905): if the chosen player is not an event member or lacks the needed role, the screen says so instead of showing an internal error.
 - **Streamer Schedule names the right day** (found on Staging 2026-12-28): a slot that repeats on Wednesdays but starts on a Tuesday was listed as "Tuesday, every week". It now shows its repeat days. Host-only, no database migration.
+
+## [1.0.0-beta.2-rc70] - 2026-12-28
+
+Skill upgrade Event Manager 0.1.15 → 0.1.16 on the RC69 image. Contains all of `develop`. No **Apply Template** needed.
+
 - **Streamer slots start with the right settings** (found on Staging 2026-12-28): **Create Event** in a streamer's request opened a private one-time event, which would never appear in `#events` or `#streamer-schedule`. It now starts public and, for a weekly request that names the day, repeats on that day, starting with the next one. The requested time is shown to the team instead of being written into the public description. The weekday page stays usable when Discord did not take an answer in time. Host-only, no database migration.
 - **Streamer Card accepts `twitch.tv/name`** (found on Staging 2026-12-28): a link without `https://` was refused and everything typed in the form was lost. The error text now names an example. Host-only, no database migration.
 - **Apply as Streamer opens again** (found on Staging 2026-12-28): the form had a question longer than Discord allows, so the button on the applications board only answered with an error, since RC38. The question on the form is shorter now; saved applications and the website application stay as they are. A test checks every application form against the limits. Host-only, no database migration.
