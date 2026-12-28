@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Clearer XP in the achievement list** (owner 2026-12-28): in `#xp-progression` the Say Thanks achievements have their own group, *for the honor, no XP*; every other line names its XP. Updates by itself at the next start. Host-only, no XP value, role or channel change, no database migration.
 - **Archived PatchBot games come back** (owner 2026-12-28, found with Elden Ring): games hidden before the PatchBot list of 2026-12-20 stayed in the Game Archive, because **Initialize Default Games** never touches a hidden game. **Review Compact Catalog** now also offers to show every archived default game again, with its old chat and history. The owner reviews and confirms. Host-only, no database migration; after the release run it once in Production.
 - **Boost goals with their reason** (owner 2026-12-26): `#server-boosters` now lists what each goal is for: 7 boosts for game icons on the game roles, 14 boosts for GamerHQ's own invite link. Reached goals get a ✅. The bot updates the message at its next start. Host-only, no role or channel change, no database migration. See `docs/SUPPORT_AREA.md`.
 
