@@ -4,6 +4,7 @@ import asyncio
 from contextlib import asynccontextmanager
 import logging
 import json
+import re
 import time
 from types import SimpleNamespace
 
@@ -40,6 +41,12 @@ TEAM_APPLICATIONS = {
     'EVENT_MANAGER_APPLICATION': ('Event Manager', 'What kind of events would you organize?'),
     'COMMENTATOR_APPLICATION': ('Commentator', 'Which games would you like to cast?'),
     'STREAMER_APPLICATION': ('Streamer', 'Where do you stream (link) and what do you play with your community?'),
+}
+# Discord refuses form labels over 45 characters. The question itself separates the saved
+# answers, so it stays as it is and a long one gets its own label and placeholder here.
+APPLICATION_FORM = {
+    'STREAMER_APPLICATION': ('Where do you stream and what do you play?',
+                             'Link to your channel, and the games you play with your community'),
 }
 TICKET_TYPES.update({kind: label + ' Application' for kind, (label, _) in TEAM_APPLICATIONS.items()})
 EVENT_REQUEST = 'EVENT_REQUEST'
@@ -218,6 +225,14 @@ async def revoke_event_request_role(guild, role_id):
 
 
 REPEAT_CHOICES = ('Weekly', 'Every two weeks', 'Monthly', 'One-time')
+_WEEKDAYS = (r'mon(?:day)?s?|montags?', r'tue(?:s|sday|sdays)?|dienstags?', r'wed(?:nesday|nesdays)?|mittwochs?',
+             r'thu(?:r|rs|rsday|rsdays)?|donnerstags?', r'fri(?:day|days)?|freitags?',
+             r'sat(?:urday|urdays)?|samstags?', r'sun(?:day|days)?|sonntags?')
+
+
+def requested_weekdays(schedule):
+    """Weekdays named in a request (English or German), 0 = Monday. Only a suggestion for the builder."""
+    return [day for day, names in enumerate(_WEEKDAYS) if re.search(rf'\b(?:{names})\b', schedule, re.I)]
 
 
 def event_request_payload(game, schedule, rhythm, description, level, streamer=False):

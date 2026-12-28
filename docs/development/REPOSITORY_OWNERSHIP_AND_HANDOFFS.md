@@ -61,6 +61,8 @@ But:
 
 ## 4. Handoffs remain the normal communication mechanism
 
+Where handoffs between GamerHQ projects are recorded: [AGENTS.md](../../AGENTS.md#cross-project-handoffs).
+
 Use a handoff when:
 
 - authorization for cross-repository work is absent;
