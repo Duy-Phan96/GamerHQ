@@ -88,6 +88,27 @@ def expected_versions(path=LOCK) -> dict[str, str]:
     return {_normalize(name): version for name, version in WHEEL.findall(text)}
 
 
+PENDING_FLAGS = ("creating", "messagePending", "synchronizationPending", "retiring")
+
+
+def _pending_resources(guild, skill_id):
+    """Managed areas that keep a Skill degraded, with the reason. The Skill health names none."""
+    try:
+        with db.connect() as connection:
+            rows = connection.execute("SELECT resource_key, state_json FROM skill_managed_resources "
+                                      "WHERE guild_id=? AND skill_id=? ORDER BY resource_key",
+                                      (guild.id, skill_id)).fetchall()
+        found = []
+        for key, raw in rows:
+            flags = [flag for flag in PENDING_FLAGS if json.loads(raw).get(flag)]
+            if flags:
+                found.append(f"{key} ({', '.join(flags)})")
+        return found
+    except Exception:
+        log.debug("Managed resources unreadable guild=%s", guild.id, exc_info=True)
+        return []
+
+
 async def _skills(bot, guild, add):
     runtime = getattr(bot, "skill_runtime", None)
     if runtime is None:
@@ -114,6 +135,8 @@ async def _skills(bot, guild, add):
         ready = status.installed and status.enabled and status.running and status.health == "PASS"
         detail = f"{status.version} · " + ("enabled and healthy" if ready else
             f"installed={status.installed} enabled={status.enabled} running={status.running} health={status.health}")
+        if not ready and (pending := _pending_resources(guild, status.skill_id)):
+            detail += " · waiting: " + ", ".join(pending[:3]) + (f" and {len(pending) - 3} more" if len(pending) > 3 else "")
         add("Skills", status.skill_id, PASS if ready else FAIL if required else WARN, detail)
 
 

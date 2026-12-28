@@ -26,7 +26,7 @@ including every non-PASS Server Check finding (name, state, text) for follow-up 
 | --- | --- |
 | Runtime | Version and commit |
 | Server | Existing Server Check (`health_service.scan`), critical vs. review items |
-| Skills | `progression` and `event-manager` installed, enabled, running, health PASS; released wheel versions match `requirements-skills.lock` |
+| Skills | `progression` and `event-manager` installed, enabled, running, health PASS (otherwise the waiting event areas are named); released wheel versions match `requirements-skills.lock` |
 | Progression | Rank ladder present; every rank role exists and is a permissionless, manageable cosmetic role; public board linked, bot can manage it, board message exists; Say Thanks supported/enabled |
 | Features | XP guide, Counting, Monster Hunt, Coin & Dice, event calendar and stream schedule: linked channel exists, the bot can view, send and read history there, the fixed message still exists; Counting also needs the Message Content Intent. A feature that is not set up, or whose channel an admin removed, is skipped |
 | Profile | Membercard storage readable |

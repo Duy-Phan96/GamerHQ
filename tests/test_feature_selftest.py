@@ -136,6 +136,23 @@ class RunTests(Storage):
 
 
 
+class SkillReasonTests(Storage):
+    async def test_a_degraded_skill_names_only_its_waiting_areas(self):
+        with db.connect() as connection:
+            for guild_id, key, state in ((1, "event:a", {"synchronizationPending": True}),
+                                         (1, "event:b", {"channelId": 5}), (2, "event:c", {"retiring": True})):
+                connection.execute("INSERT INTO skill_managed_resources (guild_id, skill_id, resource_key, kind, state_json) "
+                                   "VALUES (?, 'event-manager', ?, 'text', ?)", (guild_id, key, json.dumps(state)))
+        status = SimpleNamespace(skill_id="event-manager", installed=True, enabled=True, running=True,
+                                 health="degraded", version="1", source_distribution="x")
+        client = SimpleNamespace(skill_runtime=SimpleNamespace(statuses=AsyncMock(return_value=[status])))
+        checks = []
+        await selftest._skills(client, guild(), lambda *r: checks.append(selftest.Check(*r)))
+        check = next(c for c in checks if c.name == "event-manager")
+        self.assertEqual(check.state, "FAIL")
+        self.assertTrue(check.detail.endswith("waiting: event:a (synchronizationPending)"), check.detail)
+
+
 class StartupOrderTests(unittest.IsolatedAsyncioTestCase):
     async def test_checks_run_once_and_only_after_the_skills_are_restored(self):
         import bot as host
