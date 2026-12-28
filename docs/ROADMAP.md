@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-28 · Production `1.0.0-beta.2-rc68` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-28 · Production `1.0.0-beta.2-rc69` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC69 `1.0.0-beta.2-rc69` | 2026-12-28 | Texts in all DEALS & SHOPPING channels also with a long history, archived PatchBot games come back, Say Thanks achievements in their own group without XP, boost goals with their reason | Host-only on RC68, **Apply Template** and **Review Compact Catalog** needed; [snapshot](development/RC69_RELEASE_SNAPSHOT.md) |
 | RC68 `1.0.0-beta.2-rc68` | 2026-12-26 | DEALS & SHOPPING by topic, **Get Link** and `/roll` for Coin & Dice, a monster hit every hour, number of hidden achievements and a private message for a find, readable event chat descriptions, achievement list for the website | Host-only on RC67, **Apply Template** needed; [snapshot](development/RC68_RELEASE_SNAPSHOT.md) |
 | RC67 `1.0.0-beta.2-rc67` | 2026-12-25 | Clearer `#event-calendar` with a **Details** button per event; event chats accept a readable description (written by the next release) | Host-only on RC66; [snapshot](development/RC67_RELEASE_SNAPSHOT.md) |
 | RC66 `1.0.0-beta.2-rc66` | 2026-12-25 | Website: My GamerHQ loads faster, Top 100 for signed-in members, event hosts and players; clearer `#donations` text | Host-only on RC65; [snapshot](development/RC66_RELEASE_SNAPSHOT.md) |
@@ -81,9 +82,6 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **Clearer XP in the achievement list** (owner 2026-12-28): Say Thanks achievements get their own group in `#xp-progression`, *for the honor, no XP*.
-- **Archived PatchBot games come back** (owner 2026-12-28): **Review Compact Catalog** also shows games with PatchBot news that were hidden before 2026-12-20, e.g. Elden Ring ([details](GAME_CATALOG_EXPANSION.md#patchbot-catalog-2026-12-20)). After the release: run it once in Production.
-- **Boost goals in `#server-boosters`** (owner 2026-12-26, #894): 7 boosts = game icons on the game roles, 14 boosts = own invite link ([details](SUPPORT_AREA.md)).
 - **Self-Test covers the feature channels**: XP guide, minigames, event calendar and stream schedule; the run at each start waits for the Skills ([details](development/STAGING_SELFTEST.md)).
 
 Waiting for the website and app projects (bot side is live): achievement list page, Top 100 Legends in the app, new load-time measurement of My GamerHQ.
@@ -111,7 +109,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
-| Next | **DEALS & SHOPPING refresh** (owner 2026-12-25): topic channels for Amazon offers, AI news, random coupons | #878 | Live with RC68; fixed channel texts missing on Production, fix planned for the next release | [Notes](#deals--shopping-refresh) |
+| Next | **DEALS & SHOPPING refresh** (owner 2026-12-25): topic channels for Amazon offers, AI news, random coupons | #878 | Live with RC68, texts with RC69 | [Notes](#deals--shopping-refresh) |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
 Live, with background notes further down: [channel layout](#channel-layout-cleanup),
@@ -274,7 +272,7 @@ Built in #878: channels, texts, ticket questions and the Amazon bot's posting ri
 
 Open:
 
-- Fixed texts are missing in the deal channels on Production; fixed in develop (#900). After that release run **Apply Template** once more.
+- The missing fixed texts come with RC69 (#900): run **Apply Template** once more after the release.
 - The voucher is not mentioned in any member text yet: the owner first confirms that teleson allows a reward for a contract.
 - The separate Amazon bot must post by topic; that is built in its own project.
 
