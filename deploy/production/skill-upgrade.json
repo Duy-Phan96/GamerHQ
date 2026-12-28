@@ -6,8 +6,8 @@
       "0.8.0"
     ],
     "gamerhq-skill-event-manager": [
-      "0.1.15",
-      "0.1.16"
+      "0.1.16",
+      "0.1.17"
     ]
   },
   "wheels": [
@@ -18,10 +18,10 @@
       "sha256": "8b09dad3b0f40a087cc81f54820ca450f10f6d78758d993bd2482bfebcf9a448"
     },
     {
-      "file": "gamerhq_skill_event_manager-0.1.16-py3-none-any.whl",
+      "file": "gamerhq_skill_event_manager-0.1.17-py3-none-any.whl",
       "repository": "Duy-Phan96/gamerhq-skill-event-manager",
-      "tag": "v0.1.16",
-      "sha256": "21e7bb86136da86b1dec892662d0726f71b469b4980ec3b4407d0b445df068e0"
+      "tag": "v0.1.17",
+      "sha256": "16a93b99ae1fc409d6f9f7a1e5d63b1d909ffdf2beaf8cdb35534f4d1bce20d3"
     }
   ]
 }
