@@ -4,6 +4,7 @@ import asyncio
 from contextlib import asynccontextmanager
 import logging
 import json
+import re
 import time
 from types import SimpleNamespace
 
@@ -224,6 +225,14 @@ async def revoke_event_request_role(guild, role_id):
 
 
 REPEAT_CHOICES = ('Weekly', 'Every two weeks', 'Monthly', 'One-time')
+_WEEKDAYS = (r'mon(?:day)?s?|montags?', r'tue(?:s|sday|sdays)?|dienstags?', r'wed(?:nesday|nesdays)?|mittwochs?',
+             r'thu(?:r|rs|rsday|rsdays)?|donnerstags?', r'fri(?:day|days)?|freitags?',
+             r'sat(?:urday|urdays)?|samstags?', r'sun(?:day|days)?|sonntags?')
+
+
+def requested_weekdays(schedule):
+    """Weekdays named in a request (English or German), 0 = Monday. Only a suggestion for the builder."""
+    return [day for day, names in enumerate(_WEEKDAYS) if re.search(rf'\b(?:{names})\b', schedule, re.I)]
 
 
 def event_request_payload(game, schedule, rhythm, description, level, streamer=False):

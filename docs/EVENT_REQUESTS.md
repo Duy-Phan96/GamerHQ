@@ -31,9 +31,10 @@ by the Staging rollback check below.
    24 h between requests, at most three per rolling week).
 4. The Event Manager uses **Claim Request**, **Request Changes**, **Create Event**
    and **Close Request**. **Create Event** opens the event builder prefilled with
-   title, game, description (incl. requested time and repeat), the requester as
+   title, game, description, the requested weekday(s) for a weekly request, the requester as
    event member and the *Official Event* type when available. The team sets
-   weekday/time, previews and creates. Closing keeps the history.
+   weekday/time (the requested time is shown to them, never put into the public
+   description), previews and creates. Closing keeps the history.
 
 The Suggest an Event controls stay hidden (and the redirect says so) while no
 valid, permissionless, below-Host Event Manager role is mapped. **Production

@@ -523,14 +523,21 @@ class TicketActions(SafeView):
                 raise ValueError('Only administrators and Event Managers can create events.')
             data = tickets.event_request_data(item['description'])
             streamer = data.get('streamer') is True
-            description = f"{data['description']}\nRequested: {data['schedule']} · {data['rhythm']}"
-            await open_editor(interaction, prefill={
-                'name': item['subject'], 'game': data['game'], 'description': description[:1000],
-                'members': [item['creator_discord_id']], 'official': True})
+            prefill = {'name': item['subject'], 'game': data['game'], 'description': data['description'],
+                       'members': [item['creator_discord_id']], 'official': True}
+            if data['rhythm'] == 'Weekly':
+                prefill['weekdays'] = tickets.requested_weekdays(data['schedule'])
+            if streamer:
+                # A private slot would appear neither in #events nor in the streamer schedule.
+                prefill['visibility'] = 'public'
+            await open_editor(interaction, prefill=prefill)
+            requested = discord.utils.escape_markdown(f"{data['schedule']} · {data['rhythm']}")
             await interaction.followup.send(
-                ('Requester added as event member. After creating, open the event and use '
-                 '**Assign Organizer** to hand it to the streamer.')
-                if streamer else 'Requester added as event member.', ephemeral=True)
+                f'**Requested:** {requested}\nPlease check day and time before you create the event. '
+                + ('Requester added as event member. After creating, open the event and use '
+                   '**Assign Organizer** to hand it to the streamer.'
+                   if streamer else 'Requester added as event member.'),
+                ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
         except Exception as error:
             await reply_error(interaction, error)
 
