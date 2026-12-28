@@ -274,6 +274,7 @@ class GamerHQBot(commands.Bot):
         if self.skill_runtime.registry.contains("translator"):
             await self.load_extension("cogs.translator")
         await self.load_extension("cogs.suggestions")
+        await self.load_extension("cogs.move_conversation")
         await self.load_extension("cogs.tickets")
         # Event Manager adapters are selected by the installed public Skill,
         # never by a second Host implementation of its domain.

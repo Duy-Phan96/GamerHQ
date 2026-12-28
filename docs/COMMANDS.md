@@ -20,6 +20,13 @@ Reviewed against the command definitions in `cogs/` on 2026-12-22, without bot l
 
 ## Moderator / Staff actions
 
+- Right-click a message → *Apps* → **Move Conversation** (phone: hold the message → *Apps*) — Moderators: move up to 25 messages to another public channel, an open topic or a new forum topic.
+  - Pick the messages, the destination and, for a forum, **Topic Title** and tags. Nothing happens before **Move … Messages**.
+  - The copies are posts by GamerHQ with the writer's name, picture and time. Reactions are lost and members cannot edit the copies. Nobody is pinged and nobody gets XP for them.
+  - The originals are deleted only after all copies are checked. A short link stays in the old channel, and `#server-log` gets an entry without the text.
+  - Not movable: bot posts, pinned messages, polls, stickers, voice or forwarded messages, starts of threads, minigame channels, private channels. Files: 25 MB together.
+  - Needs Manage Messages for the moderator and the bot in the old channel, Embed Links and Attach Files for the bot in the new one.
+
 Staff review suggestions and take/mark waiting/close support tickets via private persistent buttons. `/tickets overview` opens an ephemeral staff dashboard with paginated active and closed tickets, assignments, and links to their original private chats. Ticket creators can close their own tickets without deleting history. Staff can permanently delete a verified closed chat and its saved record only after explicit confirmation; operational audit metadata and existing backups may remain. `/voice manage` permits room owners and Staff to manage temporary rooms. Global rooms inherit normal category access; Invite sends a private link without granting permissions. Confirm Block disconnects an ordinary member and prevents rejoining until Unblock restores the prior permission. Lock/Unlock remain optional; Close Voice requires confirmation. Other actions remain scoped to the creator/host or current command authorization.
 
 ## Admin / Owner commands
