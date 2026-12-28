@@ -99,7 +99,15 @@ applies the whole draft. **Leave Event Permanently** confirms loss of private
 chat access and keeps past attendance. **Switch Event** opens your owned and
 joined events. Administrators can open **All Server Events**.
 
-**Add Player** creates a pending invitation. A best-effort DM points the
+**Add Player** (since Event Manager 0.1.16, #551) makes the selected players event
+members as soon as the event is saved: they are in every upcoming session, see the
+event chat and get one best-effort private message that names the way out. The Skill
+allows this only for the host or an authorized event manager and checks the player
+limit. Pending invitations stay valid; adding an invited player turns the invitation
+into membership. Invitations are still used with an older Event Manager, for imported
+events and where players have to apply:
+
+**Add Player** then creates a pending invitation. A best-effort DM points the
 recipient to `/lfg invitations`, which also works when DMs are disabled.
 With the direct-invitation contract, the notice links to the verified event
 chat only after access and the current invitation generation are checked.
