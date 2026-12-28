@@ -28,7 +28,7 @@ def command_inventory(bot, guild):
         if isinstance(command, discord.app_commands.Group):
             for child in command.commands: walk(child, name)
         else:
-            result.append((name, command.description))
+            result.append((name, getattr(command, 'description', 'Message menu (right-click → Apps)')))
     for root in roots: walk(root)
     return sorted(result)
 

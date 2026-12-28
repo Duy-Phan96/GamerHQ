@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - **New applications ping the owner** (owner 2026-12-28): an application from Discord or the website opened its private ticket silently, so nobody noticed it. The entry in the private `#ticket-logs` now mentions the server owner once, with the link to the ticket and never with the answers; it also does so if the private chat could not be finished. Host-only, no role or channel change, no database migration.
+- **Move Conversation for moderators** (#658): right-click a message → *Apps* → **Move Conversation**, choose the messages (up to 25) and an open public channel, topic or a new forum topic. GamerHQ posts copies with name, picture and time, checks them, deletes the originals and leaves a short link behind. If anything goes wrong, the originals stay. No new permission, no role or channel change, no database migration.
 - **Event applications with one click less** (#905): after the answers, **Submit Application** sends them directly; the separate Preview step is gone. The answers stay visible for a last look, and the check for changed questions, answers and free places still runs before anything is saved.
 - **Assign Organizer explains itself** (#905): if the chosen player is not an event member or lacks the needed role, the screen says so instead of showing an internal error.
 - **Streamer Schedule names the right day** (found on Staging 2026-12-28): a slot that repeats on Wednesdays but starts on a Tuesday was listed as "Tuesday, every week". It now shows its repeat days. Host-only, no database migration.
