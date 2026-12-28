@@ -64,10 +64,47 @@ class RecurrenceSelect(BuilderRecurrenceSelect):
             return
         if self.values[0] == "once":
             self.builder.draft.update(kind="once", weekdays=[])
+            if self.builder.draft.get("lastDate"):
+                self.builder.draft["lastDate"] = ""
             self.builder.rebuild()
             return await interaction.response.edit_message(content=self.builder.content(), view=self.builder)
         page = WeekdayView(self.builder)
         await interaction.response.edit_message(content=page.content(), view=page)
+
+
+def long_date(value):
+    try:
+        day = date.fromisoformat(value)
+    except (TypeError, ValueError):
+        return safe(value)
+    return f"{day.day} {day:%B %Y}"
+
+
+class LastDateModal(discord.ui.Modal, title="Last Date"):
+    """Optional end of a recurring event (Event Manager 0.1.17, #152)."""
+
+    def __init__(self, page):
+        super().__init__()
+        self.page = page
+        self.value = discord.ui.TextInput(label="Last date (YYYY-MM-DD, empty = no end)", required=False,
+            max_length=10, default=page.last_date, placeholder="e.g. 2027-01-31")
+        self.add_item(self.value)
+
+    async def on_submit(self, interaction):
+        if not await self.page.interaction_check(interaction):
+            return
+        value = str(self.value).strip()
+        if value:
+            try:
+                if date.fromisoformat(value).isoformat() != value:
+                    raise ValueError()
+            except ValueError:
+                return await interaction.response.send_message("Use YYYY-MM-DD, e.g. 2027-01-31.", ephemeral=True)
+            if value < (self.page.builder.date or ""):
+                return await interaction.response.send_message(
+                    f"The last date cannot be before the first date ({long_date(self.page.builder.date)}).", ephemeral=True)
+        self.page.last_date = value
+        await interaction.response.edit_message(content=self.page.content(), view=self.page)
 
 
 class WeekdayView(discord.ui.View):
@@ -76,6 +113,8 @@ class WeekdayView(discord.ui.View):
         self.builder = builder
         self.original = dict(builder.draft)
         self.selected = {int(day) for day in builder.draft.get("weekdays", []) or builder.recurring_days}
+        self.last_date = builder.draft.get("lastDate") or ""
+        self.can_end = not builder.legacy_schedule and any(f.config_path == "lastDate" for f in builder.fields)
         self.rebuild()
 
     def rebuild(self):
@@ -83,13 +122,16 @@ class WeekdayView(discord.ui.View):
         for day in range(7):
             self.add_item(WeekdayToggle(self, day))
         self.add_item(self.apply_days)
+        if self.can_end:
+            self.add_item(self.edit_last_date)
         self.add_item(self.back)
 
     def content(self):
         names = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
         days = ", ".join(names[day] for day in sorted(self.selected)) or "Choose at least one weekday"
         retention = ("An imported schedule and its end condition are retained until you explicitly confirm replacement through the administrator migration command."
-            if self.builder.legacy_schedule else "Repeats until you edit, pause or delete it.")
+            if self.builder.legacy_schedule else f"Ends after {long_date(self.last_date)}." if self.last_date
+            else "Repeats until you edit, pause or delete it.")
         return (f"# Recurring Event\n\nSelect each weekday independently.\n\n**Every:** {days}\n"
             f"**Time:** {self.builder._display_time()} · {safe(self.builder.timezone_name)}\n\n"
             f"{retention} Nothing has been saved yet.")
@@ -111,6 +153,8 @@ class WeekdayView(discord.ui.View):
         builder, days = self.builder, self.builder.recurring_days
         builder.recurring_days = sorted(self.selected)
         builder.draft.update(kind="recurring", weekdays=builder.recurring_days)
+        if self.can_end and self.last_date != (self.original.get("lastDate") or ""):
+            builder.draft["lastDate"] = self.last_date
         builder.rebuild()
         try:
             await interaction.response.edit_message(content=builder.content(), view=builder)
@@ -122,6 +166,11 @@ class WeekdayView(discord.ui.View):
             builder.rebuild()
             raise
         self.stop()
+
+    @discord.ui.button(label="Last Date", emoji="🏁", style=discord.ButtonStyle.secondary, row=2)
+    async def edit_last_date(self, interaction, button):
+        if await self.interaction_check(interaction):
+            await interaction.response.send_modal(LastDateModal(self))
 
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary, row=2)
     async def back(self, interaction, button):
@@ -778,7 +827,8 @@ class SkillEventEditor(discord.ui.View):
         field = next((field for field in self.fields if field.config_path == "weekdays"), None)
         selected = set(map(str, self.draft.get("weekdays", [])))
         days = ", ".join(option.label for option in field.options if option.value in selected) if field else ""
-        return f"Every {days}" if days else "Choose weekdays"
+        until = f" until {long_date(self.draft['lastDate'])}" if self.draft.get("lastDate") else ""
+        return f"Every {days}{until}" if days else "Choose weekdays"
 
     def game_channel_note(self):
         if not getattr(self, "game_role", None):
