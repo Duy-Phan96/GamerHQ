@@ -101,6 +101,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 
 | Order | Feature | Issue / PR | State | Notes |
 | --- | --- | --- | --- | --- |
+| 1 | **Applications that reach the team** (owner 2026-12-28): one ping per new application; website applications without membership, with e-mail or Discord as contact | #913 | In progress | Wanted before the first streamer post on 2026-12-30, 20:00. The second part stays off until the owner confirms the privacy text |
 | 1 | Event Membership V2 (#551): **Add Player** makes members directly instead of sending an invitation; joining again after leaving for good works | Skill 0.1.16 (event-manager #45), Host part #899 | Live with RC70 | Invitations and old records stay |
 | Later | **Staging like the real server** (owner 2026-12-23, not urgent): create the current games, channels and roles in the Staging Discord | #762 (startup fix) | Startup fix in develop, Discord steps not confirmed | Staging last showed 45 games, the curated list has 142. Owner clicks: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Done when the Staging games, channels and roles match the current template |
 | Later | Event applications without the extra **Preview** click, clear errors in **Assign Organizer** | #905 | Open | Leftovers from the old handoff queue |
@@ -438,7 +439,9 @@ Also live since 2026-12-24 (website only, no bot change):
 Live since 2026-12-24 (gamerhq-web PR 106, no bot change): **streamer application
 page** at gamerhq.app/streamers/apply (owner 2026-12-23), one link the owner can promote. Applying
 needs a Discord sign-in and server membership, as with **Apply as Streamer**; the application opens
-the same private ticket. No e-mail addresses are collected (owner 2026-12-24).
+the same private ticket. Since 2026-12-28 the owner wants every application to arrive with a contact,
+so visitors without membership can leave an e-mail address or their Discord sign-in (in develop, off
+until the privacy text and the retention time are confirmed: `/applications website`).
 
 Live since 2026-12-24:
 

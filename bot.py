@@ -272,6 +272,7 @@ class GamerHQBot(commands.Bot):
         await self.load_extension("cogs.monster_hunt")
         await self.load_extension("cogs.coin_and_dice")
         await self.load_extension("cogs.suggestions")
+        await self.load_extension("cogs.website_applications")
         await self.load_extension("cogs.move_conversation")
         await self.load_extension("cogs.tickets")
         # Event Manager adapters are selected by the installed public Skill,

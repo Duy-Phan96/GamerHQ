@@ -283,8 +283,9 @@ def create_public_api_app(*, bot, skill_runtime, guild_id, secret, client_id="",
         sign_ins = SignIns(client_id)
         app.router.add_get("/public/v1/me", _member_reader(bot, skill_runtime, guild_id, sign_ins))
         if member_writes:
-            from hosts.gamerhq import member_api
+            from hosts.gamerhq import member_api, open_applications
             member_api.add_routes(app, bot=bot, guild_id=guild_id, sign_ins=sign_ins, leaderboard=board)
+            open_applications.add_routes(app, bot=bot, guild_id=guild_id, sign_ins=sign_ins)
     return app
 
 

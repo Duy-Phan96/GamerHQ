@@ -41,6 +41,7 @@ compatibility. See [operations](PRODUCTION_OPERATIONS.md).
 - `/lfg default-title`, `/lfg default-reminder` — Server defaults for new events.
 - `/lfg cleanup`, `/lfg convert-schedule` — Administrator: review retained chats of deleted events; review an imported recurring schedule.
 - `/applications configure` — Owner: open or pause team recruitment.
+- `/applications website` — Owner: accept website applications from people who are not on the server, and set after how many days they are deleted.
 - `/server dev` — Owner only: Self-Test, Health, Configuration Preview, Reconcile, Repair, Duplicate Scan, Legacy Game Migration and Production Doctor CLI guidance.
 - `/deals import-gocdkeys` — Owner/admin: choose promotion_type AUTO (default), DEAL or GIVEAWAY; paste 1–10 partner links into the modal, review paginated results, optionally Edit Titles/notes, then Post New Promotions or Cancel. URL duplicates and existing delivery claims are skipped. See [manual import](GOCDKEYS.md#manual-batch-import).
 
