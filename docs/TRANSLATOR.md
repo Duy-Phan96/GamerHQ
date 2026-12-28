@@ -22,8 +22,8 @@ The bot only translates through the service on its own server, never through an 
 
 ## Setup
 
-1. The Skill package is installed and `translator` is a loaded Skill (`GAMERHQ_EXTERNAL_SKILLS`, or bundled after its release). Without it, `/say` does not exist.
-2. The service runs in the bot's Docker network as `gamerhq-translator`, port 8080, **without a published port**: it has no login. Another address: `GAMERHQ_TRANSLATOR_URL`.
+1. The Skill package is installed and `translator` is a loaded Skill (`GAMERHQ_EXTERNAL_SKILLS`, or bundled after its release). Without it, `/say` does not exist. Staging installs it by itself from a pinned commit ([Skills on trial](../deploy/staging/AUTO_DEPLOY.md#skills-on-trial)).
+2. The service runs in the bot's Docker network as `gamerhq-translator`, port 8080, **without a published port**: it has no login. Another address: `GAMERHQ_TRANSLATOR_URL`. On Staging the owner starts it with the [script of the Skill repository](https://github.com/Duy-Phan96/gamerhq-skill-translator/blob/main/docs/STAGING.md).
 3. Owner: `/server manage` → **Community Features** → **Skills** → *Translator* → **Review Enable** → **Confirm Enable** → **Configure** → **Create Channel** → **Confirm Channel**.
 
 To turn it off: the same path, **Review Disable**. `/say`, **Translate** and **My Language** then answer privately that the translator is off. Messages and settings stay, and deleting still works. Exact buttons: [ADMIN_MENUS.md](ADMIN_MENUS.md#skills--translator--configure).

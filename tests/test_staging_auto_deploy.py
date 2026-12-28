@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -420,3 +421,22 @@ def test_clear_recovery_waits_for_lock(tmp_path, monkeypatch):
     monkeypatch.setattr(auto, 'load_config', lambda path=config: auto.json.loads(config.read_text()))
     assert auto.main(['clear-recovery']) == 0
     assert 'recoveryRequired' not in json.loads((tmp_path / 'state.json').read_text())
+
+
+def test_trial_skills_run_on_staging_only():
+    overlay = (ROOT / 'deploy/staging/Dockerfile.auto-overlay').read_text()
+    assert re.search(r'^ARG TRANSLATOR_COMMIT=[0-9a-f]{40}$', overlay, re.M)
+    assert re.search(r'^ENV GAMERHQ_TRIAL_SKILLS=translator$', overlay, re.M)
+    for name in ('Dockerfile', 'deploy/production/Dockerfile.host-overlay',
+                 'deploy/production/Dockerfile.skill-overlay', 'requirements-skills.lock'):
+        text = (ROOT / name).read_text()
+        assert 'GAMERHQ_TRIAL_SKILLS' not in text and 'translator' not in text.lower()
+
+
+def test_trial_skills_are_loaded_next_to_the_configured_ones():
+    result = subprocess.run(
+        [sys.executable, '-c', 'import config; print(",".join(config.EXTERNAL_SKILLS))'],
+        cwd=ROOT, capture_output=True, text=True,
+        env={**os.environ, 'GAMERHQ_EXTERNAL_SKILLS': 'event-manager',
+             'GAMERHQ_TRIAL_SKILLS': 'translator,event-manager'})
+    assert result.stdout.strip() == 'event-manager,translator', result.stderr
