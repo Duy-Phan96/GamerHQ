@@ -77,7 +77,7 @@ with others, events/LFG, first game, boosting).
 | Package | Feature | Issue / PR | State | Next step |
 | --- | --- | --- | --- | --- |
 | Tooling | Feature self-test stage 2: active journeys for test accounts | — | Planned | After Events V2 |
-| UX | **Admin UX simplification** step 2 (owner choice 2026-12-21): **Update Server** for the owner, Back on every sub-screen, consistent button words ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | this PR | In develop | Short Staging look; then status per area and dead paths |
+| UX | **Admin UX simplification** steps 3 and 4: status per area in `/server manage`, old repair panel removed ([plan](#admin-ux-simplification), [menus](ADMIN_MENUS.md)) | this PR | In develop | Short Staging look at `/server manage` |
 
 ### In develop (next release)
 
@@ -361,10 +361,12 @@ services stay unchanged):
    Messages* → **Preview Duplicate Cleanup**, *Review Setup / Repair* → **Preview
    Booster Setup**, *Review Profile Repair* → **Preview Profile Repair**, *Manage
    Skills* → **Skills**). Hints in bot messages name the new paths.
-3. **Next:** one status line per area (✅ / ⚠️ from the Server Check).
-4. **Remove dead paths**: the unreachable *Repair / Setup* panel
-   (`ServerSetupView`) and remaining duplicate buttons; same owner vs admin
-   screen for *Server Structure* where possible.
+3. **Done 2026-12-28:** one status per area on the start screen (✅ / 💡 / ⚠️ / ❌ with the
+   number of open points, from the Server Check); each area names its first three points.
+4. **Done 2026-12-28:** the unreachable *Repair / Setup* panel is removed. Kept on purpose:
+   *Skills* and *Host Permission Check* on the template screen (`/server setup` opens it
+   directly), and the shorter *Server Structure* screen for admins, because the template is
+   owner-only.
 
 `tests/test_admin_menus_doc.py` keeps [ADMIN_MENUS.md](ADMIN_MENUS.md) in sync with the code.
 

@@ -1,6 +1,6 @@
 # Admin menus: `/server manage` and `/server dev`
 
-_Verified against code on 2026-12-21 (`develop` dfcc2a0 + Admin UX step 2)._
+_Verified against code on 2026-12-28 (Admin UX steps 3 and 4)._
 
 **Binding reference for every person and AI agent.** Before you send the owner a
 click-by-click guide, check the button names here **and** in the code listed below.
@@ -23,11 +23,10 @@ Source of truth in code:
 
 ## Known pitfalls
 
-- **There is no "Update/Repair" button** (the owner shortcut is called **Update Server**). The old *Repair / Setup* panel
-  (`ServerSetupView` in `cogs/server.py`) is not opened by any command. Code that runs
-  in `services/server_setup_service.repair_server` is therefore **not** reachable from
-  Discord directly; since #622, **Apply Template** runs the same follow-up (XP channel,
-  rank roles, forum starter posts). Owner path to create or repair structure: `/server manage` → **Update Server** →
+- **There is no "Update/Repair" button** (the owner shortcut is called **Update Server**). The old
+  *Repair / Setup* panel was removed on 2026-12-28; no command had opened it for a while.
+  **Apply Template** runs the same follow-up (XP channel, rank roles, forum starter posts, #622).
+  Owner path to create or repair structure: `/server manage` → **Update Server** →
   **Apply Template**.
 - *Server Structure* looks different for owner and admins: the owner gets the
   template screen, admins get the *Server Structure* review screen.
@@ -44,6 +43,12 @@ Source of truth in code:
 Owner or admin. Opens *GamerHQ Server Management*. The owner sees **Update Server**
 first, then **five area buttons** (grouped since 2026-12-16, see *Admin UX
 simplification* in the roadmap). Each area opens a sub-menu with **Back to Management**.
+
+**Status per area** (since 2026-12-28): a moment after opening, every area line shows the result of
+the read-only Server Check: ✅ nothing to do, 💡 recommendation, ⚠️ needs a look, ❌ critical, plus
+the number of open points. The area's sub-menu names the first three with the next step. "•" means
+there is no recent result. The menu works while the check runs; results are kept for 15 minutes
+(in memory only) and every **Server Check** renews them. The menu itself never changes anything.
 
 Fastest owner path to create or repair everything: `/server manage` → **Update Server**
 → check the preview → **Apply Template**. (Longer path, same result: **Server &
@@ -142,7 +147,8 @@ Removed 2026-12-16 as duplicates: *Raw Diagnostics* (= Health) and *Resource Map
 `/server instant-gaming`, `/server music-bots-role`, `/server cleanup-game-areas`.
 Full list: [COMMANDS.md](COMMANDS.md).
 
-## Planned simplification
+## Simplification
 
-These menus have grown too large. See *Admin UX simplification* in
-[ROADMAP.md](ROADMAP.md). Until it ships, this file describes the real UI.
+All four steps of *Admin UX simplification* in [ROADMAP.md](ROADMAP.md) are built.
+**Skills** and **Host Permission Check** stay on the *Server Templates* screen as well, because
+`/server setup` opens that screen directly and first-time owners need both there.

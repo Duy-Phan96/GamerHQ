@@ -166,17 +166,6 @@ class RepairSecurityTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError): await queued
             apply.assert_not_awaited()
 
-    async def test_owner_confirmation_rechecks_actor_and_guild(self):
-        guild = SimpleNamespace(id=1, owner_id=2)
-        view = server.ConfirmServerRepairView(guild=guild, owner_id=2)
-        for user_id, guild_id in [(3, 1), (2, 9)]:
-            interaction = SimpleNamespace(user=SimpleNamespace(id=user_id), guild=SimpleNamespace(id=guild_id),
-                response=SimpleNamespace(send_message=AsyncMock()))
-            with patch.object(setup, 'repair_server', new_callable=AsyncMock) as repair:
-                await view.confirm.callback(interaction)
-                repair.assert_not_awaited()
-                interaction.response.send_message.assert_awaited_once()
-
 
 class ErrorAndInputTests(unittest.IsolatedAsyncioTestCase):
     async def test_expected_errors_are_private_without_internal_detail(self):
