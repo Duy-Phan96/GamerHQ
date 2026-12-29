@@ -1,4 +1,4 @@
-"""What a Streamer Card holds: links, games, live times, next lives, language, bio and clips (owner 2026-12-29).
+"""What a Streamer Card holds: links, games, live times, language, bio and clips (owner 2026-12-29).
 
 Pure data and rendering; the setup pages are in ``services/streamer_setup.py`` and
 posting is in ``services/streamer_area.py``. A stored card always keeps the plain fields
@@ -288,6 +288,9 @@ def live_line(live):
 def render(member, data, now=None, event=None):
     """The public card as a layout message with one button per link.
 
+    Single next streams are not on it, that was too crowded (owner 2026-12-29). They stay in the
+    stored card for the website and the planned streamer calendar.
+
     ``event``: the streamer's next public GamerHQ event as ``{'title', 'at', 'url'}``."""
     from services.event_languages import label
     data = finish(data, now)
@@ -301,9 +304,6 @@ def render(member, data, now=None, event=None):
             ui.Separator(), ui.TextDisplay('### 🎮 Games\n' + ' · '.join(clean(game) for game in data['game_list']))]
     if lines := times_lines(data):
         body.append(ui.TextDisplay('### 🗓️ Usually live\n' + '\n'.join(lines)))
-    if lives := upcoming(data, now):
-        body.append(ui.TextDisplay('### ⏰ Next planned lives\n' + '\n'.join(map(live_line, lives))
-                                   + '\n-# Shown in your own time zone.'))
     if event and not _over(event, time.time() if now is None else now):
         body.append(ui.Section('### 📅 Next GamerHQ event\n' + live_line(event),
                                accessory=ui.Button(label='Open Event', url=event['url'])))

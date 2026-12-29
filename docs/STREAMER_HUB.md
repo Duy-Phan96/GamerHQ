@@ -17,7 +17,7 @@ idempotent and reuses stored IDs (`services/streamer_area.py`):
 | 🎥 **Streamer** role | — | Permissionless, below the bot. Also the reviewed role of **Apply as Streamer**. |
 | 🎥 STREAMERS category | everyone | Holds the boards below. |
 | `📅・streamer-schedule` (key `streamer-calendar`) | everyone (read-only) | Pinned weekly plan of all streamer slots with Join links. |
-| `🎙️・streamer-cards` | everyone (read-only) | One [card](#streamer-card) per streamer with picture, links, games, live times, next planned lives and the next GamerHQ event. |
+| `🎙️・streamer-cards` | everyone (read-only) | One [card](#streamer-card) per streamer with picture, links, games, live times and the next GamerHQ event. |
 | `🎬・streamer-clips` | everyone reads, streamers and staff post | Clips from our streamers. GamerHQ posts only from streamers who turned on **Allow Clips** (*Edit Settings*). |
 | `🛠️・streamer-setup` | streamers + staff (read-only) | One button per step of the own [Streamer Card](#streamer-card). |
 | `📖・streamer-guide` | streamers + staff (read-only) | What streamers get, how to start, and the buttons **Set up Streamer Card**, **Request a Streamer Slot**, **Find Collab Partners** and [**Get Featured**](#get-featured). While the public website API is on also **Card on Website**: the streamer's own consent to show the card on the website, off by default ([public-api.md](public-api.md)). |
@@ -75,7 +75,6 @@ Owner 2026-12-29. Code: `services/streamer_profile.py` (content, design), `servi
 | **Edit Links** | Choose platforms in the list, then press **Edit Links** below it. Up to 12 platforms. A name is enough; only addresses of that platform are accepted. One of Twitch, YouTube, Kick or TikTok is required, one of them is the main stream |
 | **Edit Games** | Up to 6, from the game library (pages, **Search Game**) or typed with **Other Game** |
 | **Edit Live Times** | Weekdays with from/until. The time zone is under **Edit Settings** |
-| **Edit Next Lives** | Single dates with a title for the next 25 days; **Cancel streams** also takes out one weekly date. The card shows the next 5 within the weekly times of 14 days, in the reader's time zone |
 | **Edit Language** | Main and second language, the same list as for events |
 | **Edit Bio** | Up to 300 characters |
 | **Edit Settings** | Time zone and **Allow Clips**: GamerHQ may share clips of the streamer in `#streamer-clips` and on its own channels like YouTube and TikTok, as *Streamers on GamerHQ* (owner 2026-12-29). Off by default. A streamer who does not like a clip tells the team, and it is taken down. The card does not show this setting. The bot posts no clips itself |
@@ -85,7 +84,7 @@ Owner 2026-12-29. Code: `services/streamer_profile.py` (content, design), `servi
 - **Next GamerHQ event:** the next public event the streamer runs as organizer or co-host, with **Open Event** to its card in
   `#events`. The event sync remembers it (`streamer_next_events:*`), the renewal below puts it on the card. Private events never appear.
 - One button per link. **Follow on …** opens the profile; no platform lets a bot follow for a member.
-- Every 10 minutes posted cards are compared with their content: past streams leave, a new name or picture appears.
+- Every 10 minutes posted cards are compared with their content: a past event leaves, a new name or picture appears.
   Unchanged cards cost no Discord call. A card deleted by the team comes back only when the streamer saves again.
 - The plain fields `link`, `games`, `when` and `about` are derived from the steps for the website, collab cards and Get
   Featured. Saving on the website changes only what differs there. A new `when` text replaces the live times.

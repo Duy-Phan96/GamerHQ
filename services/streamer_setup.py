@@ -1,13 +1,12 @@
 """Setting up a Streamer Card step by step (owner 2026-12-29).
 
-``#streamer-setup`` shows one button per step: links, games, live times, next lives,
-language, bio and clips. Each opens a private page. Before the first **Publish Card**
+``#streamer-setup`` shows one button per step: links, games, live times,
+language, bio and settings. Each opens a private page. Before the first **Publish Card**
 everything is a private draft; afterwards every change is on the card at once.
 """
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, timedelta
 
 import discord
 from discord import ui
@@ -27,7 +26,6 @@ STEPS = {
     'links': ('🔗 Links', 'Your channels: Twitch, YouTube, Kick, TikTok, Instagram, X, Discord and more.', 'Edit Links'),
     'games': ('🎮 Games', 'The games you want to show on your card.', 'Edit Games'),
     'times': ('🗓️ Live times', 'The weekdays and times you are usually live.', 'Edit Live Times'),
-    'lives': ('⏰ Next planned lives', 'Your next streams as a calendar. Add single dates or cancel one.', 'Edit Next Lives'),
     'language': ('💬 Language', 'The language you stream in, and a second one if you like.', 'Edit Language'),
     'bio': ('📝 Bio', 'A few sentences about you and your stream.', 'Edit Bio'),
     'settings': ('⚙️ Settings', 'Your time zone and whether GamerHQ may share clips of you.', 'Edit Settings'),
@@ -188,40 +186,6 @@ class TimeModal(ui.Modal, title='Add Live Time'):
         await commit(interaction, change, 'times', typed=typed)
 
 
-class LiveModal(ui.Modal, title='Add a Stream'):
-    def __init__(self, data, typed=None):
-        super().__init__(timeout=900)
-        typed = typed or {}
-        today = datetime.now(profile.zone(data['zone'])).date()
-        days = [today + timedelta(days=offset) for offset in range(25)]
-        self.day = ui.Label(text='Day', component=ui.Select(placeholder='Choose a day', options=[
-            discord.SelectOption(label=('Today, ' if day == today else '') + _date(day), value=day.isoformat(),
-                                 default=day.isoformat() == typed.get('day')) for day in days]))
-        self.start = _field('From', value=typed.get('start'), placeholder='20:00', required=True, maximum=10,
-                            description=f'Time zone: {profile.ZONES[data["zone"]]}')
-        self.end = _field('Until (optional)', value=typed.get('end'), placeholder='23:00', maximum=10)
-        self.name = _field('What is planned? (optional)', value=typed.get('title'), maximum=profile.TITLE_LIMIT,
-                           placeholder='Ranked with viewers')
-        for item in (self.day, self.start, self.end, self.name):
-            self.add_item(item)
-
-    async def on_submit(self, interaction):
-        typed = {'day': next(iter(self.day.component.values), ''), 'start': self.start.component.value,
-                 'end': self.end.component.value, 'title': self.name.component.value}
-
-        def change(data):
-            live = profile.one_live(typed['day'], typed['start'], typed['end'], typed['title'], data['zone'])
-            data['lives'] = [item for item in data['lives'] if item['at'] != live['at']]
-            if len(data['lives']) >= profile.MAX_LIVES:
-                raise ValueError(f'You can plan up to {profile.MAX_LIVES} single streams. Remove one first.')
-            data['lives'].append(live)
-        await commit(interaction, change, 'lives', typed=typed)
-
-
-def _date(day: date):
-    return f'{day:%a}, {day.day} {day:%b}'
-
-
 def _set_games(data, names):
     names = list(dict.fromkeys(names))
     if len(names) > profile.MAX_GAMES:
@@ -300,8 +264,6 @@ class Panel(ui.LayoutView):
             return ' · '.join(map(profile.clean, data['game_list']))
         if page == 'times':
             return '\n'.join(profile.times_lines(data))
-        if page == 'lives':
-            return '\n'.join(map(profile.live_line, profile.upcoming(data, limit=3)))
         if page == 'language':
             return language_label(data['languages'])
         if page == 'bio':
@@ -313,7 +275,7 @@ class Panel(ui.LayoutView):
         if self.message_id:
             state = '🟢 Your card is live. Every change is on it at once.'
             if website_consent.offered(self.guild) and website_consent.given(website_consent.STREAMER, self.member):
-                state += '\nIt is also on the GamerHQ website, with your links, times and next lives.'
+                state += '\nIt is also on the GamerHQ website, with your links and live times.'
         elif left:
             state = '🟡 Not published yet. Still needed: ' + ', '.join(left) + '.'
         else:
@@ -443,33 +405,6 @@ class Panel(ui.LayoutView):
             self.select('Remove live times', [discord.SelectOption(label=profile.time_text(entry), value=str(index))
                                               for index, entry in enumerate(times)], remove, most=len(times))
 
-    def _lives(self):
-        self.head('lives')
-        lives = profile.upcoming(self.data, limit=25)
-        self.text('\n'.join(map(profile.live_line, lives[:10])) or '-# Nothing yet')
-        self.text(f'-# Your live times fill the next {profile.LOOKAHEAD_DAYS} days on their own. The card shows the next '
-                  f'{profile.SHOWN_LIVES}, for everyone in their own time zone.')
-
-        async def add(interaction):
-            await interaction.response.send_modal(LiveModal(self.data, self.typed))
-        self.row(self.button('Add a Stream', add, style=discord.ButtonStyle.primary, emoji='➕'))
-        if lives:
-            tz = profile.zone(self.data['zone'])
-
-            def name(live):
-                moment = datetime.fromtimestamp(live['at'], tz)
-                return f'{_date(moment.date())} · {moment:%H:%M}' + (f' · {live["title"]}' if live['title'] else '')
-
-            async def cancel(interaction, values):
-                gone = {int(value) for value in values}
-
-                def change(data):
-                    data['lives'] = [live for live in data['lives'] if live['at'] not in gone]
-                    data['cancelled'] = sorted({*data['cancelled'], *gone})
-                await commit(interaction, change, 'lives', saved='✅ Cancelled.')
-            self.select('Cancel streams', [discord.SelectOption(label=name(live)[:100], value=str(live['at']))
-                                           for live in lives], cancel, most=len(lives))
-
     def _language(self):
         self.head('language')
         self.text(self.summary('language') or '-# Nothing yet')
@@ -498,7 +433,7 @@ class Panel(ui.LayoutView):
 
     def _settings(self):
         clips, allowed = area.channel(self.guild, 'streamer-clips'), self.data['clips']
-        self.text(f'## {STEPS["settings"][0]}\n### 🌍 Time zone\nYour live times and planned lives use it.')
+        self.text(f'## {STEPS["settings"][0]}\n### 🌍 Time zone\nYour live times use it.')
 
         async def set_zone(interaction, values):
             await commit(interaction, lambda data: data.update(zone=values[0]), 'settings')

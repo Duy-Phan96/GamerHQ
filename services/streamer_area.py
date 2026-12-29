@@ -347,7 +347,7 @@ def guide_text(guild):
             'whenever you want, also between two sessions.\n'
             '- 🌱 **Your own community:** players who like your event come back and stay in touch in its chat. '
             'Build a community with real bonds here.\n'
-            f'- 🎙️ **Your Streamer Card:** your links, games and next lives in {_at(guild, "streamer-cards")}, '
+            f'- 🎙️ **Your Streamer Card:** your links, games and live times in {_at(guild, "streamer-cards")}, '
             'visible to every member.\n'
             f'- 🔊 **Streamer voice:** meet in {_voice(guild, "LOUNGE")} or open a room with {_voice(guild, "CREATE")}. '
             'Only streamers and staff can see them.\n'
@@ -709,7 +709,7 @@ class WebsiteCardView(discord.ui.View):
     def text(self):
         if self.desired:
             return ('Everyone on the internet will be able to see your streamer card on the GamerHQ website: server '
-                    'name, stream and social links, games, languages, live times, next lives and bio. Later changes to your card appear there '
+                    'name, stream and social links, games, languages, live times and bio. Later changes to your card appear there '
                     'too. You can hide it here at any time.')
         return 'Your streamer card is on the GamerHQ website. Hide it? This can take a few minutes.'
 
