@@ -34,7 +34,8 @@ PLATFORMS = {
 }
 STREAMS = ('twitch', 'youtube', 'kick', 'tiktok')  # The first one set is the main link.
 LINK_LIMIT, MAX_GAMES, GAME_LIMIT, TEXT_LIMIT, ABOUT_LIMIT = 200, 6, 60, 100, 300
-MAX_TIMES, MAX_LIVES, TITLE_LIMIT, SHOWN_LIVES, LOOKAHEAD_DAYS = 7, 10, 60, 5, 14
+MAX_TIMES, MAX_LIVES, TITLE_LIMIT, LOOKAHEAD_DAYS = 7, 10, 60, 14
+SHOWN_LIVES, WEBSITE_LIVES = 2, 5  # More than two made the card too full (owner 2026-12-29).
 NO_TIMES = 'No fixed times yet'
 WEEKDAYS = ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')
 DEFAULT_ZONE = 'Europe/Berlin'
@@ -161,7 +162,7 @@ def _over(live, now):
     return (live.get('end') or live['at'] + 3600) <= now
 
 
-def upcoming(data, now=None, limit=SHOWN_LIVES):
+def upcoming(data, now=None, limit=WEBSITE_LIVES):
     """Next lives: single dates plus the weekly times, without the cancelled ones."""
     now = time.time() if now is None else now
     found = {live['at']: live for live in data.get('lives') or () if not _over(live, now)}
@@ -301,7 +302,7 @@ def render(member, data, now=None, event=None):
             ui.Separator(), ui.TextDisplay('### 🎮 Games\n' + ' · '.join(clean(game) for game in data['game_list']))]
     if lines := times_lines(data):
         body.append(ui.TextDisplay('### 🗓️ Usually live\n' + '\n'.join(lines)))
-    if lives := upcoming(data, now):
+    if lives := upcoming(data, now, SHOWN_LIVES):
         body.append(ui.TextDisplay('### ⏰ Next planned lives\n' + '\n'.join(map(live_line, lives))
                                    + '\n-# Shown in your own time zone.'))
     if event and not _over(event, time.time() if now is None else now):

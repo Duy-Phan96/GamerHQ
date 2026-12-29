@@ -81,6 +81,14 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual((data['links'], data['game_list']), ({'kick': 'https://kick.com/x'}, ['Rust', 'Valorant']))
         self.assertIn('Wed 8 PM', texts(profile.render(SimpleNamespace(display_name='S'), data, NOW)))
 
+    def test_card_shows_only_the_next_two_lives(self):
+        data = profile.finish({'times': [profile.live_time(range(7), '20')], 'lives': [
+            {'at': at(30, 10), 'end': None, 'title': 'Morning run'}]}, NOW)
+        lives = texts(profile.render(SimpleNamespace(display_name='S'), data, NOW)).split('Next planned lives')[1]
+        self.assertEqual(lives.count('<t:'), 2)
+        self.assertIn('Morning run', lives)
+        self.assertEqual(len(profile.website_fields(data, NOW)['nextStreams']), 5)
+
     def test_plain_fields_stay_within_the_website_limits(self):
         data = profile.finish({'game_list': [f'{index} ' + 'x' * 50 for index in range(6)],
                                'times': [profile.live_time([day], '20:00', '23:00') for day in range(7)]}, NOW)

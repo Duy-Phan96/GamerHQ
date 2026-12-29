@@ -75,7 +75,7 @@ Owner 2026-12-29. Code: `services/streamer_profile.py` (content, design), `servi
 | **Edit Links** | Choose platforms in the list, then press **Edit Links** below it. Up to 12 platforms. A name is enough; only addresses of that platform are accepted. One of Twitch, YouTube, Kick or TikTok is required, one of them is the main stream |
 | **Edit Games** | Up to 6, from the game library (pages, **Search Game**) or typed with **Other Game** |
 | **Edit Live Times** | Weekdays with from/until. The time zone is under **Edit Settings** |
-| **Edit Next Lives** | Single dates with a title for the next 25 days; **Cancel streams** also takes out one weekly date. The card shows the next 5 within the weekly times of 14 days, in the reader's time zone |
+| **Edit Next Lives** | Single dates with a title for the next 25 days; **Cancel streams** also takes out one weekly date. The card shows the next 2 within the weekly times of 14 days, in the reader's time zone |
 | **Edit Language** | Main and second language, the same list as for events |
 | **Edit Bio** | Up to 300 characters |
 | **Edit Settings** | Time zone and **Allow Clips**: GamerHQ may share clips of the streamer in `#streamer-clips` and on its own channels like YouTube and TikTok, as *Streamers on GamerHQ* (owner 2026-12-29). Off by default. A streamer who does not like a clip tells the team, and it is taken down. The card does not show this setting. The bot posts no clips itself |

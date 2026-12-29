@@ -301,7 +301,7 @@ class Panel(ui.LayoutView):
         if page == 'times':
             return '\n'.join(profile.times_lines(data))
         if page == 'lives':
-            return '\n'.join(map(profile.live_line, profile.upcoming(data, limit=3)))
+            return '\n'.join(map(profile.live_line, profile.upcoming(data, limit=profile.SHOWN_LIVES)))
         if page == 'language':
             return language_label(data['languages'])
         if page == 'bio':
