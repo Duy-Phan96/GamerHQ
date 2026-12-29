@@ -48,7 +48,10 @@ The first run starts 5 minutes after the restart and brings Staging back:
 - **Containers that were running** start again: the bot first
   (`STARTED_AFTER_RESTART`), then `gamerhq-translator` and `gamerhq-web-staging`
   (`companions` in the configuration). At most three tries per container and
-  restart. A failing website or translator never blocks the bot.
+  restart. A failing website or translator never blocks the bot. If Docker
+  cannot start a container any more (2026-12-29: `container with given ID already
+  exists`), it is created again from its own Compose files with the same image;
+  the translator was not created by Compose and is only logged.
 - **Containers stopped on purpose** more than 10 minutes before the restart, or
   at any time after it, stay off. To keep Staging off across a restart, run
   `pause`; the updater then starts nothing.
