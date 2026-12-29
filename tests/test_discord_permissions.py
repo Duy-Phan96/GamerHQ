@@ -145,9 +145,11 @@ def test_missing_recommended_permission_never_gates_core():
         guild, host = guild_permissions_fixture(**dict.fromkeys(access.CORE_INSTALL, True))
         host.permissions.manage_threads = False
         host.permissions.manage_events = False
+        host.permissions.set_voice_channel_status = False
         report = await access.core_permission_report(guild)
         assert report['state'] == 'PASS' and report['missing'] == ()
         assert dict(report['recommended']) == {'Community forums (pin welcome posts)': ('manage_threads',),
-                                               'Discord server events (event list)': ('manage_events',)}
+                                               'Discord server events (event list)': ('manage_events',),
+                                               'Event voice hint (channel status)': ('set_voice_channel_status',)}
         assert await access.installation_issues(guild, access.CORE_INSTALL) == ''
     asyncio.run(check())

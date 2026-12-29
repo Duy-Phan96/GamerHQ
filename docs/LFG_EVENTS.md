@@ -48,10 +48,22 @@ channel (for example Chill Lounge). The binding is Host-only
 (`event_voice_place:<guild>:<event>`); the Skill event is unchanged. The public card
 shows it with a **Join Voice** link, **Join Event Voice** moves or links members there
 instead of creating a temporary voice, and reminder DMs carry **Join Voice**. On the public card **Join Voice** only works for players of the session; others are told to press **Join** first. **Details** on the card shows the event (description, host, schedule, voice, players); players get **My Options** for their own actions. When the **Game** text matches a library game (name or alias, unambiguous), a copy of the card is posted in that game's channel; the editor shows which channel. Members switch personal reminder DMs with **DM Reminder: On/Off**; the Staging pilot router blocks bot DMs by design. Such a
-channel is not private; that is intended. Without a binding the temporary event voice
-works as before. Reminder DMs for public events without a private chat link the public
+channel is not private; that is intended. Without a binding a temporary event voice opens
+(next paragraph). Reminder DMs for public events without a private chat link the public
 card (**Open Event**). Cards show the start as `<t:…:F>` plus a countdown, which Discord
 renders in each member's own time zone.
+
+**Temporary event voice (owner 2026-12-29).** Without a fixed channel the room opens under
+**➕ Create Voice** when the first player uses **Join Event Voice**, and disappears when it is
+empty. The room of a *public* event is visible to everyone, but only its players (**Join** on
+the card), staff and the bot can connect; a player who joins the event while the room is open
+can enter after at most about 30 seconds. The room of a *private* event stays hidden, because
+its name would give the event away. Discord has no password for voice channels, shows no custom
+message on a locked one and does not tell the bot about the attempt. The bot therefore sets the
+channel status `🔒 Join the event first in #public-events` when the room opens and once more for
+the first player; it needs the optional **Set Voice Channel Status**, without it only the hint
+is missing. If Create Voice is not set up or the bot has no rights there, the room opens in
+EVENTS. Code: `services/event_voice_access.py`, used by `hosts/gamerhq/skill_resources.py`.
 
 **Game link (2026-12-28).** The *Game* field on the card, on its copy in the game channel
 and under **Details** links to the official website of the game. The list is `WEBSITES` in
@@ -196,7 +208,7 @@ Public creation may mention the selected game's independent LFG opt-in role once
 
 ### Event discovery and participant access (owner clarification, 2026-12-04)
 
-Public visibility controls discoverability and join eligibility, not permission to read the individual event conversation. The Host-owned Public Events board shows public event cards; the Event Manager's managed text area must deny `@everyone` access even for public events. Participants get explicit access; membership reconciliation removes the Host-managed grant on departure. Existing owned event channels are corrected in place by reconciliation, never recreated by name. Verify effective access for non-administrator nonparticipants and departed members, including any independently granted role/member overwrites; owner/admin Discord bypass is not proof of public exposure. Voice areas remain participant-only. Private events do not publish public cards. The current patch does not change the generic public-area contract for other Skills or their permissions. Live acceptance is required.
+Public visibility controls discoverability and join eligibility, not permission to read the individual event conversation. The Host-owned Public Events board shows public event cards; the Event Manager's managed text area must deny `@everyone` access even for public events. Participants get explicit access; membership reconciliation removes the Host-managed grant on departure. Existing owned event channels are corrected in place by reconciliation, never recreated by name. Verify effective access for non-administrator nonparticipants and departed members, including any independently granted role/member overwrites; owner/admin Discord bypass is not proof of public exposure. Voice areas remain participant-only; since 2026-12-29 the room of a public event is visible to everyone, connecting is not. Private events do not publish public cards. The current patch does not change the generic public-area contract for other Skills or their permissions. Live acceptance is required.
 
 ### RC successor candidate: full departure and owner overview (pending release)
 

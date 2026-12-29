@@ -200,7 +200,8 @@ def details_embed(guild, state, row, start_at, place=None):
     if place is not None:
         embed.add_field(name="Voice", value=f"🔊 <#{place.id}>")
     elif config.get("voiceEnabled"):
-        embed.add_field(name="Voice", value="A voice channel opens when the first player joins.")
+        embed.add_field(name="Voice", value="A voice channel opens when the first player joins. "
+                                                    "Everyone sees it, only players can enter.")
     players = list((row or {}).get("participants", ()))
     shown = " ".join(f"<@{p}>" for p in players[:20] if str(p).isdecimal()) or "Nobody yet. Be the first!"
     embed.add_field(name=f"Players ({len(players)}/{config['maxPlayers']})", value=shown, inline=False)
