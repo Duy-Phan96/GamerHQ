@@ -1,10 +1,18 @@
-"""Verified SQLite backups; daily retention only deletes explicitly named daily snapshots."""
+"""Verified SQLite backups. Retention deletes only snapshots this repository names and dates itself.
+
+No snapshot outlives the retention in days: deleted member data must be gone from the
+backups too (docs/MEMBER_DATA_DELETION.md).
+"""
 import argparse
-from datetime import datetime, timezone, date
+from datetime import datetime, timedelta, timezone, date
 import os
 from pathlib import Path
 import re
 import sqlite3
+
+
+# Before updates (scripts/update-reviewed-image.sh), by hand or by scripts/update.sh (no name given).
+DATED = re.compile(r'gamerhq-(?:[a-z][a-z0-9-]*-)?(\d{8})T\d{6}(?:\d{6})?Z\.db')
 
 
 def verify(path):
@@ -74,7 +82,20 @@ def daily_backup(directory, *, source=None, retain=14, prune=False, today=None):
             continue
         if stamp <= today:
             candidates.append(path)
-    expired = sorted(candidates, reverse=True)[retain:]
+    # By count and by age: after missed days the count alone would keep older snapshots.
+    oldest = today - timedelta(days=retain)
+    expired = [path for index, path in enumerate(sorted(candidates, reverse=True))
+               if index >= retain or date.fromisoformat(path.stem[-10:]) <= oldest]
+    for path in sorted(directory.glob('gamerhq-*Z.db')):
+        match = DATED.fullmatch(path.name)
+        if not match or path.is_symlink() or not path.is_file():
+            continue
+        try:
+            stamp = datetime.strptime(match.group(1), '%Y%m%d').date()
+        except ValueError:
+            continue
+        if stamp <= oldest:
+            expired.append(path)
     # Fail closed on invalid files; never remove unknown/user-named snapshots.
     for path in expired:
         verify(path)
@@ -84,6 +105,12 @@ def daily_backup(directory, *, source=None, retain=14, prune=False, today=None):
     return destination, expired
 
 
+def unmanaged(directory):
+    """Other database copies: never touched here, but they may hold old member data."""
+    return [path for path in Path(directory).glob('*.db')
+            if not DATED.fullmatch(path.name) and not re.fullmatch(r'gamerhq-daily-\d{4}-\d{2}-\d{2}\.db', path.name)]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('destination', nargs='?', type=Path)
@@ -91,7 +118,7 @@ def main():
     parser.add_argument('--verify', type=Path)
     parser.add_argument('--daily', type=Path)
     parser.add_argument('--retain', type=int, default=14)
-    parser.add_argument('--prune', action='store_true', help='Explicitly delete expired, verified daily snapshots')
+    parser.add_argument('--prune', action='store_true', help='Explicitly delete expired, verified snapshots')
     args = parser.parse_args()
     try:
         if args.verify:
@@ -99,7 +126,8 @@ def main():
             print('SQLite backup integrity and GamerHQ identity verified.')
         elif args.daily:
             _, expired = daily_backup(args.daily, source=args.source, retain=args.retain, prune=args.prune)
-            print(f'Daily snapshot verified; {len(expired)} expired daily snapshots {"removed" if args.prune else "retained (dry run)"}.')
+            print(f'Daily snapshot verified; {len(expired)} expired snapshots {"removed" if args.prune else "retained (dry run)"}.')
+            print(f'{len(unmanaged(args.daily))} other .db files are not covered by the retention.')
         else:
             if args.prune:
                 parser.error('--prune requires --daily')

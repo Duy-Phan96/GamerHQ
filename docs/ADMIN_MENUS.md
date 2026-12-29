@@ -61,7 +61,7 @@ Structure** → **Server Structure** → **Use Template** / **Resume Setup** / *
 | Area button | Buttons inside |
 | --- | --- |
 | **Server & Structure** | **Server Check**, **Server Structure**, **Roles & Permissions**, **Host Permission Check** (owner) |
-| **Members** | **Member Onboarding**, **Welcome Post**, **Member Cards**, **Private Messages**, **Server Boosters**, **Support & Requests** (owner) |
+| **Members** | **Member Onboarding**, **Welcome Post**, **Member Cards**, **Private Messages**, **Server Boosters**, **Support & Requests** (owner), **Delete Member Data** (owner) |
 | **Community Features** | **Games**, **Skills**, **Managed Messages**, **Lobby Admin**, **Integrations**, **Electricity Offer** |
 | **Logs** | **Server Log**, **Weekly Report**, **Owner Change Log** (owner) |
 | **Help** | Text only: "what do I click for …" list, Streamer Hub status. No actions. |
@@ -80,6 +80,7 @@ What each button does:
 | **Private Messages** | owner/admin | Topics members can switch on for private messages of the bot (New Events, Giveaways, Gaming News, Gaming Deals), all off by default. Menus *Turn a topic on or off* and *Preview a message* (only you see it), **Back to Management**. [Details](MEMBER_MESSAGES.md) |
 | **Server Boosters** | owner/admin | **Preview Booster Setup** (booster role and perks), **Back to Management**. |
 | **Support & Requests** | owner only | Checks and repairs the Support entry (tickets). |
+| **Delete Member Data** | owner only | [Deletes everything stored about one person](MEMBER_DATA_DELETION.md): asks for the Discord user ID, shows a preview, then **Delete Permanently** / **Cancel**. Cannot be undone. |
 | **Games** | owner/admin | *Game Management*: **Manage Visible Games**, **Set up Games Channels**, **Game System Migration**, **Game Library**, **Game Channels**, **Channel Candidates**, **Create Game Channel**, **Migrate Legacy Game Chats**, **Remove Game Channel**, **Suggested Games**, **Back**. Owner also: **Initialize Default Games**, **Initialize Missing Chats**, **Review Compact Catalog**, **Compact Games Layout**, **Split Games by Letter**, **Group Game Franchises**. |
 | **Skills** | owner/admin | Dropdown *Choose a Skill*, then Skill details: **Review Enable** / **Review Disable**, **Configure**, **Review Public Events** (Event Manager), **Back to Skills**. Translator: see [below](#skills--translator--configure). |
 | **Managed Messages** | owner/admin | Editor for GamerHQ pinned messages and buttons (same as `/server pinned-messages`). |
@@ -155,6 +156,7 @@ Server owner only. Opens *GamerHQ Developer Tools*.
 | **Duplicate Scan** | Duplicate managed message scan with technical details. |
 | **Legacy Game Migration** | List of legacy game chats to migrate. |
 | **Production Doctor** | Shows the VPS command `python -m tools.production_doctor --help`. No Discord change. |
+| **Private Achievements** | Form for the code with the hidden achievements and their rules; stores them for this server and never shows names. See [Hidden achievements stay private](MINIGAMES.md#hidden-achievements-stay-private). |
 
 Removed 2026-12-16 as duplicates: *Raw Diagnostics* (= Health) and *Resource Mappings* (= Reconcile).
 

@@ -86,7 +86,9 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-Nothing yet; everything up to #942 is in RC74.
+- **Hidden achievements stay secret** (owner 2026-12-29): their names and conditions leave the public code and are stored on the server only ([details](MINIGAMES.md#hidden-achievements-stay-private)). After the update the owner stores them once per server. Progression 0.8.1 no longer contains them either. Next: Staging check, then the release.
+
+Everything up to #942 is in RC74.
 
 Bot side live, open in the website and app projects: Top 100 Legends in the app.
 
@@ -128,6 +130,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Next | **Translator channel** (owner 2026-12-25): one channel where everybody writes and reads in their own language, free and on the own server | [gamerhq-skill-translator](https://github.com/Duy-Phan96/gamerhq-skill-translator) | Staging test passed 2026-12-28; Skill 0.1.0 included since RC73, off by default | [Notes](#translator-channel) |
 | Next | **Monster Hunt and deals in the app** (owner 2026-12-29): interfaces to see and hit the monster and to list running deals; `/deals create` with category and last day | [public API](public-api.md#monster-hunt), [deals](DEALS.md#deals-in-the-app) | Built, Staging check open | Adventures in the app and Amazon deals later |
 | Next | **Message and Say Hi on member cards** (owner 2026-12-29): write to a member straight from the card, or have the bot say hi in `#membercards` | #934, #937 | Live with RC73; **Message** always on (works on desktop and Android), **Say Hi** behind a server switch that is off by default | [Notes](#message-and-follow-on-member-cards) |
+| Next | **Delete Member Data**: everything stored about one Discord ID, needed for the website's deletion page and Google Play | — | In develop, Staging Self-Test runs it after every deploy | [Details](MEMBER_DATA_DELETION.md). Release needs the owner's OK; it also starts deleting backups older than 14 days |
 | Next | **Follow a member** (owner 2026-12-29): followers get a private message when the member joins an event | #935, #937 | Live with RC73, off by default (server switch and per member); Staging test passed 2026-12-29. Turn it on only after the website has published the privacy sentence and the owner confirmed it | [Notes](#message-and-follow-on-member-cards). Members who are followed have to agree first |
 | Next | **Private messages by topic** (owner 2026-12-29): members choose on the website what the bot writes to them privately: new events, giveaways, gaming news, gaming deals | [details](MEMBER_MESSAGES.md) | Built, off by default, Staging check open | No pings in channels. Turn topics on in Production only after the website has published its page and the privacy text; then check the delivery there, because Staging blocks all bot DMs, and add a line to `#faq` |
 | Next | **Self-Test tries real paths on Staging** (stage 2, owner goal 2026-12-16: little manual testing): a private test event is created, edited and deleted after each deploy | [details](development/STAGING_SELFTEST.md) | In develop, running on Staging since 2026-12-28 | XP, Say Thanks and membercards stay out because they leave traces |
@@ -260,7 +263,7 @@ Owner idea 2026-12-24: a new category **MINIGAMES** with small games. Details: [
 - **Adventures, potions and nets** (owner 2026-12-29, live with RC73): send the hunter away for 3 to 24 hours for XP and items, call it back early, 2 XP per hit; two hits are a daily instead of the post in `#hobbies`. The bot joins `#counting` after 8 to 18 numbers. [Details](MINIGAMES.md#adventures-potions-and-nets)
 - **Coin & Dice** (owner 2026-12-24, live with RC63): `#coin-and-dice` with buttons to flip a coin and roll one or two dice, just for fun without XP. Read-only channel; only the member sees the result and can share it with date and time.
 - **Coin & Dice feedback** (owner 2026-12-25, live since RC68): **Get Link** gives a link to send instead of a post in the channel; new commands `/roll dice1`, `/roll dice2` and `/roll coin`.
-- **Minigame achievements** (owner 2026-12-24, live with RC65): 15 for Counting and Monster Hunt, 12 hidden ([list](MINIGAMES.md#achievements)). More follow as the server grows. Next: the website page in the web project.
+- **Minigame achievements** (owner 2026-12-24, live with RC65): 15 for Counting and Monster Hunt, 12 hidden ([visible list](MINIGAMES.md#achievements)). More follow as the server grows. Next: the website page in the web project.
 - **Luck game** (slots or something to pull): only an idea, rules and rewards open. Not built.
 - Open: what the gift is.
 

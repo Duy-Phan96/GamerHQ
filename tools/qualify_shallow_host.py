@@ -22,15 +22,15 @@ MAX_PUBLIC_LAYERS = MAX_LAYERS - 4
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = {
     "gamerhq-skill-recurring-posts": "1.2.3",
-    "gamerhq-skill-xp-progression": "0.8.0",
+    "gamerhq-skill-xp-progression": "0.8.1",
     "gamerhq-skill-awin-affiliate": "0.9.3",
     "gamerhq-skill-translator": "0.1.0",
 }
 # Only these reviewed release wheels are admitted by the public image gate: URL and SHA-256.
 WHEELS = {
     "gamerhq-skill-xp-progression": (
-        "https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.8.0/gamerhq_skill_xp_progression-0.8.0-py3-none-any.whl",
-        "8b09dad3b0f40a087cc81f54820ca450f10f6d78758d993bd2482bfebcf9a448"),
+        "https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.8.1/gamerhq_skill_xp_progression-0.8.1-py3-none-any.whl",
+        "398b618cd35ff09d00511b0c37c71766f3cd281da655a4db66b3bcaa8f9de37a"),
     "gamerhq-skill-translator": (
         "https://github.com/Duy-Phan96/gamerhq-skill-translator/releases/download/v0.1.0/gamerhq_skill_translator-0.1.0-py3-none-any.whl",
         "6950bbe30f6afbb3aec4bceea096cc10390bb68bd719239740d4086926677c35"),

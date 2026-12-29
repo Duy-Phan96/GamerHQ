@@ -46,6 +46,9 @@ cleanup() {
     local rc=$?
     # This file contains private environment values; never publish or retain it.
     rm -f -- "$WORK/running-env.json"
+    # Rehearsals run on full copies of member data; only the dated snapshots in
+    # backups/ are kept, for 14 days (docs/MEMBER_DATA_DELETION.md).
+    rm -rf -- "$WORK"/rehearsal.*
     if (( rc != 0 )); then
         echo "REVIEWED_UPDATE_PAUSED phase=$PHASE recovery=$WORK" >&2
         echo 'No automatic database restore or image rollback was attempted.' >&2
@@ -145,5 +148,7 @@ else
     echo 'REVIEWED_MEMORY_LIMIT_NOT_SET the bot runs without a RAM limit' >&2
 fi
 printf '%s\n' 'REVIEWED_IMAGE_ACTIVE' > "$WORK/result"
+# Copies left by releases before this cleanup existed.
+rm -rf -- /opt/gamerhq/reviewed-update.*/rehearsal.*
 echo "REVIEWED_IMAGE_ACTIVE recovery=$WORK"
 echo 'Live member and Skill runtime acceptance still required.'

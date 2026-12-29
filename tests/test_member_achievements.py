@@ -11,7 +11,7 @@ from services import progression_ranks
 ITEMS = [
     {"name": "First Steps", "description": "Join a voice channel", "kind": "standard", "category": "voice",
      "unlocked": True, "occurrences": 2, "firstUnlockedAt": 1_798_000_000},
-    {"name": "Night Owl", "description": "100 minutes", "kind": "standard", "category": "voice", "unlocked": False,
+    {"name": "Voice Regular", "description": "100 minutes", "kind": "standard", "category": "voice", "unlocked": False,
      "progress": {"current": 40, "target": 100}},
     {"name": "Secret", "kind": "hidden", "unlocked": False},
 ]

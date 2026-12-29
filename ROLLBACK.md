@@ -51,6 +51,7 @@ For corruption, incompatible migration or explicitly accepted data loss:
 3. Recreate `/opt/gamerhq/data`, owner 10001:10001, mode 700. Copy the verified standalone drill DB into it as `gamerhq.db`, owner 10001:10001, mode 600. Keep the original snapshot and recovery directory.
 4. Run `docker compose run --rm --no-deps gamerhq python -m tools.production_preflight --backup-dir /app/backups`. Stop on failure.
 5. Run `docker compose up -d --no-build --force-recreate --wait --wait-timeout 240`. Inspect health, selectors, LFG and ticket privacy. Review stale Discord mappings before owner repair; never remove unknown resources to hide a mismatch.
-6. Exit the maintenance shell to release the lock. Verify the next scheduled backup and retain recovery material until accepted.
+6. Repeat every **Delete Member Data** made since that backup ([steps](docs/MEMBER_DATA_DELETION.md)): the restored copy contains those people again.
+7. Exit the maintenance shell to release the lock. Verify the next scheduled backup and retain recovery material until accepted.
 
 For Windows local operation, stop the bot, preserve DB/sidecars together and run the reviewed code with the same private configuration. Never overwrite a running DB. Production VPS releases still originate from main.
