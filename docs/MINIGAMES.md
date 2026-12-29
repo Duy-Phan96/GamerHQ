@@ -65,7 +65,7 @@ Owner 2026-12-29. **Adventure & Bag** on the card opens a private screen. There 
 | 12 hours | 20 | 40 % | 24 % |
 | 24 hours | 40 | 80 % | 48 % |
 
-- **Call Back** (once per trip): the way home always takes 30 minutes. The hunter then has only the share of the trip it made before turning around: XP and both chances are multiplied by that share and rounded down to whole numbers (10 of 100 minutes = 1/10). Not possible in the last 30 minutes.
+- **Call Back** (once per trip): the way home takes as long as the hunter was gone, at most 30 minutes (owner 2026-12-29): called back after 5 minutes, it is home in 5. The hunter then has only the share of the trip it made before turning around: XP and both chances are multiplied by that share and rounded down to whole numbers (10 of 100 minutes = 1/10). Not possible in the last 30 minutes.
 - XP and chances per hour are the same for every length, so booking a long trip and calling back early is never better than a short trip.
 - **Potion**: the next hit counts double. **Net**: the monster stays 1 hour longer; several members can add nets. Each item can be used once an hour per member.
 - What the hunter brought is shown on the next **Hit** or **Adventure & Bag**. Nobody is pinged.
