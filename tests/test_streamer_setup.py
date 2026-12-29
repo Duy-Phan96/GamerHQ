@@ -81,14 +81,6 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual((data['links'], data['game_list']), ({'kick': 'https://kick.com/x'}, ['Rust', 'Valorant']))
         self.assertIn('Wed 8 PM', texts(profile.render(SimpleNamespace(display_name='S'), data, NOW)))
 
-    def test_card_shows_live_times_but_no_single_dates(self):
-        data = profile.finish({'times': [profile.live_time(['2'], '20', '23')], 'lives': [
-            {'at': at(31, 22), 'end': None, 'title': 'New Year'}]}, NOW)
-        shown = texts(profile.render(SimpleNamespace(display_name='S'), data, NOW))
-        self.assertIn('**Wed** · 20:00–23:00', shown)
-        self.assertNotIn('New Year', shown)
-        self.assertNotIn('Next planned lives', shown)
-
     def test_plain_fields_stay_within_the_website_limits(self):
         data = profile.finish({'game_list': [f'{index} ' + 'x' * 50 for index in range(6)],
                                'times': [profile.live_time([day], '20:00', '23:00') for day in range(7)]}, NOW)
@@ -185,7 +177,7 @@ class SetupTests(unittest.IsolatedAsyncioTestCase):
                     panel.to_components()
         data, _ = area.load_setup(1, 8)
         for modal in (setup.LinksModal(data, list(profile.PLATFORMS)[:5]), setup.BioModal(data), setup.TimeModal(data),
-                      setup.OtherGameModal(None), setup.SearchModal(None)):
+                      setup.LiveModal(data), setup.OtherGameModal(None), setup.SearchModal(None)):
             payload = modal.to_dict()
             self.assertLessEqual(len(payload['components']), 5)
             for field in payload['components']:
