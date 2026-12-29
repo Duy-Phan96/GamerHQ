@@ -9,7 +9,7 @@ switches it on; holding a notification role is not such a choice.
 | New Events | `new-events` | About 10 minutes after a new public event is posted, at most one message an hour | Name, start in local time, link to the event. Not for its host and players. A recurring event only once |
 | Giveaways | `giveaways` | About 10 minutes after a post in `#giveaways`, at most one message an hour | Title and link to the post |
 | Gaming News | `gaming-news` | Once a day from 18:00 (Berlin) | Up to 5 titles from `#gaming-news` of the last 24 hours, each with its link, and the number of further posts |
-| Gaming Deals | `gaming-deals` | Once a day from 18:00 (Berlin) | The same from `#gaming-deals`, marked as advertising with a note on partner links |
+| Gaming Deals | `gaming-deals` | Once a day from 18:00 (Berlin) | The same from `#gaming-deals`, with the [ad label](PARTNERS.md#ad-label) at the top |
 
 Without new posts there is no message. Links lead to the post in Discord and only to channels the member
 can see. Every message says why it came and has the button **Notifications**, which opens

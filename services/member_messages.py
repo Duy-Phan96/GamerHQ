@@ -29,6 +29,7 @@ import discord
 
 import config
 from database import db, tenants
+from services import ad_label
 
 log = logging.getLogger(__name__)
 BERLIN = ZoneInfo("Europe/Berlin")
@@ -51,18 +52,17 @@ class Topic:
     channel: str | None = None
     daily: bool = False
     note: str = ""
+    ad: str = ""  # stands at the top, see services/ad_label.py
 
 
 TOPICS = {
     "new-events": Topic("New Events", "📅", "New event", "New events"),
     "giveaways": Topic("Giveaways", "🎁", "New giveaway", "New giveaways", channel="giveaways",
-                       note="Open it to see how to enter. Partner giveaways are advertising."),
+                       note="Open it to see how to enter. Partner giveaways are ads (Anzeige)."),
     "gaming-news": Topic("Gaming News", "📰", "Gaming news of the day", "Gaming news of the day",
                          channel="gaming-news", daily=True),
-    "gaming-deals": Topic("Gaming Deals", "🔥", "Advertising: gaming deals of the day",
-                          "Advertising: gaming deals of the day", channel="gaming-deals", daily=True,
-                          note="The posts can contain partner links. If you buy through them, "
-                               "GamerHQ may earn a commission."),
+    "gaming-deals": Topic("Gaming Deals", "🔥", "Gaming deals of the day", "Gaming deals of the day",
+                          channel="gaming-deals", daily=True, ad=ad_label.PARTNER),
 }
 
 
@@ -197,7 +197,8 @@ def message(guild, topic, items):
     """Text and buttons of one private message."""
     from cogs.event_editor import safe
     kind = TOPICS[topic]
-    lines = [f"{kind.emoji} **{kind.one if len(items) == 1 else kind.many}** · {safe(guild.name, 100)}"]
+    lines = [kind.ad] if kind.ad else []
+    lines += [f"{kind.emoji} **{kind.one if len(items) == 1 else kind.many}** · {safe(guild.name, 100)}"]
     for item in items[:MAX_ITEMS]:
         start = f" · <t:{item['start']}:F> (<t:{item['start']}:R>)" if "start" in item else ""
         name = safe(item["name"].replace("[", "(").replace("]", ")"), 100).rstrip("\\")

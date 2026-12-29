@@ -151,7 +151,8 @@ class MemberMessageTests(unittest.IsolatedAsyncioTestCase):
         await self.cycle(6 * 60)  # 18:00
         await self.cycle(7 * 60)
         self.assertEqual(self.sent(), 1)
-        for part in ("Advertising", "partner links", "Deal 6", "and 2 more", "Notifications"):
+        self.assertTrue(self.text().startswith("**Anzeige · Ad** · We earn a commission"))
+        for part in ("Deal 6", "and 2 more", "Notifications"):
             self.assertIn(part, self.text())
         for part in ("Deal 1]", "Yesterday"):
             self.assertNotIn(part, self.text())
