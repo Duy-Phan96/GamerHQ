@@ -60,7 +60,7 @@ the card), staff and the bot can connect; a player who joins the event while the
 can enter after at most about 30 seconds. The room of a *private* event stays hidden, because
 its name would give the event away. Discord has no password for voice channels, shows no custom
 message on a locked one and does not tell the bot about the attempt. The bot therefore sets the
-channel status `🔒 Join the event first in #public-events` when the room opens and once more for
+channel status `🔒 Join the event first in #events` (the real name of the events board) when the room opens and once more for
 the first player; it needs the optional **Set Voice Channel Status**, without it only the hint
 is missing. If Create Voice is not set up or the bot has no rights there, the room opens in
 EVENTS. Code: `services/event_voice_access.py`, used by `hosts/gamerhq/skill_resources.py`.

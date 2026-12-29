@@ -94,7 +94,7 @@ async def hide(guild, channel):
 def hint(guild):
     raw = db.get_setting(f"managed_channel:{guild.id}:public-events")
     board = guild.get_channel(int(raw)) if raw and raw.isdecimal() else None
-    return "🔒 Join the event first" + (" in #public-events" if board is not None else "")
+    return "🔒 Join the event first" + (f" in #{board.name.split('・')[-1]}" if board is not None else "")
 
 
 async def show_hint(guild, channel, state):
