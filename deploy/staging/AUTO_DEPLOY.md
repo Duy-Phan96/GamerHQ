@@ -96,8 +96,8 @@ A public Skill that is not released yet can run on Staging alone. The overlay
 Dockerfile installs it from a pinned commit and names it in
 `GAMERHQ_TRIAL_SKILLS`, which the bot loads in addition to
 `GAMERHQ_EXTERNAL_SKILLS`. No server file changes, and Production images do not
-contain it. Today: Translator ([setup](../../docs/TRANSLATOR.md)); its
-translation service is a separate container the owner starts.
+contain it. Today: none. The Translator ran this way until its release 0.1.0
+([setup](../../docs/TRANSLATOR.md)).
 
 After the trial set `ENV GAMERHQ_TRIAL_SKILLS=` (empty) instead of deleting the
 line: every image is the base of the next one and passes its variables on.
