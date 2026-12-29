@@ -5,8 +5,9 @@ punctuation are ignored): a title in ``WEBSITES`` first, then an alias in the ga
 Anything else has no link and stays plain text; a wrong link would be worse than none.
 
 Checked 2026-12-28 against the website each game names on Steam and in Wikidata where they
-list one. Games without a website of their own link to their official Steam page. Titles that
-share one library entry but have their own website (Path of Exile, Diablo III) are listed too.
+list one, and 2026-12-29 against the links on gamerhq.app/games. Games without a website of
+their own link to their official Steam page or developer. Titles that share one library entry
+but have their own website (Path of Exile, Diablo III) are listed too.
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ SEED = Path(__file__).resolve().parent.parent / "data" / "games_seed.json"
 WEBSITES = {
     "7 Days to Die": "https://7daystodie.com",
     "Abiotic Factor": "https://store.steampowered.com/app/427410",
+    "Age of Empires": "https://www.ageofempires.com",
     "Age of Empires II": "https://www.ageofempires.com/games/aoeiide/",
     "Age of Empires IV": "https://www.ageofempires.com/games/age-of-empires-iv/",
     "AION 2": "https://aion2.plaync.com",
@@ -37,10 +39,10 @@ WEBSITES = {
     "BattleBit Remastered": "https://joinbattlebit.com",
     "Battlefield": "https://www.ea.com/games/battlefield",
     "Battlefield 6": "https://www.ea.com/games/battlefield/battlefield-6",
-    "BeamNG.drive": "https://www.beamng.com",
+    "BeamNG.drive": "https://www.beamng.com/game/",
     "Bellwright": "https://playbellwright.com",
     "BF6": "https://www.ea.com/games/battlefield/battlefield-6",
-    "Black Desert Online": "https://www.naeu.playblackdesert.com",
+    "Black Desert Online": "https://blackdesert.pearlabyss.com",
     "Black Ops 7": "https://www.callofduty.com",
     "BO7": "https://www.callofduty.com",
     "Bodycam": "https://www.reissad.com",
@@ -89,7 +91,7 @@ WEBSITES = {
     "EVE Online": "https://www.eveonline.com",
     "Factorio": "https://www.factorio.com",
     "Fall Guys": "https://www.fallguys.com",
-    "Fallout 76": "https://fallout.bethesda.net",
+    "Fallout 76": "https://fallout.bethesda.net/en/games/fallout-76",
     "FANTASY LIFE i: The Girl Who Steals Time": "https://www.fantasylife.jp/fli/",
     "Far Far West": "https://store.steampowered.com/app/3124540",
     "Farever": "https://shirogames.com",
@@ -105,7 +107,7 @@ WEBSITES = {
     "Genshin Impact": "https://genshin.hoyoverse.com",
     "Grand Theft Auto V": "https://www.rockstargames.com/gta-v",
     "Gray Zone Warfare": "https://www.grayzonewarfare.com",
-    "Grounded 2": "https://store.steampowered.com/app/2661300",
+    "Grounded 2": "https://grounded.obsidian.net",
     "GTA 5": "https://www.rockstargames.com/gta-v",
     "GTA Online": "https://www.rockstargames.com/gta-online",
     "GTA V": "https://www.rockstargames.com/gta-v",
@@ -161,7 +163,7 @@ WEBSITES = {
     "Overwatch 2": "https://overwatch.blizzard.com",
     "Paladins": "https://www.paladins.com",
     "Palia": "https://palia.com",
-    "Palworld": "https://www.pocketpair.jp/palworld",
+    "Palworld": "https://www.pocketpair.jp/en/games-en/palworld-en/",
     "Paralives": "https://www.paralives.com",
     "Party Animals": "https://partyanimals.com",
     "Path of Exile": "https://www.pathofexile.com",
@@ -174,7 +176,7 @@ WEBSITES = {
     "Pokémon GO": "https://pokemongo.com",
     "Project Zomboid": "https://projectzomboid.com",
     "PUBG: Battlegrounds": "https://pubg.com",
-    "R.E.P.O.": "https://store.steampowered.com/app/3241660",
+    "R.E.P.O.": "https://semiwork.se",
     "Raft": "https://www.raft-game.com",
     "Rainbow Six Siege": "https://www.ubisoft.com/game/rainbow-six/siege",
     "Ready or Not": "https://voidinteractive.net",
@@ -202,7 +204,7 @@ WEBSITES = {
     "Skull and Bones": "https://www.ubisoft.com/game/skull-and-bones",
     "Slay the Spire 2": "https://www.megacrit.com",
     "SMITE 2": "https://www.smitegame.com",
-    "Sons of the Forest": "https://store.steampowered.com/app/1326470",
+    "Sons of the Forest": "https://endnightgames.com",
     "Space Engineers": "https://www.spaceengineersgame.com",
     "Splitgate 2": "https://www.splitgate.com",
     "Squad": "https://joinsquad.com",
@@ -246,6 +248,7 @@ WEBSITES = {
     "Warcraft III": "https://warcraft3.blizzard.com",
     "WARDOGS": "https://store.steampowered.com/app/1867240",
     "Warframe": "https://www.warframe.com",
+    "Warhammer 40,000": "https://warhammer40000.com",
     "Warhammer 40,000: Darktide": "https://www.playdarktide.com",
     "Warhammer 40,000: Dawn of War IV": "https://dawnofwar4.com",
     "Warhammer 40,000: Space Marine 2": "https://community.focus-entmt.com/focus-entertainment/space-marine-2",
