@@ -1121,6 +1121,13 @@ class EventManager(commands.Cog):
                 logging.getLogger(__name__).warning("Event reminder synchronization pending guild=%s error=%s",
                     guild.id, type(error).__name__)
 
+            try:
+                from services import member_follows
+                await member_follows.sync(self.bot.skill_runtime, guild)
+            except Exception as error:
+                logging.getLogger(__name__).warning("Follow messages pending guild=%s error=%s",
+                    guild.id, type(error).__name__)
+
     @public_cards.before_loop
     async def before_public_cards(self):
         await self.bot.wait_until_ready()

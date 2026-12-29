@@ -120,7 +120,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
 | Next | **Translator channel** (owner 2026-12-25): one channel where everybody writes and reads in their own language, free and on the own server | [gamerhq-skill-translator](https://github.com/Duy-Phan96/gamerhq-skill-translator) | Built, off by default; Staging test passed 2026-12-28 | [Notes](#translator-channel) |
 | Next | **Message and Say Hi on member cards** (owner 2026-12-29): write to a member straight from the card, or have the bot say hi in `#membercards` | — | Built, Staging check open | [Notes](#message-and-follow-on-member-cards) |
-| Next | **Follow a member** (owner 2026-12-29): followers get a private message when the member joins an event | — | Planned, not started, after the message button | [Notes](#message-and-follow-on-member-cards). Members who are followed have to agree first |
+| Next | **Follow a member** (owner 2026-12-29): followers get a private message when the member joins an event | — | Built, off per member, Staging check open | [Notes](#message-and-follow-on-member-cards). Members who are followed have to agree first |
 | Next | **Self-Test tries real paths on Staging** (stage 2, owner goal 2026-12-16: little manual testing): a private test event is created, edited and deleted after each deploy | [details](development/STAGING_SELFTEST.md) | In develop, running on Staging since 2026-12-28 | XP, Say Thanks and membercards stay out because they leave traces |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
@@ -233,10 +233,10 @@ Owner wish 2026-12-29, from feedback on the app: members want to contact each ot
 **Follow**
 
 - A button **Follow** on the card, pressed again to unfollow. Followers get a private message with the event and a link when the member joins.
-- The member decides first. Proposal: a switch *Let members follow me* in the profile, off by default; the button appears only while it is on. Turning it off removes all followers.
-- Public events only, never private ones, checked again right before sending. One message per member and event, for a recurring event once and not every week. Joining and leaving again sends nothing more.
+- The member decides first: a switch *Let Members Follow Me* under **Preview member card**, off by default (default not yet confirmed by the owner); the button appears only while it is on. Turning it off removes all followers.
+- Public events only, never private ones, checked again in every 30-second cycle. One message per member and event, for a recurring event once and not every week. Joining and leaving again sends nothing more.
 - Joins from Discord, the website and the app count alike. A short delay before sending avoids messages for a wrong click.
-- Followers can stop messages themselves, from the message too. A member sees how many follow them, not who.
+- Followers stop messages with the same button; every message links to the card. A member sees how many follow them, not who.
 - Follows are stored only on the bot's server and deleted when either member leaves. The privacy text on the website needs a sentence before Production.
 - Following in the app needs its own Web API routes; tell the app project when they exist.
 
