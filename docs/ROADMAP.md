@@ -119,6 +119,9 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Planned | **The server grows with the rank** (concept from the website project, owner agreed to plan it 2026-12-28): areas open with the ranks and each step has its own benefits | — | Planned, not started; next step: settle the open details with the owner, after the streamer post on 2026-12-30 | Order: Staging first, the owner tests, then only for new members on the real server. Details such as the number of recurring events per rank are **not confirmed**, ask the owner before building them |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
 | Next | **Translator channel** (owner 2026-12-25): one channel where everybody writes and reads in their own language, free and on the own server | [gamerhq-skill-translator](https://github.com/Duy-Phan96/gamerhq-skill-translator) | Built, off by default; Staging test passed 2026-12-28 | [Notes](#translator-channel) |
+| Next | **Clickable links on the streamer card** (owner 2026-12-29): several stream links and social links as buttons, not only one **Watch** button | — | Planned, not started | [Notes](#streamer-links-and-live-notices) |
+| Later | **Live notices for streamers** (owner 2026-12-29): a post when a GamerHQ streamer goes live, by our own bot or Streamcord | — | Planned; Twitch notices already exist in the bot, switched off | [Notes](#streamer-links-and-live-notices). Test on Staging first, **ask the owner** before turning it on in Production |
+| Later | **Where members come from** (owner 2026-12-29): region as an onboarding question and on the member card | — | Planned, not started | [Notes](#where-members-come-from) |
 | Next | **Self-Test tries real paths on Staging** (stage 2, owner goal 2026-12-16: little manual testing): a private test event is created, edited and deleted after each deploy | [details](development/STAGING_SELFTEST.md) | In develop, running on Staging since 2026-12-28 | XP, Say Thanks and membercards stay out because they leave traces |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
@@ -328,6 +331,34 @@ Proposals, **not confirmed by the owner**:
 Decide before building the German area: [ROLE_SETTINGS.md](ROLE_SETTINGS.md) still defines GamerHQ as an English-language server without a language setting. A German area changes that rule.
 
 Open: size ranges, minimum age, who looks after the projects.
+
+## Streamer links and live notices
+
+Owner wish 2026-12-29, after seeing live notices by the Streamcord bot on another server. Extends the [Streamer Hub](STREAMER_HUB.md).
+
+**Links on the streamer card**
+
+- Today a card holds one link (Twitch, YouTube, Kick or TikTok) behind the button **Watch**.
+- Goal: one button per link, for the stream platforms and for social profiles. Which social platforms are allowed is still open; proposal: Instagram, X, TikTok, YouTube and Discord.
+- The form *Your Streamer Card* already uses all five fields Discord allows, so the links need a second step. Keep the check that a link belongs to an allowed platform.
+- Existing cards keep their link. The website shows the same cards, so the Web API needs the new links too.
+
+**Live notices**
+
+- The bot can already post *{streamer} is live!* with title, game and a **Watch on Twitch** button in `#stream-updates` ([hidden beta](STREAMER_HUB.md#twitch-live-notices--hidden-beta)). It is off, covers Twitch only, and no test with a real stream is documented.
+- Proposal: use our own bot, because the code exists, the streamer connects their own account and no further bot needs rights on the server. Streamcord is the fallback if the test fails or other platforms are needed soon; check its limits and price then.
+- First step: a Staging test with a real Twitch channel. It needs a Twitch developer application (client ID) from the owner.
+
+## Where members come from
+
+Owner wish 2026-12-29, after introductions on another server that show the region.
+
+- An optional onboarding question and a line on the member card.
+- Proposal: ask for the **region** (for example Europe, North America, Asia), not the country. A Discord onboarding answer has to give a role or a channel, and the server may hold at most 250 roles; one role per country would use up too many.
+- Members who already joined need a way to set it too, for example in `#choose-your-roles`.
+- It stays voluntary, with no entry on the card when nothing is chosen.
+- Open: the list of regions, and whether members can add their country as text on the card.
+- New roles: Staging check with **Apply Template** first.
 
 ## Streamer guide and streamer welcome
 
