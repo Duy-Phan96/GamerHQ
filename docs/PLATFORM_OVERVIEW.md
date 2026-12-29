@@ -95,7 +95,7 @@ Send both as **strings** in JSON: they do not fit into a JavaScript number.
 | Event definition / sessions / reminders | `skill_storage`, skill `event-manager`, `event.v2:<id>`, `occurrence.v2:<id>:<start>`, `reminder.v2:…` | Event list, details, join, calendar | Public events shareable; private events and rosters are not |
 | Older events | `lfg_events`, `lfg_event_*` | None; do not build on them | Legacy |
 | Tickets, suggestions | `support_tickets`, `ticket_audit`, `suggestions` | None for a first version | Private |
-| Curated deals | `curated_deals` (`data_json`) | Deals page; feeds posted by other bots are **not** stored | Public content |
+| Curated deals | `curated_deals` (`data_json`) | Deals page (`GET /public/v1/deals`); feeds posted by other bots are **not** stored | Public content |
 | Streamers | Channel and card IDs in `settings`; `streamer_profiles` is legacy; `twitch_connections` holds tokens | Streamer page needs a new read interface | Tokens are secret |
 | Skill state, jobs, Discord IDs | `skill_guild_state`, `skill_jobs`, `skill_managed_resources`, `managed_roles`, `settings` | Admin dashboard, only through the Host API | Internal |
 | Skill secrets | `skill_secrets` (encrypted) | Never | Secret |
@@ -112,9 +112,9 @@ Rules:
 ### Public API for the website and its members
 
 Only in `develop`, off by default: [public-api.md](public-api.md). A separate listener with
-its own secret. It serves public events and games, announcements, community totals of the week, the opt-in leaderboard and
+its own secret. It serves public events and games, announcements, deals, community totals of the week, the opt-in leaderboard and
 streamer cards and, for a member who signed in with Discord, own progress, profile, events,
-requests and the Top 100 Legends. This is the interface for member features. New needs are added here.
+requests, the Top 100 Legends and Monster Hunt. This is the interface for member features. New needs are added here.
 
 ### Host Web API V1 (administration)
 

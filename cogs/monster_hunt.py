@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import time
+from dataclasses import dataclass
 from functools import partial
 
 import discord
@@ -125,25 +126,56 @@ async def hit(interaction):
         await interaction.response.send_message(f'The monsters are in {target.mention}. Use `/hit` there.', ephemeral=True)
         return
     await interaction.response.defer(ephemeral=True, thinking=True)
-    ladder = await progression_ranks.load_ladder(getattr(interaction.client, 'skill_runtime', None), guild.id)
+    outcome = await strike(interaction.client, guild, member, tell_adventure=True)
+    text = monster_hunt.result_text(outcome.state, outcome.result, outcome.value)
+    await interaction.followup.send('\n'.join(filter(None, (outcome.adventure, text))), ephemeral=True)
+    if outcome.landed:
+        await after_hit(interaction.client, guild, member.id)
+
+
+@dataclass(frozen=True)
+class Outcome:
+    state: dict
+    result: str
+    value: int  # damage, or the time of the next hit
+    adventure: str = ''
+
+    @property
+    def landed(self):
+        return self.result in (monster_hunt.HIT, monster_hunt.DEFEATED)
+
+
+async def strike(bot, guild, member, *, tell_adventure):
+    """One hit by the rules of the game, saved; the same for the button, /hit and the app.
+
+    ``tell_adventure`` takes the report of a finished adventure, which is told only once.
+    Who cannot show it leaves it for Discord. Call ``after_hit`` when the hit landed.
+    """
+    ladder = await progression_ranks.load_ladder(getattr(bot, 'skill_runtime', None), guild.id)
     step = monster_hunt.rank_step(ladder, {role.id for role in member.roles})
     async with _lock(guild.id):
         now = time.time()
         state = monster_hunt.load(guild)
         monster_hunt.settle(state, now)
         result, value = monster_hunt.strike(state, member.id, step, now)
-        text = '\n'.join(filter(None, (monster_hunt.returned_text(state, member.id),
-                                       monster_hunt.result_text(state, result, value))))
+        adventure = monster_hunt.returned_text(state, member.id) if tell_adventure else ''
         # Saved before any Discord call: a failed edit never repeats or loses a hit.
         monster_hunt.save(guild, state)
-        await interaction.followup.send(text, ephemeral=True)
-        if result not in (monster_hunt.HIT, monster_hunt.DEFEATED):
-            return
-        await _refresh(target, state, now)
-        await monster_hunt.deliver_rewards(interaction.client, guild, now)
-    activity = interaction.client.get_cog('ProgressionActivity')
+    return Outcome(state, result, value, adventure)
+
+
+async def after_hit(bot, guild, member_id):
+    """Update the card, pay the XP and count the Daily."""
+    target = monster_hunt.channel(guild)
+    async with _lock(guild.id):
+        now = time.time()
+        state = monster_hunt.load(guild)
+        if target is not None and state['monster'] and state['monster']['stale']:
+            await _refresh(target, state, now)
+        await monster_hunt.deliver_rewards(bot, guild, now)
+    activity = bot.get_cog('ProgressionActivity')
     if activity is not None:
-        await activity.count_daily(guild, member.id, 'hunt')
+        await activity.count_daily(guild, member_id, 'hunt')
 
 
 class MonsterHunt(commands.Cog):

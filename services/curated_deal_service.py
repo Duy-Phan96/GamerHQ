@@ -1,11 +1,13 @@
 """Admin-supplied partner promotions; no product scraping or automatic pricing."""
 from dataclasses import asdict, dataclass, replace
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 import hashlib
 import ipaddress
 import logging
 import re
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 import discord
 import config
@@ -25,6 +27,35 @@ PARTNERS = {
 }
 AMAZON_HOSTS = {'amazon.' + suffix for suffix in ('de', 'com', 'co.uk', 'fr', 'it', 'es', 'nl',
                 'pl', 'se', 'com.be', 'com.au', 'ca', 'co.jp', 'in', 'com.br', 'com.mx')}
+
+# What a deal is about -> stored key of its channel. The first one is the default.
+CATEGORIES = {
+    'Games': 'gaming-deals', 'Anime': 'anime-deals', 'Headsets': 'amazon', 'Mouse & Keyboard': 'setup-deals',
+    'Controllers': 'controller-deals', 'Monitors': 'monitor-deals', 'PC Parts': 'tech-deals',
+}
+DEFAULT_CATEGORY = next(iter(CATEGORIES))
+TIME_ZONE = ZoneInfo('Europe/Berlin')
+MAX_DAYS = 365
+
+
+def last_day(value):
+    """The date typed in ``ends`` as YYYY-MM-DD; empty stays empty."""
+    value = value.strip()
+    if not value:
+        return ''
+    try:
+        day = datetime.strptime(value, '%Y-%m-%d').date()
+    except ValueError:
+        raise ServerMessageError('Enter the last day as YYYY-MM-DD, e.g. 2027-01-31.') from None
+    today = datetime.now(TIME_ZONE).date()
+    if not today <= day <= today + timedelta(days=MAX_DAYS):
+        raise ServerMessageError('The last day must be today or later, at most one year ahead.')
+    return day.isoformat()
+
+
+def ends_at(day):
+    """The deal is valid through its last day, Berlin time."""
+    return int(datetime.combine(date.fromisoformat(day) + timedelta(days=1), time(), TIME_ZONE).timestamp())
 
 
 def public_url(value):
@@ -71,7 +102,9 @@ class Deal:
     image_url: str = ''
     promotion_type: str = 'DEAL'
     prize: str = ''
-    end_date: str = ''
+    end_date: str = ''  # giveaways, free text
+    category: str = DEFAULT_CATEGORY
+    ends_on: str = ''  # deals, YYYY-MM-DD
 
 
 def validate(deal):
@@ -79,6 +112,8 @@ def validate(deal):
         raise ServerMessageError('Choose a supported partner, a title of 1–200 characters and a note up to 500 characters.')
     if deal.promotion_type not in ('DEAL', 'GIVEAWAY'):
         raise ServerMessageError('Choose DEAL or GIVEAWAY.')
+    if deal.category not in CATEGORIES:
+        raise ServerMessageError('Choose one of the listed categories.')
     if deal.promotion_type == 'GIVEAWAY':
         if len(deal.prize) > 200 or len(deal.end_date) > 200:
             raise ServerMessageError('Prize and end date must be at most 200 characters.')
@@ -91,7 +126,8 @@ def validate(deal):
     if regular is not None and (regular <= 0 or current > regular):
         raise ServerMessageError('Regular price must be above zero and at least the current price, or leave it empty.')
     return Deal(deal.partner, deal.title.strip(), str(current), str(regular) if regular is not None else '',
-                partner_url(deal.partner, deal.url), deal.note.strip(), public_url(deal.image_url) if deal.image_url else '')
+                partner_url(deal.partner, deal.url), deal.note.strip(), public_url(deal.image_url) if deal.image_url else '',
+                category=deal.category, ends_on=last_day(deal.ends_on))
 
 
 def render(deal):
@@ -114,6 +150,8 @@ def render(deal):
         if current < regular:
             discount = ((regular-current) / regular * 100).quantize(Decimal('1'), rounding=ROUND_HALF_UP)
             embed.add_field(name='Save', value=f'≈ {discount}%')
+    if deal.ends_on:
+        embed.add_field(name='Ends', value=f'<t:{ends_at(deal.ends_on) - 1}:D>')
     if deal.note:
         embed.add_field(name='Note', value=discord.utils.escape_markdown(deal.note), inline=False)
     if deal.image_url:
@@ -128,20 +166,23 @@ def authorize(guild, actor):
         raise ServerMessageError('Owner or administrator access required in the configured server.')
 
 
-def target(guild, actor, promotion_type='DEAL'):
+def target(guild, actor, promotion_type='DEAL', category=DEFAULT_CATEGORY):
     authorize(guild, actor)
     if promotion_type not in ('DEAL', 'GIVEAWAY'):
         raise ServerMessageError('Choose DEAL or GIVEAWAY.')
-    name = 'giveaways' if promotion_type == 'GIVEAWAY' else 'gaming-deals'
+    if category not in CATEGORIES:
+        raise ServerMessageError('Choose one of the listed categories.')
+    name = 'giveaways' if promotion_type == 'GIVEAWAY' else CATEGORIES[category]
     channel = resolve(guild, name, mapped_only=True)
     if not channel or not guild.me or not all(getattr(channel.permissions_for(guild.me), bit)
             for bit in ('view_channel', 'send_messages', 'embed_links')):
-        raise ServerMessageError(f'Managed {name} or GamerHQ posting permissions missing. Run /server health.')
+        label = 'giveaways' if promotion_type == 'GIVEAWAY' else f'{category} deals'
+        raise ServerMessageError(f'Managed {label} channel or GamerHQ posting permissions missing. Run /server health.')
     return channel
 
 
 async def publish(guild, actor, draft_id, expected_channel_id, deal):
-    channel = target(guild, actor, deal.promotion_type)
+    channel = target(guild, actor, deal.promotion_type, deal.category)
     if channel.id != expected_channel_id:
         raise ServerMessageError('The managed target changed. Create a fresh preview.')
     deal = validate(deal)
