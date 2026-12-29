@@ -55,6 +55,7 @@ which refuses the Production bot and server. Production stays read-only.
 | Journey | What runs |
 | --- | --- |
 | Event | Creates a private recurring event with a last date (no chat, voice or reminder, so nothing appears in Discord), checks host and sessions, changes the player limit, deletes it. Leftovers of an interrupted run are removed first |
+| Delete Member Data | Stores XP, an event membership and rows in the bot's own tables for an invented departed member (ID `100000000000000007`), deletes them with the [real function](../MEMBER_DATA_DELETION.md) and checks that nothing is left in any table |
 
 Not automated on purpose: awarding XP and Say Thanks cannot be taken back in
 Progression, and publishing a membercard would show up for members. They stay
