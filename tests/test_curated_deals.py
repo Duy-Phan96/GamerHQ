@@ -1,5 +1,6 @@
 import asyncio
 from dataclasses import replace
+from datetime import datetime, timedelta
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -113,6 +114,38 @@ class CuratedDealTests(unittest.IsolatedAsyncioTestCase):
         await preview.post.callback(interaction)
         await preview.post.callback(interaction)
         self.channel.send.assert_awaited_once()
+
+    async def test_category_chooses_the_channel_and_last_day_is_kept(self):
+        from cogs.gocdkeys import GoCdKeysWatcher
+        monitors = SimpleNamespace(id=3, mention='<#3>', send=AsyncMock(return_value=SimpleNamespace(id=11)),
+                                   permissions_for=lambda member: discord.Permissions.all())
+        self.guild.text_channels.append(monitors)
+        self.guild.get_channel = {2: self.channel, 3: monitors}.get
+        cog, interaction = GoCdKeysWatcher(None), self.interaction()
+        await cog.create.callback(cog, interaction, 'amazon', category='Monitors')  # No channel stored yet.
+        interaction.response.send_modal.assert_not_called()
+        db.set_setting('managed_channel:1:monitor-deals', 3)
+        today = datetime.now(deals.TIME_ZONE).date()
+        for bad in ('31.12.2027', (today - timedelta(days=1)).isoformat(), (today + timedelta(days=400)).isoformat()):
+            await cog.create.callback(cog, interaction, 'amazon', category='Monitors', ends=bad)
+        await cog.create.callback(cog, interaction, 'amazon', promotion_type='GIVEAWAY', category='Monitors')
+        interaction.response.send_modal.assert_not_called()
+        await cog.create.callback(cog, interaction, 'amazon', category='Monitors', ends=today.isoformat())
+        modal = interaction.response.send_modal.call_args.args[0]
+        for field, value in [(modal.product, 'Screen'), (modal.current, '99.99'), (modal.regular, ''),
+                             (modal.url, self.deal.url), (modal.note, '')]:
+            field._value = value
+        await modal.on_submit(interaction)
+        shown = interaction.response.send_message.call_args.kwargs
+        self.assertIn('<#3>', shown['content'])
+        self.assertIn('Ends', [field.name for field in shown['embed'].fields])
+        await shown['view'].edit.callback(interaction)
+        again = interaction.response.send_modal.call_args.args[0]
+        self.assertEqual((again.category, again.ends_on), ('Monitors', today.isoformat()))
+        result = await deals.publish(self.guild, self.actor, 'x', 3, replace(self.deal, category='Monitors'))
+        self.assertEqual(result, 'posted')
+        monitors.send.assert_awaited_once()
+        self.channel.send.assert_not_called()
 
     async def test_ui_edit_cancel_and_revocation(self):
         from cogs.deal_editor import DealPreview

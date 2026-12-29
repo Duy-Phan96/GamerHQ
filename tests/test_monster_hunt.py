@@ -403,6 +403,20 @@ class HitTests(Base):
         self.assertEqual([(c['memberId'], c['units']) for c in self.runtime.calls], [(7, 2), (7, 10)])
         self.assertEqual([b.label for b in self.channel.edits[0][1]['view'].children], ['Adventure & Bag'])
 
+    async def test_hit_from_the_app_leaves_the_adventure_report_for_discord(self):
+        state = self.monster(hp=100)
+        state['back']['7'] = [3, 5, [], False]
+        hunt.save(self.guild, state)
+        outcome = await cog.strike(self.bot, self.guild, Member(7), tell_adventure=False)
+        await cog.after_hit(self.bot, self.guild, 7)
+        self.assertTrue(outcome.landed)
+        self.assertEqual(len(self.channel.edits), 1)
+        interaction = self.interaction()
+        await cog.hit(interaction)
+        answer = interaction.followup.send.await_args.args[0]
+        self.assertIn('Your hunter is back', answer)
+        self.assertIn('short rest', answer)
+
     async def test_only_in_the_monster_channel(self):
         self.monster()
         interaction = self.interaction(channel=61)

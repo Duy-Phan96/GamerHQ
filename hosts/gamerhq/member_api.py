@@ -19,7 +19,7 @@ from aiohttp import web
 from database import db
 from database import member_profiles as store
 from hosts.gamerhq import (
-    member_achievements, member_cards, member_events, member_legends, member_progress, member_requests,
+    member_achievements, member_cards, member_events, member_hunt, member_legends, member_progress, member_requests,
     member_streamer, public_api,
 )
 from hosts.gamerhq.public_api import Refused
@@ -240,6 +240,9 @@ def add_routes(app, *, bot, guild_id, sign_ins, leaderboard):
     app.router.add_get("/public/v1/me/legends", route(member_legends.Legends(bot).read, write=False))
     app.router.add_get("/public/v1/me/leaderboard", route(leaderboard.read, write=False))
     app.router.add_get("/public/v1/me/streamer-card", route(member_streamer.read, write=False))
+    hunt = member_hunt.Hunt(bot)
+    app.router.add_get("/public/v1/me/hunt", route(hunt.read, write=False))
+    writes["hunt-hit"] = hunt.hit
     cards = member_cards.Cards(bot)
     app.router.add_get("/public/v1/me/members", route(cards.read, write=False))
     app.router.add_get(r"/public/v1/me/members/{card:\d+}", route(cards.read_one, write=False))

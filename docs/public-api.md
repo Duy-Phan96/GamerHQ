@@ -163,6 +163,18 @@ only, never names or IDs; bots do not count.
 
 Members online are not included: the bot has no Discord presence permission, and Discord's own count includes bots.
 
+`GET /public/v1/deals`: running deals staff posted with `/deals`, newest first, at most 50 (`services/website_deals.py`).
+Not included: giveaways, Amazon deals (left out for now) and posts of other bots, which the bot does not store.
+
+```json
+{"deals": [{"id": "0f3a…", "title": "Mouse", "category": "Mouse & Keyboard", "partner": "Instant Gaming", "price": 10.0, "regularPrice": 40.0, "currency": "EUR", "discount": 75, "note": null, "url": "https://…", "image": null, "postedAt": "2027-01-15T08:00:00Z", "endsAt": "2027-01-31T23:00:00Z"}]}
+```
+
+`category` is one of `Games`, `Anime`, `Headsets`, `Mouse & Keyboard`, `Controllers`, `Monitors`, `PC Parts`. `price` is the
+price when the deal was posted and `null` for imported links; `discount` is in percent. A deal disappears after `endsAt`,
+without an end 14 days after `postedAt`, and when its post is deleted in Discord while the bot is running.
+**Every place that shows `url` must label it** with `Anzeige · Ad` and the sentence about the commission ([PARTNERS.md](PARTNERS.md)).
+
 ### Member profile
 
 Only with `GAMERHQ_PUBLIC_API_MEMBER_WRITES` (`hosts/gamerhq/member_api.py`). Every request
@@ -296,6 +308,36 @@ The member's own numbers, the same as **My Dailies** and **Recent XP** in Discor
 | --- | --- |
 | `GET /public/v1/me/dailies` | `{"resetAt", "tasks": [{"key", "label", "value", "goal", "unit", "done", "xp"}], "bonus": {"xp", "done"}}`; only `{"tasks": []}` while Dailies are off. `unit` is `""` or `"min"` |
 | `GET /public/v1/me/xp-history?page=0` | `{"page", "more", "entries": [{"at", "source", "xp"}]}`, newest first, up to ten awards per page. `source` is the same label as in `sources` of `/public/v1/me`. A page that is not a number answers `400 invalid` |
+
+### Monster Hunt
+
+For the app (`hosts/gamerhq/member_hunt.py`): the monster of `#monster-hunt`, only for members who can open that channel.
+Same switch, sign-in and limits as the profile, and the same rules as in Discord, because the button, `/hit` and
+the app share one function. All times are Unix seconds.
+
+`GET /public/v1/me/hunt`:
+
+```json
+{
+  "monster": {
+    "key": "lag-snail", "name": "Lag Snail", "rank": "F", "line": "It moved. Three seconds ago.",
+    "health": 9, "maxHealth": 15, "reward": 10, "hunters": 2,
+    "lastHits": [{"name": "Nova", "damage": 4, "isMe": false}], "leavesAt": 1798405200
+  },
+  "nextAt": null, "readyAt": 1798401600, "awayUntil": null,
+  "url": "https://discord.com/channels/…"
+}
+```
+
+A beaten monster stays with `health` 0 until `nextAt`. `monster` is `null` for up to a minute between two monsters.
+`readyAt` is the member's next hit, `null` when they can hit now. `awayUntil` is set while their hunter is on an adventure;
+adventures, potions and nets are used in Discord only. `name` is `null` for members who hid their card or left. The picture
+is `data/monsters/<key>.webp` in this repository.
+
+`PUT /public/v1/me/hunt-hit` with `{}` hits once: `{"hunt": <as above>, "damage": 4, "xp": 2, "defeated": false}`. `xp` is for the
+hit itself; `reward` comes on top for everyone when the monster falls. Extra error codes, all `409`: `resting`, `no_monster`,
+`away`, `hunt_off` (also for the read). After a lost answer repeat the request: a hit that already counted answers `resting`.
+The report of a finished adventure is not part of the answer and stays for the next hit or **Adventure & Bag** in Discord.
 
 ### Top 100 Legends
 
