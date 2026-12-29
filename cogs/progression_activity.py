@@ -12,7 +12,7 @@ from services.tenant_routing import tenant_cycle
 from services.progression_voice import VoiceWindowTracker
 from services import (
     game_vote, looking_now, member_messages, private_achievements, progression_dailies, progression_fun,
-    progression_ranks, website_consent,
+    progression_games, progression_ranks, website_consent,
 )
 
 log = logging.getLogger(__name__)
@@ -366,6 +366,8 @@ class ProgressionActivity(commands.Cog):
         self._daily_message_last = {}
         self._config_cache = {}
         self._rank_cursor = {}
+        self._games_cursor = {}
+        self._games_checked = set()
         from services.progression_member_ui import XpGuideEntry
         bot.add_view(XpGuideEntry())
         self.voice_sampler.start()
@@ -390,6 +392,10 @@ class ProgressionActivity(commands.Cog):
             if tenant is not None and tenant.guild_id != guild.id:
                 continue
             try:
+                await self._backfill_games(guild)
+            except Exception as exc:
+                log.warning("Game achievement backfill skipped guild=%s (%s)", guild.id, type(exc).__name__)
+            try:
                 ladder = await progression_ranks.load_ladder(runtime, guild.id)
             except Exception:
                 ladder = ()
@@ -404,6 +410,39 @@ class ProgressionActivity(commands.Cog):
                     await progression_ranks.backfill_member_rank(runtime, guild, member, ladder)
                 except Exception as exc:
                     log.warning("Progression rank backfill skipped guild=%s (%s)", guild.id, type(exc).__name__)
+
+    async def _backfill_games(self, guild):
+        """Achievements for games already in the profile: 25 members per pass, once per bot start.
+
+        The number of reached signals is part of the marker, so a member who
+        later reaches the next one is looked at again.
+        """
+        config = await self._cached_config(guild)
+        wanted = progression_games.achievements_by_signal(config)
+        if not wanted:
+            return
+        game_roles = _selectable_game_role_ids()
+        candidates = []
+        for member in guild.members:
+            games = 0 if member.bot else len(_member_role_ids(member) & game_roles)
+            reached = sum(1 for signal in wanted if games >= progression_games.GAMES_NEEDED[signal])
+            if reached and (guild.id, member.id, reached) not in self._games_checked:
+                candidates.append((member.id, games, reached))
+        cursor = self._games_cursor.get(guild.id, 0)
+        batch = sorted(item for item in candidates if item[0] > cursor)[:25]
+        self._games_cursor[guild.id] = batch[-1][0] if len(batch) == 25 else 0
+        for member_id, games, reached in batch:
+            try:
+                status = await self.bot.skill_runtime.call_management(
+                    guild_id=guild.id, skill_id="progression", contract_id=progression_ranks.MEMBER_STATUS_API,
+                    actor_id=member_id, payload={})
+            except Exception as exc:
+                log.warning("Game achievement check skipped guild=%s (%s)", guild.id, type(exc).__name__)
+                continue
+            payloads = progression_games.missing_signals(
+                guild.id, member_id, games, wanted, status["achievements"], int(time.time()))
+            if all([await emit_progression_signal(self.bot, guild.id, payload) for payload in payloads]):
+                self._games_checked.add((guild.id, member_id, reached))
 
     @backfill_ranks.before_loop
     async def before_backfill_ranks(self):
