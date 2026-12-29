@@ -17,7 +17,10 @@ stable interval/dedupe payload, exact retry until acknowledged, no catchup for
 missed samples. Partial windows may be lost on restart; pending retries expire
 after ten minutes. The Skill is authoritative for atomic receipt and overlap.
 First Game signal now only comes from zero-to-one-or-more game-role transition;
-member-stable dedupe remains. Bots excluded. No voice audio or speech detection.
+member-stable dedupe remains. Since 2026-12-29 a bounded backfill
+(`services/progression_games.py`, every 10 minutes, 25 members) also sends the
+game signals for members whose profile already has the games but who lack the
+achievement. Bots excluded. No voice audio or speech detection.
 
 The existing private award-notice implementation and tests from PR #215 are
 reused in this branch (not a second log). Do not apply #215 separately if this
