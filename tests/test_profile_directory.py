@@ -414,19 +414,26 @@ class DirectoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await directory.sync_card(self.guild, self.member.id), "created")
         self.assertEqual(self.intro.sends, 2)
 
-    async def test_say_thanks_button_follows_the_switch_on_existing_cards(self):
-        from services import profile_thanks, progression_appreciation as bridge
+    async def test_buttons_are_kept_current_on_existing_cards(self):
+        from services import progression_appreciation as bridge
+        contact = ["https://discord.com/users/42", "gamerhq:say-hi:42"]
+
+        def buttons():
+            return [item.custom_id or item.url for row in card.components for item in row.children]
         self.assertEqual(await directory.sync_card(self.guild, self.member.id), "created")
         card = self.intro.messages[store.get(self.guild.id, self.member.id)["message_id"]]
-        self.assertFalse(profile_thanks.shown(card))
+        self.assertEqual(buttons(), contact)
+        self.assertEqual(await directory.sync_card(self.guild, self.member.id), "unchanged")
+        card.components = []  # a card from before these buttons
+        self.assertEqual(await directory.sync_card(self.guild, self.member.id), "updated")
+        self.assertEqual(buttons(), contact)
         db.set_setting(bridge.activation_key(self.guild.id), "1760000000")
         self.assertEqual(await directory.sync_card(self.guild, self.member.id), "updated")
-        self.assertTrue(profile_thanks.shown(card))
-        self.assertEqual(card.components[0].children[0].custom_id, "gamerhq:profile-thanks:42")
+        self.assertEqual(buttons(), [*contact, "gamerhq:profile-thanks:42"])
         self.assertEqual(await directory.sync_card(self.guild, self.member.id), "unchanged")
         db.set_setting(bridge.activation_key(self.guild.id), "")
         self.assertEqual(await directory.sync_card(self.guild, self.member.id), "updated")
-        self.assertFalse(profile_thanks.shown(card))
+        self.assertEqual(buttons(), contact)
         self.assertEqual(self.intro.sends, 1)
 
     async def test_preview_member_card_is_private_and_links_live_card(self):

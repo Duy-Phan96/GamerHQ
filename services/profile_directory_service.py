@@ -10,7 +10,7 @@ from weakref import WeakValueDictionary
 import discord
 
 from database import db, member_profiles as store, tenants
-from services import profile_thanks
+from services import member_card_buttons
 from services.member_profile_service import project_public_gaming
 from services.profile_directory_policy import CARD_LINE, MARKER_PREFIX, check_candidate, verify_read_only
 from services.server_service import ServerMessageError
@@ -255,8 +255,7 @@ async def _post(guild, channel, record, embed, approved_digest, existing):
     intent = store.start_publish(record, channel.id, approved_digest,
                                  missing=existing is None and record["message_id"] is not None)
     try:
-        # None while Say Thanks is off, which also removes an earlier button.
-        view = profile_thanks.view(guild.id, record["member_id"])
+        view = member_card_buttons.view(guild.id, record["member_id"])
         if existing is None:
             message = await channel.send(embed=embed, view=view, allowed_mentions=NO_MENTIONS)
         else:
@@ -281,8 +280,8 @@ async def _post(guild, channel, record, embed, approved_digest, existing):
 async def sync_card(guild, member_id):
     """Automatic member card (owner decision 2026-12-16): every non-bot member has one.
 
-    Creates or refreshes the card only when its rendered content or its Say
-    Thanks button changed. Never
+    Creates or refreshes the card only when its rendered content or its
+    buttons changed. Never
     retries an uncertain earlier write (state publishing/withdrawing/review).
     Returns "created", "updated", "unchanged", "skipped" or "review".
     """
@@ -304,7 +303,7 @@ async def sync_card(guild, member_id):
         approved = digest(embed)
         existing = await exact_message(guild, channel, record)
         if existing is not None and record["state"] == "published" and record["consent_digest"] == approved \
-                and profile_thanks.shown(existing) == (profile_thanks.view(guild.id, member_id) is not None):
+                and member_card_buttons.current(existing, member_card_buttons.view(guild.id, member_id)):
             return "unchanged"
         created = existing is None
         await _post(guild, channel, record, embed, approved, existing)
