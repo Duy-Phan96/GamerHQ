@@ -558,7 +558,8 @@ class SupportOffers(SafeView):
                 raise ValueError('Please use the current Electricity request button.')
             from services.ticket_entry_service import binding_problem
             from cogs.ticket_entry_repair import reject
-            problem = binding_problem(interaction, 'electricity')
+            from services import electricity_offer
+            problem = None if electricity_offer.is_current(interaction) else binding_problem(interaction, 'electricity')
             if problem:
                 await reject(interaction, 'electricity', problem, deferred=True)
                 return

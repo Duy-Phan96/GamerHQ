@@ -314,11 +314,12 @@ Owner decision 2026-12-22 ([concept](https://claude.ai/artifact/5fP8HG5AYo2WYdja
 Owner decisions 2026-12-25:
 
 - No `#amazon` channel any more. Amazon offers go into topic channels: `#anime-deals`, `#pc-gear-deals` (the renamed `#amazon`), `#tech-deals`, `#setup-deals`.
-- Owner decision 2026-12-29: gaming-specific names. `#pc-gear-deals` → `#headset-deals`, `#setup-deals` → `#mouse-keyboard-deals` (no chairs or desks any more), `#tech-deals` → `#pc-parts-deals`. New: `#controller-deals` and `#monitor-deals`. `#anime-deals` stays. Built, Staging check open; needs **Apply Template** once.
+- Owner decision 2026-12-29: gaming-specific names. `#pc-gear-deals` → `#headset-deals`, `#setup-deals` → `#mouse-keyboard-deals` (no chairs or desks any more), `#tech-deals` → `#pc-parts-deals`. New: `#controller-deals` and `#monitor-deals`. `#anime-deals` stays. Built, Staging check passed 2026-12-29; needs **Apply Template** once.
 - `#ai-tools` becomes `#ai-news`; the PixVerse link stays in its pinned post. The team posts the news by hand for now.
 - `#electricity` becomes `#random-coupons`: Awin coupons (posted by hand with **Post Now**) and the electricity offer.
 - Electricity partner is teleson; the owner is a sales partner there. The member opens the private ticket, gives the current contract, consumption and address or meter number, or asks for an appointment, and the team sends about 5 better offers.
 - GamerHQ gives a 10 € voucher (Amazon or Instant Gaming, the member chooses) after a contract, but only once GamerHQ has received the commission, about a month later.
+- Owner wish 2026-12-29: set up `#random-coupons` properly. Electricity becomes its own weekly card with a picture, and the separate Awin bot gets its posting rights there ([details](PARTNERS.md)). Built, Staging check open. The Awin bot itself still has to go live in its own project.
 - Maybe a poll "What category would you like to see in shopping?" with the existing `/community poll`.
 
 Built in #878: channels, texts, ticket questions and the Amazon bot's posting rights ([texts](PARTNERS.md)). Live with RC68, **Apply Template** ran on Production 2026-12-28. The fixed texts missing in channels with a long history followed with RC69 (#900).

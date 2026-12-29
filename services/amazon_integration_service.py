@@ -1,4 +1,4 @@
-"""Least-privilege publishing access for the separately deployed Amazon bot."""
+"""Least-privilege publishing access for the separately deployed Amazon and Awin bots."""
 import discord
 
 from services.music_bot_service import DENIED_RIGHTS
@@ -6,9 +6,17 @@ from services.instant_gaming_service import BOT_RIGHTS
 from services.onboarding_service import guide_overwrites
 
 
-def configured_bot(guild):
+AWIN_LABEL = 'Awin bot #random-coupons access'
+
+
+def publisher(name):
+    """Integration whose bot may post on this board."""
+    return 'awin' if name == 'electricity' else 'amazon'
+
+
+def configured_bot(guild, name='amazon'):
     from services.bot_group_service import member
-    return member(guild, 'amazon')
+    return member(guild, publisher(name))
 
 
 def deniable(guild):
@@ -32,9 +40,9 @@ def publisher_overwrite(existing=None, denied=DENIED_RIGHTS):
 
 
 def channel_overwrites(channel, name='amazon', *, bot=None):
-    """Public read-only board (#amazon or one of its category channels) plus one verified Amazon publisher."""
+    """Public read-only board plus the one verified bot that posts there."""
     rights = guide_overwrites(channel)
-    bot = bot or configured_bot(channel.guild)
+    bot = bot or configured_bot(channel.guild, name)
     if bot:
         rights[bot] = publisher_overwrite(rights.get(bot), deniable(channel.guild))
     # Preserve an explicitly adopted public-board exception (for example the
@@ -61,16 +69,16 @@ def category_overwrites(category, rights, *, bot=None):
 
 
 async def repair(channel, name='amazon'):
-    """Repair only this Amazon board; identity may use one exact member fetch."""
+    """Repair only this board; identity may use one exact member fetch."""
     from services.bot_group_service import fetch_member
     from services.channel_change_service import edit
-    bot = await fetch_member(channel.guild, 'amazon')
+    bot = await fetch_member(channel.guild, publisher(name))
     rights = channel_overwrites(channel, name, bot=bot)
     if channel.overwrites == rights:
         return bot
     own = channel.permissions_for(channel.guild.me)
     if own.administrator:
-        await edit(channel, overwrites=rights, reason='GamerHQ Amazon publisher access')
+        await edit(channel, overwrites=rights, reason='GamerHQ publisher bot access')
         return bot
     # Without Administrator, Discord refuses (403) an edit that names a right GamerHQ does
     # not hold here, and one full edit names them all. Change one target at a time, the
@@ -86,7 +94,7 @@ async def repair(channel, name='amazon'):
             continue
         current[target] = value
         expect(channel.guild, channel.id, permissions=permissions(current))
-        await channel.set_permissions(target, overwrite=value, reason='GamerHQ Amazon publisher access')
+        await channel.set_permissions(target, overwrite=value, reason='GamerHQ publisher bot access')
     return bot
 
 
@@ -121,6 +129,25 @@ def diagnostics(guild):
         return (label, 'REPAIRABLE', 'Amazon publisher permissions drifted in ' + ', '.join('#' + n for n in drifted)
                 + '; Preview Fixes can restore the scoped overwrite.')
     return (label, 'PASS', 'Verified bot has posting/embed access only on the managed Amazon boards.')
+
+
+def awin_diagnostics(guild):
+    """Nothing to report until the owner selects the optional Awin bot."""
+    from services.bot_group_service import member
+    from services.server_service import ServerMessageError
+    from services.support_service import resource
+    bot = member(guild, 'awin')
+    if bot is None:
+        return None
+    try:
+        board = resource(guild, 'electricity')
+    except ServerMessageError as exc:
+        return (AWIN_LABEL, 'MANUAL_REVIEW', str(exc))
+    if board is None:
+        return None
+    if _access_ok(board, bot):
+        return (AWIN_LABEL, 'PASS', 'Verified bot has posting/embed access only in #random-coupons.')
+    return (AWIN_LABEL, 'REPAIRABLE', 'Awin bot may not post in #random-coupons; Preview Fixes can set the scoped overwrite.')
 
 
 def _access_ok(channel, bot):
