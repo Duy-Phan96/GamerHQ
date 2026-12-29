@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 import discord
 import config
 from database import affiliate_deals
+from services import ad_label
 from services.game_area_cleanup import authorized
 from services.instant_gaming_service import resolve
 from services.managed_message_service import validate_url
@@ -117,10 +118,9 @@ def render(deal):
         embed.add_field(name='Note', value=discord.utils.escape_markdown(deal.note), inline=False)
     if deal.image_url:
         embed.set_image(url=deal.image_url)
-    embed.set_footer(text='Affiliate / referral link')
     view = discord.ui.View()
     view.add_item(discord.ui.Button(label=button, emoji=emoji, url=deal.url))
-    return dict(embed=embed, view=view, allowed_mentions=discord.AllowedMentions.none())
+    return dict(content=ad_label.AMAZON if deal.partner == 'amazon' else ad_label.PARTNER, embed=embed, view=view, allowed_mentions=discord.AllowedMentions.none())
 
 
 def authorize(guild, actor):

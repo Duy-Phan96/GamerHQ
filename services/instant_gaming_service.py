@@ -3,6 +3,7 @@ import asyncio
 import logging
 import discord
 from database import db
+from services import ad_label
 from services.operation_context import fetch_message
 from services.onboarding_service import alias, START_AREA, is_staff, unique
 from services.staff_access import is_mapped
@@ -16,7 +17,7 @@ async def tracked_edit(channel, **kwargs):
 
 CHANNELS = {
     'gaming-news': ('📰・gaming-news', '# 📰 Gaming News\n\nStay up to date with gaming news, new releases and updates from the gaming world.\n\nNews in this channel may be posted automatically by our connected gaming services.'),
-    'gaming-deals': ('🔥・gaming-deals', '# 🔥 Gaming Deals\n\nFind current gaming deals, promotions and special offers here.\n\nAffiliate / referral link'),
+    'gaming-deals': ('🔥・gaming-deals', f'# 🔥 Gaming Deals\n\n{ad_label.PARTNER}\n\nFind current gaming deals, promotions and special offers here.'),
     'ig-purchases': ('💸・purchases', '# 💸 Instant Gaming Purchases\n\nInternal channel for Instant Gaming purchase and affiliate notifications.\n\nThis channel is visible to staff only.'),
     'ig-buyer-ranking': ('🏆・buyer-ranking', '# 🏆 Instant Gaming Buyer Ranking\n\nInternal overview of Instant Gaming buyer rankings.\n\nThis channel is visible to staff only.'),
 }

@@ -51,9 +51,10 @@ class DealModal(discord.ui.Modal, title='Create a Gaming Deal'):
         except (ServerMessageError, ValueError):
             return await interaction.response.send_message(
                 'Invalid promotion. Check the title, partner URL and optional fields; deals need valid EUR prices. Run /deals create again to correct it.', ephemeral=True)
+        label = payload.pop('content')
         payload['view'] = DealPreview(self.guild_id, self.actor_id, channel.id, self.draft_id, deal)
         await interaction.response.send_message(
-            content=f'**Preview — not posted** · Target: {channel.mention}\nVerify the title, supplied details and partner link before posting.',
+            content=f'**Preview — not posted** · Target: {channel.mention}\nVerify the title, supplied details and partner link before posting.\n\n{label}',
             **payload, ephemeral=True)
 
 

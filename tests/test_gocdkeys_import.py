@@ -76,6 +76,7 @@ class ImportTests(unittest.IsolatedAsyncioTestCase):
         for call in self.channel.send.call_args_list:
             self.assertEqual(call.kwargs['view'].children[0].label, 'Compare Prices')
             self.assertIn('Compare current game-key prices on GoCDKeys.', call.kwargs['content'])
+            self.assertTrue(call.kwargs['content'].startswith('**Anzeige · Ad**'))
             self.assertFalse(call.kwargs['allowed_mentions'].everyone)
         http.assert_not_called()
         self.assertTrue(all(row['status'] == 'posted' for row in self.rows()))
