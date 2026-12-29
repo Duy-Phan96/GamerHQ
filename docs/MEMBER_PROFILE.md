@@ -69,8 +69,17 @@ When cards are written (`profile_directory_service.sync_card`):
   cost no Discord write; an uncertain earlier write (state publishing,
   withdrawing, review) is never retried automatically.
 
-While Say Thanks is on, each card and the private `/profile member` view have a **Say Thanks**
-button ([details](skills/progression.md#say-thanks-on-member-cards)).
+Each card and the private `/profile member` view of another member have a **Message** button
+(owner 2026-12-29, `services/member_card_buttons.py`). It opens the member's Discord profile, where
+one can write to them; the bot sends nothing, and Discord's own privacy settings decide who may.
+**Say Hi** (owner 2026-12-29, `services/say_hi.py`) has the bot send the member a short private message
+with the sender's name and a link to their profile: once a day per member, at most 5 members a day,
+not during a timeout. On the own card the button turns these messages off or on (setting
+`say_hi_off:<guild>:<member>`). Only the current day's pairs are kept (`say_hi:<guild>`). The Staging
+pilot blocks all bot DMs, so the delivery itself cannot be tried there.
+While Say Thanks is on, there is also a **Say Thanks** button
+([details](skills/progression.md#say-thanks-on-member-cards)). Existing cards get changed buttons in
+the 10-minute passes.
 
 A card shows the member as a clickable mention at the top (shows the server name, opens the Discord profile; mentions in embeds never ping; no separate title, so the name is not doubled; no username), avatar, About Me, interests, looking for (when
 filled), current games and platforms (from roles) and member since. Age,
