@@ -460,6 +460,7 @@ class RebootDocker(FakeDocker):
         self.times = {name: crash for name in ('gamerhq-staging-bot', 'gamerhq-translator', 'gamerhq-web-staging')}
         self.times.update(stopped or {})
         self.up = set()
+        self.labels = {}
 
     def __call__(self, cmd, **kwargs):
         if cmd[1] == 'inspect':
@@ -470,6 +471,7 @@ class RebootDocker(FakeDocker):
             row = json.loads(super().__call__(cmd, **kwargs).stdout)[0]
             if name != 'gamerhq-staging-bot':
                 row['State']['Running'] = name in self.up
+                row['Config']['Labels'] = self.labels.get(name)
             row['State'].update(StartedAt=stamp(self.times[name][0]), FinishedAt=stamp(self.times[name][1]))
             return self.result(json.dumps([row]))
         if cmd[1] == 'start':
@@ -537,6 +539,29 @@ def test_companion_starts_are_limited_per_boot_and_never_block_updates(tmp_path)
     assert docker.image == NEW_IMAGE
     after_reboot(tmp_path, docker, boot=('boot-2', BOOT))
     assert docker.started.count('gamerhq-web-staging') == auto.MAX_BOOT_STARTS + 1
+
+
+def test_container_docker_cannot_start_is_created_again(tmp_path):
+    """2026-12-29: "container with given ID already exists" on the website."""
+    web = '/opt/gamerhq-web-staging'
+    docker = RebootDocker(broken=('gamerhq-translator', 'gamerhq-web-staging'))
+    docker.labels['gamerhq-web-staging'] = {
+        'com.docker.compose.project': 'gamerhq-web-staging', 'com.docker.compose.service': 'web',
+        'com.docker.compose.project.working_dir': web,
+        'com.docker.compose.project.config_files': web + '/compose.yaml'}
+    assert after_reboot(tmp_path, docker)[0]['state'] == 'STARTED_AFTER_RESTART'
+    calls = [call for call in docker.calls if call[0] == 'compose']
+    assert len(calls) == 1  # the translator was not created by Compose: logged only
+    assert calls[0][1:7] == ['--project-name', 'gamerhq-web-staging', '--project-directory', web,
+                             '--file', web + '/compose.yaml']
+    assert '--force-recreate' in calls[0] and calls[0][-1] == 'web'
+
+
+def test_bot_docker_cannot_start_is_created_again(tmp_path):
+    docker = RebootDocker(broken=('gamerhq-staging-bot',))
+    result, state = after_reboot(tmp_path, docker)
+    assert result['state'] == 'STARTED_AFTER_RESTART' and docker.running and docker.image == OLD_IMAGE
+    assert 'pending' not in state
 
 
 class PowerLoss(BaseException):
