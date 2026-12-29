@@ -26,8 +26,9 @@ MANAGE_AREAS = (
     ('Server & Structure', 'Check the server, set up or repair channels and roles, review permissions.', (
         ('Server Check', 'server_check', False), ('Server Structure', 'structure', False),
         ('Roles & Permissions', 'roles', False), ('Host Permission Check', 'host_permissions', True))),
-    ('Members', 'Member onboarding, welcome post, booster perks and the Support entry.', (
+    ('Members', 'Member onboarding, welcome post, member cards, booster perks and the Support entry.', (
         ('Member Onboarding', 'member_onboarding', False), ('Welcome Post', 'welcome_post', False),
+        ('Member Cards', 'member_cards', False),
         ('Server Boosters', 'server_boosters', False),
         ('Support & Requests', 'support_entries', True)),
         ),
@@ -335,6 +336,9 @@ class ManagementView(Menu):
 
     async def welcome_post(self, interaction):
         await open_welcome_post(interaction, self.guild, self.admin_id)
+
+    async def member_cards(self, interaction):
+        await open_member_cards(interaction, self.guild, self.admin_id)
 
     async def skills(self, interaction):
         await open_skills(interaction, self.guild, self.admin_id)
@@ -1180,6 +1184,50 @@ class WelcomePostView(Menu):
 
     async def edit_text(self, interaction):
         await interaction.response.send_modal(WelcomePostModal(self.guild, self.admin_id))
+
+    async def back(self, interaction):
+        await interaction.response.edit_message(content=manage_text(self.guild), view=ManagementView(self.guild, self.admin_id))
+
+
+async def open_member_cards(interaction, guild, actor_id, notice=''):
+    from services.contact_switch import available
+    state = '✅ On' if available(guild.id) else '⏸️ Off'
+    text = ('# 📇 Member Cards\n'
+            f'**Say Hi & Follow:** {state}\n'
+            '• **Say Hi:** the bot sends the member a short private message with a link to the sender. '
+            'Everyone can turn it off for themselves.\n'
+            '• **Follow:** followers get a private message when the member joins a public event. Nobody can '
+            'be followed before they agree under **Preview member card**.\n\n'
+            '**Message** opens the Discord profile and is always on.\n\n'
+            '-# Turn it on only after the privacy text on the website mentions both. '
+            'Cards change within a few passes of 10 minutes.')
+    await interaction.response.edit_message(content=(f'{notice}\n\n' if notice else '') + text,
+                                            view=MemberCardsView(guild, actor_id))
+
+
+class MemberCardsView(Menu):
+    """Server-wide switch for Say Hi and Follow on member cards."""
+    def __init__(self, guild, actor_id):
+        super().__init__(guild, actor_id)
+        from services.contact_switch import available
+        if available(guild.id):
+            self.action('Turn Off', self.turn_off, style=discord.ButtonStyle.danger)
+        else:
+            self.action('Turn On', self.turn_on, style=discord.ButtonStyle.success)
+        self.action('Back to Management', self.back)
+
+    async def turn_on(self, interaction):
+        await self._switch(interaction, True, '✅ Say Hi and Follow are on.')
+
+    async def turn_off(self, interaction):
+        await self._switch(interaction, False, '✅ Say Hi and Follow are off.')
+
+    async def _switch(self, interaction, value, notice):
+        from services.contact_switch import set_available
+        if not await check_admin(interaction, self.guild):
+            return
+        set_available(self.guild.id, value)
+        await open_member_cards(interaction, self.guild, self.admin_id, notice)
 
     async def back(self, interaction):
         await interaction.response.edit_message(content=manage_text(self.guild), view=ManagementView(self.guild, self.admin_id))

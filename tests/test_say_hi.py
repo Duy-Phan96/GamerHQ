@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import discord
 
 from database import db
-from services import say_hi
+from services import contact_switch, say_hi
 
 NOW = 1_798_538_400
 
@@ -28,6 +28,7 @@ class SayHiTests(unittest.IsolatedAsyncioTestCase):
         path.start()
         self.addCleanup(path.stop)
         db.init_db()
+        contact_switch.set_available(100, True)
         self.people = {i: person(i) for i in range(1, 9)}
         self.people[9] = person(9, bot=True)
         self.guild = SimpleNamespace(id=100, name="GamerHQ",
@@ -64,6 +65,11 @@ class SayHiTests(unittest.IsolatedAsyncioTestCase):
                 await self.hi(sender, recipient)
             self.people[recipient].send.assert_not_awaited()
         say_hi.set_enabled(100, 2, True)
+        contact_switch.set_available(100, False)
+        with self.assertRaisesRegex(say_hi.SayHiError, "not enabled"):
+            await self.hi(1, 2)
+        self.people[2].send.assert_not_awaited()
+        contact_switch.set_available(100, True)
         await self.hi(1, 2)
 
     async def test_closed_private_messages_are_explained(self):
