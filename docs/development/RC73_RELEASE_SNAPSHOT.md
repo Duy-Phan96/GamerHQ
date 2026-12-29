@@ -39,8 +39,9 @@ GitHub → Actions → **Production - Release 1.0.0-beta.2-rc73** → **Review d
 
 - [x] Staging (2026-12-29): adventure, call back and return, bot in `#counting`, daily, deal channels with **Apply Template**, game links, **Message** (desktop and Android), switch for Say Hi and Follow, translator Skill as a bundled package, Self-Test (0 failed)
 - [ ] Only tested automatically: using a potion or net, following with a second account, delivery of Say Hi and Follow messages (Staging blocks bot DMs)
-- [ ] `RELEASE_RESULT ACTIVE`
-- [ ] Production: Self-Test, **Apply Template**, deal channels, **Message** on a member card, translator is disabled, Say Hi and Follow are off
+- [x] `RELEASE_RESULT ACTIVE` (2026-12-29 12:06 UTC)
+- [x] Production (2026-12-29 12:13 UTC): Self-Test (0 failed), **Apply Template** (0 failed), deal channels, **Message** on a member card, translator is disabled, Say Hi and Follow are off
+- Found: the pinned rules in `#counting` kept their old text. Fixed with RC74 (#942)
 
 ## Rollback
 
