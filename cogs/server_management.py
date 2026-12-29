@@ -30,7 +30,8 @@ MANAGE_AREAS = (
         ('Member Onboarding', 'member_onboarding', False), ('Welcome Post', 'welcome_post', False),
         ('Member Cards', 'member_cards', False), ('Private Messages', 'member_messages', False),
         ('Server Boosters', 'server_boosters', False),
-        ('Support & Requests', 'support_entries', True)),
+        ('Support & Requests', 'support_entries', True),
+        ('Delete Member Data', 'member_erasure', True)),
         ),
     ('Community Features', 'Games, Skills such as XP & Progression and Events, pinned messages, lobbies and external bots.', (
         ('Games', 'games', False), ('Skills', 'skills', False), ('Managed Messages', 'messages', False),
@@ -344,6 +345,10 @@ class ManagementView(Menu):
 
     async def member_cards(self, interaction):
         await open_member_cards(interaction, self.guild, self.admin_id)
+
+    async def member_erasure(self, interaction):
+        from cogs.member_erasure import open_erasure
+        await open_erasure(interaction, self.guild, self.admin_id)
 
     async def member_messages(self, interaction):
         from cogs.member_messages import open_settings

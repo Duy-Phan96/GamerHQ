@@ -342,11 +342,13 @@ async def _journeys(bot, guild, add):
     if host is None:
         add("Journeys", "Event", SKIP, "Needs a test account on this server.")
         return
-    try:
-        add("Journeys", "Event", PASS, await selftest_journeys.event_journey(bot, guild, host))
-    except Exception as error:
-        log.exception("Self-test event journey failed")
-        add("Journeys", "Event", FAIL, f"{type(error).__name__}: {error}"[:200])
+    for name, journey in (("Event", selftest_journeys.event_journey),
+                          ("Delete Member Data", selftest_journeys.erasure_journey)):
+        try:
+            add("Journeys", name, PASS, await journey(bot, guild, host))
+        except Exception as error:
+            log.exception("Self-test journey failed: %s", name)
+            add("Journeys", name, FAIL, f"{type(error).__name__}: {error}"[:200])
 
 
 async def run(guild, bot, *, messages=True) -> list[Check]:
