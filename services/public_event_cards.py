@@ -344,6 +344,17 @@ async def _game_copy(guild, card):
                                             guild.id, type(error).__name__)
 
 
+def _streamer_events(guild, cards):
+    """Best effort: streamer cards link the streamer's next event (never blocks the board)."""
+    from services import streamer_area
+    try:
+        streamer_area.remember_events(guild, cards, records(guild.id) if cards else {})
+    except Exception as error:
+        import logging
+        logging.getLogger(__name__).warning("Streamer card events pending guild=%s error=%s",
+                                            guild.id, type(error).__name__)
+
+
 class PublicCardSyncBlocked(ValueError):
     """Safe, actionable public projection failure."""
 
@@ -361,6 +372,7 @@ async def sync(runtime, guild, *, only_event_id=None):
                 raise PublicCardSyncBlocked("Public event publication is not enabled. Review Event Manager settings.")
             for event_id, state in known.items():
                 await retire(guild, event_id, state)
+            _streamer_events(guild, ())
             return
         snapshot = await runtime.call_management(guild_id=guild.id, skill_id=SKILL,
             contract_id="event-manager.list.v1", payload={})
@@ -371,6 +383,8 @@ async def sync(runtime, guild, *, only_event_id=None):
         for event_id in known.keys() - desired.keys():
             await retire(guild, event_id, known[event_id])
         if not desired:
+            if only_event_id is None:
+                _streamer_events(guild, ())
             return "NO_OPEN_OCCURRENCE"
         channel = await destination(guild)
         if channel is None:
@@ -380,6 +394,8 @@ async def sync(runtime, guild, *, only_event_id=None):
         for event_id, card in desired.items():
             await publish(guild, channel, card, known.get(event_id))
             await _game_copy(guild, card)
+        if only_event_id is None:
+            _streamer_events(guild, desired.values())
         return "PUBLISHED"
 
 

@@ -584,8 +584,41 @@ def _require_complete(data):
         raise ValueError('Your card needs ' + ', '.join(left) + '.')
 
 
+def events_key(guild_id):
+    return f'streamer_next_events:{guild_id}'
+
+
+def remember_events(guild, cards, records):
+    """Keep each streamer's next public event for the cards. ``records``: the posted event cards by event ID."""
+    from services.event_cohosts import ordered
+    found = {}
+    for card in sorted(cards, key=lambda item: item.start_at):
+        posted = records.get(card.event_id) or {}
+        if not posted.get('messageId'):
+            continue
+        for host in ordered(card.owner_id, card.cohost_ids):
+            member = guild.get_member(int(host))
+            if member is not None and is_streamer(member):
+                found.setdefault(host, {'id': card.event_id, 'title': card.title, 'at': card.start_at, 'url': (
+                    f'https://discord.com/channels/{guild.id}/{posted["channelId"]}/{posted["messageId"]}')})
+    value = json.dumps(found, sort_keys=True)
+    if (db.get_setting(events_key(guild.id)) or '{}') != value:
+        db.set_setting(events_key(guild.id), value)
+
+
+def next_event(member):
+    guild_id = getattr(getattr(member, 'guild', None), 'id', None)
+    raw = db.get_setting(events_key(guild_id)) if guild_id else None
+    event = json.loads(raw).get(str(member.id)) if raw else None
+    if not event:
+        return None
+    from services.public_event_cards import load
+    # An event that ended, was deleted or became private has no card any more.
+    return event if (load(guild_id, event['id']) or {}).get('messageId') else None
+
+
 def render_card(member, data):
-    return streamer_profile.render(member, data)
+    return streamer_profile.render(member, data, event=next_event(member))
 
 
 def _stamp(view):
