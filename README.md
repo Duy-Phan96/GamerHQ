@@ -140,9 +140,9 @@ An example of the current managed layout, with decorative channel prefixes omitt
 ├─ 🔥・gaming-deals
 ├─ 🎁・free-games
 ├─ 🌸・anime-deals
-├─ 🎧・pc-gear-deals
-├─ 🖥️・tech-deals
-├─ 🪑・setup-deals
+├─ 🎧・headset-deals
+├─ 🖱️・mouse-keyboard-deals
+├─ 🖥️・pc-parts-deals
 ├─ 🤖・ai-news
 └─ 🎟️・random-coupons
 
@@ -346,7 +346,7 @@ Do not include real ticket text, private invite codes or unredacted user data in
 
 LICENSE is not configured. The repository is public, but no software license has been selected; that remains an owner decision.
 
-🛍️ DEALS & SHOPPING (until 2026-12-22 MARKETPLACE) contains Gaming News, Gaming Deals, Free Games, Anime Deals, PC Gear Deals, Tech Deals, Setup Deals, AI News, Random Coupons (topic channels since 2026-12-25). Purchases and buyer ranking stay private. Existing mappings and customized messages are preserved; legacy channel retirement requires separate owner review. See [partner details](docs/PARTNERS.md) and [production operations](docs/PRODUCTION_OPERATIONS.md).
+🛍️ DEALS & SHOPPING (until 2026-12-22 MARKETPLACE) contains Gaming News, Gaming Deals, Free Games, Anime Deals, Headset Deals, Mouse & Keyboard Deals, PC Parts Deals, AI News, Random Coupons (topic channels since 2026-12-25). Purchases and buyer ranking stay private. Existing mappings and customized messages are preserved; legacy channel retirement requires separate owner review. See [partner details](docs/PARTNERS.md) and [production operations](docs/PRODUCTION_OPERATIONS.md).
 
 Owner/admin `/deals import-gocdkeys` imports up to ten copied deal/giveaway partner links through a private preview, editable titles and confirmed individual posts; repeated imports skip stored URLs. [Manual import workflow](docs/GOCDKEYS.md#manual-batch-import).
 

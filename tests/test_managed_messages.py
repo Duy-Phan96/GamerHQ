@@ -779,7 +779,7 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         await view.choose(interaction, str(self.draft()['channel_id']))
         menu = interaction.response.edit_message.call_args.kwargs['view']
         self.assertIsInstance(menu, ui.Messages)
-        self.assertEqual({o.label for o in menu.children[0].options}, {'Random Coupons', 'PC Gear Deals'})
+        self.assertEqual({o.label for o in menu.children[0].options}, {'Random Coupons', 'Headset Deals'})
 
     async def test_unknown_manual_pins_and_wrong_author_excluded(self):
         state = self.draft()

@@ -34,7 +34,10 @@ RENAMED = {
     'deals-shopping': 'marketplace',
     'streamer-schedule': 'streamer-calendar',
     # Owner 2026-12-25, see services/deals_area.py.
-    'pc-gear-deals': 'amazon',
+    'pc-gear-deals': 'amazon',  # until 2026-12-29; the last name per key is the shown one
+    'headset-deals': 'amazon',
+    'mouse-keyboard-deals': 'setup-deals',
+    'pc-parts-deals': 'tech-deals',
     'ai-news': 'ai-tools',
     'random-coupons': 'electricity',
 }
