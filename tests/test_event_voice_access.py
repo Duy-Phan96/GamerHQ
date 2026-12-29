@@ -174,5 +174,6 @@ def test_without_rights_in_the_voice_area_the_event_category_is_used(area):
 
 
 def test_hint_names_the_board_only_when_it_exists(area):
+    area.generator.name = "🎉・events"  # the board carries a decorated name on the real servers
     db.set_setting("managed_channel:1:public-events", "21")
-    assert access.hint(area.guild) == "🔒 Join the event first in #public-events"
+    assert access.hint(area.guild) == "🔒 Join the event first in #events"
