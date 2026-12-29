@@ -113,6 +113,11 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Next | Recurring events with an optional **last date** | #152, #914 | Live with RC72 | Needs Event Manager 0.1.17. Weekdays, time zones and the compact event builder are live |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Search cards live with RC61; German area later | [Notes](#streamer-collaborations) |
+| Next | **Clickable links on the streamer card** (owner 2026-12-29): several stream links and social links as buttons, not only one **Watch** button | — | Planned, not started | [Notes](#streamer-links-and-live-notices) |
+| Later | **Live notices for streamers** (owner 2026-12-29): a post when a GamerHQ streamer goes live, by our own bot or Streamcord | — | Planned; Twitch notices already exist in the bot, switched off | [Notes](#streamer-links-and-live-notices). Test on Staging first, **ask the owner** before turning it on in Production |
+| Later | **Where members come from** (owner 2026-12-29): region as an onboarding question and on the member card | — | Planned, not started | [Notes](#where-members-come-from) |
+| Next | **More hobbies** (owner 2026-12-29): extend the hobby list, for example with pets and memes | — | Planned, not started | [Notes](#more-hobbies-and-hobby-text-channels) |
+| Next | **Hobby text channels** (owner 2026-12-29): `#pets`, `#food` and `#memes-and-clips` next to the `#hobbies` forum | — | Planned, not started | [Notes](#more-hobbies-and-hobby-text-channels) |
 | Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
@@ -355,6 +360,42 @@ Proposals, **not confirmed by the owner**:
 Decide before building the German area: [ROLE_SETTINGS.md](ROLE_SETTINGS.md) still defines GamerHQ as an English-language server without a language setting. A German area changes that rule.
 
 Open: size ranges, minimum age, who looks after the projects.
+
+## Streamer links and live notices
+
+Owner wish 2026-12-29, after seeing live notices by the Streamcord bot on another server. Extends the [Streamer Hub](STREAMER_HUB.md).
+
+**Links on the streamer card**
+
+- Today a card holds one link (Twitch, YouTube, Kick or TikTok) behind the button **Watch**.
+- Goal: one button per link, for the stream platforms and for social profiles. Which social platforms are allowed is still open; proposal: Instagram, X, TikTok, YouTube and Discord.
+- The form *Your Streamer Card* already uses all five fields Discord allows, so the links need a second step. Keep the check that a link belongs to an allowed platform.
+- Existing cards keep their link. The website shows the same cards, so the Web API needs the new links too.
+
+**Live notices**
+
+- The bot can already post *{streamer} is live!* with title, game and a **Watch on Twitch** button in `#stream-updates` ([hidden beta](STREAMER_HUB.md#twitch-live-notices--hidden-beta)). It is off, covers Twitch only, and no test with a real stream is documented.
+- Proposal: use our own bot, because the code exists, the streamer connects their own account and no further bot needs rights on the server. Streamcord is the fallback if the test fails or other platforms are needed soon; check its limits and price then.
+- First step: a Staging test with a real Twitch channel. It needs a Twitch developer application (client ID) from the owner.
+
+## Where members come from
+
+Owner wish 2026-12-29, after introductions on another server that show the region.
+
+- An optional onboarding question and a line on the member card.
+- Proposal: ask for the **region** (for example Europe, North America, Asia), not the country. A Discord onboarding answer has to give a role or a channel, and the server may hold at most 250 roles; one role per country would use up too many.
+- Members who already joined need a way to set it too, for example in `#choose-your-roles`.
+- It stays voluntary, with no entry on the card when nothing is chosen.
+- Open: the list of regions, and whether members can add their country as text on the card.
+- New roles: Staging check with **Apply Template** first.
+
+## More hobbies and hobby text channels
+
+Owner 2026-12-29, after another server with a text channel per topic (photos, food, pets, clips and screenshots, creative, fitness, memes, music, media, tech).
+
+- Already in the hobby roles and as `#hobbies` tags: Movies & TV, Anime & Manga, Music, Tech & Coding, Sports & Fitness, Food & Cooking, Travel, Books, Art & Creativity, Photography.
+- **Hobby list:** proposal to add Pets, Memes, and Clips & Screenshots. Role and forum tag belong together, and the tags of the existing forum have to be added too (the bot sets tags only when it creates a forum). New roles: Staging check with **Apply Template** first.
+- **Text channels** (owner decision 2026-12-29): start with three, `#pets`, `#food` and `#memes-and-clips`. Quick pictures fit a text channel better than a forum, where every picture needs its own titled post. Keep `#hobbies` for longer topics, and add more only when they are used. New channels: Staging check with **Apply Template** first, and update `#guide`.
 
 ## Streamer guide and streamer welcome
 
