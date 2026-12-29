@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-29 · Production `1.0.0-beta.2-rc72` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-29 · Production `1.0.0-beta.2-rc73` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC73 `1.0.0-beta.2-rc73` | 2026-12-29 | Monster Hunt adventures, potions and nets; the bot joins `#counting` more often; new daily; gaming-specific deal channels; **Message** on member cards; game links on event cards; faster website answers; built but off: **Say Hi**, **Follow**, translator Skill | Translator Skill 0.1.0 new on RC72, off; needs **Apply Template**; [snapshot](development/RC73_RELEASE_SNAPSHOT.md) |
 | RC72 `1.0.0-beta.2-rc72` | 2026-12-29 | **Last Date** for recurring events; **Join** and **Apply** wait instead of failing; staff: game chats in bulk finish and stay in order; built but off: invite link per streamer, weekly team report, translator channel | Skill upgrade Event Manager 0.1.17 on RC71; [snapshot](development/RC72_RELEASE_SNAPSHOT.md) |
 | RC71 `1.0.0-beta.2-rc71` | 2026-12-28 | New applications ping the owner; event applications are sent with one click less; `#streamer-schedule` names the right weekday; staff: **Move Conversation** by right-click; website applications without membership are built but off | Host-only on RC70; [snapshot](development/RC71_RELEASE_SNAPSHOT.md) |
 | RC70 `1.0.0-beta.2-rc70` | 2026-12-28 | **Add Player** puts players into an event directly, without an invitation; **Apply as Streamer** opens its form again; staff: status per area in `/server manage`, Self-Test covers the feature channels | Skill upgrade Event Manager 0.1.16 on RC69; [snapshot](development/RC70_RELEASE_SNAPSHOT.md) |
@@ -84,9 +85,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **Game name on event cards** links to the official website of the game (owner 2026-12-28, [details](LFG_EVENTS.md); Staging check open).
-- **Monster Hunt adventures**, bot joins `#counting` more often, new daily (#925, Staging check open).
-- **Website: profile and game library answer faster**, same content (Staging check open).
+- **Weekly electricity offer in `#random-coupons`** and access for the Awin bot (#938, Staging check open; needs **Apply Template**).
 
 Bot side live, open in the website and app projects: Top 100 Legends in the app.
 
@@ -123,9 +122,9 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
 | Planned | **The server grows with the rank** (concept from the website project, owner agreed to plan it 2026-12-28): areas open with the ranks and each step has its own benefits | — | Planned, not started; next step: settle the open details with the owner, after the streamer post on 2026-12-30 | Order: Staging first, the owner tests, then only for new members on the real server. Details such as the number of recurring events per rank are **not confirmed**, ask the owner before building them |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
-| Next | **Translator channel** (owner 2026-12-25): one channel where everybody writes and reads in their own language, free and on the own server | [gamerhq-skill-translator](https://github.com/Duy-Phan96/gamerhq-skill-translator) | Staging test passed 2026-12-28; Skill 0.1.0 bundled in develop, off by default | [Notes](#translator-channel) |
-| Next | **Message and Say Hi on member cards** (owner 2026-12-29): write to a member straight from the card, or have the bot say hi in `#membercards` | — | Built; **Message** always on (works on desktop and Android), **Say Hi** behind a server switch that is off by default | [Notes](#message-and-follow-on-member-cards) |
-| Next | **Follow a member** (owner 2026-12-29): followers get a private message when the member joins an event | — | Built, off by default (server switch and per member), Staging check open | [Notes](#message-and-follow-on-member-cards). Members who are followed have to agree first |
+| Next | **Translator channel** (owner 2026-12-25): one channel where everybody writes and reads in their own language, free and on the own server | [gamerhq-skill-translator](https://github.com/Duy-Phan96/gamerhq-skill-translator) | Staging test passed 2026-12-28; Skill 0.1.0 included since RC73, off by default | [Notes](#translator-channel) |
+| Next | **Message and Say Hi on member cards** (owner 2026-12-29): write to a member straight from the card, or have the bot say hi in `#membercards` | #934, #937 | Live with RC73; **Message** always on (works on desktop and Android), **Say Hi** behind a server switch that is off by default | [Notes](#message-and-follow-on-member-cards) |
+| Next | **Follow a member** (owner 2026-12-29): followers get a private message when the member joins an event | #935, #937 | Live with RC73, off by default (server switch and per member); Staging test passed 2026-12-29. Turn it on only after the website has published the privacy sentence and the owner confirmed it | [Notes](#message-and-follow-on-member-cards). Members who are followed have to agree first |
 | Next | **Self-Test tries real paths on Staging** (stage 2, owner goal 2026-12-16: little manual testing): a private test event is created, edited and deleted after each deploy | [details](development/STAGING_SELFTEST.md) | In develop, running on Staging since 2026-12-28 | XP, Say Thanks and membercards stay out because they leave traces |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
@@ -253,7 +252,7 @@ Owner idea 2026-12-24: a new category **MINIGAMES** with small games. Details: [
 - **Counting feedback** (owner 2026-12-24, live with RC60): no fixed end and no gift in the text ("Let's see how far we can get"), the second of two same numbers is a mistake, and the rules are posted again once a day.
 - Needs **Message Content Intent** in the Developer Portal, for the Staging and the Production bot, before the update starts.
 - **Monster Hunt** (owner 2026-12-24, live with RC62): members beat monster cards (rank F to SSS) together in `#monster-hunt`, one hit every hour (2 hours until RC67); everyone who took part gets XP. Since RC65 a monster leaves after 2 to 3 hours.
-- **Adventures, potions and nets** (owner 2026-12-29, next release): send the hunter away for 3 to 24 hours for XP and items, call it back early, 2 XP per hit; two hits are a daily instead of the post in `#hobbies`. The bot joins `#counting` after 8 to 18 numbers. [Details](MINIGAMES.md#adventures-potions-and-nets)
+- **Adventures, potions and nets** (owner 2026-12-29, live with RC73): send the hunter away for 3 to 24 hours for XP and items, call it back early, 2 XP per hit; two hits are a daily instead of the post in `#hobbies`. The bot joins `#counting` after 8 to 18 numbers. [Details](MINIGAMES.md#adventures-potions-and-nets)
 - **Coin & Dice** (owner 2026-12-24, live with RC63): `#coin-and-dice` with buttons to flip a coin and roll one or two dice, just for fun without XP. Read-only channel; only the member sees the result and can share it with date and time.
 - **Coin & Dice feedback** (owner 2026-12-25, live since RC68): **Get Link** gives a link to send instead of a post in the channel; new commands `/roll dice1`, `/roll dice2` and `/roll coin`.
 - **Minigame achievements** (owner 2026-12-24, live with RC65): 15 for Counting and Monster Hunt, 12 hidden ([list](MINIGAMES.md#achievements)). More follow as the server grows. Next: the website page in the web project.
@@ -314,7 +313,7 @@ Owner decision 2026-12-22 ([concept](https://claude.ai/artifact/5fP8HG5AYo2WYdja
 Owner decisions 2026-12-25:
 
 - No `#amazon` channel any more. Amazon offers go into topic channels: `#anime-deals`, `#pc-gear-deals` (the renamed `#amazon`), `#tech-deals`, `#setup-deals`.
-- Owner decision 2026-12-29: gaming-specific names. `#pc-gear-deals` → `#headset-deals`, `#setup-deals` → `#mouse-keyboard-deals` (no chairs or desks any more), `#tech-deals` → `#pc-parts-deals`. New: `#controller-deals` and `#monitor-deals`. `#anime-deals` stays. Built, Staging check passed 2026-12-29; needs **Apply Template** once.
+- Owner decision 2026-12-29: gaming-specific names. `#pc-gear-deals` → `#headset-deals`, `#setup-deals` → `#mouse-keyboard-deals` (no chairs or desks any more), `#tech-deals` → `#pc-parts-deals`. New: `#controller-deals` and `#monitor-deals`. `#anime-deals` stays. Live with RC73; needs **Apply Template** once.
 - `#ai-tools` becomes `#ai-news`; the PixVerse link stays in its pinned post. The team posts the news by hand for now.
 - `#electricity` becomes `#random-coupons`: Awin coupons (posted by hand with **Post Now**) and the electricity offer.
 - Electricity partner is teleson; the owner is a sales partner there. The member opens the private ticket, gives the current contract, consumption and address or meter number, or asks for an appointment, and the team sends about 5 better offers.

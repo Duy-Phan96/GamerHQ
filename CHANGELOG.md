@@ -3,6 +3,12 @@
 ## [Unreleased]
 
 - **Weekly electricity offer in `#random-coupons`** (owner 2026-12-29): a card with a picture, three steps and the button for a private ticket, every Sunday at 18:00 (Berlin); the old card disappears. The pinned text is now mainly about coupons. **Apply Template** posts the first card; day, **Post Now** and **Turn Off** are under `/server manage` → **Community Features** → **Electricity Offer**. The separate Awin coupon bot can be selected under **Integrations** → **Awin Coupons** and may then post in `#random-coupons` only. Host-only, no role change, no database migration, new optional setting `AWIN_BOT_ID`.
+
+## [1.0.0-beta.2-rc73] - 2026-12-29
+
+Skill upgrade on the RC72 image: Translator 0.1.0 is new and stays off. Contains all of `develop`. Needs **Update Server** → **Apply Template** once for the deal channels.
+
+- **Announcement for RC70 to RC73** as a reviewed bot post.
 - **Say Hi and Follow need a switch** that is off by default: `/server manage` → **Members** → **Member Cards** → **Turn On**, once the privacy text on the website covers them.
 - **Follow a member** (owner 2026-12-29): whoever turns on **Let Members Follow Me** (off by default, under **Preview member card**) gets a **Follow** button on their card. Followers get one private message when the member joins a public event. Private events are never named, a recurring event only once. Host-only, no database migration.
 - **Say Hi on member cards** (owner 2026-12-29): the bot sends the member a private message with the sender's name and a link to their profile. Once a day per member, at most 5 members a day. **Say Hi** on the own card turns these messages off. Host-only, no database migration.
