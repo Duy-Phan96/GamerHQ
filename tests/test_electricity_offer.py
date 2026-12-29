@@ -5,8 +5,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import discord
-
 import test_bot_organization as fixtures
+
 from cogs import electricity_offer as screen
 from cogs.tickets import SupportOffers
 from database import db
