@@ -279,6 +279,15 @@ def _storage(guild, add):
         add("Profile", "Membercard storage", FAIL, "Profile storage unreadable.")
 
 
+async def _website(guild, add):
+    from services import website_past_events
+    items = website_past_events.sessions(guild.id)
+    if items is None:
+        add("Website", "Past events", SKIP, "The Event Manager does not run the events.")
+    else:
+        add("Website", "Past events", PASS, f"{len(items)} public session(s) in the last {website_past_events.DAYS} days.")
+
+
 def _guides(guild, add):
     from services import feature_guides
     from services.community_structure_service import core_channel
@@ -386,6 +395,7 @@ async def run(guild, bot, *, messages=True) -> list[Check]:
     await guarded("Skills", lambda: _skills(bot, guild, add))
     ladder = await guarded("Progression", lambda: _progression(bot, guild, add, messages=messages)) or ()
     await guarded("Features", lambda: _features(bot, guild, add, messages=messages))
+    await guarded("Website", lambda: _website(guild, add))
     _storage(guild, add)
     try:
         _guides(guild, add)

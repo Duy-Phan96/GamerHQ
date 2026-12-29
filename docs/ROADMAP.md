@@ -556,6 +556,12 @@ Built 2026-12-24, waiting for a bot release:
 - **Most chosen games and the totals of the last 7 days** on the home page (gamerhq-web PR 121, #850).
   They appear on gamerhq.app with RC64. The Staging check passed on 2026-12-24.
 
+In develop, waiting for a bot release:
+
+- **Past events** (owner 2026-12-29): visitors see which public events took place in the last 60 days, with game, date
+  and number of sign-ups, never names. The bot serves them ([public API](public-api.md)); the page in the website
+  project is ready and stays hidden until the release. Next: Staging check, then the release.
+
 Planned, not started (owner 2026-12-24):
 
 - **Vision and open finances on the website**: the community account, the donations and the shared
