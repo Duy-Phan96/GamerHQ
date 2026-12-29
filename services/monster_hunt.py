@@ -69,7 +69,7 @@ class Adventure:
 
 # By hours. The same per hour for every length, so calling a long trip back is never better than a short one.
 ADVENTURES = {3: Adventure(5, 10, 6), 6: Adventure(10, 20, 12), 12: Adventure(20, 40, 24), 24: Adventure(40, 80, 48)}
-# The way home after calling the hunter back early (owner 2026-12-29).
+# The longest way home after calling the hunter back early (owner 2026-12-29).
 WAY_HOME = 1800
 
 
@@ -269,17 +269,29 @@ def depart(state, member_id, hours, now):
 
 
 def call_back(state, member_id, now):
-    """The hunter turns around: home in 30 minutes, with the share of the trip it made."""
+    """The hunter turns around, with the share of the trip it made.
+
+    The way home takes as long as it was gone, at most 30 minutes.
+    """
     trip = state['away'].get(str(member_id))
-    if trip is None or len(trip) > 2 or trip[0] - now <= WAY_HOME:
+    if trip is None or len(trip) > 2:
         return False
-    gone = int(now) - (trip[0] - trip[1] * 3600)
-    state['away'][str(member_id)] = [int(now) + WAY_HOME, trip[1], max(0, gone)]
+    gone = max(0, int(now) - (trip[0] - trip[1] * 3600))
+    way = min(gone, WAY_HOME)
+    if trip[0] - now <= way:
+        return False
+    state['away'][str(member_id)] = [int(now) + way, trip[1], gone]
     return True
 
 
 def settle(state, now, rng=random):
-    """Bring home every hunter whose time is over, with XP and maybe items. True when one came back."""
+    """Bring home every hunter whose time is over, with XP and maybe items. True when something changed."""
+    shortened = False
+    for trip in state['away'].values():
+        # Called back before the way home depended on the time gone (RC73: always 30 minutes).
+        if len(trip) > 2 and trip[0] - int(now) > trip[2]:
+            trip[0] = int(now) + trip[2]
+            shortened = True
     due = [(member, *trip) for member, trip in state['away'].items() if trip[0] <= now]
     for member, until, hours, *early in due:
         del state['away'][member]
@@ -296,7 +308,7 @@ def settle(state, now, rng=random):
         state['back'][member] = [hours, xp, found, bool(early)]
         if xp:
             state['rewards'].append(dict(key=f'adventure:{until}', xp=xp, at=int(now), members=[member]))
-    return bool(due)
+    return bool(due) or shortened
 
 
 def use(state, member_id, item, now):
@@ -355,7 +367,8 @@ def intro_text():
         '**Adventures**\n'
         f'• Press **Adventure & Bag** to send your hunter away for {hours} hours. It cannot hit until it is back.\n'
         '• It brings back XP and with luck an item. The longer the trip, the more XP and the better the chance.\n'
-        '• You can call it back early: 30 minutes for the way home, and only the share of the trip it made.\n'
+        '• You can call it back early. The way home takes as long as it was gone, at most 30 minutes. '
+        'It brings only the share of the trip it made.\n'
         '• 🧪 **Potion**: your next hit counts double. 🕸️ **Net**: the monster stays 1 hour longer. '
         'You can use each once an hour.\n\n'
         '-# Chatting is welcome. The card comes back down when it gets buried.'
@@ -439,8 +452,8 @@ def bag_text(state, member_id, note=''):
         where = 'on the way home' if len(away) > 2 else 'on an adventure'
         parts.append(f'🧭 Your hunter is {where} and back <t:{away[0]}:R>. No hits and no items until then.')
         if len(away) == 2:
-            parts.append('-# **Call Back** brings it home in 30 minutes. It then has only the share of the XP '
-                         'and of the item chances for the time it was gone, rounded down.')
+            parts.append('-# **Call Back**: the way home takes as long as it was gone, at most 30 minutes. It then has only '
+                         'the share of the XP and of the item chances for that time, rounded down.')
     else:
         parts.append('🏠 Your hunter is here and ready.')
     parts.append('**Bag:** ' + ' · '.join(f'{label} × {bag.get(item, 0)}' for item, label in ITEMS.items()))
