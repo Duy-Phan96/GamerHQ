@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Monster Hunt: shorter way home** (owner 2026-12-29): after **Call Back** the hunter needs as long as it was gone, at most 30 minutes, instead of always 30. Hunters already on the way home get the shorter time too. Host-only, no **Apply Template** needed.
+
 ## [1.0.0-beta.2-rc74] - 2026-12-29
 
 Host-only on the RC73 image. Contains all of `develop`. Needs **Update Server** → **Apply Template** once for the electricity card.
