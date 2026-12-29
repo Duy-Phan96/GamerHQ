@@ -17,7 +17,9 @@ idempotent and reuses stored IDs (`services/streamer_area.py`):
 | 🎥 **Streamer** role | — | Permissionless, below the bot. Also the reviewed role of **Apply as Streamer**. |
 | 🎥 STREAMERS category | everyone | Holds the boards below. |
 | `📅・streamer-schedule` (key `streamer-calendar`) | everyone (read-only) | Pinned weekly plan of all streamer slots with Join links. |
-| `🎙️・streamer-cards` | everyone (read-only) | One card per streamer: link (Twitch, YouTube, Kick, TikTok), games, usual times, about. |
+| `🎙️・streamer-cards` | everyone (read-only) | One [card](#streamer-card) per streamer with picture, links, games, live times and next lives. |
+| `🎬・streamer-clips` | everyone reads, streamers and staff post | Clips from our streamers. GamerHQ posts only from streamers who turned on **Allow Clips**. |
+| `🛠️・streamer-setup` | streamers + staff (read-only) | One button per step of the own [Streamer Card](#streamer-card). |
 | `📖・streamer-guide` | streamers + staff (read-only) | What streamers get, how to start, and the buttons **Set up Streamer Card**, **Request a Streamer Slot**, **Find Collab Partners** and [**Get Featured**](#get-featured). While the public website API is on also **Card on Website**: the streamer's own consent to show the card on the website, off by default ([public-api.md](public-api.md)). |
 | `💬・streamer-lounge` (forum) | streamers + staff | Exchange about setup, tools, growth, collabs (tags). Pinned post with **Find Collab Partners** ([search cards](#collab-search-cards)) and one post *New Streamers* ([welcome](#welcome-for-new-streamers)). |
 | 🔊 Streamer Lounge (voice) | streamers + staff | Fixed voice room. |
@@ -36,8 +38,8 @@ manages `#streamer-guide`.
 1. **Apply as Streamer** on the applications board (HELP & FEEDBACK). Staff accept the
    application; the existing reviewed flow grants the Streamer role. Setup binds the
    role for this position automatically (`/applications configure` can change it).
-2. In `#streamer-guide` the streamer presses **Set up Streamer Card** (modal; the
-   card is updated in place) and **Request a Streamer Slot** (same form as Suggest an
+2. The streamer fills in the [Streamer Card](#streamer-card) in `#streamer-setup` (or with **Set up
+   Streamer Card** in `#streamer-guide`) and presses **Request a Streamer Slot** (same form as Suggest an
    Event, titled *Request a Streamer Slot*: game, title, day/time/timezone, how
    often, description). A private request chat with the event team opens. See
    [event requests](EVENT_REQUESTS.md).
@@ -62,6 +64,29 @@ Not yet: running this setup from **Apply Template** (template follow-up) and a
 `#guide` entry; both come with the release of the whole Streamer area.
 
 Twitch live notices below remain a separate, optional beta.
+
+### Streamer Card
+
+Owner 2026-12-29. Code: `services/streamer_profile.py` (content, design), `services/streamer_setup.py` (pages),
+`services/streamer_area.py` (posting), `cogs/streamer_setup.py` (buttons, renewal).
+
+| Step | What it holds |
+| --- | --- |
+| **Edit Links** | Up to 12 platforms. A name is enough; only addresses of that platform are accepted. One of Twitch, YouTube, Kick or TikTok is required, one of them is the main stream |
+| **Edit Games** | Up to 6, from the game library (pages, **Search Game**) or typed with **Other Game** |
+| **Edit Live Times** | Weekdays with from/until and the streamer's time zone |
+| **Edit Next Lives** | Single dates with a title for the next 25 days; **Cancel streams** also takes out one weekly date. The card shows the next 5 within the weekly times of 14 days, in the reader's time zone |
+| **Edit Language** | Main and second language, the same list as for events |
+| **Edit Bio** | Up to 300 characters |
+| **Clip Settings** | **Allow Clips**: GamerHQ may post clips from the stream in `#streamer-clips`. Off by default, only for this server; TikTok and YouTube stay under [Get Featured](#get-featured). The bot posts no clips itself |
+
+- Until **Publish Card** everything is a private draft (`streamer_card_draft:*`). It needs a stream link, a game and a bio.
+  Afterwards each change is on the card at once.
+- One button per link. **Follow on …** opens the profile; no platform lets a bot follow for a member.
+- Every 10 minutes posted cards are compared with their content: past streams leave, a new name or picture appears.
+  Unchanged cards cost no Discord call. A card deleted by the team comes back only when the streamer saves again.
+- The plain fields `link`, `games`, `when` and `about` are derived from the steps for the website, collab cards and Get
+  Featured. Saving on the website changes only what differs there. A new `when` text replaces the live times.
 
 ### Collab search cards
 
