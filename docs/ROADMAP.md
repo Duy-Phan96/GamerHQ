@@ -113,7 +113,9 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Next | Recurring events with an optional **last date** | #152, #914 | Live with RC72 | Needs Event Manager 0.1.17. Weekdays, time zones and the compact event builder are live |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Search cards live with RC61; German area later | [Notes](#streamer-collaborations) |
-| Next | **Clickable links on the streamer card** (owner 2026-12-29): several stream links and social links as buttons, not only one **Watch** button | — | Planned, not started | [Notes](#streamer-links-and-live-notices) |
+| 1 | **Streamer Card with its own setup channel** (owner 2026-12-29): `#streamer-setup` with one button per step (all social links, games, weekly live times, next lives, language dropdown, bio) and **Follow on …** buttons under every card | [details](STREAMER_HUB.md#streamer-card) | Built, Staging check open | Then the next release with **Apply Template** |
+| 1 | **Streamer clips** (owner 2026-12-29): **Allow Clips** setting per streamer and the channel `#streamer-clips` | [details](STREAMER_HUB.md#streamer-card) | Built, Staging check open | The team posts clips by hand; fetching them from Twitch automatically is a later idea and needs the Twitch client ID |
+| Idea | **TikTok channel with profile cards** (owner 2026-12-29) and **subscribe on YouTube from Discord** | — | Set aside by the owner on 2026-12-29: first only the social buttons under the streamer cards | Real following by button is only possible on YouTube, after a Google sign-in and Google's app review |
 | Later | **Live notices for streamers** (owner 2026-12-29): a post when a GamerHQ streamer goes live, by our own bot or Streamcord | — | Planned; Twitch notices already exist in the bot, switched off | [Notes](#streamer-links-and-live-notices). Test on Staging first, **ask the owner** before turning it on in Production |
 | Later | **Where members come from** (owner 2026-12-29): region as an onboarding question and on the member card | — | Planned, not started | [Notes](#where-members-come-from) |
 | Next | **More hobbies** (owner 2026-12-29): extend the hobby list, for example with pets and memes | — | Planned, not started | [Notes](#more-hobbies-and-hobby-text-channels) |
@@ -368,10 +370,7 @@ Owner wish 2026-12-29, after seeing live notices by the Streamcord bot on anothe
 
 **Links on the streamer card**
 
-- Today a card holds one link (Twitch, YouTube, Kick or TikTok) behind the button **Watch**.
-- Goal: one button per link, for the stream platforms and for social profiles. Which social platforms are allowed is still open; proposal: Instagram, X, TikTok, YouTube and Discord.
-- The form *Your Streamer Card* already uses all five fields Discord allows, so the links need a second step. Keep the check that a link belongs to an allowed platform.
-- Existing cards keep their link. The website shows the same cards, so the Web API needs the new links too.
+- Built 2026-12-29 with the new setup: one button per platform, see [Streamer Card](STREAMER_HUB.md#streamer-card). Existing cards keep their link. The Web API returns the links too.
 
 **Live notices**
 
