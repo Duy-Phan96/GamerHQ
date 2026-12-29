@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Partner links are clearly labelled as ads** (owner 2026-12-29): `Anzeige · Ad` and one sentence about the commission stand at the top of every GamerHQ post with a partner link, instead of "Affiliate / referral link" at the end; Amazon texts carry the sentence Amazon requires. Covers the deal, coupon and AI channels, the electricity card and ticket, deal cards and GoCDKeys posts. **Apply Template** updates the pinned texts. Host-only, no database migration.
 - **Monster Hunt: shorter way home** (owner 2026-12-29): after **Call Back** the hunter needs as long as it was gone, at most 30 minutes, instead of always 30. Hunters already on the way home get the shorter time too. Host-only, no **Apply Template** needed.
 
 ## [1.0.0-beta.2-rc74] - 2026-12-29

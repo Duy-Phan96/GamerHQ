@@ -83,9 +83,9 @@ The existing pin is updated in place. No new payment link or duplicate pin is cr
 ```text
 # 🎧 Headset Deals
 
-Amazon offers for gaming headsets, microphones and more.
+**Anzeige · Ad** · As an Amazon Associate I earn from qualifying purchases.
 
-Affiliate / referral link
+Amazon offers for gaming headsets, microphones and more.
 ```
 
 Button: [🛒 Open Amazon](https://amzn.to/4dnxPXh).
@@ -95,9 +95,9 @@ Button: [🛒 Open Amazon](https://amzn.to/4dnxPXh).
 ```text
 # 🌸 Anime Deals
 
-Amazon offers for figures, manga, merch and more.
+**Anzeige · Ad** · As an Amazon Associate I earn from qualifying purchases.
 
-Affiliate / referral link
+Amazon offers for figures, manga, merch and more.
 ```
 
 Button: [🛒 Open Amazon](https://amzn.to/4dnxPXh).
@@ -107,9 +107,9 @@ Button: [🛒 Open Amazon](https://amzn.to/4dnxPXh).
 ```text
 # 🔧 PC Parts Deals
 
-Amazon offers for graphics cards, storage, memory and other PC parts.
+**Anzeige · Ad** · As an Amazon Associate I earn from qualifying purchases.
 
-Affiliate / referral link
+Amazon offers for graphics cards, storage, memory and other PC parts.
 ```
 
 Button: [🛒 Open Amazon](https://amzn.to/4dnxPXh).
@@ -119,9 +119,9 @@ Button: [🛒 Open Amazon](https://amzn.to/4dnxPXh).
 ```text
 # 🖱️ Mouse & Keyboard Deals
 
-Amazon offers for gaming mice, keyboards and mouse pads.
+**Anzeige · Ad** · As an Amazon Associate I earn from qualifying purchases.
 
-Affiliate / referral link
+Amazon offers for gaming mice, keyboards and mouse pads.
 ```
 
 Button: [🛒 Open Amazon](https://amzn.to/4dnxPXh).
@@ -131,9 +131,9 @@ Button: [🛒 Open Amazon](https://amzn.to/4dnxPXh).
 ```text
 # 🎮 Controller Deals
 
-Amazon offers for controllers, racing wheels and joysticks.
+**Anzeige · Ad** · As an Amazon Associate I earn from qualifying purchases.
 
-Affiliate / referral link
+Amazon offers for controllers, racing wheels and joysticks.
 ```
 
 Button: [🛒 Open Amazon](https://amzn.to/4dnxPXh).
@@ -143,9 +143,9 @@ Button: [🛒 Open Amazon](https://amzn.to/4dnxPXh).
 ```text
 # 🖥️ Monitor Deals
 
-Amazon offers for gaming monitors and monitor arms.
+**Anzeige · Ad** · As an Amazon Associate I earn from qualifying purchases.
 
-Affiliate / referral link
+Amazon offers for gaming monitors and monitor arms.
 ```
 
 Button: [🛒 Open Amazon](https://amzn.to/4dnxPXh).
@@ -155,11 +155,11 @@ Button: [🛒 Open Amazon](https://amzn.to/4dnxPXh).
 ```text
 # 🎟️ Random Coupons
 
+**Anzeige · Ad** · We earn a commission if you buy through our links or switch your electricity contract.
+
 Coupons and vouchers from our partners. Each post says where it is valid and when it ends.
 
 ⚡ **Living in Germany?** Press the button to compare electricity tariffs. You decide if you want one.
-
-Some links are affiliate / referral links
 ```
 
 Button: ⚡ Compare Electricity Tariffs → `ELECTRICITY_REQUEST`.
@@ -173,9 +173,9 @@ Button: ⚡ Compare Electricity Tariffs → `ELECTRICITY_REQUEST`.
 ```text
 # 🔥 Gaming Deals
 
-Find current gaming deals, promotions and special offers here.
+**Anzeige · Ad** · We earn a commission if you buy through our link. You pay nothing extra.
 
-Affiliate / referral link
+Find current gaming deals, promotions and special offers here.
 ```
 
 Button: [🎮 Open Instant Gaming](https://www.instant-gaming.com/?igr=gamer-0a9671a). External posts require owner configuration.
@@ -189,12 +189,22 @@ News about AI tools and features worth knowing.
 
 ## PixVerse
 
-Create AI-generated videos and visual content with PixVerse.
+**Anzeige · Ad** · We earn a commission if you buy through our link. You pay nothing extra.
 
-Affiliate / referral link
+Create AI-generated videos and visual content with PixVerse.
 ```
 
 Button: [🤖 Open PixVerse](https://motivaiprivatelimited.sjv.io/c/7668488/3811144/49478).
+
+## Ad label
+
+Owner 2026-12-29: paid links are labelled clearly. The one wording lives in `services/ad_label.py` and stands at the top of every post with a partner link: pinned texts, the electricity card, deal cards, GoCDKeys posts and price replies.
+
+- `**Anzeige · Ad**` plus one sentence that we earn a commission. "Affiliate link", "sponsored by" or "ad" alone is not enough in Germany; "Anzeige" or "Werbung" is ([media authorities' guide, May 2025](https://www.lfk.de/fileadmin/PDFs/Dokumente_und_Rechtsgrundlagen/Leitfaeden/leitfaden-medienanstalten-werbekennzeichnung-online-medien-Mai-2025.pdf), [IT-Recht Kanzlei on BGH I ZR 2/11](https://www.it-recht-kanzlei.de/affiliate-links-korrekte-kennzeichnung.html)).
+- Amazon texts carry Amazon's [required sentence](https://affiliate-program.amazon.co.uk/help/node/topic/GPXFHVYZMTGPUMPE) word for word.
+- A new post with a partner link uses `ad_label`; the label goes to the beginning, never only into the footer.
+- Posts of external bots (Amazon, Awin, Instant Gaming) are not ours to edit; their own projects set the label.
+- This is a careful reading of the public rules, not legal advice.
 
 ## Private requests
 
@@ -210,7 +220,7 @@ Tell us here:
 - your yearly consumption in kWh
 - your address or meter number
 
-We look for up to 5 better offers through our partner teleson and send them here. You decide if you want one. If you prefer to talk, ask for an appointment.
+We look for up to 5 better offers through our partner teleson and send them here. You decide if you want one. We earn a commission if you switch. If you prefer to talk, ask for an appointment.
 
 Status: OPEN
 ```
