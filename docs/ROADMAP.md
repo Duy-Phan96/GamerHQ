@@ -119,6 +119,8 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Planned | **The server grows with the rank** (concept from the website project, owner agreed to plan it 2026-12-28): areas open with the ranks and each step has its own benefits | — | Planned, not started; next step: settle the open details with the owner, after the streamer post on 2026-12-30 | Order: Staging first, the owner tests, then only for new members on the real server. Details such as the number of recurring events per rank are **not confirmed**, ask the owner before building them |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
 | Next | **Translator channel** (owner 2026-12-25): one channel where everybody writes and reads in their own language, free and on the own server | [gamerhq-skill-translator](https://github.com/Duy-Phan96/gamerhq-skill-translator) | Built, off by default; Staging test passed 2026-12-28 | [Notes](#translator-channel) |
+| Next | **Message button on member cards** (owner 2026-12-29): write to a member straight from the card in `#membercards` | — | Planned, not started; the owner chooses the form | [Notes](#message-and-follow-on-member-cards) |
+| Next | **Follow a member** (owner 2026-12-29): followers get a private message when the member joins an event | — | Planned, not started, after the message button | [Notes](#message-and-follow-on-member-cards). Members who are followed have to agree first |
 | Next | **Self-Test tries real paths on Staging** (stage 2, owner goal 2026-12-16: little manual testing): a private test event is created, edited and deleted after each deploy | [details](development/STAGING_SELFTEST.md) | In develop, running on Staging since 2026-12-28 | XP, Say Thanks and membercards stay out because they leave traces |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
@@ -214,6 +216,28 @@ Owner wish 2026-12-24: a **Say Thanks** button when viewing another member's pro
 - **Live since RC59 (2026-12-24).** Once a day per member you thank, new at midnight (Berlin). Never for yourself or for bots.
 - Works without a shared event, next to the event flow. Same XP for the giver and the same private achievements as thanks from an event.
 - Existing cards get the button within the normal 10-minute passes (25 members each). Host-only, no database migration. Details: [progression.md](skills/progression.md#say-thanks-on-member-cards).
+
+## Message and follow on member cards
+
+Owner wish 2026-12-29, from feedback on the app: members want to contact each other. Contact runs through Discord, not through a chat in the app.
+
+**Message**
+
+- Today the name on a card already opens the Discord profile, where one can write. Nothing on the card says so.
+- Proposal: a button **Message** next to **Say Thanks** that opens the member's Discord profile. The bot sends nothing, and Discord's own rules on who may write to whom stay in charge.
+- Alternative: **Say Hi**. The bot sends the member a private message with the sender's name and a link to their profile. It needs a daily limit and a switch to turn it off.
+- Check on Staging that the button opens the profile on desktop and on the phone.
+- The app gets *Contact on Discord*, which can use the link to the card it already has.
+
+**Follow**
+
+- A button **Follow** on the card, pressed again to unfollow. Followers get a private message with the event and a link when the member joins.
+- The member decides first. Proposal: a switch *Let members follow me* in the profile, off by default; the button appears only while it is on. Turning it off removes all followers.
+- Public events only, never private ones, checked again right before sending. One message per member and event, for a recurring event once and not every week. Joining and leaving again sends nothing more.
+- Joins from Discord, the website and the app count alike. A short delay before sending avoids messages for a wrong click.
+- Followers can stop messages themselves, from the message too. A member sees how many follow them, not who.
+- Follows are stored only on the bot's server and deleted when either member leaves. The privacy text on the website needs a sentence before Production.
+- Following in the app needs its own Web API routes; tell the app project when they exist.
 
 ## Minigames
 
