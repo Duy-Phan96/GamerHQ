@@ -85,7 +85,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **Weekly electricity offer in `#random-coupons`** and access for the Awin bot (#938, Staging check open; needs **Apply Template**).
+- **Weekly electricity offer in `#random-coupons`** and access for the Awin bot (#938, checked on Staging 2026-12-29; needs **Apply Template**).
 
 Bot side live, open in the website and app projects: Top 100 Legends in the app.
 
@@ -318,14 +318,14 @@ Owner decisions 2026-12-25:
 - `#electricity` becomes `#random-coupons`: Awin coupons (posted by hand with **Post Now**) and the electricity offer.
 - Electricity partner is teleson; the owner is a sales partner there. The member opens the private ticket, gives the current contract, consumption and address or meter number, or asks for an appointment, and the team sends about 5 better offers.
 - GamerHQ gives a 10 € voucher (Amazon or Instant Gaming, the member chooses) after a contract, but only once GamerHQ has received the commission, about a month later.
-- Owner wish 2026-12-29: set up `#random-coupons` properly. Electricity becomes its own weekly card with a picture, and the separate Awin bot gets its posting rights there ([details](PARTNERS.md)). Built, Staging check open. The Awin bot itself still has to go live in its own project.
+- Owner wish 2026-12-29: set up `#random-coupons` properly. Electricity becomes its own weekly card with a picture, and the separate Awin bot gets its posting rights there ([details](PARTNERS.md)). Built and checked on Staging 2026-12-29 (#938). The card does not name the electricity partner; the name comes up only in the private ticket (owner 2026-12-29). The Awin bot itself still has to go live in its own project.
 - Maybe a poll "What category would you like to see in shopping?" with the existing `/community poll`.
 
 Built in #878: channels, texts, ticket questions and the Amazon bot's posting rights ([texts](PARTNERS.md)). Live with RC68, **Apply Template** ran on Production 2026-12-28. The fixed texts missing in channels with a long history followed with RC69 (#900).
 
 Open:
 
-- The voucher is not mentioned in any member text yet: the owner first confirms that teleson allows a reward for a contract.
+- The voucher is on the weekly electricity card since 2026-12-29 (owner). The team notes the member's choice in the ticket and sends it by hand once the commission has arrived.
 - The separate Amazon bot must post by topic; that is built in its own project.
 
 ## Streamer collaborations
