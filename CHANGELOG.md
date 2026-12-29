@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Website: profile and game library answer faster** (2026-12-29): `GET /public/v1/me/profile` reads the stored roles and games once instead of once per option (7 instead of 116 database queries), and `GET /public/v1/games` goes through the member list once instead of once per game. Before, the whole bot waited meanwhile. The answers are unchanged. Host-only, no role or channel change, no database migration.
 - **Game name links to the official website** (owner 2026-12-28): on event cards, in their copy in the game channel and under **Details**, the game in the *Game* field opens the official website of that game. Known names, short names and spellings work (for example PoE2); free text such as "Party & Chill" stays plain text. Posted cards are updated once by themselves. Host-only, no role or channel change, no database migration.
 - **Monster Hunt: adventures, potions and nets** (owner 2026-12-29): **Adventure & Bag** on the card sends a member's hunter away for 3, 6, 12 or 24 hours. It cannot hit meanwhile, but brings XP and with luck a potion (next hit counts double) or a net (the monster stays 1 hour longer), each usable once an hour. **Call Back** brings it home in 30 minutes with the share of the trip it made, rounded down. Every hit now gives 2 XP. Host-only, no role or channel change, no database migration.
 - **Dailies: two monster hits** replace the post in `#hobbies` (owner 2026-12-29). Reacting, 10 messages and 30 minutes in voice stay. The text in `#xp-progression` follows at the next start.

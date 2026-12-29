@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-28 · Production `1.0.0-beta.2-rc72` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-29 · Production `1.0.0-beta.2-rc72` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -86,6 +86,7 @@ with others, events/LFG, first game, boosting).
 
 - **Game name on event cards** links to the official website of the game (owner 2026-12-28, [details](LFG_EVENTS.md); Staging check open).
 - **Monster Hunt adventures**, bot joins `#counting` more often, new daily (#925, Staging check open).
+- **Website: profile and game library answer faster**, same content (Staging check open).
 
 Bot side live, open in the website and app projects: Top 100 Legends in the app.
 
@@ -103,7 +104,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 
 | Order | Feature | Issue / PR | State | Notes |
 | --- | --- | --- | --- | --- |
-| 1 | **Applications that reach the team** (owner 2026-12-28): one ping per new application; website applications without membership, with e-mail or Discord as contact | #913 | Live with RC71 | Wanted before the first streamer post on 2026-12-30, 20:00. The owner confirmed the privacy text and the deletion period on 2026-12-28; the second part stays off until the website publishes them |
+| 1 | **Applications that reach the team** (owner 2026-12-28): one ping per new application; website applications without membership, with e-mail or Discord as contact | #913 | Live with RC71; applications without membership are on in Production since 2026-12-28, 23:33 Berlin | Wanted before the first streamer post on 2026-12-30, 20:00. The privacy text is published and applications are deleted after 90 days, both confirmed by the owner |
 | 2 | **Own invite link per streamer** (owner 2026-12-28): the team sees per streamer how many members joined through the link and how many are still there after 7 days | [details](STREAMER_HUB.md#invite-link-per-streamer), #920 | Live with RC72, off by default; link, button and team overview passed on Staging 2026-12-28 | Open: a real join through two links (needs accounts that were never on Staging; covered by automated tests). Numbers only, team only, no new permission. The owner confirmed the sentence for the privacy policy on 2026-12-28; turn it on in Production only after the website has published it |
 | 3 | **Weekly team report** (owner 2026-12-28): new members, how many stay, voice hours and event participation, each compared with the week before | [details](WEEKLY_REPORT.md), #920 | Live with RC72, off by default; settings and preview passed on Staging 2026-12-28 | Open: look at the first scheduled report on Staging, Monday 2027-01-04 from 10:00 Berlin. Totals only, private team channel, channel and weekday adjustable |
 | Later | **Staging like the real server** (owner 2026-12-23, not urgent): create the current games, channels and roles in the Staging Discord | #762 (startup fix) | In progress since 2026-12-28: 140 games selectable, chats split by letter, all game chats exist | Owner clicks: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Done when the Staging games, channels and roles match the current template |
@@ -454,8 +455,8 @@ Live since 2026-12-24 (gamerhq-web PR 106, no bot change): **streamer applicatio
 page** at gamerhq.app/streamers/apply (owner 2026-12-23), one link the owner can promote. Applying
 needs a Discord sign-in and server membership, as with **Apply as Streamer**; the application opens
 the same private ticket. Since 2026-12-28 the owner wants every application to arrive with a contact,
-so visitors without membership can leave an e-mail address or their Discord sign-in (in develop, off
-until the privacy text and the retention time are confirmed: `/applications website`).
+so visitors without membership can leave an e-mail address or their Discord sign-in. This is on in
+Production since 2026-12-28, 23:33 Berlin, with deletion after 90 days (`/applications website`).
 
 Live since 2026-12-24:
 

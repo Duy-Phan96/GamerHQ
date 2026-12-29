@@ -29,8 +29,7 @@ class PulseTests(fixtures.Base):
         self.runtime.status = AsyncMock(side_effect=lambda **_: self.state)
         self.runtime.call_management = AsyncMock(
             side_effect=lambda **_: {"config": {"xpSources": {"voice": self.voice}}})
-        self.roles = {}
-        self.guild.get_role.side_effect = self.roles.get
+        self.guild.members = []
         with db.connect() as conn:
             conn.execute("INSERT INTO skill_domain_authority VALUES(1,'event-manager','event-manager','','',1)")
 
@@ -99,9 +98,9 @@ class PulseTests(fixtures.Base):
             for index in range(7):
                 conn.execute("INSERT INTO games(name,emoji,display_group,active,selectable,role_id) VALUES(?,'x','A',1,1,?)",
                              (f"Game {index}", 9000 + index))
-        for index in range(6):  # Game 6 lost its role.
-            self.roles[9000 + index] = SimpleNamespace(
-                members=[SimpleNamespace(id=ident, bot=ident >= index) for ident in range(index + 9)])
+        # Game 6 lost its role: Discord no longer lists it on any member. The bots hold every other one.
+        self.guild.members = [SimpleNamespace(id=ident, bot=ident >= 5, roles=[
+            SimpleNamespace(id=9000 + index) for index in range(6) if ident < index or ident >= 5]) for ident in range(9)]
         body = await self.read()
         self.assertEqual(body["games"], [{"name": f"Game {index}", "players": index} for index in (5, 4, 3, 2, 1)])
         self.assertNotIn("900", json.dumps(body))

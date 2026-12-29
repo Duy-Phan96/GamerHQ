@@ -109,7 +109,9 @@ class PublicApiTests(unittest.IsolatedAsyncioTestCase):
     async def test_games_return_names_and_tags_only(self):
         rows = [{"name": "Minecraft", "tags_json": '["Sandbox"]', "role_id": 987654, "channel_id": 876543},
                 {"name": "Odd", "tags_json": "broken", "role_id": 987655}]
-        with patch.object(public_api.db, "get_selector_games", return_value=rows):
+        with (patch.object(public_api.db, "get_selector_games", return_value=rows),
+              patch.object(public_api.website_games.role_service, "preference_roles", return_value={}),
+              patch.object(self.guild, "members", [], create=True)):
             payload = await (await self.get("/public/v1/games")).json()
         self.assertEqual(payload, {"games": [{"name": "Minecraft", "tags": ["Sandbox"]}, {"name": "Odd", "tags": []}]})
 
