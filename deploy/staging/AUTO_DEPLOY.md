@@ -8,7 +8,8 @@ timer on the VPS does the work. It replaces the per-RC controller generations
 ## How one run works (every 3 minutes)
 
 1. Read the running `gamerhq-staging-bot` container in the rootless Staging
-   daemon. An unhealthy bot is left alone (`HOST_NOT_HEALTHY`).
+   daemon. An unhealthy bot is left alone (`HOST_NOT_HEALTHY`),
+   except after a server restart ([below](#after-a-server-restart)).
 2. Ask the public GitHub API for the `develop` head. It is a candidate only when
    all required checks (`staging-web`, `staging-access`, `staging-rhel`,
    `test (3.12)`, `test (3.14)`) succeeded on that exact commit.
@@ -39,6 +40,27 @@ timer on the VPS does the work. It replaces the per-RC controller generations
 Build failures keep the old bot running and are retried at most three times per
 commit. Production (`/opt/gamerhq`, its Docker daemon and data) is never touched:
 the service runs as `gamerhq-staging-bridge` and those paths are inaccessible.
+
+## After a server restart
+
+The first run starts 5 minutes after the restart and brings Staging back:
+
+- **Containers that were running** start again: the bot first
+  (`STARTED_AFTER_RESTART`), then `gamerhq-translator` and `gamerhq-web-staging`
+  (`companions` in the configuration). At most three tries per container and
+  restart. A failing website or translator never blocks the bot.
+- **Containers stopped on purpose** more than 10 minutes before the restart, or
+  at any time after it, stay off. To keep Staging off across a restart, run
+  `pause`; the updater then starts nothing.
+- **An interrupted update** is finished. The updater notes each step under
+  `pending` in its state: a new version that was already starting is checked and
+  recorded (`DEPLOYED`) or rolled back with its snapshot (`ROLLED_BACK`); before
+  that point the old version starts again (`INTERRUPTED_UPDATE_REVERTED`) and
+  the next run repeats the update.
+
+Docker's own restart policy is not enough here: on 2026-12-29 the website had
+`unless-stopped` and Docker still failed to start it at boot (exit 128), and it
+does not know about half-finished updates.
 
 ## Time from merge to Staging
 
