@@ -9,7 +9,7 @@ from weakref import WeakValueDictionary
 
 import discord
 from database import affiliate_deals
-from services import curated_deal_service as curated
+from services import ad_label, curated_deal_service as curated
 from services.gocdkeys_service import import_identity, promotion_link
 from services.server_service import ServerMessageError
 
@@ -88,7 +88,7 @@ def render(entry):
         text = f'# 🎁 {discord.utils.escape_markdown(entry.title)}\n\nA new partner giveaway is available.'
     if entry.note:
         text += '\n\n' + discord.utils.escape_markdown(entry.note)
-    return dict(content=text + '\n\nAffiliate / referral link', view=view,
+    return dict(content=ad_label.PARTNER + '\n\n' + text, view=view,
                 allowed_mentions=discord.AllowedMentions.none(), suppress_embeds=True)
 
 

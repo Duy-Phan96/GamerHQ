@@ -94,9 +94,9 @@ News in this channel may be posted automatically by our connected gaming service
 ```markdown
 # 🔥 Gaming Deals
 
-Find current gaming deals, promotions and special offers here.
+**Anzeige · Ad** · We earn a commission if you buy through our link. You pay nothing extra.
 
-Affiliate / referral link
+Find current gaming deals, promotions and special offers here.
 ```
 
 ```markdown

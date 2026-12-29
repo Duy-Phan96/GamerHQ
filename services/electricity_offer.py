@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 import discord
 
 from database import db
+from services import ad_label
 from services.server_service import ServerMessageError
 
 BERLIN = ZoneInfo('Europe/Berlin')
@@ -64,13 +65,13 @@ def card():
         'If you switch through us, you get a voucher for **Amazon** or **Instant Gaming**, your choice. '
         'We send it once our commission has arrived, usually about a month after you sign.'))
     embed.set_image(url=f'attachment://{PICTURE.name}')
-    embed.set_footer(text='Ad · Offers through our partner · GamerHQ earns a commission if you switch')
+    embed.set_footer(text='Offers through our partner · GamerHQ earns a commission if you switch')
     return embed
 
 
 def message(view=None):
     """Content of the card; the preview passes no view, so its button cannot be pressed."""
-    return dict(embed=card(), file=discord.File(PICTURE, filename=PICTURE.name),
+    return dict(content=ad_label.LABEL, embed=card(), file=discord.File(PICTURE, filename=PICTURE.name),
                 allowed_mentions=discord.AllowedMentions.none(), **({'view': view} if view else {}))
 
 

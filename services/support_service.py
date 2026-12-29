@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import discord
 from database import db
+from services import ad_label
 from services.onboarding_service import alias, START_AREA, unique, guide_overwrites, set_read_only
 from services.server_service import ServerMessageError, upsert_fixed_message, pin_managed_message
 from services.music_bot_service import blocked_name
@@ -28,7 +29,7 @@ def board_enabled():
 
 TITLE = '# 💙 Support GamerHQ'
 INTRO_TEXT = TITLE + "\n\nFind useful deals, tools and services in **🛍️ DEALS & SHOPPING**.\n\nExplore the offers below and choose what is useful to you."
-DISCLOSURE = 'Some links may be affiliate or referral links.'
+DISCLOSURE = ad_label.PARTNER
 FREE_GAMES_TEXT = '# 🎁 Free Games\n\nFree games and limited-time free-to-keep offers will be posted here automatically.\n\nKeep an eye on the channel so you don\'t miss them. 🎮'
 PARTNER_NAVIGATION = (
     ('gaming-news', '📰', 'Gaming News'), ('gaming-deals', '🔥', 'Gaming Deals'), ('free-games', '🎁', 'Free Games'),
@@ -38,11 +39,11 @@ PARTNER_NAVIGATION = (
     ('ai-tools', '🤖', 'AI News'), ('electricity', '🎟️', 'Random Coupons'),
 )
 DIRECT_TEXT = "# 💜 Direct Support\n\nWant to support GamerHQ directly?\n\nA direct support option will be available here soon.\n\n**Coming Soon**"  # Retirement fingerprint only.
-AMAZON_TEXT = """# 🎧 Headset Deals
+AMAZON_TEXT = f"""# 🎧 Headset Deals
 
-Amazon offers for gaming headsets, microphones and more.
+{ad_label.AMAZON}
 
-Affiliate / referral link"""
+Amazon offers for gaming headsets, microphones and more."""
 # Topic channels with Amazon offers (owner 2026-12-25). Section -> channel, heading, topic.
 # #amazon became #pc-gear-deals and on 2026-12-29 #headset-deals (AMAZON_TEXT). #setup-deals became
 # #mouse-keyboard-deals, #tech-deals became #pc-parts-deals. Keys, IDs and history stay.
@@ -57,13 +58,13 @@ AMAZON_BOARDS = ('amazon', *(name for name, _, _ in AMAZON_FEEDS.values()))
 # Boards where one verified external bot may post: Amazon, and the Awin bot in #random-coupons.
 PUBLISHER_BOARDS = (*AMAZON_BOARDS, 'electricity')
 # The channel was #electricity until 2026-12-25; its keys and tariff ticket stay.
-ELECTRICITY_TEXT = """# 🎟️ Random Coupons
+ELECTRICITY_TEXT = f"""# 🎟️ Random Coupons
+
+{ad_label.COUPONS}
 
 Coupons and vouchers from our partners. Each post says where it is valid and when it ends.
 
-⚡ **Living in Germany?** Press the button to compare electricity tariffs. You decide if you want one.
-
-Some links are affiliate / referral links"""
+⚡ **Living in Germany?** Press the button to compare electricity tariffs. You decide if you want one."""
 from services.instant_gaming_service import CHANNELS as INSTANT_GAMING_CHANNELS
 GAMING_TEXT = INSTANT_GAMING_CHANNELS['gaming-deals'][1]
 PARTNER_CATEGORY = '🛍️ DEALS & SHOPPING'
@@ -117,11 +118,11 @@ def section_channel(section):
 
 def support_sections(channel_name=None):
     sections = [('intro', INTRO_TEXT, None), ('free_games', FREE_GAMES_TEXT, None), ('amazon', AMAZON_TEXT, AFFILIATES[2]),
-                *((section, f'{heading}\n\nAmazon offers for {topic}.\n\nAffiliate / referral link', AFFILIATES[2])
+                *((section, f'{heading}\n\n{ad_label.AMAZON}\n\nAmazon offers for {topic}.', AFFILIATES[2])
                   for section, (_, heading, topic) in AMAZON_FEEDS.items()),
                 ('household', ELECTRICITY_TEXT, None),
                 ('instant_gaming', GAMING_TEXT, AFFILIATES[0]),
-                ('pixverse', '# 🤖 AI News\n\nNews about AI tools and features worth knowing.\n\n## PixVerse\n\n' + AFFILIATES[1].copy + '\n\nAffiliate / referral link', AFFILIATES[1])]
+                ('pixverse', '# 🤖 AI News\n\nNews about AI tools and features worth knowing.\n\n## PixVerse\n\n' + ad_label.PARTNER + '\n\n' + AFFILIATES[1].copy, AFFILIATES[1])]
     return [row for row in sections if channel_name is None or section_channel(row[0]) == channel_name]
 
 

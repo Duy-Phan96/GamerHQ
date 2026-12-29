@@ -43,7 +43,8 @@ class CuratedDealTests(unittest.IsolatedAsyncioTestCase):
             payload = deals.render(replace(self.deal, partner=partner, url=url))
             self.assertEqual(payload['view'].children[0].label, label)
             self.assertEqual(payload['embed'].fields[-1].value, '≈ 33%')
-            self.assertEqual(payload['embed'].footer.text, 'Affiliate / referral link')
+            self.assertTrue(payload['content'].startswith('**Anzeige · Ad**'))
+            self.assertEqual('Amazon Associate' in payload['content'], partner == 'amazon')
             if partner == 'gocdkeys':
                 self.assertTrue(payload['view'].children[0].url.endswith('#ref=kas66b'))
         self.assertEqual(self.rows(), [])

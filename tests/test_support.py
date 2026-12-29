@@ -442,8 +442,9 @@ class SupportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(support.GAMING_TEXT, CHANNELS['gaming-deals'][1])
         for section,content,affiliate in support.support_sections():
             if affiliate and section != 'instant_gaming':
-                self.assertTrue(content.endswith('Affiliate / referral link'))
-                self.assertEqual(content.count('Affiliate / referral link'),1)
+                self.assertEqual(content.count('**Anzeige · Ad**'),1)
+                self.assertLess(content.index('**Anzeige · Ad**'), content.index(affiliate.copy if section == 'pixverse' else 'Amazon offers for'))
+                self.assertEqual('As an Amazon Associate I earn from qualifying purchases.' in content, section != 'pixverse')
                 for word in ('Discord','integration','configuration','scraper','öffnen'):
                     self.assertNotIn(word,content)
             if section!='household':

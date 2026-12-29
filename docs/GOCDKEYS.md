@@ -110,11 +110,11 @@ second between delivery attempts in this bot process (Discord's client additiona
 handles API rate limits). Each message contains:
 
 ```text
+**Anzeige · Ad** · We earn a commission if you buy through our link. You pay nothing extra.
+
 🎮 **Grand Theft Auto VI**
 
 Compare current game-key prices on GoCDKeys.
-
-Affiliate / referral link
 ```
 
 There is one **💰 Compare Prices** link button using the exact validated partner
