@@ -272,6 +272,7 @@ class GamerHQBot(commands.Bot):
         await self.load_extension("cogs.streamer_setup")
         await self.load_extension("cogs.weekly_report")
         await self.load_extension("cogs.electricity_offer")
+        await self.load_extension("cogs.member_messages")
         await self.load_extension("cogs.minigames")
         await self.load_extension("cogs.monster_hunt")
         await self.load_extension("cogs.coin_and_dice")
