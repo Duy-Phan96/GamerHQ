@@ -27,16 +27,16 @@ STEPS = {
     'links': ('🔗 Links', 'Your channels: Twitch, YouTube, Kick, TikTok, Instagram, X, Discord and more.', 'Edit Links'),
     'games': ('🎮 Games', 'The games you want to show on your card.', 'Edit Games'),
     'times': ('🗓️ Live times', 'The weekdays and times you are usually live.', 'Edit Live Times'),
-    'lives': ('⏰ Next lives', 'Your next streams as a calendar. Add single dates or cancel one.', 'Edit Next Lives'),
+    'lives': ('⏰ Next planned lives', 'Your next streams as a calendar. Add single dates or cancel one.', 'Edit Next Lives'),
     'language': ('💬 Language', 'The language you stream in, and a second one if you like.', 'Edit Language'),
     'bio': ('📝 Bio', 'A few sentences about you and your stream.', 'Edit Bio'),
-    'clips': ('🎬 Clips', 'Decide whether GamerHQ may post clips from your stream.', 'Clip Settings'),
+    'settings': ('⚙️ Settings', 'Your time zone and whether GamerHQ may share clips of you.', 'Edit Settings'),
 }
 
 
 def entry_text():
     return (f'{HEADER}\nShow the community who you are and when you are live. Go through the steps in any order. '
-            'Only you see what you enter until you press **Publish Card**.')
+            'Only you see what you enter until you press **Publish Card**. After that, changes show right away.')
 
 
 def is_entry(message):
@@ -55,8 +55,10 @@ async def open_page(interaction, page='home'):
                                             allowed_mentions=discord.AllowedMentions.none())
 
 
-async def commit(interaction, change, page, *, fresh=False, saved='✅ Saved.', typed=None, state=None):
-    """Save one step and show the page again. ``fresh``: there is no private page yet, so open one."""
+async def commit(interaction, change, page, *, fresh=False, saved='✅ Saved.', typed=None, state=None, problems=()):
+    """Save one step and show the page again. ``fresh``: there is no private page yet, so open one.
+
+    ``problems``: what ``change`` had to skip while it kept the rest."""
     if fresh:
         await interaction.response.defer(ephemeral=True, thinking=True)
     else:
@@ -65,11 +67,12 @@ async def commit(interaction, change, page, *, fresh=False, saved='✅ Saved.', 
     try:
         published = await area.change_card(guild, member, change)
         note, typed = saved + (' Your card is updated.' if published else ''), None
+        note += ''.join(f'\n⚠️ {text}' for text in problems)
     except discord.HTTPException as error:
         log.warning('Streamer card not updated guild=%s (%s)', guild.id, type(error).__name__)
         note = '⚠️ Discord did not accept the change. Please try again.'
     except (ValueError, PermissionError, ServerMessageError) as error:
-        note = f'⚠️ {str(error)[:300]}'
+        note = f'⚠️ {str(error)[:900]}'
     await interaction.edit_original_response(view=Panel(guild, member, page, note=note, typed=typed, **(state or {})),
                                              allowed_mentions=discord.AllowedMentions.none())
 
@@ -94,13 +97,24 @@ class LinksModal(ui.Modal, title='Your Links'):
             self.add_item(self.fields[key])
 
     async def on_submit(self, interaction):
+        problems = []
+
         def change(data):
+            # One wrong link must not throw away the others.
+            problems.clear()
+            before = dict(data['links'])
             for key, field in self.fields.items():
-                if value := (field.component.value or '').strip():
-                    data['links'][key] = profile.parse_link(key, value)
-                else:
-                    data['links'].pop(key, None)
-        await commit(interaction, change, 'links')
+                value = (field.component.value or '').strip()
+                try:
+                    if value:
+                        data['links'][key] = profile.parse_link(key, value)
+                    else:
+                        data['links'].pop(key, None)
+                except ValueError as error:
+                    problems.append(str(error)[:300])
+            if problems and data['links'] == before:
+                raise ValueError('\n⚠️ '.join(problems))
+        await commit(interaction, change, 'links', problems=problems, state={'platforms': list(self.fields)})
 
 
 class BioModal(ui.Modal, title='Your Bio'):
@@ -146,7 +160,7 @@ class OtherGameModal(ui.Modal, title='Add Another Game'):
 
 
 class TimeModal(ui.Modal, title='Add Live Time'):
-    def __init__(self, typed=None):
+    def __init__(self, data, typed=None):
         super().__init__(timeout=900)
         typed = typed or {}
         names = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
@@ -154,7 +168,8 @@ class TimeModal(ui.Modal, title='Add Live Time'):
             placeholder='Choose one or more days', min_values=1, max_values=7,
             options=[discord.SelectOption(label=name, value=str(day), default=str(day) in typed.get('days', ()))
                      for day, name in enumerate(names)]))
-        self.start = _field('From', value=typed.get('start'), placeholder='20:00', required=True, maximum=10)
+        self.start = _field('From', value=typed.get('start'), placeholder='20:00', required=True, maximum=10,
+                            description=f'Time zone: {profile.ZONES[data["zone"]]}')
         self.end = _field('Until (optional)', value=typed.get('end'), placeholder='23:00', maximum=10)
         for item in (self.days, self.start, self.end):
             self.add_item(item)
@@ -219,10 +234,11 @@ def _set_games(data, names):
 class Panel(ui.LayoutView):
     PAGE_SIZE = 25
 
-    def __init__(self, guild, member, page='home', *, note='', typed=None, query='', position=0):
+    def __init__(self, guild, member, page='home', *, note='', typed=None, query='', position=0, platforms=()):
         super().__init__(timeout=900)
         self.guild, self.member, self.page = guild, member, page
         self.typed, self.query, self.position = typed, query, position
+        self.platforms = [key for key in platforms if key in profile.PLATFORMS]
         self.data, self.message_id = area.load_setup(guild.id, member.id)
         self.box = ui.Container(accent_colour=discord.Colour.purple())
         getattr(self, f'_{page}')()
@@ -285,12 +301,12 @@ class Panel(ui.LayoutView):
         if page == 'times':
             return '\n'.join(profile.times_lines(data))
         if page == 'lives':
-            return '\n'.join(f'<t:{live["at"]}:f>' for live in profile.upcoming(data, limit=3))
+            return '\n'.join(map(profile.live_line, profile.upcoming(data, limit=3)))
         if page == 'language':
             return language_label(data['languages'])
         if page == 'bio':
             return profile.clean(data['about'])
-        return 'GamerHQ may post clips from your stream.' if data['clips'] else 'Off'
+        return f'{profile.ZONES[data["zone"]]}\nClips: {"✅ Allowed" if data["clips"] else "Off"}'
 
     def _home(self):
         left = profile.missing(self.data)
@@ -318,7 +334,7 @@ class Panel(ui.LayoutView):
         self.row(*items)
 
     async def preview(self, interaction):
-        await interaction.response.send_message(view=profile.render(interaction.user, self.data), ephemeral=True,
+        await interaction.response.send_message(view=area.render_card(interaction.user, self.data), ephemeral=True,
                                                 allowed_mentions=discord.AllowedMentions.none())
 
     async def publish(self, interaction):
@@ -327,7 +343,7 @@ class Panel(ui.LayoutView):
             await area.publish_card(interaction.guild, interaction.user)
             note = '✅ Your card is live.'
         except ERRORS as error:
-            note = f'⚠️ {str(error)[:300]}'
+            note = f'⚠️ {str(error)[:900]}'
         await interaction.edit_original_response(view=Panel(interaction.guild, interaction.user, note=note),
                                                  allowed_mentions=discord.AllowedMentions.none())
 
@@ -337,13 +353,19 @@ class Panel(ui.LayoutView):
         self.text('\n'.join(f'{emoji} **{name}** · {url}' for _, name, emoji, url in shown) or '-# Nothing yet')
 
         async def pick(interaction, values):
-            await interaction.response.send_modal(LinksModal(self.data, values))
-        self.select('Choose platforms to add, change or remove', [
+            await self.show(interaction, 'links', platforms=values)
+
+        async def edit(interaction):
+            await interaction.response.send_modal(LinksModal(self.data, self.platforms))
+        self.select('Choose your platforms', [
             discord.SelectOption(label=name, value=key, emoji=emoji,
-                                 description='Added' if key in self.data['links'] else None)
+                                 description='Added' if key in self.data['links'] else None,
+                                 default=key in self.platforms)
             for key, (name, emoji, _, _) in profile.PLATFORMS.items()], pick, most=5)
-        self.text('-# Pick up to 5 at once, then type your name or paste the link. At least one of Twitch, YouTube, '
-                  'Kick or TikTok is needed.')
+        self.row(self.button('Edit Links', edit, style=discord.ButtonStyle.primary, emoji='✏️',
+                             disabled=not self.platforms))
+        self.text('-# Choose up to 5 platforms, then press **Edit Links** to add, change or remove them. '
+                  'At least one of Twitch, YouTube, Kick or TikTok is needed.')
         streams = [key for key in profile.STREAMS if key in self.data['links']]
         if len(streams) > 1:
             async def main(interaction, values):
@@ -408,16 +430,11 @@ class Panel(ui.LayoutView):
     def _times(self):
         self.head('times')
         self.text('\n'.join(profile.times_lines(self.data)) or '-# Nothing yet')
+        self.text('-# You change your time zone under **Settings**.')
 
         async def add(interaction):
-            await interaction.response.send_modal(TimeModal(self.typed))
+            await interaction.response.send_modal(TimeModal(self.data, self.typed))
         self.row(self.button('Add Live Time', add, style=discord.ButtonStyle.primary, emoji='➕'))
-
-        async def set_zone(interaction, values):
-            await commit(interaction, lambda data: data.update(zone=values[0]), 'times')
-        self.select('Your time zone', [discord.SelectOption(
-            label=f'Time zone: {cities}', value=key, default=key == self.data['zone'])
-            for key, cities in profile.ZONES.items()], set_zone)
         if times := self.data['times']:
             async def remove(interaction, values):
                 gone = [times[int(value)] for value in values]
@@ -479,17 +496,23 @@ class Panel(ui.LayoutView):
         self.select('Main language', options('No language', current[0]), choose(0))
         self.select('Second language (optional)', options('No second language', current[1]), choose(1))
 
-    def _clips(self):
+    def _settings(self):
         clips, allowed = area.channel(self.guild, 'streamer-clips'), self.data['clips']
-        self.text(f'## {STEPS["clips"][0]}\nMay GamerHQ post clips from your stream in '
-                  f'{clips.mention if clips else "**#streamer-clips**"} on this server?\n\n'
+        self.text(f'## {STEPS["settings"][0]}\n### 🌍 Time zone\nYour live times and planned lives use it.')
+
+        async def set_zone(interaction, values):
+            await commit(interaction, lambda data: data.update(zone=values[0]), 'settings')
+        self.select('Your time zone', [discord.SelectOption(label=cities, value=key, default=key == self.data['zone'])
+                                       for key, cities in profile.ZONES.items()], set_zone)
+        self.text('### 🎬 Clips\nMay GamerHQ share clips of you? We show them in '
+                  f'{clips.mention if clips else "**#streamer-clips**"} and on our own channels like YouTube and '
+                  'TikTok, as **Streamers on GamerHQ**.\n\n'
                   f'**Now:** {"✅ Allowed" if allowed else "Off"}\n\n'
-                  'You can turn this off at any time, then we post no new ones. This is only for this server. TikTok and '
-                  'YouTube stay a separate choice under **Get Featured** in the streamer guide.\n\n'
-                  'You can always post your own clips there yourself.')
+                  'You do not like a clip? Tell the team and we take it down. You can turn this off at any time, then '
+                  'we post no new ones. Only you and the team know this setting.')
 
         async def switch(interaction):
-            await commit(interaction, lambda data: data.update(clips=not allowed), 'clips')
+            await commit(interaction, lambda data: data.update(clips=not allowed), 'settings')
         self.row(self.button('Turn Off Clips' if allowed else 'Allow Clips', switch,
                              style=discord.ButtonStyle.secondary if allowed else discord.ButtonStyle.success))
 

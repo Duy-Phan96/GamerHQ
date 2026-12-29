@@ -280,12 +280,15 @@ def times_lines(data):
 
 
 def live_line(live):
-    line = f'<t:{live["at"]}:f>' + (f' – <t:{live["end"]}:t>' if live.get('end') else '') + f' · <t:{live["at"]}:R>'
-    return line + (f'\n**{clean(live["title"])}**' if live.get('title') else '')
+    """Title first, date and time next to it (owner 2026-12-29)."""
+    title = clean(live['title']) if live.get('title') else 'Live stream'
+    return f'**{title}** · <t:{live["at"]}:f>' + (f' – <t:{live["end"]}:t>' if live.get('end') else '')
 
 
-def render(member, data, now=None):
-    """The public card as a layout message with one button per link."""
+def render(member, data, now=None, event=None):
+    """The public card as a layout message with one button per link.
+
+    ``event``: the streamer's next public GamerHQ event as ``{'title', 'at', 'url'}``."""
     from services.event_languages import label
     data = finish(data, now)
     ui = discord.ui
@@ -299,10 +302,11 @@ def render(member, data, now=None):
     if lines := times_lines(data):
         body.append(ui.TextDisplay('### 🗓️ Usually live\n' + '\n'.join(lines)))
     if lives := upcoming(data, now):
-        body.append(ui.TextDisplay('### ⏰ Next lives\n' + '\n'.join(map(live_line, lives))
+        body.append(ui.TextDisplay('### ⏰ Next planned lives\n' + '\n'.join(map(live_line, lives))
                                    + '\n-# Shown in your own time zone.'))
-    if data['clips']:
-        body.append(ui.TextDisplay('-# 🎬 GamerHQ may share clips from this stream in the clips channel.'))
+    if event and not _over(event, time.time() if now is None else now):
+        body.append(ui.Section('### 📅 Next GamerHQ event\n' + live_line(event),
+                               accessory=ui.Button(label='Open Event', url=event['url'])))
     links = link_items(data)
     links.sort(key=lambda item: item[0] != data['main'])
     # Discord links open the profile there; no platform lets a bot follow for a member (owner 2026-12-29).

@@ -176,7 +176,7 @@ class SetupTests(unittest.IsolatedAsyncioTestCase):
                         self.assertLessEqual(len(select.placeholder), 150, page)
                     panel.to_components()
         data, _ = area.load_setup(1, 8)
-        for modal in (setup.LinksModal(data, list(profile.PLATFORMS)[:5]), setup.BioModal(data), setup.TimeModal(),
+        for modal in (setup.LinksModal(data, list(profile.PLATFORMS)[:5]), setup.BioModal(data), setup.TimeModal(data),
                       setup.LiveModal(data), setup.OtherGameModal(None), setup.SearchModal(None)):
             payload = modal.to_dict()
             self.assertLessEqual(len(payload['components']), 5)
@@ -197,7 +197,7 @@ class SetupTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn('view', refused.response.send_message.await_args.kwargs)
 
     async def test_wrong_time_keeps_what_was_typed(self):
-        modal = setup.TimeModal()
+        modal = setup.TimeModal(area.load_setup(1, 8)[0])
         modal.days.component._values, modal.start.component._value, modal.end.component._value = ['2'], 'late', ''
         asked = self.interaction()
         await modal.on_submit(asked)
@@ -208,10 +208,61 @@ class SetupTests(unittest.IsolatedAsyncioTestCase):
         await modal.on_submit(self.interaction())
         self.assertEqual(area.load_setup(1, 8)[0]['times'], [{'days': [2], 'start': '20:00', 'end': None}])
 
+    async def test_one_wrong_link_keeps_the_others(self):
+        modal = setup.LinksModal(area.load_setup(1, 8)[0], ['youtube', 'tiktok'])
+        modal.fields['youtube'].component._value = 'https://example.com/bad'
+        modal.fields['tiktok'].component._value = '@dave'
+        asked = self.interaction()
+        await modal.on_submit(asked)
+        shown = texts(asked.edit_original_response.await_args.kwargs['view'])
+        self.assertIn('Saved', shown)
+        self.assertIn('not a YouTube link', shown)
+        self.assertEqual(area.load_setup(1, 8)[0]['links'], {'tiktok': 'https://www.tiktok.com/@dave'})
+        modal.fields['tiktok'].component._value = '@dave'
+        asked = self.interaction()
+        await modal.on_submit(asked)
+        self.assertNotIn('Saved', texts(asked.edit_original_response.await_args.kwargs['view']))
+
+    async def test_platforms_are_chosen_before_the_form_opens(self):
+        def edit(panel):
+            return next(button for button in items(panel, discord.ui.Button) if button.label == 'Edit Links')
+        panel = setup.Panel(self.guild, self.member, 'links')
+        self.assertTrue(edit(panel).disabled)
+        select, asked = items(panel, discord.ui.Select)[0], self.interaction()
+        select._values = ['twitch', 'kick']
+        await select.callback(asked)
+        asked.response.send_modal.assert_not_awaited()
+        chosen = asked.response.edit_message.await_args.kwargs['view']
+        self.assertFalse(edit(chosen).disabled)
+        await edit(chosen).callback(asked)
+        self.assertEqual(list(asked.response.send_modal.await_args.args[0].fields), ['twitch', 'kick'])
+
+    async def test_card_links_the_next_public_event_and_keeps_the_clip_choice_private(self):
+        from services import public_event_cards as cards
+        await self.fill()
+        await area.change_card(self.guild, self.member, lambda data: data.update(clips=True))
+        data, _ = area.load_setup(1, 8)
+        self.assertNotIn('clips', texts(area.render_card(self.member, data)))
+        later = at(29, 20, year=2099)
+        events = [cards.PublicCard('b', 'Later', '', '', '8', later + 9, 0, 5, True),
+                  cards.PublicCard('a', 'Rust Night', '', '', '9', later, 0, 5, True, cohost_ids=(8,))]
+        for event_id in 'ab':
+            cards.save(1, event_id, {'eventId': event_id, 'channelId': 60, 'messageId': 70})
+        guild = SimpleNamespace(id=1, get_member=lambda uid: self.member if uid == 8 else None)
+        area.remember_events(guild, events, cards.records(1))
+        card = area.render_card(self.member, data)
+        self.assertIn(f'**Rust Night** · <t:{later}:f>', texts(card))
+        self.assertIn('https://discord.com/channels/1/60/70', [button.url for button in items(card, discord.ui.Button)])
+        cards.save(1, 'a', None)
+        self.assertNotIn('Rust Night', texts(area.render_card(self.member, data)))
+        cards.save(1, 'a', {'eventId': 'a', 'channelId': 60, 'messageId': 70})
+        area.remember_events(guild, (), {})
+        self.assertNotIn('Rust Night', texts(area.render_card(self.member, data)))
+
     async def test_clips_need_the_streamers_own_choice(self):
         self.assertFalse(area.load_setup(1, 8)[0]['clips'])
         for allowed in (True, False):
-            panel = setup.Panel(self.guild, self.member, 'clips')
+            panel = setup.Panel(self.guild, self.member, 'settings')
             await items(panel, discord.ui.Button)[0].callback(self.interaction())
             self.assertIs(area.load_setup(1, 8)[0]['clips'], allowed)
 
