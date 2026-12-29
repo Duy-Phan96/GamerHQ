@@ -1,5 +1,5 @@
 {
-  "release": "1.0.0-beta.2-rc72",
+  "release": "1.0.0-beta.2-rc73",
   "upgrades": {
     "gamerhq-skill-xp-progression": [
       "0.7.0",
@@ -8,6 +8,16 @@
     "gamerhq-skill-event-manager": [
       "0.1.16",
       "0.1.17"
+    ],
+    "gamerhq-skill-translator": [
+      null,
+      "0.1.0"
+    ]
+  },
+  "newSkills": {
+    "gamerhq-skill-translator": [
+      "translator",
+      "gamerhq_skill_translator:create_skill"
     ]
   },
   "wheels": [
@@ -22,6 +32,12 @@
       "repository": "Duy-Phan96/gamerhq-skill-event-manager",
       "tag": "v0.1.17",
       "sha256": "16a93b99ae1fc409d6f9f7a1e5d63b1d909ffdf2beaf8cdb35534f4d1bce20d3"
+    },
+    {
+      "file": "gamerhq_skill_translator-0.1.0-py3-none-any.whl",
+      "repository": "Duy-Phan96/gamerhq-skill-translator",
+      "tag": "v0.1.0",
+      "sha256": "6950bbe30f6afbb3aec4bceea096cc10390bb68bd719239740d4086926677c35"
     }
   ]
 }

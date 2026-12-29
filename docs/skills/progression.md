@@ -473,7 +473,7 @@ Four simple tasks per member and day, no quest system. Day = Europe/Berlin date.
 | --- | --- |
 | React to a post | a reaction on someone else's message |
 | Write 10 messages | normal messages or replies (no bots/webhooks) |
-| Post in #hobbies | a new post or reply in the managed `hobbies` forum |
+| Hit the monster twice | two hits in `#monster-hunt` (since 2026-12-29; before that a post in `#hobbies`) |
 | 30 minutes in voice | each minute the member is eligible for Voice XP (2+ humans, not AFK, not deafened if configured) |
 
 - Rapid messages: at least 15 seconds between two counted messages (anti-spam 2026-12-22).

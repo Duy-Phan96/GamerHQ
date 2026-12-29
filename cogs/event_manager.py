@@ -186,7 +186,8 @@ def details_embed(guild, state, row, start_at, place=None):
     if hosts:
         embed.add_field(name="Host" if len(hosts) == 1 else "Hosts", value=", ".join(hosts))
     if config.get("game"):
-        embed.add_field(name="Game", value=safe(config["game"], 100))
+        from services.game_websites import linked
+        embed.add_field(name="Game", value=linked(config["game"], safe(config["game"], 100)))
     from services import event_languages
     spoken = event_languages.label(event_languages.for_state(guild.id, state))
     if spoken:
@@ -1118,6 +1119,13 @@ class EventManager(commands.Cog):
                 await event_reminders.sync(self.bot.skill_runtime, guild)
             except Exception as error:
                 logging.getLogger(__name__).warning("Event reminder synchronization pending guild=%s error=%s",
+                    guild.id, type(error).__name__)
+
+            try:
+                from services import member_follows
+                await member_follows.sync(self.bot.skill_runtime, guild)
+            except Exception as error:
+                logging.getLogger(__name__).warning("Follow messages pending guild=%s error=%s",
                     guild.id, type(error).__name__)
 
     @public_cards.before_loop

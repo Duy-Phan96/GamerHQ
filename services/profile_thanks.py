@@ -126,16 +126,6 @@ class ProfileThanksButton(discord.ui.DynamicItem[discord.ui.Button], template=CU
         await interaction.followup.send(text, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
 
-def view(guild_id, member_id):
-    """The button for this member's card, or None while Say Thanks is off."""
-    if bridge.cutover(guild_id) is None:
-        return None
-    result = discord.ui.View(timeout=None)
-    result.add_item(ProfileThanksButton(member_id))
-    return result
-
-
-def shown(message):
-    """Whether a posted card already has the button."""
-    return any((getattr(item, "custom_id", None) or "").startswith(CUSTOM_ID)
-               for row in message.components for item in getattr(row, "children", ()))
+def enabled(guild_id):
+    """Whether cards carry the button; services/member_card_buttons.py adds it."""
+    return bridge.cutover(guild_id) is not None

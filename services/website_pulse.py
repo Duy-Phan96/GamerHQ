@@ -72,8 +72,7 @@ def _events(guild_id, since, now):
 
 def _games(guild):
     """Most chosen games: members holding the role of a game that can be chosen today."""
-    counts = {name: len(members) for name, members in website_games.players(guild).items() if members}
-    return website_games.ranked(counts)[:TOP_GAMES]
+    return website_games.ranked(website_games.players(guild))[:TOP_GAMES]
 
 
 async def read(runtime, guild):

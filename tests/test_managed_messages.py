@@ -759,9 +759,17 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ServerMessageError):
             await managed.save(self.guild, self.admin, self.draft(), confirmed=True)
 
+    async def test_more_than_25_channels_use_a_second_menu(self):
+        states = [{'channel_id': number} for number in range(1, 31)]
+        with patch.object(self.guild, 'get_channel', lambda cid: SimpleNamespace(name=f'channel-{cid}')):
+            view = ui.Channels(ui.Session(self.guild, self.guild.owner_id), states)
+        menus = [child for child in view.children if isinstance(child, discord.ui.Select)]
+        self.assertEqual([len(menu.options) for menu in menus], [25, 5])
+        self.assertLessEqual(len(view.to_components()), 5)
+
     async def test_channel_single_autoselect_and_multiple_selection(self):
         states = await managed.available(self.guild)
-        self.assertEqual(len(states), 22)
+        self.assertEqual(len(states), 24)
         self.assertIn(f'community_events:{self.guild.id}', {state['key'] for state in states})
         view = ui.Channels(ui.Session(self.guild, self.admin.id), states)
         interaction = self.interaction()
@@ -779,7 +787,7 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         await view.choose(interaction, str(self.draft()['channel_id']))
         menu = interaction.response.edit_message.call_args.kwargs['view']
         self.assertIsInstance(menu, ui.Messages)
-        self.assertEqual({o.label for o in menu.children[0].options}, {'Random Coupons', 'PC Gear Deals'})
+        self.assertEqual({o.label for o in menu.children[0].options}, {'Random Coupons', 'Headset Deals'})
 
     async def test_unknown_manual_pins_and_wrong_author_excluded(self):
         state = self.draft()

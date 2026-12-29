@@ -6,7 +6,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from database import member_profiles as profile_store
-from services import profile_directory_service as directory, profile_thanks
+from services import profile_directory_service as directory, member_card_buttons, member_follows, say_hi
 from services.tenant_routing import tenant_cycle
 from services.member_profile_service import profile_embed, profile_game_list_file, project_member_profile
 from services.progression_member_ui import ProgressionProfileEntry, supports_member_progression
@@ -151,9 +151,8 @@ class Profile(commands.Cog):
         if target.id != interaction.user.id:
             # Owner wish 2026-12-17: /profile member:<name> shows that
             # member's card from #membercards (privately, nothing new is shared).
-            thanks = None if target.bot else profile_thanks.view(target.guild.id, target.id)
-            if thanks is not None:
-                kwargs["view"] = thanks
+            if not target.bot:
+                kwargs["view"] = member_card_buttons.view(target.guild.id, target.id)
             card = directory.published_card(target)
             if card is not None:
                 embed, link = card
@@ -183,4 +182,5 @@ class Profile(commands.Cog):
 
 
 async def setup(bot: commands.Bot):
+    bot.add_dynamic_items(say_hi.SayHiButton, member_follows.FollowButton)
     await bot.add_cog(Profile(bot))

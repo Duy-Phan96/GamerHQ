@@ -1,5 +1,7 @@
 """Dailies: four simple tasks per day that give a little XP (owner request 2026-12-17).
 
+Owner 2026-12-29: two monster hits replace the post in #hobbies.
+
 No quest system. The Host counts trusted Discord activity per member and day
 (Europe/Berlin), stores it in ``member_daily_tasks`` and, when a task is done,
 records one unit of the ``dailies`` XP source through the public
@@ -47,7 +49,7 @@ class DailyTask:
 TASKS = (
     DailyTask("react", "👍", "React to a post", 1),
     DailyTask("messages", "💬", "Write 10 messages", 10),
-    DailyTask("hobbies", "🌍", "Post something in #hobbies", 1),
+    DailyTask("hunt", "🐲", "Hit the monster in #monster-hunt twice", 2),
     DailyTask("voice", "🎙️", "Spend 30 minutes in voice", 30, " min"),
 )
 TASK_KEYS = frozenset(task.key for task in TASKS)

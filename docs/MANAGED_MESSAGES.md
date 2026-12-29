@@ -9,10 +9,12 @@ The editor uses existing GamerHQ message/channel mappings, bot ownership and a s
 | Channel | Managed messages |
 | --- | --- |
 | support-gamerhq | Benefits Overview |
-| amazon (shown as pc-gear-deals) | PC Gear Deals |
+| amazon (shown as headset-deals) | Headset Deals |
 | anime-deals | Anime Deals |
-| tech-deals | Tech Deals |
-| setup-deals | Setup Deals |
+| tech-deals (shown as pc-parts-deals) | PC Parts Deals |
+| setup-deals (shown as mouse-keyboard-deals) | Mouse & Keyboard Deals |
+| controller-deals | Controller Deals |
+| monitor-deals | Monitor Deals |
 | electricity (shown as random-coupons) | Random Coupons |
 | gaming-deals | Gaming Deals |
 | gaming-news | Gaming News |

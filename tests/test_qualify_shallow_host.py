@@ -28,7 +28,8 @@ def test_current_lock_and_reviewed_dockerfile():
     assert urls["gamerhq-skill-xp-progression"] == (
         "https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.8.0/gamerhq_skill_xp_progression-0.8.0-py3-none-any.whl"
     )
-    assert len(urls) == 3 and sum("/archive/" in url for url in urls.values()) == 2
+    assert versions["gamerhq-skill-translator"] == "0.1.0"
+    assert len(urls) == 4 and sum("/archive/" in url for url in urls.values()) == 2
     base = "docker.io/library/python@" + DIGEST
     assert BASE.fullmatch(base)
     assert reviewed_dockerfile(ROOT, base) == (ROOT / "Dockerfile").read_text().replace(

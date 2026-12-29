@@ -333,7 +333,7 @@ class ProfileThanksTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_button_answers_privately_and_never_pings(self):
         button = profile_thanks.ProfileThanksButton
-        self.assertIsNotNone(profile_thanks.view(GUILD, 22))
+        self.assertTrue(profile_thanks.enabled(GUILD))
         match = button.__discord_ui_compiled_template__.fullmatch("gamerhq:profile-thanks:22")
         item = await button.from_custom_id(None, None, match)
         giver = MagicMock(spec=discord.Member, id=11, bot=False)

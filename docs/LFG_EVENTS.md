@@ -53,6 +53,11 @@ works as before. Reminder DMs for public events without a private chat link the 
 card (**Open Event**). Cards show the start as `<t:…:F>` plus a countdown, which Discord
 renders in each member's own time zone.
 
+**Game link (2026-12-28).** The *Game* field on the card, on its copy in the game channel
+and under **Details** links to the official website of the game. The list is `WEBSITES` in
+`services/game_websites.py`; aliases come from `data/games_seed.json`. Only an exact name or
+alias counts, everything else stays plain text. Add the website there when a game joins the library.
+
 **Announce Event (2026-12-20).** For active public events the event team (owner,
 admins, Event Managers) finds **Announce Event** under **Organizer & Team**. The bot
 prepares the text (description, time, voice channel, host, link to the card) as a

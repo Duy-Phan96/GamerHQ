@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta.2-rc73] - 2026-12-29
+
+Skill upgrade on the RC72 image: Translator 0.1.0 is new and stays off. Contains all of `develop`. Needs **Update Server** → **Apply Template** once for the deal channels.
+
+- **Announcement for RC70 to RC73** as a reviewed bot post.
+- **Say Hi and Follow need a switch** that is off by default: `/server manage` → **Members** → **Member Cards** → **Turn On**, once the privacy text on the website covers them.
+- **Follow a member** (owner 2026-12-29): whoever turns on **Let Members Follow Me** (off by default, under **Preview member card**) gets a **Follow** button on their card. Followers get one private message when the member joins a public event. Private events are never named, a recurring event only once. Host-only, no database migration.
+- **Say Hi on member cards** (owner 2026-12-29): the bot sends the member a private message with the sender's name and a link to their profile. Once a day per member, at most 5 members a day. **Say Hi** on the own card turns these messages off. Host-only, no database migration.
+- **Message button on member cards** (owner 2026-12-29): every card in `#membercards` and `/profile` of another member have a **Message** button that opens the Discord profile, where one can write to them. The bot sends nothing. Existing cards get it by themselves in the 10-minute passes. Host-only, no role or channel change, no database migration.
+- **Translator Skill 0.1.0 included** (owner 2026-12-29): the Skill of the translator channel is now part of the bot image, on Staging no longer as a trial. It stays off until the owner enables it and needs its translation service on the server. The release check accepts a new Skill when `skill-upgrade.json` names it with version, checksum and entry point. **Skill upgrade, not Host-only**; no `.env` or `compose.yaml` change, no database migration. See `docs/TRANSLATOR.md`.
+- **Gaming-specific deal channels** (owner 2026-12-29): `#pc-gear-deals` is now `#headset-deals`, `#setup-deals` is `#mouse-keyboard-deals` (no chairs or desks any more) and `#tech-deals` is `#pc-parts-deals`. New are `#controller-deals` and `#monitor-deals`. Each has a matching text, and the Amazon bot may post in all six. Channels keep their ID, history and pins; names changed by hand stay. After the update: **Update Server** → **Apply Template** (creates the two channels, renames and sorts once, one **Undo**). Host-only, no database migration. `/server pinned-messages` now splits its channel list into two menus above 25 channels, the Discord limit.
+- **Website: profile and game library answer faster** (2026-12-29): `GET /public/v1/me/profile` reads the stored roles and games once instead of once per option (7 instead of 116 database queries), and `GET /public/v1/games` goes through the member list once instead of once per game. Before, the whole bot waited meanwhile. The answers are unchanged. Host-only, no role or channel change, no database migration.
+- **Game name links to the official website** (owner 2026-12-28): on event cards, in their copy in the game channel and under **Details**, the game in the *Game* field opens the official website of that game. Known names, short names and spellings work (for example PoE2); free text such as "Party & Chill" stays plain text. Posted cards are updated once by themselves. Host-only, no role or channel change, no database migration.
+- **Monster Hunt: adventures, potions and nets** (owner 2026-12-29): **Adventure & Bag** on the card sends a member's hunter away for 3, 6, 12 or 24 hours. It cannot hit meanwhile, but brings XP and with luck a potion (next hit counts double) or a net (the monster stays 1 hour longer), each usable once an hour. **Call Back** brings it home in 30 minutes with the share of the trip it made, rounded down. Every hit now gives 2 XP. Host-only, no role or channel change, no database migration.
+- **Dailies: two monster hits** replace the post in `#hobbies` (owner 2026-12-29). Reacting, 10 messages and 30 minutes in voice stay. The text in `#xp-progression` follows at the next start.
+- **Counting: the bot joins in more often** (owner 2026-12-29): after 8 to 18 right numbers, at random, so two members cannot simply alternate. A member who sends the same number within 3 seconds after the bot is not blamed. Host-only.
+
 ## [1.0.0-beta.2-rc72] - 2026-12-29
 
 Skill upgrade Event Manager 0.1.16 → 0.1.17 on the RC71 image. Contains all of `develop`. No **Apply Template** needed. Before a rollback, remove every **Last Date** that was set.

@@ -6,12 +6,17 @@ import subprocess
 
 import pytest
 
-from tools.production_reviewed_update import configured, compare as host_compare
+from tools.production_reviewed_update import configured as current_configured, compare as host_compare
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("reviewed_event_manager_015", ROOT / "scripts/reviewed_event_manager_015.py")
 upgrade = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(upgrade)
+
+
+def configured(values):
+    """This finished transition knows only the Skills bundled at its time."""
+    return tuple(skill for skill in current_configured(values) if skill != "translator")
 
 
 def test_exact_pair_and_existing_configuration_only():

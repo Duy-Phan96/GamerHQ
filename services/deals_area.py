@@ -1,7 +1,9 @@
 """DEALS & SHOPPING refresh (owner 2026-12-25), part of Apply Template.
 
-#amazon becomes #pc-gear-deals, #ai-tools becomes #ai-news and #electricity becomes
-#random-coupons. The channels keep their ID, history, pins and stored keys. Names the
+#ai-tools becomes #ai-news and #electricity becomes #random-coupons. Since 2026-12-29 the
+Amazon channels are gaming-specific: #headset-deals (was #amazon, then #pc-gear-deals),
+#mouse-keyboard-deals (was #setup-deals), #pc-parts-deals (was #tech-deals) and the new
+#controller-deals and #monitor-deals. The channels keep their ID, history, pins and stored keys. Names the
 owner chose by hand stay. Renaming and sorting happen once, with one Undo in the Owner
 Change Log. DEALS & SHOPPING is an optional module, so the template does not create
 missing channels in it; this step creates the new topic channels and gives them the
@@ -15,10 +17,13 @@ from services.onboarding_service import slug
 
 log = logging.getLogger(__name__)
 
-VERSION = '1'
-# logical key -> old default name without emoji
-OLD_NAMES = {'amazon': 'amazon', 'ai-tools': 'ai-tools', 'electricity': 'electricity'}
-NEW_BOARDS = ('anime-deals', 'tech-deals', 'setup-deals')
+# layout version -> logical key -> old default names without emoji
+RENAMES = {
+    '1': {'amazon': {'amazon'}, 'ai-tools': {'ai-tools'}, 'electricity': {'electricity'}},
+    '2': {'amazon': {'pc-gear-deals'}, 'setup-deals': {'setup-deals'}, 'tech-deals': {'tech-deals'}},
+}
+VERSION = max(RENAMES)
+NEW_BOARDS = ('anime-deals', 'tech-deals', 'setup-deals', 'controller-deals', 'monitor-deals')
 
 
 def version_key(guild):
@@ -29,11 +34,22 @@ def done(guild):
     return db.get_setting(version_key(guild)) == VERSION
 
 
+def _old_names(guild):
+    """Old default names of every layout step this server has not had yet; one step never runs twice."""
+    applied = db.get_setting(version_key(guild)) or ''
+    old = {}
+    for version, names in RENAMES.items():
+        if version > applied:
+            for name, slugs in names.items():
+                old[name] = old.get(name, set()) | slugs
+    return old
+
+
 def _renames(guild):
     from services.support_service import PARTNER_CHANNELS, resource
-    for name, old in OLD_NAMES.items():
+    for name, old in _old_names(guild).items():
         channel = resource(guild, name)
-        if channel is not None and slug(channel.name) == old:
+        if channel is not None and slug(channel.name) in old:
             yield name, channel, PARTNER_CHANNELS[name]
 
 
@@ -55,7 +71,7 @@ async def _create_missing(guild, changed):
         blank = SimpleNamespace(guild=guild, name=name, id=0, overwrites={},
                                 overwrites_for=lambda _target: discord.PermissionOverwrite())
         created = await resource(guild, 'partners-benefits', True).create_text_channel(
-            PARTNER_CHANNELS[name], overwrites=guide_overwrites(blank), reason='GamerHQ deals channels 2026-12-25')
+            PARTNER_CHANNELS[name], overwrites=guide_overwrites(blank), reason='GamerHQ deals channels')
         db.set_setting(channel_key(guild, name), created.id)
         changed.append(f'[DEALS] Created #{PARTNER_CHANNELS[name]}')
 
@@ -100,7 +116,7 @@ def _forget_old_name(guild, name):
     """An adopted old default name would otherwise be restored by the next repair."""
     from services.channel_adoption_service import key, stored
     state = stored(guild, name)
-    if slug(state.get('name', '')) == OLD_NAMES[name]:
+    if slug(state.get('name', '')) in _old_names(guild)[name]:
         state.pop('name')
         db.set_setting(key(guild, name), json.dumps(state))
 
@@ -114,7 +130,7 @@ async def _layout(guild, changed, actor_id):
     try:
         for name, channel, new in list(_renames(guild)):
             old = channel.name
-            await edit(channel, name=new, reason='GamerHQ deals channels 2026-12-25')
+            await edit(channel, name=new, reason='GamerHQ deals channels')
             _forget_old_name(guild, name)
             changed.append(f'[DEALS] Renamed #{old} to #{new}')
         await apply_order(guild)

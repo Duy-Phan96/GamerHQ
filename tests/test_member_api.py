@@ -11,7 +11,7 @@ import test_role_settings as fixtures
 from database import db
 from database import member_profiles as store
 from hosts.gamerhq import member_api, public_api
-from services import role_service, website_consent, website_leaderboard
+from services import role_service, staff_access, website_consent, website_leaderboard
 
 SECRET = "p" * 40
 CLIENT = "555000555"
@@ -117,6 +117,36 @@ class MemberApiTests(unittest.IsolatedAsyncioTestCase):
         await self.put("options", {"add": [], "remove": ["pc"]})
         self.assertFalse(self.holds("pc"))
         self.assertNotIn(self.guild.get_role(self.game["role_id"]), self.member.roles)
+
+    async def test_profile_reads_roles_and_games_once(self):
+        """One lookup per option kept the whole bot waiting (about 0.2 s)."""
+        with patch("services.operation_context.count") as count:
+            self.assertEqual((await self.call("GET", "profile")).status, 200)
+        self.assertLessEqual(sum(call.args[0] == "db_queries" for call in count.call_args_list), 10)
+
+    async def test_profile_offers_exactly_the_options_that_can_be_chosen(self):
+        def one_by_one():
+            found = {}
+            for key in role_service._expected_base_keys():
+                try:
+                    found[key] = role_service.preference_role(self.guild, "base", key)
+                except ValueError:
+                    pass
+            return found
+        complete = one_by_one()
+        self.assertEqual(role_service.preference_roles(self.guild), complete)
+        with db.connect() as conn:
+            conn.execute("DELETE FROM managed_roles WHERE role_key='pc'")
+            conn.execute("UPDATE games SET role_id=? WHERE id=?", (complete["xbox"].id, self.game["id"]))
+            conn.execute("UPDATE managed_roles SET role_kind='lfg' WHERE role_key='nintendo'")
+        db.set_setting(staff_access.key(self.guild), str(complete["mobile"].id))
+        complete["hobby-music"].permissions = discord.Permissions(administrator=True)
+        self.guild.roles.remove(complete["giveaways"])
+        left = complete.keys() - {"pc", "xbox", "nintendo", "mobile", "hobby-music", "giveaways"}
+        self.assertEqual(role_service.preference_roles(self.guild), one_by_one())
+        self.assertEqual(role_service.preference_roles(self.guild).keys(), left)
+        profile = await (await self.call("GET", "profile")).json()
+        self.assertEqual({o["key"] for g in profile["groups"] for o in g["options"]}, left)
 
     async def test_new_age_or_gender_replaces_the_previous_one(self):
         await self.put("options", {"add": ["age-18-20", "gender-female"], "remove": []})

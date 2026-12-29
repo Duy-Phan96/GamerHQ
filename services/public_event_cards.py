@@ -152,7 +152,8 @@ def render(guild_id, card):
     if card.official:
         embed.add_field(name="Event type", value="🏆 Official GamerHQ Event", inline=False)
     if card.game:
-        embed.add_field(name="Game", value=_safe(card.game))
+        from services.game_websites import linked
+        embed.add_field(name="Game", value=linked(card.game, _safe(card.game)))
     if card.languages:
         from services.event_languages import label
         embed.add_field(name="Language", value=label(card.languages))
@@ -291,6 +292,9 @@ async def publish(guild, channel, card, state=None):
         projection["cohost_ids"] = list(card.cohost_ids)
     if not card.languages:
         projection.pop("languages")  # unchanged cards keep their digest
+    from services.game_websites import website
+    if website(card.game):
+        projection["game_url"] = website(card.game)  # a new or changed link edits the card once
     if not card.voice_channel_id:
         projection.pop("voice_channel_id")
     else:

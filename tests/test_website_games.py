@@ -12,26 +12,27 @@ from services import role_service
 class GameNumbersTests(fixtures.Base):
     def setUp(self):
         super().setUp()
-        self.roles, self.platforms = {}, {}
-        self.guild.get_role.side_effect = self.roles.get
+        self.game_ids, self.platforms = iter(range(9000, 9100)), {}
+        self.people = {ident: SimpleNamespace(id=ident, bot=True, roles=[]) for ident in range(5000, 5009)}
+        self.bots = list(self.people.values())
+        self.guild.members = self.people.values()  # Follows every member added later.
         with db.connect() as conn:
             conn.execute("DELETE FROM games")
-
-        def platform(guild, kind, key):
-            if key not in self.platforms:
-                raise ValueError("Role mapping missing.")
-            return self.platforms[key]
-        mapping = patch.object(role_service, "preference_role", side_effect=platform)
+        mapping = patch.object(role_service, "preference_roles", side_effect=lambda guild: self.platforms)
         mapping.start()
         self.addCleanup(mapping.stop)
 
-    def role(self, *members):
-        bots = [SimpleNamespace(id=5000 + index, bot=True) for index in range(9)]
-        return SimpleNamespace(members=[SimpleNamespace(id=ident, bot=False) for ident in members] + bots)
+    def role(self, role_id, members):
+        role = SimpleNamespace(id=role_id)
+        for ident in members:
+            self.people.setdefault(ident, SimpleNamespace(id=ident, bot=False, roles=[])).roles.append(role)
+        for bot in self.bots:
+            bot.roles.append(role)
+        return role
 
     def game(self, name, members):
-        role_id = 9000 + len(self.roles)
-        self.roles[role_id] = self.role(*members)
+        role_id = next(self.game_ids)
+        self.role(role_id, members)
         with db.connect() as conn:
             conn.execute("INSERT INTO games(name,emoji,display_group,active,selectable,role_id) "
                          "VALUES(?,'x','A',1,1,?)", (name, role_id))
@@ -44,8 +45,8 @@ class GameNumbersTests(fixtures.Base):
         self.game("Overwatch 2", range(100, 108))
         self.game("Tetris", range(107, 110))
         self.game("Rare", range(100, 102))
-        self.platforms = {"pc": self.role(*range(100, 104)), "xbox": self.role(*range(100, 106)),
-                          "mobile": self.role(100, 101, 900, 901)}
+        self.platforms = {"pc": self.role(8001, range(100, 104)), "xbox": self.role(8002, range(100, 106)),
+                          "mobile": self.role(8003, (100, 101, 900, 901))}
         found = await self.read()
         self.assertEqual({key: found["Minecraft"][key] for key in ("players", "platforms", "alsoPlay")}, {
             "players": 10,
@@ -66,3 +67,9 @@ class GameNumbersTests(fixtures.Base):
             self.game(f"Game {index}", range(8 + index))
         also = (await self.read())["Game 6"]["alsoPlay"]
         self.assertEqual([item["name"] for item in also], [f"Game {index}" for index in (5, 4, 3, 2, 1)])
+
+    async def test_a_game_named_like_a_platform_is_counted_on_its_own(self):
+        self.game("Mobile", range(8))
+        self.platforms = {"mobile": self.role(8001, range(3))}
+        self.assertEqual({key: (await self.read())["Mobile"][key] for key in ("players", "platforms", "alsoPlay")},
+                         {"players": 8, "platforms": [{"name": "Mobile", "players": 3}], "alsoPlay": []})
