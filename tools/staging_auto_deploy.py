@@ -302,22 +302,31 @@ class Docker:
         return rows[0]
 
 
-def container_facts(container):
+def compose_facts(container):
+    """Where Compose created this container from."""
     labels = container['Config'].get('Labels') or {}
     files = [item for item in (labels.get('com.docker.compose.project.config_files') or '').split(',') if item]
-    facts = {
-        'id': container['Id'], 'image': container['Image'],
-        'running': container['State'].get('Running') is True,
-        'health': (container['State'].get('Health') or {}).get('Status'),
+    return {
+        'image': container['Image'],
         'project': labels.get('com.docker.compose.project'),
         'service': labels.get('com.docker.compose.service'),
         'workingDir': labels.get('com.docker.compose.project.working_dir'),
         'environmentFile': labels.get('com.docker.compose.project.environment_file'),
         'composeFiles': files,
-        'revision': labels.get('org.opencontainers.image.revision'),
+    }
+
+
+def container_facts(container):
+    facts = {
+        **compose_facts(container),
+        'id': container['Id'],
+        'running': container['State'].get('Running') is True,
+        'health': (container['State'].get('Health') or {}).get('Status'),
+        'revision': (container['Config'].get('Labels') or {}).get('org.opencontainers.image.revision'),
         'mounts': {m['Destination']: m['Source'] for m in container.get('Mounts', []) if m.get('Type') == 'bind'},
     }
-    if not IMAGE_ID.fullmatch(facts['image'] or '') or not facts['project'] or not facts['service'] or not files:
+    if not IMAGE_ID.fullmatch(facts['image'] or '') or not facts['project'] or not facts['service'] \
+            or not facts['composeFiles']:
         raise Stop('CONTAINER_IDENTITY_REJECTED')
     if '/app/runtime/data' not in facts['mounts']:
         raise Stop('CONTAINER_IDENTITY_REJECTED')
@@ -594,7 +603,27 @@ class Updater:
         result = self.docker('start', name, check=False)
         if result.returncode != 0:
             self.log('%s did not start: %s' % (name, (result.stderr or '').strip()[-400:]))
-        return result.returncode == 0
+            result = self.recreate(json.loads(rows.stdout)[0])
+        return result is not None and result.returncode == 0
+
+    def recreate(self, container):
+        """Replace a container Docker can no longer start, from its own Compose files.
+
+        2026-12-29: after the restart the website failed with "container with given
+        ID already exists" until it was removed and created again. Data lives in
+        bind mounts or files next to it, never in the container.
+        """
+        facts = compose_facts(container)
+        if not facts['project'] or not facts['service'] or not facts['composeFiles']:
+            return None
+        override = next((item for item in facts['composeFiles'] if Path(item).name == IMAGE_OVERRIDE), None)
+        self.log('creating %s again' % facts['service'])
+        result = self.docker(*compose_command(facts, override), 'up', '-d', '--no-build', '--pull', 'never',
+                             '--no-deps', '--force-recreate', facts['service'], timeout=240, check=False,
+                             env={**os.environ, 'GAMERHQ_STAGING_IMAGE': facts['image']})
+        if result.returncode != 0:
+            self.log('%s was not created: %s' % (facts['service'], (result.stderr or '').strip()[-400:]))
+        return result
 
     def start_companions(self):
         """Best effort: a missing website or translator never blocks the bot."""
