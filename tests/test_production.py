@@ -106,6 +106,20 @@ class ProductionTests(unittest.TestCase):
         self.assertEqual(unrelated.read_bytes(), b'untouched')
         self.assertEqual(len(list(folder.glob('gamerhq-daily-2026-*.db'))), 14)
 
+    def test_no_snapshot_outlives_the_retention_in_days(self):
+        folder, today = self.root / 'backups', date(2026, 12, 29)
+        names = {'gamerhq-daily-2026-12-15.db': False, 'gamerhq-daily-2026-12-16.db': True,
+                 'gamerhq-update-cutover-20261215T101112Z.db': False, 'gamerhq-update-preview-20261216T101112Z.db': True,
+                 'gamerhq-20261201T101112123456Z.db': False, 'gamerhq-rc33-cutover-20261201T101112Z.db': False,
+                 'gamerhq-before-move.db': True}
+        for name in names:
+            backup.backup_database(folder / name, source=self.path)
+        backup.daily_backup(folder, source=self.path, today=today)
+        self.assertTrue(all((folder / name).exists() for name in names))
+        backup.daily_backup(folder, source=self.path, today=today, prune=True)
+        self.assertEqual({name: (folder / name).exists() for name in names}, names)
+        self.assertEqual([path.name for path in backup.unmanaged(folder)], ['gamerhq-before-move.db'])
+
     def test_invalid_snapshot_blocks_retention(self):
         folder = self.root / 'backups'
         folder.mkdir()
