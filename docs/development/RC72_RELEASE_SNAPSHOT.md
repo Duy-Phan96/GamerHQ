@@ -38,8 +38,9 @@ GitHub → Actions → **Production - Release 1.0.0-beta.2-rc72** → **Review d
 
 - [x] Staging (2026-12-28): **Last Date**, waiting event cards, game chats in bulk, invite link, weekly report settings and preview, translator channel, Self-Test (0 failed)
 - [ ] Not testable on Staging: a real join through two streamer links
-- [ ] `RELEASE_RESULT ACTIVE`
-- [ ] Production: Self-Test with Event Manager 0.1.17, **Last Date** is offered, then turn on the invite link and check **My Invite Link** in `#streamer-guide`
+- [x] `RELEASE_RESULT ACTIVE` (2026-12-28 23:01 UTC)
+- [x] Production (2026-12-29 08:31 UTC): Self-Test with Event Manager 0.1.17 (0 failed), invite link turned on, **My Invite Link** is in `#streamer-guide`
+- [ ] Production: **Last Date** is offered
 
 ## Rollback
 
