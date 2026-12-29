@@ -99,7 +99,7 @@ Setup: **Apply Template** creates the channel, makes it read-only and pins the r
 ## Achievements
 
 Owner idea 2026-12-24: many hidden achievements should become something GamerHQ is known for, a few good ones at a time.
-All rows live in `ACHIEVEMENTS` in `services/minigame_achievements.py`; **Apply Template** adds missing ones once and
+The visible ones live in `ACHIEVEMENTS` in `services/minigame_achievements.py`; **Apply Template** adds missing ones once and
 nothing counts before that. Older numbers and monsters are not counted afterwards.
 
 | Achievement | How | XP |
@@ -107,21 +107,28 @@ nothing counts before that. Older numbers and monsters are not counted afterward
 | 🔢 Human Calculator | 100 right numbers | 100 |
 | 🐲 Monster Hunter | Help beat 100 monsters | 200 |
 | ⚔️ The Last Word | 100 last hits | 300 |
-| 🤡 Math Is Hard (hidden) | 100 mistakes; at most 5 per day count, so nobody ruins the count on purpose | 25 |
-| 💔 So Close (hidden) | Break a count of 100 or more | 25 |
-| 🌌 The Answer, 🤷 Six Seven, 🔍 Number Not Found, 🍃 Higher and Higher, 💻 Elite Counter (hidden) | Type exactly 42, 67, 404, 420 or 1337 when it is next. The text gives the joke away after unlocking | 25 each |
-| 🏆 One of Each (hidden) | Last hit on every rank, F to SSS | 25 |
-| 🗿 Giant Slayer (hidden) | Help beat a monster of rank S or higher | 25 |
-| 💥 Overkill (hidden) | Last hit with 6 or more damage at 1 HP | 25 |
-| ⏰ Buzzer Beater (hidden) | Last hit in the last 5 minutes before the monster gets away | 25 |
-| 🐺 Lone Wolf (hidden) | Beat a monster alone | 25 |
 
-*One of Each* and *Giant Slayer* do not count for GamerHQ Legend while the server is small. The owner's later
-change to Legend stays. Hidden finds are not posted: the member gets a direct
+Hidden finds are not posted: the member gets a direct
 message at the first unlock and sees them in **My Achievements**, and the website shows
 [how many percent of the members](public-api.md) have each one, without names.
 
-To add one: a row in `ACHIEVEMENTS` and, if needed, its signal in the same file. Host-only, no Progression update.
+To add a visible one: a row in `ACHIEVEMENTS` and, if needed, its signal in the same file. Host-only, no Progression update.
+
+### Hidden achievements stay private
+
+This repository is public, so names, texts and conditions of hidden achievements must not appear in code, tests, docs,
+issues, pull requests or commit messages (owner 2026-12-29). The code only knows how to compare facts (a time, a typed
+number, a last hit) with rules (`services/private_achievements.py`, format in its first lines). Achievements and rules
+are stored per server in the database:
+
+1. Edit the private JSON file. It lives outside every repository, in the files of the owner's development project.
+2. `python -m tools.private_achievements hidden.json` prints a code.
+3. The server owner pastes it under `/server dev` → **Private Achievements**.
+
+The code replaces the stored rules and adds missing achievements to Progression. Existing achievements, unlocks and XP
+stay, so a changed name or text of an existing one is not taken over. Never change the `key` of a rule: it prevents
+counting the same deed twice. Without stored rules nobody can find a hidden achievement; **Self-Test** warns about it.
+Rare ones listed under `notForLegend` do not count for GamerHQ Legend.
 
 ## Owner setup (Counting)
 

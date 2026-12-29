@@ -86,7 +86,9 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-Nothing yet; everything up to #942 is in RC74.
+- **Hidden achievements stay secret** (owner 2026-12-29): their names and conditions leave the public code and are stored on the server only ([details](MINIGAMES.md#hidden-achievements-stay-private)). After the update the owner stores them once per server. Progression 0.8.1 no longer contains them either. Next: Staging check, then the release.
+
+Everything up to #942 is in RC74.
 
 Bot side live, open in the website and app projects: Top 100 Legends in the app.
 
@@ -261,7 +263,7 @@ Owner idea 2026-12-24: a new category **MINIGAMES** with small games. Details: [
 - **Adventures, potions and nets** (owner 2026-12-29, live with RC73): send the hunter away for 3 to 24 hours for XP and items, call it back early, 2 XP per hit; two hits are a daily instead of the post in `#hobbies`. The bot joins `#counting` after 8 to 18 numbers. [Details](MINIGAMES.md#adventures-potions-and-nets)
 - **Coin & Dice** (owner 2026-12-24, live with RC63): `#coin-and-dice` with buttons to flip a coin and roll one or two dice, just for fun without XP. Read-only channel; only the member sees the result and can share it with date and time.
 - **Coin & Dice feedback** (owner 2026-12-25, live since RC68): **Get Link** gives a link to send instead of a post in the channel; new commands `/roll dice1`, `/roll dice2` and `/roll coin`.
-- **Minigame achievements** (owner 2026-12-24, live with RC65): 15 for Counting and Monster Hunt, 12 hidden ([list](MINIGAMES.md#achievements)). More follow as the server grows. Next: the website page in the web project.
+- **Minigame achievements** (owner 2026-12-24, live with RC65): 15 for Counting and Monster Hunt, 12 hidden ([visible list](MINIGAMES.md#achievements)). More follow as the server grows. Next: the website page in the web project.
 - **Luck game** (slots or something to pull): only an idea, rules and rewards open. Not built.
 - Open: what the gift is.
 

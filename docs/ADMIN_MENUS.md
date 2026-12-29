@@ -156,6 +156,7 @@ Server owner only. Opens *GamerHQ Developer Tools*.
 | **Duplicate Scan** | Duplicate managed message scan with technical details. |
 | **Legacy Game Migration** | List of legacy game chats to migrate. |
 | **Production Doctor** | Shows the VPS command `python -m tools.production_doctor --help`. No Discord change. |
+| **Private Achievements** | Form for the code with the hidden achievements and their rules; stores them for this server and never shows names. See [Hidden achievements stay private](MINIGAMES.md#hidden-achievements-stay-private). |
 
 Removed 2026-12-16 as duplicates: *Raw Diagnostics* (= Health) and *Resource Mappings* (= Reconcile).
 

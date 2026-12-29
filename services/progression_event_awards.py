@@ -50,17 +50,16 @@ class CompletedOccurrenceEvidence:
             raise ValueError("Successful hosting requires confirmed host attendance.")
 
 
-async def _early_bird(bot, guild, evidence, member_id):
-    """Hidden Early Bird: events starting 05:00–07:59 local; best effort, deduplicated."""
-    from services.progression_fun import early_bird_signal
+async def _private_signals(bot, guild, evidence, member_id):
+    """Hidden achievements that ask for an event; best effort, deduplicated."""
+    from services import private_achievements
     from cogs.progression_activity import emit_progression_signal
-    payload = early_bird_signal(guild.id, member_id, evidence.event_id, evidence.start_at)
-    if payload is None:
-        return
     try:
-        await emit_progression_signal(bot, guild.id, payload)
+        for payload in private_achievements.at_moment(guild.id, member_id, "event", evidence.start_at,
+                                                      event=evidence.event_id, start=evidence.start_at):
+            await emit_progression_signal(bot, guild.id, payload)
     except Exception:
-        log.warning("Early Bird signal unavailable guild=%s", guild.id)
+        log.warning("Hidden achievement signal unavailable guild=%s", guild.id)
 
 
 async def award_confirmed_occurrence(bot, guild, evidence, *, not_before, now=None):
@@ -127,6 +126,6 @@ async def award_confirmed_occurrence(bot, guild, evidence, *, not_before, now=No
                 log.warning("Progression award notice unavailable guild=%s", guild.id)
         (pending if failed else delivered).append(member_id)
         if not failed:
-            await _early_bird(bot, guild, evidence, member_id)
+            await _private_signals(bot, guild, evidence, member_id)
     return {"state": "pending" if pending else "processed", "pending": tuple(pending),
         "skipped": tuple(skipped), "delivered": tuple(delivered)}

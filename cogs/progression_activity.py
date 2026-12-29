@@ -11,7 +11,8 @@ from database import db
 from services.tenant_routing import tenant_cycle
 from services.progression_voice import VoiceWindowTracker
 from services import (
-    game_vote, looking_now, member_messages, progression_dailies, progression_fun, progression_ranks, website_consent,
+    game_vote, looking_now, member_messages, private_achievements, progression_dailies, progression_fun,
+    progression_ranks, website_consent,
 )
 
 log = logging.getLogger(__name__)
@@ -202,7 +203,7 @@ async def celebrate_unlocks(guild, payload: dict, response: dict) -> int:
 async def notify_hidden_finds(guild, payload: dict, response: dict) -> bool:
     """Tell a member privately about a newly discovered hidden achievement (owner 2026-12-25).
 
-    Only the first unlock counts as a discovery, not a holiday that comes back every year.
+    Only the first unlock counts as a discovery, not one that can be reached again later.
     """
     found = [item for item in tuple(response.get("unlockedAchievements") or ())
              if item.get("kind") == "hidden" and int(item.get("totalOccurrences") or 1) == 1]
@@ -358,7 +359,7 @@ class ProgressionActivity(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
         self._voice_windows = VoiceWindowTracker()
-        self._fun_voice = progression_fun.FunVoiceTracker()
+        self._fun_voice = private_achievements.VoiceRules()
         self._fun_sent = set()
         self._completion_cursors = {}
         self._chat_last = {}
@@ -500,11 +501,11 @@ class ProgressionActivity(commands.Cog):
             await self._daily(guild, member.id, "react")
 
     async def _fun_message(self, guild, message):
-        """13:37, 4:20 and holiday signals; at most one Skill call per member, day and kind."""
+        """Hidden achievements that ask for a message; at most one Skill call per deed."""
         created = getattr(message, "created_at", None)
         if created is None or getattr(message, "webhook_id", None):
             return
-        for payload in progression_fun.message_signals(guild.id, message.author.id, created):
+        for payload in private_achievements.at_moment(guild.id, message.author.id, "message", created):
             if payload["dedupeKey"] in self._fun_sent:
                 continue
             if len(self._fun_sent) >= 50_000:

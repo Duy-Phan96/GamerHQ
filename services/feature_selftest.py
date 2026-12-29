@@ -194,7 +194,11 @@ async def _progression(bot, guild, add, *, messages):
                 f"Board message in #{channel.name}." if ok else f"Board message missing in #{channel.name}.")
         else:
             add("Progression", "Public board", PASS, f"Linked to #{channel.name}.")
-    from services import progression_appreciation, progression_board
+    from services import private_achievements, progression_appreciation, progression_board
+    stored = private_achievements.load(guild.id)["rules"]
+    add("Progression", "Hidden achievements", PASS if stored else WARN,
+        f"{len(stored)} private rules stored." if stored else
+        "No private rules stored: hidden achievements cannot be found. /server dev → Private Achievements.")
     try:
         thanks = await progression_appreciation.status(bot, guild.id)
     except Exception:
