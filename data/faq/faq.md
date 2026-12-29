@@ -11,7 +11,7 @@
 **How do I fight monsters?** **Hit** once an hour in {monster-hunt} for XP. **Adventure & Bag** brings items.
 **Can I flip a coin or roll dice?** Yes, in {coin-and-dice}.
 **Can I have a private voice room?** Join **➕ Create Voice**, then `/voice manage` → **Make Private**. Only people inside, staff and invited players see it.
-**How do I thank someone?** **Say Thanks** on their card in {membercards}, once a day per member.
+**How do I thank or contact someone?** Use the buttons on their card in {membercards}.
 **How do I change my member card?** {choose-your-roles} → **Update Profile**.
 **I stream. Can I join in?** Press **Apply as Streamer** in {applications}.
 **Need help or want to report something?** Open a private ticket in {need-support}.
