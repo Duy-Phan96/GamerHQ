@@ -26,7 +26,7 @@ from aiohttp import ClientSession, ClientTimeout, web
 from database import db
 from services import (
     event_calendar, event_languages, progression_member_ui, progression_ranks, streamer_area, website_achievements,
-    website_games, website_leaderboard, website_news, website_pulse,
+    website_deals, website_games, website_leaderboard, website_news, website_pulse,
 )
 
 log = logging.getLogger(__name__)
@@ -103,8 +103,13 @@ async def pulse(runtime, guild):
     return await website_pulse.read(runtime, guild)
 
 
+async def deals(runtime, guild):
+    """Deals staff posted with /deals that are still running."""
+    return website_deals.read(guild)
+
+
 ROUTES = {"/public/v1/achievements": achievements, "/public/v1/events": events, "/public/v1/games": games,
-          "/public/v1/streamers": streamers, "/public/v1/news": news,
+          "/public/v1/streamers": streamers, "/public/v1/news": news, "/public/v1/deals": deals,
           "/public/v1/pulse": pulse}
 
 

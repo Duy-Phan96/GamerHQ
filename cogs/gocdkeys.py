@@ -3,6 +3,8 @@ import logging
 import discord
 from discord import app_commands
 from discord.ext import commands
+from database import affiliate_deals
+from services.curated_deal_service import CATEGORIES
 from services.gocdkeys_service import GoCdKeysService
 from services.game_area_cleanup import authorized
 
@@ -90,19 +92,27 @@ class GoCdKeysWatcher(commands.Cog):
     @app_commands.choices(partner=[app_commands.Choice(name=label, value=value) for value, label in
         [('amazon', 'Amazon'), ('instant-gaming', 'Instant Gaming'), ('gocdkeys', 'GoCDKeys'), ('other', 'Other')]])
     @app_commands.choices(promotion_type=[app_commands.Choice(name=n, value=n) for n in ('DEAL', 'GIVEAWAY')])
-    async def create(self, interaction: discord.Interaction, partner: str, image_url: str = '', promotion_type: str = 'DEAL'):
+    @app_commands.choices(category=[app_commands.Choice(name=name, value=name) for name in CATEGORIES])
+    @app_commands.describe(category='Decides the channel and the group in the app (default: Games)',
+                           ends='Last day of the deal as YYYY-MM-DD (optional)')
+    async def create(self, interaction: discord.Interaction, partner: str, image_url: str = '', promotion_type: str = 'DEAL',
+                     category: str = '', ends: str = ''):
         from cogs.deal_editor import DealModal
         from services import curated_deal_service as curated
         from services.server_service import ServerMessageError
         try:
-            curated.target(interaction.guild, interaction.user, promotion_type)
             if partner not in curated.PARTNERS:
                 raise ServerMessageError('Choose a supported partner.')
+            if promotion_type == 'GIVEAWAY' and (category or ends):
+                raise ServerMessageError('Category and last day are for deals. Enter the end of a giveaway in the form.')
+            category, ends = category or curated.DEFAULT_CATEGORY, curated.last_day(ends)
+            curated.target(interaction.guild, interaction.user, promotion_type, category)
             if image_url:
                 image_url = curated.public_url(image_url)
         except ServerMessageError as exc:
             return await interaction.response.send_message(str(exc), ephemeral=True)
-        await interaction.response.send_modal(DealModal(interaction.guild.id, interaction.user.id, partner, image_url, promotion_type=promotion_type))
+        await interaction.response.send_modal(DealModal(interaction.guild.id, interaction.user.id, partner, image_url,
+            promotion_type=promotion_type, category=category, ends_on=ends))
 
     @deals.command(name='backfill', description='Owner/admin: preview missing comparisons on recent gaming deals.')
     @app_commands.guild_only()
@@ -140,12 +150,21 @@ class GoCdKeysWatcher(commands.Cog):
         except Exception as exc:
             logging.getLogger(__name__).debug('[gocdkeys] skipped: edit lookup (%s)', type(exc).__name__)
 
+    @staticmethod
+    def _withdraw(guild_id, message_ids):
+        """A deal deleted in Discord also leaves the app."""
+        import config
+        if guild_id == config.GUILD_ID:
+            affiliate_deals.withdraw_curated(guild_id, message_ids)
+
     @commands.Cog.listener()
     async def on_raw_message_delete(self, payload):
+        self._withdraw(payload.guild_id, [payload.message_id])
         await self.service.handle_delete(self.bot.get_guild(payload.guild_id), payload.channel_id, payload.message_id)
 
     @commands.Cog.listener()
     async def on_raw_bulk_message_delete(self, payload):
+        self._withdraw(payload.guild_id, payload.message_ids)
         guild = self.bot.get_guild(payload.guild_id)
         for message_id in payload.message_ids:
             await self.service.handle_delete(guild, payload.channel_id, message_id)
