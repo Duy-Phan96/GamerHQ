@@ -1,4 +1,5 @@
 """Streamer Hub area: idempotent setup, privacy and streamer cards (offline fakes)."""
+import json
 import re
 import unittest
 from types import SimpleNamespace
@@ -45,6 +46,8 @@ class StreamerAreaTests(unittest.IsolatedAsyncioTestCase):
             if name in area.PUBLIC:
                 self.assertIs(everyone.view_channel, True)
                 self.assertIs(everyone.send_messages, False)
+                if name == area.CLIPS:  # Streamers post their own clips here.
+                    self.assertEqual(channel.overwrites_for(role), area.clips_overwrite())
             else:
                 self.assertIs(everyone.view_channel, False)
                 self.assertEqual(channel.overwrites_for(role), area.streamer_guide_overwrite())
@@ -54,7 +57,8 @@ class StreamerAreaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([tag.name for tag in lounge.available_tags], list(area.LOUNGE_TAGS))
         self.assertEqual({c.name.split('・')[-1] for c in self.guild.text_channels if c.category_id == parent.id
                           and c.name != 'streamer-commands'},
-                         {'streamer-schedule', 'streamer-cards', 'streamer-guide'})
+                         {'streamer-schedule', 'streamer-cards', 'streamer-clips', 'streamer-guide',
+                          'streamer-setup'})
         for name in streamer_voice.CHANNELS:
             room = streamer_voice.channel(self.guild, name)
             self.assertEqual(room.category_id, parent.id)
@@ -216,6 +220,7 @@ class StreamerAreaTests(unittest.IsolatedAsyncioTestCase):
         interaction.response.send_message = AsyncMock()
         interaction.response.send_modal = AsyncMock()
         await view.card.callback(interaction)
+        self.assertNotIn('view', interaction.response.send_message.await_args.kwargs)
         await view.slot.callback(interaction)
         interaction.response.send_modal.assert_not_awaited()
         self.assertEqual(interaction.response.send_message.await_count, 2)
@@ -239,5 +244,6 @@ class StreamerAreaTests(unittest.IsolatedAsyncioTestCase):
         target.send.assert_awaited_once()
         message.edit.assert_awaited_once()
         self.assertEqual(area.load_card(1, 8)['message_id'], 555)
-        embed, _ = area.render_card(streamer, data)
-        self.assertNotIn('@everyone', embed.description.replace('@\u200beveryone', ''))
+        self.assertNotIn('@everyone', json.dumps(area.render_card(streamer, data).to_components(), ensure_ascii=False))
+        self.assertEqual({k: message.edit.await_args.kwargs[k] for k in ('content', 'embed')},
+                         {'content': None, 'embed': None})

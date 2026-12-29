@@ -1,15 +1,12 @@
 """A signed-in streamer's own Streamer Card, saved the same way as Set up Streamer Card in Discord."""
 from __future__ import annotations
 
-import asyncio
-
 from hosts.gamerhq.public_api import Refused
-from services import streamer_area, website_consent
+from services import streamer_area, streamer_profile, website_consent
 from services.event_languages import LANGUAGES, LIMIT, clean
 from services.server_service import ServerMessageError
 
 FIELDS = tuple(streamer_area.CARD_LIMITS)
-_saving = asyncio.Lock()  # Two first saves at once would post two cards.
 
 
 def _invalid():
@@ -28,8 +25,9 @@ async def read(guild, member, _body):
     data, target = streamer_area.load_card(guild.id, member.id), streamer_area.channel(guild, "streamer-cards")
     card = None
     if data:
+        extra = streamer_profile.website_fields(data)
         posted = target is not None and data.get("message_id")
-        card = {**{field: data[field] for field in FIELDS}, "languages": list(clean(data.get("languages"))),
+        card = {**{field: data[field] for field in FIELDS}, **extra, "languages": list(clean(data.get("languages"))),
                 "url": f"https://discord.com/channels/{guild.id}/{target.id}/{data['message_id']}" if posted else None}
     return {
         "streamer": True, "visible": visible, "ready": target is not None, "card": card,
@@ -57,8 +55,7 @@ async def save(guild, member, body):
     if streamer_area.channel(guild, "streamer-cards") is None:
         raise Refused(409, "not_ready", "Streamer cards are not set up yet.")
     data = streamer_area.card_payload(**values, languages=", ".join(body["languages"]))
-    async with _saving:
-        message = await streamer_area.save_card(guild, member, data)
+    message = await streamer_area.save_website_card(guild, member, data)
     return {"saved": True, "url": message.jump_url}
 
 

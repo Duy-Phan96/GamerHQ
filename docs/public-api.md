@@ -113,8 +113,14 @@ Show Me on the Website** and confirmed, whatever their rank (`services/website_l
 Streamer role who pressed **Card on Website** in `#streamer-guide` and confirmed.
 
 ```json
-{"streamers": [{"name": "Example", "link": "https://twitch.tv/example", "games": "Rocket League", "when": "Wed, 8 PM CET", "about": "Relaxed ranked games.", "languages": ["en"]}]}
+{"streamers": [{"name": "Example", "link": "https://twitch.tv/example", "games": "Rocket League", "when": "Wed, 8 PM CET", "about": "Relaxed ranked games.", "languages": ["en"],
+  "links": [{"platform": "twitch", "name": "Twitch", "url": "https://twitch.tv/example"}], "gameList": ["Rocket League"],
+  "liveTimes": [{"days": [2], "start": "20:00", "end": null}], "timeZone": "Europe/Berlin",
+  "nextStreams": [{"startsAt": "2026-12-30T19:00:00Z", "endsAt": null, "title": null}]}]}
 ```
+
+The second part (since 2026-12-29) is the structured form of the first: `days` 0 is Monday, `start` and `end` are in
+`timeZone`, which is `null` without live times. `nextStreams` holds at most five.
 
 `GET /public/v1/news`: the last 20 announcements, newest first (`services/website_news.py`). Only
 posts the owner sent through the bot to `#announcements`; the bot reads them from Discord, so an
@@ -341,8 +347,8 @@ For members with the Streamer role, the same card as **Set up Streamer Card** an
 
 | Route | Answer or body |
 | --- | --- |
-| `GET /public/v1/me/streamer-card` | `{"streamer": true, "visible", "ready", "card": {"link", "games", "when", "about", "languages", "url"}, "limits", "languages": [{"code", "name"}]}`. `card` is `null` before the first save, `url` is the card in Discord, `ready` is `false` until staff has set up the channel. Without the role only `{"streamer": false, "visible"}` |
-| `PUT /public/v1/me/streamer-card` | `{"link", "games", "when", "about", "languages": ["en", "de"]}`, all fields, main language first, at most two. Posts or edits the card in `#streamer-cards` and answers `{"saved": true, "url"}` |
+| `GET /public/v1/me/streamer-card` | `{"streamer": true, "visible", "ready", "card": {"link", "games", "when", "about", "languages", "url", "links", "gameList", "liveTimes", "timeZone", "nextStreams"}, "limits", "languages": [{"code", "name"}]}`. `card` is `null` before the first save, `url` is the card in Discord, `ready` is `false` until staff has set up the channel. Without the role only `{"streamer": false, "visible"}` |
+| `PUT /public/v1/me/streamer-card` | `{"link", "games", "when", "about", "languages": ["en", "de"]}`, all fields, main language first, at most two. Posts or edits the card in `#streamer-cards` and answers `{"saved": true, "url"}`. The structured fields are set in Discord only and stay; a changed `link` replaces the main stream, a changed `when` replaces the live times |
 | `PUT /public/v1/me/streamer-card-visible` | `{"visible": true}` shows the card to everyone on the internet, `false` hides it. Saving a card never changes this. The website has to say so before it sends `true` |
 
 Extra error codes: `403 not_streamer`, `400 missing` (empty field), `400 too_long`, `400 link` (not

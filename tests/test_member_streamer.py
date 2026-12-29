@@ -10,6 +10,8 @@ from services import streamer_area, website_consent
 
 CARD = {"link": "https://twitch.tv/fixture", "games": "Example Game", "when": "Wed, 8 PM", "about": "Hello",
         "languages": ["en", "de"]}
+EXTRA = {"links": [{"platform": "twitch", "name": "Twitch", "url": CARD["link"]}], "gameList": [CARD["games"]],
+         "liveTimes": [], "timeZone": None, "nextStreams": []}
 
 
 class MemberStreamerTests(unittest.IsolatedAsyncioTestCase):
@@ -42,11 +44,26 @@ class MemberStreamerTests(unittest.IsolatedAsyncioTestCase):
         await self.put("streamer-card", {**CARD, "about": "New"})
         self.assertEqual((self.target.send.await_count, self.message.edit.await_count), (1, 1))
         body = await self.get()
-        self.assertEqual(body["card"], {**CARD, "about": "New",
+        self.assertEqual(body["card"], {**CARD, **EXTRA, "about": "New",
                                         "url": f"https://discord.com/channels/{self.guild.id}/50/900"})
         self.assertFalse(body["visible"])
+        await self.keeps_what_only_discord_knows()
         self.assertIn({"code": "de", "name": "German"}, body["languages"])
         self.assertEqual(body["limits"], {"link": 200, "games": 100, "when": 100, "about": 300, "languages": 2})
+
+    async def keeps_what_only_discord_knows(self):
+        def change(data):
+            data["links"]["instagram"] = "https://www.instagram.com/fixture"
+            data["times"], data["clips"] = [{"days": [2], "start": "20:00", "end": None}], True
+        await streamer_area.change_card(self.guild, self.member, change)
+        card = (await self.get())["card"]
+        self.assertEqual(card["when"], "Wed 20:00 (Berlin time)")
+        await self.put("streamer-card", {**{key: card[key] for key in CARD}, "link": "https://kick.com/fixture"})
+        stored = streamer_area.load_card(self.guild.id, self.member.id)
+        self.assertEqual(stored["links"], {"kick": "https://kick.com/fixture",
+                                           "instagram": "https://www.instagram.com/fixture"})
+        self.assertEqual((stored["times"][0]["days"], stored["clips"]), ([2], True))
+        self.assertEqual(self.target.send.await_count, 1)
 
     async def test_refused_changes_never_reach_discord(self):
         for change, code in (({"link": "https://example.com/x"}, "link"), ({"link": "javascript:alert(1)"}, "link"),
