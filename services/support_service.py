@@ -32,22 +32,26 @@ DISCLOSURE = 'Some links may be affiliate or referral links.'
 FREE_GAMES_TEXT = '# 🎁 Free Games\n\nFree games and limited-time free-to-keep offers will be posted here automatically.\n\nKeep an eye on the channel so you don\'t miss them. 🎮'
 PARTNER_NAVIGATION = (
     ('gaming-news', '📰', 'Gaming News'), ('gaming-deals', '🔥', 'Gaming Deals'), ('free-games', '🎁', 'Free Games'),
-    ('anime-deals', '🌸', 'Anime Deals'), ('amazon', '🎧', 'PC Gear Deals'),
-    ('tech-deals', '🖥️', 'Tech Deals'), ('setup-deals', '🪑', 'Setup Deals'),
+    ('anime-deals', '🌸', 'Anime Deals'), ('amazon', '🎧', 'Headset Deals'),
+    ('setup-deals', '🖱️', 'Mouse & Keyboard Deals'), ('controller-deals', '🎮', 'Controller Deals'),
+    ('monitor-deals', '🖥️', 'Monitor Deals'), ('tech-deals', '🔧', 'PC Parts Deals'),
     ('ai-tools', '🤖', 'AI News'), ('electricity', '🎟️', 'Random Coupons'),
 )
 DIRECT_TEXT = "# 💜 Direct Support\n\nWant to support GamerHQ directly?\n\nA direct support option will be available here soon.\n\n**Coming Soon**"  # Retirement fingerprint only.
-AMAZON_TEXT = """# 🎧 PC Gear Deals
+AMAZON_TEXT = """# 🎧 Headset Deals
 
-Amazon offers for headsets, mice, keyboards, controllers and more.
+Amazon offers for gaming headsets, microphones and more.
 
 Affiliate / referral link"""
 # Topic channels with Amazon offers (owner 2026-12-25). Section -> channel, heading, topic.
-# #amazon became #pc-gear-deals (AMAZON_TEXT); it keeps the key 'amazon', its ID and history.
+# #amazon became #pc-gear-deals and on 2026-12-29 #headset-deals (AMAZON_TEXT). #setup-deals became
+# #mouse-keyboard-deals, #tech-deals became #pc-parts-deals. Keys, IDs and history stay.
 AMAZON_FEEDS = {
     'anime_deals': ('anime-deals', '# 🌸 Anime Deals', 'figures, manga, merch and more'),
-    'tech_deals': ('tech-deals', '# 🖥️ Tech Deals', 'PC parts, monitors, storage and more'),
-    'setup_deals': ('setup-deals', '# 🪑 Setup Deals', 'chairs, desks, lights and more'),
+    'setup_deals': ('setup-deals', '# 🖱️ Mouse & Keyboard Deals', 'gaming mice, keyboards and mouse pads'),
+    'controller_deals': ('controller-deals', '# 🎮 Controller Deals', 'controllers, racing wheels and joysticks'),
+    'monitor_deals': ('monitor-deals', '# 🖥️ Monitor Deals', 'gaming monitors and monitor arms'),
+    'tech_deals': ('tech-deals', '# 🔧 PC Parts Deals', 'graphics cards, storage, memory and other PC parts'),
 }
 AMAZON_BOARDS = ('amazon', *(name for name, _, _ in AMAZON_FEEDS.values()))
 # The channel was #electricity until 2026-12-25; its keys and tariff ticket stay.
@@ -67,7 +71,7 @@ Some links are affiliate / referral links"""
 from services.instant_gaming_service import CHANNELS as INSTANT_GAMING_CHANNELS
 GAMING_TEXT = INSTANT_GAMING_CHANNELS['gaming-deals'][1]
 PARTNER_CATEGORY = '🛍️ DEALS & SHOPPING'
-PARTNER_CHANNELS = {'gaming-news':'📰・gaming-news', 'gaming-deals':'🔥・gaming-deals', 'free-games':'🎁・free-games', 'anime-deals':'🌸・anime-deals', 'amazon':'🎧・pc-gear-deals', 'tech-deals':'🖥️・tech-deals', 'setup-deals':'🪑・setup-deals', 'ai-tools':'🤖・ai-news', 'electricity':'🎟️・random-coupons'}
+PARTNER_CHANNELS = {'gaming-news':'📰・gaming-news', 'gaming-deals':'🔥・gaming-deals', 'free-games':'🎁・free-games', 'anime-deals':'🌸・anime-deals', 'amazon':'🎧・headset-deals', 'setup-deals':'🖱️・mouse-keyboard-deals', 'controller-deals':'🎮・controller-deals', 'monitor-deals':'🖥️・monitor-deals', 'tech-deals':'🔧・pc-parts-deals', 'ai-tools':'🤖・ai-news', 'electricity':'🎟️・random-coupons'}
 LEGACY_SECTIONS = ('intro','transparency','instant_gaming','pixverse','amazon','energy','energy_sales')
 LEGACY_HEADINGS = {TITLE, '# 🤝 Partners & Benefits', '# 💜 Support GamerHQ', '## ℹ️ Transparency', '## 🎮 Instant Gaming', '## 🤖 PixVerse', '## 🛒 Amazon', '## 🇩🇪 For Germany', '## 🇩🇪 For Germans', '## 🎓 Strom & Gas Vertrieb'}
 _locks = {}
@@ -205,7 +209,7 @@ def guide_reference(guild):
 def matches_section(message, content):
     heading = (message.content or '').split('\n', 1)[0]
     expected = content.split('\n', 1)[0]
-    return heading == expected or (expected == TITLE and heading in {'# 💜 Support GamerHQ', '# 🤝 Partners & Benefits'}) or (expected == '# 🎟️ Random Coupons' and heading in {'# 🇩🇪 Electricity', '# 🇩🇪 Haushaltscheck'}) or (expected == '# 🎧 PC Gear Deals' and heading == '# 🛒 Amazon') or (expected == '# 🤖 AI News' and heading == '# 🤖 AI & Creator Tools') or (expected == '# 🔥 Gaming Deals' and heading == '# 🎮 Gaming Deals')
+    return heading == expected or (expected == TITLE and heading in {'# 💜 Support GamerHQ', '# 🤝 Partners & Benefits'}) or (expected == '# 🎟️ Random Coupons' and heading in {'# 🇩🇪 Electricity', '# 🇩🇪 Haushaltscheck'}) or (expected == '# 🎧 Headset Deals' and heading in {'# 🛒 Amazon', '# 🎧 PC Gear Deals'}) or (expected == '# 🖱️ Mouse & Keyboard Deals' and heading == '# 🪑 Setup Deals') or (expected == '# 🔧 PC Parts Deals' and heading == '# 🖥️ Tech Deals') or (expected == '# 🤖 AI News' and heading == '# 🤖 AI & Creator Tools') or (expected == '# 🔥 Gaming Deals' and heading == '# 🎮 Gaming Deals')
 
 
 async def remove_empty_legacy_category(guild):

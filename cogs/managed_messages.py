@@ -73,8 +73,9 @@ class Channels(EditorView):
         super().__init__(session)
         self.states = states
         channels = {s['channel_id']: session.guild.get_channel(s['channel_id']) for s in states}
-        if channels:
-            self.select('Select channel', [discord.SelectOption(label=c.name[:100], value=str(cid)) for cid, c in channels.items()], self.choose)
+        options = [discord.SelectOption(label=c.name[:100], value=str(cid)) for cid, c in channels.items()]
+        for start in range(0, len(options), 25):  # Discord allows 25 options per menu.
+            self.select('Select channel' if start == 0 else 'More channels', options[start:start + 25], self.choose)
         self.button('Export Content', self.export_content, disabled=not states)
         self.button('Review Existing Pins', self.review_existing_pins)
         notification = service.load(service.legacy_notification_key(session.guild))

@@ -266,7 +266,7 @@ Owner decision 2026-12-22 ([concept](https://claude.ai/artifact/5fP8HG5AYo2WYdja
 | 5 | 🔊 VOICE | manage-voice, Chill Lounge, Create Voice, AFK |
 | 6 | 🎥 STREAMERS | stream-updates, streamer-schedule, streamer-cards, streamer-lounge |
 | 7 | 🎮 GAMES A–D / E–L / M–R / S–Z | unchanged |
-| 8 | 🛍️ DEALS & SHOPPING (was MARKETPLACE) | gaming-news, gaming-deals, free-games, anime-deals, pc-gear-deals, tech-deals, setup-deals, ai-news, random-coupons |
+| 8 | 🛍️ DEALS & SHOPPING (was MARKETPLACE) | gaming-news, gaming-deals, free-games, anime-deals, headset-deals, mouse-keyboard-deals, controller-deals, monitor-deals, pc-parts-deals, ai-news, random-coupons |
 | 9 | 💜 SUPPORT GAMERHQ | server-boosters, vote-for-gamerhq (was server-promotion), donations |
 | 10 | 🆘 HELP & FEEDBACK (new) | faq, need-support, suggestions, applications |
 
@@ -284,6 +284,7 @@ Owner decision 2026-12-22 ([concept](https://claude.ai/artifact/5fP8HG5AYo2WYdja
 Owner decisions 2026-12-25:
 
 - No `#amazon` channel any more. Amazon offers go into topic channels: `#anime-deals`, `#pc-gear-deals` (the renamed `#amazon`), `#tech-deals`, `#setup-deals`.
+- Owner decision 2026-12-29: gaming-specific names. `#pc-gear-deals` → `#headset-deals`, `#setup-deals` → `#mouse-keyboard-deals` (no chairs or desks any more), `#tech-deals` → `#pc-parts-deals`. New: `#controller-deals` and `#monitor-deals`. `#anime-deals` stays. Built, Staging check open; needs **Apply Template** once.
 - `#ai-tools` becomes `#ai-news`; the PixVerse link stays in its pinned post. The team posts the news by hand for now.
 - `#electricity` becomes `#random-coupons`: Awin coupons (posted by hand with **Post Now**) and the electricity offer.
 - Electricity partner is teleson; the owner is a sales partner there. The member opens the private ticket, gives the current contract, consumption and address or meter number, or asks for an appointment, and the team sends about 5 better offers.
