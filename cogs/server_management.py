@@ -28,7 +28,7 @@ MANAGE_AREAS = (
         ('Roles & Permissions', 'roles', False), ('Host Permission Check', 'host_permissions', True))),
     ('Members', 'Member onboarding, welcome post, member cards, booster perks and the Support entry.', (
         ('Member Onboarding', 'member_onboarding', False), ('Welcome Post', 'welcome_post', False),
-        ('Member Cards', 'member_cards', False),
+        ('Member Cards', 'member_cards', False), ('Private Messages', 'member_messages', False),
         ('Server Boosters', 'server_boosters', False),
         ('Support & Requests', 'support_entries', True)),
         ),
@@ -344,6 +344,10 @@ class ManagementView(Menu):
 
     async def member_cards(self, interaction):
         await open_member_cards(interaction, self.guild, self.admin_id)
+
+    async def member_messages(self, interaction):
+        from cogs.member_messages import open_settings
+        await open_settings(interaction, self.guild, self.admin_id)
 
     async def skills(self, interaction):
         await open_skills(interaction, self.guild, self.admin_id)
