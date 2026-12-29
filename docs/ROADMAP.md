@@ -86,7 +86,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **Hidden achievements stay secret** (owner 2026-12-29): their names and conditions leave the public code and are stored on the server only ([details](MINIGAMES.md#hidden-achievements-stay-private)). After the update the owner stores them once per server. Next: a Progression release without them.
+- **Hidden achievements stay secret** (owner 2026-12-29): their names and conditions leave the public code and are stored on the server only ([details](MINIGAMES.md#hidden-achievements-stay-private)). After the update the owner stores them once per server. Progression 0.8.1 no longer contains them either. Next: Staging check, then the release.
 
 Everything up to #942 is in RC74.
 
