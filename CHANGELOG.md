@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Pinned rules in `#counting` follow new texts again** (found on Production 2026-12-29): the copy posted once a day looked like a second rules message, so the pin kept its old text and **Apply Template** reported an error. The copy is now removed first and posted again with the new text. Host-only, no **Apply Template** needed.
 - **Weekly electricity offer in `#random-coupons`** (owner 2026-12-29): a card with a picture, three steps and the button for a private ticket, every Sunday at 18:00 (Berlin); the old card disappears. The pinned text is now mainly about coupons. **Apply Template** posts the first card; day, **Post Now** and **Turn Off** are under `/server manage` → **Community Features** → **Electricity Offer**. The separate Awin coupon bot can be selected under **Integrations** → **Awin Coupons** and may then post in `#random-coupons` only. Host-only, no role change, no database migration, new optional setting `AWIN_BOT_ID`.
 
 ## [1.0.0-beta.2-rc73] - 2026-12-29
