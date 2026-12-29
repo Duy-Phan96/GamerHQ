@@ -132,7 +132,7 @@ are not included.
 No names of members, IDs or dates (owner 2026-12-24).
 
 ```json
-{"total": 60, "hidden": 24, "discovered": 1, "discoveries": [{"name": "Lone Wolf", "xp": 25, "percent": 2.5}], "achievements": [{"name": "Chatterbox", "description": "Earn chat XP 1,000 times.", "category": "Community", "xp": 150, "percent": 12.0}]}
+{"total": 60, "hidden": 24, "discovered": 1, "discoveries": [{"name": "Test Find", "xp": 25, "percent": 2.5}], "achievements": [{"name": "Chatterbox", "description": "Earn chat XP 1,000 times.", "category": "Community", "xp": 150, "percent": 12.0}]}
 ```
 
 `percent` has at most one decimal and is the share of everyone on the server now, without bots, also counting people who

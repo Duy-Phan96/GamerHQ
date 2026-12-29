@@ -254,7 +254,7 @@ def strike(state, member_id, step, now, rng=random):
     rank = BY_KEY[monster['key']].rank
     state['rewards'].append(dict(key=f"{monster['at']}:{monster['key']}", xp=RANKS[rank].xp,
                                  at=now, members=list(monster['hunters']),
-                                 **minigame_achievements.last_hit_feats(monster, rank, damage, health, now)))
+                                 **minigame_achievements.last_hit_facts(monster, rank, damage, health, now)))
     return DEFEATED, damage
 
 

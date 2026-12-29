@@ -3397,6 +3397,7 @@ class DeveloperView(Menu):
         self.action('Duplicate Scan', self.duplicates)
         self.action('Legacy Game Migration', self.legacy_games)
         self.action('Production Doctor', self.doctor)
+        self.action('Private Achievements', self.private_achievements)
 
     async def interaction_check(self, interaction):
         return await super().interaction_check(interaction) and interaction.user.id == self.guild.owner_id
@@ -3440,6 +3441,9 @@ class DeveloperView(Menu):
         from cogs.game_channels import GamesList
         view = GamesList(self.guild, self.admin_id, 'legacy')
         await interaction.response.edit_message(content=view.text(), view=view)
+
+    async def private_achievements(self, interaction):
+        await interaction.response.send_modal(PrivateAchievementsModal())
 
     async def doctor(self, interaction):
         await interaction.response.send_message('Production Doctor runs on the VPS without Discord changes:\n'
@@ -3498,6 +3502,32 @@ class SelfTestAccountsModal(discord.ui.Modal, title='Self-Test Accounts'):
         await interaction.response.defer(ephemeral=True)
         await interaction.edit_original_response(content=await self.view.render(interaction.client), view=self.view,
                                                  allowed_mentions=discord.AllowedMentions.none())
+
+
+class PrivateAchievementsModal(discord.ui.Modal, title='Private Achievements'):
+    """Stores the hidden achievements; nothing here shows or logs their names."""
+
+    code = discord.ui.TextInput(label='Code', style=discord.TextStyle.paragraph, max_length=4000,
+                                placeholder='Made by tools/private_achievements.py. Replaces the stored rules.')
+
+    async def on_submit(self, interaction):
+        from services import private_achievements, progression_structure
+        if not interaction.guild or interaction.user.id != interaction.guild.owner_id:
+            return await interaction.response.send_message('Only the server owner can store private achievements.',
+                                                           ephemeral=True)
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            data = private_achievements.unpack(self.code.value)
+            added = await progression_structure.store_private_achievements(
+                getattr(interaction.client, 'skill_runtime', None), interaction.guild, data)
+        except ValueError as error:
+            return await interaction.followup.send(f'❌ {error}', ephemeral=True)
+        except Exception as error:
+            logging.getLogger(__name__).warning('Private achievements not stored guild=%s error=%s', interaction.guild.id, type(error).__name__)
+            return await interaction.followup.send('❌ Progression did not accept the achievements. Nothing was stored.',
+                                                   ephemeral=True)
+        await interaction.followup.send(f"✅ Stored {len(data['achievements'])} hidden achievements and "
+                                        f"{len(data['rules'])} rules. {added} were new in Progression.", ephemeral=True)
 
 
 class ConfigurationPreviewView(Menu):
