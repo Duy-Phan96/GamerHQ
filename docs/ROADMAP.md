@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-29 · Production `1.0.0-beta.2-rc73` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-29 · Production `1.0.0-beta.2-rc74` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC74 `1.0.0-beta.2-rc74` | 2026-12-29 | Weekly electricity offer with a 10 € voucher in `#random-coupons`, posting rights for the Awin bot, pinned rules in `#counting` follow new texts again | Host-only on RC73; needs **Apply Template**; [snapshot](development/RC74_RELEASE_SNAPSHOT.md) |
 | RC73 `1.0.0-beta.2-rc73` | 2026-12-29 | Monster Hunt adventures, potions and nets; the bot joins `#counting` more often; new daily; gaming-specific deal channels; **Message** on member cards; game links on event cards; faster website answers; built but off: **Say Hi**, **Follow**, translator Skill | Translator Skill 0.1.0 new on RC72, off; needs **Apply Template**; [snapshot](development/RC73_RELEASE_SNAPSHOT.md) |
 | RC72 `1.0.0-beta.2-rc72` | 2026-12-29 | **Last Date** for recurring events; **Join** and **Apply** wait instead of failing; staff: game chats in bulk finish and stay in order; built but off: invite link per streamer, weekly team report, translator channel | Skill upgrade Event Manager 0.1.17 on RC71; [snapshot](development/RC72_RELEASE_SNAPSHOT.md) |
 | RC71 `1.0.0-beta.2-rc71` | 2026-12-28 | New applications ping the owner; event applications are sent with one click less; `#streamer-schedule` names the right weekday; staff: **Move Conversation** by right-click; website applications without membership are built but off | Host-only on RC70; [snapshot](development/RC71_RELEASE_SNAPSHOT.md) |
@@ -85,7 +86,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **Weekly electricity offer in `#random-coupons`** and access for the Awin bot (#938, checked on Staging 2026-12-29; needs **Apply Template**).
+Nothing yet; everything up to #942 is in RC74.
 
 Bot side live, open in the website and app projects: Top 100 Legends in the app.
 
@@ -319,7 +320,7 @@ Owner decisions 2026-12-25:
 - `#electricity` becomes `#random-coupons`: Awin coupons (posted by hand with **Post Now**) and the electricity offer.
 - Electricity partner is teleson; the owner is a sales partner there. The member opens the private ticket, gives the current contract, consumption and address or meter number, or asks for an appointment, and the team sends about 5 better offers.
 - GamerHQ gives a 10 € voucher (Amazon or Instant Gaming, the member chooses) after a contract, but only once GamerHQ has received the commission, about a month later.
-- Owner wish 2026-12-29: set up `#random-coupons` properly. Electricity becomes its own weekly card with a picture, and the separate Awin bot gets its posting rights there ([details](PARTNERS.md)). Built and checked on Staging 2026-12-29 (#938). The card does not name the electricity partner; the name comes up only in the private ticket (owner 2026-12-29). The Awin bot itself still has to go live in its own project.
+- Owner wish 2026-12-29: set up `#random-coupons` properly. Electricity becomes its own weekly card with a picture, and the separate Awin bot gets its posting rights there ([details](PARTNERS.md)). Built and checked on Staging 2026-12-29 (#938, #941), live with RC74. The card does not name the electricity partner; the name comes up only in the private ticket (owner 2026-12-29). The Awin bot itself still has to go live in its own project.
 - Maybe a poll "What category would you like to see in shopping?" with the existing `/community poll`.
 
 Built in #878: channels, texts, ticket questions and the Amazon bot's posting rights ([texts](PARTNERS.md)). Live with RC68, **Apply Template** ran on Production 2026-12-28. The fixed texts missing in channels with a long history followed with RC69 (#900).

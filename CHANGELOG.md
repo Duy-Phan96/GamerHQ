@@ -4,6 +4,12 @@
 
 - **Private messages by topic** (owner 2026-12-29), off by default: on the website members switch on what the bot writes to them privately: new events, giveaways, gaming news and gaming deals. News and deals come as one message a day, deals are marked as advertising, and every message links to the page where it is switched off. Nothing is posted or pinged in a channel. Administrators offer each topic under `/server manage` → **Members** → **Private Messages**, with a preview. New routes `GET` and `PUT /public/v1/me/messages`, which also switch Say Hi and Follow. Host-only, no role or channel change, no database migration, new optional setting `GAMERHQ_WEBSITE_URL`. See `docs/MEMBER_MESSAGES.md`.
 - **Monster Hunt: shorter way home** (owner 2026-12-29): after **Call Back** the hunter needs as long as it was gone, at most 30 minutes, instead of always 30. Hunters already on the way home get the shorter time too. Host-only, no **Apply Template** needed.
+
+## [1.0.0-beta.2-rc74] - 2026-12-29
+
+Host-only on the RC73 image. Contains all of `develop`. Needs **Update Server** → **Apply Template** once for the electricity card.
+
+- **Announcement for RC70 to RC74** replaces the unsent one for RC70 to RC73.
 - **Pinned rules in `#counting` follow new texts again** (found on Production 2026-12-29): the copy posted once a day looked like a second rules message, so the pin kept its old text and **Apply Template** reported an error. The copy is now removed first and posted again with the new text. Host-only, no **Apply Template** needed.
 - **Weekly electricity offer in `#random-coupons`** (owner 2026-12-29): a card with a picture, three steps and the button for a private ticket, every Sunday at 18:00 (Berlin); the old card disappears. It offers the 10 € voucher (Amazon or Instant Gaming) that GamerHQ sends once its commission has arrived, and does not name the electricity partner. The pinned text is now mainly about coupons. **Apply Template** posts the first card; day, **Post Now** and **Turn Off** are under `/server manage` → **Community Features** → **Electricity Offer**. The separate Awin coupon bot can be selected under **Integrations** → **Awin Coupons** and may then post in `#random-coupons` only. Host-only, no role change, no database migration, new optional setting `AWIN_BOT_ID`.
 
