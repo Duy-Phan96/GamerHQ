@@ -59,6 +59,16 @@ HEAD exist, except for the [member profile](#member-profile) and
 `game` and `capacity` can be `null`. `languages` holds at most two codes from
 `services/event_languages.py`, the main language first; an empty list means none is set, so show no flag.
 
+`GET /public/v1/past-events`: public sessions that ended in the last 60 days, newest first
+(`services/website_past_events.py`). Same fields as above, one entry per session, never names or IDs.
+
+- Only sessions with at least one person besides the host signed up. Who really came is not stored: `players` is the
+  number of people signed up at the end, counted as in `/public/v1/events`.
+- Cancelled sessions, private events and events someone deleted are missing. One-time events stay in the list although
+  the Event Manager retires them three days after they end.
+- `title`, `game` and `capacity` are those of that session; `languages`, `official` and `streamer` are the event's current ones.
+- `available` is `false` while the Event Manager does not run the events.
+
 `GET /public/v1/games`: games members can currently choose, sorted by name.
 
 ```json

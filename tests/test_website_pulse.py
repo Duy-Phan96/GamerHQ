@@ -152,11 +152,14 @@ def test_real_skills_store_what_the_numbers_are_counted_from(resources):  # noqa
                 await call("progression", "progression.record-activity.v1", {
                     "memberId": 60, "source": "voice", "units": 1, "windowStartAt": end - 600, "windowEndAt": end,
                     "occurredAt": end, "dedupeKey": f"voice:1:60:{end}"})
-            return await public_api.pulse(runtime, guild)
+            return await public_api.pulse(runtime, guild), await public_api.past_events(runtime, guild)
         finally:
             await runtime.close()
 
     with patch("time.time", lambda: clock.now):
-        body = asyncio.run(scenario())
+        body, past = asyncio.run(scenario())
     assert (body["voiceHours"], body["events"]) == (5, 1)
     assert body["achievements"] >= 1
+    assert past["available"] and len(past["events"]) == 1
+    session = past["events"][0]
+    assert (session["title"], session["players"], session["capacity"], session["recurring"]) == ("Chill", 2, 50, True)
