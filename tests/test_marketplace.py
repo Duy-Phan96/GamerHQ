@@ -106,6 +106,6 @@ class MarketplaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(db.get_setting(f'managed_channel_removed:{self.guild.id}:electricity'), '1')
 
     def test_exact_english_copy(self):
-        self.assertEqual(support.ELECTRICITY_TEXT, "# 🎟️ Random Coupons\n\nCoupons and vouchers from our partners. Each post says where it is valid and when it ends.\n\n## 🇩🇪 Electricity\n\nAvailable for users in Germany.\n\nLooking for a better electricity tariff?\n\nYou can compare several suitable options through our partner and decide for yourself which one works best for you.\n\nSome links are affiliate / referral links")
+        self.assertEqual(support.ELECTRICITY_TEXT, "# 🎟️ Random Coupons\n\nCoupons and vouchers from our partners. Each post says where it is valid and when it ends.\n\n⚡ **Living in Germany?** Press the button to compare electricity tariffs. You decide if you want one.\n\nSome links are affiliate / referral links")
         for term in ('haushaltscheck', 'finance', 'gas', 'kfz', 'investment', 'insurance'):
             self.assertNotIn(term, support.ELECTRICITY_TEXT.lower())

@@ -299,9 +299,9 @@ class SupportTests(unittest.IsolatedAsyncioTestCase):
         for forbidden in ('Finanzcheck','PixVerse','Instant Gaming','PayPal'):
             self.assertNotIn(forbidden,intro)
         for _,text,_ in support.support_sections():self.assertLess(len(text),2000)
-        self.assertIn('Available for users in Germany.',support.ELECTRICITY_TEXT)
-        self.assertIn('several suitable options',support.ELECTRICITY_TEXT)
-        self.assertIn('decide for yourself',support.ELECTRICITY_TEXT)
+        self.assertIn('Living in Germany?',support.ELECTRICITY_TEXT)
+        self.assertIn('compare electricity tariffs',support.ELECTRICITY_TEXT)
+        self.assertIn('You decide',support.ELECTRICITY_TEXT)
         for phrase in ('Kurs', 'Finanzberatung', 'Investments', 'garantiert', 'besten Preis'):
             self.assertNotIn(phrase, support.ELECTRICITY_TEXT)
         guide=structure.guide_text(self.guild)
@@ -449,7 +449,7 @@ class SupportTests(unittest.IsolatedAsyncioTestCase):
             if section!='household':
                 for word in ('Wenn ', 'Hier findest', 'unterstützt', 'Tipp:', 'Du kannst'):
                     self.assertNotIn(word,content)
-        self.assertIn('Available for users in Germany.',support.ELECTRICITY_TEXT)
+        self.assertIn('Living in Germany?',support.ELECTRICITY_TEXT)
 
     async def test_completed_legacy_mappings_retire_without_losing_review_identity(self):
         channel,old=self.old_germany()

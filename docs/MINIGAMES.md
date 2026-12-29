@@ -25,7 +25,7 @@ Members count up together, one number per message, as far as they get. There is 
   It never counts twice in a row, waits when nobody has counted since, and leaves
   every full thousand to a member.
 - The rules are pinned and posted again once a day (from 16:00 UTC), because a pin gets
-  overlooked. Yesterday's copy is deleted. No new post when nobody wrote since the last one.
+  overlooked. Yesterday's copy is deleted. When the text changes, the copy is removed, the pin edited and the copy posted again the same day. No new post when nobody wrote since the last one.
 - Numbers written while the bot was offline are read afterwards and count normally.
 - The public texts do not mention a gift (owner 2026-12-24). The staff note at every full
   thousand reminds the team that a surprise would fit.

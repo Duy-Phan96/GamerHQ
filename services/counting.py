@@ -351,6 +351,17 @@ async def post_rules_daily(target, now):
     return True
 
 
+async def _remove_daily_copy(target):
+    """New rules: the daily copy would count as a second rules message; it is posted again with the new text."""
+    state = load(target.guild)
+    copy = state['rules_message']
+    if not copy or str(copy) == db.get_setting(message_key(target.guild)):
+        return
+    state.update(rules_message=0, rules_day='')
+    save(target.guild, state)
+    await delete_message(target, copy)
+
+
 async def publish(guild, bot):
     """Create or edit the pinned rules; unchanged text costs no call."""
     from services.server_service import upsert_fixed_message
@@ -361,8 +372,12 @@ async def publish(guild, bot):
     digest = hashlib.sha256(content.encode()).hexdigest()
     if db.get_setting(hash_key(guild)) == digest and db.get_setting(message_key(guild)):
         return False
+    await _remove_daily_copy(target)
+    stored = db.get_setting(message_key(guild)) or ''
     await upsert_fixed_message(target, setting_key=message_key(guild), content=content, pin=True,
-                               recover_match=lambda m: (m.content or '').startswith(HEADER),
+                               # Only the pin: an older daily copy starts with the same header.
+                               recover_match=lambda m: (m.content or '').startswith(HEADER)
+                               and (m.pinned or str(m.id) == stored),
                                allowed_mentions=discord.AllowedMentions.none())
     db.set_setting(hash_key(guild), digest)
     return True

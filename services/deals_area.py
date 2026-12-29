@@ -95,13 +95,17 @@ def _unfinished(guild):
             notes.append(f'Deals: update the text in #{channel.name}')
     if amazon.diagnostics(guild)[1] == 'REPAIRABLE':
         notes.append('Deals: set the Amazon bot access')
+    if (awin := amazon.awin_diagnostics(guild)) and awin[1] == 'REPAIRABLE':
+        notes.append('Deals: set the Awin bot access')
     return notes
 
 
 def pending(guild):
     """Short preview lines for Apply Template; empty once applied."""
+    from services import electricity_offer
     from services.support_service import PARTNER_CHANNELS
     notes = [f'Deals: create #{PARTNER_CHANNELS[name]}' for name in _missing(guild)]
+    notes += electricity_offer.pending(guild)
     if done(guild):
         return notes + _unfinished(guild)
     from services.channel_adoption_service import order_plans
@@ -145,23 +149,25 @@ def _reason(exc):
 
 async def ensure(guild, changed, failed, *, actor_id=None):
     """Apply Template step. Reports problems instead of raising; safe to repeat."""
-    from services import support_service as support
-    from services.amazon_integration_service import repair
+    from services import electricity_offer, support_service as support
+    from services.amazon_integration_service import publisher, repair
+    from services.bot_group_service import member_id
     try:
         if support.resource(guild, 'partners-benefits', True) is None:
             return
         await _create_missing(guild, changed)
         if not done(guild):
             await _layout(guild, changed, actor_id)
-        for name in support.AMAZON_BOARDS:
+        for name in support.PUBLISHER_BOARDS:
             channel = support.resource(guild, name)
-            if channel is None:
+            if channel is None or (name == 'electricity' and not member_id(guild, 'awin')):
                 continue
             try:
                 await repair(channel, name)
             except Exception as exc:  # The pinned texts below must not depend on the Amazon bot.
-                log.warning('Amazon bot access not set guild=%s board=%s', guild.id, name, exc_info=True)
-                failed.append(f'[DEALS] Amazon bot access in #{channel.name}: {_reason(exc)}')
+                log.warning('Publisher bot access not set guild=%s board=%s', guild.id, name, exc_info=True)
+                failed.append(f'[DEALS] {publisher(name).title()} bot access in #{channel.name}: {_reason(exc)}')
+        await electricity_offer.ensure(guild, changed, failed)
         result = await support.sync_support_messages(guild)
         if result and result['pin_failures']:
             failed.append('[DEALS] Some posts could not be pinned. Run Apply Template again.')

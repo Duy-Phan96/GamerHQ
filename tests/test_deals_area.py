@@ -8,6 +8,7 @@ import discord
 from database import db
 from services import amazon_integration_service as amazon
 from services import deals_area as deals
+from services import electricity_offer
 from services import managed_message_service as managed
 from services import message_reconciliation as reconcile
 from services import onboarding_service as onboarding
@@ -31,6 +32,7 @@ class DealsAreaTests(unittest.IsolatedAsyncioTestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         await repair_server(self.guild, self.bot)
+        electricity_offer.save(self.guild, enabled=False)  # Has its own tests.
         for name, label in OLD.items():
             support.resource(self.guild, name).name = label
 
@@ -168,7 +170,7 @@ class DealsAreaTests(unittest.IsolatedAsyncioTestCase):
             support.resource(self.guild, name).messages.clear()
         with patch.object(amazon, 'repair', AsyncMock(side_effect=RuntimeError('Missing Permissions'))):
             failed = (await self.apply())[1]
-        self.assertEqual(len(failed), len(support.AMAZON_BOARDS))
+        self.assertEqual(len(failed), len(support.PUBLISHER_BOARDS))
         self.assertIn('Missing Permissions', failed[0])
         self.assertTrue(all(support.resource(self.guild, name).messages for name in support.AMAZON_BOARDS))
 

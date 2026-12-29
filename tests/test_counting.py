@@ -311,6 +311,73 @@ class DailyRulesTests(Base):
         self.assertFalse(await counting.post_rules_daily(self.channel, self.AFTERNOON + 60))
 
 
+class RulesUpdateTests(Base):
+    """The real fixed-message service with a pin and a daily copy (Production 2026-12-29)."""
+
+    def setUp(self):
+        super().setUp()
+        self.me = SimpleNamespace(id=BOT_ID)
+        self.guild.me, self.guild.text_channels, self.guild.channels = self.me, [], []
+        self.board = {}
+        self.add(5, 'pin', pinned=True)
+        self.add(6, 'copy')
+        db.set_setting(counting.message_key(self.guild), 5)
+        counting.save(self.guild, {**self.state(), 'rules_message': 6, 'rules_day': '2026-12-24'})
+        channel = self.channel
+
+        async def history(**_):
+            for message in list(self.board.values()):
+                yield message
+
+        async def pins(**_):
+            for message in list(self.board.values()):
+                if message.pinned:
+                    yield message
+
+        async def fetch(ident):
+            if ident not in self.board:
+                raise discord.NotFound(SimpleNamespace(status=404, reason='gone'), 'gone')
+            return self.board[ident]
+
+        def partial(ident):
+            async def delete():
+                self.board.pop(ident)
+            return SimpleNamespace(delete=delete)
+        channel.history, channel.pins, channel.fetch_message, channel.get_partial_message = history, pins, fetch, partial
+
+    def add(self, ident, line, pinned=False):
+        message = SimpleNamespace(id=ident, content=f'{counting.HEADER}\nOld rules {line}', pinned=pinned, author=self.me,
+                                  type=discord.MessageType.default, embeds=[], attachments=[], components=[],
+                                  channel=self.channel, guild=self.guild)
+
+        async def edit(*, content, **_):
+            message.content = content
+            return message
+        message.edit = edit
+        self.board[ident] = message
+
+    async def check(self):
+        self.assertTrue(await counting.publish(self.guild, self.bot))
+        self.assertEqual({ident: m.content for ident, m in self.board.items() if m.pinned}, {5: counting.intro_text(True)})
+        self.assertFalse(await counting.publish(self.guild, self.bot))
+
+    async def test_new_text_reaches_the_pin_and_the_copy_is_posted_again(self):
+        await self.check()
+        self.assertNotIn(6, self.board)
+        self.channel.last_message_id = 50
+        self.assertTrue(await counting.post_rules_daily(self.channel, DailyRulesTests.AFTERNOON))
+        self.assertEqual(self.channel.sent, [counting.intro_text(True)])
+
+    async def test_copy_that_already_has_the_new_text(self):
+        self.board[6].content = counting.intro_text(True)
+        await self.check()
+
+    async def test_forgotten_older_copy_does_not_block_the_pin(self):
+        self.add(4, 'forgotten')
+        await self.check()
+        self.assertIn(4, self.board)
+
+
 class ChannelTextTests(Base):
     async def test_rules_are_posted_once_and_follow_the_switch(self):
         with patch('services.server_service.upsert_fixed_message', AsyncMock()) as upsert:

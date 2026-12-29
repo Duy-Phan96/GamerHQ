@@ -157,18 +157,16 @@ Button: [🛒 Open Amazon](https://amzn.to/4dnxPXh).
 
 Coupons and vouchers from our partners. Each post says where it is valid and when it ends.
 
-## 🇩🇪 Electricity
-
-Available for users in Germany.
-
-Looking for a better electricity tariff?
-
-You can compare several suitable options through our partner and decide for yourself which one works best for you.
+⚡ **Living in Germany?** Press the button to compare electricity tariffs. You decide if you want one.
 
 Some links are affiliate / referral links
 ```
 
 Button: ⚡ Compare Electricity Tariffs → `ELECTRICITY_REQUEST`.
+
+**Weekly electricity offer** (owner 2026-12-29, `services/electricity_offer.py`): a card with a picture, the three steps and the same button. It is posted every Sunday at 18:00 (Berlin) and the old card is removed, so there is never more than one. **Apply Template** posts the first card once. Afterwards `/server manage` → **Community Features** → **Electricity Offer** has the day, **Post Now**, **Preview** and **Turn Off** (removes the card). It is marked as an ad and names the commission, but not the electricity partner; that name comes up only in the private ticket (owner 2026-12-29). It offers the €10 voucher (Amazon or Instant Gaming, the member chooses), which GamerHQ sends once its commission has arrived, usually about a month after the contract is signed (owner 2026-12-29). The picture is our own drawing (`tools/electricity_picture.py`).
+
+**Coupons** come from the separate Awin bot (own repository). Select it once under `/server manage` → **Community Features** → **Integrations** → **Awin Coupons**, then run **Update Server** → **Apply Template**: it may then post in `#random-coupons` only. Without this selection the next repair takes the right away again.
 
 ### gaming-deals
 

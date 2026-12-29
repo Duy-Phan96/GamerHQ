@@ -54,18 +54,14 @@ AMAZON_FEEDS = {
     'tech_deals': ('tech-deals', '# 🔧 PC Parts Deals', 'graphics cards, storage, memory and other PC parts'),
 }
 AMAZON_BOARDS = ('amazon', *(name for name, _, _ in AMAZON_FEEDS.values()))
+# Boards where one verified external bot may post: Amazon, and the Awin bot in #random-coupons.
+PUBLISHER_BOARDS = (*AMAZON_BOARDS, 'electricity')
 # The channel was #electricity until 2026-12-25; its keys and tariff ticket stay.
 ELECTRICITY_TEXT = """# 🎟️ Random Coupons
 
 Coupons and vouchers from our partners. Each post says where it is valid and when it ends.
 
-## 🇩🇪 Electricity
-
-Available for users in Germany.
-
-Looking for a better electricity tariff?
-
-You can compare several suitable options through our partner and decide for yourself which one works best for you.
+⚡ **Living in Germany?** Press the button to compare electricity tariffs. You decide if you want one.
 
 Some links are affiliate / referral links"""
 from services.instant_gaming_service import CHANNELS as INSTANT_GAMING_CHANNELS
@@ -582,7 +578,7 @@ def partner_overwrites(category):
             rights[target] = discord.PermissionOverwrite.from_pair(*value.pair())
     role = resolve(category.guild, 'gaming')
     for target in (role if role and safe(role) and role.permissions.value == 0 else None, member(category.guild, 'dealgecko'),
-                   member(category.guild, 'instant-gaming'), member(category.guild, 'amazon')):
+                   member(category.guild, 'instant-gaming'), member(category.guild, 'amazon'), member(category.guild, 'awin')):
         if target:
             value = rights.setdefault(target, discord.PermissionOverwrite())
             value.view_channel = value.read_message_history = True
@@ -615,8 +611,8 @@ async def repair_partner_permissions(guild, category, *, feed_ids=()):
         raw = db.get_setting(channel_key(guild, name))
         channel = guild.get_channel(int(raw)) if raw and raw.isdigit() else None
         if channel in guild.text_channels and channel.category_id == category.id:
-            if name in AMAZON_BOARDS:
-                continue  # Amazon publisher policy is owned by amazon_integration_service.
+            if name in PUBLISHER_BOARDS:
+                continue  # Amazon and Awin publisher policy is owned by amazon_integration_service.
             await set_read_only(channel)
 
 
@@ -671,6 +667,7 @@ async def repair_support(guild, changed):
     # syncs must not trigger unrelated member lookups or rewrite #amazon.
     from services.bot_group_service import fetch_member
     await fetch_member(guild, 'amazon')
+    await fetch_member(guild, 'awin')
     empty = SimpleNamespace(guild=guild, overwrites={}, overwrites_for=lambda target:discord.PermissionOverwrite())
     overwrites = guide_overwrites(empty)
     if partners is None:
@@ -702,7 +699,7 @@ async def repair_support(guild, changed):
                 await tracked_edit(channel, overwrites=rights, reason='GamerHQ public feed permissions')
         elif name == 'free-games':
             await repair_free_games(channel)
-        elif name in AMAZON_BOARDS:
+        elif name in PUBLISHER_BOARDS:
             from services.amazon_integration_service import repair as repair_amazon
             await repair_amazon(channel, name)
         else:
