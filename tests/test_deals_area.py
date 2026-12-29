@@ -17,6 +17,8 @@ from services.server_setup_service import repair_server
 import test_bot_organization as fixtures
 
 OLD = {'amazon': '🛒・amazon', 'ai-tools': '🤖・ai-tools', 'electricity': '🇩🇪・electricity'}
+# Names between 2026-12-25 and 2026-12-29.
+V1 = {'amazon': '🎧・pc-gear-deals', 'tech-deals': '🖥️・tech-deals', 'setup-deals': '🪑・setup-deals'}
 
 
 class DealsAreaTests(unittest.IsolatedAsyncioTestCase):
@@ -54,6 +56,23 @@ class DealsAreaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.apply(), ([], []))
         self.assertEqual(support.resource(self.guild, 'ai-tools').name, '🤖・ai-tools')
 
+    async def test_gaming_specific_names_follow_once_on_a_server_with_the_first_layout(self):
+        await self.apply()
+        db.set_setting(deals.version_key(self.guild), '1')
+        for name, label in V1.items():
+            support.resource(self.guild, name).name = label
+        support.resource(self.guild, 'ai-tools').name = '🤖・ai-tools'  # renamed back by the owner
+        ids = {name: support.resource(self.guild, name).id for name in V1}
+        self.assertEqual(sum('rename' in line for line in deals.pending(self.guild)), 3)
+        changed, failed = await self.apply()
+        self.assertEqual((len(changed), failed), (3, []))
+        for name in V1:
+            channel = support.resource(self.guild, name)
+            self.assertEqual((channel.id, channel.name), (ids[name], support.PARTNER_CHANNELS[name]))
+        self.assertEqual(support.resource(self.guild, 'ai-tools').name, '🤖・ai-tools')
+        self.assertEqual(deals.pending(self.guild), [])
+        self.assertEqual(await self.apply(), ([], []))
+
     async def test_creates_new_channels_once_unless_the_owner_removed_them(self):
         # DEALS & SHOPPING is optional: the template itself never creates these (Staging 2026-12-25).
         for name in deals.NEW_BOARDS:
@@ -62,11 +81,12 @@ class DealsAreaTests(unittest.IsolatedAsyncioTestCase):
             db.set_setting(support.channel_key(self.guild, name), '')
         db.set_setting(f'managed_channel_removed:{self.guild.id}:setup-deals', '1')
         self.assertEqual([line for line in deals.pending(self.guild) if 'create' in line],
-                         ['Deals: create #🌸・anime-deals', 'Deals: create #🖥️・tech-deals'])
+                         ['Deals: create #🌸・anime-deals', 'Deals: create #🔧・pc-parts-deals',
+                          'Deals: create #🎮・controller-deals', 'Deals: create #🖥️・monitor-deals'])
         changed, failed = await self.apply()
         self.assertEqual(failed, [])
-        self.assertEqual(sum('Created' in line for line in changed), 2)
-        for name in ('anime-deals', 'tech-deals'):
+        self.assertEqual(sum('Created' in line for line in changed), 4)
+        for name in ('anime-deals', 'tech-deals', 'controller-deals', 'monitor-deals'):
             channel = support.resource(self.guild, name)
             self.assertEqual(channel.name, support.PARTNER_CHANNELS[name])
             self.assertIs(channel.overwrites_for(self.guild.default_role).send_messages, False)
@@ -197,7 +217,7 @@ class DealsAreaTests(unittest.IsolatedAsyncioTestCase):
         managed.store(state)
         for _ in range(reconcile.SCAN_LIMIT + 1):
             await board.send(content='A deal')
-        self.assertEqual(deals.pending(self.guild), ['Deals: update the text in #🎧・pc-gear-deals'])
+        self.assertEqual(deals.pending(self.guild), ['Deals: update the text in #🎧・headset-deals'])
         self.assertEqual((await self.apply())[1], [])
         self.assertEqual(message.content, '# 🎧 Duys Text')
         self.assertEqual(deals.pending(self.guild), [])
@@ -211,7 +231,7 @@ class DealsAreaTests(unittest.IsolatedAsyncioTestCase):
         db.set_setting(support.message_key(self.guild, 'setup_deals'), '')
         with db.connect() as conn:
             conn.execute('DELETE FROM managed_message_content WHERE setting_key=?', (support.message_key(self.guild, 'setup_deals'),))
-        self.assertEqual(deals.pending(self.guild), ['Deals: post the text in #🪑・setup-deals',
+        self.assertEqual(deals.pending(self.guild), ['Deals: post the text in #🖱️・mouse-keyboard-deals',
                                                      'Deals: set the Amazon bot access'])
         self.assertEqual((await self.apply())[1], [])
         self.assertEqual(deals.pending(self.guild), [])
@@ -219,8 +239,9 @@ class DealsAreaTests(unittest.IsolatedAsyncioTestCase):
     def test_old_and_new_names_are_the_same_resource(self):
         for name, label in support.PARTNER_CHANNELS.items():
             self.assertEqual(onboarding.alias(label), name)
-        for name, label in OLD.items():
+        for name, label in (*OLD.items(), *V1.items()):
             self.assertEqual(onboarding.alias(label), name)
+        self.assertEqual(onboarding.shown_name('amazon'), 'headset-deals')
 
 
 if __name__ == '__main__':

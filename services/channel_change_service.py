@@ -135,7 +135,7 @@ def safe_rights(channel, name):
     elif name == 'free-games':
         from services.support_service import free_games_overwrites
         result = free_games_overwrites(channel)
-    elif name in ('amazon', 'anime-deals', 'tech-deals', 'setup-deals'):
+    elif name in ('amazon', 'anime-deals', 'tech-deals', 'setup-deals', 'controller-deals', 'monitor-deals'):
         from services.amazon_integration_service import channel_overwrites
         result = channel_overwrites(channel, name)
     elif name in CHANNELS:
