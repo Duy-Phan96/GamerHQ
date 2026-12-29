@@ -35,7 +35,8 @@ version). Each one waits for the same approval.
   only the current head of `main`, and only a successor of the running commit.
 - Builds on the image that is running now: `Dockerfile.host-overlay`, or
   `Dockerfile.skill-overlay` when `skill-upgrade.json` lists a version that is not
-  installed yet. Wheels are SHA-256 checked. Sources: `/var/lib/gamerhq-release/wheels`,
+  installed yet. A new Skill has the source version `null` and names its ID and entry
+  point under `newSkills`. Wheels are SHA-256 checked. Sources: `/var/lib/gamerhq-release/wheels`,
   the Staging wheel folders, the public release, then the private release with
   the token file `/etc/gamerhq-release/github-token` or the Staging one.
 - A base with more than 40 layers is flattened first.

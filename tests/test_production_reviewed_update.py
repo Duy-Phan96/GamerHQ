@@ -6,7 +6,7 @@ from tools.production_reviewed_update import compare, compose_environment, confi
 def inventory():
     return {"packages": {"gamerhq-skill-sdk": "0.3.2"},
             "entries": {key: ["synthetic", "1.0", "synthetic:factory"] for key in
-                        ("recurring-posts", "progression", "awin-affiliate", "event-manager")}}
+                        ("recurring-posts", "progression", "awin-affiliate", "translator", "event-manager")}}
 
 
 def values():
@@ -125,6 +125,43 @@ def test_reviewed_skill_upgrade_allows_exactly_the_listed_versions():
             expected_inventory(old, bad)
 
 
+NEW_SKILL = {"upgrades": {"gamerhq-skill-new": [None, "0.1.0"]},
+             "newSkills": {"gamerhq-skill-new": ["new", "new:create_skill"]}}
+
+
+def test_new_skill_is_accepted_only_as_reviewed():
+    from tools.production_release import Stop, upgrades_needed
+    from tools.production_reviewed_update import expected_inventory
+    old, new = upgrade_inventory(), upgrade_inventory()
+    new["packages"]["gamerhq-skill-new"] = "0.1.0"
+    new["entries"]["new"] = ["gamerhq-skill-new", "0.1.0", "new:create_skill"]
+    assert expected_inventory(old, NEW_SKILL) == new
+    # The release after it, with the leftover file.
+    assert expected_inventory(new, NEW_SKILL) == new
+    env = {"GAMERHQ_DB_PATH": "/app/runtime/data/gamerhq.db"}
+    with pytest.raises(ValueError, match="inventory changed"):
+        compare(old, new, env, env)
+    # Another version is already active, another entry point, or an occupied Skill ID.
+    other = upgrade_inventory()
+    other["packages"]["gamerhq-skill-new"] = "0.0.9"
+    with pytest.raises(ValueError, match="upgrade source"):
+        expected_inventory(other, NEW_SKILL)
+    with pytest.raises(ValueError, match="existing entry point"):
+        expected_inventory(old, {**NEW_SKILL, "newSkills": {"gamerhq-skill-new": ["progression", "new:create_skill"]}})
+    for new_skills in ({}, {"gamerhq-skill-new": ["new"]}, {"gamerhq-skill-other": ["new", "new:create_skill"]}):
+        with pytest.raises(ValueError, match="new Skill"):
+            expected_inventory(old, {**NEW_SKILL, "newSkills": new_skills})
+    with pytest.raises(ValueError, match="new Skill"):
+        expected_inventory(old, {**UPGRADE, "newSkills": NEW_SKILL["newSkills"]})
+    # The program installed on the server already understands a missing source version.
+    wheel = {"file": "gamerhq_skill_new-0.1.0-py3-none-any.whl", "repository": "a/b", "tag": "v0.1.0", "sha256": "0" * 64}
+    listed = {**NEW_SKILL, "wheels": [wheel]}
+    assert upgrades_needed(listed, old["packages"]) == [wheel]
+    assert upgrades_needed(listed, new["packages"]) == []
+    with pytest.raises(Stop, match="SKILL_VERSION_UNEXPECTED"):
+        upgrades_needed(listed, other["packages"])
+
+
 def test_committed_upgrade_file_matches_the_skill_lock():
     import json
     from pathlib import Path
@@ -133,8 +170,12 @@ def test_committed_upgrade_file_matches_the_skill_lock():
     lock = (root / "requirements-skills.lock").read_text()
     target = data["upgrades"]["gamerhq-skill-xp-progression"][1]
     assert f"gamerhq_skill_xp_progression-{target}-py3-none-any.whl" in lock
+    from hosts.gamerhq.skill_packages import BUNDLED_SKILL_IDS
+    from tools.production_reviewed_update import configured
+    # The release check must expect exactly the Skills the bot loads by itself.
+    assert configured({}) == BUNDLED_SKILL_IDS
     for wheel in data["wheels"]:
         name, version = wheel["file"].split("-")[:2]
         assert data["upgrades"][name.replace("_", "-")][1] == version
-        if name == "gamerhq_skill_xp_progression":
+        if name in ("gamerhq_skill_xp_progression", "gamerhq_skill_translator"):
             assert "sha256=" + wheel["sha256"] in lock
