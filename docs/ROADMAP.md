@@ -123,7 +123,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | **Live notices for streamers** (owner 2026-12-29): a post when a GamerHQ streamer goes live, by our own bot or Streamcord | — | Planned; Twitch notices already exist in the bot, switched off | [Notes](#streamer-links-and-live-notices). Test on Staging first, **ask the owner** before turning it on in Production |
 | Later | **Where members come from** (owner 2026-12-29): region as an onboarding question and on the member card | — | Planned, not started | [Notes](#where-members-come-from) |
 | Next | **More hobbies** (owner 2026-12-29): extend the hobby list, for example with pets and memes | — | Planned, not started | [Notes](#more-hobbies-and-hobby-text-channels) |
-| Later | **Hobby text channels** (owner 2026-12-29: to be considered): simple text channels next to or instead of the `#hobbies` forum | — | Idea, **ask owner first** | [Notes](#more-hobbies-and-hobby-text-channels) |
+| Next | **Hobby text channels** (owner 2026-12-29): `#pets`, `#food` and `#memes-and-clips` next to the `#hobbies` forum | — | Planned, not started | [Notes](#more-hobbies-and-hobby-text-channels) |
 | Next | **Self-Test tries real paths on Staging** (stage 2, owner goal 2026-12-16: little manual testing): a private test event is created, edited and deleted after each deploy | [details](development/STAGING_SELFTEST.md) | In develop, running on Staging since 2026-12-28 | XP, Say Thanks and membercards stay out because they leave traces |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
@@ -369,7 +369,7 @@ Owner 2026-12-29, after another server with a text channel per topic (photos, fo
 
 - Already in the hobby roles and as `#hobbies` tags: Movies & TV, Anime & Manga, Music, Tech & Coding, Sports & Fitness, Food & Cooking, Travel, Books, Art & Creativity, Photography.
 - **Hobby list:** proposal to add Pets, Memes, and Clips & Screenshots. Role and forum tag belong together, and the tags of the existing forum have to be added too (the bot sets tags only when it creates a forum). New roles: Staging check with **Apply Template** first.
-- **Text channels** (owner decides whether and which): quick pictures fit a text channel better than a forum, where every picture needs its own titled post. Proposal: start with three (`#pets`, `#food`, `#memes-and-clips`), keep `#hobbies` for longer topics, and add more only when they are used. Ten channels at once would look empty on a young server.
+- **Text channels** (owner decision 2026-12-29): start with three, `#pets`, `#food` and `#memes-and-clips`. Quick pictures fit a text channel better than a forum, where every picture needs its own titled post. Keep `#hobbies` for longer topics, and add more only when they are used. New channels: Staging check with **Apply Template** first, and update `#guide`.
 
 ## Streamer guide and streamer welcome
 
