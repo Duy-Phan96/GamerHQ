@@ -125,7 +125,9 @@ An example of the current managed layout, with decorative channel prefixes omitt
 🎥 STREAMERS
 ├─ streamer-schedule
 ├─ streamer-cards
+├─ streamer-clips (streamers post, everyone reads)
 ├─ streamer-guide (streamers only)
+├─ streamer-setup (streamers only)
 ├─ streamer-lounge (forum, streamers only)
 ├─ Streamer Lounge (voice, streamers only)
 └─ Create Streamer Voice (streamers only)
