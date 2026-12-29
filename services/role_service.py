@@ -16,11 +16,14 @@ _preference_locks = {}
 _role_sync_locks = {}
 
 
+def _harmless(role, guild):
+    return bool(role and role_below_host(role, guild.me) and
+                role.permissions.value == 0 and guild.me.guild_permissions.manage_roles)
+
+
 def assignable(role, guild):
     from services.staff_access import key
-    return bool(role and role_below_host(role, guild.me) and
-                role.permissions.value == 0 and guild.me.guild_permissions.manage_roles
-                and db.get_setting(key(guild)) != str(role.id))
+    return _harmless(role, guild) and db.get_setting(key(guild)) != str(role.id)
 
 
 def game_role(guild, game_id, expected_role_id, *, selectable_only=True):
@@ -107,6 +110,26 @@ def preference_role(guild, kind, key):
     if kind == 'lfg' and any(g.get('role_id') == role.id for g in db.get_all_games(active_only=False)):
         raise ValueError('The notification mapping points to a game-access role; staff must repair it.')
     return role
+
+
+def preference_roles(guild):
+    """Every profile option that can be chosen right now, by key.
+
+    The same checks as ``preference_role(guild, 'base', key)``, but the stored roles and
+    games are read once for all options; unusable options are left out.
+    """
+    from services.staff_access import key as staff_key
+    managed = db.get_managed_roles()
+    mapped = {r['role_key']: int(r['role_id']) for r in managed if r['role_kind'] == 'base'}
+    taken = {int(r['role_id']) for r in managed if r['role_kind'] == 'lfg'}
+    taken.update(g['role_id'] for g in db.get_all_games(active_only=False) if g['role_id'])
+    staff = db.get_setting(staff_key(guild))
+    found = {}
+    for key in _expected_base_keys() & mapped.keys():
+        role = guild.get_role(mapped[key])
+        if _harmless(role, guild) and staff != str(role.id) and role.id not in taken:
+            found[key] = role
+    return found
 
 
 @measured('role_service_toggle_preference')

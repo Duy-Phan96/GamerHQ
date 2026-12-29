@@ -78,17 +78,11 @@ def _chat_link(guild, member, game):
 
 async def read(guild, member, body):
     held = {role.id for role in member.roles}
-    groups = []
-    for ident, group, single in GROUPS:
-        options = []
-        for option in role_service.ROLE_GROUPS[group]:
-            try:
-                role = role_service.preference_role(guild, "base", option.key)
-            except ValueError:
-                continue  # Not set up on this server: the member cannot choose it in Discord either.
-            options.append({"key": option.key, "label": option.label, "emoji": option.emoji,
-                            "selected": role.id in held})
-        groups.append({"id": ident, "single": single, "options": options})
+    # Without the options that are not set up on this server: the member cannot choose them in Discord either.
+    usable = role_service.preference_roles(guild)
+    groups = [{"id": ident, "single": single, "options": [
+        {"key": option.key, "label": option.label, "emoji": option.emoji, "selected": usable[option.key].id in held}
+        for option in role_service.ROLE_GROUPS[group] if option.key in usable]} for ident, group, single in GROUPS]
     record = store.get(guild.id, member.id)
     if record is None or record["membership_epoch"] != directory.membership_epoch(member):
         record = dict.fromkeys(store.LIMITS, "")
