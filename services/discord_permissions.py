@@ -38,6 +38,8 @@ RECOMMENDED_FEATURE_PERMISSIONS = {
     'Community forums (pin welcome posts)': ('manage_threads',),
     # Owner choice 2026-12-21: public events also appear in Discord's own event list.
     'Discord server events (event list)': ('manage_events',),
+    # Owner wish 2026-12-29: the locked event voice says how to get in.
+    'Event voice hint (channel status)': ('set_voice_channel_status',),
 }
 RECOMMENDED_INSTALL = tuple(dict.fromkeys(flag for required in RECOMMENDED_FEATURE_PERMISSIONS.values()
                                           for flag in required if flag not in CORE_INSTALL))
@@ -51,6 +53,7 @@ LABELS = {
     'send_messages_in_threads': 'Send Messages in Threads', 'create_public_threads': 'Create Public Threads',
     'create_private_threads': 'Create Private Threads',
     'create_events': 'Create Events', 'manage_events': 'Manage Events',
+    'set_voice_channel_status': 'Set Voice Channel Status',
     'connect': 'Connect', 'speak': 'Speak', 'move_members': 'Move Members',
     'manage_messages': 'Manage Messages', 'manage_threads': 'Manage Threads',
     'manage_guild': 'Manage Server',

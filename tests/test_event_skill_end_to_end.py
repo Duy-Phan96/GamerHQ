@@ -301,6 +301,11 @@ def test_installed_event_scoped_voice_runtime_uses_one_owned_room_without_occurr
             assert first["resourceKey"] == again["resourceKey"] == "voice:" + created["id"]
             assert first["channelId"] == again["channelId"] == "300"
             guild.create_voice_channel.assert_awaited_once()
+            # services/event_voice_access.is_public reads exactly this stored shape.
+            with db.connect() as conn:
+                stored = json.loads(conn.execute("SELECT value_json FROM skill_storage WHERE skill_id='event-manager' "
+                    "AND storage_key=?", ("event.v2:" + created["id"],)).fetchone()[0])
+            assert (stored["status"], stored["config"]["visibility"]) == ("active", "private")
             assert guild.create_voice_channel.await_args.args[0] == "Future Raid"
             assert (await call("get", {"eventId": created["id"]}))["history"] == history
             assert len(resources.messages) == 1

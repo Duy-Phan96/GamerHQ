@@ -14,7 +14,7 @@ import secrets
 import time
 
 import discord
-from services import channel_inventory, event_chat_topic
+from services import channel_inventory, event_chat_topic, event_voice_access
 
 from database import db, tenants
 from skill_runtime.contracts.errors import CapabilityUnavailableError, InvalidHostOperationError, TransientHostError
@@ -135,13 +135,12 @@ def event_voice_identity(channel, member, *, guild_id, key):
     try:
         state = json.loads(rows[0][2])
         policy = json.loads(db.get_setting(f"skill_resources:{guild_id}:event-manager") or "{}")
-        parent = int(policy.get("voiceCategoryId") or policy["categoryId"])
-        if (channel.category_id != parent or any(state.get(flag) for flag in
-                ("creating", "retiring", "synchronizationPending")) or str(member.id) not in state["members"]):
+        if (channel.category_id not in event_voice_access.parent_ids(channel.guild, policy)
+                or any(state.get(flag) for flag in ("creating", "retiring", "synchronizationPending")) or str(member.id) not in state["members"]):
             return False
         overwrite = channel.overwrites_for(member)
         rights = channel.permissions_for(member)
-        return (channel.overwrites_for(channel.guild.default_role).view_channel is False
+        return (event_voice_access.closed_to_everyone(channel.overwrites_for(channel.guild.default_role))
                 and overwrite.view_channel is True and overwrite.connect is True
                 and rights.view_channel is True and rights.connect is True)
     except (KeyError, TypeError, ValueError):
@@ -167,7 +166,7 @@ def event_voice_departure_identity(channel, *, guild_id):
         grace = state.get("joinGraceUntil", 0)
         if (state.get("channelId") != channel.id or not state.get("marker")
                 or state.get("reserved") is not True or type(grace) is not int
-                or channel.category_id != int(policy.get("voiceCategoryId") or policy["categoryId"])
+                or channel.category_id not in event_voice_access.parent_ids(channel.guild, policy)
                 or any(state.get(flag) for flag in ("creating", "retiring", "synchronizationPending", "retainLegacy"))):
             return None
         return match[1], grace
@@ -331,13 +330,19 @@ class GamerHQManagedResources:
     def _policy(self, *, voice=False):
         tenants.require_guild(self.guild.id)
         self.permissions.require("discord.resources.manage")
-        parent = self.guild.get_channel(int((self.policy.get("voiceCategoryId") if voice else None) or self.policy.get("categoryId") or 0))
+        parent = self.guild.get_channel(next(iter(self._voice_parents()), 0) if voice
+                                        else int(self.policy.get("categoryId") or 0))
         if not isinstance(parent, discord.CategoryChannel) or parent.guild.id != self.guild.id:
             raise CapabilityUnavailableError("Managed resource category must be configured by the Host.")
         rights = parent.permissions_for(self.guild.me)
         if not rights.manage_channels or not rights.view_channel or (not voice and (not rights.send_messages or not rights.read_message_history)):
             raise CapabilityUnavailableError("Host bot lacks the managed category permissions required by this capability.")
         return parent
+
+    def _voice_parents(self):
+        if self.skill_id == event_voice_access.SKILL:
+            return event_voice_access.parent_ids(self.guild, self.policy)
+        return tuple(int(raw) for raw in (self.policy.get("voiceCategoryId") or self.policy.get("categoryId"),) if raw)
 
     async def health(self):
         parent = self._policy()
@@ -473,7 +478,8 @@ class GamerHQManagedResources:
         if owned:
             channel = owned[0]
             expected = discord.TextChannel if kind == "text" else discord.VoiceChannel
-            if not isinstance(channel, expected) or channel.guild.id != self.guild.id or channel.category_id != parent.id:
+            parents = (parent.id,) if kind == "text" else self._voice_parents()
+            if not isinstance(channel, expected) or channel.guild.id != self.guild.id or channel.category_id not in parents:
                 raise InvalidHostOperationError("Stored resource ownership or parent changed; manual review required.")
             if (kind == "text" and channel.topic != state["marker"] and not (
                     self.skill_id == "event-manager" and event_chat_topic.owned(channel.topic, state["marker"]))):
@@ -488,6 +494,8 @@ class GamerHQManagedResources:
                 raise InvalidHostOperationError("Legacy or retiring voice identity requires Host review.")
             # Original ACL snapshots belong to the previous channel only.
             state["members"] = {}
+            state.pop("hint", None)
+            state.pop("open", None)
         if kind == "text" and self.skill_id == "event-manager" and state.get("channelId"):
             raise InvalidHostOperationError("The previously bound event channel is missing; Host review required.")
         if (channels.total_count >= 500 or
@@ -690,6 +698,16 @@ class GamerHQManagedResources:
                     await self._revoke(channel, member_id, view=("view_channel", original[0]),
                                        speak=("connect", original[1]), reason="Voice participant removed")
                     del state["members"][member_id]
+            shared = self.voice_on_demand and not state.get("retainLegacy")
+            public = shared and event_voice_access.is_public(self.guild.id, key)
+            if public:
+                state["open"] = True
+                save()  # remembered first, so an interrupted change is still undone later
+                await event_voice_access.show_locked(self.guild, channel)
+            elif shared and state.get("open"):
+                await event_voice_access.hide(self.guild, channel)
+                state.pop("open")
+                save()
             for member_id, member in requested.items():
                 overwrite = channel.overwrites_for(member)
                 state["members"].setdefault(member_id, [overwrite.view_channel, overwrite.connect])
@@ -698,6 +716,8 @@ class GamerHQManagedResources:
                 await channel.set_permissions(member, overwrite=overwrite, reason="Voice participants reconciled")
             if self.voice_on_demand and not state.get("retainLegacy") and channel.name != name:
                 await channel.edit(name=name, reason="Managed event voice name")
+            if public:
+                await event_voice_access.show_hint(self.guild, channel, state)
             state["synchronizationPending"] = False
             save()
             if explicit_join and self.voice_observations is not None:
@@ -728,7 +748,8 @@ class GamerHQManagedResources:
                 state["reserved"] = False
                 save()
                 return True
-            if not isinstance(channel, discord.VoiceChannel) or channel.guild.id != self.guild.id or channel.category_id != parent.id:
+            if (not isinstance(channel, discord.VoiceChannel) or channel.guild.id != self.guild.id
+                    or channel.category_id not in self._voice_parents()):
                 raise InvalidHostOperationError("Voice resource ownership changed.")
             if state.get("retainLegacy"):
                 # Existing customer channels need separately approved cleanup.
