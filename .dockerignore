@@ -36,6 +36,7 @@
 !data/faq/*.md
 !data/support/
 !data/support/*.json
+!data/support/*.webp
 !data/monsters/
 !data/monsters/*.webp
 !data/coin_and_dice/

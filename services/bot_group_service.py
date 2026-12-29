@@ -11,7 +11,7 @@ GROUPS = {'music': ('🎵 Music Bots', ('jockie', 'pancake')),
           'gaming': ('🤖 Gaming Bots', ('instant-gaming', 'dealgecko'))}
 CONFIG = {'jockie': 'JOCKIE_MUSIC_BOT_ID', 'pancake': 'PANCAKE_BOT_ID',
           'instant-gaming': 'INSTANT_GAMING_BOT_ID', 'dealgecko': 'DEALGECKO_BOT_ID',
-          'amazon': 'AMAZON_BOT_ID'}
+          'amazon': 'AMAZON_BOT_ID', 'awin': 'AWIN_BOT_ID'}
 # Member-list colours (owner wish 2026-12-16); only set where no colour was chosen.
 COLOURS = {'music': 0x1ABC9C, 'gaming': 0x607D8B, 'staff': 0xE91E63, 'moderator': 0x2ECC71,
            'server': 0x95A5A6}
@@ -20,7 +20,7 @@ COLOURS = {'music': 0x1ABC9C, 'gaming': 0x607D8B, 'staff': 0xE91E63, 'moderator'
 SERVER_BOTS = '🛠️ Server Bots'
 _locks = {}
 LABELS = {'jockie': 'Jockie Music', 'pancake': 'Pancake', 'instant-gaming': 'Instant Gaming',
-          'dealgecko': 'DealGecko', 'amazon': 'Amazon Affiliate'}
+          'dealgecko': 'DealGecko', 'amazon': 'Amazon Affiliate', 'awin': 'Awin Coupons'}
 _members = {}
 _assigned = {}
 
@@ -268,6 +268,9 @@ def diagnostics(guild):
     rows.append(('Amazon Affiliate → Marketplace', 'PASS' if amazon else 'WARN',
                  'Exact user-ID assignment checked; posting rights are scoped to #amazon.'
                  if amazon else 'Optional bot absent or unconfigured; select it in /server manage → Community Features → Integrations.'))
+    if member(guild, 'awin'):
+        rows.append(('Awin Coupons → Marketplace', 'PASS',
+                     'Exact user-ID assignment checked; posting rights are scoped to #random-coupons.'))
     # A display-name match is only a recommendation, never identity/permission authority.
     if any(getattr(m, 'bot', False) and alias(m.name) in {'carl-bot', 'carlbot'} for m in getattr(guild, 'members', [])):
         rows.append(('Carl-bot', 'WARN', 'Carl-bot still installed; no code dependency found. Review live use, then remove manually.'))
