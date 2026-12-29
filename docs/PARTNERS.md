@@ -12,16 +12,18 @@
 ├─ 🔥・gaming-deals
 ├─ 🎁・free-games
 ├─ 🌸・anime-deals
-├─ 🎧・pc-gear-deals
-├─ 🖥️・tech-deals
-├─ 🪑・setup-deals
+├─ 🎧・headset-deals
+├─ 🖱️・mouse-keyboard-deals
+├─ 🎮・controller-deals
+├─ 🖥️・monitor-deals
+├─ 🔧・pc-parts-deals
 ├─ 🤖・ai-news
 └─ 🎟️・random-coupons
 ```
 
-Ten canonical messages across the overview and nine partner channels, all in English. The electricity offer in Random Coupons is for users in Germany.
+Twelve canonical messages across the overview and eleven partner channels, all in English. The electricity offer in Random Coupons is for users in Germany.
 
-Owner decision 2026-12-25: no `#amazon` channel; Amazon offers are posted by topic. `#pc-gear-deals`, `#ai-news` and `#random-coupons` are the renamed `#amazon`, `#ai-tools` and `#electricity`. IDs, history and the stored keys (`amazon`, `ai-tools`, `electricity`) stay; **Apply Template** renames and sorts them once (`services/deals_area.py`). Members can view/read/use buttons but cannot post or create threads. Staff and GamerHQ retain their existing access. The optional configured external Instant Gaming bot can post in gaming-deals; see [external setup](INSTANT_GAMING.md).
+Owner decision 2026-12-25: no `#amazon` channel; Amazon offers are posted by topic. `#pc-gear-deals`, `#ai-news` and `#random-coupons` are the renamed `#amazon`, `#ai-tools` and `#electricity`. IDs, history and the stored keys (`amazon`, `ai-tools`, `electricity`) stay; **Apply Template** renames and sorts them once (`services/deals_area.py`). Owner decision 2026-12-29: gaming-specific names. `#pc-gear-deals` becomes `#headset-deals`, `#setup-deals` becomes `#mouse-keyboard-deals`, `#tech-deals` becomes `#pc-parts-deals`; keys stay (`amazon`, `setup-deals`, `tech-deals`), again once per server. `#controller-deals` and `#monitor-deals` are new. Members can view/read/use buttons but cannot post or create threads. Staff and GamerHQ retain their existing access. The optional configured external Instant Gaming bot can post in gaming-deals; see [external setup](INSTANT_GAMING.md).
 
 ## Owner rollout and migration
 
@@ -63,9 +65,11 @@ Explore the offers below and choose what is useful to you.
 - 🔥 <gaming-deals channel mention> — Gaming Deals
 - 🎁 <free-games channel mention> — Free Games
 - 🌸 <anime-deals channel mention> — Anime Deals
-- 🎧 <amazon channel mention> — PC Gear Deals
-- 🖥️ <tech-deals channel mention> — Tech Deals
-- 🪑 <setup-deals channel mention> — Setup Deals
+- 🎧 <amazon channel mention> — Headset Deals
+- 🖱️ <setup-deals channel mention> — Mouse & Keyboard Deals
+- 🎮 <controller-deals channel mention> — Controller Deals
+- 🖥️ <monitor-deals channel mention> — Monitor Deals
+- 🔧 <tech-deals channel mention> — PC Parts Deals
 - 🤖 <ai-tools channel mention> — AI News
 - 🎟️ <electricity channel mention> — Random Coupons
 
@@ -74,12 +78,12 @@ Some links may be affiliate or referral links.
 
 The existing pin is updated in place. No new payment link or duplicate pin is created.
 
-### pc-gear-deals (key `amazon`)
+### headset-deals (key `amazon`)
 
 ```text
-# 🎧 PC Gear Deals
+# 🎧 Headset Deals
 
-Amazon offers for headsets, mice, keyboards, controllers and more.
+Amazon offers for gaming headsets, microphones and more.
 
 Affiliate / referral link
 ```
@@ -98,24 +102,48 @@ Affiliate / referral link
 
 Button: [🛒 Open Amazon](https://amzn.to/4dnxPXh).
 
-### tech-deals
+### pc-parts-deals (key `tech-deals`)
 
 ```text
-# 🖥️ Tech Deals
+# 🔧 PC Parts Deals
 
-Amazon offers for PC parts, monitors, storage and more.
+Amazon offers for graphics cards, storage, memory and other PC parts.
 
 Affiliate / referral link
 ```
 
 Button: [🛒 Open Amazon](https://amzn.to/4dnxPXh).
 
-### setup-deals
+### mouse-keyboard-deals (key `setup-deals`)
 
 ```text
-# 🪑 Setup Deals
+# 🖱️ Mouse & Keyboard Deals
 
-Amazon offers for chairs, desks, lights and more.
+Amazon offers for gaming mice, keyboards and mouse pads.
+
+Affiliate / referral link
+```
+
+Button: [🛒 Open Amazon](https://amzn.to/4dnxPXh).
+
+### controller-deals
+
+```text
+# 🎮 Controller Deals
+
+Amazon offers for controllers, racing wheels and joysticks.
+
+Affiliate / referral link
+```
+
+Button: [🛒 Open Amazon](https://amzn.to/4dnxPXh).
+
+### monitor-deals
+
+```text
+# 🖥️ Monitor Deals
+
+Amazon offers for gaming monitors and monitor arms.
 
 Affiliate / referral link
 ```
