@@ -208,6 +208,21 @@ class SetupTests(unittest.IsolatedAsyncioTestCase):
         await modal.on_submit(self.interaction())
         self.assertEqual(area.load_setup(1, 8)[0]['times'], [{'days': [2], 'start': '20:00', 'end': None}])
 
+    async def test_one_wrong_link_keeps_the_others(self):
+        modal = setup.LinksModal(area.load_setup(1, 8)[0], ['youtube', 'tiktok'])
+        modal.fields['youtube'].component._value = 'https://example.com/bad'
+        modal.fields['tiktok'].component._value = '@dave'
+        asked = self.interaction()
+        await modal.on_submit(asked)
+        shown = texts(asked.edit_original_response.await_args.kwargs['view'])
+        self.assertIn('Saved', shown)
+        self.assertIn('not a YouTube link', shown)
+        self.assertEqual(area.load_setup(1, 8)[0]['links'], {'tiktok': 'https://www.tiktok.com/@dave'})
+        modal.fields['tiktok'].component._value = '@dave'
+        asked = self.interaction()
+        await modal.on_submit(asked)
+        self.assertNotIn('Saved', texts(asked.edit_original_response.await_args.kwargs['view']))
+
     async def test_clips_need_the_streamers_own_choice(self):
         self.assertFalse(area.load_setup(1, 8)[0]['clips'])
         for allowed in (True, False):

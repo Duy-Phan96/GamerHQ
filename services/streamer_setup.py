@@ -36,7 +36,7 @@ STEPS = {
 
 def entry_text():
     return (f'{HEADER}\nShow the community who you are and when you are live. Go through the steps in any order. '
-            'Only you see what you enter until you press **Publish Card**.')
+            'Only you see what you enter until you press **Publish Card**. After that, changes show right away.')
 
 
 def is_entry(message):
@@ -55,8 +55,10 @@ async def open_page(interaction, page='home'):
                                             allowed_mentions=discord.AllowedMentions.none())
 
 
-async def commit(interaction, change, page, *, fresh=False, saved='✅ Saved.', typed=None, state=None):
-    """Save one step and show the page again. ``fresh``: there is no private page yet, so open one."""
+async def commit(interaction, change, page, *, fresh=False, saved='✅ Saved.', typed=None, state=None, problems=()):
+    """Save one step and show the page again. ``fresh``: there is no private page yet, so open one.
+
+    ``problems``: what ``change`` had to skip while it kept the rest."""
     if fresh:
         await interaction.response.defer(ephemeral=True, thinking=True)
     else:
@@ -65,11 +67,12 @@ async def commit(interaction, change, page, *, fresh=False, saved='✅ Saved.', 
     try:
         published = await area.change_card(guild, member, change)
         note, typed = saved + (' Your card is updated.' if published else ''), None
+        note += ''.join(f'\n⚠️ {text}' for text in problems)
     except discord.HTTPException as error:
         log.warning('Streamer card not updated guild=%s (%s)', guild.id, type(error).__name__)
         note = '⚠️ Discord did not accept the change. Please try again.'
     except (ValueError, PermissionError, ServerMessageError) as error:
-        note = f'⚠️ {str(error)[:300]}'
+        note = f'⚠️ {str(error)[:900]}'
     await interaction.edit_original_response(view=Panel(guild, member, page, note=note, typed=typed, **(state or {})),
                                              allowed_mentions=discord.AllowedMentions.none())
 
@@ -94,13 +97,24 @@ class LinksModal(ui.Modal, title='Your Links'):
             self.add_item(self.fields[key])
 
     async def on_submit(self, interaction):
+        problems = []
+
         def change(data):
+            # One wrong link must not throw away the others.
+            problems.clear()
+            before = dict(data['links'])
             for key, field in self.fields.items():
-                if value := (field.component.value or '').strip():
-                    data['links'][key] = profile.parse_link(key, value)
-                else:
-                    data['links'].pop(key, None)
-        await commit(interaction, change, 'links')
+                value = (field.component.value or '').strip()
+                try:
+                    if value:
+                        data['links'][key] = profile.parse_link(key, value)
+                    else:
+                        data['links'].pop(key, None)
+                except ValueError as error:
+                    problems.append(str(error)[:300])
+            if problems and data['links'] == before:
+                raise ValueError('\n⚠️ '.join(problems))
+        await commit(interaction, change, 'links', problems=problems)
 
 
 class BioModal(ui.Modal, title='Your Bio'):
@@ -327,7 +341,7 @@ class Panel(ui.LayoutView):
             await area.publish_card(interaction.guild, interaction.user)
             note = '✅ Your card is live.'
         except ERRORS as error:
-            note = f'⚠️ {str(error)[:300]}'
+            note = f'⚠️ {str(error)[:900]}'
         await interaction.edit_original_response(view=Panel(interaction.guild, interaction.user, note=note),
                                                  allowed_mentions=discord.AllowedMentions.none())
 

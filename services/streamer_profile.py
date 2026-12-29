@@ -281,7 +281,7 @@ def times_lines(data):
 
 def live_line(live):
     line = f'<t:{live["at"]}:f>' + (f' – <t:{live["end"]}:t>' if live.get('end') else '') + f' · <t:{live["at"]}:R>'
-    return line + (f'\n**{clean(live["title"])}**' if live.get('title') else '')
+    return line + (f'\n↳ **{clean(live["title"])}**' if live.get('title') else '')
 
 
 def render(member, data, now=None):
