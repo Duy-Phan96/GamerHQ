@@ -24,11 +24,18 @@ SKILLS = {
     "gamerhq-skill-recurring-posts": "1.2.3",
     "gamerhq-skill-xp-progression": "0.8.0",
     "gamerhq-skill-awin-affiliate": "0.9.3",
+    "gamerhq-skill-translator": "0.1.0",
 }
-# Only this reviewed release wheel is admitted by the RC25 public image gate.
-PROGRESSION_WHEEL_URL = "https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.8.0/gamerhq_skill_xp_progression-0.8.0-py3-none-any.whl"
-PROGRESSION_WHEEL_SHA256 = "8b09dad3b0f40a087cc81f54820ca450f10f6d78758d993bd2482bfebcf9a448"
-PROGRESSION_WHEEL_PIN = f"gamerhq-skill-xp-progression @ {PROGRESSION_WHEEL_URL}#sha256={PROGRESSION_WHEEL_SHA256}"
+# Only these reviewed release wheels are admitted by the public image gate: URL and SHA-256.
+WHEELS = {
+    "gamerhq-skill-xp-progression": (
+        "https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.8.0/gamerhq_skill_xp_progression-0.8.0-py3-none-any.whl",
+        "8b09dad3b0f40a087cc81f54820ca450f10f6d78758d993bd2482bfebcf9a448"),
+    "gamerhq-skill-translator": (
+        "https://github.com/Duy-Phan96/gamerhq-skill-translator/releases/download/v0.1.0/gamerhq_skill_translator-0.1.0-py3-none-any.whl",
+        "6950bbe30f6afbb3aec4bceea096cc10390bb68bd719239740d4086926677c35"),
+}
+WHEEL_PINS = {f"{name} @ {url}#sha256={digest}": name for name, (url, digest) in WHEELS.items()}
 PROBE = """
 from importlib.metadata import distribution
 from pathlib import Path
@@ -84,14 +91,15 @@ def locked_packages(source):
         line = line.strip()
         if not line or line.startswith("#"):
             continue
-        if line == PROGRESSION_WHEEL_PIN:
-            if "gamerhq-skill-xp-progression" in urls:
+        if line in WHEEL_PINS:
+            name = WHEEL_PINS[line]
+            if name in urls:
                 raise ValueError("Unexpected external Skill lock entry.")
-            urls["gamerhq-skill-xp-progression"] = PROGRESSION_WHEEL_URL
+            urls[name] = WHEELS[name][0]
             continue
         match = re.fullmatch(r"([a-z0-9-]+) @ (https://github\.com/Duy-Phan96/([a-z0-9-]+)/archive/[0-9a-f]{40}\.zip)", line)
         if (not match or match[1] != match[3] or match[1] not in SKILLS or match[1] in urls
-                or match[1] == "gamerhq-skill-xp-progression"):
+                or match[1] in WHEELS):
             raise ValueError("Unexpected external Skill lock entry.")
         urls[match[1]] = match[2]
     if set(urls) != set(SKILLS):
@@ -177,7 +185,7 @@ def qualify(commit, base, *, output, image_archive=None):
         run(probe + ["-I", "-B", "-m", "pip", "check"])
         inventory = json.loads(run(probe + ["-I", "-B", "-c", PROBE,
             json.dumps({"commit": commit, "versions": versions, "urls": urls, "locks": locks,
-                        "wheelHashes": {"gamerhq-skill-xp-progression": PROGRESSION_WHEEL_SHA256}})]))
+                        "wheelHashes": {name: digest for name, (_, digest) in WHEELS.items()}})]))
         if set(inventory) != set(versions):
             raise ValueError("Package inventory incomplete.")
         proof = {"state": "PUBLIC_HOST_BASE_QUALIFIED", "commit": commit, "base": base,

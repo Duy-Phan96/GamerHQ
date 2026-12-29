@@ -26,7 +26,7 @@ class ExternalSkillHostLoadingTests(unittest.TestCase):
         self.assertIn("awin-affiliate", BUNDLED_SKILL_IDS)
         self.assertEqual(
             configured_skill_ids(("recurring-posts", "other-skill")),
-            ("recurring-posts", "progression", "awin-affiliate", "other-skill"),
+            ("recurring-posts", "progression", "awin-affiliate", "translator", "other-skill"),
         )
 
     def test_one_broken_package_does_not_block_healthy_package(self):

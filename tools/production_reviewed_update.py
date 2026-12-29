@@ -2,8 +2,9 @@
 
 Skill versions may only change as listed in the reviewed
 ``deploy/production/skill-upgrade.json`` of the approved main commit (exact
-from → to versions, no new or removed Skills, same entry points). Without that
-file the update is Host-only. The owner supplies a previously qualified image ID.
+from → to versions, no removed Skills, same entry points). A new Skill has the
+source version ``null`` and names its entry point under ``newSkills``. Without
+that file the update is Host-only. The owner supplies a previously qualified image ID.
 """
 import json
 import re
@@ -38,7 +39,7 @@ def configured(values):
     ids = tuple(part.strip() for part in raw.split(",") if part.strip())
     if len(set(ids)) != len(ids) or any(not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", part) for part in ids):
         raise ValueError("Invalid external Skill configuration.")
-    return tuple(dict.fromkeys(("recurring-posts", "progression", "awin-affiliate", *ids)))
+    return tuple(dict.fromkeys(("recurring-posts", "progression", "awin-affiliate", "translator", *ids)))
 
 
 def compose_environment(config):
@@ -65,12 +66,19 @@ def expected_inventory(old, upgrade):
     upgrades = upgrade.get("upgrades") if isinstance(upgrade, dict) else None
     if not isinstance(upgrades, dict) or not upgrades:
         raise ValueError("Invalid reviewed Skill upgrade.")
+    new_skills = upgrade.get("newSkills", {})
+    added = {name for name, versions in upgrades.items() if isinstance(versions, list) and versions[:1] == [None]}
+    if (not isinstance(new_skills, dict) or set(new_skills) != added
+            or any(not isinstance(entry, list) or len(entry) != 2 or not all(isinstance(v, str) and v for v in entry)
+                   for entry in new_skills.values())):
+        raise ValueError("Invalid reviewed new Skill.")
     packages = dict(old["packages"])
     changed = {}
     for name, versions in upgrades.items():
         if (not isinstance(name, str) or not name.startswith("gamerhq-skill-")
                 or not isinstance(versions, list) or len(versions) != 2
-                or not all(isinstance(v, str) and v for v in versions)):
+                or not isinstance(versions[1], str) or not versions[1]
+                or not (name in added or isinstance(versions[0], str) and versions[0])):
             raise ValueError("Invalid reviewed Skill upgrade.")
         source, target = versions
         if packages.get(name) == source:
@@ -79,6 +87,11 @@ def expected_inventory(old, upgrade):
             raise ValueError("Active Skill version is not the reviewed upgrade source.")
     entries = {key: [entry[0], changed.get(entry[0], entry[1]), entry[2]]
                for key, entry in old["entries"].items()}
+    for name in added & set(changed):
+        skill_id, target = new_skills[name]
+        if skill_id in entries:
+            raise ValueError("New Skill uses an existing entry point.")
+        entries[skill_id] = [name, changed[name], target]
     return {"packages": packages, "entries": entries}
 
 

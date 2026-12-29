@@ -425,12 +425,11 @@ def test_clear_recovery_waits_for_lock(tmp_path, monkeypatch):
 
 def test_trial_skills_run_on_staging_only():
     overlay = (ROOT / 'deploy/staging/Dockerfile.auto-overlay').read_text()
-    assert re.search(r'^ARG TRANSLATOR_COMMIT=[0-9a-f]{40}$', overlay, re.M)
-    assert re.search(r'^ENV GAMERHQ_TRIAL_SKILLS=translator$', overlay, re.M)
+    # None on trial; the explicit empty value ends the trial of the image below.
+    assert re.search(r'^ENV GAMERHQ_TRIAL_SKILLS=$', overlay, re.M)
     for name in ('Dockerfile', 'deploy/production/Dockerfile.host-overlay',
-                 'deploy/production/Dockerfile.skill-overlay', 'requirements-skills.lock'):
-        text = (ROOT / name).read_text()
-        assert 'GAMERHQ_TRIAL_SKILLS' not in text and 'translator' not in text.lower()
+                 'deploy/production/Dockerfile.skill-overlay'):
+        assert 'GAMERHQ_TRIAL_SKILLS' not in (ROOT / name).read_text()
 
 
 def test_trial_skills_are_loaded_next_to_the_configured_ones():

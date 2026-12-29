@@ -6,3 +6,5 @@ gamerhq-skill-recurring-posts @ https://github.com/Duy-Phan96/gamerhq-skill-recu
 gamerhq-skill-xp-progression @ https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.8.0/gamerhq_skill_xp_progression-0.8.0-py3-none-any.whl#sha256=8b09dad3b0f40a087cc81f54820ca450f10f6d78758d993bd2482bfebcf9a448
 # Awin Affiliate 0.9.3 — reviewed candidate for controlled host integration.
 gamerhq-skill-awin-affiliate @ https://github.com/Duy-Phan96/gamerhq-skill-awin-affiliate/archive/efdfc37256f69b1f868e6355c0d7906e0f85d078.zip
+# Translator 0.1.0 — one channel for all languages, off by default; release built by Actions from main 179dc3e.
+gamerhq-skill-translator @ https://github.com/Duy-Phan96/gamerhq-skill-translator/releases/download/v0.1.0/gamerhq_skill_translator-0.1.0-py3-none-any.whl#sha256=6950bbe30f6afbb3aec4bceea096cc10390bb68bd719239740d4086926677c35
