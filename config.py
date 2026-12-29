@@ -80,6 +80,8 @@ GAMERHQ_PUBLIC_API_SECRET = os.getenv("GAMERHQ_PUBLIC_API_SECRET", "").strip()
 GAMERHQ_PUBLIC_API_CLIENT_ID = os.getenv("GAMERHQ_PUBLIC_API_CLIENT_ID", "").strip()
 # Members may change their own profile on the website. Needs the client ID above.
 GAMERHQ_PUBLIC_API_MEMBER_WRITES = os.getenv("GAMERHQ_PUBLIC_API_MEMBER_WRITES", "false").lower() == "true"
+# Private messages of the bot link to the page where members switch them off.
+GAMERHQ_WEBSITE_URL = os.getenv("GAMERHQ_WEBSITE_URL", "").strip().rstrip("/") or "https://gamerhq.app"
 # Optional host encryption key for per-Skill secrets. When unset, the
 # secrets.skill capability is unavailable and Skills requiring it fail closed.
 GAMERHQ_SKILL_SECRET_KEY = os.getenv("GAMERHQ_SKILL_SECRET_KEY", "").strip()

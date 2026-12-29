@@ -13,7 +13,7 @@ from database import dailies, db
 from hosts.gamerhq.skill_packages import load_external_skill_packages
 from hosts.gamerhq.skill_runtime import GamerHQSkillRuntime
 from services import (counting, event_cohosts, game_vote, looking_now, member_erasure as erasure, member_follows,
-                      monster_hunt, profile_thanks, say_hi, selftest_journeys as journeys, website_consent)
+                      member_messages, monster_hunt, profile_thanks, say_hi, selftest_journeys as journeys, website_consent)
 from services.member_erasure import ErasureError
 from test_skill_managed_resources import fixture as resources  # noqa: F401
 
@@ -100,7 +100,7 @@ def test_settings_of_other_members_still_work(store):
     website_consent._save(website_consent.LEADERBOARD, GUILD, {str(ME): 1, str(OTHER): 2})
     event_cohosts.set_hosts(GUILD, "ev", [ME, OTHER])
     db.set_setting("selftest_members:1", f"{ME},{OTHER}")
-    db.set_setting(f"streamer_collab_post:1:5", str(ME))
+    db.set_setting("streamer_collab_post:1:5", str(ME))
     db.set_setting("streamer_invites:1", json.dumps({
         "mine": {"streamer": ME, "counted": 1, "waiting": {str(OTHER): 1}, "weeks": {}},
         "other": {"streamer": OTHER, "counted": 1, "waiting": {str(ME): 1}, "weeks": {}}}))
@@ -131,6 +131,20 @@ def test_settings_of_other_members_still_work(store):
     count = counting.load(guild)
     assert count["count"] == 4 and count["mistakes"] == {}
     assert counting.play(count, OTHER, 5, 1) == counting.COUNTED
+
+
+def test_private_message_topics_lose_only_the_person(store):
+    topics = {topic: {str(ME): 5, str(OTHER): 6} for topic in member_messages.TOPICS}
+    items = [{"name": "Raid", "url": "https://discord.com/channels/1/2/3"}]
+    db.set_setting("member_messages:1", json.dumps(topics))
+    db.set_setting("member_messages_outbox:1", json.dumps([
+        {"topic": "giveaways", "items": items, "to": [str(ME), str(OTHER)], "until": 99},
+        {"topic": "giveaways", "items": items, "to": [str(ME)], "until": 99}]))
+    erasure.erase_stored(GUILD, ME)
+    assert erasure.remaining(GUILD, ME) == []
+    assert all(ids == {str(OTHER): 6} for ids in member_messages._get("member_messages", 1, "{}").values())
+    assert member_messages._take(1, 50) == ("giveaways", items, str(OTHER))
+    assert member_messages._take(1, 50) is None
 
 
 def test_thanks_receipts_pairs_and_finished_events(store):

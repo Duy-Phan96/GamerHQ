@@ -11,7 +11,7 @@ import test_role_settings as fixtures
 from database import db
 from database import member_profiles as store
 from hosts.gamerhq import member_api, public_api
-from services import role_service, staff_access, website_consent, website_leaderboard
+from services import contact_switch, member_messages, role_service, staff_access, website_consent, website_leaderboard
 
 SECRET = "p" * 40
 CLIENT = "555000555"
@@ -60,6 +60,23 @@ class MemberApiTests(unittest.IsolatedAsyncioTestCase):
         client = await self.open_client()
         for method, path in [("GET", "profile")] + [("PUT", name) for name in member_api.WRITES]:
             self.assertEqual((await self.call(method, path, {}, client)).status, 404)
+
+    async def test_private_messages_list_only_what_the_server_offers(self):
+        async def switches():
+            return {item["key"]: item["on"] for item in (await (await self.call("GET", "messages")).json())["messages"]}
+        self.assertEqual(await switches(), {})
+        await self.put("messages", {"key": "new-events", "on": True}, 409)
+        await self.put("messages", {"key": "other", "on": True}, 400)
+        await self.put("messages", {"key": "new-events", "on": "yes"}, 400)
+        member_messages.offer(self.guild.id, "new-events", True)
+        contact_switch.set_available(self.guild.id, True)
+        self.assertEqual(await switches(), {"new-events": False, "say-hi": True, "let-follow": False})
+        for key, on in (("new-events", True), ("say-hi", False), ("let-follow", True)):
+            self.assertEqual(await self.put("messages", {"key": key, "on": on}), {"saved": True})
+        self.assertEqual(await switches(), {"new-events": True, "say-hi": False, "let-follow": True})
+        self.sync_card.assert_awaited_once()
+        await self.put("messages", {"key": "new-events", "on": False})
+        self.assertEqual(member_messages.count(self.guild.id, "new-events"), 0)
 
     async def test_website_secret_and_member_sign_in_are_both_required(self):
         self.assertEqual((await self.call("PUT", "games", {}, secret="wrong")).status, 401)

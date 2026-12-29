@@ -28,7 +28,7 @@ MANAGE_AREAS = (
         ('Roles & Permissions', 'roles', False), ('Host Permission Check', 'host_permissions', True))),
     ('Members', 'Member onboarding, welcome post, member cards, booster perks and the Support entry.', (
         ('Member Onboarding', 'member_onboarding', False), ('Welcome Post', 'welcome_post', False),
-        ('Member Cards', 'member_cards', False),
+        ('Member Cards', 'member_cards', False), ('Private Messages', 'member_messages', False),
         ('Server Boosters', 'server_boosters', False),
         ('Support & Requests', 'support_entries', True),
         ('Delete Member Data', 'member_erasure', True)),
@@ -349,6 +349,10 @@ class ManagementView(Menu):
     async def member_erasure(self, interaction):
         from cogs.member_erasure import open_erasure
         await open_erasure(interaction, self.guild, self.admin_id)
+
+    async def member_messages(self, interaction):
+        from cogs.member_messages import open_settings
+        await open_settings(interaction, self.guild, self.admin_id)
 
     async def skills(self, interaction):
         await open_skills(interaction, self.guild, self.admin_id)
