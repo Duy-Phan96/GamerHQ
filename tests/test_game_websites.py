@@ -30,6 +30,9 @@ class GameWebsiteTests(unittest.TestCase):
         games = json.loads(game_websites.SEED.read_text(encoding="utf-8"))["games"]
         missing = {game["name"] for game in games if not game_websites.website(game["name"])}
         self.assertEqual(missing, {"SUPERVIVE"})  # no official page found; add new games to WEBSITES
+        # The live library keeps these series as one game that is not in the seed.
+        self.assertEqual(game_websites.website("Age of Empires"), "https://www.ageofempires.com")
+        self.assertEqual(game_websites.website("Warhammer 40,000"), "https://warhammer40000.com")
 
     def test_name_alias_and_spelling_find_the_website(self):
         poe2 = game_websites.website("Path of Exile 2")
