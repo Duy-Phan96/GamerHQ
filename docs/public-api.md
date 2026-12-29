@@ -201,6 +201,27 @@ Success is `{"saved": true}`. Extra error codes: `400 invalid`, `400 too_long`,
 `429 too_many`. A `503` during a change means Discord did not confirm it: read the
 profile again before repeating.
 
+### Private messages of the bot
+
+`GET /public/v1/me/messages`: the switches this server offers right now, each with the member's own choice.
+A topic that is off on the server is missing; the list can be empty. **DM Reminder** stays in
+[`me/events`](#member-events).
+
+```json
+{"messages": [{"key": "new-events", "on": false}, {"key": "say-hi", "on": true}]}
+```
+
+`PUT /public/v1/me/messages` with `{"key": "new-events", "on": true}` answers `{"saved": true}`.
+
+| `key` | Meaning | Until the member chooses |
+| --- | --- | --- |
+| `new-events`, `giveaways`, `gaming-news`, `gaming-deals` | The bot writes privately about this topic ([details](MEMBER_MESSAGES.md)). `false` deletes the choice | off |
+| `say-hi` | **Say Hi** on the member card | on |
+| `let-follow` | **Let Members Follow Me**; `false` removes all followers | off |
+
+An unknown key answers `400 invalid`, a switch the server does not offer `409 changed`. The website must say
+that gaming deals are advertising before the member switches them on.
+
 ### Member events
 
 Same switch, sign-in and limits as the profile (`hosts/gamerhq/member_events.py`). The Event

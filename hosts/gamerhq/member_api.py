@@ -24,7 +24,7 @@ from hosts.gamerhq import (
 )
 from hosts.gamerhq.public_api import Refused
 from services import profile_directory_service as directory
-from services import role_service, website_consent
+from services import contact_switch, member_follows, member_messages, role_service, say_hi, website_consent
 from services.server_service import ServerMessageError
 
 log = logging.getLogger(__name__)
@@ -121,6 +121,14 @@ async def save_options(guild, member, body):
     await role_service.set_preferences(member, *_changes(body))
 
 
+async def _refresh_card(guild, member):
+    try:
+        await directory.sync_card(guild, member.id)
+    except (ValueError, PermissionError, discord.HTTPException, ServerMessageError) as error:
+        # The choice is saved; the regular card pass repeats this step.
+        log.warning("Member card refresh pending after a website change (%s)", type(error).__name__)
+
+
 async def save_texts(guild, member, body):
     if not isinstance(body, dict) or set(body) != set(TEXTS) or not all(isinstance(v, str) for v in body.values()):
         raise _invalid()
@@ -130,11 +138,7 @@ async def save_texts(guild, member, body):
         raise Refused(400, "too_long", "This text is too long.")
     record = await directory.load_draft(guild, member.id)
     await directory.save_member_text(guild, member.id, record, values)
-    try:
-        await directory.sync_card(guild, member.id)
-    except (ValueError, PermissionError, discord.HTTPException, ServerMessageError) as error:
-        # The text is saved; the regular card pass repeats this step.
-        log.warning("Member card refresh pending after a website change (%s)", type(error).__name__)
+    await _refresh_card(guild, member)
 
 
 async def save_leaderboard(guild, member, body):
@@ -143,7 +147,37 @@ async def save_leaderboard(guild, member, body):
     website_consent.set_consent(website_consent.LEADERBOARD, member, body["visible"])
 
 
-WRITES = {"games": save_games, "options": save_options, "texts": save_texts, "leaderboard": save_leaderboard}
+async def read_messages(guild, member, _body):
+    """Only the switches this server offers: topics of the bot, then Say Hi and Follow."""
+    switches = [{"key": key, "on": member_messages.wants(member, key)}
+                for key in member_messages.TOPICS if member_messages.offered(guild.id, key)]
+    if contact_switch.available(guild.id):
+        switches += [{"key": "say-hi", "on": say_hi.enabled(guild.id, member.id)},
+                     {"key": "let-follow", "on": member_follows.allowed(guild.id, member.id)}]
+    return {"messages": switches}
+
+
+async def save_message(guild, member, body):
+    if (not isinstance(body, dict) or set(body) != {"key", "on"} or not isinstance(body["key"], str)
+            or not isinstance(body["on"], bool)):
+        raise _invalid()
+    key, on = body["key"], body["on"]
+    if key not in (*member_messages.TOPICS, "say-hi", "let-follow"):
+        raise _invalid()
+    if not any(item["key"] == key for item in (await read_messages(guild, member, None))["messages"]):
+        raise ValueError("This switch is not offered on the server.")
+    if key == "say-hi":
+        say_hi.set_enabled(guild.id, member.id, on)
+    elif key == "let-follow":
+        if on != member_follows.allowed(guild.id, member.id):
+            member_follows.set_allowed(guild.id, member.id, on)
+            await _refresh_card(guild, member)  # shows or removes Follow on the card
+    else:
+        member_messages.choose(member, key, on)
+
+
+WRITES = {"games": save_games, "options": save_options, "texts": save_texts, "leaderboard": save_leaderboard,
+          "messages": save_message}
 
 
 class _Limit:
@@ -222,6 +256,7 @@ def add_routes(app, *, bot, guild_id, sign_ins, leaderboard):
         return handle
 
     app.router.add_get("/public/v1/me/profile", route(read, write=False))
+    app.router.add_get("/public/v1/me/messages", route(read_messages, write=False))
     writes = dict(WRITES)
     for name, module in (("events", member_events), ("requests", member_requests)):
         read_action, changes = module.actions(bot)

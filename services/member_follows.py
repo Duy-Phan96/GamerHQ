@@ -140,7 +140,7 @@ class FollowButton(discord.ui.DynamicItem[discord.ui.Button], template=CUSTOM_ID
 # ---------------------------------------------------------------- messages
 
 def upcoming(snapshot, now):
-    """Public events with sessions that have not started: {event: {"name", "players": {member: first start}}}."""
+    """Public events with sessions that have not started: {event: {"name", "start", "players": {member: first start}}}."""
     events = {event["id"]: event for event in snapshot["events"]}
     result = {}
     for row in sorted(snapshot["occurrences"], key=lambda item: item["startAt"]):
@@ -148,7 +148,8 @@ def upcoming(snapshot, now):
         if (event is None or event["status"] != "active" or event["config"]["visibility"] != "public"
                 or row["status"] not in ("scheduled", "active") or row["startAt"] <= now):
             continue
-        found = result.setdefault(event["id"], {"name": str(event["config"]["name"]), "players": {}})
+        found = result.setdefault(event["id"], {"name": str(event["config"]["name"]), "start": row["startAt"],
+                                                "players": {}})
         for player in set(row["participants"]) - set(event.get("revokedAccess", ())):
             found["players"].setdefault(player, row["startAt"])
     return result
