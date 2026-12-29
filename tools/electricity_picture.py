@@ -33,6 +33,8 @@ def draw():
     x = 64 * SCALE
     pen.rounded_rectangle([x, 62 * SCALE, x + 176 * SCALE, 104 * SCALE], 21 * SCALE, fill=(255, 205, 64))
     pen.text((x + 88 * SCALE, 83 * SCALE), 'GERMANY', font=font('Inter-Bold', 22), fill=(30, 24, 62), anchor='mm')
+    pen.rounded_rectangle([x + 192 * SCALE, 62 * SCALE, x + 500 * SCALE, 104 * SCALE], 21 * SCALE, fill=(74, 222, 128))
+    pen.text((x + 346 * SCALE, 83 * SCALE), '+ 10 € GIFT VOUCHER', font=font('Inter-Bold', 22), fill=(16, 44, 30), anchor='mm')
     pen.text((x, 130 * SCALE), 'Up to 5 better', font=font('Inter-ExtraBold', 82), fill='white')
     pen.text((x, 222 * SCALE), 'electricity offers', font=font('Inter-ExtraBold', 82), fill='white')
     pen.text((x, 336 * SCALE), 'Send us your contract. You decide.', font=font('Inter-SemiBold', 32), fill=(206, 200, 240))

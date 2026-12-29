@@ -60,6 +60,9 @@ def card():
         '1️⃣ Press the button, a private ticket opens\n'
         '2️⃣ Send a photo of your contract or last bill and your yearly use in kWh\n'
         '3️⃣ Compare the offers and choose one, or simply keep your contract'))
+    embed.add_field(name='🎁 10 € voucher from GamerHQ', inline=False, value=(
+        'If you switch through us, you get a voucher for **Amazon** or **Instant Gaming**, your choice. '
+        'We send it once our commission has arrived, usually about a month after you sign.'))
     embed.set_image(url=f'attachment://{PICTURE.name}')
     embed.set_footer(text='Ad · Offers through our partner · GamerHQ earns a commission if you switch')
     return embed

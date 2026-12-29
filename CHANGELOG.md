@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- **Weekly electricity offer in `#random-coupons`** (owner 2026-12-29): a card with a picture, three steps and the button for a private ticket, every Sunday at 18:00 (Berlin); the old card disappears. The pinned text is now mainly about coupons. **Apply Template** posts the first card; day, **Post Now** and **Turn Off** are under `/server manage` → **Community Features** → **Electricity Offer**. The separate Awin coupon bot can be selected under **Integrations** → **Awin Coupons** and may then post in `#random-coupons` only. Host-only, no role change, no database migration, new optional setting `AWIN_BOT_ID`.
+- **Weekly electricity offer in `#random-coupons`** (owner 2026-12-29): a card with a picture, three steps and the button for a private ticket, every Sunday at 18:00 (Berlin); the old card disappears. It offers the 10 € voucher (Amazon or Instant Gaming) that GamerHQ sends once its commission has arrived, and does not name the electricity partner. The pinned text is now mainly about coupons. **Apply Template** posts the first card; day, **Post Now** and **Turn Off** are under `/server manage` → **Community Features** → **Electricity Offer**. The separate Awin coupon bot can be selected under **Integrations** → **Awin Coupons** and may then post in `#random-coupons` only. Host-only, no role change, no database migration, new optional setting `AWIN_BOT_ID`.
 
 ## [1.0.0-beta.2-rc73] - 2026-12-29
 

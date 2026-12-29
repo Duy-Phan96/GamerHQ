@@ -325,7 +325,7 @@ Built in #878: channels, texts, ticket questions and the Amazon bot's posting ri
 
 Open:
 
-- The voucher is not mentioned in any member text yet: the owner decides whether it goes on the card.
+- The voucher is on the weekly electricity card since 2026-12-29 (owner). The team notes the member's choice in the ticket and sends it by hand once the commission has arrived.
 - The separate Amazon bot must post by topic; that is built in its own project.
 
 ## Streamer collaborations
