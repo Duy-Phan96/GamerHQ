@@ -311,7 +311,7 @@ class SupportTests(unittest.IsolatedAsyncioTestCase):
                 view=support.section_view(section,entry)
                 self.assertEqual(view.children[0].url,entry.url)
                 self.assertNotIn(entry.url,guide)
-        self.assertEqual([support.section_view(k,e).children[0].label for k,_,e in support.support_sections() if e],['🛒 Open Amazon']*4+['🎮 Open Instant Gaming','🤖 Open PixVerse'])
+        self.assertEqual([support.section_view(k,e).children[0].label for k,_,e in support.support_sections() if e],['🛒 Open Amazon']*len(support.AMAZON_BOARDS)+['🎮 Open Instant Gaming','🤖 Open PixVerse'])
 
     def old_germany(self):
         category=self.guild.add_category(support.PARTNER_CATEGORY)
