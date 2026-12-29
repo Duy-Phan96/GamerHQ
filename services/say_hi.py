@@ -2,7 +2,7 @@
 
 The bot sends one private message that names the sender and links their Discord
 profile. Once per Berlin calendar day for each member, at most ``DAILY_LIMIT``
-members a day. On the own card the same button turns these messages off and on,
+members a day. On the own card the same button opens the switch (``contact_settings``),
 so no answer inside a private message is needed.
 """
 import asyncio
@@ -115,7 +115,8 @@ class SayHiButton(discord.ui.DynamicItem[discord.ui.Button], template=CUSTOM_ID 
         if guild is None or not isinstance(user, discord.Member):
             return await interaction.response.send_message("Use Say Hi on the server.", ephemeral=True)
         if user.id == self.member_id:
-            view = SettingView(guild.id, user.id)
+            from services.contact_settings import ContactSettingsView
+            view = ContactSettingsView(guild.id, user.id)
             return await interaction.response.send_message(view.text(), view=view, ephemeral=True)
         await interaction.response.defer(ephemeral=True, thinking=True)
         try:
@@ -127,26 +128,3 @@ class SayHiButton(discord.ui.DynamicItem[discord.ui.Button], template=CUSTOM_ID 
             log.warning("Say Hi failed guild=%s error=%s", guild.id, type(exc).__name__)
             text = UNAVAILABLE
         await interaction.followup.send(text, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
-
-
-class SettingView(discord.ui.View):
-    """The private on/off switch behind Say Hi on the own card."""
-
-    def __init__(self, guild_id, member_id):
-        super().__init__(timeout=600)
-        self.guild_id, self.member_id = guild_id, member_id
-        self._label()
-
-    def _label(self):
-        self.switch.label = "Turn Off" if enabled(self.guild_id, self.member_id) else "Turn On"
-
-    def text(self):
-        state = "on" if enabled(self.guild_id, self.member_id) else "off"
-        return (f"👋 Say Hi messages are **{state}** for you.\n"
-                "While they are on, members can say hi once a day and you get a private message with their profile.")
-
-    @discord.ui.button(style=discord.ButtonStyle.secondary)
-    async def switch(self, interaction, _button):
-        set_enabled(self.guild_id, self.member_id, not enabled(self.guild_id, self.member_id))
-        self._label()
-        await interaction.response.edit_message(content=self.text(), view=self)

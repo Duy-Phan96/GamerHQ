@@ -10,7 +10,7 @@ from weakref import WeakValueDictionary
 import discord
 
 from database import db, member_profiles as store, tenants
-from services import member_card_buttons
+from services import member_card_buttons, member_follows
 from services.member_profile_service import project_public_gaming
 from services.profile_directory_policy import CARD_LINE, MARKER_PREFIX, check_candidate, verify_read_only
 from services.server_service import ServerMessageError
@@ -390,6 +390,7 @@ async def departure(guild, member_id, *, expected_epoch=None):
         if expected_epoch is not None and record["membership_epoch"] != expected_epoch:
             return  # The observed membership was replaced while checking it.
         record = store.scrub_departed(record)
+        member_follows.forget(guild.id, member_id)
         try:
             await _withdraw(guild, record)
         except (DirectoryError, ServerMessageError, discord.HTTPException, store.ProfileConflict) as exc:

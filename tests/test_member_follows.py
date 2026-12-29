@@ -1,0 +1,123 @@
+"""Follow from member cards: consent, one message per event, public events only."""
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import discord
+
+from database import db
+from services import member_card_buttons, member_follows as follows
+from services.contact_settings import ContactSettingsView
+
+NOW = 1_798_538_400
+
+
+def event(ident, *, visibility="public", status="active", revoked=()):
+    return {"id": ident, "status": status, "revokedAccess": list(revoked),
+            "config": {"name": f"Event {ident}", "visibility": visibility}}
+
+
+def session(ident, *players, start=NOW + 86400):
+    return {"eventId": ident, "startAt": start, "status": "scheduled", "participants": [str(p) for p in players]}
+
+
+class FollowTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.links = lambda _guild, ident: f"https://discord.com/channels/100/5/{ident}"
+        for patcher in (patch.object(db, "DB_PATH", Path(temp.name) / "test.db"),
+                        patch("services.event_reminders.public_card_url", side_effect=lambda *a: self.links(*a)),
+                        patch("services.profile_directory_service.card_link", AsyncMock(return_value=None))):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        db.init_db()
+        self.people = {i: MagicMock(spec=discord.Member, id=i, bot=False, display_name=f"M{i}", send=AsyncMock())
+                       for i in range(1, 6)}
+        self.guild = SimpleNamespace(id=100, name="GamerHQ", unavailable=False,
+                                     fetch_member=AsyncMock(side_effect=lambda i: self.people[i]))
+        follows.set_allowed(100, 1, True)
+        follows.toggle(100, 2, 1)
+
+    async def cycle(self, events, sessions, now):
+        with patch("services.event_calendar.read_snapshot",
+                   AsyncMock(return_value={"events": events, "occurrences": sessions})):
+            await follows.sync(None, self.guild, now=now)
+
+    def sent(self, member=2):
+        return self.people[member].send.await_count
+
+    async def test_one_message_after_the_delay_even_when_joining_again(self):
+        await self.cycle([event("a")], [session("a")], NOW)
+        await self.cycle([event("a")], [session("a", 1)], NOW + 30)
+        self.assertEqual(self.sent(), 0)
+        await self.cycle([event("a")], [session("a", 1)], NOW + 90)
+        self.assertEqual(self.sent(), 1)
+        call = self.people[2].send.await_args
+        self.assertIn("**M1** joined **Event a**", call.args[0])
+        self.assertEqual(call.kwargs["view"].children[0].url, "https://discord.com/channels/100/5/a")
+        self.assertEqual(call.kwargs["allowed_mentions"].to_dict(), {"parse": []})
+        await self.cycle([event("a")], [session("a")], NOW + 120)
+        for later in (150, 300, 86400 * 2):  # again, and the next date of a recurring event
+            await self.cycle([event("a")], [session("a", 1, start=NOW + later + 9000)], NOW + later)
+        self.assertEqual(self.sent(), 1)
+
+    async def test_known_private_left_and_shared_events_stay_silent(self):
+        first = [event("old")], [session("old", 1)]
+        await self.cycle(*first, NOW)  # already joined when the switch was turned on
+        events = [event("old"), event("private", visibility="private"), event("left"), event("shared"),
+                  event("out", revoked=("1",))]
+        await self.cycle(events, [session("old", 1), session("private", 1), session("left", 1),
+                                  session("shared", 1, 2), session("out", 1)], NOW + 30)
+        for later in (100, 200):
+            await self.cycle(events, [session("old", 1), session("private", 1), session("left"),
+                                      session("shared", 1, 2), session("out", 1)], NOW + later)
+        self.assertEqual(self.sent(), 0)
+
+    async def test_waits_for_the_public_card_and_never_retries(self):
+        await self.cycle([event("a")], [], NOW)
+        ready, self.links = self.links, lambda *_: None
+        await self.cycle([event("a")], [session("a", 1)], NOW + 30)
+        await self.cycle([event("a")], [session("a", 1)], NOW + 200)
+        self.assertEqual(self.sent(), 0)
+        self.links = ready
+        self.people[2].send.side_effect = RuntimeError("lost answer")
+        for later in (230, 260):
+            await self.cycle([event("a")], [session("a", 1)], NOW + later)
+        self.assertEqual(self.sent(), 1)
+
+    async def test_unfollow_switch_off_and_departure(self):
+        follows.toggle(100, 3, 1)
+        self.assertEqual(follows.count(100, 1), 2)
+        self.assertFalse(follows.toggle(100, 3, 1))
+        follows.forget(100, 2)
+        self.assertEqual(follows.count(100, 1), 0)
+        follows.toggle(100, 2, 1)
+        follows.set_allowed(100, 1, False)
+        with self.assertRaisesRegex(follows.FollowError, "can't be followed"):
+            follows.toggle(100, 2, 1)
+        follows.set_allowed(100, 1, True)
+        self.assertEqual(follows.count(100, 1), 0)
+        with patch.object(follows, "FOLLOW_LIMIT", 0), self.assertRaisesRegex(follows.FollowError, "up to"):
+            follows.toggle(100, 2, 1)
+
+    async def test_button_shows_only_with_consent(self):
+        def labels(member):
+            return [item.item.label if hasattr(item, "item") else item.label
+                    for item in member_card_buttons.view(100, member).children]
+        self.assertEqual(labels(1), ["Message", "Say Hi", "Follow"])
+        self.assertEqual(labels(2), ["Message", "Say Hi"])
+        view = ContactSettingsView(100, 2)
+        self.assertEqual(view.follow.label, "Let Members Follow Me")
+        interaction = SimpleNamespace(guild=self.guild, response=SimpleNamespace(edit_message=AsyncMock()))
+        with patch("services.profile_directory_service.sync_card", AsyncMock()) as card:
+            await view.follow.callback(interaction)
+        card.assert_awaited_once_with(self.guild, 2)
+        self.assertTrue(follows.allowed(100, 2))
+        self.assertIn("0 followers", interaction.response.edit_message.await_args.kwargs["content"])
+
+
+if __name__ == "__main__":
+    unittest.main()
