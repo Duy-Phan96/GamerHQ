@@ -13,6 +13,8 @@ The editor uses existing GamerHQ message/channel mappings, bot ownership and a s
 | anime-deals | Anime Deals |
 | tech-deals (shown as pc-parts-deals) | PC Parts Deals |
 | setup-deals (shown as mouse-keyboard-deals) | Mouse & Keyboard Deals |
+| controller-deals | Controller Deals |
+| monitor-deals | Monitor Deals |
 | electricity (shown as random-coupons) | Random Coupons |
 | gaming-deals | Gaming Deals |
 | gaming-news | Gaming News |

@@ -72,7 +72,7 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
         ),
     ),
     CategorySpec("🎮 GAMES", ()),
-    CategorySpec("🛍️ DEALS & SHOPPING", (ChannelSpec("📰・gaming-news"), ChannelSpec("🔥・gaming-deals"), ChannelSpec("🎁・free-games"), ChannelSpec("🌸・anime-deals"), ChannelSpec("🎧・headset-deals"), ChannelSpec("🖱️・mouse-keyboard-deals"), ChannelSpec("🖥️・pc-parts-deals"), ChannelSpec("🤖・ai-news"), ChannelSpec("🎟️・random-coupons"))),
+    CategorySpec("🛍️ DEALS & SHOPPING", (ChannelSpec("📰・gaming-news"), ChannelSpec("🔥・gaming-deals"), ChannelSpec("🎁・free-games"), ChannelSpec("🌸・anime-deals"), ChannelSpec("🎧・headset-deals"), ChannelSpec("🖱️・mouse-keyboard-deals"), ChannelSpec("🎮・controller-deals"), ChannelSpec("🖥️・monitor-deals"), ChannelSpec("🔧・pc-parts-deals"), ChannelSpec("🤖・ai-news"), ChannelSpec("🎟️・random-coupons"))),
     # Owner wish 2026-12-21: own support category (logical key support-area; the
     # retired #support-gamerhq board keeps its old settings). See services/support_area.py.
     CategorySpec("💜 SUPPORT GAMERHQ", (ChannelSpec("💎・server-boosters"), ChannelSpec("🗳️・vote-for-gamerhq"), ChannelSpec("💝・donations"))),

@@ -174,6 +174,7 @@ def specs(guild):
     for section, label in [('intro', 'Support GamerHQ'), ('free_games', 'Free Games'),
                            ('amazon', 'Headset Deals'), ('anime_deals', 'Anime Deals'),
                            ('tech_deals', 'PC Parts Deals'), ('setup_deals', 'Mouse & Keyboard Deals'),
+                           ('controller_deals', 'Controller Deals'), ('monitor_deals', 'Monitor Deals'),
                            ('household', 'Random Coupons'),
                            ('instant_gaming', 'Gaming Deals'), ('pixverse', 'AI News')]:
         action = 'ELECTRICITY_REQUEST' if section == 'household' else None

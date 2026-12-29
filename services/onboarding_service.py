@@ -143,7 +143,7 @@ READ_ONLY_INTERACTIVE = 'interactive'
 INTERACTIVE_BOARDS = frozenset({
     'welcome', 'choose-your-games', 'choose-your-roles', 'suggestions',
     'looking-for-group', 'create-event', 'public-events', 'support-gamerhq', 'need-support', 'gaming-deals',
-    'amazon', 'anime-deals', 'tech-deals', 'setup-deals', 'ai-tools', 'electricity', 'community-events', 'manage-voice', 'applications',
+    'amazon', 'anime-deals', 'tech-deals', 'setup-deals', 'controller-deals', 'monitor-deals', 'ai-tools', 'electricity', 'community-events', 'manage-voice', 'applications',
     'server-boosters', 'server-promotion', 'donations', 'coin-and-dice',
 })
 STATIC_BOARDS = frozenset({'rules', 'announcements', 'guide', 'faq', 'gaming-news', 'free-games', 'membercards', 'xp-progression'})

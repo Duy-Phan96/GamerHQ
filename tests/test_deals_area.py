@@ -81,11 +81,12 @@ class DealsAreaTests(unittest.IsolatedAsyncioTestCase):
             db.set_setting(support.channel_key(self.guild, name), '')
         db.set_setting(f'managed_channel_removed:{self.guild.id}:setup-deals', '1')
         self.assertEqual([line for line in deals.pending(self.guild) if 'create' in line],
-                         ['Deals: create #🌸・anime-deals', 'Deals: create #🖥️・pc-parts-deals'])
+                         ['Deals: create #🌸・anime-deals', 'Deals: create #🔧・pc-parts-deals',
+                          'Deals: create #🎮・controller-deals', 'Deals: create #🖥️・monitor-deals'])
         changed, failed = await self.apply()
         self.assertEqual(failed, [])
-        self.assertEqual(sum('Created' in line for line in changed), 2)
-        for name in ('anime-deals', 'tech-deals'):
+        self.assertEqual(sum('Created' in line for line in changed), 4)
+        for name in ('anime-deals', 'tech-deals', 'controller-deals', 'monitor-deals'):
             channel = support.resource(self.guild, name)
             self.assertEqual(channel.name, support.PARTNER_CHANNELS[name])
             self.assertIs(channel.overwrites_for(self.guild.default_role).send_messages, False)

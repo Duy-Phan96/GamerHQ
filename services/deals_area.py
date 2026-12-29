@@ -2,7 +2,8 @@
 
 #ai-tools becomes #ai-news and #electricity becomes #random-coupons. Since 2026-12-29 the
 Amazon channels are gaming-specific: #headset-deals (was #amazon, then #pc-gear-deals),
-#mouse-keyboard-deals (was #setup-deals) and #pc-parts-deals (was #tech-deals). The channels keep their ID, history, pins and stored keys. Names the
+#mouse-keyboard-deals (was #setup-deals), #pc-parts-deals (was #tech-deals) and the new
+#controller-deals and #monitor-deals. The channels keep their ID, history, pins and stored keys. Names the
 owner chose by hand stay. Renaming and sorting happen once, with one Undo in the Owner
 Change Log. DEALS & SHOPPING is an optional module, so the template does not create
 missing channels in it; this step creates the new topic channels and gives them the
@@ -22,7 +23,7 @@ RENAMES = {
     '2': {'amazon': {'pc-gear-deals'}, 'setup-deals': {'setup-deals'}, 'tech-deals': {'tech-deals'}},
 }
 VERSION = max(RENAMES)
-NEW_BOARDS = ('anime-deals', 'tech-deals', 'setup-deals')
+NEW_BOARDS = ('anime-deals', 'tech-deals', 'setup-deals', 'controller-deals', 'monitor-deals')
 
 
 def version_key(guild):
