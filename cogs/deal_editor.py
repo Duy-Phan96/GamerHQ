@@ -23,11 +23,14 @@ class DealModal(discord.ui.Modal, title='Create a Gaming Deal'):
     url = discord.ui.TextInput(label='Verified affiliate / product HTTPS URL', max_length=512)
     note = discord.ui.TextInput(label='Short note (optional)', style=discord.TextStyle.paragraph, max_length=500, required=False)
 
-    def __init__(self, guild_id, actor_id, partner, image_url='', *, deal=None, draft_id=None, promotion_type="DEAL"):
+    def __init__(self, guild_id, actor_id, partner, image_url='', *, deal=None, draft_id=None, promotion_type="DEAL",
+                 category=deals.DEFAULT_CATEGORY, ends_on=''):
         super().__init__(timeout=300)
         self.guild_id, self.actor_id, self.partner = guild_id, actor_id, partner
         self.image_url, self.draft_id = image_url, draft_id or uuid4().hex
         self.promotion_type = deal.promotion_type if deal else promotion_type
+        self.category = deal.category if deal else category
+        self.ends_on = deal.ends_on if deal else ends_on
         if self.promotion_type == 'GIVEAWAY':
             self.title = 'Create a Partner Giveaway'
             self.current.label, self.regular.label = 'Prize (optional)', 'End date (optional; include timezone)'
@@ -45,8 +48,8 @@ class DealModal(discord.ui.Modal, title='Create a Gaming Deal'):
             deal = deals.validate(deals.Deal(self.partner, str(self.product), str(self.current),
                 str(self.regular), str(self.url), str(self.note), self.image_url, self.promotion_type,
                 str(self.current) if self.promotion_type == 'GIVEAWAY' else '',
-                str(self.regular) if self.promotion_type == 'GIVEAWAY' else ''))
-            channel = deals.target(interaction.guild, interaction.user, self.promotion_type)
+                str(self.regular) if self.promotion_type == 'GIVEAWAY' else '', self.category, self.ends_on))
+            channel = deals.target(interaction.guild, interaction.user, self.promotion_type, self.category)
             payload = deals.render(deal)
         except (ServerMessageError, ValueError):
             return await interaction.response.send_message(

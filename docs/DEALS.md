@@ -9,7 +9,10 @@ command, modal and every button, including immediately before posting.
    HTTPS image URL in the command (attachments are not part of this phase).
 2. Enter title/product, current EUR price, optional regular EUR price, verified
    affiliate/product HTTPS URL and optional note.
-3. Review the private preview and its fixed gaming-deals destination, then choose
+   Two more optional command fields for deals: `category` decides the channel (Games → `#gaming-deals`, the default;
+   Anime, Headsets, Mouse & Keyboard, Controllers, Monitors and PC Parts → their own channels) and `ends` is the last day
+   as `YYYY-MM-DD`, shown on the card. Both also decide what the app shows: see [below](#deals-in-the-app).
+3. Review the private preview and its destination, then choose
    **Post Deal**, **Edit** or **Cancel**. No public post or DB write occurs on preview.
    Edit opens a new modal and invalidates the old confirmation. If that modal is
    dismissed or validation fails, start `/deals create` again. Sessions expire
@@ -31,7 +34,7 @@ IP literals, malformed/non-HTTPS URLs are rejected using the managed URL validat
 plus partner restrictions. URLs are at most 512 characters. Links are not fetched
 or redirect-verified; preview must be reviewed. See [GoCDKeys referral rules](GOCDKEYS.md).
 
-The target uses only the persisted managed gaming-deals ID and is rechecked at
+The target uses only the persisted managed ID of the category's channel and is rechecked at
 confirmation. No arbitrary destination, new channels, pins or changes to official
 Instant Gaming posts. Free Games routing is unaffected. Public users cannot invoke
 the editor or reuse another admin's session.
@@ -48,7 +51,7 @@ automatically: inspect Discord before making another draft. For DEAL, different 
 a durable guild/normalized-URL claim shared with imports, even across new drafts.
 
 `/deals manage`, post-publication edit/removal/expiry and analytics are deferred.
-No active/expired state is advertised yet. Stored message IDs provide a future
+The Discord post stays after its last day. Stored message IDs provide a future
 management foundation; this phase changes only unpublished drafts. Clicks and
 conversions are not tracked. Runtime deal data stays private in the normal DB backup.
 
@@ -56,6 +59,13 @@ The Staff Command Guide includes `/deals` and uses managed pages under Discord's
 2000-character limit. The original first-page mapping is retained. Repeated refresh
 reuses page IDs; only confidently owned, mapped surplus pages can be retired.
 
+
+## Deals in the app
+
+`GET /public/v1/deals` ([public API](public-api.md)) lists what was posted with `/deals create` or `/deals import-gocdkeys`,
+without giveaways and, for now, without Amazon links (owner 2026-12-29). A deal ends after its `ends` day (Berlin time), without
+one after 14 days. Deleting the post in Discord removes it there too, if the bot is running at that moment. Deals from
+before this change count as Games. Nothing is posted twice because of it: the delivery claim stays.
 
 ## GoCDKeys link batches
 
@@ -85,7 +95,7 @@ Review the private preview → **Post Giveaway**, **Edit**, or **Cancel**.
 Confirmed giveaways contain a short announcement, **🎁 Enter Giveaway** link and
 neutral referral disclosure; no automatic entry, winner selection or expiry.
 
-Targets are fixed persisted IDs: DEAL → gaming-deals; GIVEAWAY → giveaways.
+Targets are fixed persisted IDs: DEAL → the channel of its category (gaming-deals by default); GIVEAWAY → giveaways.
 Missing mappings/permissions stop publication; neither flow creates or modifies
 channels, pins, existing posts, permissions or notification roles. Existing giveaway
 board functionality remains intact. Giveaways require only their own target channel.

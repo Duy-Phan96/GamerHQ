@@ -69,6 +69,7 @@ Owner 2026-12-29. **Adventure & Bag** on the card opens a private screen. There 
 - XP and chances per hour are the same for every length, so booking a long trip and calling back early is never better than a short trip.
 - **Potion**: the next hit counts double. **Net**: the monster stays 1 hour longer; several members can add nets. Each item can be used once an hour per member.
 - What the hunter brought is shown on the next **Hit** or **Adventure & Bag**. Nobody is pinged.
+- The app can show the monster and hit it by the same rules ([public API](public-api.md#monster-hunt)); adventures, potions and nets stay in Discord.
 - To change the values: `ADVENTURES`, `HIT_XP`, `WAY_HOME` in `services/monster_hunt.py`.
 
 48 monsters; the common ranks have the most, so they repeat less often (owner 2026-12-24). Names and pictures are our own, never from existing games. To add one: `MONSTERS` in `services/monster_hunt.py`, a drawing in `tools/monster_cards.py`, then run that tool.

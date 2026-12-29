@@ -54,3 +54,18 @@ def curated_links(guild_id):
         return [dict(row) for row in conn.execute(
             "SELECT id, status, data_json FROM curated_deals WHERE guild_id=? AND json_extract(data_json, '$.partner')='gocdkeys'",
             (guild_id,))]
+
+
+def withdraw_curated(guild_id, message_ids):
+    """Mark posts deleted in Discord; the claim stays, so nothing is posted twice."""
+    with db.connect() as conn:
+        conn.executemany("UPDATE curated_deals SET status='deleted' WHERE guild_id=? AND discord_message_id=? AND status='posted'",
+                         [(guild_id, message_id) for message_id in message_ids])
+
+
+def posted_curated(guild_id, since):
+    """Promotions posted since ``since``, newest first."""
+    with db.connect() as conn:
+        return [dict(row) for row in conn.execute(
+            "SELECT id, created_at, data_json FROM curated_deals WHERE guild_id=? AND status='posted' AND created_at>=? "
+            'ORDER BY created_at DESC, id', (guild_id, since))]
