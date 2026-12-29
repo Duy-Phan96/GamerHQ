@@ -16,7 +16,7 @@ import sqlite3
 import discord
 
 from database.member_profiles import ProfileConflict, LIMITS
-from services import profile_directory_service as directory
+from services import contact_switch, profile_directory_service as directory
 from services.contact_settings import ContactSettingsView
 from services.server_service import ServerMessageError
 
@@ -115,7 +115,10 @@ async def open_membercard(interaction):
                 else "**Your member card** (not posted yet)")
         if not any(record[key] for key in LIMITS):
             text += "\nTip: press **Update Profile** to add a few lines about you."
-        view = ContactSettingsView(guild.id, member_id)
-        await _reply(interaction, f"{text}\n\n{view.text()}", embed=embed, view=view, allowed_mentions=directory.NO_MENTIONS)
+        kwargs = {}
+        if contact_switch.available(guild.id):
+            kwargs["view"] = ContactSettingsView(guild.id, member_id)
+            text += "\n\n" + kwargs["view"].text()
+        await _reply(interaction, text, embed=embed, **kwargs, allowed_mentions=directory.NO_MENTIONS)
     except ERRORS as exc:
         await _reply(interaction, _error(exc))

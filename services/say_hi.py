@@ -13,6 +13,7 @@ from weakref import WeakValueDictionary
 import discord
 
 from database import db, tenants
+from services.contact_switch import available
 from services.progression_dailies import next_reset, today
 
 log = logging.getLogger(__name__)
@@ -66,6 +67,8 @@ def _message(guild, sender, card_link):
 async def send(guild, sender, recipient_id, *, now=None):
     """Send one Say Hi; raises SayHiError with the reason when nothing was sent."""
     tenants.require_guild(guild.id)
+    if not available(guild.id):
+        raise SayHiError("Say Hi is not enabled on this server.")
     if sender.bot:
         raise SayHiError("Use Say Hi as a server member.")
     if sender.is_timed_out():
@@ -114,7 +117,7 @@ class SayHiButton(discord.ui.DynamicItem[discord.ui.Button], template=CUSTOM_ID 
         guild, user = interaction.guild, interaction.user
         if guild is None or not isinstance(user, discord.Member):
             return await interaction.response.send_message("Use Say Hi on the server.", ephemeral=True)
-        if user.id == self.member_id:
+        if user.id == self.member_id and available(guild.id):
             from services.contact_settings import ContactSettingsView
             view = ContactSettingsView(guild.id, user.id)
             return await interaction.response.send_message(view.text(), view=view, ephemeral=True)

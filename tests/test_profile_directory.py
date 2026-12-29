@@ -416,7 +416,7 @@ class DirectoryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_buttons_are_kept_current_on_existing_cards(self):
         from services import progression_appreciation as bridge
-        contact = ["https://discord.com/users/42", "gamerhq:say-hi:42"]
+        contact = ["https://discord.com/users/42"]
 
         def buttons():
             return [item.custom_id or item.url for row in card.components for item in row.children]

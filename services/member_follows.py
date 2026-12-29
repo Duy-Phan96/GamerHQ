@@ -2,7 +2,8 @@
 
 Followers get one private message when the member joins a public event. A member
 can only be followed after turning **Let members follow me** on; turning it off
-removes every follower. One setting per guild holds everything::
+removes every follower. The whole feature needs the server-wide switch in
+``contact_switch``. One setting per guild holds everything::
 
     {"followers": {member: [follower, ...]},   # only members who allow it
      "events": {member: {event: state}}}       # what was already announced
@@ -18,6 +19,7 @@ import time
 import discord
 
 from database import db, tenants
+from services.contact_switch import available
 
 log = logging.getLogger(__name__)
 CUSTOM_ID = "gamerhq:follow:"
@@ -44,10 +46,17 @@ def _save(guild_id, data):
     db.set_setting(_key(guild_id), json.dumps(data))
 
 
+def restart(guild_id):
+    """Forget what was announced; current event joins count as known again."""
+    data = _load(guild_id)
+    data["events"] = {}
+    _save(guild_id, data)
+
+
 # No function below awaits between _load and _save, so changes never overlap.
 
 def allowed(guild_id, member_id):
-    return str(member_id) in _load(guild_id)["followers"]
+    return available(guild_id) and str(member_id) in _load(guild_id)["followers"]
 
 
 def count(guild_id, member_id):
@@ -81,7 +90,7 @@ def toggle(guild_id, follower_id, member_id):
     """Follow or unfollow; returns whether the follower follows now."""
     data, follower = _load(guild_id), str(follower_id)
     ids = data["followers"].get(str(member_id))
-    if ids is None:
+    if ids is None or not available(guild_id):
         raise FollowError(f"<@{member_id}> can't be followed at the moment.")
     if follower in ids:
         ids.remove(follower)
@@ -181,7 +190,7 @@ def message(guild, member, event, start_at, event_url, card_url):
 
 async def sync(runtime, guild, *, now=None):
     """Tell followers about new event joins; returns the number of messages tried."""
-    if guild.unavailable or not _load(guild.id)["followers"]:
+    if guild.unavailable or not available(guild.id) or not _load(guild.id)["followers"]:
         return 0
     from services.event_calendar import read_snapshot
     from services.event_reminders import public_card_url

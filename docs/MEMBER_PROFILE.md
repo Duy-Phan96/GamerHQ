@@ -72,6 +72,8 @@ When cards are written (`profile_directory_service.sync_card`):
 Each card and the private `/profile member` view of another member have a **Message** button
 (owner 2026-12-29, `services/member_card_buttons.py`). It opens the member's Discord profile, where
 one can write to them; the bot sends nothing, and Discord's own privacy settings decide who may.
+**Say Hi** and **Follow** are off per server (`services/contact_switch.py`) until an administrator uses
+`/server manage` → **Members** → **Member Cards** → **Turn On**, which waits for the website's privacy text.
 **Say Hi** (owner 2026-12-29, `services/say_hi.py`) has the bot send the member a short private message
 with the sender's name and a link to their profile: once a day per member, at most 5 members a day,
 not during a timeout (off switch: setting `say_hi_off:<guild>:<member>`). Only the current day's pairs are kept (`say_hi:<guild>`). The Staging

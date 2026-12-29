@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import discord
 
 from database import db
-from services import member_card_buttons, member_follows as follows
+from services import contact_switch, member_card_buttons, member_follows as follows
 from services.contact_settings import ContactSettingsView
 
 NOW = 1_798_538_400
@@ -38,6 +38,7 @@ class FollowTests(unittest.IsolatedAsyncioTestCase):
                        for i in range(1, 6)}
         self.guild = SimpleNamespace(id=100, name="GamerHQ", unavailable=False,
                                      fetch_member=AsyncMock(side_effect=lambda i: self.people[i]))
+        contact_switch.set_available(100, True)
         follows.set_allowed(100, 1, True)
         follows.toggle(100, 2, 1)
 
@@ -102,6 +103,23 @@ class FollowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(follows.count(100, 1), 0)
         with patch.object(follows, "FOLLOW_LIMIT", 0), self.assertRaisesRegex(follows.FollowError, "up to"):
             follows.toggle(100, 2, 1)
+
+    async def test_server_switch_hides_follow_and_never_reports_joins_from_the_pause(self):
+        await self.cycle([event("a")], [], NOW)
+        contact_switch.set_available(100, False)
+        self.assertFalse(follows.allowed(100, 1))
+        with self.assertRaisesRegex(follows.FollowError, "can't be followed"):
+            follows.toggle(100, 3, 1)
+        self.assertEqual([item.label for item in member_card_buttons.view(100, 1).children], ["Message"])
+        interaction = SimpleNamespace(response=SimpleNamespace(edit_message=AsyncMock()))
+        self.assertFalse(await ContactSettingsView(100, 1).interaction_check(interaction))
+        for later in (30, 200):
+            await self.cycle([event("a")], [session("a", 1)], NOW + later)
+        contact_switch.set_available(100, True)
+        self.assertEqual(follows.count(100, 1), 1)
+        for later in (230, 400):
+            await self.cycle([event("a")], [session("a", 1)], NOW + later)
+        self.assertEqual(self.sent(), 0)
 
     async def test_button_shows_only_with_consent(self):
         def labels(member):

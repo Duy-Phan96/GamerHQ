@@ -6,7 +6,7 @@ import logging
 
 import discord
 
-from services import member_follows, say_hi
+from services import contact_switch, member_follows, say_hi
 
 log = logging.getLogger(__name__)
 
@@ -24,13 +24,19 @@ class ContactSettingsView(discord.ui.View):
 
     def text(self):
         hi = "on" if say_hi.enabled(self.guild_id, self.member_id) else "off"
+        text = f"👋 **Say Hi:** **{hi}**. Members can say hi once a day; you get a private message with their profile."
         if member_follows.allowed(self.guild_id, self.member_id):
             followers = member_follows.count(self.guild_id, self.member_id)
             follow = f"**on** · {followers} follower{'' if followers == 1 else 's'}. Turning it off removes them."
         else:
             follow = "**off**"
-        return (f"👋 **Say Hi:** **{hi}**. Members can say hi once a day; you get a private message with their profile.\n"
-                f"⭐ **Let members follow me:** {follow} Followers get a private message when you join a public event.")
+        return (f"{text}\n⭐ **Let members follow me:** {follow} Followers get a private message when you join a public event.")
+
+    async def interaction_check(self, interaction):
+        if contact_switch.available(self.guild_id):
+            return True
+        await interaction.response.edit_message(content="Say Hi and Follow are not enabled on this server.", view=None)
+        return False
 
     async def _show(self, interaction):
         self._labels()
