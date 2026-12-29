@@ -61,7 +61,7 @@ def card():
         '2️⃣ Send a photo of your contract or last bill and your yearly use in kWh\n'
         '3️⃣ Compare the offers and choose one, or simply keep your contract'))
     embed.set_image(url=f'attachment://{PICTURE.name}')
-    embed.set_footer(text='Ad · Offers through our partner teleson · GamerHQ earns a commission if you switch')
+    embed.set_footer(text='Ad · Offers through our partner · GamerHQ earns a commission if you switch')
     return embed
 
 

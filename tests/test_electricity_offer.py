@@ -62,6 +62,8 @@ class OfferTests(unittest.IsolatedAsyncioTestCase):
         card = self.cards[0]
         self.assertEqual(card['embed'].image.url, 'attachment://electricity-offer.webp')
         self.assertIn('Ad ·', card['embed'].footer.text)
+        self.assertIn('commission', card['embed'].footer.text)
+        self.assertNotIn('teleson', str(card['embed'].to_dict()).casefold())
         text = str(card['embed'].to_dict())
         self.assertNotIn('voucher', text.lower())
         self.assertNotIn('€', text)
