@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Follow a member** (owner 2026-12-29): whoever turns on **Let Members Follow Me** (off by default, under **Preview member card**) gets a **Follow** button on their card. Followers get one private message when the member joins a public event. Private events are never named, a recurring event only once. Host-only, no database migration.
 - **Say Hi on member cards** (owner 2026-12-29): the bot sends the member a private message with the sender's name and a link to their profile. Once a day per member, at most 5 members a day. **Say Hi** on the own card turns these messages off. Host-only, no database migration.
 - **Message button on member cards** (owner 2026-12-29): every card in `#membercards` and `/profile` of another member have a **Message** button that opens the Discord profile, where one can write to them. The bot sends nothing. Existing cards get it by themselves in the 10-minute passes. Host-only, no role or channel change, no database migration.
 - **Translator Skill 0.1.0 included** (owner 2026-12-29): the Skill of the translator channel is now part of the bot image, on Staging no longer as a trial. It stays off until the owner enables it and needs its translation service on the server. The release check accepts a new Skill when `skill-upgrade.json` names it with version, checksum and entry point. **Skill upgrade, not Host-only**; no `.env` or `compose.yaml` change, no database migration. See `docs/TRANSLATOR.md`.

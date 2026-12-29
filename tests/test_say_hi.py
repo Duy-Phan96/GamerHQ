@@ -80,10 +80,10 @@ class SayHiTests(unittest.IsolatedAsyncioTestCase):
         kwargs = interaction.response.send_message.await_args.kwargs
         self.assertTrue(kwargs["ephemeral"])
         view = kwargs["view"]
-        self.assertEqual(view.switch.label, "Turn Off")
-        await view.switch.callback(interaction)
+        self.assertEqual(view.hi.label, "Turn Say Hi Off")
+        await view.hi.callback(interaction)
         self.assertFalse(say_hi.enabled(100, 1))
-        self.assertEqual(view.switch.label, "Turn On")
+        self.assertEqual(view.hi.label, "Turn Say Hi On")
         self.assertIn("**off**", interaction.response.edit_message.await_args.kwargs["content"])
         self.people[1].send.assert_not_awaited()
 

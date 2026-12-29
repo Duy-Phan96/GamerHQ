@@ -3,7 +3,8 @@
 Profile Settings board:
 - **Update Profile** opens the About Me form; submitting saves it and
   refreshes the member's card in #membercards. Nothing else to confirm.
-- **Preview member card** privately shows the member's current card.
+- **Preview member card** privately shows the member's current card with the
+  switches for Say Hi and Follow.
 Cards for all non-bot members are created and kept current by the Profile cog.
 """
 from __future__ import annotations
@@ -16,6 +17,7 @@ import discord
 
 from database.member_profiles import ProfileConflict, LIMITS
 from services import profile_directory_service as directory
+from services.contact_settings import ContactSettingsView
 from services.server_service import ServerMessageError
 
 log = logging.getLogger(__name__)
@@ -113,6 +115,7 @@ async def open_membercard(interaction):
                 else "**Your member card** (not posted yet)")
         if not any(record[key] for key in LIMITS):
             text += "\nTip: press **Update Profile** to add a few lines about you."
-        await _reply(interaction, text, embed=embed, allowed_mentions=directory.NO_MENTIONS)
+        view = ContactSettingsView(guild.id, member_id)
+        await _reply(interaction, f"{text}\n\n{view.text()}", embed=embed, view=view, allowed_mentions=directory.NO_MENTIONS)
     except ERRORS as exc:
         await _reply(interaction, _error(exc))
