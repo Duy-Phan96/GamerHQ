@@ -3,8 +3,8 @@
 One card with a picture and the button that opens the private electricity ticket. Once a week
 it is posted again and the old card is removed, so there is never more than one. Apply Template
 turns it on once; afterwards the owner decides under ``/server manage`` → **Community Features**
-→ **Electricity Offer**. The card does not name the partner (owner
-2026-12-29).
+→ **Electricity Offer**. The €10 voucher is not mentioned until the owner confirms that the
+partner allows it.
 """
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-29 · Production `1.0.0-beta.2-rc74` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-29 · Production `1.0.0-beta.2-rc73` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,7 +17,6 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
-| RC74 `1.0.0-beta.2-rc74` | 2026-12-29 | Weekly electricity offer with a 10 € voucher in `#random-coupons`, posting rights for the Awin bot, pinned rules in `#counting` follow new texts again | Host-only on RC73; needs **Apply Template**; [snapshot](development/RC74_RELEASE_SNAPSHOT.md) |
 | RC73 `1.0.0-beta.2-rc73` | 2026-12-29 | Monster Hunt adventures, potions and nets; the bot joins `#counting` more often; new daily; gaming-specific deal channels; **Message** on member cards; game links on event cards; faster website answers; built but off: **Say Hi**, **Follow**, translator Skill | Translator Skill 0.1.0 new on RC72, off; needs **Apply Template**; [snapshot](development/RC73_RELEASE_SNAPSHOT.md) |
 | RC72 `1.0.0-beta.2-rc72` | 2026-12-29 | **Last Date** for recurring events; **Join** and **Apply** wait instead of failing; staff: game chats in bulk finish and stay in order; built but off: invite link per streamer, weekly team report, translator channel | Skill upgrade Event Manager 0.1.17 on RC71; [snapshot](development/RC72_RELEASE_SNAPSHOT.md) |
 | RC71 `1.0.0-beta.2-rc71` | 2026-12-28 | New applications ping the owner; event applications are sent with one click less; `#streamer-schedule` names the right weekday; staff: **Move Conversation** by right-click; website applications without membership are built but off | Host-only on RC70; [snapshot](development/RC71_RELEASE_SNAPSHOT.md) |
@@ -86,7 +85,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-Nothing yet; everything up to #942 is in RC74.
+- **Weekly electricity offer in `#random-coupons`** and access for the Awin bot (#938, checked on Staging 2026-12-29; needs **Apply Template**).
 
 Bot side live, open in the website and app projects: Top 100 Legends in the app.
 
@@ -113,7 +112,9 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Next | Recurring events with an optional **last date** | #152, #914 | Live with RC72 | Needs Event Manager 0.1.17. Weekdays, time zones and the compact event builder are live |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Search cards live with RC61; German area later | [Notes](#streamer-collaborations) |
-| Next | **Clickable links on the streamer card** (owner 2026-12-29): several stream links and social links as buttons, not only one **Watch** button | — | Planned, not started | [Notes](#streamer-links-and-live-notices) |
+| 1 | **Streamer Card with its own setup channel** (owner 2026-12-29): `#streamer-setup` with one button per step (all social links, games, weekly live times, next lives, language dropdown, bio) and **Follow on …** buttons under every card | [details](STREAMER_HUB.md#streamer-card) | Built, Staging check open | Then the next release with **Apply Template** |
+| 1 | **Streamer clips** (owner 2026-12-29): **Allow Clips** setting per streamer and the channel `#streamer-clips` | [details](STREAMER_HUB.md#streamer-card) | Built, Staging check open | The team posts clips by hand; fetching them from Twitch automatically is a later idea and needs the Twitch client ID |
+| Idea | **TikTok channel with profile cards** (owner 2026-12-29) and **subscribe on YouTube from Discord** | — | Set aside by the owner on 2026-12-29: first only the social buttons under the streamer cards | Real following by button is only possible on YouTube, after a Google sign-in and Google's app review |
 | Later | **Live notices for streamers** (owner 2026-12-29): a post when a GamerHQ streamer goes live, by our own bot or Streamcord | — | Planned; Twitch notices already exist in the bot, switched off | [Notes](#streamer-links-and-live-notices). Test on Staging first, **ask the owner** before turning it on in Production |
 | Later | **Where members come from** (owner 2026-12-29): region as an onboarding question and on the member card | — | Planned, not started | [Notes](#where-members-come-from) |
 | Next | **More hobbies** (owner 2026-12-29): extend the hobby list, for example with pets and memes | — | Planned, not started | [Notes](#more-hobbies-and-hobby-text-channels) |
@@ -319,7 +320,7 @@ Owner decisions 2026-12-25:
 - `#electricity` becomes `#random-coupons`: Awin coupons (posted by hand with **Post Now**) and the electricity offer.
 - Electricity partner is teleson; the owner is a sales partner there. The member opens the private ticket, gives the current contract, consumption and address or meter number, or asks for an appointment, and the team sends about 5 better offers.
 - GamerHQ gives a 10 € voucher (Amazon or Instant Gaming, the member chooses) after a contract, but only once GamerHQ has received the commission, about a month later.
-- Owner wish 2026-12-29: set up `#random-coupons` properly. Electricity becomes its own weekly card with a picture, and the separate Awin bot gets its posting rights there ([details](PARTNERS.md)). Built and checked on Staging 2026-12-29 (#938, #941), live with RC74. The card does not name the electricity partner; the name comes up only in the private ticket (owner 2026-12-29). The Awin bot itself still has to go live in its own project.
+- Owner wish 2026-12-29: set up `#random-coupons` properly. Electricity becomes its own weekly card with a picture, and the separate Awin bot gets its posting rights there ([details](PARTNERS.md)). Built and checked on Staging 2026-12-29 (#938). The card does not name the electricity partner; the name comes up only in the private ticket (owner 2026-12-29). The Awin bot itself still has to go live in its own project.
 - Maybe a poll "What category would you like to see in shopping?" with the existing `/community poll`.
 
 Built in #878: channels, texts, ticket questions and the Amazon bot's posting rights ([texts](PARTNERS.md)). Live with RC68, **Apply Template** ran on Production 2026-12-28. The fixed texts missing in channels with a long history followed with RC69 (#900).
@@ -368,10 +369,7 @@ Owner wish 2026-12-29, after seeing live notices by the Streamcord bot on anothe
 
 **Links on the streamer card**
 
-- Today a card holds one link (Twitch, YouTube, Kick or TikTok) behind the button **Watch**.
-- Goal: one button per link, for the stream platforms and for social profiles. Which social platforms are allowed is still open; proposal: Instagram, X, TikTok, YouTube and Discord.
-- The form *Your Streamer Card* already uses all five fields Discord allows, so the links need a second step. Keep the check that a link belongs to an allowed platform.
-- Existing cards keep their link. The website shows the same cards, so the Web API needs the new links too.
+- Built 2026-12-29 with the new setup: one button per platform, see [Streamer Card](STREAMER_HUB.md#streamer-card). Existing cards keep their link. The Web API returns the links too.
 
 **Live notices**
 

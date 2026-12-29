@@ -12,6 +12,8 @@ from services import streamer_area as area, website_consent as consent
 
 GUILD = 4242
 CARD = {"link": "https://twitch.tv/x", "games": "Rust", "when": "Wed", "about": "Hi"}
+EXTRA = {"links": [{"platform": "twitch", "name": "Twitch", "url": CARD["link"]}], "gameList": [CARD["games"]],
+         "liveTimes": [], "timeZone": None, "nextStreams": []}
 
 
 class WebsiteStreamerTests(unittest.IsolatedAsyncioTestCase):
@@ -51,7 +53,7 @@ class WebsiteStreamerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.listed(), [], "the leaderboard is a separate choice")
         for member in (self.first, self.second):
             consent.set_consent(consent.STREAMER, member, True)
-        self.assertEqual(await self.listed(), [{"name": "Alex", **CARD, "languages": []}, {"name": "zoe", **CARD, "languages": []}])
+        self.assertEqual(await self.listed(), [{"name": name, **CARD, **EXTRA, "languages": []} for name in ("Alex", "zoe")])
         area.db.set_setting(area.card_key(GUILD, 1), area.json.dumps({**CARD, "languages": ["de", "xx"]}))
         self.assertEqual((await self.listed())[1]["languages"], ["de"])
 

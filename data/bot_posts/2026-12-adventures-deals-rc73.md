@@ -21,9 +21,6 @@ Amazon offers are now sorted by gear: {headset-deals}, {mouse-keyboard-deals}, {
 💬 **Message other members**
 Member cards in {membercards} have a **Message** button. It opens the Discord profile, where you can write to them.
 
-⚡ **Weekly electricity offer (ad, Germany only)**
-Every Sunday you find a card in {random-coupons}. Open a private ticket, compare up to 5 offers and decide for yourself. If you switch through us, you get a 10 € voucher once our commission has arrived.
-
 📅 **Events**
 The game on an event card links to its official website. Hosts can add players directly and give a recurring event a **Last Date**.
 
@@ -33,4 +30,4 @@ The game on an event card links to its official website. Hosts can add players d
 Have fun! 🎮
 
 ## Technical
-RC70 to RC74 (2026-12-28 to 2026-12-29), one post for all five. Replaces the RC70 to RC73 preview, so skip that one. Send only after RC74 is live and **Apply Template** posted the electricity card. Not repeated: the posts of 2026-12-24, 2026-12-25 and 2026-12-28.
+RC70 to RC73 (2026-12-28 to 2026-12-29), one post for all four. Send only after RC73 is live and **Apply Template** renamed and created the deal channels. Not repeated: the posts of 2026-12-24, 2026-12-25 and 2026-12-28.

@@ -2,13 +2,10 @@
 
 ## [Unreleased]
 
+- **Streamer Card, new setup and design** (owner 2026-12-29): `#streamer-setup` has one button per step instead of one form: links (Twitch, YouTube, Kick, TikTok, Instagram, X, Facebook, Threads, Bluesky, Snapchat, Reddit, Discord), games from our library, live times by weekday, next lives as a calendar, language as a dropdown, bio and clips. Nothing is public before **Publish Card**. The card shows the profile picture, the next lives in everyone's own time zone and one **Follow on …** button per platform (they open the profile). Posted cards get the new design by themselves within 10 minutes and keep their content.
+- **`#streamer-clips`** (owner 2026-12-29): everyone reads, streamers and staff post. GamerHQ posts clips only from streamers who turned on **Allow Clips**; it is off by default.
+- After the update: **Update Server** → **Apply Template** creates `#streamer-setup` and `#streamer-clips`. The Streamer role may write in `#streamer-clips`. Host-only, no database migration. The website interface has additional fields for links, times and next streams.
 - **Monster Hunt: shorter way home** (owner 2026-12-29): after **Call Back** the hunter needs as long as it was gone, at most 30 minutes, instead of always 30. Hunters already on the way home get the shorter time too. Host-only, no **Apply Template** needed.
-
-## [1.0.0-beta.2-rc74] - 2026-12-29
-
-Host-only on the RC73 image. Contains all of `develop`. Needs **Update Server** → **Apply Template** once for the electricity card.
-
-- **Announcement for RC70 to RC74** replaces the unsent one for RC70 to RC73.
 - **Pinned rules in `#counting` follow new texts again** (found on Production 2026-12-29): the copy posted once a day looked like a second rules message, so the pin kept its old text and **Apply Template** reported an error. The copy is now removed first and posted again with the new text. Host-only, no **Apply Template** needed.
 - **Weekly electricity offer in `#random-coupons`** (owner 2026-12-29): a card with a picture, three steps and the button for a private ticket, every Sunday at 18:00 (Berlin); the old card disappears. It offers the 10 € voucher (Amazon or Instant Gaming) that GamerHQ sends once its commission has arrived, and does not name the electricity partner. The pinned text is now mainly about coupons. **Apply Template** posts the first card; day, **Post Now** and **Turn Off** are under `/server manage` → **Community Features** → **Electricity Offer**. The separate Awin coupon bot can be selected under **Integrations** → **Awin Coupons** and may then post in `#random-coupons` only. Host-only, no role change, no database migration, new optional setting `AWIN_BOT_ID`.
 

@@ -171,10 +171,6 @@ class LanguageTests(unittest.IsolatedAsyncioTestCase):
         data = streamer_area.card_payload("https://twitch.tv/x", "Valorant", "Wed", "Hi", "Deutsch, English")
         self.assertEqual(data["languages"], ["de", "en"])
         member = SimpleNamespace(id=60, display_name="S")
-        fields = {f.name: f.value for f in streamer_area.render_card(member, data)[0].fields}
-        self.assertEqual(fields["Language"], "🇩🇪 German · 🇬🇧 English")
+        self.assertIn("🇩🇪 German · 🇬🇧 English", str(streamer_area.render_card(member, data).to_components()))
         old = {key: value for key, value in data.items() if key != "languages"}
-        self.assertNotIn("Language", [f.name for f in streamer_area.render_card(member, old)[0].fields])
-        modal = streamer_area.StreamerCardModal(GUILD, 60, data)
-        self.assertEqual(modal.languages.default, "German, English")
-        self.assertEqual(len(modal.children), 5)
+        self.assertNotIn("German", str(streamer_area.render_card(member, old).to_components()))

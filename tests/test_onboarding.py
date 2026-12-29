@@ -51,6 +51,8 @@ class FakeChannel:
     async def delete(self, **kwargs):
         self.guild.text_channels.remove(self)
 
+    async def move(self, **kwargs): self.moved = kwargs
+
     async def archived_threads(self, **kwargs):
         for thread in getattr(self, 'archived', []):
             yield thread
