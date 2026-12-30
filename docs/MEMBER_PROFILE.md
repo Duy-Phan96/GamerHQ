@@ -83,7 +83,8 @@ pilot blocks all bot DMs, so the delivery itself cannot be tried there.
 private message about a minute after the member joins or hosts (organizer or co-host) a public event, with links to the event and the
 card. Private events, joining again and further dates of a recurring event send nothing, and followers
 who take part themselves are left out. Pressing **Follow** again stops it; turning the switch off removes
-all followers, and a departed member is removed everywhere. The member sees how many follow, not who.
+all followers. Leaving the server removes a member everywhere, with or without a card, together with their Say Hi
+switch; departures missed while the bot was offline are caught up after the start (`contact_settings.forget_departed`). The member sees how many follow, not who.
 Streamers have the same switch on their Streamer Card ([details](STREAMER_HUB.md#streamer-card)).
 Both switches are under **Preview member card** and behind **Say Hi** or **Follow** on the own card
 (`services/contact_settings.py`).

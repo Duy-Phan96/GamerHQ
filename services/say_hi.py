@@ -45,6 +45,21 @@ def set_enabled(guild_id, member_id, value):
     db.set_setting(_off_key(guild_id, member_id), "" if value else "1")
 
 
+def forget(guild_id, member_id):
+    """The member left: their switch is deleted."""
+    tenants.require_guild(guild_id)
+    with db.connect() as conn:
+        conn.execute("DELETE FROM settings WHERE key=?", (_off_key(guild_id, member_id),))
+
+
+def switched_off(guild_id):
+    """IDs of all members with a stored switch."""
+    prefix = f"say_hi_off:{int(guild_id)}:"
+    with db.connect() as conn:
+        rows = conn.execute("SELECT key FROM settings WHERE substr(key, 1, ?)=?", (len(prefix), prefix)).fetchall()
+    return {row["key"].removeprefix(prefix) for row in rows}
+
+
 def _load(guild_id, day):
     """Today's "sender:recipient" pairs; earlier days are dropped on the next save."""
     stored = json.loads(db.get_setting(_key(guild_id)) or "{}")

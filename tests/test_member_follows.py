@@ -1,6 +1,7 @@
 """Follow from member cards: consent, one message per event, public events only."""
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -8,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import discord
 
 from database import db
-from services import contact_switch, member_card_buttons, member_follows as follows
+from services import contact_settings, contact_switch, member_card_buttons, member_follows as follows, say_hi
 from services.contact_settings import ContactSettingsView
 
 NOW = 1_798_538_400
@@ -112,6 +113,44 @@ class FollowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(follows.count(100, 1), 0)
         with patch.object(follows, "FOLLOW_LIMIT", 0), self.assertRaisesRegex(follows.FollowError, "up to"):
             follows.toggle(100, 2, 1)
+
+    async def test_leaving_ends_follows_without_a_card_and_deletes_the_say_hi_switch(self):
+        from cogs.progression_activity import ProgressionActivity
+        say_hi.set_enabled(100, 2, False)
+        say_hi.set_enabled(100, 3, False)
+        # Member 2 follows someone but has no member card record.
+        await ProgressionActivity.on_raw_member_remove(
+            MagicMock(), SimpleNamespace(guild_id=100, user=SimpleNamespace(id=2, bot=False)))
+        self.assertEqual(follows.count(100, 1), 0)
+        self.assertTrue(say_hi.enabled(100, 2))
+        self.assertFalse(say_hi.enabled(100, 3))
+
+    async def test_departures_missed_while_offline(self):
+        for member in (3, 4, 5):
+            follows.toggle(100, member, 1)
+        follows.set_allowed(100, 5, True)
+        for member in (2, 4):
+            say_hi.set_enabled(100, member, False)
+        now = datetime.now(timezone.utc)
+        for member in (1, 4):
+            self.people[member].joined_at = now - timedelta(days=9)
+        self.people[3].joined_at = now + timedelta(minutes=5)  # left and is back already
+        self.people[5].joined_at = None
+        gone = discord.NotFound(MagicMock(status=404), {"code": 10007, "message": "Unknown Member"})
+
+        async def fetch(ident):
+            if ident == 2:
+                raise gone
+            return self.people[ident]
+        self.guild.get_member, self.guild.fetch_member = lambda _ident: None, fetch
+        await contact_settings.forget_departed(self.guild)
+        self.assertEqual(follows._load(100)["followers"], {"1": ["4", "5"], "5": []})
+        self.assertEqual(say_hi.switched_off(100), {"4"})
+        gone.code = 0  # an unclear answer deletes nothing and is tried again
+        follows.toggle(100, 2, 1)
+        with self.assertRaises(discord.NotFound):
+            await contact_settings.forget_departed(self.guild)
+        self.assertEqual(follows.count(100, 1), 3)
 
     async def test_server_switch_hides_follow_and_never_reports_joins_from_the_pause(self):
         await self.cycle([event("a")], [], NOW)

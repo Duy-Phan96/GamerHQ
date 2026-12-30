@@ -7,7 +7,8 @@ removes every follower. The whole feature needs the server-wide switch in
 ``contact_switch``. One setting per guild holds everything::
 
     {"followers": {member: [follower, ...]},   # only members who allow it
-     "events": {member: {event: state}}}       # what was already announced
+     "events": {member: {event: state}},       # what was already announced
+     "since": {member or follower: time}}      # to notice who left and came back unseen
 
 An event state is the time the join was first seen, or the followers who still
 have to be told; an empty list is done. A member without an "events" entry was
@@ -42,8 +43,14 @@ def _load(guild_id):
     return json.loads(db.get_setting(_key(guild_id)) or '{"followers": {}, "events": {}}')
 
 
+def _people(data):
+    return {*data["followers"], *(who for ids in data["followers"].values() for who in ids)}
+
+
 def _save(guild_id, data):
     tenants.require_guild(guild_id)
+    since, people = data.get("since", {}), _people(data)
+    data["since"] = {who: since.get(who, int(time.time())) for who in people}
     db.set_setting(_key(guild_id), json.dumps(data))
 
 
@@ -85,6 +92,17 @@ def forget(guild_id, member_id):
         if member in ids:
             ids.remove(member)
     _save(guild_id, data)
+
+
+def ended(guild_id, present):
+    """Who in ``present`` (member: join time, 0 if unknown) left and came back since they were stored."""
+    data = _load(guild_id)
+    since = data.get("since", {})
+    return {who for who in _people(data) & present.keys() if present[who] > since.get(who, present[who])}
+
+
+def people(guild_id):
+    return _people(_load(guild_id))
 
 
 def toggle(guild_id, follower_id, member_id):
