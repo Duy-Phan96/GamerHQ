@@ -30,9 +30,8 @@ class DailiesBase(unittest.IsolatedAsyncioTestCase):
 
 
 class DailiesProgressTests(DailiesBase):
-    async def test_ten_messages_award_once(self):
-        for _ in range(9):
-            self.assertFalse(await dailies.progress(self.runtime, self.guild, 7, "messages", now=NOON))
+    async def test_two_messages_award_once(self):
+        self.assertFalse(await dailies.progress(self.runtime, self.guild, 7, "messages", now=NOON))
         self.runtime.call_management.assert_not_awaited()
         self.assertTrue(await dailies.progress(self.runtime, self.guild, 7, "messages", now=NOON))
         self.assertFalse(await dailies.progress(self.runtime, self.guild, 7, "messages", now=NOON))
@@ -43,7 +42,7 @@ class DailiesProgressTests(DailiesBase):
     async def test_all_four_give_bonus_once(self):
         await dailies.progress(self.runtime, self.guild, 7, "react", now=NOON)
         await dailies.progress(self.runtime, self.guild, 7, "hunt", 2, now=NOON)
-        await dailies.progress(self.runtime, self.guild, 7, "messages", 10, now=NOON)
+        await dailies.progress(self.runtime, self.guild, 7, "messages", 2, now=NOON)
         for _ in range(30):
             await dailies.progress(self.runtime, self.guild, 7, "voice", now=NOON)
         self.assertEqual(self.keys()[-2:], ["dailies:10:7:2026-12-17:voice", "dailies:10:7:2026-12-17:bonus"])
