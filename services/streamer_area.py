@@ -6,6 +6,9 @@ streamer plays with the community is one of GamerHQ's main selling points.
 - `#streamer-schedule` (key `streamer-calendar`): public, read-only weekly plan
   (services/streamer_schedule.py). Slot cards are in `#events` like all others.
 - `#streamer-cards`: public, read-only; one card per streamer.
+- `#streamer-setup`: read-only for streamers. One button per step of the own card
+  (services/streamer_setup.py, owner 2026-12-29).
+- `#streamer-clips`: public; streamers and staff post clips, everyone else reads and reacts.
 - `#streamer-guide` (owner 2026-12-24, again its own channel): read-only for streamers. What
   they get, how to start, and the buttons **Set up Streamer Card**, **Request a Streamer
   Slot**, **Find Collab Partners**, **Get Featured** (services/streamer_reach.py, only once
@@ -25,6 +28,7 @@ The Host owns setup, IDs and permissions. The Event Manager Skill is unchanged.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -33,7 +37,7 @@ import time
 import discord
 
 from database import db, tenants
-from services import website_consent
+from services import streamer_profile, website_consent
 from services.onboarding_service import shown_name
 from services.server_service import ServerMessageError
 
@@ -45,10 +49,14 @@ CATEGORY_NAME = '🎥 STREAMERS'
 CHANNELS = {
     'streamer-calendar': '📅・streamer-schedule',
     'streamer-cards': '🎙️・streamer-cards',
+    'streamer-clips': '🎬・streamer-clips',
     'streamer-guide': '📖・streamer-guide',
+    'streamer-setup': '🛠️・streamer-setup',
 }
 GUIDE = 'streamer-guide'
-PUBLIC = frozenset(CHANNELS) - {GUIDE}
+SETUP = 'streamer-setup'
+CLIPS = 'streamer-clips'
+PUBLIC = frozenset(CHANNELS) - {GUIDE, SETUP}
 # Private forum where streamers help each other (setup, tools, growth).
 LOUNGE = 'streamer-lounge'
 LOUNGE_NAME = '💬・streamer-lounge'
@@ -57,6 +65,7 @@ LOUNGE_TAGS = ('Setup', 'Tools', 'Growth', 'Collab')
 LOUNGE_TAG_EMOJIS = {'Setup': '🎛️', 'Tools': '🛠️', 'Growth': '📈', 'Collab': '🤝'}
 GUIDE_HEADER = '# 🎥 Streamer Guide'
 CARDS_HEADER = '# 🎙️ Our Streamers'
+CLIPS_HEADER = '# 🎬 Streamer Clips'
 LOUNGE_REACTION = '👍'
 CARD_LIMITS = {'link': 200, 'games': 100, 'when': 100, 'about': 300}
 LINK_HOSTS = ('twitch.tv', 'youtube.com', 'youtu.be', 'kick.com', 'tiktok.com')
@@ -135,7 +144,10 @@ def desired_overwrites(guild, name, streamer_role, current=None):
         result[guild.default_role] = discord.PermissionOverwrite(
             view_channel=True, read_message_history=True, send_messages=False, add_reactions=True,
             send_messages_in_threads=False, create_public_threads=False, create_private_threads=False)
-        if streamer_role is not None and streamer_role in result:
+        if name == CLIPS:
+            if streamer_role is not None:
+                result[streamer_role] = clips_overwrite()
+        elif streamer_role is not None and streamer_role in result:
             # A public read-only board never needs a streamer write grant.
             result[streamer_role] = discord.PermissionOverwrite(send_messages=False)
     else:
@@ -169,6 +181,11 @@ def lounge_overwrite():
                                        attach_files=True, embed_links=True, add_reactions=True)
 
 
+def clips_overwrite():
+    return discord.PermissionOverwrite(view_channel=True, read_message_history=True, send_messages=True,
+                                       attach_files=True, embed_links=True)
+
+
 def streamer_guide_overwrite():
     return discord.PermissionOverwrite(view_channel=True, read_message_history=True, send_messages=False,
                                        send_messages_in_threads=False, create_public_threads=False,
@@ -176,15 +193,17 @@ def streamer_guide_overwrite():
 
 
 def is_guide_grant(channel_obj, role_obj, overwrite):
-    """Recognize only the exact streamer grant on #streamer-lounge, #streamer-guide and the streamer voice."""
+    """Recognize only the exact streamer grant on the channels of the Streamer area and its voice."""
     guild = channel_obj.guild
     if role_obj.id != role_id(guild):
         return False
     from services import streamer_voice
     if streamer_voice.is_grant(channel_obj, overwrite):
         return True
-    guide, lounge = channel(guild, 'streamer-guide'), forum(guild)
-    return bool((guide is not None and guide.id == channel_obj.id and overwrite == streamer_guide_overwrite())
+    lounge = forum(guild)
+    grants = {GUIDE: streamer_guide_overwrite(), SETUP: streamer_guide_overwrite(), CLIPS: clips_overwrite()}
+    return bool(any(overwrite == grant and (found := channel(guild, name)) is not None and found.id == channel_obj.id
+                    for name, grant in grants.items())
                 or (lounge is not None and lounge.id == channel_obj.id and overwrite == lounge_overwrite()))
 
 
@@ -240,11 +259,14 @@ async def _channel(guild, parent, name, streamer_role, changed):
                 CHANNELS[name], overwrites=desired_overwrites(guild, name, streamer_role, parent.overwrites),
                 reason='GamerHQ Streamer Hub')
             changed.append(f'[STREAMERS] ✅ Created #{shown_name(name)}')
-            if name == GUIDE and forum(guild) is not None:
+            cards = channel(guild, 'streamer-cards')
+            place = ({'after': cards} if name == CLIPS and cards is not None
+                     else {'before': forum(guild)} if name in (GUIDE, SETUP) and forum(guild) is not None else None)
+            if place:
                 try:
-                    await found.move(before=forum(guild), category=parent, reason='GamerHQ Streamer Hub')
+                    await found.move(**place, category=parent, reason='GamerHQ Streamer Hub')
                 except (discord.HTTPException, ValueError):
-                    log.info('Streamer guide stays at the end of STREAMERS guild=%s', guild.id)
+                    log.info('New streamer channel stays at the end of STREAMERS guild=%s', guild.id)
         db.set_setting(channel_key(guild.id, name), found.id)
     rights = desired_overwrites(guild, name, streamer_role, found.overwrites)
     if found.overwrites != rights:
@@ -325,7 +347,7 @@ def guide_text(guild):
             'whenever you want, also between two sessions.\n'
             '- 🌱 **Your own community:** players who like your event come back and stay in touch in its chat. '
             'Build a community with real bonds here.\n'
-            f'- 🎙️ **Your Streamer Card:** your link, games and usual times in {_at(guild, "streamer-cards")}, '
+            f'- 🎙️ **Your Streamer Card:** your links, games and next lives in {_at(guild, "streamer-cards")}, '
             'visible to every member.\n'
             f'- 🔊 **Streamer voice:** meet in {_voice(guild, "LOUNGE")} or open a room with {_voice(guild, "CREATE")}. '
             'Only streamers and staff can see them.\n'
@@ -334,7 +356,7 @@ def guide_text(guild):
             f'- 💬 **A place to talk shop:** setup, tools and growth in {_at(guild, LOUNGE)}, only for streamers '
             'and staff.\n\n'
             '**Start here**\n'
-            '1. Set up your Streamer Card.\n'
+            f'1. Set up your Streamer Card in {_at(guild, SETUP)}.\n'
             '2. Request your slot. The event team plans it with you in a private chat. Afterwards you host it and '
             'manage it under **My Events → Official Events**.\n'
             '3. Looking for someone to stream with? Post a search card.'
@@ -414,7 +436,9 @@ def _guide_view(guild):
 def _guide_fingerprint(guild):
     """Current texts plus buttons, so a changed guide shows up in the Apply Template preview."""
     buttons = [item.custom_id for item in _guide_view(guild).children]
-    return hashlib.sha256('\n'.join((guide_text(guild), lounge_text(guild), *buttons)).encode()).hexdigest()[:16]
+    from services.streamer_setup import SetupEntry
+    setup = json.dumps(SetupEntry().to_components(), sort_keys=True)
+    return hashlib.sha256('\n'.join((guide_text(guild), lounge_text(guild), *buttons, setup)).encode()).hexdigest()[:16]
 
 
 async def publish_guide(guild):
@@ -428,6 +452,7 @@ async def publish_guide(guild):
         target, setting_key=f'streamer_area_guide:{guild.id}', content=guide_text(guild), pin=True,
         view=_guide_view(guild), allowed_mentions=discord.AllowedMentions.none(),
         recover_match=lambda found: (found.content or '').startswith(GUIDE_HEADER))
+    await publish_setup(guild)
     pinned, _ = await update_starter(guild, LOUNGE, lounge, lounge_text(guild), LoungeView())
     if message is None or pinned is None:
         return None
@@ -435,8 +460,26 @@ async def publish_guide(guild):
     return message
 
 
+async def publish_setup(guild):
+    """The post with one button per step in #streamer-setup."""
+    from services.server_service import upsert_fixed_message
+    from services.streamer_setup import SetupEntry, is_entry
+    target = channel(guild, SETUP)
+    if target is None:
+        return None
+    return await upsert_fixed_message(target, setting_key=f'streamer_area_setup:{guild.id}', content=None, pin=True,
+                                      view=SetupEntry(), recover_match=is_entry,
+                                      allowed_mentions=discord.AllowedMentions.none())
+
+
 async def publish_cards_intro(guild):
     from services.server_service import upsert_fixed_message
+    clips = channel(guild, CLIPS)
+    if clips is not None:
+        await upsert_fixed_message(clips, setting_key=f'streamer_area_clips_intro:{guild.id}',
+            content=(f'{CLIPS_HEADER}\n\nThe best moments from our streamers. Streamers post their own clips here. '
+                     'GamerHQ posts clips only from streamers who allow it on their Streamer Card.'), pin=True,
+            recover_match=lambda message: (message.content or '').startswith(CLIPS_HEADER))
     target = channel(guild, 'streamer-cards')
     if target is None:
         return None
@@ -489,20 +532,97 @@ def card_payload(link, games, when, about, languages=''):
     return values
 
 
+_saving = asyncio.Lock()  # Two first saves at once would post two cards; a renewal must not undo a change.
+
+
+def draft_key(guild_id, user_id):
+    """An unfinished card. Kept apart, so nothing else sees a card without a link."""
+    return f'streamer_card_draft:{guild_id}:{user_id}'
+
+
+def load_setup(guild_id, user_id):
+    """The own card for editing, else the draft, plus the message ID of the posted card."""
+    data = load_card(guild_id, user_id)
+    if data is None:
+        data = json.loads(db.get_setting(draft_key(guild_id, user_id)) or '{}')
+    return streamer_profile.finish(data), data.get('message_id')
+
+
+async def change_card(guild, member, change):
+    """Apply one step. A posted card is updated at once (True), otherwise the draft is saved."""
+    tenants.require_guild(guild.id)
+    if not is_streamer(member):
+        raise PermissionError('Streamer cards are for members with the Streamer role.')
+    async with _saving:
+        data, posted = load_setup(guild.id, member.id)
+        change(data)
+        data = streamer_profile.finish(data)
+        if not posted:
+            db.set_setting(draft_key(guild.id, member.id), json.dumps(data))
+            return False
+        _require_complete(data)
+        await save_card(guild, member, data)
+        return True
+
+
+async def publish_card(guild, member):
+    async with _saving:
+        data, _ = load_setup(guild.id, member.id)
+        _require_complete(data)
+        return await save_card(guild, member, data)
+
+
+async def save_website_card(guild, member, values):
+    """The website sends only the plain fields; links, dates and clips from Discord stay."""
+    async with _saving:
+        previous, _ = load_setup(guild.id, member.id)
+        return await save_card(guild, member, streamer_profile.from_website(previous, values))
+
+
+def _require_complete(data):
+    if left := streamer_profile.missing(data):
+        raise ValueError('Your card needs ' + ', '.join(left) + '.')
+
+
+def events_key(guild_id):
+    return f'streamer_next_events:{guild_id}'
+
+
+def remember_events(guild, cards, records):
+    """Keep each streamer's next public event for the cards. ``records``: the posted event cards by event ID."""
+    from services.event_cohosts import ordered
+    found = {}
+    for card in sorted(cards, key=lambda item: item.start_at):
+        posted = records.get(card.event_id) or {}
+        if not posted.get('messageId'):
+            continue
+        for host in ordered(card.owner_id, card.cohost_ids):
+            member = guild.get_member(int(host))
+            if member is not None and is_streamer(member):
+                found.setdefault(host, {'id': card.event_id, 'title': card.title, 'at': card.start_at, 'url': (
+                    f'https://discord.com/channels/{guild.id}/{posted["channelId"]}/{posted["messageId"]}')})
+    value = json.dumps(found, sort_keys=True)
+    if (db.get_setting(events_key(guild.id)) or '{}') != value:
+        db.set_setting(events_key(guild.id), value)
+
+
+def next_event(member):
+    guild_id = getattr(getattr(member, 'guild', None), 'id', None)
+    raw = db.get_setting(events_key(guild_id)) if guild_id else None
+    event = json.loads(raw).get(str(member.id)) if raw else None
+    if not event:
+        return None
+    from services.public_event_cards import load
+    # An event that ended, was deleted or became private has no card any more.
+    return event if (load(guild_id, event['id']) or {}).get('messageId') else None
+
+
 def render_card(member, data):
-    def clean(value):
-        return discord.utils.escape_markdown(discord.utils.escape_mentions(value))
-    embed = discord.Embed(title=f'🎥 {clean(member.display_name)[:80]}', description=clean(data['about']),
-                          color=discord.Color.purple())
-    embed.add_field(name='Games', value=clean(data['games']), inline=False)
-    from services.event_languages import label
-    if label(data.get('languages')):
-        embed.add_field(name='Language', value=label(data['languages']), inline=False)
-    embed.add_field(name='Usually live', value=clean(data['when']), inline=False)
-    embed.set_footer(text=f'GamerHQ streamer card • {member.id}')
-    view = discord.ui.View(timeout=None)
-    view.add_item(discord.ui.Button(label='Watch', style=discord.ButtonStyle.link, url=data['link']))
-    return embed, view
+    return streamer_profile.render(member, data, event=next_event(member))
+
+
+def _stamp(view):
+    return hashlib.sha256(json.dumps(view.to_components(), sort_keys=True).encode()).hexdigest()[:16]
 
 
 async def save_card(guild, member, data):
@@ -513,7 +633,8 @@ async def save_card(guild, member, data):
     if target is None:
         raise ValueError('The streamer cards channel is not set up yet. Ask an admin.')
     previous = load_card(guild.id, member.id) or {}
-    embed, view = render_card(member, data)
+    data = streamer_profile.finish(data)
+    view = render_card(member, data)
     message = None
     if previous.get('message_id'):
         try:
@@ -523,11 +644,46 @@ async def save_card(guild, member, data):
         except discord.NotFound:
             message = None
     if message is None:
-        message = await target.send(embed=embed, view=view, allowed_mentions=discord.AllowedMentions.none())
+        message = await target.send(view=view, allowed_mentions=discord.AllowedMentions.none())
     else:
-        await message.edit(embed=embed, view=view, allowed_mentions=discord.AllowedMentions.none())
-    db.set_setting(card_key(guild.id, member.id), json.dumps({**data, 'message_id': message.id}))
+        # Cards from before 2026-12-29 are embeds; a layout message has neither text nor embeds.
+        await message.edit(content=None, embed=None, view=view, allowed_mentions=discord.AllowedMentions.none())
+    db.set_setting(card_key(guild.id, member.id),
+                   json.dumps({**data, 'message_id': message.id, 'stamp': _stamp(view)}))
+    if db.get_setting(draft_key(guild.id, member.id)):
+        db.set_setting(draft_key(guild.id, member.id), '')
     return message
+
+
+async def refresh_cards(guild):
+    """Renew posted cards whose content changed by itself: past streams, name, picture, design."""
+    tenants.require_guild(guild.id)
+    target, streamer_role = channel(guild, 'streamer-cards'), role(guild)
+    if target is None or streamer_role is None:
+        return 0
+    renewed = 0
+    for member in tuple(streamer_role.members):
+        async with _saving:
+            data = load_card(guild.id, member.id)
+            if not data or not data.get('message_id'):
+                continue
+            view = render_card(member, data)
+            stamp = _stamp(view)
+            if data.get('stamp') == stamp:
+                continue
+            try:
+                message = await target.fetch_message(int(data['message_id']))
+                if message.author.id == guild.me.id:
+                    await message.edit(content=None, embed=None, view=view,
+                                       allowed_mentions=discord.AllowedMentions.none())
+                    renewed += 1
+            except discord.NotFound:
+                pass  # Deleted by the team: it comes back only when the streamer saves again.
+            except discord.HTTPException as error:
+                log.warning('Streamer card not renewed guild=%s (%s)', guild.id, type(error).__name__)
+                continue
+            db.set_setting(card_key(guild.id, member.id), json.dumps({**data, 'stamp': stamp}))
+    return renewed
 
 
 def website_streamers(guild):
@@ -538,7 +694,7 @@ def website_streamers(guild):
         data = load_card(guild.id, member.id) if is_streamer(member) else None
         if data:
             cards.append({'name': member.display_name, **{key: data[key] for key in ('link', 'games', 'when', 'about')},
-                          'languages': list(clean(data.get('languages')))})
+                          'languages': list(clean(data.get('languages'))), **streamer_profile.website_fields(data)})
     return sorted(cards, key=lambda card: card['name'].casefold())
 
 
@@ -553,7 +709,7 @@ class WebsiteCardView(discord.ui.View):
     def text(self):
         if self.desired:
             return ('Everyone on the internet will be able to see your streamer card on the GamerHQ website: server '
-                    'name, stream link, games, languages, usual times and About you. Later changes to your card appear there '
+                    'name, stream and social links, games, languages, live times, next lives and bio. Later changes to your card appear there '
                     'too. You can hide it here at any time.')
         return 'Your streamer card is on the GamerHQ website. Hide it? This can take a few minutes.'
 
@@ -567,36 +723,6 @@ class WebsiteCardView(discord.ui.View):
                     else '✅ Your streamer card will disappear from the website within a few minutes.')
         await interaction.response.edit_message(content=text, view=None)
         self.stop()
-
-
-class StreamerCardModal(discord.ui.Modal, title='Your Streamer Card'):
-    link = discord.ui.TextInput(label='Stream link', placeholder='https://twitch.tv/yourname', max_length=200)
-    games = discord.ui.TextInput(label='Games you stream', max_length=100)
-    when = discord.ui.TextInput(label='When are you usually live?', placeholder='Wed and Sun, 8 PM CET', max_length=100)
-    languages = discord.ui.TextInput(label='Stream languages, main one first (max. 2)', required=False,
-                                     placeholder='English, German', max_length=60)
-    about = discord.ui.TextInput(label='About you', style=discord.TextStyle.paragraph, max_length=300)
-
-    def __init__(self, guild_id, actor_id, existing=None):
-        super().__init__(timeout=300)
-        self.guild_id, self.actor_id = guild_id, actor_id
-        for field in ('link', 'games', 'when', 'about'):
-            if existing and existing.get(field):
-                getattr(self, field).default = existing[field]
-        from services.event_languages import LANGUAGES, clean
-        self.languages.default = ', '.join(LANGUAGES[code][1] for code in clean((existing or {}).get('languages'))) or None
-
-    async def on_submit(self, interaction):
-        await interaction.response.defer(ephemeral=True)
-        try:
-            if interaction.guild_id != self.guild_id or interaction.user.id != self.actor_id:
-                raise PermissionError('This form belongs to another member.')
-            data = card_payload(str(self.link), str(self.games), str(self.when), str(self.about),
-                                str(self.languages))
-            message = await save_card(interaction.guild, interaction.user, data)
-            await interaction.followup.send(f'✅ Your streamer card is live: {message.jump_url}', ephemeral=True)
-        except (ValueError, PermissionError, ServerMessageError, discord.HTTPException) as error:
-            await interaction.followup.send(f'⚠️ {str(error)[:300]}', ephemeral=True)
 
 
 class LoungeView(discord.ui.View):
@@ -624,11 +750,8 @@ class StreamerGuideView(discord.ui.View):
     @discord.ui.button(label='Set up Streamer Card', emoji='🎙️', style=discord.ButtonStyle.primary,
                        custom_id='gamerhq:streamer:card')
     async def card(self, interaction, button):
-        if not interaction.guild or not is_streamer(interaction.user):
-            return await interaction.response.send_message(
-                'Streamer cards are for members with the Streamer role. Apply as Streamer first.', ephemeral=True)
-        await interaction.response.send_modal(StreamerCardModal(
-            interaction.guild.id, interaction.user.id, load_card(interaction.guild.id, interaction.user.id)))
+        from services.streamer_setup import open_page
+        await open_page(interaction)
 
     @discord.ui.button(label='Request a Streamer Slot', emoji='📅', style=discord.ButtonStyle.success,
                        custom_id='gamerhq:streamer:slot')
@@ -666,7 +789,7 @@ class StreamerGuideView(discord.ui.View):
         elif not website_consent.offered(interaction.guild):
             text = 'The website does not show streamer cards yet.'
         elif load_card(interaction.guild.id, interaction.user.id) is None:
-            text = 'Set up your Streamer Card first.'
+            text = 'Publish your Streamer Card first.'
         else:
             view = WebsiteCardView(interaction.user)
             return await interaction.response.send_message(view.text(), view=view, ephemeral=True)

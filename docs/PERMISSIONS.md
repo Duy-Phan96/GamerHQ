@@ -41,6 +41,7 @@ For roles, use **Server Settings → Roles → a role assigned to the actual Gam
 | Server Log | server_log_service: stored STAFF channel only; everyone/nonstaff denied view, Staff read/history, GamerHQ post/embed. No startup creation; unsafe visibility blocks notices. Administrators bypass Discord denies. |
 | Game areas | game_service creates category/children gated by the game's role; @everyone denied visibility |
 | LFG private events | cogs/lfg.py participant-specific text/voice access, reconciled after membership changes |
+| Temporary event voice | services/event_voice_access.py: public event = everyone views, only players, staff and the bot connect; private event = hidden. Optional **Set Voice Channel Status** for the hint |
 | Temporary voice | temp_voice_service resolves DB ownership, rechecks owner/Staff, preserves/restores connect overrides on lock/unlock |
 | Music bots | music_bot_service allowlist and TEXT_RIGHTS/VOICE_RIGHTS; denies management rights and excludes protected/private areas |
 | Streamer resources | cogs/streamer.py owns its follower/area/voice policies; do not treat them as common game rooms |

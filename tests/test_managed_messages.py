@@ -1100,7 +1100,7 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(draft['buttons'][0]['target'], 'ELECTRICITY_REQUEST')
 
     async def test_support_disclosure_exact(self):
-        self.assertEqual(support.DISCLOSURE, 'Some links may be affiliate or referral links.')
+        self.assertEqual(support.DISCLOSURE, '**Anzeige · Ad** · We earn a commission if you buy through our link. You pay nothing extra.')
 
     async def test_health_missing_message_channel_and_duplicate_mapping(self):
         state = self.draft()

@@ -59,7 +59,7 @@ class Phase5ProgressionRolePairTests(unittest.IsolatedAsyncioTestCase):
             get_guild=lambda guild_id: next((g for g in self.bot.guilds if g.id == guild_id), None))
         self.runtime = GamerHQSkillRuntime(self.bot)
         self.addAsyncCleanup(self.runtime.close)
-        self.assertEqual(metadata.version("gamerhq-skill-xp-progression"), "0.8.0")
+        self.assertEqual(metadata.version("gamerhq-skill-xp-progression"), "0.8.1")
         report = load_external_skill_packages(self.runtime, ("progression",))
         self.assertEqual(report.loaded, ("progression",))
         self.assertEqual(report.unavailable, ())
@@ -117,6 +117,20 @@ class Phase5ProgressionRolePairTests(unittest.IsolatedAsyncioTestCase):
             await self.update(safe, [self.role_reward(self.organizer.id)])
         self.assertEqual(await self.config(), safe)
         self.member.add_roles.assert_not_awaited()
+
+    async def test_games_already_in_the_profile_earn_first_game_once(self):
+        from cogs.progression_activity import ProgressionActivity
+        await self.runtime.enable_skill(guild_id=self.guild.id, skill_id="progression")
+        cog = ProgressionActivity.__new__(ProgressionActivity)
+        cog.bot = SimpleNamespace(skill_runtime=self.runtime)
+        cog._config_cache, cog._games_cursor, cog._games_checked = {}, {}, set()
+        with patch.object(db, "get_selectable_games", return_value=[{"role_id": self.reward.id}]):
+            self.member.roles = [*self.member.roles, self.reward]
+            for _restart in range(2):
+                cog._games_checked = set()
+                await cog._backfill_games(self.guild)
+        status = await self.call("member-status", {"memberId": self.member.id})
+        self.assertEqual((tuple(status["achievements"]), status["totalXp"]), (("first-game",), 25))
 
     async def test_real_award_blocks_legacy_collision_and_preserves_safe_reward(self):
         await self.runtime.enable_skill(guild_id=self.guild.id, skill_id="progression")

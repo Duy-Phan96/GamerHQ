@@ -59,6 +59,16 @@ HEAD exist, except for the [member profile](#member-profile) and
 `game` and `capacity` can be `null`. `languages` holds at most two codes from
 `services/event_languages.py`, the main language first; an empty list means none is set, so show no flag.
 
+`GET /public/v1/past-events`: public sessions that ended in the last 60 days, newest first
+(`services/website_past_events.py`). Same fields as above, one entry per session, never names or IDs.
+
+- Only sessions with at least one person besides the host signed up. Who really came is not stored: `players` is the
+  number of people signed up at the end, counted as in `/public/v1/events`.
+- Cancelled sessions, private events and events someone deleted are missing. One-time events stay in the list although
+  the Event Manager retires them three days after they end.
+- `title`, `game` and `capacity` are those of that session; `languages`, `official` and `streamer` are the event's current ones.
+- `available` is `false` while the Event Manager does not run the events.
+
 `GET /public/v1/games`: games members can currently choose, sorted by name.
 
 ```json
@@ -113,8 +123,14 @@ Show Me on the Website** and confirmed, whatever their rank (`services/website_l
 Streamer role who pressed **Card on Website** in `#streamer-guide` and confirmed.
 
 ```json
-{"streamers": [{"name": "Example", "link": "https://twitch.tv/example", "games": "Rocket League", "when": "Wed, 8 PM CET", "about": "Relaxed ranked games.", "languages": ["en"]}]}
+{"streamers": [{"name": "Example", "link": "https://twitch.tv/example", "games": "Rocket League", "when": "Wed, 8 PM CET", "about": "Relaxed ranked games.", "languages": ["en"],
+  "links": [{"platform": "twitch", "name": "Twitch", "url": "https://twitch.tv/example"}], "gameList": ["Rocket League"],
+  "liveTimes": [{"days": [2], "start": "20:00", "end": null}], "timeZone": "Europe/Berlin",
+  "nextStreams": [{"startsAt": "2026-12-30T19:00:00Z", "endsAt": null, "title": null}]}]}
 ```
+
+The second part (since 2026-12-29) is the structured form of the first: `days` 0 is Monday, `start` and `end` are in
+`timeZone`, which is `null` without live times. `nextStreams` holds at most five.
 
 `GET /public/v1/news`: the last 20 announcements, newest first (`services/website_news.py`). Only
 posts the owner sent through the bot to `#announcements`; the bot reads them from Discord, so an
@@ -132,7 +148,7 @@ are not included.
 No names of members, IDs or dates (owner 2026-12-24).
 
 ```json
-{"total": 60, "hidden": 24, "discovered": 1, "discoveries": [{"name": "Lone Wolf", "xp": 25, "percent": 2.5}], "achievements": [{"name": "Chatterbox", "description": "Earn chat XP 1,000 times.", "category": "Community", "xp": 150, "percent": 12.0}]}
+{"total": 60, "hidden": 24, "discovered": 1, "discoveries": [{"name": "Test Find", "xp": 25, "percent": 2.5}], "achievements": [{"name": "Chatterbox", "description": "Earn chat XP 1,000 times.", "category": "Community", "xp": 150, "percent": 12.0}]}
 ```
 
 `percent` has at most one decimal and is the share of everyone on the server now, without bots, also counting people who
@@ -156,6 +172,18 @@ only, never names or IDs; bots do not count.
 | `games` | Up to 5 games of the library, by members who chose them now; empty when nobody has chosen one |
 
 Members online are not included: the bot has no Discord presence permission, and Discord's own count includes bots.
+
+`GET /public/v1/deals`: running deals staff posted with `/deals`, newest first, at most 50 (`services/website_deals.py`).
+Not included: giveaways, Amazon deals (left out for now) and posts of other bots, which the bot does not store.
+
+```json
+{"deals": [{"id": "0f3a…", "title": "Mouse", "category": "Mouse & Keyboard", "partner": "Instant Gaming", "price": 10.0, "regularPrice": 40.0, "currency": "EUR", "discount": 75, "note": null, "url": "https://…", "image": null, "postedAt": "2027-01-15T08:00:00Z", "endsAt": "2027-01-31T23:00:00Z"}]}
+```
+
+`category` is one of `Games`, `Anime`, `Headsets`, `Mouse & Keyboard`, `Controllers`, `Monitors`, `PC Parts`. `price` is the
+price when the deal was posted and `null` for imported links; `discount` is in percent. A deal disappears after `endsAt`,
+without an end 14 days after `postedAt`, and when its post is deleted in Discord while the bot is running.
+**Every place that shows `url` must label it** with `Anzeige · Ad` and the sentence about the commission ([PARTNERS.md](PARTNERS.md)).
 
 ### Member profile
 
@@ -182,6 +210,27 @@ Success is `{"saved": true}`. Extra error codes: `400 invalid`, `400 too_long`,
 `403 not_a_member`, `403 rules_first`, `403 timed_out`, `409 changed` (reload the profile),
 `429 too_many`. A `503` during a change means Discord did not confirm it: read the
 profile again before repeating.
+
+### Private messages of the bot
+
+`GET /public/v1/me/messages`: the switches this server offers right now, each with the member's own choice.
+A topic that is off on the server is missing; the list can be empty. **DM Reminder** stays in
+[`me/events`](#member-events).
+
+```json
+{"messages": [{"key": "new-events", "on": false}, {"key": "say-hi", "on": true}]}
+```
+
+`PUT /public/v1/me/messages` with `{"key": "new-events", "on": true}` answers `{"saved": true}`.
+
+| `key` | Meaning | Until the member chooses |
+| --- | --- | --- |
+| `new-events`, `giveaways`, `gaming-news`, `gaming-deals` | The bot writes privately about this topic ([details](MEMBER_MESSAGES.md)). `false` deletes the choice | off |
+| `say-hi` | **Say Hi** on the member card | on |
+| `let-follow` | **Let Members Follow Me**; `false` removes all followers | off |
+
+An unknown key answers `400 invalid`, a switch the server does not offer `409 changed`. The website must say
+that gaming deals are advertising before the member switches them on.
 
 ### Member events
 
@@ -291,6 +340,36 @@ The member's own numbers, the same as **My Dailies** and **Recent XP** in Discor
 | `GET /public/v1/me/dailies` | `{"resetAt", "tasks": [{"key", "label", "value", "goal", "unit", "done", "xp"}], "bonus": {"xp", "done"}}`; only `{"tasks": []}` while Dailies are off. `unit` is `""` or `"min"` |
 | `GET /public/v1/me/xp-history?page=0` | `{"page", "more", "entries": [{"at", "source", "xp"}]}`, newest first, up to ten awards per page. `source` is the same label as in `sources` of `/public/v1/me`. A page that is not a number answers `400 invalid` |
 
+### Monster Hunt
+
+For the app (`hosts/gamerhq/member_hunt.py`): the monster of `#monster-hunt`, only for members who can open that channel.
+Same switch, sign-in and limits as the profile, and the same rules as in Discord, because the button, `/hit` and
+the app share one function. All times are Unix seconds.
+
+`GET /public/v1/me/hunt`:
+
+```json
+{
+  "monster": {
+    "key": "lag-snail", "name": "Lag Snail", "rank": "F", "line": "It moved. Three seconds ago.",
+    "health": 9, "maxHealth": 15, "reward": 10, "hunters": 2,
+    "lastHits": [{"name": "Nova", "damage": 4, "isMe": false}], "leavesAt": 1798405200
+  },
+  "nextAt": null, "readyAt": 1798401600, "awayUntil": null,
+  "url": "https://discord.com/channels/…"
+}
+```
+
+A beaten monster stays with `health` 0 until `nextAt`. `monster` is `null` for up to a minute between two monsters.
+`readyAt` is the member's next hit, `null` when they can hit now. `awayUntil` is set while their hunter is on an adventure;
+adventures, potions and nets are used in Discord only. `name` is `null` for members who hid their card or left. The picture
+is `data/monsters/<key>.webp` in this repository.
+
+`PUT /public/v1/me/hunt-hit` with `{}` hits once: `{"hunt": <as above>, "damage": 4, "xp": 2, "defeated": false}`. `xp` is for the
+hit itself; `reward` comes on top for everyone when the monster falls. Extra error codes, all `409`: `resting`, `no_monster`,
+`away`, `hunt_off` (also for the read). After a lost answer repeat the request: a hit that already counted answers `resting`.
+The report of a finished adventure is not part of the answer and stays for the next hit or **Adventure & Bag** in Discord.
+
 ### Top 100 Legends
 
 `GET /public/v1/me/legends`: the same list as **Top 100 Legends** in Discord
@@ -341,8 +420,8 @@ For members with the Streamer role, the same card as **Set up Streamer Card** an
 
 | Route | Answer or body |
 | --- | --- |
-| `GET /public/v1/me/streamer-card` | `{"streamer": true, "visible", "ready", "card": {"link", "games", "when", "about", "languages", "url"}, "limits", "languages": [{"code", "name"}]}`. `card` is `null` before the first save, `url` is the card in Discord, `ready` is `false` until staff has set up the channel. Without the role only `{"streamer": false, "visible"}` |
-| `PUT /public/v1/me/streamer-card` | `{"link", "games", "when", "about", "languages": ["en", "de"]}`, all fields, main language first, at most two. Posts or edits the card in `#streamer-cards` and answers `{"saved": true, "url"}` |
+| `GET /public/v1/me/streamer-card` | `{"streamer": true, "visible", "ready", "card": {"link", "games", "when", "about", "languages", "url", "links", "gameList", "liveTimes", "timeZone", "nextStreams"}, "limits", "languages": [{"code", "name"}]}`. `card` is `null` before the first save, `url` is the card in Discord, `ready` is `false` until staff has set up the channel. Without the role only `{"streamer": false, "visible"}` |
+| `PUT /public/v1/me/streamer-card` | `{"link", "games", "when", "about", "languages": ["en", "de"]}`, all fields, main language first, at most two. Posts or edits the card in `#streamer-cards` and answers `{"saved": true, "url"}`. The structured fields are set in Discord only and stay; a changed `link` replaces the main stream, a changed `when` replaces the live times |
 | `PUT /public/v1/me/streamer-card-visible` | `{"visible": true}` shows the card to everyone on the internet, `false` hides it. Saving a card never changes this. The website has to say so before it sends `true` |
 
 Extra error codes: `403 not_streamer`, `400 missing` (empty field), `400 too_long`, `400 link` (not

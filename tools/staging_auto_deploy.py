@@ -20,6 +20,9 @@ One run:
    image and verify health. If that also fails, latch ``RECOVERY_REQUIRED`` and
    do nothing further until the owner clears it.
 
+After a server restart a run first brings Staging back: it finishes an update
+the restart interrupted, or starts the containers that were running before.
+
 Standard library only; runs on Python 3.9+.
 """
 import argparse
@@ -49,6 +52,10 @@ MAX_WHEEL = 32 * 1024 * 1024
 MAX_BUILD_ATTEMPTS = 3
 KEEP_SNAPSHOTS = 5
 KEEP_IMAGES = 3
+MAX_BOOT_STARTS = 3
+# A clean shutdown stops containers shortly before the boot, a crash is noted
+# after it. Anything stopped earlier was stopped on purpose and stays off.
+SHUTDOWN_WINDOW = 600
 IMAGE_REPOSITORY = 'gamerhq-staging-auto'
 BASE_TAG = 'gamerhq-staging-auto:base'
 FLAT_TAG = 'gamerhq-staging-auto:flat'
@@ -78,11 +85,36 @@ def now_iso():
     return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
+def boot_info():
+    """Identity and start time (epoch seconds) of the running system."""
+    identity = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+    for line in Path('/proc/stat').read_text().splitlines():
+        if line.startswith('btime '):
+            return identity, int(line.split()[1])
+    raise ValueError('BOOT_TIME_UNKNOWN')
+
+
+def epoch(value):
+    """Docker timestamp to epoch seconds; 0 when missing."""
+    match = re.match(r'(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d+)?(Z|[+-]\d\d:\d\d)$', value or '')
+    if not match or value.startswith('0001-'):
+        return 0
+    return datetime.datetime.fromisoformat(match.group(1) + match.group(2).replace('Z', '+00:00')).timestamp()
+
+
+def stopped_by_reboot(state, booted):
+    """True only for a container that ran until the last server restart."""
+    started, finished = epoch(state.get('StartedAt')), epoch(state.get('FinishedAt'))
+    return (state.get('Running') is not True and 0 < started < booted
+            and finished >= booted - SHUTDOWN_WINDOW)
+
+
 def load_config(path=CONFIG):
     value = json.loads(Path(path).read_text())
     defaults = {'repository': 'Duy-Phan96/GamerHQ', 'branch': 'develop', 'requiredChecks': list(DEFAULT_CHECKS),
                 'container': 'gamerhq-staging-bot', 'stateDir': '/var/lib/gamerhq-staging-auto-deploy',
                 'wheelDirs': ['/var/lib/gamerhq-staging-auto-deploy/wheels', '/opt/gamerhq-staging/artifacts'],
+                'companions': ['gamerhq-translator', 'gamerhq-web-staging'],
                 'tokenFile': '/etc/gamerhq-staging-auto-deploy/github-token', 'healthTimeout': 300}
     config = {**defaults, **value}
     if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', config['repository']):
@@ -270,22 +302,31 @@ class Docker:
         return rows[0]
 
 
-def container_facts(container):
+def compose_facts(container):
+    """Where Compose created this container from."""
     labels = container['Config'].get('Labels') or {}
     files = [item for item in (labels.get('com.docker.compose.project.config_files') or '').split(',') if item]
-    facts = {
-        'id': container['Id'], 'image': container['Image'],
-        'running': container['State'].get('Running') is True,
-        'health': (container['State'].get('Health') or {}).get('Status'),
+    return {
+        'image': container['Image'],
         'project': labels.get('com.docker.compose.project'),
         'service': labels.get('com.docker.compose.service'),
         'workingDir': labels.get('com.docker.compose.project.working_dir'),
         'environmentFile': labels.get('com.docker.compose.project.environment_file'),
         'composeFiles': files,
-        'revision': labels.get('org.opencontainers.image.revision'),
+    }
+
+
+def container_facts(container):
+    facts = {
+        **compose_facts(container),
+        'id': container['Id'],
+        'running': container['State'].get('Running') is True,
+        'health': (container['State'].get('Health') or {}).get('Status'),
+        'revision': (container['Config'].get('Labels') or {}).get('org.opencontainers.image.revision'),
         'mounts': {m['Destination']: m['Source'] for m in container.get('Mounts', []) if m.get('Type') == 'bind'},
     }
-    if not IMAGE_ID.fullmatch(facts['image'] or '') or not facts['project'] or not facts['service'] or not files:
+    if not IMAGE_ID.fullmatch(facts['image'] or '') or not facts['project'] or not facts['service'] \
+            or not facts['composeFiles']:
         raise Stop('CONTAINER_IDENTITY_REJECTED')
     if '/app/runtime/data' not in facts['mounts']:
         raise Stop('CONTAINER_IDENTITY_REJECTED')
@@ -406,7 +447,10 @@ class State:
 
     def save(self):
         temporary = self.path.with_suffix('.tmp')
-        temporary.write_text(json.dumps(self.value, indent=2, sort_keys=True) + '\n')
+        with open(temporary, 'w') as stream:
+            stream.write(json.dumps(self.value, indent=2, sort_keys=True) + '\n')
+            stream.flush()
+            os.fsync(stream.fileno())  # must survive a power loss right after
         temporary.chmod(0o600)
         temporary.replace(self.path)
 
@@ -423,7 +467,7 @@ class State:
 # --------------------------------------------------------------------------- run
 
 class Updater:
-    def __init__(self, config, *, docker=None, github=None, sleep=time.sleep, log=None):
+    def __init__(self, config, *, docker=None, github=None, sleep=time.sleep, log=None, boot=boot_info):
         self.config = config
         self.docker = docker or Docker()
         token = None
@@ -437,6 +481,7 @@ class Updater:
         self.github = github or GitHub(config['repository'], token=token)
         self.state = State(config['stateDir'])
         self.sleep = sleep
+        self.boot = boot
         self.log = log or (lambda message: print(message, file=sys.stderr, flush=True))
 
     # -- helpers
@@ -536,6 +581,86 @@ class Updater:
             if not any(row[1] and value and value.startswith('sha256:' + row[1]) for value in keep):
                 self.docker('image', 'rm', IMAGE_REPOSITORY + ':' + row[0], check=False)
 
+    # -- after a server restart
+    def boot_start(self, name):
+        """Start one container the last server restart stopped; at most three tries per boot."""
+        identity, booted = self.boot()
+        rows = self.docker('inspect', name, check=False)
+        if rows.returncode != 0:
+            return False
+        if not stopped_by_reboot(json.loads(rows.stdout)[0]['State'], booted):
+            return False
+        starts = self.state.value.get('bootStarts') or {}
+        if starts.get('boot') != identity:
+            starts = {'boot': identity, 'tries': {}}
+        tries = starts['tries'].get(name, 0)
+        if tries >= MAX_BOOT_STARTS:
+            return False
+        starts['tries'][name] = tries + 1
+        self.state.value['bootStarts'] = starts
+        self.state.save()
+        self.log('starting %s after the server restart' % name)
+        result = self.docker('start', name, check=False)
+        if result.returncode != 0:
+            self.log('%s did not start: %s' % (name, (result.stderr or '').strip()[-400:]))
+            result = self.recreate(json.loads(rows.stdout)[0])
+        return result is not None and result.returncode == 0
+
+    def recreate(self, container):
+        """Replace a container Docker can no longer start, from its own Compose files.
+
+        2026-12-29: after the restart the website failed with "container with given
+        ID already exists" until it was removed and created again. Data lives in
+        bind mounts or files next to it, never in the container.
+        """
+        facts = compose_facts(container)
+        if not facts['project'] or not facts['service'] or not facts['composeFiles']:
+            return None
+        override = next((item for item in facts['composeFiles'] if Path(item).name == IMAGE_OVERRIDE), None)
+        self.log('creating %s again' % facts['service'])
+        result = self.docker(*compose_command(facts, override), 'up', '-d', '--no-build', '--pull', 'never',
+                             '--no-deps', '--force-recreate', facts['service'], timeout=240, check=False,
+                             env={**os.environ, 'GAMERHQ_STAGING_IMAGE': facts['image']})
+        if result.returncode != 0:
+            self.log('%s was not created: %s' % (facts['service'], (result.stderr or '').strip()[-400:]))
+        return result
+
+    def start_companions(self):
+        """Best effort: a missing website or translator never blocks the bot."""
+        for name in self.config.get('companions', ()):
+            try:
+                self.boot_start(name)
+            except Stop as stop:
+                self.log('%s did not start: %s' % (name, stop.state))
+
+    def require_docker(self):
+        """A stopping server takes Docker away first: that is no verdict on a version."""
+        if self.docker('version', check=False).returncode != 0:
+            raise Stop('DOCKER_UNAVAILABLE')
+
+    def resume(self, pending):
+        """Finish the update that a restart or a killed run interrupted."""
+        name, facts = self.config['container'], pending['facts']
+        head, current, image = pending['commit'], pending['previousCommit'], pending['image']
+        self.log('resuming interrupted update to %s (%s)' % (head, pending['phase']))
+        if pending['phase'] == 'stopping':  # data and image are unchanged
+            if not self.start(facts, facts['image']):
+                self.require_docker()
+                self.latch(head, 'INTERRUPTED_START_FAILED')
+                raise Stop('RECOVERY_REQUIRED', commit=head)
+            self.finish_pending()
+            raise Stop('INTERRUPTED_UPDATE_REVERTED', commit=head)
+        snapshot = Path(pending['snapshot'])
+        if pending['phase'] == 'starting':
+            try:
+                now = container_facts(self.docker.inspect(name))
+            except Stop:
+                now = None
+            running = now is not None and now['running'] and now['image'] == image
+            if self.wait_healthy(name, image) if running else self.start(facts, image):
+                return self.deployed(head, current, facts, pending, snapshot)
+        self.roll_back(head, current, facts, snapshot)
+
     # -- main
     def run(self, *, force=False):
         value = self.state.value
@@ -544,7 +669,19 @@ class Updater:
         if value.get('paused') and not force:
             raise Stop('PAUSED')
         name = self.config['container']
+        if value.get('pending'):
+            result = self.resume(value['pending'])
+            self.start_companions()
+            return result
+        started = self.boot_start(name)
         facts = container_facts(self.docker.inspect(name))
+        if started:
+            healthy = self.wait_healthy(name, facts['image'])
+            self.start_companions()
+            if not healthy:
+                raise Stop('HOST_NOT_HEALTHY', afterRestart=True)
+            raise Stop('STARTED_AFTER_RESTART')
+        self.start_companions()
         if not facts['running'] or facts['health'] != 'healthy':
             raise Stop('HOST_NOT_HEALTHY')
         current = image_file(self.docker, facts['image'], '/app/BUILD_COMMIT') or facts['revision'] or ''
@@ -627,39 +764,67 @@ class Updater:
     def activate(self, head, current, facts, candidate):
         name = self.config['container']
         previous = facts['image']
-        value = self.state.value
+        pending = {'phase': 'stopping', 'commit': head, 'previousCommit': current, 'image': candidate['image'],
+                   'skills': candidate['skills'], 'facts': facts}
+        self.set_pending(pending)
         self.docker('stop', '--time', '30', name, timeout=90)
         try:
             snapshot = self.snapshot(current)
         except Stop:
             if not self.start(facts, previous):
+                self.require_docker()
                 self.latch(head, 'SNAPSHOT_FAILED')
+            self.finish_pending()
             raise
+        self.set_pending({**pending, 'phase': 'starting', 'snapshot': str(snapshot)})
         self.log('snapshot %s; starting %s' % (snapshot.name, candidate['image']))
         if self.start(facts, candidate['image']):
-            value.update(deployedCommit=head, deployedImage=candidate['image'], previousImage=previous,
-                         previousCommit=current, lastSnapshot=str(snapshot), attempts={})
-            value.pop('failedCommit', None)
-            self.prune_images((candidate['image'], previous))
-            return {'state': 'DEPLOYED', 'commit': head, 'previousCommit': current or None,
-                    'image': candidate['image'], 'skills': candidate['skills']}
+            return self.deployed(head, current, facts, candidate, snapshot)
+        self.roll_back(head, current, facts, snapshot)
+
+    def set_pending(self, pending):
+        """Written before each step, so a run after a restart knows where to continue."""
+        self.state.value['pending'] = pending
+        self.state.save()
+
+    def finish_pending(self):
+        self.state.value.pop('pending', None)
+        self.state.save()
+
+    def deployed(self, head, current, facts, candidate, snapshot):
+        value, previous = self.state.value, facts['image']
+        value.update(deployedCommit=head, deployedImage=candidate['image'], previousImage=previous,
+                     previousCommit=current, lastSnapshot=str(snapshot), attempts={})
+        value.pop('failedCommit', None)
+        self.finish_pending()
+        self.prune_images((candidate['image'], previous))
+        return {'state': 'DEPLOYED', 'commit': head, 'previousCommit': current or None,
+                'image': candidate['image'], 'skills': candidate['skills']}
+
+    def roll_back(self, head, current, facts, snapshot):
+        name, previous = self.config['container'], facts['image']
+        self.require_docker()
         self.log('candidate unhealthy; rolling back')
-        self.keep_failure_log(head)
+        if self.state.value['pending']['phase'] != 'restoring':
+            self.keep_failure_log(head)
+        self.set_pending({**self.state.value['pending'], 'phase': 'restoring'})
         self.docker('stop', '--time', '30', name, timeout=90, check=False)
         try:
             self.restore(facts, previous, snapshot)
             healthy = self.start(facts, previous)
-        except Stop:
+        except (Stop, OSError):
             healthy = False
         if not healthy:
+            self.require_docker()
             self.latch(head, 'ROLLBACK_FAILED')
             raise Stop('RECOVERY_REQUIRED', commit=head, snapshot=str(snapshot))
-        value['failedCommit'] = head
+        self.state.value['failedCommit'] = head
+        self.finish_pending()
         raise Stop('ROLLED_BACK', commit=head, restoredCommit=current or None)
 
     def latch(self, head, reason):
         self.state.value.update(recoveryRequired=True, recoveryCommit=head, recoveryReason=reason)
-        self.state.save()
+        self.finish_pending()  # the owner repairs by hand; never resume over that
 
 
 def run_once(config, *, force=False, **kwargs):
@@ -693,7 +858,7 @@ def main(argv=None):
         value = state.value
         print(json.dumps({key: value.get(key) for key in (
             'deployedCommit', 'deployedImage', 'previousCommit', 'previousImage', 'paused', 'recoveryRequired',
-            'recoveryCommit', 'recoveryReason', 'failedCommit', 'lastRun')}, indent=2, sort_keys=True))
+            'recoveryCommit', 'recoveryReason', 'failedCommit', 'pending', 'lastRun')}, indent=2, sort_keys=True))
         return 0
     # Changes wait for a running pass so it cannot write back stale state.
     with open(Path(config['stateDir']) / 'lock', 'a') as lock:

@@ -84,7 +84,7 @@ sudo systemctl status gamerhq-backup.service
 sudo systemctl list-timers gamerhq-backup.timer
 ```
 
-The timer runs around 03:00 UTC daily with randomized delay and missed-run catch-up. It makes a consistent SQLite backup, verifies it and retains 14 dated daily snapshots. Repeats on the same UTC day retain that day's first verified snapshot. Only valid daily-named files are eligible for pruning; manual/pre-update backups remain. Monitor timer errors, disk space and manual snapshot accumulation. Keep encrypted off-host copies and complete a [restore drill](ROLLBACK.md).
+The timer runs around 03:00 UTC daily with randomized delay and missed-run catch-up. It makes a consistent SQLite backup, verifies it and retains 14 dated daily snapshots. Repeats on the same UTC day retain that day's first verified snapshot. No snapshot stays longer than 14 days: pre-update snapshots with the repository's time-stamped names are pruned as well ([why](docs/MEMBER_DATA_DELETION.md#backups)). Files with other names remain and are counted in the output. Monitor timer errors and disk space; one damaged snapshot stops the pruning. Keep encrypted off-host copies and complete a [restore drill](ROLLBACK.md).
 
 ## Normal updates
 

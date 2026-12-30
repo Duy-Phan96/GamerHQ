@@ -300,7 +300,7 @@ class AdventureTests(Base):
         self.assertIn('+10 XP**, 1 🧪 Potion and 1 🕸️ Net', hunt.returned_text(state, 7))
         self.assertEqual(hunt.returned_text(state, 7), '')
 
-    def test_called_back_early_takes_30_minutes_and_brings_the_share_rounded_down(self):
+    def test_called_back_late_takes_30_minutes_and_brings_the_share_rounded_down(self):
         state = self.monster()
         hunt.depart(state, 7, 24, NOW)
         self.assertTrue(hunt.call_back(state, 7, NOW + 3 * 3600 - 60))
@@ -315,11 +315,30 @@ class AdventureTests(Base):
         state = self.monster()
         hunt.depart(state, 7, 3, NOW)
         self.assertTrue(hunt.call_back(state, 7, NOW + 10))
-        hunt.settle(state, NOW + 1810, self.LUCKY)
+        self.assertEqual(state['away']['7'][0], NOW + 20)  # As long as it was gone.
+        self.assertTrue(hunt.settle(state, NOW + 20, self.LUCKY))
         self.assertEqual((state['bag']['7'], state['rewards']), ({}, []))
         hunt.depart(state, 7, 3, NOW)
         self.assertFalse(hunt.call_back(state, 7, NOW + 3 * 3600 - 1800))
         self.assertFalse(hunt.call_back(state, 8, NOW))
+
+    def test_way_home_is_as_long_as_the_hunter_was_gone_up_to_30_minutes(self):
+        for gone, way in ((0, 0), (300, 300), (1800, 1800), (1860, 1800)):
+            state = self.monster()
+            hunt.depart(state, 7, 3, NOW)
+            self.assertTrue(hunt.call_back(state, 7, NOW + gone))
+            self.assertEqual(state['away']['7'], [NOW + gone + way, 3, gone])
+            self.assertEqual(hunt.settle(state, NOW + gone), way == 0)
+
+    def test_hunters_called_back_before_the_update_get_the_shorter_way(self):
+        state = self.monster()
+        # RC73 stored 30 minutes for a hunter that was gone for 2 minutes; the others keep their time.
+        state['away'] = {'7': [NOW + 1700, 3, 120], '8': [NOW + 1700, 24, 7200], '9': [NOW + 9000, 3]}
+        self.assertTrue(hunt.settle(state, NOW))
+        self.assertEqual([trip[0] - NOW for trip in state['away'].values()], [120, 1700, 9000])
+        self.assertFalse(hunt.settle(state, NOW + 60))
+        self.assertTrue(hunt.settle(state, NOW + 120))
+        self.assertEqual(sorted(state['away']), ['8', '9'])
 
     def test_potion_doubles_one_hit_and_has_an_hour_cooldown(self):
         state = self.monster(hp=100)
@@ -383,6 +402,20 @@ class HitTests(Base):
         await cog.hit(self.interaction())
         self.assertEqual([(c['memberId'], c['units']) for c in self.runtime.calls], [(7, 2), (7, 10)])
         self.assertEqual([b.label for b in self.channel.edits[0][1]['view'].children], ['Adventure & Bag'])
+
+    async def test_hit_from_the_app_leaves_the_adventure_report_for_discord(self):
+        state = self.monster(hp=100)
+        state['back']['7'] = [3, 5, [], False]
+        hunt.save(self.guild, state)
+        outcome = await cog.strike(self.bot, self.guild, Member(7), tell_adventure=False)
+        await cog.after_hit(self.bot, self.guild, 7)
+        self.assertTrue(outcome.landed)
+        self.assertEqual(len(self.channel.edits), 1)
+        interaction = self.interaction()
+        await cog.hit(interaction)
+        answer = interaction.followup.send.await_args.args[0]
+        self.assertIn('Your hunter is back', answer)
+        self.assertIn('short rest', answer)
 
     async def test_only_in_the_monster_channel(self):
         self.monster()

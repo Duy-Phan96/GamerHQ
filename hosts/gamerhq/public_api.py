@@ -26,7 +26,7 @@ from aiohttp import ClientSession, ClientTimeout, web
 from database import db
 from services import (
     event_calendar, event_languages, progression_member_ui, progression_ranks, streamer_area, website_achievements,
-    website_games, website_leaderboard, website_news, website_pulse,
+    website_deals, website_games, website_leaderboard, website_news, website_past_events, website_pulse,
 )
 
 log = logging.getLogger(__name__)
@@ -47,25 +47,33 @@ def _iso(timestamp):
     return datetime.fromtimestamp(timestamp, tz=timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def _event(guild, item):
+    return {
+        "title": item.title,
+        "game": item.game or None,
+        "languages": list(item.languages),
+        "startsAt": _iso(item.start_at),
+        "players": item.registered,
+        "capacity": item.capacity or None,
+        "recurring": item.recurring,
+        "official": item.official,
+        "streamer": event_calendar.is_streamer_session(guild, item),
+    }
+
+
 async def events(runtime, guild):
     """Public sessions of the next days. ``available`` is false while events are off."""
     snapshot = await event_calendar.read_snapshot(runtime, guild)
     items = [] if snapshot is None else [event_languages.attach(guild.id, item) for item in event_calendar.sessions(snapshot)]
-    return {
-        "available": snapshot is not None,
-        "days": event_calendar.DAYS,
-        "events": [{
-            "title": item.title,
-            "game": item.game or None,
-            "languages": list(item.languages),
-            "startsAt": _iso(item.start_at),
-            "players": item.registered,
-            "capacity": item.capacity or None,
-            "recurring": item.recurring,
-            "official": item.official,
-            "streamer": event_calendar.is_streamer_session(guild, item),
-        } for item in items],
-    }
+    return {"available": snapshot is not None, "days": event_calendar.DAYS,
+            "events": [_event(guild, item) for item in items]}
+
+
+async def past_events(runtime, guild):
+    """Public sessions that took place in the last weeks, newest first, never names."""
+    items = website_past_events.sessions(guild.id)
+    return {"available": items is not None, "days": website_past_events.DAYS,
+            "events": [_event(guild, item) for item in items or ()]}
 
 
 def _tags(raw):
@@ -103,9 +111,14 @@ async def pulse(runtime, guild):
     return await website_pulse.read(runtime, guild)
 
 
+async def deals(runtime, guild):
+    """Deals staff posted with /deals that are still running."""
+    return website_deals.read(guild)
+
+
 ROUTES = {"/public/v1/achievements": achievements, "/public/v1/events": events, "/public/v1/games": games,
-          "/public/v1/streamers": streamers, "/public/v1/news": news,
-          "/public/v1/pulse": pulse}
+          "/public/v1/streamers": streamers, "/public/v1/news": news, "/public/v1/deals": deals,
+          "/public/v1/pulse": pulse, "/public/v1/past-events": past_events}
 
 
 def _error(status, code, message):

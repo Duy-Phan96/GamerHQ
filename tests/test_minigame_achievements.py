@@ -12,8 +12,9 @@ import test_counting as counting_fixtures
 import test_monster_hunt as monster_fixtures
 from database import db
 from hosts.gamerhq import member_achievements, public_api
-from services import minigame_achievements as feats, monster_hunt as hunt, progression_structure
+from services import minigame_achievements as feats, monster_hunt as hunt, private_achievements, progression_structure
 from services import website_achievements
+from test_private_achievements import SAMPLE
 from test_skill_managed_resources import fixture as resources  # noqa: F401
 
 NOW = monster_fixtures.NOW
@@ -26,29 +27,29 @@ def names(send):
 
 def collecting(case, guild_id=1):
     """Everything listens; the sent signals are collected."""
-    feats.remember(guild_id, {'achievements': feats.ACHIEVEMENTS})
+    private_achievements.save(guild_id, SAMPLE)
+    feats.remember(guild_id, {'achievements': [*feats.ACHIEVEMENTS, *SAMPLE['achievements']]})
     patcher = patch(SEND, AsyncMock(return_value=True))
     case.send = patcher.start()
     case.addCleanup(patcher.stop)
 
 
 class CatalogueTests(counting_fixtures.Base):
-    def test_rows_are_unique_short_and_mostly_hidden(self):
+    def test_only_visible_rows_are_public(self):
         self.assertEqual(len({item['id'] for item in feats.ACHIEVEMENTS}), len(feats.ACHIEVEMENTS))
-        self.assertEqual(sum(item['collectionKind'] == 'hidden' for item in feats.ACHIEVEMENTS), 12)
-        self.assertTrue(all(
-            len(item['description']) <= (300 if item['collectionKind'] == 'hidden' else 90) for item in feats.ACHIEVEMENTS))
-        self.assertEqual(len(hunt.RANKS), feats.RANK_COUNT)
-        self.assertLessEqual(set(feats.GIANT_RANKS), set(hunt.RANKS))
+        self.assertEqual({item['collectionKind'] for item in feats.ACHIEVEMENTS}, {'standard'})
+        self.assertTrue(all(len(item['description']) <= 90 for item in feats.ACHIEVEMENTS))
 
-    def test_added_once_and_legend_leaves_out_the_giants(self):
+    def test_added_once_and_legend_leaves_out_the_rare_ones(self):
         legend = {'id': 'gamerhq-legend', 'condition': {'type': 'collection_complete', 'exclude': []}}
-        items, added = feats.planned({'achievements': [legend]})
-        self.assertEqual(added, len(feats.ACHIEVEMENTS))
-        self.assertEqual(items[0]['condition']['exclude'], ['giant-slayer', 'one-of-each'])
+        self.assertEqual(feats.planned({'achievements': [legend]}, 1)[1], len(feats.ACHIEVEMENTS))
+        private_achievements.save(1, SAMPLE)
+        items, added = feats.planned({'achievements': [legend]}, 1)
+        self.assertEqual(added, len(feats.ACHIEVEMENTS) + len(SAMPLE['achievements']))
+        self.assertEqual(items[0]['condition']['exclude'], SAMPLE['notForLegend'])
         self.assertEqual(legend['condition']['exclude'], [])
         items[0]['condition'] = dict(items[0]['condition'], exclude=[])  # The owner's later choice stays.
-        self.assertEqual(feats.planned({'achievements': items}), (items, 0))
+        self.assertEqual(feats.planned({'achievements': items}, 1), (items, 0))
 
     async def test_nothing_is_sent_before_apply_template(self):
         with patch(SEND, AsyncMock(return_value=True)) as send:
@@ -64,44 +65,37 @@ class CountingSignalTests(counting_fixtures.Base):
         super().setUp()
         collecting(self)
 
-    async def test_right_and_special_numbers(self):
-        self.set_count(66)
-        await self.say(2, '67')
-        await self.say(3, '68')
+    async def test_right_numbers_and_a_private_rule(self):
+        self.set_count(11)
+        await self.say(2, '12')
+        await self.say(3, '13')
         await self.say(4, 'hello')
-        self.assertEqual(names(self.send), ['count_right', 'count_67', 'count_right'])
+        self.assertEqual(names(self.send), ['count_right', 'test_number', 'count_right'])
         self.assertEqual(self.send.await_args_list[1].args[2]['memberId'], 2)
         self.assertEqual(len({call.args[2]['dedupeKey'] for call in self.send.await_args_list}), 3)
 
-    async def test_a_special_number_needs_exactly_that_text_at_the_right_time(self):
-        self.set_count(41)
-        await self.say(2, '042')
-        self.set_count(40)
-        await self.say(3, '42')
-        self.assertEqual(names(self.send), ['count_right', 'count_wrong'])
+    async def test_a_number_rule_sees_exactly_the_typed_text_at_the_right_time(self):
+        self.set_count(11)
+        await self.say(2, '012')
+        self.set_count(10)
+        await self.say(3, '12')
+        self.assertEqual(names(self.send), ['count_right', 'test_mistake'])
 
-    async def test_mistakes_and_a_broken_streak(self):
-        await self.say(2, '7')  # While the count is 0 this is only a hint.
+    async def test_mistakes_are_counted_per_member_and_day(self):
+        await self.say(2, '9')  # While the count is 0 this is only a hint.
         self.assertEqual(names(self.send), [])
-        self.set_count(99)
-        await self.say(2, '7')
-        self.set_count(100)
-        await self.say(2, '7')
-        self.assertEqual(names(self.send), ['count_wrong', 'count_wrong', 'count_streak_broken'])
-
-    async def test_only_five_mistakes_a_day_count(self):
-        for _ in range(7):
+        for _ in range(4):  # The sample rule takes the first two of a day.
             self.set_count(5)
             await self.say(2, '9')
         self.set_count(5)
         await self.say(3, '9')
-        self.assertEqual(len(names(self.send)), 6)
-        self.assertEqual(self.state()['mistakes'], {'2': 5, '3': 1})
+        self.assertEqual(names(self.send), ['test_mistake'] * 3)
+        self.assertEqual(self.state()['mistakes'], {'2': 4, '3': 1})
         self.set_count(5)
         self.ident += 86_400_000 << 22  # Message IDs carry the time: one day later.
         await self.say(2, '9', at=counting_fixtures.NOW)
         self.assertEqual(self.state()['mistakes'], {'2': 1})
-        self.assertEqual(len(names(self.send)), 7)
+        self.assertEqual(len(names(self.send)), 4)
 
     async def test_numbers_written_while_the_bot_was_offline(self):
         await self.say(1, '1')
@@ -132,17 +126,17 @@ class MonsterSignalTests(monster_fixtures.Base):
 
     async def test_last_hit_and_everyone_else(self):
         self.beat(hunters=(8,))
-        self.assertEqual(await self.sent(), ['monster_beaten', 'monster_last_hit', 'monster_rank_last_hit'])
+        self.assertEqual(await self.sent(), ['monster_beaten', 'monster_last_hit'])
         self.assertEqual(await self.sent(8), ['monster_beaten'])
 
-    async def test_special_wins(self):
-        self.beat(damage=6, until=NOW + 300, rank='S')
-        self.assertEqual(await self.sent(), ['monster_beaten', 'monster_giant', 'monster_last_hit', 'monster_overkill',
-                                             'monster_buzzer', 'monster_solo', 'monster_rank_last_hit'])
+    async def test_private_rules_see_the_last_hit(self):
+        self.beat(damage=4, hp=3, until=NOW + 60, hunters=(8, 9), rank='B')
+        self.assertEqual(await self.sent(), ['monster_beaten', 'monster_last_hit', 'test_monster'])
+        self.assertEqual(await self.sent(8), ['monster_beaten'])
 
     async def test_near_misses(self):
-        self.beat(damage=6, hp=2, until=NOW + 301, hunters=(8,), rank='A')
-        self.assertEqual(await self.sent(), ['monster_beaten', 'monster_last_hit', 'monster_rank_last_hit'])
+        self.beat(damage=4, hp=3, until=NOW + 61, hunters=(8, 9), rank='B')
+        self.assertEqual(await self.sent(), ['monster_beaten', 'monster_last_hit'])
 
     async def test_a_failed_signal_is_repeated_with_the_same_key(self):
         self.beat()
@@ -169,10 +163,11 @@ class WebsiteTests(counting_fixtures.Base):
         super().setUp()
         self.guild.members = [SimpleNamespace(id=ident, bot=ident == 9) for ident in (5, 6, 7, 9)]
         self.progression = SimpleNamespace(installed=True, enabled=True, running=True)
-        retired = dict(feats.ACHIEVEMENTS[4], id='retired', name='Retired', enabled=False)
+        retired = dict(SAMPLE['achievements'][0], id='retired', name='Retired', enabled=False)
         self.runtime = SimpleNamespace(
             status=AsyncMock(side_effect=lambda **_: self.progression),
-            call_management=AsyncMock(return_value={'config': {'achievements': [*feats.ACHIEVEMENTS, retired]}}))
+            call_management=AsyncMock(return_value={'config': {'achievements': [
+                *feats.ACHIEVEMENTS, *SAMPLE['achievements'], retired]}}))
 
     def own(self, member, *found, guild=1):
         with db.connect() as conn:
@@ -180,13 +175,13 @@ class WebsiteTests(counting_fixtures.Base):
                 guild, 'progression', f'member.v1:{member}', json.dumps({'achievements': found}), NOW))
 
     async def test_percent_of_the_current_members_without_names_or_hints(self):
-        self.own(5, 'lone-wolf', 'human-calculator', 'retired')
-        self.own(6, 'lone-wolf')
-        self.own(8, 'lone-wolf', 'overkill')  # Left the server.
-        self.own(5, 'math-is-hard', guild=2)
+        self.own(5, 'test-number', 'human-calculator', 'retired')
+        self.own(6, 'test-number')
+        self.own(8, 'test-number', 'test-monster')  # Left the server.
+        self.own(5, 'test-mistake', guild=2)
         body = await public_api.achievements(self.runtime, self.guild)
-        self.assertEqual(body, {'total': 15, 'hidden': 12, 'discovered': 1, 'discoveries': [
-            {'name': 'Lone Wolf', 'xp': 25, 'percent': 66.7}], 'achievements': [
+        self.assertEqual(body, {'total': 6, 'hidden': 3, 'discovered': 1, 'discoveries': [
+            {'name': 'Test Number', 'xp': 25, 'percent': 66.7}], 'achievements': [
             {'name': 'Human Calculator', 'description': 'Count 100 right numbers in #counting.',
              'category': 'Community', 'xp': 100, 'percent': 33.3},
             {'name': 'Monster Hunter', 'description': 'Help beat 100 monsters.',
@@ -194,7 +189,7 @@ class WebsiteTests(counting_fixtures.Base):
             {'name': 'The Last Word', 'description': 'Land the last hit on 100 monsters.',
              'category': 'Community', 'xp': 300, 'percent': 0.0}]})
         text = json.dumps(body)
-        for secret in ('Overkill', 'Math Is Hard', 'Retired', 'all alone', 'lone-wolf'):
+        for secret in ('Test Monster', 'Test Mistake', 'Retired', 'A test hint', 'test-number'):
             self.assertNotIn(secret, text)
 
     async def test_needs_progression_and_the_member_list(self):
@@ -231,16 +226,13 @@ def test_real_progression_counts_unlocks_and_gives_the_share(resources):  # noqa
             changed = []
             current = await progression_structure.ensure_catalog(runtime, guild, await config(), changed)
             await progression_structure.ensure_minigame_achievements(runtime, guild, current, changed)
+            stored = [await progression_structure.store_private_achievements(runtime, guild, SAMPLE) for _ in range(2)]
             current = await config()
             again = []
             await progression_structure.ensure_minigame_achievements(runtime, guild, current, again)
             legend = next(item for item in current['achievements'] if item['id'] == 'gamerhq-legend')
             text = progression_structure.achievements_text(current)
             signals = [signal for number in range(1, 101) for signal in feats.right_number(1, 60, str(number), number)]
-            ranks = list(hunt.RANKS)
-            for index, rank in enumerate([*ranks[:8], 'F', 'F']):
-                reward = dict(key=f'{index}:x', at=NOW, rank=rank, last='60', feats=[])
-                signals += feats.monster_signals(1, 60, reward)
             assert await feats.send(bot, 1, signals) and await feats.send(bot, 1, signals)
             before = await public_api.achievements(runtime, guild)
             own = await member_achievements.Collection(bot).read(guild, guild.get_member(50), None)
@@ -248,20 +240,16 @@ def test_real_progression_counts_unlocks_and_gives_the_share(resources):  # noqa
             visible = [[item[key] for key in keys] for item in own['achievements'] if item['kind'] != 'hidden']
             assert [[item[key] for key in keys] for item in before['achievements']] == visible
             assert len(visible) == before['total'] - before['hidden']
-            await feats.send(bot, 1, feats.monster_signals(
-                1, 60, dict(key='9:x', at=NOW, rank='SSS', last='60', feats=[])))
-            return changed, again, legend, text, before, await public_api.achievements(runtime, guild)
+            return changed, again, stored, legend, text, before
         finally:
             await runtime.close()
 
-    changed, again, legend, text, before, after = asyncio.run(scenario())
-    assert len(changed) == 2 and again == []
-    assert legend['condition']['exclude'] == ['giant-slayer', 'one-of-each']
+    changed, again, stored, legend, text, before = asyncio.run(scenario())
+    assert len(changed) == 2 and again == [] and stored == [3, 0]
+    assert set(SAMPLE['notForLegend']) <= set(legend['condition']['exclude'])
     assert 'Human Calculator' in text and 'The Last Word' in text and 'hidden** to discover' in text
-    assert 'Lone Wolf' not in text and len(text) <= 2000
-    # 100 numbers include 42 and 67; eight ranks are not all nine, however often F is beaten.
-    assert {item['name'] for item in before['discoveries']} == {'The Answer', 'Six Seven', 'Giant Slayer'}
-    assert {'name': 'One of Each', 'xp': 25, 'percent': 50.0} in after['discoveries']
+    assert 'Test Number' not in text and len(text) <= 2000
+    assert [item['name'] for item in before['discoveries']] == ['Test Number']
 
 
 if __name__ == '__main__':

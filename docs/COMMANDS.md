@@ -44,10 +44,10 @@ compatibility. See [operations](PRODUCTION_OPERATIONS.md).
 - `/lfg cleanup`, `/lfg convert-schedule` — Administrator: review retained chats of deleted events; review an imported recurring schedule.
 - `/applications configure` — Owner: open or pause team recruitment.
 - `/applications website` — Owner: accept website applications from people who are not on the server, and set after how many days they are deleted.
-- `/server dev` — Owner only: Self-Test, Health, Configuration Preview, Reconcile, Repair, Duplicate Scan, Legacy Game Migration and Production Doctor CLI guidance.
+- `/server dev` — Owner only: Self-Test, Health, Configuration Preview, Reconcile, Repair, Duplicate Scan, Legacy Game Migration, Production Doctor CLI guidance and Private Achievements.
 - `/deals import-gocdkeys` — Owner/admin: choose promotion_type AUTO (default), DEAL or GIVEAWAY; paste 1–10 partner links into the modal, review paginated results, optionally Edit Titles/notes, then Post New Promotions or Cancel. URL duplicates and existing delivery claims are skipped. See [manual import](GOCDKEYS.md#manual-batch-import).
 
-- `/deals create` — Owner/admin: select Amazon, Instant Gaming, GoCDKeys or Other; enter prices and a verified product/affiliate URL; Preview → Post Deal / Edit / Cancel. Optional image URL; promotion_type DEAL (default) targets gaming-deals, GIVEAWAY targets giveaways and offers optional prize/end date/note instead of prices. See [curated deals](DEALS.md).
+- `/deals create` — Owner/admin: select Amazon, Instant Gaming, GoCDKeys or Other; enter prices and a verified product/affiliate URL; Preview → Post Deal / Edit / Cancel. Optional image URL; promotion_type DEAL (default) targets the channel of its `category` (default Games → gaming-deals) and takes an optional last day in `ends` (YYYY-MM-DD), GIVEAWAY targets giveaways and offers optional prize/end date/note instead of prices. See [curated deals](DEALS.md).
 
 - `/deals backfill` — Owner/admin: currently unavailable; automatic GoCDKeys access is unsupported (HTTP 403). No history processing or posts. Use verified manual links via `/deals create`.
 

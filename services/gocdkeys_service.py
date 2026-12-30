@@ -14,10 +14,12 @@ import aiohttp
 import discord
 import config
 from database import affiliate_deals
+from services import ad_label
 from services.instant_gaming_service import resolve
 
 log = logging.getLogger(__name__)
-COPY = '💰 Compare Prices\n\nAffiliate link'
+COPY = f'{ad_label.PARTNER}\n\n💰 Compare Prices'
+OLD_COPY = '💰 Compare Prices\n\nAffiliate link'  # Until 2026-12-29; replies already posted keep it.
 DISABLED_COPY = 'Price comparison unavailable for this offer.'
 _message_locks = WeakValueDictionary()
 
@@ -239,7 +241,7 @@ class GoCdKeysService:
         # Existing canonical replies without a DB row are also retained. Never
         # adopt, edit or delete these messages from a read-only preview.
         return {getattr(getattr(m, 'reference', None), 'message_id', None) for m in messages
-                if m.author.id == guild.me.id and m.content in {COPY, DISABLED_COPY}}
+                if m.author.id == guild.me.id and m.content in {COPY, OLD_COPY, DISABLED_COPY}}
 
     @measured('gocdkeys_service_preview_backfill')
     async def preview_backfill(self, guild, limit=50):
@@ -330,7 +332,7 @@ class GoCdKeysService:
         companion = await channel.fetch_message(row['response_message_id'])
         if (companion.author.id != guild.me.id
                 or getattr(companion.reference, 'message_id', None) != source_id
-                or companion.content not in {COPY, DISABLED_COPY}):
+                or companion.content not in {COPY, OLD_COPY, DISABLED_COPY}):
             log.warning('[gocdkeys] skipped reason=companion_ownership_mismatch message_id=%s', source_id)
             return None
         return companion

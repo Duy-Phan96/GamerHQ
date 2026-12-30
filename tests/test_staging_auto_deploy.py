@@ -439,3 +439,216 @@ def test_trial_skills_are_loaded_next_to_the_configured_ones():
         env={**os.environ, 'GAMERHQ_EXTERNAL_SKILLS': 'event-manager',
              'GAMERHQ_TRIAL_SKILLS': 'translator,event-manager'})
     assert result.stdout.strip() == 'event-manager,translator', result.stderr
+
+
+BOOT = 1_798_565_460  # server restart, epoch seconds
+
+
+def stamp(seconds):
+    return auto.datetime.datetime.fromtimestamp(seconds, auto.datetime.timezone.utc).strftime(
+        '%Y-%m-%dT%H:%M:%S.123456789Z')
+
+
+class RebootDocker(FakeDocker):
+    """All containers of the Staging daemon, stopped by a server restart."""
+
+    def __init__(self, stopped=None, broken=(), **kwargs):
+        super().__init__(**kwargs)
+        self.running = False
+        self.broken = broken
+        crash = (BOOT - 3600, BOOT + 5)
+        self.times = {name: crash for name in ('gamerhq-staging-bot', 'gamerhq-translator', 'gamerhq-web-staging')}
+        self.times.update(stopped or {})
+        self.up = set()
+        self.labels = {}
+
+    def __call__(self, cmd, **kwargs):
+        if cmd[1] == 'inspect':
+            name = cmd[2]
+            if name not in self.times:
+                self.calls.append(cmd[1:])
+                return self.result(code=1)
+            row = json.loads(super().__call__(cmd, **kwargs).stdout)[0]
+            if name != 'gamerhq-staging-bot':
+                row['State']['Running'] = name in self.up
+                row['Config']['Labels'] = self.labels.get(name)
+            row['State'].update(StartedAt=stamp(self.times[name][0]), FinishedAt=stamp(self.times[name][1]))
+            return self.result(json.dumps([row]))
+        if cmd[1] == 'start':
+            self.calls.append(cmd[1:])
+            if cmd[2] in self.broken:
+                return self.result(code=1)
+            self.up.add(cmd[2])
+            self.running = self.running or cmd[2] == 'gamerhq-staging-bot'
+            return self.result()
+        return super().__call__(cmd, **kwargs)
+
+    @property
+    def started(self):
+        return [call[1] for call in self.calls if call[0] == 'start']
+
+
+COMPANIONS = ['gamerhq-translator', 'gamerhq-web-staging']
+
+
+def after_reboot(tmp_path, docker, boot=('boot-1', BOOT)):
+    config, _, github = make(tmp_path)
+    config['companions'] = COMPANIONS
+    result = auto.run_once(config, docker=auto.Docker(docker), github=github, sleep=lambda _: None,
+                           log=lambda _: None, boot=lambda: boot)
+    return result, json.loads((tmp_path / 'state.json').read_text())
+
+
+def test_restart_brings_bot_then_companions_back(tmp_path):
+    docker = RebootDocker()
+    result, _ = after_reboot(tmp_path, docker)
+    assert result['state'] == 'STARTED_AFTER_RESTART'
+    assert docker.started == ['gamerhq-staging-bot', *COMPANIONS]
+    assert not any(call[0] in ('build', 'compose') for call in docker.calls)
+    # The next run is a normal one again.
+    docker.times['gamerhq-staging-bot'] = (BOOT + 60, 0)
+    assert after_reboot(tmp_path, docker)[0]['state'] == 'DEPLOYED'
+
+
+def test_clean_shutdown_counts_as_restart(tmp_path):
+    docker = RebootDocker({'gamerhq-staging-bot': (BOOT - 3600, BOOT - 40)})
+    assert after_reboot(tmp_path, docker)[0]['state'] == 'STARTED_AFTER_RESTART'
+
+
+def test_containers_stopped_on_purpose_stay_off(tmp_path):
+    docker = RebootDocker({'gamerhq-staging-bot': (BOOT + 60, BOOT + 90),
+                           'gamerhq-translator': (BOOT - 90000, BOOT - 80000)})
+    assert after_reboot(tmp_path, docker)[0]['state'] == 'HOST_NOT_HEALTHY'
+    assert docker.started == ['gamerhq-web-staging']
+
+
+def test_paused_updater_starts_nothing(tmp_path):
+    (tmp_path / 'state.json').write_text(json.dumps({'paused': True}))
+    docker = RebootDocker()
+    assert after_reboot(tmp_path, docker)[0]['state'] == 'PAUSED'
+    assert not docker.started
+
+
+def test_companion_starts_are_limited_per_boot_and_never_block_updates(tmp_path):
+    docker = RebootDocker(broken=('gamerhq-web-staging',))
+    del docker.times['gamerhq-translator']
+    for _ in range(5):
+        after_reboot(tmp_path, docker)
+        docker.times['gamerhq-staging-bot'] = (BOOT + 60, 0)
+    assert docker.started.count('gamerhq-web-staging') == auto.MAX_BOOT_STARTS
+    assert docker.image == NEW_IMAGE
+    after_reboot(tmp_path, docker, boot=('boot-2', BOOT))
+    assert docker.started.count('gamerhq-web-staging') == auto.MAX_BOOT_STARTS + 1
+
+
+def test_container_docker_cannot_start_is_created_again(tmp_path):
+    """2026-12-29: "container with given ID already exists" on the website."""
+    web = '/opt/gamerhq-web-staging'
+    docker = RebootDocker(broken=('gamerhq-translator', 'gamerhq-web-staging'))
+    docker.labels['gamerhq-web-staging'] = {
+        'com.docker.compose.project': 'gamerhq-web-staging', 'com.docker.compose.service': 'web',
+        'com.docker.compose.project.working_dir': web,
+        'com.docker.compose.project.config_files': web + '/compose.yaml'}
+    assert after_reboot(tmp_path, docker)[0]['state'] == 'STARTED_AFTER_RESTART'
+    calls = [call for call in docker.calls if call[0] == 'compose']
+    assert len(calls) == 1  # the translator was not created by Compose: logged only
+    assert calls[0][1:7] == ['--project-name', 'gamerhq-web-staging', '--project-directory', web,
+                             '--file', web + '/compose.yaml']
+    assert '--force-recreate' in calls[0] and calls[0][-1] == 'web'
+
+
+def test_bot_docker_cannot_start_is_created_again(tmp_path):
+    docker = RebootDocker(broken=('gamerhq-staging-bot',))
+    result, state = after_reboot(tmp_path, docker)
+    assert result['state'] == 'STARTED_AFTER_RESTART' and docker.running and docker.image == OLD_IMAGE
+    assert 'pending' not in state
+
+
+class PowerLoss(BaseException):
+    """The process disappears; nothing after this point runs."""
+
+
+def interrupted(tmp_path, command, **kwargs):
+    """Run an update that the server restart cuts off right after ``command``."""
+    docker = FakeDocker(**kwargs)
+
+    def cut(cmd, **call):
+        result = docker(cmd, **call)
+        if cmd[1] == command:
+            raise PowerLoss
+        return result
+    with pytest.raises(PowerLoss):
+        execute(tmp_path, docker=cut)
+    docker.running = False
+    docker.calls.clear()
+    return docker
+
+
+def test_interrupted_start_is_finished(tmp_path):
+    """2026-12-29: the restart came seconds after the new version was started."""
+    docker = interrupted(tmp_path, 'compose')
+    pending = json.loads((tmp_path / 'state.json').read_text())['pending']
+    assert pending['phase'] == 'starting' and pending['commit'] == NEW
+    result, _, state = execute(tmp_path, docker=docker)
+    assert result['state'] == 'DEPLOYED' and docker.image == NEW_IMAGE and docker.running
+    assert state['deployedImage'] == NEW_IMAGE and state['previousImage'] == OLD_IMAGE
+    assert 'pending' not in state and docker.restored == 0
+
+
+def test_interrupted_start_that_is_already_healthy_is_not_restarted(tmp_path):
+    docker = interrupted(tmp_path, 'compose')
+    docker.running = True
+    result, _, _ = execute(tmp_path, docker=docker)
+    assert result['state'] == 'DEPLOYED'
+    assert not any(call[0] == 'compose' for call in docker.calls)
+
+
+def test_interrupted_unhealthy_start_rolls_back(tmp_path):
+    docker = interrupted(tmp_path, 'compose', candidate_healthy=False)
+    result, _, state = execute(tmp_path, docker=docker)
+    assert result['state'] == 'ROLLED_BACK' and docker.image == OLD_IMAGE and docker.restored == 1
+    assert state['failedCommit'] == NEW and 'pending' not in state
+
+
+@pytest.mark.parametrize('command', ['stop', 'cp'])
+def test_interrupted_before_the_new_version_starts_the_old_one(tmp_path, command):
+    docker = interrupted(tmp_path, command)
+    result, _, state = execute(tmp_path, docker=docker)
+    assert result['state'] == 'INTERRUPTED_UPDATE_REVERTED' and docker.image == OLD_IMAGE and docker.running
+    assert 'pending' not in state and 'failedCommit' not in state
+    assert execute(tmp_path, docker=docker)[0]['state'] == 'DEPLOYED'
+
+
+def test_interrupted_restore_is_repeated(tmp_path):
+    docker = interrupted(tmp_path, 'compose', candidate_healthy=False)
+    state = json.loads((tmp_path / 'state.json').read_text())
+    state['pending']['phase'] = 'restoring'  # cut off with half the data back
+    (tmp_path / 'state.json').write_text(json.dumps(state))
+    result, _, state = execute(tmp_path, docker=docker)
+    assert result['state'] == 'ROLLED_BACK' and docker.restored == 1 and docker.image == OLD_IMAGE
+    assert 'pending' not in state
+
+
+def test_docker_gone_during_shutdown_is_not_a_failed_version(tmp_path):
+    docker = FakeDocker()
+    gone = []
+
+    def shutdown(cmd, **kwargs):
+        if cmd[1] == 'compose':
+            gone.append(True)
+        if gone:
+            return docker.result(code=1)
+        return docker(cmd, **kwargs)
+    result, _, state = execute(tmp_path, docker=shutdown)
+    assert result['state'] == 'DOCKER_UNAVAILABLE'
+    assert state['pending']['phase'] == 'starting'
+    assert 'recoveryRequired' not in state and 'failedCommit' not in state
+    docker.running = False
+    assert execute(tmp_path, docker=docker)[0]['state'] == 'DEPLOYED'
+
+
+def test_boot_info_and_docker_times():
+    identity, booted = auto.boot_info()
+    assert identity and booted > 0
+    assert auto.epoch('0001-01-01T00:00:00Z') == 0 and auto.epoch('') == 0
+    assert auto.epoch(stamp(BOOT)) == BOOT

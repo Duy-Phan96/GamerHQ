@@ -77,7 +77,7 @@ def config(rewards=(), revision=3):
             'achievements': [
                 {'id': 'first-game', 'name': 'First Game', 'emoji': '🎮', 'description': 'Add your first game.',
                  'xp': 25, 'enabled': True, 'condition': {'type': 'external_signal', 'signal': 'first_game_added'}},
-                {'id': 'unsung-hero', 'name': 'Unsung Hero', 'emoji': '🕯️', 'description': 'Secret.', 'xp': 0,
+                {'id': 'test-secret', 'name': 'Test Secret', 'emoji': '🕯️', 'description': 'Secret.', 'xp': 0,
                  'enabled': True, 'collectionKind': 'hidden'}]}
 
 
@@ -428,10 +428,10 @@ class TextTests(unittest.TestCase):
         listing = structure.achievements_text(cfg)
         self.assertIn('**First Game**', listing)
         self.assertIn('plus **1 hidden** to discover', listing)
-        self.assertNotIn('Unsung Hero', listing)
+        self.assertNotIn('Test Secret', listing)
         self.assertIn('**Bronze** · Level 1', text)
         self.assertIn('Say Thanks', text)
-        self.assertNotIn('Unsung Hero', text)
+        self.assertNotIn('Test Secret', text)
         self.assertLessEqual(len(text), 2000)
 
     def test_repeatable_boost_is_promised_for_every_boost(self):

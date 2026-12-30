@@ -16,7 +16,7 @@ DAYS = 7
 TOP_GAMES = 5
 
 
-def _rows(guild_id, skill_id, prefix, since=0):
+def stored(guild_id, skill_id, prefix, since=0):
     """Stored values under ``prefix`` (ends with ':') last written at or after ``since``."""
     with db.connect() as conn:
         rows = conn.execute(
@@ -39,14 +39,14 @@ async def _voice_window(runtime, guild):
 
 def _voice_hours(guild_id, window, since, now):
     """One receipt is one full window a member spent in voice, whatever XP it gave."""
-    windows = sum(1 for receipt in _rows(guild_id, "progression", "receipt.v1:", since)
+    windows = sum(1 for receipt in stored(guild_id, "progression", "receipt.v1:", since)
                   if receipt.get("source") == "voice" and since <= receipt["occurredAt"] <= now)
     return windows * window // 60
 
 
 def _achievements(guild_id, since, now):
     """First unlocks; repeats of a repeatable achievement have no stored date of their own."""
-    return sum(1 for unlocks in _rows(guild_id, "progression", "achievement-unlocks.v1:", since)
+    return sum(1 for unlocks in stored(guild_id, "progression", "achievement-unlocks.v1:", since)
                for unlocked_at in unlocks.values() if since <= unlocked_at <= now)
 
 
@@ -58,9 +58,9 @@ def _events(guild_id, since, now):
     from hosts.gamerhq.event_cutover import owns_events
     if not owns_events(guild_id):
         return None
-    events = {event["id"]: event for event in _rows(guild_id, "event-manager", "event.v2:")}
+    events = {event["id"]: event for event in stored(guild_id, "event-manager", "event.v2:")}
     count = 0
-    for session in _rows(guild_id, "event-manager", "occurrence.v2:", since):
+    for session in stored(guild_id, "event-manager", "occurrence.v2:", since):
         event = events.get(session["eventId"])
         if session["status"] != "completed" or event is None or event["config"].get("visibility") != "public":
             continue

@@ -2,8 +2,8 @@
 # Pin immutable commits or released artifacts; never track a moving branch.
 # Recurring Posts 1.2.3 — generic schedule hints binding enabled.
 gamerhq-skill-recurring-posts @ https://github.com/Duy-Phan96/gamerhq-skill-recurring-posts/archive/7656616a3259d70bc09ac10446cb0965d9ec6a6c.zip
-# XP & Progression 0.8.0 — levels without a cap (optional levelCurve.unlimited) on top of 0.7.0 (complete paged XP history); release built by Actions from main 1d2a18e.
-gamerhq-skill-xp-progression @ https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.8.0/gamerhq_skill_xp_progression-0.8.0-py3-none-any.whl#sha256=8b09dad3b0f40a087cc81f54820ca450f10f6d78758d993bd2482bfebcf9a448
+# XP & Progression 0.8.1 — hidden achievements are no longer part of the public catalogue, otherwise 0.8.0; release built by Actions from main 4d03a9d.
+gamerhq-skill-xp-progression @ https://github.com/Duy-Phan96/gamerhq-skill-xp-progression/releases/download/v0.8.1/gamerhq_skill_xp_progression-0.8.1-py3-none-any.whl#sha256=398b618cd35ff09d00511b0c37c71766f3cd281da655a4db66b3bcaa8f9de37a
 # Awin Affiliate 0.9.3 — reviewed candidate for controlled host integration.
 gamerhq-skill-awin-affiliate @ https://github.com/Duy-Phan96/gamerhq-skill-awin-affiliate/archive/efdfc37256f69b1f868e6355c0d7906e0f85d078.zip
 # Translator 0.1.0 — one channel for all languages, off by default; release built by Actions from main 179dc3e.

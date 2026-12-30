@@ -684,15 +684,38 @@ async def ensure_minigame_achievements(runtime, guild, config, changed):
     from services import minigame_achievements
     if runtime is None or config is None:
         return config
-    achievements, added = minigame_achievements.planned(config)
+    achievements, added = minigame_achievements.planned(config, guild.id)
     if added:
         response = await runtime.call_management(guild_id=guild.id, skill_id='progression',
             contract_id=UPDATE_CONFIG_API, payload={'config': dict(config, achievements=achievements),
                                                     'expectedRevision': int(config.get('revision', 1))})
         config = dict((response or {}).get('config') or dict(config, achievements=achievements))
-        changed.append(f'[XP] Added {added} minigame achievements (Counting and Monster Hunt, most of them hidden)')
+        changed.append(f'[XP] Added {added} minigame achievements and hidden achievements')
     minigame_achievements.remember(guild.id, config)
     return config
+
+
+async def store_private_achievements(runtime, guild, data):
+    """Add the hidden achievements of ``services/private_achievements.py`` and store their rules.
+
+    Progression first: a signal nobody listens to yet could never count again. Returns how many were added.
+    """
+    from services import minigame_achievements, private_achievements
+    status = await runtime.status(guild_id=guild.id, skill_id='progression') if runtime else None
+    if not getattr(status, 'enabled', False):
+        raise ValueError('Turn on XP & Progression first.')
+    response = await runtime.call_management(guild_id=guild.id, skill_id='progression',
+                                             contract_id=progression_ranks.GET_CONFIG_API, payload={})
+    config = dict((response or {}).get('config') or {})
+    achievements, added = minigame_achievements.merged(config, private_achievements.validate(data))
+    if added:
+        response = await runtime.call_management(guild_id=guild.id, skill_id='progression',
+            contract_id=UPDATE_CONFIG_API, payload={'config': dict(config, achievements=achievements),
+                                                    'expectedRevision': int(config.get('revision', 1))})
+        config = dict((response or {}).get('config') or dict(config, achievements=achievements))
+    private_achievements.save(guild.id, data)
+    minigame_achievements.remember(guild.id, config)
+    return added
 
 
 async def rank_diagnosis(runtime, guild):
@@ -760,9 +783,9 @@ async def follow_up_config(runtime, guild):
     if planned_policy(config)[2] or planned_balance(config)[1]:
         notes.append('XP & Progression: apply the current XP values, limits and level curve')
     from services import minigame_achievements
-    added = minigame_achievements.planned(config)[1]
+    added = minigame_achievements.planned(config, guild.id)[1]
     if added:
-        notes.append(f'XP & Progression: add {added} minigame achievements')
+        notes.append(f'XP & Progression: add {added} achievements')
     return notes
 
 
