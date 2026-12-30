@@ -429,8 +429,8 @@ Rewards → New Level Role for each rank, review and enable.
 
 Owner 2026-12-30: no leaderboards in the bot until more members are here. Frozen is the default;
 the setting `progression_leaderboards_open:<guild>` = `1` turns them on (`is_open` / `set_open` in
-`services/progression_legends.py`). Admins switch it under `/server manage` → **Skills** →
-XP & Progression → **Configure** → **Leaderboards: Frozen** → **Turn On Leaderboards**.
+`services/progression_legends.py`). Admins switch it under `/server manage` → **Community
+Features** → **Skills** → *Progression & Achievements* → **Configure** → **Leaderboards: Frozen** → **Turn On Leaderboards**.
 
 While frozen:
 
