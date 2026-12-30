@@ -1,4 +1,5 @@
 """Streamer cards reach the public website only with the streamer's own consent."""
+import time
 import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -8,12 +9,12 @@ import discord
 
 import config
 from hosts.gamerhq import public_api
-from services import streamer_area as area, website_consent as consent
+from services import event_cohosts, streamer_area as area, website_consent as consent
 
 GUILD = 4242
 CARD = {"link": "https://twitch.tv/x", "games": "Rust", "when": "Wed", "about": "Hi"}
 EXTRA = {"links": [{"platform": "twitch", "name": "Twitch", "url": CARD["link"]}], "gameList": [CARD["games"]],
-         "liveTimes": [], "timeZone": None, "nextStreams": []}
+         "liveTimes": [], "timeZone": None, "nextStreams": [], "events": []}
 
 
 class WebsiteStreamerTests(unittest.IsolatedAsyncioTestCase):
@@ -44,8 +45,11 @@ class WebsiteStreamerTests(unittest.IsolatedAsyncioTestCase):
         return SimpleNamespace(guild=self.guild, user=member, response=SimpleNamespace(
             send_message=AsyncMock(), edit_message=AsyncMock()))
 
-    async def listed(self):
-        return (await public_api.streamers(None, self.guild))["streamers"]
+    async def listed(self, snapshot=None):
+        read = patch.object(public_api.event_calendar, "read_snapshot", AsyncMock(
+            return_value=snapshot, side_effect=snapshot if isinstance(snapshot, Exception) else None))
+        with read:
+            return (await public_api.streamers(None, self.guild))["streamers"]
 
     async def test_only_consenting_streamers_are_listed_without_ids(self):
         self.assertEqual(await self.listed(), [])
@@ -56,6 +60,31 @@ class WebsiteStreamerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.listed(), [{"name": name, **CARD, **EXTRA, "languages": []} for name in ("Alex", "zoe")])
         area.db.set_setting(area.card_key(GUILD, 1), area.json.dumps({**CARD, "languages": ["de", "xx"]}))
         self.assertEqual((await self.listed())[1]["languages"], ["de"])
+
+    async def test_cards_carry_the_public_events_the_streamer_hosts_or_cohosts(self):
+        third = self.member(3, "No consent")
+        for member in (self.first, self.second):
+            consent.set_consent(consent.STREAMER, member, True)
+        start = int(time.time()) + 3600
+
+        def event(ident, owner, visibility="public"):
+            return {"id": ident, "status": "active", "ownerId": str(owner),
+                    "config": {"name": ident, "visibility": visibility, "kind": "once", "durationMinutes": 60, "maxPlayers": 5}}
+        events = [event("own", 1), event("secret", 1, "private"), event("shared", third.id), event("other", 99)]
+        event_cohosts.set_hosts(GUILD, "shared", [1, 2])
+        snapshot = {"events": events, "occurrences": [
+            {"eventId": item["id"], "status": "scheduled", "startAt": start + index, "participants": []}
+            for index, item in enumerate(events)]}
+        cards = await self.listed(snapshot)
+        shared = {"title": "shared", "startsAt": public_api._iso(start + 2)}
+        self.assertEqual({card["name"]: card["events"] for card in cards}, {
+            "zoe": [{"title": "own", "startsAt": public_api._iso(start)}, shared], "Alex": [shared]})
+
+    async def test_cards_stay_when_events_cannot_be_read(self):
+        consent.set_consent(consent.STREAMER, self.first, True)
+        with self.assertLogs(public_api.log, "WARNING"):
+            cards = await self.listed(RuntimeError("down"))
+        self.assertEqual([(card["name"], card["events"]) for card in cards], [("zoe", [])])
 
     async def test_losing_the_role_or_leaving_removes_the_card(self):
         for member in (self.first, self.second):

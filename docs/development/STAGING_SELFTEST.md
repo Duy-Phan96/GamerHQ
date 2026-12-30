@@ -30,7 +30,7 @@ including every non-PASS Server Check finding (name, state, text) for follow-up 
 | Progression | Rank ladder present; every rank role exists and is a permissionless, manageable cosmetic role; public board linked, bot can manage it, board message exists; Say Thanks supported/enabled |
 | Features | XP guide, Counting, Monster Hunt, Coin & Dice, event calendar and stream schedule: linked channel exists, the bot can view, send and read history there, the fixed message still exists; Counting also needs the Message Content Intent. A feature that is not set up, or whose channel an admin removed, is skipped |
 | Profile | Membercard storage readable |
-| Website | Past public events can be read; the number of sessions the website gets |
+| Website | The answers for the website can be built: events with duration and repetition, streamer cards with their next event, past events. Only numbers are reported |
 | Guides | Every `data/guides/` guide is posted in the linked `#guide` |
 | Test accounts | Each configured ID is a human member; Progression status readable (`progression.member-status.v1`, scoped to that member); the member holds exactly the rank role for their level |
 
