@@ -173,7 +173,7 @@ class SayTests(Base):
         await cog.say(interaction, VIETNAMESE)
         [post] = self.channel.sent
         self.assertEqual(post['embed'].description, ENGLISH)
-        self.assertEqual(post['embed'].author.name, 'Mia (@mia)')
+        self.assertEqual(post['embed'].author.name, 'Mia')
         self.assertEqual(post['embed'].author.icon_url, 'https://cdn.test/a.png')
         self.assertEqual([b.custom_id for b in post['view'].children],
                          ['gamerhq:translator:translate', 'gamerhq:translator:delete'])
