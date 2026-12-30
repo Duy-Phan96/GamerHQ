@@ -25,7 +25,7 @@ from aiohttp import ClientSession, ClientTimeout, web
 
 from database import db
 from services import (
-    event_calendar, event_languages, progression_member_ui, progression_ranks, streamer_area, website_achievements,
+    event_calendar, event_cohosts, event_languages, progression_member_ui, progression_ranks, streamer_area, website_achievements,
     website_deals, website_games, website_leaderboard, website_news, website_past_events, website_pulse,
 )
 
@@ -66,7 +66,7 @@ async def events(runtime, guild):
     snapshot = await event_calendar.read_snapshot(runtime, guild)
     items = [] if snapshot is None else [event_languages.attach(guild.id, item) for item in event_calendar.sessions(snapshot)]
     return {"available": snapshot is not None, "days": event_calendar.DAYS,
-            "events": [_event(guild, item) for item in items]}
+            "events": [{**_event(guild, item), "minutes": item.minutes, "repeat": item.repeat} for item in items]}
 
 
 async def past_events(runtime, guild):
@@ -92,8 +92,16 @@ async def games(runtime, guild):
 
 
 async def streamers(runtime, guild):
-    """Only streamer cards whose streamers agreed to appear on the public website."""
-    return {"streamers": streamer_area.website_streamers(guild)}
+    """Only streamer cards whose streamers agreed to appear on the public website, with their next public events."""
+    try:
+        snapshot = await event_calendar.read_snapshot(runtime, guild)
+        hosted = [] if snapshot is None else [
+            (event_cohosts.ordered(item.owner_id, event_cohosts.get(guild.id, item.event_id)),
+             {"title": item.title, "startsAt": _iso(item.start_at)}) for item in event_calendar.sessions(snapshot)]
+    except Exception:  # The cards do not depend on the Event Manager.
+        log.warning("Events of streamers unavailable guild=%s", guild.id, exc_info=True)
+        hosted = []
+    return {"streamers": streamer_area.website_streamers(guild, hosted)}
 
 
 async def achievements(runtime, guild):
