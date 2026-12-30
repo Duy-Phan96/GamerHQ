@@ -6,9 +6,10 @@ the member's rank. When it falls, everyone who hit it gets the same XP and a new
 appears after a random break. A monster nobody beats in time gets away and the next one
 takes its place. Nobody loses anything and nobody is pinged.
 
-Adventures (owner 2026-12-29): a member can send their hunter away for 3 to 24 hours. It
-cannot hit until it is back, but brings XP and maybe a potion (next hit counts double)
-or a net (the monster stays an hour longer).
+Adventures (owner 2026-12-29, simpler since 2026-12-30): a member can send their hunter
+away for 1 to 12 hours. It cannot hit until it is back, but brings XP and, with an even
+chance for every full hour, a throwing knife (one more hit without a wait) and a net
+(the monster stays an hour longer).
 
 The Host keeps the game state in one setting per server and records the XP as units of
 the ``minigames`` source through ``progression.record-activity.v1``. All names and
@@ -35,6 +36,7 @@ CHANNEL = 'monster-hunt'
 HEADER = '# 🐲 Monster Hunt'
 HIT_ID = 'gamerhq:monster-hunt:hit'
 BAG_ID = 'gamerhq:monster-hunt:bag'
+ADVENTURE_ID = 'gamerhq:monster-hunt:adventure'
 COOLDOWN = 3600
 # Random break before the next monster; the beaten card counts down to it.
 BREAK_MINUTES = (10, 60)
@@ -55,20 +57,15 @@ PICTURES = Path(__file__).resolve().parents[1] / 'data' / 'monsters'
 
 HIT, DEFEATED, RESTING, NO_MONSTER, AWAY = 'hit', 'defeated', 'resting', 'no-monster', 'away'
 
-POTION, NET = 'potion', 'net'
-ITEM_COOLDOWN = 3600  # per member and item
+KNIFE, NET = 'knife', 'net'
+NET_COOLDOWN = 3600  # per member; knives have none (owner 2026-12-30)
 NET_SECONDS = 3600
 
 
-@dataclass(frozen=True)
-class Adventure:
-    xp: int
-    potion: int  # chance in percent
-    net: int
-
-
-# By hours. The same per hour for every length, so calling a long trip back is never better than a short one.
-ADVENTURES = {3: Adventure(5, 10, 6), 6: Adventure(10, 20, 12), 12: Adventure(20, 40, 24), 24: Adventure(40, 80, 48)}
+# Hours (owner 2026-12-30). Every hour is worth the same, so the length is only a matter of taste.
+ADVENTURES = (1, 3, 6, 12)
+TRIP_XP = 2  # per hour
+ITEM_CHANCE = 50  # percent, for each item and every full hour
 # The longest way home after calling the hunter back early (owner 2026-12-29).
 WAY_HOME = 1800
 
@@ -82,12 +79,12 @@ class MonsterRank:
 
 
 RANKS = {
-    'F': MonsterRank(30, (12, 18), 10, 0x6F8579),
+    'F': MonsterRank(31, (12, 18), 10, 0x6F8579),
     'E': MonsterRank(22, (20, 30), 15, 0x3F9464),
-    'D': MonsterRank(17, (35, 45), 25, 0x2C8F97),
-    'C': MonsterRank(12, (55, 70), 40, 0x3A7BCB),
-    'B': MonsterRank(8, (80, 100), 60, 0x6558D6),
-    'A': MonsterRank(5, (120, 150), 90, 0x9A45C9),
+    'D': MonsterRank(18, (35, 45), 25, 0x2C8F97),
+    'C': MonsterRank(13, (55, 70), 40, 0x3A7BCB),
+    'B': MonsterRank(6, (80, 100), 60, 0x6558D6),
+    'A': MonsterRank(4, (120, 150), 90, 0x9A45C9),
     'S': MonsterRank(3, (170, 210), 130, 0xD43A74),
     'SS': MonsterRank(2, (240, 280), 200, 0xE3561F),
     'SSS': MonsterRank(1, (330, 400), 300, 0xE0A013),
@@ -112,6 +109,8 @@ MONSTERS = (
     Monster('burnt-toast', 'Burnt Toast', 'F', 'Forgotten during one quick round.'),
     Monster('dust-moth', 'Dust Moth', 'F', 'Moved into your PC case last winter.'),
     Monster('mute-mushroom', 'Mute Mushroom', 'F', 'Has been talking for ten minutes. On mute.'),
+    Monster('sticky-note', 'Sticky Note', 'F', 'Says "do it tomorrow". Has said so since March.'),
+    Monster('crumpled-can', 'Crumpled Can', 'F', 'Rolls under your desk every single night.'),
     Monster('tilt-toad', 'Tilt Toad', 'E', 'One lost round and it croaks all night.'),
     Monster('spam-bat', 'Spam Bat', 'E', 'You have 99 new messages. All from it.'),
     Monster('popup-imp', 'Popup Imp', 'E', 'Close it and two more appear.'),
@@ -119,18 +118,24 @@ MONSTERS = (
     Monster('low-battery-bug', 'Low Battery Bug', 'E', 'One percent left and still running.'),
     Monster('afk-sloth', 'AFK Sloth', 'E', 'Be right back, it said. That was Tuesday.'),
     Monster('loading-turtle', 'Loading Turtle', 'E', 'Almost there. Please wait.'),
+    Monster('double-click-mouse', 'Double Click Mouse', 'E', 'You clicked once. It disagrees.'),
+    Monster('notification-bee', 'Notification Bee', 'E', 'Buzzes again the moment you look away.'),
     Monster('queue-crab', 'Queue Crab', 'D', 'Always one place ahead of you in the queue.'),
     Monster('cooldown-golem', 'Cooldown Golem', 'D', 'Slow, heavy and never ready when you are.'),
     Monster('rubberband-eel', 'Rubberband Eel', 'D', 'You hit it. It was already somewhere else.'),
     Monster('salty-cactus', 'Salty Cactus', 'D', 'Lost once and never let it go.'),
     Monster('open-mic-walrus', 'Open Mic Walrus', 'D', 'Everyone can hear it eating.'),
     Monster('captcha-robot', 'Captcha Robot', 'D', 'Swears it is not a robot.'),
+    Monster('ping-hedgehog', 'Ping Hedgehog', 'D', 'Every spike is another 100 ms.'),
+    Monster('loot-chest', 'Hungry Loot Chest', 'D', 'It opens you.'),
     Monster('glitch-fox', 'Glitch Fox', 'C', 'Half of it is in another room.'),
     Monster('camper-spider', 'Camper Spider', 'C', 'Has not left this corner since launch day.'),
     Monster('rage-boar', 'Rage Boar', 'C', 'Broke three controllers this week.'),
     Monster('backseat-raven', 'Backseat Raven', 'C', 'Knows better. Always. From behind you.'),
     Monster('password-mummy', 'Password Mummy', 'C', 'Cursed to reset it every thirty days.'),
     Monster('phishing-angler', 'Phishing Angler', 'C', 'You have won! Just come a little closer.'),
+    Monster('alarm-rooster', 'Alarm Rooster', 'C', 'Five more minutes? Not with this one.'),
+    Monster('newbie-shark', 'Newbie Shark', 'C', 'Says it is new here. Look at the fin.'),
     Monster('crash-wolf', 'Crash Wolf', 'B', 'Howls right before you save.'),
     Monster('overheat-salamander', 'Overheat Salamander', 'B', 'Sleeps on graphics cards.'),
     Monster('grind-ogre', 'Grind Ogre', 'B', 'Has swung this hammer ten thousand times.'),
@@ -174,10 +179,10 @@ def load(guild):
     """The monster (kept after its defeat until the next one), last hit per member, undelivered XP.
 
     Per member: ``away`` [back at, hours] and after calling back the seconds it was gone,
-    ``back`` [hours, XP, items, early] of a trip not shown yet,
-    ``bag`` item counts, ``used`` last use per item, ``strong`` a potion waits for the next hit.
+    ``back`` [hours, XP, item counts, early] of a trip not shown yet,
+    ``bag`` item counts, ``used`` last use per item with a wait.
     """
-    state = dict(monster=None, next_at=0, hits={}, rewards=[], away={}, back={}, bag={}, used={}, strong=[])
+    state = dict(monster=None, next_at=0, hits={}, rewards=[], away={}, back={}, bag={}, used={})
     try:
         stored = json.loads(db.get_setting(state_key(guild)) or '{}')
     except ValueError:
@@ -186,7 +191,24 @@ def load(guild):
         state.update({key: value for key, value in stored.items() if key in state})
     if state['monster'] and state['monster'].get('key') not in BY_KEY:
         state['monster'] = None  # Removed from the game by an update.
+    if isinstance(stored, dict) and 'strong' in stored:
+        _potions_to_knives(state, stored['strong'])
     return state
+
+
+def _potions_to_knives(state, strong):
+    """Until RC75 there were potions: every one, also one already drunk, becomes a throwing knife."""
+    for bag in state['bag'].values():
+        if 'potion' in bag:
+            bag[KNIFE] = bag.get(KNIFE, 0) + bag.pop('potion')
+    for member in strong:
+        bag = state['bag'].setdefault(member, {})
+        bag[KNIFE] = bag.get(KNIFE, 0) + 1
+    for trip in state['back'].values():
+        trip[2] = {KNIFE if item == 'potion' else item: 1 for item in trip[2]}
+    state['used'].pop('potion', None)
+    if state['monster']:
+        state['monster']['stale'] = True  # The card gets its new buttons.
 
 
 def save(guild, state):
@@ -235,19 +257,19 @@ def strike(state, member_id, step, now, rng=random):
     ready = state['hits'].get(member, 0) + COOLDOWN
     if ready > now:
         return RESTING, ready
-    monster = state['monster']
-    damage, health = rng.randint(*damage_range(step)), monster['hp']
-    strong = member in state['strong']
-    if strong:
-        damage *= 2
-        state['strong'].remove(member)
     state['hits'] = {key: at for key, at in state['hits'].items() if at + COOLDOWN > now}
     state['hits'][member] = now
+    return _land(state, member, step, now, rng, f'hit:{now}')
+
+
+def _land(state, member, step, now, rng, key, *, knife=False):
+    monster = state['monster']
+    damage, health = rng.randint(*damage_range(step)), monster['hp']
     monster['hp'] = max(0, monster['hp'] - damage)
     monster['hunters'][member] = monster['hunters'].get(member, 0) + damage
-    monster['last'] = [[member, damage, strong], *monster['last']][:LAST_HITS]
+    monster['last'] = [[member, damage, knife], *monster['last']][:LAST_HITS]
     monster['stale'] = True
-    state['rewards'].append(dict(key=f'hit:{now}', xp=HIT_XP, at=now, members=[member]))
+    state['rewards'].append(dict(key=key, xp=HIT_XP, at=now, members=[member]))
     if monster['hp']:
         return HIT, damage
     state['next_at'] = now + rng.randint(BREAK_MINUTES[0] * 60, BREAK_MINUTES[1] * 60)
@@ -295,43 +317,55 @@ def settle(state, now, rng=random):
     due = [(member, *trip) for member, trip in state['away'].items() if trip[0] <= now]
     for member, until, hours, *early in due:
         del state['away'][member]
-        trip = ADVENTURES.get(hours) or ADVENTURES[min(ADVENTURES)]
-        whole = hours * 3600
-        gone = early[0] if early else whole
-        # XP and chances are rounded down to whole numbers.
-        xp = trip.xp * gone // whole
-        found = [item for item, chance in ((POTION, trip.potion), (NET, trip.net))
-                 if rng.randrange(100) < chance * gone // whole]
+        gone = early[0] if early else hours * 3600
+        # XP is rounded down, and only full hours can bring items.
+        xp = TRIP_XP * gone // 3600
+        found = {item: sum(rng.randrange(100) < ITEM_CHANCE for _ in range(gone // 3600)) for item in ITEMS}
+        found = {item: count for item, count in found.items() if count}
         bag = state['bag'].setdefault(member, {})
-        for item in found:
-            bag[item] = bag.get(item, 0) + 1
+        for item, count in found.items():
+            bag[item] = bag.get(item, 0) + count
         state['back'][member] = [hours, xp, found, bool(early)]
         if xp:
             state['rewards'].append(dict(key=f'adventure:{until}', xp=xp, at=int(now), members=[member]))
     return bool(due) or shortened
 
 
-def use(state, member_id, item, now):
-    """Use a potion or a net. Returns (used, text for the member)."""
-    member, now = str(member_id), int(now)
-    label = ITEMS[item]
+def _take(state, member, item, now):
+    """Why ``item`` cannot be used now; empty after taking one out of the bag."""
     if member in state['away']:
-        return False, 'Your hunter is on an adventure and took the bag along.'
+        return 'Your hunter is on an adventure and took the bag along.'
     if not state['bag'].get(member, {}).get(item):
-        return False, f'You have no {label} left. Adventures sometimes bring one back.'
-    ready = state['used'].get(item, {}).get(member, 0) + ITEM_COOLDOWN
+        return f'You have no {ITEMS[item]} left. Adventures bring new ones.'
+    if not alive(state) or escaped(state, now):
+        return f'No monster is here right now. Keep your {ITEMS[item]} for the next one.'
+    ready = state['used'].get(item, {}).get(member, 0) + NET_COOLDOWN if item == NET else 0
     if ready > now:
-        return False, f'You can use the next {label} <t:{ready}:R>.'
-    if item == POTION and member in state['strong']:
-        return False, 'A potion is already waiting for your next hit.'
-    if item == NET and (not alive(state) or escaped(state, now)):
-        return False, 'No monster is here right now. Keep your net for the next one.'
+        return f'You can use the next {ITEMS[item]} <t:{ready}:R>.'
     state['bag'][member][item] -= 1
-    recent = {key: at for key, at in state['used'].get(item, {}).items() if at + ITEM_COOLDOWN > now}
-    state['used'][item] = {**recent, member: now}
-    if item == POTION:
-        state['strong'].append(member)
-        return True, '🧪 Your next hit counts **double**.'
+    return ''
+
+
+def throw_knife(state, member_id, step, now, rng=random):
+    """One more hit without waiting; the hourly hit stays untouched. Returns (landed, text for the member)."""
+    member, now = str(member_id), int(now)
+    refused = _take(state, member, KNIFE, now)
+    if refused:
+        return False, refused
+    # The number of knives left keeps two throws in the same second apart.
+    key = f"knife:{now}:{state['bag'][member][KNIFE]}"
+    result, damage = _land(state, member, step, now, rng, key, knife=True)
+    return True, landed_text(state, result, damage, '🔪')
+
+
+def throw_net(state, member_id, now):
+    """The monster stays an hour longer. Returns (used, text for the member)."""
+    member, now = str(member_id), int(now)
+    refused = _take(state, member, NET, now)
+    if refused:
+        return False, refused
+    recent = {key: at for key, at in state['used'].get(NET, {}).items() if at + NET_COOLDOWN > now}
+    state['used'][NET] = {**recent, member: now}
     monster = state['monster']
     monster.update(until=monster['until'] + NET_SECONDS, nets=monster.get('nets', 0) + 1, stale=True)
     return True, f"🕸️ **{BY_KEY[monster['key']].name}** stays 1 hour longer. It gets away <t:{monster['until']}:R>."
@@ -345,7 +379,16 @@ def rank_step(ladder, role_ids):
 
 # ---------------------------------------------------------------- texts
 
-ITEMS = {POTION: '🧪 Potion', NET: '🕸️ Net'}
+ITEMS = {KNIFE: '🔪 Throwing Knife', NET: '🕸️ Net'}
+
+
+def _count(item, count):
+    return f"{count} {ITEMS[item]}{'' if count == 1 else 's'}".replace('Knifes', 'Knives')
+
+
+def hours_text(hours):
+    return f"{hours} hour{'' if hours == 1 else 's'}"
+
 
 def intro_text():
     low, high = (RANKS[rank].xp for rank in ('F', 'SSS'))
@@ -365,12 +408,13 @@ def intro_text():
         f'• Soon after a win, a new one appears. Monsters go from rank **F** ({low} XP) to **SSS** ({high} XP); '
         'the stronger, the rarer.\n\n'
         '**Adventures**\n'
-        f'• Press **Adventure & Bag** to send your hunter away for {hours} hours. It cannot hit until it is back.\n'
-        '• It brings back XP and with luck an item. The longer the trip, the more XP and the better the chance.\n'
+        f'• Press **Adventure** to send your hunter away for {hours} hours. It cannot hit until it is back.\n'
+        f'• Every hour brings **{TRIP_XP} XP**, a **{ITEM_CHANCE}%** chance for a knife and '
+        f'a **{ITEM_CHANCE}%** chance for a net.\n'
         '• You can call it back early. The way home takes as long as it was gone, at most 30 minutes. '
         'It brings only the share of the trip it made.\n'
-        '• 🧪 **Potion**: your next hit counts double. 🕸️ **Net**: the monster stays 1 hour longer. '
-        'You can use each once an hour.\n\n'
+        '• Your items are in the **Bag**. 🔪 **Throwing Knife**: one more hit at once, as often as you have knives. '
+        '🕸️ **Net**: the monster stays 1 hour longer, once an hour.\n\n'
         '-# Chatting is welcome. The card comes back down when it gets buried.'
     )
 
@@ -399,8 +443,8 @@ def card(state):
         embed.add_field(name='Hunters', value=str(len(hunters)))
         if monster['last']:
             embed.add_field(name='Last hits', inline=False, value='\n'.join(
-                f"🗡️ <@{member}> **{damage}**{' 🧪' if any(strong) else ''}"
-                for member, damage, *strong in monster['last']))
+                f"🗡️ <@{member}> **{damage}**{' 🔪' if any(knife) else ''}"
+                for member, damage, *knife in monster['last']))
         embed.set_footer(text='Press Hit or use /hit, once every hour.')
     else:
         rows = [f'<@{member}> · {damage} damage' for member, damage in hunters[:10]]
@@ -422,13 +466,19 @@ def result_text(state, result, value):
         return f'🧭 Your hunter is on an adventure and cannot hit. It is back <t:{value}:R>.'
     if result == RESTING:
         return f'⏳ You need a short rest. Your next hit is ready <t:{value}:R>.'
+    if result == DEFEATED:
+        return landed_text(state, result, value)
+    ready = max(state['hits'].values(), default=0) + COOLDOWN
+    return f'{landed_text(state, result, value)}\nYour next hit is ready <t:{ready}:R>.'
+
+
+def landed_text(state, result, value, icon='🗡️'):
     monster, details = state['monster'], BY_KEY[state['monster']['key']]
     if result == DEFEATED:
         return (f'🏆 You hit **{details.name}** for **{value}** and it falls! Everyone who took part gets '
                 f'**+{RANKS[details.rank].xp} XP**, and you get {HIT_XP} XP for the hit. A new monster appears soon.')
-    ready = max(state['hits'].values(), default=0) + COOLDOWN
-    return (f"🗡️ You hit **{details.name}** for **{value}**. {monster['hp']} of {monster['max']} HP left. **+{HIT_XP} XP**\n"
-            f'Your next hit is ready <t:{ready}:R>.')
+    return (f"{icon} You hit **{details.name}** for **{value}**. {monster['hp']} of {monster['max']} HP left. "
+            f'**+{HIT_XP} XP**')
 
 
 def returned_text(state, member_id):
@@ -437,33 +487,47 @@ def returned_text(state, member_id):
     if trip is None:
         return ''
     hours, xp, found, early = trip
-    way = 'early' if early else f'from {hours} hours of adventure'
-    items = ' and '.join(f'1 {ITEMS[item]}' for item in found) or 'no item this time'
+    way = 'early' if early else f'from {hours_text(hours)} of adventure'
+    items = ' and '.join(_count(item, count) for item, count in found.items()) or 'no item this time'
     return f'🏕️ Your hunter is back {way}: **+{xp} XP**, {items}.'
 
 
-def bag_text(state, member_id, note=''):
-    """The private Adventure & Bag screen."""
-    member = str(member_id)
-    bag, away = state['bag'].get(member, {}), state['away'].get(member)
-    parts = ['## 🎒 Adventure & Bag']
-    parts += [line for line in (returned_text(state, member), note) if line]
+def _screen(state, member, title, note):
+    """The head both private screens share."""
+    parts = [title, *(line for line in (returned_text(state, member), note) if line)]
+    away = state['away'].get(member)
     if away:
         where = 'on the way home' if len(away) > 2 else 'on an adventure'
         parts.append(f'🧭 Your hunter is {where} and back <t:{away[0]}:R>. No hits and no items until then.')
-        if len(away) == 2:
-            parts.append('-# **Call Back**: the way home takes as long as it was gone, at most 30 minutes. It then has only '
-                         'the share of the XP and of the item chances for that time, rounded down.')
-    else:
-        parts.append('🏠 Your hunter is here and ready.')
-    parts.append('**Bag:** ' + ' · '.join(f'{label} × {bag.get(item, 0)}' for item, label in ITEMS.items()))
-    if member in state['strong']:
-        parts.append('🧪 A potion is active: your next hit counts double.')
+    return parts
+
+
+def adventure_text(state, member_id, note=''):
+    """The private Adventure screen."""
+    member = str(member_id)
+    parts, away = _screen(state, member, '## 🧭 Adventure', note), state['away'].get(member)
     if not away:
-        parts.append('\n**Send your hunter on an adventure**')
-        parts += [f'• **{hours} hours**: +{trip.xp} XP · 🧪 {trip.potion}% · 🕸️ {trip.net}%'
-                  for hours, trip in ADVENTURES.items()]
-        parts.append('-# It leaves at once and cannot hit on the way. Called back early, it brings less.')
+        parts.append('🏠 Your hunter is here and ready. How long should it be gone?')
+    parts += ['\n**Every hour on the way brings:**', f'• **{TRIP_XP} XP**',
+              *(f'• **{ITEM_CHANCE}%** chance for 1 {label}' for label in ITEMS.values()),
+              '\n-# It leaves at once and cannot hit or use items until it is back. '
+              'What it brings goes into your **Bag**.']
+    if not away or len(away) == 2:
+        parts.append('-# **Call Back**: the way home takes as long as it was gone, at most 30 minutes. '
+                     'Only full hours before that can bring items.')
+    return '\n'.join(parts)
+
+
+def bag_text(state, member_id, note=''):
+    """The private Bag screen."""
+    member = str(member_id)
+    parts, bag = _screen(state, member, '## 🎒 Bag', note), state['bag'].get(member, {})
+    parts += [f'\n{ITEMS[KNIFE]} × **{bag.get(KNIFE, 0)}**',
+              f'-# One more hit at once, even while you rest: normal damage and {HIT_XP} XP. '
+              'No waiting time, throw as many as you have.',
+              f'\n{ITEMS[NET]} × **{bag.get(NET, 0)}**',
+              '-# The monster stays 1 hour longer, so there is more time to beat it. One net per hour.',
+              '\n-# Send your hunter on an **Adventure** to find more.']
     return '\n'.join(parts)
 
 
