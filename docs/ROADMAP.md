@@ -86,6 +86,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Leaderboards frozen** (owner 2026-12-30), [details](#top-100-legends). Next: Staging check, then the release.
 - **Hidden achievements stay secret** (owner 2026-12-29): their names and conditions leave the public code and are stored on the server only ([details](MINIGAMES.md#hidden-achievements-stay-private)). After the update the owner stores them once per server. Progression 0.8.1 no longer contains them either. Next: Staging check, then the release.
 
 Everything up to #942 is in RC74.
@@ -204,6 +205,8 @@ Owner wish 2026-12-24: the "max XP/day" limits feel restrictive. This is separat
 - **One value for every event** (owner 2026-12-24): 50 XP for taking part, also in official events (before 40 and 75); hosts get 50 XP on top. Live since RC61.
 
 ## Top 100 Legends
+
+**Frozen (owner decision 2026-12-30)** until more members are here, like the leaderboard on the website. Nothing is removed: one switch turns it on again ([progression.md](skills/progression.md#leaderboards-frozen)). Do not turn it on without the owner.
 
 Owner idea 2026-12-24, using the removed level cap: the 100 members with the most XP among those who reached Legend (Level 100).
 

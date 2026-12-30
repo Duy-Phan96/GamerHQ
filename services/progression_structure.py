@@ -22,7 +22,7 @@ from types import SimpleNamespace
 import discord
 
 from database import db
-from services import progression_board, progression_ranks
+from services import progression_board, progression_legends, progression_ranks
 
 log = logging.getLogger(__name__)
 
@@ -917,7 +917,7 @@ def level_range(config):
     return '' if curve.get('unlimited') is True else f" (1–{curve.get('maxLevel', SHIPPED_MAX_LEVEL)})"
 
 
-def info_text(config, *, say_thanks=True):
+def info_text(config, *, say_thanks=True, leaderboards=False):
     """The pinned explainer. Only sources with a Host adapter are promised."""
     sources = progression_board.source_lines(config)
     ladder = progression_ranks.rank_ladder(config)
@@ -937,9 +937,10 @@ def info_text(config, *, say_thanks=True):
         parts += ['', '## 🏅 Ranks'] + [f'• **{_safe(name, 40)}** · {levels}'
                                        for name, levels in progression_ranks.ladder_rows(ladder)]
         parts += ['-# You climb from IV up to I. The member list shows your rank, your profile also the step.']
-        top = progression_ranks.ladder_rows(ladder)[-1]
-        parts += [f'👑 **Top 100 Legends**: the most XP among everyone at {_safe(top[0], 40)}. '
-                  'Use the button below to see the list.']
+        if leaderboards:
+            top = progression_ranks.ladder_rows(ladder)[-1]
+            parts += [f'👑 **Top 100 Legends**: the most XP among everyone at {_safe(top[0], 40)}. '
+                      'Use the button below to see the list.']
     from services import progression_dailies
     if progression_dailies.enabled_in(config):
         parts += ['', '## 📅 Dailies', 'Four small tasks, new at midnight (Berlin time):']
@@ -960,10 +961,11 @@ async def publish_texts(guild, channel, config, changed):
     """The pinned explainer plus the achievement list, both from the live config."""
     from cogs.server import resolve_channel_placeholders
     from services.server_service import upsert_fixed_message
-    content = resolve_channel_placeholders(guild, info_text(config, say_thanks=True))
+    leaderboards = progression_legends.is_open(guild.id)
+    content = resolve_channel_placeholders(guild, info_text(config, say_thanks=True, leaderboards=leaderboards))
     from services.progression_member_ui import XpGuideEntry
     await upsert_fixed_message(channel, setting_key=INFO_KEY.format(guild_id=guild.id), content=content, pin=True,
-        view=XpGuideEntry(), recover_match=lambda m: (m.content or '').startswith(INFO_HEADER),
+        view=XpGuideEntry(leaderboards=leaderboards), recover_match=lambda m: (m.content or '').startswith(INFO_HEADER),
         allowed_mentions=discord.AllowedMentions.none())
     changed.append('[XP] Updated pinned XP guide in #xp-progression')
     listing = achievements_text(config)
@@ -995,7 +997,10 @@ async def refresh_texts(guild, bot):
     response = await runtime.call_management(guild_id=guild.id, skill_id='progression',
                                              contract_id=progression_ranks.GET_CONFIG_API, payload={})
     config = dict((response or {}).get('config') or {})
-    digest = hashlib.sha256((info_text(config) + (achievements_text(config) or '')).encode()).hexdigest()
+    leaderboards = progression_legends.is_open(guild.id)
+    # The switch is part of the hash: it also changes the buttons.
+    digest = hashlib.sha256((f'leaderboards={leaderboards}\n' + info_text(config, leaderboards=leaderboards)
+                             + (achievements_text(config) or '')).encode()).hexdigest()
     hash_key = f'xp_progression_text_hash:{guild.id}'
     if db.get_setting(hash_key) == digest and db.get_setting(INFO_KEY.format(guild_id=guild.id)):
         return False

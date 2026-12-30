@@ -57,6 +57,11 @@ class RenderTests(unittest.TestCase):
 
 
 class BuildTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        opened = patch.object(board.progression_legends, "is_open", return_value=True)  # Freezing: test_leaderboard_freeze.py
+        opened.start()
+        self.addCleanup(opened.stop)
+
     def runtime(self, cfg, enabled=True):
         calls = AsyncMock(side_effect=lambda **kw: {"config": cfg} if kw["contract_id"] == "progression.get-config.v1"
                           else {"enabled": True, "entries": entries(1)})

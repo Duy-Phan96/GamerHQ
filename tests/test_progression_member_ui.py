@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import discord
 
@@ -28,6 +28,11 @@ def status(visible=False, enabled=True):
 
 
 class ProgressionMemberTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        opened = patch.object(ui.progression_legends, "is_open", return_value=True)  # Freezing: test_leaderboard_freeze.py
+        opened.start()
+        self.addCleanup(opened.stop)
+
     async def test_member_api_uses_trusted_actor_and_exact_contracts(self):
         actor, runtime = fixture()
         runtime.call_management.return_value = status()
