@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **No own role per streamer any more** (owner 2026-12-30): the follower roles `🔴 Streamer • Name` are no longer created, and **Update Server** → **Apply Template** deletes the existing ones. Its preview names each role and how many members have it. The `🎥 Streamer` role stays. Staff who open an old streamer area to someone do it in the channel permissions; the bot keeps such entries. Host-only, no database migration. **Staging check open.**
 - **Event and streamer pages on the website** (owner 2026-12-28): `GET /public/v1/events` adds `minutes` and `repeat` (weekdays, time zone, last day), so visitors can add an event to their own calendar. `GET /public/v1/streamers` adds `events`: the public events of the next 14 days a streamer hosts or co-hosts, only for streamers who put their card on the website; **Card on Website** says so. Host-only, no role or channel change, no **Apply Template**, no database migration. See `docs/public-api.md`.
 
 ## [1.0.0-beta.2-rc75] - 2026-12-30

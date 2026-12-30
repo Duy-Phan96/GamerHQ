@@ -155,7 +155,8 @@ The beta connects an approved Discord streamer to a verified Twitch account and
 posts a fixed live notice in the persisted `stream-updates` channel. It is disabled
 by default. No public profiles, choose-streamers directory, follower/ping roles,
 custom message, target selector, analytics or other platforms are active.
-Legacy profile/area data is retained. Existing area/channel/voice commands remain
+Follower roles were removed on 2026-12-30
+([details](SERVER_STRUCTURE.md)). Legacy profile/area data is retained. Existing area/channel/voice commands remain
 staff-only, including when the Twitch beta is disabled. Legacy
 profile creation/following is disabled; setup/profile entry points open the beta.
 
