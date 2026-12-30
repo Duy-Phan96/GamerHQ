@@ -101,6 +101,20 @@ class MemberRankTests(Storage):
         self.assertEqual(checks[0].state, "SKIP")
 
 
+class WebsiteTests(Storage):
+    async def test_numbers_of_the_website_answers(self):
+        row = {"minutes": 60, "recurring": True, "repeat": {"weekdays": [0]}}
+        cards = {"streamers": [{"events": [{}]}, {"events": []}]}
+        for extra, state in (({}, "PASS"), ({"repeat": None}, "FAIL"), ({"minutes": 0}, "FAIL")):
+            checks = []
+            with patch("hosts.gamerhq.public_api.events", AsyncMock(return_value={"available": True, "events": [{**row, **extra}]})), \
+                 patch("hosts.gamerhq.public_api.streamers", AsyncMock(return_value=cards)), \
+                 patch("services.website_past_events.sessions", return_value=None):
+                await selftest._website(bot({}), guild(), lambda *r: checks.append(selftest.Check(*r)))
+            self.assertEqual([check.state for check in checks], [state, "PASS", "SKIP"])
+            self.assertEqual(checks[1].detail, "2 shown, 1 with a next event.")
+
+
 class RunTests(Storage):
     async def test_crashing_areas_are_reported_not_raised_and_saved(self):
         g = SimpleNamespace(id=1, get_member=lambda _: None, me=None, get_channel=lambda _: None, get_role=lambda _: None)

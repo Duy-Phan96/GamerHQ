@@ -686,15 +686,19 @@ async def refresh_cards(guild):
     return renewed
 
 
-def website_streamers(guild):
-    """Cards for the public website: current streamers who agreed. No IDs."""
+def website_streamers(guild, hosted=()):
+    """Cards for the public website: current streamers who agreed. No IDs.
+
+    ``hosted`` are (host IDs, public event) pairs in order of time; each card gets its own ones.
+    """
     from services.event_languages import clean
     cards = []
     for member in website_consent.members(website_consent.STREAMER, guild):
         data = load_card(guild.id, member.id) if is_streamer(member) else None
         if data:
             cards.append({'name': member.display_name, **{key: data[key] for key in ('link', 'games', 'when', 'about')},
-                          'languages': list(clean(data.get('languages'))), **streamer_profile.website_fields(data)})
+                          'languages': list(clean(data.get('languages'))), **streamer_profile.website_fields(data),
+                          'events': [event for hosts, event in hosted if str(member.id) in hosts]})
     return sorted(cards, key=lambda card: card['name'].casefold())
 
 
@@ -709,7 +713,7 @@ class WebsiteCardView(discord.ui.View):
     def text(self):
         if self.desired:
             return ('Everyone on the internet will be able to see your streamer card on the GamerHQ website: server '
-                    'name, stream and social links, games, languages, live times, next lives and bio. Later changes to your card appear there '
+                    'name, stream and social links, games, languages, live times, next lives, bio and your next public GamerHQ events. Later changes to your card appear there '
                     'too. You can hide it here at any time.')
         return 'Your streamer card is on the GamerHQ website. Hide it? This can take a few minutes.'
 
