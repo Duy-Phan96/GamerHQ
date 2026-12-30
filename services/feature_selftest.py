@@ -279,8 +279,22 @@ def _storage(guild, add):
         add("Profile", "Membercard storage", FAIL, "Profile storage unreadable.")
 
 
-async def _website(guild, add):
+async def _website(bot, guild, add):
+    """Builds the same answers the website gets, but only reports numbers."""
+    from hosts.gamerhq import public_api
     from services import website_past_events
+    runtime = getattr(bot, "skill_runtime", None)
+    if runtime is not None:
+        events = await public_api.events(runtime, guild)
+        cards = (await public_api.streamers(runtime, guild))["streamers"]
+        if events["available"]:
+            rows = events["events"]
+            complete = all(row["minutes"] > 0 and (row["repeat"] is not None) == row["recurring"] for row in rows)
+            add("Website", "Events", PASS if complete else FAIL,
+                f"{len(rows)} public session(s), {sum(row['recurring'] for row in rows)} repeating"
+                + ("." if complete else "; duration or repetition missing."))
+        add("Website", "Streamer cards", PASS,
+            f"{len(cards)} shown, {sum(bool(card['events']) for card in cards)} with a next event.")
     items = website_past_events.sessions(guild.id)
     if items is None:
         add("Website", "Past events", SKIP, "The Event Manager does not run the events.")
@@ -395,7 +409,7 @@ async def run(guild, bot, *, messages=True) -> list[Check]:
     await guarded("Skills", lambda: _skills(bot, guild, add))
     ladder = await guarded("Progression", lambda: _progression(bot, guild, add, messages=messages)) or ()
     await guarded("Features", lambda: _features(bot, guild, add, messages=messages))
-    await guarded("Website", lambda: _website(guild, add))
+    await guarded("Website", lambda: _website(bot, guild, add))
     _storage(guild, add)
     try:
         _guides(guild, add)

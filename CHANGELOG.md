@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Event and streamer pages on the website** (owner 2026-12-28): `GET /public/v1/events` adds `minutes` and `repeat` (weekdays, time zone, last day), so visitors can add an event to their own calendar. `GET /public/v1/streamers` adds `events`: the public events of the next 14 days a streamer hosts or co-hosts, only for streamers who put their card on the website; **Card on Website** says so. Host-only, no role or channel change, no **Apply Template**, no database migration. See `docs/public-api.md`.
+
 ## [1.0.0-beta.2-rc75] - 2026-12-30
 
 Skill upgrade Progression 0.8.0 → 0.8.1 on the RC74 image. Contains all of `develop`. Needs **Update Server** → **Apply Template** once, and right after the update `/server dev` → **Private Achievements** once per server. From this release on, backups older than 14 days are deleted for good.
