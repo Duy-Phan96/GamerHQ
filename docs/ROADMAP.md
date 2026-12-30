@@ -87,7 +87,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **Leaderboards frozen** (owner 2026-12-30), [details](#top-100-legends). Next: Staging check, then the release.
+- **Leaderboards frozen** (owner 2026-12-30), [details](#top-100-legends). Staging check passed 2026-12-30, ready for the release.
 
 Event length, repetition and streamer events for the website (#964). Everything up to #961 is in RC75.
 
