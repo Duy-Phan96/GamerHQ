@@ -1210,8 +1210,8 @@ async def open_member_cards(interaction, guild, actor_id, notice=''):
             f'**Say Hi & Follow:** {state}\n'
             '• **Say Hi:** the bot sends the member a short private message with a link to the sender. '
             'Everyone can turn it off for themselves.\n'
-            '• **Follow:** followers get a private message when the member joins a public event. Nobody can '
-            'be followed before they agree under **Preview member card**.\n\n'
+            '• **Follow:** followers get a private message when the member joins or hosts a public event. Nobody can '
+            'be followed before they agree under **Preview member card** or in their Streamer Card settings.\n\n'
             '**Message** opens the Discord profile and is always on.\n\n'
             '-# Turn it on only after the privacy text on the website mentions both. '
             'Cards change within a few passes of 10 minutes.')
@@ -1242,6 +1242,13 @@ class MemberCardsView(Menu):
             return
         set_available(self.guild.id, value)
         await open_member_cards(interaction, self.guild, self.admin_id, notice)
+        from services import streamer_area
+        try:
+            if streamer_area.active(self.guild):  # the guide mentions following only while it is on
+                await streamer_area.publish_guide(self.guild)
+        except Exception as error:
+            logging.getLogger(__name__).warning('Streamer guide not updated after the Follow switch guild=%s (%s)',
+                                                self.guild.id, type(error).__name__)
 
     async def back(self, interaction):
         await interaction.response.edit_message(content=manage_text(self.guild), view=ManagementView(self.guild, self.admin_id))
@@ -1713,11 +1720,18 @@ class ProgressionView(Menu):
         self.action('Achievements', self.achievements)
         self.action('Rewards', self.rewards)
         self.action('Announcements', self.announcements)
-        if 'leaderboard' in config:
+        from services import progression_legends
+        leaderboards = progression_legends.is_open(guild.id)
+        if 'leaderboard' in config and leaderboards:
             self.action('Leaderboard', self.leaderboard)
+        self.action('Leaderboards: ' + ('On' if leaderboards else 'Frozen'), self.freeze)
         self.action('Public Board', self.public_board)
         self.action('Say Thanks', self.say_thanks)
         self.action('Back to Skill', self.back)
+
+    async def freeze(self, interaction):
+        from cogs.progression_leaderboards import open_freeze
+        await open_freeze(interaction, self.guild, self.admin_id, self.config)
 
     async def public_board(self, interaction):
         from cogs.progression_board import open_board

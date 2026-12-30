@@ -152,6 +152,30 @@ class SetupTests(unittest.IsolatedAsyncioTestCase):
                     times=[profile.live_time(range(7), '20')], clips=True, languages=['en'])
         self.assertEqual(len(items(profile.render(self.member, full), discord.ui.Button)), len(profile.PLATFORMS))
 
+    async def test_follow_button_needs_the_server_switch_and_the_streamers_consent(self):
+        from services import contact_switch, member_follows
+        await self.fill()
+        data, _ = area.load_setup(1, 8)
+        self.member.guild = self.guild
+        self.guild.name = 'GamerHQ'
+
+        def buttons():
+            return [getattr(item, 'custom_id', None) for item in
+                    area.render_card(self.member, data).walk_children()
+                    if str(getattr(item, 'custom_id', '')).startswith(member_follows.CUSTOM_ID)]
+        self.assertNotIn('Followers', texts(setup.Panel(self.guild, self.member, 'settings')))
+        self.assertNotIn('Followers', area.guide_text(self.guild))
+        contact_switch.set_available(1, True)
+        self.assertIn('**Followers:**', area.guide_text(self.guild))
+        panel = setup.Panel(self.guild, self.member, 'settings')
+        self.assertIn('**Now:** Off', texts(panel))
+        self.assertEqual(buttons(), [])
+        click = SimpleNamespace(guild=self.guild, user=self.member, response=SimpleNamespace(edit_message=AsyncMock()))
+        await next(b for b in items(panel, discord.ui.Button) if b.label == 'Let Members Follow Me').callback(click)
+        self.assertEqual(buttons(), ['gamerhq:follow:8'])
+        self.assertIn('0 followers', texts(click.response.edit_message.await_args.kwargs['view']))
+        self.assertIn('gamerhq:follow:8', str(area.render_card(self.member, data).to_components()))
+
     async def test_past_streams_leave_the_card_without_the_streamer(self):
         await self.fill()
         await area.publish_card(self.guild, self.member)

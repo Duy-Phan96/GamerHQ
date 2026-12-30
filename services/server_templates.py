@@ -246,6 +246,11 @@ async def preview(guild, owner, template, bot=None):
         draft['follow_up'] += rules_gate_retirement.pending(guild)
     except Exception:
         log.debug('Rules gate cleanup preview unavailable guild=%s', guild.id, exc_info=True)
+    from services import streamer_follower_roles
+    try:
+        draft['follow_up'] += streamer_follower_roles.pending(guild)
+    except Exception:
+        log.debug('Follower role cleanup preview unavailable guild=%s', guild.id, exc_info=True)
     from services import community_forums
     try:
         if any(row['name'] in community_forums.TAGS for row in structure['rows']):
@@ -600,6 +605,8 @@ async def apply(guild, owner, draft, bot=None):
         # roles find free slots below Discord's 250-role limit.
         from services import role_dividers as dividers_first
         await dividers_first.remove_retired_lfg(guild, changed, failed)
+        from services import streamer_follower_roles
+        await streamer_follower_roles.ensure(guild, changed, failed)
         # Owner 2026-12-23: the rules gate and tutorial are dropped; remove their leftovers.
         from services import rules_gate_retirement
         await rules_gate_retirement.ensure(guild, changed, failed)

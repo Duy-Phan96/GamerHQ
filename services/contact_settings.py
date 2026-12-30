@@ -11,6 +11,28 @@ from services import contact_switch, member_follows, say_hi
 log = logging.getLogger(__name__)
 
 
+def forget(guild_id, member_id):
+    """The member left: they follow nobody, nobody follows them, and their Say Hi switch is gone."""
+    member_follows.forget(guild_id, member_id)
+    say_hi.forget(guild_id, member_id)
+
+
+async def forget_departed(guild):
+    """Members who left while the bot was offline, also if they are back by now."""
+    present = {}
+    for who in member_follows.people(guild.id) | say_hi.switched_off(guild.id):
+        try:
+            member = guild.get_member(int(who)) or await guild.fetch_member(int(who))
+        except discord.NotFound as exc:
+            if exc.code != 10007:  # only "Unknown Member" counts as a departure
+                raise
+            forget(guild.id, who)
+            continue
+        present[who] = int(member.joined_at.timestamp()) if member.joined_at else 0
+    for who in member_follows.ended(guild.id, present):
+        forget(guild.id, who)
+
+
 class ContactSettingsView(discord.ui.View):
     def __init__(self, guild_id, member_id):
         super().__init__(timeout=600)
@@ -30,7 +52,7 @@ class ContactSettingsView(discord.ui.View):
             follow = f"**on** · {followers} follower{'' if followers == 1 else 's'}. Turning it off removes them."
         else:
             follow = "**off**"
-        return (f"{text}\n⭐ **Let members follow me:** {follow} Followers get a private message when you join a public event.")
+        return (f"{text}\n⭐ **Let members follow me:** {follow} Followers get a private message when you join or host a public event.")
 
     async def interaction_check(self, interaction):
         if contact_switch.available(self.guild_id):
@@ -57,3 +79,8 @@ class ContactSettingsView(discord.ui.View):
             await sync_card(interaction.guild, self.member_id)  # shows or removes Follow on the card
         except Exception as exc:
             log.warning("Card refresh after Follow switch pending guild=%s error=%s", self.guild_id, type(exc).__name__)
+        try:
+            from services.streamer_area import refresh_cards
+            await refresh_cards(interaction.guild)  # the same button on the Streamer Card
+        except Exception as exc:
+            log.warning("Streamer card refresh after Follow switch pending guild=%s error=%s", self.guild_id, type(exc).__name__)

@@ -1308,20 +1308,10 @@ def upsert_streamer_profile_open(guild_id, user_id, platform, channel, main_game
         )
 
 
-def set_streamer_follower_role(guild_id, user_id, role_id):
+def clear_streamer_follower_role(guild_id, role_id):
     with connect() as conn:
-        conn.execute(
-            "UPDATE streamer_profiles SET follower_role_id=? WHERE guild_id=? AND user_id=?",
-            (role_id, guild_id, user_id),
-        )
-
-def get_streamer_profile_by_role(guild_id, role_id):
-    with connect() as conn:
-        row = conn.execute(
-            "SELECT * FROM streamer_profiles WHERE guild_id=? AND follower_role_id=?",
-            (guild_id, role_id),
-        ).fetchone()
-        return dict(row) if row else None
+        conn.execute("UPDATE streamer_profiles SET follower_role_id=NULL WHERE guild_id=? AND follower_role_id=?",
+                     (guild_id, role_id))
 
 
 def set_streamer_area(guild_id, user_id, category_id, create_voice_channel_id):

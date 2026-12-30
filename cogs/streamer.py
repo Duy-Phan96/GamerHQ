@@ -33,7 +33,7 @@ There is **no application or staff approval**. Streamer profiles are open to Gam
 A Twitch channel is required. Full Twitch OAuth verification is the next integration step; until then GamerHQ stores the channel you provide and marks it as not yet verified.
 
 ## 🔴 Promotion & Discovery
-Your profile appears in `choose-streamers`. Members can follow or unfollow Streamers there. Automatic live promotion in `stream-updates` will be enabled with the Twitch integration.
+Your profile appears in `choose-streamers`. Automatic live promotion in `stream-updates` will be enabled with the Twitch integration.
 
 ## ⭐ Optional Streamer Area
 Your personal Streamer area is optional. Use `/streamer area` to create it.
@@ -45,12 +45,9 @@ GamerHQ also creates a permanent `➕・create-voice` generator for your area. I
 ## 🛠️ Streamer Commands
 `/streamer setup` — Create or update your Streamer profile.
 `/streamer profile` — View your current Streamer profile.
-`/streamer audience` — See who follows you on GamerHQ.
 `/streamer area` — Create or repair your optional Streamer area.
 `/streamer channels` — Create, rename or delete your 3 permanent community channels.
 `/streamer voice` — Create a temporary Voice room in your Streamer area.
-
-Use the selector in `choose-streamers` to follow or unfollow a Streamer.
 '''
 
 
@@ -153,64 +150,6 @@ class StreamerProfileModal(discord.ui.Modal, title='🎥 Streamer Profile'):
             str(self.twitch_channel),
             str(self.description),
         )
-
-
-class StreamerFollowSelect(discord.ui.Select):
-    def __init__(self, cog, profiles, guild):
-        self.cog = cog
-        options = []
-        for p in profiles[:25]:
-            member = guild.get_member(p['user_id'])
-            game = db.get_game_by_id(p['main_game_id'])
-            name = member.display_name if member else f"Streamer {p['user_id']}"
-            game_name = game['name'] if game else 'Unknown Game'
-            options.append(discord.SelectOption(
-                label=name[:100],
-                value=str(p['user_id']),
-                description=f"{game_name} • Follow / unfollow"[:100],
-                emoji='🎥',
-            ))
-        super().__init__(
-            placeholder='Choose a Streamer to follow / unfollow…',
-            options=options or [discord.SelectOption(label='No Streamers yet', value='none')],
-            min_values=1,
-            max_values=1,
-            custom_id='gamerhq:streamer:follow-select',
-            disabled=not bool(options),
-        )
-
-    async def callback(self, interaction):
-        return await interaction.response.send_message('Streamer following is inactive in this beta.', ephemeral=True)
-        if self.values[0] == 'none':
-            return await interaction.response.send_message('No Streamers are available yet.', ephemeral=True)
-        streamer_id = int(self.values[0])
-        p = db.get_streamer_profile(interaction.guild.id, streamer_id)
-        if not p:
-            return await interaction.response.send_message('That Streamer profile no longer exists.', ephemeral=True)
-        role = await self.cog.ensure_follower_role(interaction.guild, p)
-        if not role:
-            return await interaction.response.send_message('I could not create the Streamer follow role.', ephemeral=True)
-        if role in interaction.user.roles:
-            await interaction.user.remove_roles(role, reason='GamerHQ Streamer unfollow')
-            action = 'unfollowed'
-            emoji = '🔕'
-        else:
-            await interaction.user.add_roles(role, reason='GamerHQ Streamer follow')
-            action = 'followed'
-            emoji = '🔔'
-        member = interaction.guild.get_member(streamer_id)
-        name = member.display_name if member else 'this Streamer'
-        await interaction.response.send_message(
-            f'{emoji} You **{action} {name}**.', ephemeral=True
-        )
-        await self.cog.refresh_choose(interaction.guild)
-
-
-class StreamerFollowView(discord.ui.View):
-    def __init__(self, cog, profiles, guild):
-        super().__init__(timeout=None)
-        self.add_item(StreamerFollowSelect(cog, profiles, guild))
-
 
 
 class StreamerChannelNameModal(discord.ui.Modal, title='➕ Add Streamer Channel'):
@@ -491,7 +430,6 @@ class Streamer(commands.Cog):
         if not profile:
             return None, None
 
-        role = await self.ensure_follower_role(guild, profile)
         category_id = profile.get('category_id')
         category = guild.get_channel(category_id) if category_id else None
         if not isinstance(category, discord.CategoryChannel):
@@ -499,10 +437,11 @@ class Streamer(commands.Cog):
             category = discord.utils.get(guild.categories, name=wanted)
 
         bot_member = guild.me
+        # Access the staff gave by hand stays; there is no follower role any more (owner 2026-12-30).
         overwrites = {
+            **(category.overwrites if category else {}),
             guild.default_role: discord.PermissionOverwrite(view_channel=False),
             member: discord.PermissionOverwrite(view_channel=True, connect=True, speak=True),
-            role: discord.PermissionOverwrite(view_channel=True, connect=True, speak=True),
         }
         if bot_member:
             overwrites[bot_member] = discord.PermissionOverwrite(
@@ -537,13 +476,11 @@ class Streamer(commands.Cog):
         category, generator = await self.ensure_streamer_area(guild, member, profile)
         if not category:
             return None
-        role = await self.ensure_follower_role(guild, profile)
         bot_member = guild.me
         overwrites = dict(category.overwrites)
         overwrites[member] = discord.PermissionOverwrite(
             view_channel=True, connect=True, speak=True, manage_channels=True, move_members=True
         )
-        overwrites[role] = discord.PermissionOverwrite(view_channel=True, connect=True, speak=True)
         if bot_member:
             overwrites[bot_member] = discord.PermissionOverwrite(
                 view_channel=True, connect=True, manage_channels=True, move_members=True
@@ -693,30 +630,6 @@ class Streamer(commands.Cog):
                 return await self.render_channel_manager(interaction, notice='❌ I could not delete that channel. Please check my permissions.')
         await self.render_channel_manager(interaction, notice='✅ Streamer channel deleted.')
 
-    async def ensure_follower_role(self, guild, profile):
-        role_id = profile.get('follower_role_id')
-        role = guild.get_role(role_id) if role_id else None
-        member = guild.get_member(profile['user_id'])
-        display_name = member.display_name if member else f"Streamer {profile['user_id']}"
-        wanted_name = f"🔴 Streamer • {display_name}"[:100]
-        if role is None:
-            role = discord.utils.get(guild.roles, name=wanted_name)
-        if role is None:
-            role = await guild.create_role(
-                name=wanted_name,
-                reason='GamerHQ Streamer follower role',
-                mentionable=False,
-            )
-        elif role.name != wanted_name:
-            try:
-                await role.edit(name=wanted_name, reason='Keep GamerHQ Streamer follower role in sync')
-            except discord.HTTPException:
-                pass
-        if profile.get('follower_role_id') != role.id:
-            db.set_streamer_follower_role(guild.id, profile['user_id'], role.id)
-            profile['follower_role_id'] = role.id
-        return role
-
     async def cog_load(self):
         from cogs.twitch_hub import HubView
         from services.twitch_service import TwitchHub
@@ -743,72 +656,6 @@ class Streamer(commands.Cog):
     async def ensure_infra(self, guild):
         from services.streamer_hub_service import sync
         await sync(guild)
-
-    async def refresh_choose(self, guild):
-        return  # Legacy directory/follower roles are outside the hidden beta.
-        ch = find_channel(guild, CHOOSE)
-        if not ch:
-            return
-
-        profiles = db.get_streamer_profiles(guild.id)
-        for p in profiles:
-            try:
-                await self.ensure_follower_role(guild, p)
-            except discord.HTTPException:
-                pass
-
-        # Re-read so newly created role IDs are included.
-        profiles = db.get_streamer_profiles(guild.id)
-        lines = [
-            '# 🎬 Choose Streamers',
-            '',
-            '**Discover Streamers. Follow the ones you want to see on GamerHQ.**',
-            '',
-            'Use the selector below to **follow or unfollow** a Streamer.',
-            '',
-        ]
-        if not profiles:
-            lines.append('*No Streamer profiles yet.*')
-
-        for p in profiles:
-            member = guild.get_member(p['user_id'])
-            game = db.get_game_by_id(p['main_game_id'])
-            name = member.display_name if member else 'Streamer'
-            game_name = game['name'] if game else 'Unknown Game'
-            description = (p.get('description') or '').strip()
-            twitch = p.get('channel') or ''
-            verified = '✅ Connected' if p.get('twitch_connected') else '⚪ Twitch verification pending'
-            lines.extend([
-                f'## 🎥 {name}',
-                f'🎮 **Main Game:** {game_name}',
-                f'🔗 **Twitch:** https://twitch.tv/{twitch}',
-                f'{verified}',
-                f'📝 {description}' if description else '',
-                '',
-            ])
-
-        content = '\n'.join(line for line in lines if line is not None)
-        if len(content) > 1950:
-            content = content[:1900] + '\n\n*More Streamers are registered. Directory pagination will be added as the list grows.*'
-
-        key = 'streamer_choose_message_id'
-        mid = db.get_setting(key)
-        msg = None
-        if mid:
-            try:
-                msg = await ch.fetch_message(int(mid))
-            except (discord.NotFound, discord.HTTPException, ValueError):
-                pass
-        view = StreamerFollowView(self, profiles, guild)
-        if msg:
-            await msg.edit(content=content, view=view)
-        else:
-            msg = await ch.send(content, view=view)
-            db.set_setting(key, str(msg.id))
-            try:
-                await pin_managed_message(msg, reason='GamerHQ streamer directory')
-            except discord.HTTPException:
-                pass
 
     async def start_setup(self, interaction):
         from cogs.twitch_hub import open_hub
@@ -851,7 +698,6 @@ class Streamer(commands.Cog):
         if role not in interaction.user.roles:
             await interaction.user.add_roles(role, reason='GamerHQ Streamer profile created')
 
-        await self.refresh_choose(interaction.guild)
         await interaction.response.send_message(
             '# ✅ Streamer Profile Saved\n'
             f'🎥 **Platform:** Twitch\n'
@@ -874,26 +720,7 @@ class Streamer(commands.Cog):
 
     @streamer.command(name='audience', description='See who follows your GamerHQ Streamer profile.')
     async def audience(self, interaction):
-        return await interaction.response.send_message('Streamer following is not active in this beta.', ephemeral=True)
-        p = db.get_streamer_profile(interaction.guild.id, interaction.user.id)
-        if not p:
-            return await interaction.response.send_message(
-                'You do not have a GamerHQ Streamer profile yet. Use `/streamer setup`.',
-                ephemeral=True,
-            )
-        role = await self.ensure_follower_role(interaction.guild, p)
-        members = [m for m in role.members if not m.bot and m.id != interaction.user.id]
-        names = [m.display_name for m in members]
-        preview = '\n'.join(f'• {name}' for name in names[:30]) or '*No followers yet.*'
-        extra = ''
-        if len(names) > 30:
-            extra = f'\n…and **{len(names) - 30} more**.'
-        await interaction.response.send_message(
-            '# 👥 Your GamerHQ Audience\n'
-            f'**Followers:** {len(members)}\n\n'
-            f'{preview}{extra}',
-            ephemeral=True,
-        )
+        await interaction.response.send_message('Streamer following is not active in this beta.', ephemeral=True)
 
     @streamer.command(name='area', description='Create or open your optional GamerHQ Streamer area.')
     async def area(self, interaction):
