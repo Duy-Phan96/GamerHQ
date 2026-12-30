@@ -78,12 +78,16 @@ Owner 2026-12-29. Code: `services/streamer_profile.py` (content, design), `servi
 | **Edit Next Lives** | Single dates with a title for the next 25 days; **Cancel streams** also takes out one weekly date. The card shows the next 2 within the weekly times of 14 days, in the reader's time zone |
 | **Edit Language** | Main and second language, the same list as for events |
 | **Edit Bio** | Up to 300 characters |
-| **Edit Settings** | Time zone and **Allow Clips**: GamerHQ may share clips of the streamer in `#streamer-clips` and on its own channels like YouTube and TikTok, as *Streamers on GamerHQ* (owner 2026-12-29). Off by default. A streamer who does not like a clip tells the team, and it is taken down. The card does not show this setting. The bot posts no clips itself |
+| **Edit Settings** | Time zone, **Let Members Follow Me** (see below) and **Allow Clips**: GamerHQ may share clips of the streamer in `#streamer-clips` and on its own channels like YouTube and TikTok, as *Streamers on GamerHQ* (owner 2026-12-29). Off by default. A streamer who does not like a clip tells the team, and it is taken down. The card does not show this setting. The bot posts no clips itself |
 
 - Until **Publish Card** everything is a private draft (`streamer_card_draft:*`). It needs a stream link, a game and a bio.
   Afterwards each change is on the card at once.
 - **Next GamerHQ event:** the next public event the streamer runs as organizer or co-host, with **Open Event** to its card in
   `#events`. The event sync remembers it (`streamer_next_events:*`), the renewal below puts it on the card. Private events never appear.
+- **Follow on GamerHQ** (owner 2026-12-30, replaces the follower roles): the button is on the card while the streamer has
+  **Let Members Follow Me** on (**Edit Settings**, off by default) and the server-wide switch **Member Cards** is on. Followers
+  get one private message per public event the streamer hosts, co-hosts or joins. Same list as on the member card
+  (`services/member_follows.py`). It does not announce Twitch streams.
 - One button per link. **Follow on …** opens the profile; no platform lets a bot follow for a member.
 - Every 10 minutes posted cards are compared with their content: past streams leave, a new name or picture appears.
   Unchanged cards cost no Discord call. A card deleted by the team comes back only when the streamer saves again.
