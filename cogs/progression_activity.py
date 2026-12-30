@@ -11,8 +11,8 @@ from database import db
 from services.tenant_routing import tenant_cycle
 from services.progression_voice import VoiceWindowTracker
 from services import (
-    game_vote, looking_now, member_messages, private_achievements, progression_dailies, progression_fun,
-    progression_games, progression_ranks, website_consent,
+    contact_settings, game_vote, looking_now, member_messages, private_achievements, progression_dailies,
+    progression_fun, progression_games, progression_ranks, website_consent,
 )
 
 log = logging.getLogger(__name__)
@@ -571,6 +571,7 @@ class ProgressionActivity(commands.Cog):
         looking_now.stop(payload.guild_id, payload.user.id)
         game_vote.forget(payload.guild_id, payload.user.id)
         member_messages.forget(payload.guild_id, payload.user.id)
+        contact_settings.forget(payload.guild_id, payload.user.id)
 
     @commands.Cog.listener()
     async def on_member_update(self, before: discord.Member, after: discord.Member):
