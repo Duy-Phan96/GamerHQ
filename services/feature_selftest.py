@@ -263,6 +263,29 @@ async def _features(bot, guild, add, *, messages):
         if name == counting.CHANNEL and state == PASS and not counting.readable(bot):
             state, detail = WARN, "Message Content Intent is off, so numbers are not counted."
         add("Features", label, state, detail)
+    if messages:
+        await _leaderboards(guild, add)
+
+
+async def _leaderboards(guild, add):
+    """The posted XP guide follows the leaderboard switch (text and button)."""
+    from services import progression_legends, progression_structure
+    raw = [db.get_setting(key) or "" for key in (progression_structure.channel_key(guild),
+                                                 progression_structure.INFO_KEY.format(guild_id=guild.id))]
+    channel = guild.get_channel(int(raw[0])) if raw[0].isdecimal() else None
+    if channel is None or not raw[1].isdecimal():
+        return add("Features", "Leaderboards", SKIP, "No XP guide on this server.")
+    try:
+        message = await channel.fetch_message(int(raw[1]))
+    except discord.HTTPException:
+        return add("Features", "Leaderboards", WARN, "The XP guide could not be read.")
+    opened = progression_legends.is_open(guild.id)
+    buttons = [item.label for row in message.components for item in getattr(row, "children", ())]
+    shown = "Top 100" in message.content, "Top 100 Legends" in buttons
+    state = "on" if opened else "frozen"
+    if any(value != opened for value in shown):
+        return add("Features", "Leaderboards", FAIL, f"Switched {state}, but the XP guide shows something else.")
+    add("Features", "Leaderboards", PASS, f"Leaderboards are {state}; text and buttons of the XP guide match.")
 
 
 def _storage(guild, add):

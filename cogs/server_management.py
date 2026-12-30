@@ -1713,11 +1713,18 @@ class ProgressionView(Menu):
         self.action('Achievements', self.achievements)
         self.action('Rewards', self.rewards)
         self.action('Announcements', self.announcements)
-        if 'leaderboard' in config:
+        from services import progression_legends
+        leaderboards = progression_legends.is_open(guild.id)
+        if 'leaderboard' in config and leaderboards:
             self.action('Leaderboard', self.leaderboard)
+        self.action('Leaderboards: ' + ('On' if leaderboards else 'Frozen'), self.freeze)
         self.action('Public Board', self.public_board)
         self.action('Say Thanks', self.say_thanks)
         self.action('Back to Skill', self.back)
+
+    async def freeze(self, interaction):
+        from cogs.progression_leaderboards import open_freeze
+        await open_freeze(interaction, self.guild, self.admin_id, self.config)
 
     async def public_board(self, interaction):
         from cogs.progression_board import open_board

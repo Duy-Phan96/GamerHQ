@@ -1,5 +1,6 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from services import progression_member_ui as ui
 from tests.test_progression_member_ui import fixture, status
@@ -13,6 +14,11 @@ def with_history(actor):
 
 
 class XpHistoryTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        opened = patch.object(ui.progression_legends, "is_open", return_value=True)  # Freezing: test_leaderboard_freeze.py
+        opened.start()
+        self.addCleanup(opened.stop)
+
     async def test_history_is_read_for_the_actor_only_with_empty_payload(self):
         actor, runtime = fixture()
         with_history(actor)
@@ -67,6 +73,11 @@ def with_full_history(actor, version="0.7.0"):
 
 
 class FullXpHistoryTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        opened = patch.object(ui.progression_legends, "is_open", return_value=True)  # Freezing: test_leaderboard_freeze.py
+        opened.start()
+        self.addCleanup(opened.stop)
+
     async def test_full_history_is_for_every_member_and_paged(self):
         actor, runtime = fixture()
         with_full_history(actor)
