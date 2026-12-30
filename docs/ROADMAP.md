@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-29 · Production `1.0.0-beta.2-rc74` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-30 · Production `1.0.0-beta.2-rc75` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,6 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
+| RC75 `1.0.0-beta.2-rc75` | 2026-12-30 | New Streamer Card, `#streamer-setup`, `#streamer-clips`; event voice visible, entry only for players; Delete Member Data and 14-day backups; `Anzeige · Ad` on partner posts; hidden achievements only on the server; First Game for earlier picks; shorter way home in the Monster Hunt; past events, monster and deals for website and app; built but off: private messages by topic | Progression 0.8.1 on RC74; needs **Apply Template** and **Private Achievements** once; [snapshot](development/RC75_RELEASE_SNAPSHOT.md) |
 | RC74 `1.0.0-beta.2-rc74` | 2026-12-29 | Weekly electricity offer with a 10 € voucher in `#random-coupons`, posting rights for the Awin bot, pinned rules in `#counting` follow new texts again | Host-only on RC73; needs **Apply Template**; [snapshot](development/RC74_RELEASE_SNAPSHOT.md) |
 | RC73 `1.0.0-beta.2-rc73` | 2026-12-29 | Monster Hunt adventures, potions and nets; the bot joins `#counting` more often; new daily; gaming-specific deal channels; **Message** on member cards; game links on event cards; faster website answers; built but off: **Say Hi**, **Follow**, translator Skill | Translator Skill 0.1.0 new on RC72, off; needs **Apply Template**; [snapshot](development/RC73_RELEASE_SNAPSHOT.md) |
 | RC72 `1.0.0-beta.2-rc72` | 2026-12-29 | **Last Date** for recurring events; **Join** and **Apply** wait instead of failing; staff: game chats in bulk finish and stay in order; built but off: invite link per streamer, weekly team report, translator channel | Skill upgrade Event Manager 0.1.17 on RC71; [snapshot](development/RC72_RELEASE_SNAPSHOT.md) |
@@ -86,9 +87,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **Hidden achievements stay secret** (owner 2026-12-29): their names and conditions leave the public code and are stored on the server only ([details](MINIGAMES.md#hidden-achievements-stay-private)). After the update the owner stores them once per server. Progression 0.8.1 no longer contains them either. Next: Staging check, then the release.
-
-Everything up to #942 is in RC74.
+Event length, repetition and streamer events for the website (#964). Everything up to #961 is in RC75.
 
 Bot side live, open in the website and app projects: Top 100 Legends in the app.
 
@@ -115,8 +114,8 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Next | Recurring events with an optional **last date** | #152, #914 | Live with RC72 | Needs Event Manager 0.1.17. Weekdays, time zones and the compact event builder are live |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Search cards live with RC61; German area later | [Notes](#streamer-collaborations) |
-| 1 | **Streamer Card with its own setup channel** (owner 2026-12-29): `#streamer-setup` with one button per step (all social links, games, weekly live times, next lives, language dropdown, bio) and **Follow on …** buttons under every card | [details](STREAMER_HUB.md#streamer-card) | First version passed on Staging 2026-12-29; owner feedback of the same day built in (settings page, **Edit Links** button, title first, only the next two lives, next GamerHQ event) | Owner looks at it again, next release, then **Apply Template** |
-| 1 | **Streamer clips** (owner 2026-12-29): **Allow Clips** setting per streamer and the channel `#streamer-clips` | [details](STREAMER_HUB.md#streamer-card) | Passed on Staging 2026-12-29, next release; the permission also covers YouTube and TikTok (*Streamers on GamerHQ*) | The team posts clips by hand; fetching them from Twitch automatically is a later idea and needs the Twitch client ID |
+| 1 | **Streamer Card with its own setup channel** (owner 2026-12-29): `#streamer-setup` with one button per step (all social links, games, weekly live times, next lives, language dropdown, bio) and **Follow on …** buttons under every card | [details](STREAMER_HUB.md#streamer-card) | First version passed on Staging 2026-12-29; owner feedback of the same day built in (settings page, **Edit Links** button, title first, only the next two lives, next GamerHQ event) | Accepted by the owner 2026-12-29, live with RC75; needs **Apply Template** |
+| 1 | **Streamer clips** (owner 2026-12-29): **Allow Clips** setting per streamer and the channel `#streamer-clips` | [details](STREAMER_HUB.md#streamer-card) | Live with RC75; the permission also covers YouTube and TikTok (*Streamers on GamerHQ*) | The team posts clips by hand; fetching them from Twitch automatically is a later idea and needs the Twitch client ID |
 | Later | **Streamer calendar** (owner 2026-12-29): a button like **Show Streamer Calendar** on the Streamer Card lists this streamer's GamerHQ events, and members join right there. Streamers also set in their own setup when their GamerHQ event is | — | Planned, not started; first the new Streamer Card goes live | Uses the event cards, `#streamer-schedule` and **Request a Streamer Slot**. **Ask the owner** first: does a date the streamer enters count at once, or after the team confirms it? Until then streamers request events and the team creates them |
 | Idea | **TikTok channel with profile cards** (owner 2026-12-29) and **subscribe on YouTube from Discord** | — | Set aside by the owner on 2026-12-29: first only the social buttons under the streamer cards | Real following by button is only possible on YouTube, after a Google sign-in and Google's app review |
 | Later | **Live notices for streamers** (owner 2026-12-29): a post when a GamerHQ streamer goes live, by our own bot or Streamcord | — | Planned; Twitch notices already exist in the bot, switched off | [Notes](#streamer-links-and-live-notices). Test on Staging first, **ask the owner** before turning it on in Production |
@@ -129,12 +128,12 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Planned | **The server grows with the rank** (concept from the website project, owner agreed to plan it 2026-12-28): areas open with the ranks and each step has its own benefits | — | Planned, not started; next step: settle the open details with the owner, after the streamer post on 2026-12-30 | Order: Staging first, the owner tests, then only for new members on the real server. Details such as the number of recurring events per rank are **not confirmed**, ask the owner before building them |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
 | Next | **Translator channel** (owner 2026-12-25): one channel where everybody writes and reads in their own language, free and on the own server | [gamerhq-skill-translator](https://github.com/Duy-Phan96/gamerhq-skill-translator) | Staging test passed 2026-12-28; Skill 0.1.0 included since RC73, off by default | [Notes](#translator-channel) |
-| Next | **Monster Hunt and deals in the app** (owner 2026-12-29): interfaces to see and hit the monster and to list running deals; `/deals create` with category and last day | [public API](public-api.md#monster-hunt), [deals](DEALS.md#deals-in-the-app) | Built, Staging check open | Adventures in the app and Amazon deals later |
+| Next | **Monster Hunt and deals in the app** (owner 2026-12-29): interfaces to see and hit the monster and to list running deals; `/deals create` with category and last day | [public API](public-api.md#monster-hunt), [deals](DEALS.md#deals-in-the-app) | Bot side live with RC75 (Discord part checked on Staging); the app still tests the interface | Adventures in the app and Amazon deals later |
 | Next | **Message and Say Hi on member cards** (owner 2026-12-29): write to a member straight from the card, or have the bot say hi in `#membercards` | #934, #937 | Live with RC73; **Message** always on (works on desktop and Android), **Say Hi** behind a server switch that is off by default | [Notes](#message-and-follow-on-member-cards) |
-| Next | **Delete Member Data**: everything stored about one Discord ID, needed for the website's deletion page and Google Play | — | In develop, Staging Self-Test runs it after every deploy | [Details](MEMBER_DATA_DELETION.md). Release needs the owner's OK; it also starts deleting backups older than 14 days |
-| Next | **Event voice visible, entry only for players** (owner 2026-12-29): the temporary room of a public event opens under **Create Voice**, everyone sees it, only players and staff connect | — | Passed on Staging 2026-12-29 (visible, locked, hint), next release | [Details](LFG_EVENTS.md) |
+| Next | **Delete Member Data**: everything stored about one Discord ID, needed for the website's deletion page and Google Play | — | Live with RC75; Staging Self-Test runs it after every deploy | [Details](MEMBER_DATA_DELETION.md). The owner agreed on 2026-12-29 that backups older than 14 days are deleted for good |
+| Next | **Event voice visible, entry only for players** (owner 2026-12-29): the temporary room of a public event opens under **Create Voice**, everyone sees it, only players and staff connect | — | Live with RC75; passed on Staging 2026-12-29 (visible, locked, hint) | [Details](LFG_EVENTS.md) |
 | Next | **Follow a member** (owner 2026-12-29): followers get a private message when the member joins an event | #935, #937 | Live with RC73, off by default (server switch and per member); Staging test passed 2026-12-29. Turn it on only after the website has published the privacy sentence and the owner confirmed it | [Notes](#message-and-follow-on-member-cards). Members who are followed have to agree first |
-| Next | **Private messages by topic** (owner 2026-12-29): members choose on the website what the bot writes to them privately: new events, giveaways, gaming news, gaming deals | [details](MEMBER_MESSAGES.md) | Built, off by default, Staging check open | No pings in channels. Turn topics on in Production only after the website has published its page and the privacy text; then check the delivery there, because Staging blocks all bot DMs, and add a line to `#faq` |
+| Next | **Private messages by topic** (owner 2026-12-29): members choose on the website what the bot writes to them privately: new events, giveaways, gaming news, gaming deals | [details](MEMBER_MESSAGES.md) | Live with RC75, off; switches and preview passed on Staging 2026-12-29, also with the website | No pings in channels. Turn topics on in Production only after the website has published its page and the privacy text; then check the delivery there, because Staging blocks all bot DMs, and add a line to `#faq` |
 | Next | **Self-Test tries real paths on Staging** (stage 2, owner goal 2026-12-16: little manual testing): a private test event is created, edited and deleted after each deploy | [details](development/STAGING_SELFTEST.md) | In develop, running on Staging since 2026-12-28 | XP, Say Thanks and membercards stay out because they leave traces |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
 
@@ -558,11 +557,14 @@ Built 2026-12-24, waiting for a bot release:
 - **Most chosen games and the totals of the last 7 days** on the home page (gamerhq-web PR 121, #850).
   They appear on gamerhq.app with RC64. The Staging check passed on 2026-12-24.
 
-In develop, waiting for a bot release:
+Bot side live:
 
 - **Past events** (owner 2026-12-29): visitors see which public events took place in the last 60 days, with game, date
   and number of sign-ups, never names. The bot serves them ([public API](public-api.md)); the page in the website
-  project is ready and stays hidden until the release. Staging check passed on 2026-12-29.
+  project is ready and stays hidden until the website project has tested it. Bot side live with RC75, Staging check passed 2026-12-29.
+
+In develop, waiting for a bot release:
+
 - **Event in the own calendar** (owner 2026-12-28): a button on gamerhq.app adds a public event to the phone or Google
   calendar, also as a weekly series. The bot now sends duration and repetition; the page is built in the website
   project and shows the button as soon as they arrive. Next: Staging check, then the release.
