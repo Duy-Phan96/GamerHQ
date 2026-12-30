@@ -32,8 +32,8 @@ GitHub → Actions → **Production - Release 1.0.0-beta.2-rc74** → **Review d
 
 - [x] Staging (2026-12-29): electricity card with voucher (accepted by the owner), **Apply Template**, pinned rules in `#counting`
 - [ ] The daily copy of the `#counting` rules after 16:00 UTC with the new code
-- [ ] `RELEASE_RESULT ACTIVE`
-- [ ] Production: Self-Test, **Apply Template**, electricity card and pinned text in `#random-coupons`, pin in `#counting`
+- [x] `RELEASE_RESULT ACTIVE` (2026-12-29 13:59 UTC)
+- [x] Production (2026-12-29 14:04 UTC): Self-Test (0 failed), **Apply Template**, electricity card and pinned text in `#random-coupons`, pin in `#counting`
 
 ## Rollback
 
