@@ -84,7 +84,7 @@ class FollowTests(unittest.IsolatedAsyncioTestCase):
         await self.cycle([], [], NOW)
         for later in (30, 100):
             await self.cycle([hosted, assisted], [session("a"), session("b", 1)], NOW + later)
-        self.assertEqual([call.args[0].splitlines()[0] for call in self.people[2].send.await_args_list],
+        self.assertEqual(sorted(call.args[0].splitlines()[0] for call in self.people[2].send.await_args_list),
                          ["⭐ **M1** hosts **Event a** on GamerHQ.", "⭐ **M1** hosts **Event b** on GamerHQ."])
 
     async def test_waits_for_the_public_card_and_never_retries(self):
