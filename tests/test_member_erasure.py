@@ -107,6 +107,8 @@ def test_settings_of_other_members_still_work(store):
     hunt = monster_hunt.load(guild)
     monster = {"key": "lag-snail", "hp": 3, "hunters": {str(ME): 4, str(OTHER): 5}, "last": [[str(ME), 4, False], [str(OTHER), 5, True]]}
     hunt.update(monster=monster, bag={str(ME): {"net": 1}},
+                log={str(ME): [[1, "net", "lag-snail"]], str(OTHER): [[1, "net", "lag-snail"]]},
+                past=[{"key": "lag-snail", "at": 1, "beaten": True, "hunters": [str(ME), str(OTHER)]}],
                 rewards=[{"key": "k", "xp": 1, "at": 1, "members": [str(ME), str(OTHER)], "last": str(ME)}])
     monster_hunt.save(guild, hunt)
     count = counting.load(guild)
@@ -130,6 +132,7 @@ def test_settings_of_other_members_still_work(store):
     hunt = monster_hunt.load(guild)
     assert hunt["monster"]["hunters"] == {str(OTHER): 5} and hunt["monster"]["last"] == [[str(OTHER), 5, True]]
     assert hunt["rewards"][0]["members"] == [str(OTHER)] and hunt["bag"] == {}
+    assert list(hunt["log"]) == [str(OTHER)] and hunt["past"][0]["hunters"] == [str(OTHER)]
     count = counting.load(guild)
     assert count["count"] == 4 and count["mistakes"] == {}
     assert counting.play(count, OTHER, 5, 1) == counting.COUNTED
