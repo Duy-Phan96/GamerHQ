@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - **Event and streamer pages on the website** (owner 2026-12-28): `GET /public/v1/events` adds `minutes` and `repeat` (weekdays, time zone, last day), so visitors can add an event to their own calendar. `GET /public/v1/streamers` adds `events`: the public events of the next 14 days a streamer hosts or co-hosts, only for streamers who put their card on the website; **Card on Website** says so. Host-only, no role or channel change, no **Apply Template**, no database migration. See `docs/public-api.md`.
+- **Translator: only name and picture** (owner 2026-12-30): messages in the translator channel show the display name and picture of the member, no longer the user name behind it. Messages already posted stay as they are. Host-only, no role or channel change, no database migration.
 
 ## [1.0.0-beta.2-rc75] - 2026-12-30
 
