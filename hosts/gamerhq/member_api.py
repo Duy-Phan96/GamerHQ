@@ -148,12 +148,13 @@ async def save_leaderboard(guild, member, body):
 
 
 async def read_messages(guild, member, _body):
-    """Only the switches this server offers: topics of the bot, then Say Hi and Follow."""
+    """Only the switches this server offers: topics of the bot, then Follow for streamers."""
     switches = [{"key": key, "on": member_messages.wants(member, key)}
                 for key in member_messages.TOPICS if member_messages.offered(guild.id, key)]
-    if contact_switch.available(guild.id):
-        switches += [{"key": "say-hi", "on": say_hi.enabled(guild.id, member.id)},
-                     {"key": "let-follow", "on": member_follows.allowed(guild.id, member.id)}]
+    if contact_switch.on_member_cards(guild.id):
+        switches.append({"key": "say-hi", "on": say_hi.enabled(guild.id, member.id)})
+    if contact_switch.followable(guild.id, member):
+        switches.append({"key": "let-follow", "on": member_follows.allowed(guild.id, member.id)})
     return {"messages": switches}
 
 

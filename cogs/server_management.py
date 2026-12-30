@@ -28,7 +28,7 @@ MANAGE_AREAS = (
         ('Roles & Permissions', 'roles', False), ('Host Permission Check', 'host_permissions', True))),
     ('Members', 'Member onboarding, welcome post, member cards, booster perks and the Support entry.', (
         ('Member Onboarding', 'member_onboarding', False), ('Welcome Post', 'welcome_post', False),
-        ('Member Cards', 'member_cards', False), ('Private Messages', 'member_messages', False),
+        ('Follow Streamers', 'member_cards', False), ('Private Messages', 'member_messages', False),
         ('Server Boosters', 'server_boosters', False),
         ('Support & Requests', 'support_entries', True),
         ('Delete Member Data', 'member_erasure', True)),
@@ -1206,21 +1206,19 @@ class WelcomePostView(Menu):
 async def open_member_cards(interaction, guild, actor_id, notice=''):
     from services.contact_switch import available
     state = '✅ On' if available(guild.id) else '⏸️ Off'
-    text = ('# 📇 Member Cards\n'
-            f'**Say Hi & Follow:** {state}\n'
-            '• **Say Hi:** the bot sends the member a short private message with a link to the sender. '
-            'Everyone can turn it off for themselves.\n'
-            '• **Follow:** followers get a private message when the member joins or hosts a public event. Nobody can '
-            'be followed before they agree under **Preview member card** or in their Streamer Card settings.\n\n'
-            '**Message** opens the Discord profile and is always on.\n\n'
-            '-# Turn it on only after the privacy text on the website mentions both. '
-            'Cards change within a few passes of 10 minutes.')
+    text = ('# ⭐ Follow Streamers\n'
+            f'**Follow on Streamer Cards:** {state}\n'
+            'Followers get a private message when the streamer joins or hosts a public event. Nobody can be followed '
+            'before they turn on **Let Members Follow Me** in their Streamer Card settings.\n\n'
+            'Normal member cards have **Message** and **Say Thanks** only.\n\n'
+            '-# Turn it on only after the privacy text on the website mentions it. '
+            'Cards change within about 10 minutes.')
     await interaction.response.edit_message(content=(f'{notice}\n\n' if notice else '') + text,
                                             view=MemberCardsView(guild, actor_id))
 
 
 class MemberCardsView(Menu):
-    """Server-wide switch for Say Hi and Follow on member cards."""
+    """Server-wide switch for Follow on Streamer Cards."""
     def __init__(self, guild, actor_id):
         super().__init__(guild, actor_id)
         from services.contact_switch import available
@@ -1231,10 +1229,10 @@ class MemberCardsView(Menu):
         self.action('Back to Management', self.back)
 
     async def turn_on(self, interaction):
-        await self._switch(interaction, True, '✅ Say Hi and Follow are on.')
+        await self._switch(interaction, True, '✅ Follow is on.')
 
     async def turn_off(self, interaction):
-        await self._switch(interaction, False, '✅ Say Hi and Follow are off.')
+        await self._switch(interaction, False, '✅ Follow is off.')
 
     async def _switch(self, interaction, value, notice):
         from services.contact_switch import set_available
