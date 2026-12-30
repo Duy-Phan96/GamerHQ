@@ -56,7 +56,7 @@ Owner idea 2026-12-24: monster cards appear, members beat them together and get 
 
 ### Adventures, knives and nets
 
-Owner 2026-12-29, simpler since 2026-12-30. The card has the buttons **Adventure** and **Bag**; each opens a private screen that explains itself. A beaten monster's card keeps both.
+Owner 2026-12-29, simpler since 2026-12-30. The card has the buttons **Adventure**, **Bag** and **History**; each opens a private screen that explains itself. A beaten monster's card keeps all three.
 
 - **Adventure**: a member sends their hunter away for **1, 3, 6 or 12 hours**. It cannot hit or use items until it is back.
 - Every hour brings **2 XP**, a **50 %** chance for a 🔪 throwing knife and, separately, a **50 %** chance for a 🕸️ net. A trip of 12 hours brings about 6 of each. Every hour is worth the same, whatever the length.
@@ -64,8 +64,9 @@ Owner 2026-12-29, simpler since 2026-12-30. The card has the buttons **Adventure
 - **Bag**: a **Throwing Knife** is one more hit at once, with normal damage and 2 XP, also while the member rests. There is no wait between knives; each throw uses one up. It counts for the Daily and does not change the time of the next **Hit**.
 - A **Net** keeps the monster 1 hour longer; several members can add nets, each member one per hour.
 - What the hunter brought is shown on the next **Hit**, **Adventure** or **Bag**. Nobody is pinged.
+- **History** (owner 2026-12-30): the member's own last 10 hits, knives, nets and trips with what they brought, and the server's last 5 monsters, beaten or got away. It starts with the update; own actions are forgotten after 30 days (`HISTORY_ACTIONS`, `HISTORY_MONSTERS`, `HISTORY_KEEP`).
 - Knives replace the potions from RC73 to RC75; every potion a member still had became a knife.
-- The app can show the monster and hit it by the same rules ([public API](public-api.md#monster-hunt)); adventures, knives and nets stay in Discord.
+- The app can show the monster and hit it by the same rules ([public API](public-api.md#monster-hunt)); adventures, knives, nets and the history stay in Discord.
 - To change the values: `ADVENTURES`, `TRIP_XP`, `ITEM_CHANCE`, `HIT_XP`, `WAY_HOME` in `services/monster_hunt.py`.
 
 56 monsters; the common ranks have the most, so they repeat less often (owner 2026-12-24, more for F to C since 2026-12-30). Names and pictures are our own, never from existing games. To add one: `MONSTERS` in `services/monster_hunt.py`, a drawing in `tools/monster_cards.py`, then run that tool.
@@ -139,7 +140,7 @@ yet, and Apply Template shows a hint. Deleting the channel ends the game.
 
 ## Privacy
 
-Monster Hunt stores one setting per server: the current monster with the IDs and damage of its hunters, the time of each member's last hit, per member ID the running adventure, the bag, the last use of each item, and XP not delivered yet with the member ID of the last hit.
+Monster Hunt stores one setting per server: the current monster with the IDs and damage of its hunters, the time of each member's last hit, per member ID the running adventure, the bag, the last use of each item, the last 10 actions (up to 30 days), the last 5 monsters with the IDs of their hunters, and XP not delivered yet with the member ID of the last hit.
 
 Coin & Dice stores only the message IDs of its rules and of the thread *Shared Results*. The last 2,000 rolls (member, result, time) stay in memory only, for sharing.
 
