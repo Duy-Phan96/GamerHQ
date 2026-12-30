@@ -44,35 +44,31 @@ Owner idea 2026-12-24: monster cards appear, members beat them together and get 
 
 | Rank | Chance | HP | XP for everyone | Monsters |
 | --- | --- | --- | --- | --- |
-| F | 30 % | 12–18 | 10 | Lag Snail, Crumb Goblin, Cable Worm, Pixel Blob, Lost Sock, Burnt Toast, Dust Moth, Mute Mushroom |
-| E | 22 % | 20–30 | 15 | Tilt Toad, Spam Bat, Popup Imp, Autocorrect Parrot, Low Battery Bug, AFK Sloth, Loading Turtle |
-| D | 17 % | 35–45 | 25 | Queue Crab, Cooldown Golem, Rubberband Eel, Salty Cactus, Open Mic Walrus, Captcha Robot |
-| C | 12 % | 55–70 | 40 | Glitch Fox, Camper Spider, Rage Boar, Backseat Raven, Password Mummy, Phishing Angler |
-| B | 8 % | 80–100 | 60 | Crash Wolf, Overheat Salamander, Grind Ogre, Memory Leak Jelly, Spoiler Yeti |
-| A | 5 % | 120–150 | 90 | Firewall Wyvern, Blackout Owl, Desync Hydra, Trojan Rhino, Paywall Gargoyle |
+| F | 31 % | 12–18 | 10 | Lag Snail, Crumb Goblin, Cable Worm, Pixel Blob, Lost Sock, Burnt Toast, Dust Moth, Mute Mushroom, Sticky Note, Crumpled Can |
+| E | 22 % | 20–30 | 15 | Tilt Toad, Spam Bat, Popup Imp, Autocorrect Parrot, Low Battery Bug, AFK Sloth, Loading Turtle, Double Click Mouse, Notification Bee |
+| D | 18 % | 35–45 | 25 | Queue Crab, Cooldown Golem, Rubberband Eel, Salty Cactus, Open Mic Walrus, Captcha Robot, Ping Hedgehog, Hungry Loot Chest |
+| C | 13 % | 55–70 | 40 | Glitch Fox, Camper Spider, Rage Boar, Backseat Raven, Password Mummy, Phishing Angler, Alarm Rooster, Newbie Shark |
+| B | 6 % | 80–100 | 60 | Crash Wolf, Overheat Salamander, Grind Ogre, Memory Leak Jelly, Spoiler Yeti |
+| A | 4 % | 120–150 | 90 | Firewall Wyvern, Blackout Owl, Desync Hydra, Trojan Rhino, Paywall Gargoyle |
 | S | 3 % | 170–210 | 130 | Bluescreen Kraken, Server Titan, Midnight Reaper, Subscription Vampire |
 | SS | 2 % | 240–280 | 200 | Zero Day Dragon, Packet Leviathan, Error Sphinx, Legacy Mammoth |
 | SSS | 1 % | 330–400 | 300 | The Last Update, Infinity Loop, The Unpatched One |
 
-### Adventures, potions and nets
+### Adventures, knives and nets
 
-Owner 2026-12-29. **Adventure & Bag** on the card opens a private screen. There a member sends their hunter away. It cannot hit or use items until it is back. A beaten monster's card keeps this button.
+Owner 2026-12-29, simpler since 2026-12-30. The card has the buttons **Adventure** and **Bag**; each opens a private screen that explains itself. A beaten monster's card keeps both.
 
-| Trip | XP | 🧪 Potion | 🕸️ Net |
-| --- | --- | --- | --- |
-| 3 hours | 5 | 10 % | 6 % |
-| 6 hours | 10 | 20 % | 12 % |
-| 12 hours | 20 | 40 % | 24 % |
-| 24 hours | 40 | 80 % | 48 % |
+- **Adventure**: a member sends their hunter away for **1, 3, 6 or 12 hours**. It cannot hit or use items until it is back.
+- Every hour brings **2 XP**, a **50 %** chance for a 🔪 throwing knife and, separately, a **50 %** chance for a 🕸️ net. A trip of 12 hours brings about 6 of each. Every hour is worth the same, whatever the length.
+- **Call Back** (once per trip): the way home takes as long as the hunter was gone, at most 30 minutes (owner 2026-12-29): called back after 5 minutes, it is home in 5. XP counts for the time before turning around, rounded down; only full hours can bring items. Not possible when it would be home sooner anyway.
+- **Bag**: a **Throwing Knife** is one more hit at once, with normal damage and 2 XP, also while the member rests. There is no wait between knives; each throw uses one up. It counts for the Daily and does not change the time of the next **Hit**.
+- A **Net** keeps the monster 1 hour longer; several members can add nets, each member one per hour.
+- What the hunter brought is shown on the next **Hit**, **Adventure** or **Bag**. Nobody is pinged.
+- Knives replace the potions from RC73 to RC75; every potion a member still had became a knife.
+- The app can show the monster and hit it by the same rules ([public API](public-api.md#monster-hunt)); adventures, knives and nets stay in Discord.
+- To change the values: `ADVENTURES`, `TRIP_XP`, `ITEM_CHANCE`, `HIT_XP`, `WAY_HOME` in `services/monster_hunt.py`.
 
-- **Call Back** (once per trip): the way home takes as long as the hunter was gone, at most 30 minutes (owner 2026-12-29): called back after 5 minutes, it is home in 5. The hunter then has only the share of the trip it made before turning around: XP and both chances are multiplied by that share and rounded down to whole numbers (10 of 100 minutes = 1/10). Not possible in the last 30 minutes.
-- XP and chances per hour are the same for every length, so booking a long trip and calling back early is never better than a short trip.
-- **Potion**: the next hit counts double. **Net**: the monster stays 1 hour longer; several members can add nets. Each item can be used once an hour per member.
-- What the hunter brought is shown on the next **Hit** or **Adventure & Bag**. Nobody is pinged.
-- The app can show the monster and hit it by the same rules ([public API](public-api.md#monster-hunt)); adventures, potions and nets stay in Discord.
-- To change the values: `ADVENTURES`, `HIT_XP`, `WAY_HOME` in `services/monster_hunt.py`.
-
-48 monsters; the common ranks have the most, so they repeat less often (owner 2026-12-24). Names and pictures are our own, never from existing games. To add one: `MONSTERS` in `services/monster_hunt.py`, a drawing in `tools/monster_cards.py`, then run that tool.
+56 monsters; the common ranks have the most, so they repeat less often (owner 2026-12-24, more for F to C since 2026-12-30). Names and pictures are our own, never from existing games. To add one: `MONSTERS` in `services/monster_hunt.py`, a drawing in `tools/monster_cards.py`, then run that tool.
 
 XP goes through Progression as the source `minigames` (1 unit = 1 XP, no daily limit). **Apply Template** adds the source once; an owner's later change stays. If Progression is unavailable, the XP is delivered later (tried for 7 days), never twice. Progression 0.8.0 shows this XP as *Other* in Recent XP; My Progression names it *Minigames*.
 

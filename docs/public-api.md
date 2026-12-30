@@ -362,13 +362,13 @@ the app share one function. All times are Unix seconds.
 
 A beaten monster stays with `health` 0 until `nextAt`. `monster` is `null` for up to a minute between two monsters.
 `readyAt` is the member's next hit, `null` when they can hit now. `awayUntil` is set while their hunter is on an adventure;
-adventures, potions and nets are used in Discord only. `name` is `null` for members who hid their card or left. The picture
+adventures, knives and nets are used in Discord only. `name` is `null` for members who hid their card or left. The picture
 is `data/monsters/<key>.webp` in this repository.
 
 `PUT /public/v1/me/hunt-hit` with `{}` hits once: `{"hunt": <as above>, "damage": 4, "xp": 2, "defeated": false}`. `xp` is for the
 hit itself; `reward` comes on top for everyone when the monster falls. Extra error codes, all `409`: `resting`, `no_monster`,
 `away`, `hunt_off` (also for the read). After a lost answer repeat the request: a hit that already counted answers `resting`.
-The report of a finished adventure is not part of the answer and stays for the next hit or **Adventure & Bag** in Discord.
+The report of a finished adventure is not part of the answer and stays for the next hit, **Adventure** or **Bag** in Discord.
 
 ### Top 100 Legends
 

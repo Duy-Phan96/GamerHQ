@@ -1,4 +1,4 @@
-"""Hit and Adventure buttons, /hit and minute loop of #monster-hunt. The game lives in services/monster_hunt.py."""
+"""Hit, Adventure and Bag buttons, /hit and minute loop of #monster-hunt. The game lives in services/monster_hunt.py."""
 import asyncio
 import logging
 import time
@@ -32,77 +32,109 @@ class HitView(discord.ui.View):
     async def press(self, interaction, _button):
         await hit(interaction)
 
-    @discord.ui.button(label='Adventure & Bag', emoji='🎒', style=discord.ButtonStyle.secondary,
-                       custom_id=monster_hunt.BAG_ID)
+    @discord.ui.button(label='Adventure', emoji='🧭', style=discord.ButtonStyle.secondary,
+                       custom_id=monster_hunt.ADVENTURE_ID)
+    async def adventure(self, interaction, _button):
+        await open_screen(interaction, AdventureView)
+
+    @discord.ui.button(label='Bag', emoji='🎒', style=discord.ButtonStyle.secondary, custom_id=monster_hunt.BAG_ID)
     async def bag(self, interaction, _button):
-        await open_bag(interaction)
+        await open_screen(interaction, BagView)
 
 
-class BagView(discord.ui.View):
-    """Buttons of the private Adventure & Bag screen; persistent, so an old screen survives a restart."""
+class Screen(discord.ui.View):
+    """Buttons of a private screen; persistent, so an old screen survives a restart."""
+    text = None  # The function in services/monster_hunt.py that writes the screen.
 
-    def __init__(self, state=None, member_id=0):
+    def __init__(self):
         super().__init__(timeout=None)
-        state = state or {}
-        away, bag = str(member_id) in state.get('away', {}), state.get('bag', {}).get(str(member_id), {})
-        for hours in monster_hunt.ADVENTURES:
-            self._add(f'{hours} hours', '🧭', f'go:{hours}', away, 0, partial(_depart, hours=hours))
-        for item, label, emoji in ((monster_hunt.POTION, 'Drink Potion', '🧪'), (monster_hunt.NET, 'Throw Net', '🕸️')):
-            self._add(label, emoji, f'use:{item}', bool(state) and (away or not bag.get(item)), 1,
-                      partial(_use, item=item))
 
-        trip = state.get('away', {}).get(str(member_id), ())
-        self._add('Call Back', '↩️', 'back', bool(state) and len(trip) != 2, 1, _call_back)
-
-    def _add(self, label, emoji, key, disabled, row, action):
+    def _add(self, label, emoji, key, disabled, action, row=0):
         button = discord.ui.Button(label=label, emoji=emoji, custom_id=f'gamerhq:monster-hunt:{key}', row=row,
                                    disabled=disabled, style=discord.ButtonStyle.secondary)
-        button.callback = partial(bag_action, action=action)
+        button.callback = partial(screen_action, view=type(self), action=action)
         self.add_item(button)
 
 
-def _depart(state, member_id, now, *, hours):
-    if monster_hunt.depart(state, member_id, hours, now):
-        return '👋 Off it goes!'
-    return ''  # The screen already says when it is back.
+class AdventureView(Screen):
+    text = staticmethod(monster_hunt.adventure_text)
+
+    def __init__(self, state=None, member_id=0):
+        super().__init__()
+        trip = (state or {}).get('away', {}).get(str(member_id), ())
+        for hours in monster_hunt.ADVENTURES:
+            self._add(monster_hunt.hours_text(hours), '🧭', f'go:{hours}', bool(trip), partial(_depart, hours=hours))
+        self._add('Call Back', '↩️', 'back', state is not None and len(trip) != 2, _call_back, row=1)
 
 
-def _call_back(state, member_id, now):
-    if monster_hunt.call_back(state, member_id, now):
-        return '↩️ Your hunter turns around.'
-    return 'Your hunter is almost home or already here.'
+class BagView(Screen):
+    text = staticmethod(monster_hunt.bag_text)
+
+    def __init__(self, state=None, member_id=0):
+        super().__init__()
+        member = str(member_id)
+        bag = (state or {}).get('bag', {}).get(member, {})
+        for item, label, emoji, action in ((monster_hunt.KNIFE, 'Throw Knife', '🔪', _throw_knife),
+                                           (monster_hunt.NET, 'Throw Net', '🕸️', _throw_net)):
+            empty = state is not None and (member in state['away'] or not bag.get(item))
+            self._add(label, emoji, f'use:{item}', empty, action)
 
 
-def _use(state, member_id, now, *, item):
-    return monster_hunt.use(state, member_id, item, now)[1]
+# What a button does: (state, member, rank step, now) → (a hit landed, note for the screen)
+
+def _depart(state, member, _step, now, *, hours):
+    # When it is already away, the screen says when it is back.
+    return False, '👋 Off it goes!' if monster_hunt.depart(state, member.id, hours, now) else ''
 
 
-async def open_bag(interaction):
+def _call_back(state, member, _step, now):
+    return False, ('↩️ Your hunter turns around.' if monster_hunt.call_back(state, member.id, now)
+                   else 'Your hunter is almost home or already here.')
+
+
+def _throw_knife(state, member, step, now):
+    return monster_hunt.throw_knife(state, member.id, step, now)
+
+
+def _throw_net(state, member, _step, now):
+    return False, monster_hunt.throw_net(state, member.id, now)[1]
+
+
+async def open_screen(interaction, view):
     if interaction.guild is None or interaction.user.bot:
         return
     await interaction.response.defer(ephemeral=True, thinking=True)
-    await _show_bag(interaction)
+    await _show(interaction, view)
 
 
-async def bag_action(interaction, *, action):
+async def screen_action(interaction, *, view, action):
     await interaction.response.defer()
-    await _show_bag(interaction, action)
+    await _show(interaction, view, action)
 
 
-async def _show_bag(interaction, action=None):
+async def _rank_step(bot, guild, member):
+    ladder = await progression_ranks.load_ladder(getattr(bot, 'skill_runtime', None), guild.id)
+    return monster_hunt.rank_step(ladder, {role.id for role in member.roles})
+
+
+async def _show(interaction, view, action=None):
     """Do what the button says and show the screen again; only the member sees it."""
     guild, member = interaction.guild, interaction.user
+    step = await _rank_step(interaction.client, guild, member) if action is _throw_knife else 0
     async with _lock(guild.id):
         now = time.time()
         state = monster_hunt.load(guild)
         monster_hunt.settle(state, now)
-        note = action(state, member.id, now) if action else ''
-        text = monster_hunt.bag_text(state, member.id, note)
+        landed, note = action(state, member, step, now) if action else (False, '')
+        text = view.text(state, member.id, note)
+        # Saved before any Discord call: a failed edit never repeats or loses a throw.
         monster_hunt.save(guild, state)
-        await interaction.edit_original_response(content=text, view=BagView(state, member.id))
+        await interaction.edit_original_response(content=text, view=view(state, member.id))
         target = monster_hunt.channel(guild)
-        if target is not None and state['monster'] and state['monster']['stale']:
+        if not landed and target is not None and state['monster'] and state['monster']['stale']:
             await _refresh(target, state, now)
+    if landed:
+        await after_hit(interaction.client, guild, member.id)
 
 
 async def _refresh(target, state, now):
@@ -151,8 +183,7 @@ async def strike(bot, guild, member, *, tell_adventure):
     ``tell_adventure`` takes the report of a finished adventure, which is told only once.
     Who cannot show it leaves it for Discord. Call ``after_hit`` when the hit landed.
     """
-    ladder = await progression_ranks.load_ladder(getattr(bot, 'skill_runtime', None), guild.id)
-    step = monster_hunt.rank_step(ladder, {role.id for role in member.roles})
+    step = await _rank_step(bot, guild, member)
     async with _lock(guild.id):
         now = time.time()
         state = monster_hunt.load(guild)
@@ -184,6 +215,7 @@ class MonsterHunt(commands.Cog):
 
     async def cog_load(self):
         self.bot.add_view(HitView())
+        self.bot.add_view(AdventureView())
         self.bot.add_view(BagView())
         self.cycle.start()
 
