@@ -263,6 +263,11 @@ async def _features(bot, guild, add, *, messages):
         if name == counting.CHANNEL and state == PASS and not counting.readable(bot):
             state, detail = WARN, "Message Content Intent is off, so numbers are not counted."
         add("Features", label, state, detail)
+    from services import looking_posts
+    silent = looking_posts.unpingable(guild)
+    add("Features", "Looking for Players", WARN if silent else PASS,
+        f"Card appears without a ping in {len(silent)} game channel(s), the role is not open for mentions: "
+        + ", ".join(silent[:5]) if silent else "The game roles can be pinged.")
     if messages:
         await _leaderboards(guild, add)
 
@@ -393,9 +398,12 @@ async def _journeys(bot, guild, add):
         add("Journeys", "Event", SKIP, "Needs a test account on this server.")
         return
     for name, journey in (("Event", selftest_journeys.event_journey),
-                          ("Delete Member Data", selftest_journeys.erasure_journey)):
+                          ("Delete Member Data", selftest_journeys.erasure_journey),
+                          ("Looking for Players", selftest_journeys.looking_journey)):
         try:
             add("Journeys", name, PASS, await journey(bot, guild, host))
+        except selftest_journeys.NotPossible as reason:
+            add("Journeys", name, SKIP, str(reason))
         except Exception as error:
             log.exception("Self-test journey failed: %s", name)
             add("Journeys", name, FAIL, f"{type(error).__name__}: {error}"[:200])

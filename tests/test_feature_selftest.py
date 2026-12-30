@@ -133,7 +133,7 @@ class RunTests(Storage):
         saved = json.loads(target.read_text())
         self.assertEqual(saved["counts"]["FAIL"], 3)
         text = selftest.report(checks)
-        self.assertTrue(text.startswith("✅ 2 passed · ⚠️ 0 warnings · ❌ 3 failed"))
+        self.assertTrue(text.startswith("✅ 3 passed · ⚠️ 0 warnings · ❌ 3 failed"))
         self.assertLess(text.index("❌"), text.index("✅ **"))
 
     async def test_after_deploy_posts_once_per_version(self):
@@ -228,7 +228,7 @@ class FeatureChannelTests(Storage):
             client = SimpleNamespace(intents=SimpleNamespace(message_content=readable))
             await selftest._features(client, self.server(), lambda *r: checks.append(selftest.Check(*r)), messages=True)
             states = {c.name: c.state for c in checks}
-            self.assertEqual(len(states), 7)
+            self.assertEqual(len(states), 8)
             self.assertEqual(states["Counting"], wanted)
             self.assertEqual(states["Monster Hunt"], "SKIP")
 

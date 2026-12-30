@@ -87,7 +87,7 @@ class MemberCardTests(unittest.IsolatedAsyncioTestCase):
         await self.put("looking", {"game": game, "hours": 3}, 400)
         await self.put("looking", {"game": game, "hours": 2})
         body = await self.get()
-        self.assertEqual(body["games"], [{"id": game, "name": "Example Game"}])
+        self.assertEqual(body["games"], [{"id": game, "name": "Example Game", "discord": False}])
         self.assertEqual(body["cards"][0]["now"]["game"], "Example Game")
         self.assertIsNone(body["cards"][1]["now"])
         later = time.time() + 2 * 3600 + 1
@@ -98,6 +98,17 @@ class MemberCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone((await self.get())["cards"][0]["now"])
         await self.put("looking", {"game": game, "hours": 1})
         self.member.joined_at = datetime(2026, 12, 20, tzinfo=timezone.utc)
+        self.assertEqual(looking_now.current(self.guild), {})
+
+    async def test_a_search_goes_to_discord_only_when_the_website_asks_for_it(self):
+        self.member.roles.extend(self.other.roles)
+        body = {"game": str(self.game["id"]), "hours": 1}
+        await self.put("looking", body)
+        self.assertEqual(looking_now.current(self.guild, discord_only=True), {})
+        await self.put("looking", {**body, "discord": "yes"}, 400)
+        await self.put("looking", {**body, "discord": True})
+        self.assertEqual(list(looking_now.current(self.guild, discord_only=True)), [self.member.id])
+        await self.put("looking", {"game": None, "hours": None})
         self.assertEqual(looking_now.current(self.guild), {})
 
     async def test_members_who_left_or_rejoined_are_missing(self):
