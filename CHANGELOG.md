@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - **Follow ends when a member leaves, for everyone**: until now this only happened for members with a stored member card. Leaving now also deletes the member's own Say Hi switch, and departures missed while the bot was offline are caught up after the start. Needed before Say Hi and Follow are turned on. Host-only, no role or channel change, no **Apply Template**, no database migration.
+- **Monster Hunt: simpler adventures, throwing knives, more monsters** (owner 2026-12-30): trips take 1, 3, 6 or 12 hours, and every hour brings 2 XP, a 50% chance for a throwing knife and a 50% chance for a net. Knives replace potions: one more hit at once, no wait between throws. **Adventure** and **Bag** are separate buttons that explain themselves. 8 new monsters for the ranks F to C, which also appear a little more often. Potions become knives, hunters on the way keep their trip. Host-only, no **Apply Template**, no database migration.
 - **Event and streamer pages on the website** (owner 2026-12-28): `GET /public/v1/events` adds `minutes` and `repeat` (weekdays, time zone, last day), so visitors can add an event to their own calendar. `GET /public/v1/streamers` adds `events`: the public events of the next 14 days a streamer hosts or co-hosts, only for streamers who put their card on the website; **Card on Website** says so. Host-only, no role or channel change, no **Apply Template**, no database migration. See `docs/public-api.md`.
 
 ## [1.0.0-beta.2-rc75] - 2026-12-30
