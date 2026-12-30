@@ -7,9 +7,11 @@ channel and its pinned message. Message texts are never logged.
 from __future__ import annotations
 
 import asyncio
+import difflib
 import hashlib
 import logging
 import os
+import unicodedata
 
 import aiohttp
 import discord
@@ -102,6 +104,36 @@ async def reachable():
         return (await _request('GET', '/health', timeout=5))[0] == 200
     except NotTranslated:
         return False
+
+
+# -- languages
+
+def _plain(text):
+    """Without case and accents, so "turkce" finds "Türkçe" and "tieng viet" finds "Tiếng Việt"."""
+    parts = unicodedata.normalize('NFKD', text.casefold())
+    return ''.join(char for char in parts if not unicodedata.combining(char)).replace('ı', 'i').strip()
+
+
+def find_languages(languages, query):
+    """The languages for a search text and whether they are certain or only similar.
+
+    Best kind of match first: exact name or code, beginning of a word, part of a name, then
+    similar spelling ("Vietnamesisch", "Germn").
+    """
+    wanted = _plain(query)
+    if not wanted:
+        return [], True
+    names = [(row, [_plain(row['ownName']), _plain(row['name'])]) for row in languages]
+    exact = [row for row, own in names if wanted in own or wanted == row['code'].casefold()]
+    if exact:
+        return exact, True
+    begins = [row for row, own in names if any(f' {name}'.replace('(', ' ').find(f' {wanted}') >= 0 for name in own)]
+    part = [row for row, own in names if row not in begins and any(wanted in name for name in own)]
+    if begins or part:
+        return begins + part, True
+    rated = [(max(difflib.SequenceMatcher(None, wanted, name).ratio() for name in own), row) for row, own in names]
+    similar = sorted((item for item in rated if item[0] >= 0.7), key=lambda item: -item[0])
+    return [row for _, row in similar[:5]], False
 
 
 # -- channel
