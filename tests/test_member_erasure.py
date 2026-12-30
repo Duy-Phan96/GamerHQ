@@ -116,7 +116,9 @@ def test_settings_of_other_members_still_work(store):
     erasure.erase_stored(GUILD, ME)
 
     assert erasure.remaining(GUILD, ME) == []
-    assert member_follows._load(GUILD) == {"followers": {str(OTHER): [str(STAFF)]}, "events": {str(OTHER): {"a": []}}}
+    follows = member_follows._load(GUILD)
+    assert set(follows.pop("since")) == {str(OTHER), str(STAFF)}
+    assert follows == {"followers": {str(OTHER): [str(STAFF)]}, "events": {str(OTHER): {"a": []}}}
     assert say_hi.enabled(GUILD, ME) and say_hi._load(GUILD, "d") == [f"{OTHER}:{STAFF}"]
     assert list(profile_thanks._load(GUILD, "d")) == [f"{OTHER}:{STAFF}"]
     assert json.loads(db.get_setting("looking_now:1")) == {str(OTHER): {"game": 2}}
