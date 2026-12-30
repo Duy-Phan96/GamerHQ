@@ -6,7 +6,7 @@ Owner request 2026-12-25: one channel where everybody writes and reads in their 
 
 - `/say` and a text in any language, only in the translator channel. The bot posts it in English with the name and picture of the member. Normal messages are not possible there.
 - **Translate** under a message shows it privately in the member's language. Whoever wrote in that language is shown in the original.
-- The first click asks once for the language. **My Language** in the pinned message and under each translation changes it.
+- The first click asks once for the language. **My Language** in the pinned message and under each translation changes it. **Search** in the language list finds a language by its own name, its English name or its code, also without accents; one clear match is taken at once.
 - 🗑️ deletes a message, for its author and for members with *Manage Messages*. Moderators see who wrote it.
 - If something fails, the private answer contains the member's text, so nothing has to be typed again.
 

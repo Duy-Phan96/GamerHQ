@@ -6,7 +6,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from services import translator
-from services.response_service import SafeView, acknowledge
+from services.response_service import SafeView, acknowledge, report_error
 from services.tenant_routing import add_shared_entry_view
 
 log = logging.getLogger(__name__)
@@ -68,6 +68,33 @@ class LanguageSelect(discord.ui.Select):
         await self.view.chosen(interaction, self.values[0])
 
 
+class FoundSelect(discord.ui.Select):
+    """What a search found."""
+
+    def __init__(self, rows):
+        super().__init__(placeholder='Choose your language', options=[
+            discord.SelectOption(label=row['ownName'][:100], description=row['name'][:100], value=row['code'])
+            for row in rows[:25]])
+
+    async def callback(self, interaction):
+        await self.view.chosen(interaction, self.values[0])
+
+
+class SearchModal(discord.ui.Modal, title='Search Language'):
+    query = discord.ui.TextInput(label='Your language', placeholder='For example: Deutsch, German or de',
+                                 min_length=1, max_length=40)
+
+    def __init__(self, picker):
+        super().__init__(timeout=PICKER_SECONDS)
+        self.picker = picker
+
+    async def on_submit(self, interaction):
+        await self.picker.searched(interaction, self.query.value)
+
+    async def on_error(self, interaction, error):
+        await report_error(interaction, error, 'Search')
+
+
 class LanguagePicker(SafeView):
     """Private list. ``then`` continues what the member wanted before the bot had to ask."""
 
@@ -81,6 +108,32 @@ class LanguagePicker(SafeView):
         self.clear_items()
         self.select = LanguageSelect(self.languages, self.frequent, page, self.current)
         self.add_item(self.select)
+        self.add_item(self.search)
+
+    @discord.ui.button(label='Search', emoji='🔎', style=discord.ButtonStyle.primary, row=1)
+    async def search(self, interaction, _button):
+        await interaction.response.send_modal(SearchModal(self))
+
+    @discord.ui.button(label='All Languages', style=discord.ButtonStyle.secondary, row=1)
+    async def everything(self, interaction, _button):
+        self.show(0)
+        await interaction.response.edit_message(view=self)
+
+    async def searched(self, interaction, query):
+        rows, certain = translator.find_languages(self.languages, query)
+        if not rows:
+            # The list stays open, so the member can search again.
+            return await interaction.response.send_message(
+                f'ℹ️ No language found for **{discord.utils.escape_markdown(query.strip())}**. '
+                'Write its name in English or in the language itself.',
+                ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+        if certain and len(rows) == 1:
+            return await self.chosen(interaction, rows[0]['code'])
+        self.clear_items()
+        self.select = FoundSelect(rows)
+        for item in (self.select, self.search, self.everything):
+            self.add_item(item)
+        await interaction.response.edit_message(view=self)
 
     async def chosen(self, interaction, value):
         if value == LanguageSelect.MORE:
