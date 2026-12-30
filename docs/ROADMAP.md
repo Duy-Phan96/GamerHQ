@@ -275,6 +275,7 @@ Owner request 2026-12-25. Details: [TRANSLATOR.md](TRANSLATOR.md).
 
 - **Built 2026-12-25, tested on Staging 2026-12-28.** `/say` posts in English with the member's name and picture, **Translate** shows the message privately in the reader's language. Default off, no template channel, no database migration.
 - **Prepared for Production 2026-12-29** (owner): Skill 0.1.0 released and pinned; the next release installs it, still off. Then, each only with the owner's approval: install the translation service on Production ([script](https://github.com/Duy-Phan96/gamerhq-skill-translator/blob/main/docs/SERVER.md)), enable the Skill, choose the channel.
+- Owner test on Staging 2026-12-30: `/say` and **Translate** passed; messages now show only display name and picture.
 - Not tested by hand: a second member account and moderators deleting other members' messages.
 - With the release: a line in `#guide` and `#faq`. Both describe only what every member can use, and the channel exists only after the owner turned it on.
 - Later idea of the owner: an AI model instead of the current translation engine.

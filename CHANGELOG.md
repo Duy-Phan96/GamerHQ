@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Translator: only name and picture** (owner 2026-12-30): messages in the translator channel show the display name and picture of the member, no longer the user name behind it. Messages already posted stay as they are. Host-only, no role or channel change, no database migration.
 - **Delete Member Data** (for the website's deletion page and Google Play): `/server manage` → **Members** → **Delete Member Data** (owner only) deletes everything stored about one Discord ID, also after the person has left: XP, achievements, events, tickets, applications, suggestions, cards and settings. A preview counts the records first; the deletion is all or nothing and checks every table afterwards. What stays is listed in `docs/MEMBER_DATA_DELETION.md`. Host-only, no database migration, no role change except rank roles of the deleted person.
 - **Backups end after 14 days**: the daily job now also deletes snapshots made before updates and goes by age, not only by number. Update rehearsals no longer leave copies of the database behind, and the next release removes the existing ones.
 - **Monster Hunt and deals for the app** (owner 2026-12-29): `GET /public/v1/me/hunt` shows the monster and `PUT /public/v1/me/hunt-hit` hits it, by the same rules as the button and `/hit`. `GET /public/v1/deals` lists running deals posted with `/deals`, without giveaways and Amazon.

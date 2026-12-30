@@ -194,9 +194,8 @@ async def remove_post(guild, config):
 
 def post_embed(member, english):
     """An embed shows name and picture of the member without the Manage Webhooks permission."""
-    name = member.display_name if member.display_name == member.name else f'{member.display_name} (@{member.name})'
     return discord.Embed(description=english, color=discord.Color.blurple()).set_author(
-        name=name[:256], icon_url=member.display_avatar.url)
+        name=member.display_name[:256], icon_url=member.display_avatar.url)
 
 
 def english_of(message):
