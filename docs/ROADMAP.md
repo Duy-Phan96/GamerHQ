@@ -107,7 +107,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Order | Feature | Issue / PR | State | Notes |
 | --- | --- | --- | --- | --- |
 | 1 | **Applications that reach the team** (owner 2026-12-28): one ping per new application; website applications without membership, with e-mail or Discord as contact | #913 | Live with RC71; applications without membership are on in Production since 2026-12-28, 23:33 Berlin | Wanted before the first streamer post on 2026-12-30, 20:00. The privacy text is published and applications are deleted after 90 days, both confirmed by the owner |
-| 2 | **Own invite link per streamer** (owner 2026-12-28): the team sees per streamer how many members joined through the link and how many are still there after 7 days | [details](STREAMER_HUB.md#invite-link-per-streamer), #920 | Live with RC72, off by default; link, button and team overview passed on Staging 2026-12-28 | Open: a real join through two links (needs accounts that were never on Staging; covered by automated tests). Numbers only, team only, no new permission. The owner confirmed the sentence for the privacy policy on 2026-12-28; turn it on in Production only after the website has published it |
+| 2 | **Own invite link per streamer** (owner 2026-12-28): the team sees per streamer how many members joined through the link and how many are still there after 7 days | [details](STREAMER_HUB.md#invite-link-per-streamer), #920 | Live with RC72, turned on in Production since 2026-12-29, 9:31 Berlin; link, button and team overview passed on Staging 2026-12-28 | Open: a real join through two links (needs accounts that were never on Staging; covered by automated tests). Numbers only, team only, no new permission. The owner confirmed the sentence for the privacy policy on 2026-12-28 |
 | 3 | **Weekly team report** (owner 2026-12-28): new members, how many stay, voice hours and event participation, each compared with the week before | [details](WEEKLY_REPORT.md), #920 | Live with RC72, off by default; settings and preview passed on Staging 2026-12-28 | Open: look at the first scheduled report on Staging, Monday 2027-01-04 from 10:00 Berlin. Totals only, private team channel, channel and weekday adjustable |
 | Later | **Staging like the real server** (owner 2026-12-23, not urgent): create the current games, channels and roles in the Staging Discord | #762 (startup fix) | In progress since 2026-12-28: 140 games selectable, chats split by letter, all game chats exist | Owner clicks: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Done when the Staging games, channels and roles match the current template |
 | Next | Event applications without the extra **Preview** click, clear errors in **Assign Organizer** | #905, #909 | Live with RC71 | Open: check that an Event Manager who loses the role can no longer manage an official event |
@@ -563,7 +563,18 @@ In develop, waiting for a bot release:
 
 - **Past events** (owner 2026-12-29): visitors see which public events took place in the last 60 days, with game, date
   and number of sign-ups, never names. The bot serves them ([public API](public-api.md)); the page in the website
-  project is ready and stays hidden until the release. Next: Staging check, then the release.
+  project is ready and stays hidden until the release. Staging check passed on 2026-12-29.
+- **Event in the own calendar** (owner 2026-12-28): a button on gamerhq.app adds a public event to the phone or Google
+  calendar, also as a weekly series. The bot now sends duration and repetition; the page is built in the website
+  project and shows the button as soon as they arrive. Next: Staging check, then the release.
+- **Next GamerHQ events on the streamer page**: the bot sends the public events a streamer hosts or co-hosts, only for
+  streamers who put their card on the website. Next: Staging check, then the release.
+
+Live since 2026-12-29 (website only):
+
+- **A page for each public event** (owner 2026-12-28) to share, with time, game, language and a preview picture. Past
+  events say so and show the next date.
+- **A page for each streamer** (owner 2026-12-28) who put the card on the website; without that there is no page.
 
 Planned, not started (owner 2026-12-24):
 

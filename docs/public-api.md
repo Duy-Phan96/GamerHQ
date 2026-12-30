@@ -50,7 +50,9 @@ HEAD exist, except for the [member profile](#member-profile) and
       "capacity": 8,
       "recurring": true,
       "official": true,
-      "streamer": false
+      "streamer": false,
+      "minutes": 120,
+      "repeat": {"weekdays": [4], "timezone": "Europe/Berlin", "lastDate": null}
     }
   ]
 }
@@ -58,9 +60,11 @@ HEAD exist, except for the [member profile](#member-profile) and
 
 `game` and `capacity` can be `null`. `languages` holds at most two codes from
 `services/event_languages.py`, the main language first; an empty list means none is set, so show no flag.
+`minutes` is how long the session is planned. `repeat` is `null` for one-time events; otherwise `weekdays` are the days in
+`timezone` (0 is Monday) and `lastDate` is the last day of the series (`YYYY-MM-DD`) or `null` when it has no end.
 
 `GET /public/v1/past-events`: public sessions that ended in the last 60 days, newest first
-(`services/website_past_events.py`). Same fields as above, one entry per session, never names or IDs.
+(`services/website_past_events.py`). Same fields as above without `minutes` and `repeat`, one entry per session, never names or IDs.
 
 - Only sessions with at least one person besides the host signed up. Who really came is not stored: `players` is the
   number of people signed up at the end, counted as in `/public/v1/events`.
@@ -126,11 +130,14 @@ Streamer role who pressed **Card on Website** in `#streamer-guide` and confirmed
 {"streamers": [{"name": "Example", "link": "https://twitch.tv/example", "games": "Rocket League", "when": "Wed, 8 PM CET", "about": "Relaxed ranked games.", "languages": ["en"],
   "links": [{"platform": "twitch", "name": "Twitch", "url": "https://twitch.tv/example"}], "gameList": ["Rocket League"],
   "liveTimes": [{"days": [2], "start": "20:00", "end": null}], "timeZone": "Europe/Berlin",
-  "nextStreams": [{"startsAt": "2026-12-30T19:00:00Z", "endsAt": null, "title": null}]}]}
+  "nextStreams": [{"startsAt": "2026-12-30T19:00:00Z", "endsAt": null, "title": null}],
+  "events": [{"title": "Friday Night", "startsAt": "2027-01-08T19:00:00Z"}]}]}
 ```
 
 The second part (since 2026-12-29) is the structured form of the first: `days` 0 is Monday, `start` and `end` are in
 `timeZone`, which is `null` without live times. `nextStreams` holds at most five.
+`events` are the public GamerHQ events of the next 14 days with this streamer as host or co-host, title and time as in
+`/public/v1/events`. Empty without one, and while the Event Manager is not running events. Private events never appear.
 
 `GET /public/v1/news`: the last 20 announcements, newest first (`services/website_news.py`). Only
 posts the owner sent through the bot to `#announcements`; the bot reads them from Discord, so an
