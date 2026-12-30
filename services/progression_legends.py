@@ -5,6 +5,9 @@ Calculated from the stored XP whenever someone opens it; nothing is saved and
 there is no extra Discord role. Members of the top rank carry its role already
 (the Skill grants it, the backfill repairs it), so only they are looked up. The
 list shows names and levels; exact XP stays private.
+
+Owner 2026-12-30: all member leaderboards are frozen until more members are here.
+One setting per server turns them on again; the website interface is not affected.
 """
 from __future__ import annotations
 
@@ -12,10 +15,27 @@ from dataclasses import dataclass
 
 import discord
 
+from database import db
+
 LIMIT = 100
 PAGE_SIZE = 25
 STATUS_API = "progression.member-status.v1"
 MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
+
+PAUSED = "The leaderboards are paused until more members are here. Your XP and rank keep counting."
+
+
+def _open_key(guild_id):
+    return f"progression_leaderboards_open:{guild_id}"
+
+
+def is_open(guild_id):
+    """Whether members see leaderboards; frozen unless an admin turned them on."""
+    return db.get_setting(_open_key(guild_id)) == "1"
+
+
+def set_open(guild_id, value):
+    db.set_setting(_open_key(guild_id), "1" if value else "0")
 
 
 @dataclass(frozen=True)

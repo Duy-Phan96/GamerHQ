@@ -87,6 +87,8 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Leaderboards frozen** (owner 2026-12-30), [details](#top-100-legends). Next: Staging check, then the release.
+
 Event length, repetition and streamer events for the website (#964). Everything up to #961 is in RC75.
 
 Bot side live, open in the website and app projects: Top 100 Legends in the app.
@@ -204,6 +206,8 @@ Owner wish 2026-12-24: the "max XP/day" limits feel restrictive. This is separat
 - **One value for every event** (owner 2026-12-24): 50 XP for taking part, also in official events (before 40 and 75); hosts get 50 XP on top. Live since RC61.
 
 ## Top 100 Legends
+
+**Frozen (owner decision 2026-12-30)** until more members are here, like the leaderboard on the website. Nothing is removed: one switch turns it on again ([progression.md](skills/progression.md#leaderboards-frozen)). Do not turn it on without the owner.
 
 Owner idea 2026-12-24, using the removed level cap: the 100 members with the most XP among those who reached Legend (Level 100).
 

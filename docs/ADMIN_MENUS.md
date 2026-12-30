@@ -94,8 +94,13 @@ What each button does:
 ### Skills → XP & Progression → Configure
 
 **XP Sources**, **Level Curve**, **Achievements**, **Rewards**, **Announcements**,
-**Leaderboard** (only when available), **Public Board**, **Say Thanks**,
-**Back to Skill**. Every change shows a confirm screen before saving.
+**Leaderboards: Frozen** / **Leaderboards: On**, **Leaderboard** (only when available and
+not frozen), **Public Board**, **Say Thanks**, **Back to Skill**. Every change shows a
+confirm screen before saving.
+
+**Leaderboards: Frozen** opens **Turn On Leaderboards** / **Cancel**, **Leaderboards: On** opens
+**Freeze Leaderboards** / **Cancel**. Frozen is the default
+([details](skills/progression.md#leaderboards-frozen)).
 
 ### Skills → Translator → Configure
 

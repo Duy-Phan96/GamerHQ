@@ -113,7 +113,8 @@ async def progress_page(interaction, status):
     ladder = await member_ladder(interaction)
     top = progression_legends.top_rank(ladder)
     place = None
-    if top is not None and int(status["level"]) >= top.level:
+    if (top is not None and int(status["level"]) >= top.level
+            and progression_legends.is_open(interaction.guild.id)):
         legends = await progression_legends.standings(interaction.client.skill_runtime, interaction.guild, ladder)
         place = progression_legends.place_of(legends, interaction.user.id)
     return progress_embed(status, ladder, place)
@@ -237,13 +238,19 @@ class ProgressionView(OwnedView):
         # Owner fix 2026-12-17: members see only Refresh, My Achievements and
         # Close. No greyed-out buttons: leaderboard controls appear for staff
         # and only while the leaderboard is enabled.
-        if not (staff and enabled):
+        # Owner 2026-12-30: frozen leaderboards leave no button behind.
+        leaderboards = progression_legends.is_open(interaction.guild.id)
+        if not leaderboards:
+            self.remove_item(self.legends)
+        if not (staff and enabled and leaderboards):
             self.remove_item(self.leaderboard)
             self.remove_item(self.visibility)
         from services import website_consent
-        if website_consent.offered(interaction.guild):
-            self.website.label = ("Hide Me from the Website" if website_consent.given(website_consent.LEADERBOARD, interaction.user)
-                                  else "Show Me on the Website")
+        shown = (website_consent.offered(interaction.guild)
+                 and website_consent.given(website_consent.LEADERBOARD, interaction.user))
+        # While frozen nobody new is asked, but whoever agreed can always withdraw.
+        if shown or (leaderboards and website_consent.offered(interaction.guild)):
+            self.website.label = "Hide Me from the Website" if shown else "Show Me on the Website"
         else:
             self.remove_item(self.website)
         from services.progression_achievements_ui import supports_collection
@@ -389,6 +396,8 @@ class HistoryView(OwnedView):
 
 async def legends_page(interaction, page=0):
     """The private Top 100 Legends page and its buttons."""
+    if not progression_legends.is_open(interaction.guild.id):
+        raise ValueError(progression_legends.PAUSED)  # An older message still had the button.
     status = await member_call(interaction, STATUS)
     ladder = await member_ladder(interaction)
     legends = await progression_legends.standings(interaction.client.skill_runtime, interaction.guild, ladder)
@@ -480,10 +489,16 @@ GUIDE_LEGENDS_ID = "gamerhq:xp-guide:legends"
 
 
 class XpGuideEntry(discord.ui.View):
-    """Persistent buttons under the pinned #xp-progression guide; answers are private."""
+    """Persistent buttons under the pinned #xp-progression guide; answers are private.
 
-    def __init__(self):
+    The registered view keeps every button; a message sent while the leaderboards
+    are frozen goes out without theirs.
+    """
+
+    def __init__(self, *, leaderboards=True):
         super().__init__(timeout=None)
+        if not leaderboards:
+            self.remove_item(self.legends)
 
     async def _start(self, interaction):
         if interaction.guild is None or not isinstance(interaction.user, discord.Member) or interaction.user.bot:

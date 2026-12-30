@@ -13,6 +13,7 @@ from pathlib import Path
 import discord
 
 from database import db
+from services import progression_legends
 
 log = logging.getLogger(__name__)
 
@@ -30,8 +31,13 @@ def message_key(guild):
     return f'faq_message:{guild.id}'
 
 
-def text():
-    return SOURCE.read_text(encoding='utf-8').strip()
+# Left out while the leaderboards are frozen (owner 2026-12-30).
+LEADERBOARD_LINE = ' Legends compete for the **Top 100 Legends**.'
+
+
+def text(*, leaderboards=True):
+    source = SOURCE.read_text(encoding='utf-8').strip()
+    return source if leaderboards else source.replace(LEADERBOARD_LINE, '')
 
 
 def find(guild):
@@ -85,7 +91,7 @@ async def publish(guild):
     if not isinstance(channel, discord.TextChannel):
         return None
     try:
-        source = text()
+        source = text(leaderboards=progression_legends.is_open(guild.id))
     except OSError:
         # RC41: the image lacked data/faq; never break Apply Template or start.
         log.warning('FAQ text missing: %s', SOURCE)

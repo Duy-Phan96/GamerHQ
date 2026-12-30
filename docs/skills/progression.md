@@ -388,7 +388,7 @@ Ranks reuse the existing level-role rewards; no new Skill API or storage.
 
 ### My Progression buttons (owner fix 2026-12-17)
 
-- Members: **Refresh**, **My Achievements**, **Close**, **Top 100 Legends**. No greyed-out buttons.
+- Members: **Refresh**, **My Achievements**, **Close**, and **Top 100 Legends** unless [frozen](#leaderboards-frozen). No greyed-out buttons.
 - With Progression 0.7.0+ every member also sees **Recent XP** (complete,
   paged history). With older packages it stays staff-only (latest 10).
 - Staff (Manage Server) additionally: **Leaderboard** / **Join Leaderboard**,
@@ -424,6 +424,25 @@ the **profile**. Master, Grandmaster and Legend have no steps (28 roles in total
 Owner setup per server: create one permissionless, non-hoisted role per rank
 below the GamerHQ role, then `/server manage` → Skills → Progression →
 Rewards → New Level Role for each rank, review and enable.
+
+## Leaderboards frozen
+
+Owner 2026-12-30: no leaderboards in the bot until more members are here. Frozen is the default;
+the setting `progression_leaderboards_open:<guild>` = `1` turns them on (`is_open` / `set_open` in
+`services/progression_legends.py`). Admins switch it under `/server manage` → **Skills** →
+XP & Progression → **Configure** → **Leaderboards: Frozen** → **Turn On Leaderboards**.
+
+While frozen:
+
+- **Top 100 Legends** is missing in `#xp-progression` (text and button), in My Progression (button and
+  own place) and in `#faq`. A button on an older message answers that the leaderboards are paused.
+- **Show Me on the Website** asks nobody new. Whoever agreed keeps **Hide Me from the Website**.
+- Staff see no **Leaderboard** / **Join Leaderboard**, and the board in `#leaderboard` (STAFF) lists nobody after its next refresh.
+- XP, levels, ranks and consents stay stored. The interface for website and app answers as before;
+  both decide themselves what they show.
+
+The texts change with the switch and at every bot start. **Self-Test** compares the posted
+XP guide with the switch (*Features* → *Leaderboards*).
 
 ## Top 100 Legends
 

@@ -228,7 +228,7 @@ class FeatureChannelTests(Storage):
             client = SimpleNamespace(intents=SimpleNamespace(message_content=readable))
             await selftest._features(client, self.server(), lambda *r: checks.append(selftest.Check(*r)), messages=True)
             states = {c.name: c.state for c in checks}
-            self.assertEqual(len(states), 6)
+            self.assertEqual(len(states), 7)
             self.assertEqual(states["Counting"], wanted)
             self.assertEqual(states["Monster Hunt"], "SKIP")
 
