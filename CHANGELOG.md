@@ -3,6 +3,13 @@
 ## [Unreleased]
 
 - **Monster Hunt: simpler adventures, throwing knives, more monsters** (owner 2026-12-30): trips take 1, 3, 6 or 12 hours, and every hour brings 2 XP, a 50% chance for a throwing knife and a 50% chance for a net. Knives replace potions: one more hit at once, no wait between throws. **Adventure** and **Bag** are separate buttons that explain themselves. 8 new monsters for the ranks F to C, which also appear a little more often. Potions become knives, hunters on the way keep their trip. Host-only, no **Apply Template**, no database migration.
+- **Event and streamer pages on the website** (owner 2026-12-28): `GET /public/v1/events` adds `minutes` and `repeat` (weekdays, time zone, last day), so visitors can add an event to their own calendar. `GET /public/v1/streamers` adds `events`: the public events of the next 14 days a streamer hosts or co-hosts, only for streamers who put their card on the website; **Card on Website** says so. Host-only, no role or channel change, no **Apply Template**, no database migration. See `docs/public-api.md`.
+
+## [1.0.0-beta.2-rc75] - 2026-12-30
+
+Skill upgrade Progression 0.8.0 → 0.8.1 on the RC74 image. Contains all of `develop`. Needs **Update Server** → **Apply Template** once, and right after the update `/server dev` → **Private Achievements** once per server. From this release on, backups older than 14 days are deleted for good.
+
+- **Announcement for RC75** as a reviewed bot post.
 - **Delete Member Data** (for the website's deletion page and Google Play): `/server manage` → **Members** → **Delete Member Data** (owner only) deletes everything stored about one Discord ID, also after the person has left: XP, achievements, events, tickets, applications, suggestions, cards and settings. A preview counts the records first; the deletion is all or nothing and checks every table afterwards. What stays is listed in `docs/MEMBER_DATA_DELETION.md`. Host-only, no database migration, no role change except rank roles of the deleted person.
 - **Backups end after 14 days**: the daily job now also deletes snapshots made before updates and goes by age, not only by number. Update rehearsals no longer leave copies of the database behind, and the next release removes the existing ones.
 - **Monster Hunt and deals for the app** (owner 2026-12-29): `GET /public/v1/me/hunt` shows the monster and `PUT /public/v1/me/hunt-hit` hits it, by the same rules as the button and `/hit`. `GET /public/v1/deals` lists running deals posted with `/deals`, without giveaways and Amazon.
@@ -18,7 +25,6 @@
 - **Past events for the website** (owner 2026-12-29): `GET /public/v1/past-events` lists the public event sessions of the last 60 days with title, game, date and number of sign-ups, never names. Cancelled, private and deleted events are missing. **Self-Test** shows how many there are. Host-only, no role or channel change, no **Apply Template**, no database migration. See `docs/public-api.md`.
 - **Staging comes back after a server restart** (found 2026-12-29): the Staging updater starts bot, translator and Staging website again if they were running, and finishes an update the restart interrupted. A container Docker cannot start any more is created again. Server tool only, nothing changes in the bot or on Production. The owner installs the new updater once (`deploy/staging/AUTO_DEPLOY.md`).
 - **Event voice is visible, entry only for players** (owner 2026-12-29): if an event has no fixed voice channel, its room now opens under **➕ Create Voice** instead of EVENTS. Everyone sees the room of a public event, only players and staff can enter; the channel status says to join the event first. Private events stay hidden. Host-only, no **Apply Template**, no database migration. Optional new bot right: **Set Voice Channel Status**.
-- **Event and streamer pages on the website** (owner 2026-12-28): `GET /public/v1/events` adds `minutes` and `repeat` (weekdays, time zone, last day), so visitors can add an event to their own calendar. `GET /public/v1/streamers` adds `events`: the public events of the next 14 days a streamer hosts or co-hosts, only for streamers who put their card on the website; **Card on Website** says so. Host-only, no role or channel change, no **Apply Template**, no database migration. See `docs/public-api.md`.
 
 ## [1.0.0-beta.2-rc74] - 2026-12-29
 
