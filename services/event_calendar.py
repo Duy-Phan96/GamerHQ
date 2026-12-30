@@ -100,6 +100,15 @@ class Session:
     recurring: bool
     official: bool = False
     languages: tuple = ()
+    minutes: int = 0
+    repeat: dict | None = None  # weekdays (0 is Monday), timezone and lastDate; None for one-time events
+
+
+def _repeat(config):
+    if config.get("kind") == "once":
+        return None
+    return {"weekdays": list(config.get("weekdays") or ()), "timezone": config.get("timezone"),
+            "lastDate": config.get("lastDate") or None}
 
 
 def sessions(snapshot, *, now=None, days=DAYS):
@@ -123,7 +132,8 @@ def sessions(snapshot, *, now=None, days=DAYS):
         result.append(Session(event["id"], str(config.get("name") or "")[:100], str(config.get("game") or "")[:100],
                               str(event.get("ownerId") or ""), row["startAt"], len(set(row.get("participants") or ())),
                               capacity if type(capacity) is int and capacity > 0 else 0,
-                              config.get("kind") != "once", event.get("official") is True))
+                              config.get("kind") != "once", event.get("official") is True,
+                              minutes=duration, repeat=_repeat(config)))
     return sorted(result, key=lambda item: (item.start_at, item.event_id))
 
 
