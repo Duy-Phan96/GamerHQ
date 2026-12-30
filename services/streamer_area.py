@@ -330,12 +330,14 @@ def _voice(guild, which):
     return found.mention if found else f'**{streamer_voice.CHANNELS[name]}**'
 
 
+FOLLOW_LINE = ('- ⭐ **Followers:** allow it under **Edit Settings** of your Streamer Card. Your followers get a private '
+               'message when you host or join a public event.\n')
 INVITE_LINE = '- 🔗 **Your own invite link** for your stream or bio.\n'
 
 
 def guide_text(guild):
     """What streamers get, how to start and, once possible, more reach (owner 2026-12-24)."""
-    from services import streamer_invites, streamer_reach
+    from services import contact_switch, streamer_invites, streamer_reach
     from services.welcome_post import link
     return (f'{GUIDE_HEADER}\n\n'
             'Good to have you here! GamerHQ connects you with players and other streamers. '
@@ -351,6 +353,7 @@ def guide_text(guild):
             'visible to every member.\n'
             f'- 🔊 **Streamer voice:** meet in {_voice(guild, "LOUNGE")} or open a room with {_voice(guild, "CREATE")}. '
             'Only streamers and staff can see them.\n'
+            + (FOLLOW_LINE if contact_switch.available(guild.id) else '')
             + (INVITE_LINE if streamer_invites.is_enabled(guild) else '') +
             '- 🤝 **Collab partners:** find streamers of a similar size for a joint project of 1 to 4 weeks.\n'
             f'- 💬 **A place to talk shop:** setup, tools and growth in {_at(guild, LOUNGE)}, only for streamers '
@@ -618,7 +621,16 @@ def next_event(member):
 
 
 def render_card(member, data):
-    return streamer_profile.render(member, data, event=next_event(member))
+    from services.member_follows import FollowButton, allowed
+    guild = getattr(member, 'guild', None)
+    follow = FollowButton(member.id, f'Follow on {guild.name}') if guild and allowed(guild.id, member.id) else None
+    return streamer_profile.render(member, data, event=next_event(member), follow=follow)
+
+
+def card_url(guild, user_id):
+    """Link to the posted Streamer Card, or None."""
+    target, message_id = channel(guild, 'streamer-cards'), (load_card(guild.id, user_id) or {}).get('message_id')
+    return f'https://discord.com/channels/{guild.id}/{target.id}/{message_id}' if target and message_id else None
 
 
 def _stamp(view):

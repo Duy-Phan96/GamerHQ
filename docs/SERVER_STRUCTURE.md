@@ -176,6 +176,8 @@ hierarchy. Staff, ranks, VIP and every other role keep their relative order abov
 - Per-game LFG ping roles (`🔔 … LFG`) are retired: the LFG system was removed in RC41,
   role sync no longer creates them and **Apply Template** deletes the old ones automatically (owner 2026-12-21; **Cleanup Roles** still offers them, together with
   unlinked roles named like an archived game).
+- Follower roles per streamer (`🔴 Streamer • Name`) are retired (owner 2026-12-30): nothing creates them, and **Apply Template**
+  deletes the old ones (`services/streamer_follower_roles.py`). A role with permissions is reported, not deleted.
 - **Full-width headings** (owner 2026-12-21, Staging check pending): the old `━━ Games ━━` pills flowed inline between the role pills. Divider names now carry longer `━` lines on both sides (`━━━━━━ 🎮 Games ━━━━…`), so each divider fills a profile row and starts a new line. Apply Template renames the old dividers.
 - Role icons need Boost level 2, so emojis stay in the role names.
 - Member cards read an allowlist, so dividers never appear there.

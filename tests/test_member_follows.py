@@ -78,6 +78,15 @@ class FollowTests(unittest.IsolatedAsyncioTestCase):
                                       session("shared", 1, 2), session("out", 1)], NOW + later)
         self.assertEqual(self.sent(), 0)
 
+    async def test_hosting_counts_like_joining_and_says_so(self):
+        hosted, assisted = {**event("a"), "ownerId": "1"}, event("b")
+        db.set_setting("event_cohosts:100:b", "[1]")
+        await self.cycle([], [], NOW)
+        for later in (30, 100):
+            await self.cycle([hosted, assisted], [session("a"), session("b", 1)], NOW + later)
+        self.assertEqual(sorted(call.args[0].splitlines()[0] for call in self.people[2].send.await_args_list),
+                         ["⭐ **M1** hosts **Event a** on GamerHQ.", "⭐ **M1** hosts **Event b** on GamerHQ."])
+
     async def test_waits_for_the_public_card_and_never_retries(self):
         await self.cycle([event("a")], [], NOW)
         ready, self.links = self.links, lambda *_: None
