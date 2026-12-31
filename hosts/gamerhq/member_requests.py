@@ -10,7 +10,7 @@ import logging
 
 from database import db
 from hosts.gamerhq.public_api import Refused, _iso
-from services import rank_perks, ticket_service as tickets
+from services import rank_perks, streamer_area, streamer_join, ticket_service as tickets
 from services.server_service import ServerMessageError
 
 log = logging.getLogger(__name__)
@@ -22,6 +22,7 @@ FIELDS = {
     "application": {"position": 40, "motivation": 250, "contribution": 250},
     "suggestion": {"title": 100, "idea": 1000, "reason": 1000},
     "game": {"name": 100},
+    "streamer": {"link": 200},
 }
 OPTIONAL = {"reason"}
 MULTILINE = {"text", "description", "motivation", "contribution", "idea", "reason"}
@@ -74,6 +75,23 @@ async def _suggest(guild, member, title, idea, reason=""):
     return {"saved": True, "pending": result == "processing"}
 
 
+async def _join_streamer(guild, member, link):
+    """Join as a Streamer: the role at once, the same step as in Discord."""
+    try:
+        link = streamer_area.validate_link(link)
+    except ValueError:
+        raise Refused(400, "invalid_link", "Use your Twitch, YouTube, Kick or TikTok channel link.") from None
+    try:
+        result = await streamer_join.join(guild, member, link)
+    except streamer_join.Removed:
+        raise Refused(409, "removed", "The team removed your Streamer role.") from None
+    except streamer_join.Paused:
+        raise Refused(409, "closed", "Joining as a streamer is paused.") from None
+    setup = streamer_area.channel(guild, streamer_area.SETUP)
+    return {"saved": True, "existing": result == streamer_join.ALREADY,
+            "url": f"https://discord.com/channels/{guild.id}/{setup.id}" if setup else None}
+
+
 def actions(bot):
     """The read action and the change, for ``member_api.add_routes``."""
 
@@ -99,6 +117,7 @@ def actions(bot):
         return {
             "eventRequests": tickets.event_request_role(guild) is not None,
             "applications": open_positions(guild),
+            "streamer": {"open": streamer_join.is_open(guild), "joined": streamer_area.is_streamer(member)},
             "tickets": [{"type": tickets.TICKET_TYPES.get(item["ticket_type"], "Request"), "subject": item["subject"],
                          "status": item["status"], "createdAt": _iso(item["created_at"]),
                          "url": _link(guild, member, item)} for item in own],
@@ -116,6 +135,8 @@ def actions(bot):
                 if known and known.get("selectable"):
                     raise Refused(409, "game_exists", "This game is already available.")
                 return await _suggest(guild, member, f"Game: {values['name']}"[:100], values["name"])
+            if kind == "streamer":
+                return await _join_streamer(guild, member, values["link"])
             if kind == "support":
                 item, created = await tickets.open_ticket(guild, member, values["subject"], values["text"])
             elif kind == "event":

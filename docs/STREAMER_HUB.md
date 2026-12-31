@@ -35,9 +35,12 @@ manages `#streamer-guide`.
 
 ### Flow
 
-1. **Join as a Streamer** on the applications board (HELP & FEEDBACK). Staff accept the
-   application; the existing reviewed flow grants the Streamer role. Setup binds the
-   role for this position automatically (`/applications configure` can change it).
+1. **Join as a Streamer** (owner 2026-12-31) in `#choose-your-roles` or `#applications`, or on the website: the member
+   adds the link to their Twitch, YouTube, Kick or TikTok channel and gets the Streamer role at once, without a
+   review. The link is already filled in on their Streamer Card. The team gets a message in `#staff-suggestions`
+   with **Remove Role**; after that the member cannot join again until the team presses **Allow Again**. Setup binds
+   the role automatically; `/applications configure` (Streamer) can change it and pauses joining. Applications sent
+   before this change are still decided in their ticket. Code: `services/streamer_join.py`, `cogs/streamer_join.py`.
 2. The streamer fills in the [Streamer Card](#streamer-card) in `#streamer-setup` (or with **Set up
    Streamer Card** in `#streamer-guide`) and presses **Request a Streamer Slot** (same form as Create an
    Event, titled *Request a Streamer Slot*: game, title, day/time/timezone, how

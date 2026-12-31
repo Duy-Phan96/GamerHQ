@@ -19,7 +19,7 @@ COPY = (
     'Bring events to life with live commentary, explain the action, highlight great plays '
     'and keep the audience engaged. Help build excitement and support fair, friendly competition.\n\n'
     '## 🎥 Join as a Streamer\n'
-    'Not a team job: you join as yourself. You bring the stream, we help with the rest: your own regular slot with '
+    'Not a team job: add your channel link and you get the Streamer role right away. You bring the stream, we help with the rest: your own regular slot with '
     'the community, clips of your best moments on our TikTok and YouTube if you want, help with content ideas, '
     'and streamers of a similar size to team up with, for longer projects too. Your channel stays yours.\n\n'
     "Interested? Choose a position below to check if applications are open. We'll review your "

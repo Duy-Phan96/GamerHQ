@@ -356,7 +356,15 @@ class TeamRecruitmentBoard(SafeView):
     @discord.ui.button(label='Join as a Streamer', style=discord.ButtonStyle.primary,
                        custom_id='gamerhq:recruitment:streamer', emoji='🎥')
     async def streamer(self, interaction, button):
-        await self.open(interaction, 'STREAMER_APPLICATION')
+        # Owner 2026-12-31: no application any more, the channel link gives the role at once.
+        from cogs.streamer_join import open_join
+        from services import team_recruitment_board as recruitment
+        try:
+            recruitment.source_binding(interaction.guild, interaction.message, interaction.channel_id,
+                                       'STREAMER_APPLICATION')
+        except (ValueError, PermissionError, tickets.ServerMessageError) as error:
+            return await interaction.response.send_message(f'⚠️ {error}', ephemeral=True)
+        await open_join(interaction)
 
 
 class TicketEntry(SafeView):

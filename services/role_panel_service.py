@@ -9,7 +9,8 @@ from services.onboarding_service import unique, set_read_only
 INTRO = ('# 👤 Profile Settings\n\nNeed to update something about your profile?\n\n'
          '**Update Profile** · answer a few questions about you. Your member card in #membercards updates automatically.\n'
          '**Preview member card** · see your card.\n'
-         '**Personal Details** · change the optional details you selected when joining GamerHQ.')
+         '**Personal Details** · change the optional details you selected when joining GamerHQ.\n'
+         '**Join as a Streamer** · add your channel link and get the Streamer role right away.')
 # Retain the surviving slots/IDs. Explicit Repair retires the former About You slot.
 SECTIONS = (
     ('gaming_content', '🎮 Gaming Setup', '## Choose your platforms\n\nSelect the platforms you usually play on.'),
