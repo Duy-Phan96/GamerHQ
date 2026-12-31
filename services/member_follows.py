@@ -21,7 +21,7 @@ import time
 import discord
 
 from database import db, tenants
-from services.contact_switch import available
+from services.contact_switch import available, followable
 
 log = logging.getLogger(__name__)
 CUSTOM_ID = "gamerhq:follow:"
@@ -138,6 +138,10 @@ class FollowButton(discord.ui.DynamicItem[discord.ui.Button], template=CUSTOM_ID
         guild, user = interaction.guild, interaction.user
         if guild is None or not isinstance(user, discord.Member) or user.bot:
             return await interaction.response.send_message("Use Follow on the server.", ephemeral=True)
+        if not followable(guild.id, guild.get_member(self.member_id)):
+            return await interaction.response.send_message(
+                f"<@{self.member_id}> can't be followed at the moment.", ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none())
         if user.id == self.member_id:
             from services.contact_settings import ContactSettingsView
             view = ContactSettingsView(guild.id, user.id)
@@ -244,8 +248,10 @@ async def sync(runtime, guild, *, now=None):
             continue
         try:
             member, follower = await guild.fetch_member(int(member_id)), await guild.fetch_member(int(who))
+            if not followable(guild.id, member):
+                continue  # no longer a streamer
             text, view = message(guild, member, public[event]["name"], public[event]["players"][member_id],
-                                 links[event], await card_link(guild, member.id) or streamer_card(guild, member.id),
+                                 links[event], streamer_card(guild, member.id) or await card_link(guild, member.id),
                                  hosts=member_id in public[event]["hosts"])
             await follower.send(text, view=view, allowed_mentions=discord.AllowedMentions.none())
         except (discord.NotFound, discord.Forbidden):

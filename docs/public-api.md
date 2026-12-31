@@ -225,7 +225,7 @@ A topic that is off on the server is missing; the list can be empty. **DM Remind
 [`me/events`](#member-events).
 
 ```json
-{"messages": [{"key": "new-events", "on": false}, {"key": "say-hi", "on": true}]}
+{"messages": [{"key": "new-events", "on": false}, {"key": "giveaways", "on": true}]}
 ```
 
 `PUT /public/v1/me/messages` with `{"key": "new-events", "on": true}` answers `{"saved": true}`.
@@ -233,8 +233,8 @@ A topic that is off on the server is missing; the list can be empty. **DM Remind
 | `key` | Meaning | Until the member chooses |
 | --- | --- | --- |
 | `new-events`, `giveaways`, `gaming-news`, `gaming-deals` | The bot writes privately about this topic ([details](MEMBER_MESSAGES.md)). `false` deletes the choice | off |
-| `say-hi` | **Say Hi** on the member card | on |
-| `let-follow` | **Let Members Follow Me**; `false` removes all followers | off |
+| `say-hi` | **Say Hi** on the member card. Frozen since 2026-12-30, never in the list | on |
+| `let-follow` | **Let Members Follow Me**, only listed for streamers; `false` removes all followers | off |
 
 An unknown key answers `400 invalid`, a switch the server does not offer `409 changed`. The website must say
 that gaming deals are advertising before the member switches them on.

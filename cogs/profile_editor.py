@@ -3,8 +3,7 @@
 Profile Settings board:
 - **Update Profile** opens the About Me form; submitting saves it and
   refreshes the member's card in #membercards. Nothing else to confirm.
-- **Preview member card** privately shows the member's current card with the
-  switches for Say Hi and Follow.
+- **Preview member card** privately shows the member's current card.
 Cards for all non-bot members are created and kept current by the Profile cog.
 """
 from __future__ import annotations
@@ -116,7 +115,7 @@ async def open_membercard(interaction):
         if not any(record[key] for key in LIMITS):
             text += "\nTip: press **Update Profile** to add a few lines about you."
         kwargs = {}
-        if contact_switch.available(guild.id):
+        if contact_switch.on_member_cards(guild.id):
             kwargs["view"] = ContactSettingsView(guild.id, member_id)
             text += "\n\n" + kwargs["view"].text()
         await _reply(interaction, text, embed=embed, **kwargs, allowed_mentions=directory.NO_MENTIONS)

@@ -4,7 +4,7 @@
 write to them. The bot sends nothing; Discord decides who may message whom.
 **Say Hi** has the bot send a short private message instead (``services/say_hi.py``).
 **Follow** (``services/member_follows.py``) appears only while the member allows it.
-Say Hi and Follow need the server-wide switch in ``services/contact_switch.py``.
+Say Hi and Follow are frozen here (owner 2026-12-30, ``services/contact_switch.py``).
 """
 import discord
 
@@ -18,10 +18,10 @@ def profile_url(member_id):
 def view(guild_id, member_id):
     result = discord.ui.View(timeout=None)
     result.add_item(discord.ui.Button(label="Message", emoji="💬", url=profile_url(member_id)))
-    if contact_switch.available(guild_id):
+    if contact_switch.on_member_cards(guild_id):
         result.add_item(say_hi.SayHiButton(member_id))
-    if member_follows.allowed(guild_id, member_id):
-        result.add_item(member_follows.FollowButton(member_id))
+        if member_follows.allowed(guild_id, member_id):
+            result.add_item(member_follows.FollowButton(member_id))
     if profile_thanks.enabled(guild_id):
         result.add_item(profile_thanks.ProfileThanksButton(member_id))
     return result
