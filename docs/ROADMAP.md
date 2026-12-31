@@ -94,7 +94,8 @@ with others, events/LFG, first game, boosting).
 - **Event length, repetition and streamer events for the website** (#964) and **follows end when a member leaves** (#965). Ready for the release.
 - **Translator**: only display name and picture (#969), search in the language list (#972). Staging check passed; the translator stays off in Production.
 - **No own role per streamer, Follow on the Streamer Card** (#970, #973). Staging check passed 2026-12-30; needs **Apply Template**.
-- **Say Hi and Follow frozen on normal member cards** (#975), **more hobbies and hobby text channels** (#978). Staging check open.
+- **Say Hi and Follow frozen on normal member cards** (#975). Staging check passed 2026-12-31, ready for the release; **Follow Streamers** stays off in Production.
+- **More hobbies and hobby text channels** (#978). Staging check open.
 
 Everything up to #961 is in RC75.
 
