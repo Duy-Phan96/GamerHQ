@@ -384,6 +384,52 @@ class AdventureTests(Base):
         buttons = {b.label: b.disabled for view in (cog.BagView, cog.AdventureView) for b in view(state, 7).children}
         self.assertEqual([label for label, off in buttons.items() if not off], ['Call Back'])
 
+    def test_history_shows_own_actions_and_the_last_monsters(self):
+        state = self.monster(hp=100)
+        self.assertIn('Nothing yet', hunt.history_text(state, 7))
+        state['bag']['7'] = {'knife': 1, 'net': 1}
+        hunt.strike(state, 7, 0, NOW)
+        hunt.throw_net(state, 7, NOW + 1)
+        state['monster']['hp'] = 1
+        hunt.throw_knife(state, 7, 0, NOW + 2)
+        hunt.depart(state, 7, 1, NOW + 3)
+        hunt.settle(state, NOW + 9999)
+        self.assertEqual([entry[1] for entry in state['log']['7']], ['trip', 'knife', 'net', 'hit'])
+        text = hunt.history_text(state, 7)
+        for part in ('Back from 1 hour', 'last hit', 'Net on **Lag Snail**', 'beaten by 1 hunter, you got **+10 XP**'):
+            self.assertIn(part, text)
+        self.assertIn('back', hunt.returned_text(state, 7))  # Reading History keeps the report.
+        other = hunt.history_text(state, 8)
+        self.assertIn('Nothing yet', other)
+        self.assertNotIn('you got', other)
+        hunt.appear(state, NOW + 9999)
+        self.assertEqual(len(state['past']), 1)  # A beaten monster is not counted again.
+        hunt.appear(state, state['monster']['until'])
+        self.assertIn('got away', hunt.history_text(state, 7))
+
+    def test_history_stays_small_and_forgets(self):
+        state = self.monster(hp=9999)
+        state['bag'] = {'7': {'knife': 30}, '8': {'knife': 1}}
+        hunt.throw_knife(state, 8, 0, NOW)
+        for second in range(30):
+            hunt.throw_knife(state, 7, 0, NOW + second)
+            hunt._monster_gone(state, NOW + second, beaten=True)
+        self.assertEqual((len(state['log']['7']), len(state['past'])), (hunt.HISTORY_ACTIONS, hunt.HISTORY_MONSTERS))
+        self.assertLess(len(hunt.history_text(state, 7)), 2000)
+        state['monster']['until'] = NOW + hunt.HISTORY_KEEP * 2
+        hunt.strike(state, 9, 0, NOW + hunt.HISTORY_KEEP + 100)
+        self.assertEqual(list(state['log']), ['9'])
+
+    def test_a_card_from_before_history_gets_the_button(self):
+        state = self.monster()
+        del state['log'], state['past']
+        hunt.save(self.guild, state)
+        state = hunt.load(self.guild)
+        self.assertTrue(state['monster']['stale'])
+        state['monster']['stale'] = False
+        hunt.save(self.guild, state)
+        self.assertFalse(hunt.load(self.guild)['monster']['stale'])
+
 
 class HitTests(Base):
     def interaction(self, member=7, channel=60):
@@ -411,7 +457,7 @@ class HitTests(Base):
         self.monster(hp=1)
         await cog.hit(self.interaction())
         self.assertEqual([(c['memberId'], c['units']) for c in self.runtime.calls], [(7, 2), (7, 10)])
-        self.assertEqual([b.label for b in self.channel.edits[0][1]['view'].children], ['Adventure', 'Bag'])
+        self.assertEqual([b.label for b in self.channel.edits[0][1]['view'].children], ['Adventure', 'Bag', 'History'])
 
     async def test_hit_from_the_app_leaves_the_adventure_report_for_discord(self):
         state = self.monster(hp=100)
@@ -458,6 +504,14 @@ class HitTests(Base):
         await self.press(cog.AdventureView(), 'Call Back')(back)  # The registered view after a restart.
         self.assertIn('on the way home', back.edit_original_response.await_args.kwargs['content'])
 
+    async def test_history_opens_privately(self):
+        self.monster()
+        await cog.hit(self.interaction())
+        opened = self.interaction()
+        await self.press(cog.HitView(), 'History')(opened)
+        self.assertTrue(opened.response.defer.await_args.kwargs['ephemeral'])
+        self.assertIn('**Lag Snail**', opened.edit_original_response.await_args.kwargs['content'])
+
     async def test_net_updates_the_card(self):
         state = self.monster()
         state['monster']['until'] = 4_000_000_000
@@ -492,6 +546,6 @@ class HitTests(Base):
         self.assertEqual([c['units'] for c in self.runtime.calls], [2, 10])
 
     async def test_buttons_survive_a_restart(self):
-        for view in (cog.HitView(), cog.HitView(False), cog.AdventureView(), cog.BagView()):
+        for view in (cog.HitView(), cog.HitView(False), cog.AdventureView(), cog.BagView(), cog.HistoryView()):
             self.assertTrue(view.is_persistent())
             self.assertFalse(any(b.disabled for b in view.children))

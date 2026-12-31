@@ -1,6 +1,7 @@
 """Private switches of a member: Say Hi messages and **Let members follow me**.
 
-Opened from **Preview member card** and from Say Hi or Follow on the own card.
+Opened from Follow on the own card; while member cards are not frozen also from
+**Preview member card** and Say Hi.
 """
 import logging
 
@@ -37,6 +38,8 @@ class ContactSettingsView(discord.ui.View):
     def __init__(self, guild_id, member_id):
         super().__init__(timeout=600)
         self.guild_id, self.member_id = guild_id, member_id
+        if not contact_switch.on_member_cards(guild_id):
+            self.remove_item(self.hi)
         self._labels()
 
     def _labels(self):
@@ -52,12 +55,14 @@ class ContactSettingsView(discord.ui.View):
             follow = f"**on** · {followers} follower{'' if followers == 1 else 's'}. Turning it off removes them."
         else:
             follow = "**off**"
-        return (f"{text}\n⭐ **Let members follow me:** {follow} Followers get a private message when you join or host a public event.")
+        text = f"{text}\n" if contact_switch.on_member_cards(self.guild_id) else ""
+        return (f"{text}⭐ **Let members follow me:** {follow} "
+                "Followers get a private message when you join or host a public event.")
 
     async def interaction_check(self, interaction):
         if contact_switch.available(self.guild_id):
             return True
-        await interaction.response.edit_message(content="Say Hi and Follow are not enabled on this server.", view=None)
+        await interaction.response.edit_message(content="This is not enabled on this server.", view=None)
         return False
 
     async def _show(self, interaction):
@@ -74,9 +79,11 @@ class ContactSettingsView(discord.ui.View):
         member_follows.set_allowed(self.guild_id, self.member_id,
                                    not member_follows.allowed(self.guild_id, self.member_id))
         await self._show(interaction)
+        from services import streamer_area
         from services.profile_directory_service import sync_card
-        try:
-            await sync_card(interaction.guild, self.member_id)  # shows or removes Follow on the card
+        try:  # shows or removes Follow
+            await sync_card(interaction.guild, self.member_id)
+            await streamer_area.refresh_cards(interaction.guild)
         except Exception as exc:
             log.warning("Card refresh after Follow switch pending guild=%s error=%s", self.guild_id, type(exc).__name__)
         try:

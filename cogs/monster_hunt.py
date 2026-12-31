@@ -1,4 +1,4 @@
-"""Hit, Adventure and Bag buttons, /hit and minute loop of #monster-hunt. The game lives in services/monster_hunt.py."""
+"""Hit, Adventure, Bag and History buttons, /hit and minute loop of #monster-hunt. The game lives in services/monster_hunt.py."""
 import asyncio
 import logging
 import time
@@ -41,6 +41,11 @@ class HitView(discord.ui.View):
     async def bag(self, interaction, _button):
         await open_screen(interaction, BagView)
 
+    @discord.ui.button(label='History', emoji='📜', style=discord.ButtonStyle.secondary,
+                       custom_id=monster_hunt.HISTORY_ID)
+    async def history(self, interaction, _button):
+        await open_screen(interaction, HistoryView)
+
 
 class Screen(discord.ui.View):
     """Buttons of a private screen; persistent, so an old screen survives a restart."""
@@ -78,6 +83,14 @@ class BagView(Screen):
                                            (monster_hunt.NET, 'Throw Net', '🕸️', _throw_net)):
             empty = state is not None and (member in state['away'] or not bag.get(item))
             self._add(label, emoji, f'use:{item}', empty, action)
+
+
+class HistoryView(Screen):
+    """Only text, no buttons."""
+    text = staticmethod(monster_hunt.history_text)
+
+    def __init__(self, _state=None, _member_id=0):
+        super().__init__()
 
 
 # What a button does: (state, member, rank step, now) → (a hit landed, note for the screen)

@@ -28,6 +28,9 @@ class SayHiTests(unittest.IsolatedAsyncioTestCase):
         path.start()
         self.addCleanup(path.stop)
         db.init_db()
+        thawed = patch.object(contact_switch, "MEMBER_CARDS", True)  # frozen since 2026-12-30, code kept
+        thawed.start()
+        self.addCleanup(thawed.stop)
         contact_switch.set_available(100, True)
         self.people = {i: person(i) for i in range(1, 9)}
         self.people[9] = person(9, bot=True)
