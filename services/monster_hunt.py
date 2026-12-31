@@ -9,7 +9,8 @@ takes its place. Nobody loses anything and nobody is pinged.
 Adventures (owner 2026-12-29, simpler since 2026-12-30): a member can send their hunter
 away for 1 to 12 hours. It cannot hit until it is back, but brings XP and, with an even
 chance for every full hour, a throwing knife (one more hit without a wait) and a net
-(the monster stays an hour longer).
+(the monster stays an hour longer). **History** (owner 2026-12-30) shows a member their own
+last actions and the last monsters.
 
 The Host keeps the game state in one setting per server and records the XP as units of
 the ``minigames`` source through ``progression.record-activity.v1``. All names and
@@ -37,6 +38,7 @@ HEADER = '# 🐲 Monster Hunt'
 HIT_ID = 'gamerhq:monster-hunt:hit'
 BAG_ID = 'gamerhq:monster-hunt:bag'
 ADVENTURE_ID = 'gamerhq:monster-hunt:adventure'
+HISTORY_ID = 'gamerhq:monster-hunt:history'
 COOLDOWN = 3600
 # Random break before the next monster; the beaten card counts down to it.
 BREAK_MINUTES = (10, 60)
@@ -68,6 +70,9 @@ TRIP_XP = 2  # per hour
 ITEM_CHANCE = 50  # percent, for each item and every full hour
 # The longest way home after calling the hunter back early (owner 2026-12-29).
 WAY_HOME = 1800
+# History: own actions per member, forgotten after a while, and the last monsters of the server.
+HISTORY_ACTIONS, HISTORY_MONSTERS = 10, 5
+HISTORY_KEEP = 30 * 86400
 
 
 @dataclass(frozen=True)
@@ -180,9 +185,11 @@ def load(guild):
 
     Per member: ``away`` [back at, hours] and after calling back the seconds it was gone,
     ``back`` [hours, XP, item counts, early] of a trip not shown yet,
-    ``bag`` item counts, ``used`` last use per item with a wait.
+    ``bag`` item counts, ``used`` last use per item with a wait,
+    ``log`` the last actions, newest first: [time, kind, details …].
+    ``past`` are the last monsters, newest first.
     """
-    state = dict(monster=None, next_at=0, hits={}, rewards=[], away={}, back={}, bag={}, used={})
+    state = dict(monster=None, next_at=0, hits={}, rewards=[], away={}, back={}, bag={}, used={}, log={}, past=[])
     try:
         stored = json.loads(db.get_setting(state_key(guild)) or '{}')
     except ValueError:
@@ -193,6 +200,8 @@ def load(guild):
         state['monster'] = None  # Removed from the game by an update.
     if isinstance(stored, dict) and 'strong' in stored:
         _potions_to_knives(state, stored['strong'])
+    if state['monster'] and 'log' not in stored:
+        state['monster']['stale'] = True  # A card from before History gets the button.
     return state
 
 
@@ -215,6 +224,18 @@ def save(guild, state):
     db.set_setting(state_key(guild), json.dumps(state))
 
 
+def _remember(state, member, at, kind, *details):
+    """One line for the member's History."""
+    state['log'] = {key: entries for key, entries in state['log'].items() if entries[0][0] + HISTORY_KEEP > at}
+    state['log'][member] = [[int(at), kind, *details], *state['log'].get(member, [])][:HISTORY_ACTIONS]
+
+
+def _monster_gone(state, at, *, beaten):
+    monster = state['monster']
+    entry = dict(key=monster['key'], at=int(at), beaten=beaten, hunters=list(monster['hunters']))
+    state['past'] = [entry, *state['past']][:HISTORY_MONSTERS]
+
+
 def alive(state):
     return bool(state['monster'] and state['monster']['hp'] > 0)
 
@@ -231,6 +252,8 @@ def escaped(state, now):
 def appear(state, now, rng=random):
     """Put a random monster into ``state``; never the same one twice in a row."""
     before = state['monster'] if escaped(state, now) else {}
+    if before:
+        _monster_gone(state, before['until'], beaten=False)
     rank = rng.choices(list(RANKS), weights=[item.chance for item in RANKS.values()])[0]
     last = state['monster']['key'] if state['monster'] else None
     chosen = rng.choice([m for m in MONSTERS if m.rank == rank and m.key != last])
@@ -270,8 +293,10 @@ def _land(state, member, step, now, rng, key, *, knife=False):
     monster['last'] = [[member, damage, knife], *monster['last']][:LAST_HITS]
     monster['stale'] = True
     state['rewards'].append(dict(key=key, xp=HIT_XP, at=now, members=[member]))
+    _remember(state, member, now, KNIFE if knife else HIT, monster['key'], damage, not monster['hp'])
     if monster['hp']:
         return HIT, damage
+    _monster_gone(state, now, beaten=True)
     state['next_at'] = now + rng.randint(BREAK_MINUTES[0] * 60, BREAK_MINUTES[1] * 60)
     rank = BY_KEY[monster['key']].rank
     state['rewards'].append(dict(key=f"{monster['at']}:{monster['key']}", xp=RANKS[rank].xp,
@@ -326,6 +351,7 @@ def settle(state, now, rng=random):
         for item, count in found.items():
             bag[item] = bag.get(item, 0) + count
         state['back'][member] = [hours, xp, found, bool(early)]
+        _remember(state, member, until, 'trip', hours, xp, found, bool(early))
         if xp:
             state['rewards'].append(dict(key=f'adventure:{until}', xp=xp, at=int(now), members=[member]))
     return bool(due) or shortened
@@ -368,6 +394,7 @@ def throw_net(state, member_id, now):
     state['used'][NET] = {**recent, member: now}
     monster = state['monster']
     monster.update(until=monster['until'] + NET_SECONDS, nets=monster.get('nets', 0) + 1, stale=True)
+    _remember(state, member, now, NET, monster['key'])
     return True, f"🕸️ **{BY_KEY[monster['key']].name}** stays 1 hour longer. It gets away <t:{monster['until']}:R>."
 
 
@@ -414,7 +441,8 @@ def intro_text():
         '• You can call it back early. The way home takes as long as it was gone, at most 30 minutes. '
         'It brings only the share of the trip it made.\n'
         '• Your items are in the **Bag**. 🔪 **Throwing Knife**: one more hit at once, as often as you have knives. '
-        '🕸️ **Net**: the monster stays 1 hour longer, once an hour.\n\n'
+        '🕸️ **Net**: the monster stays 1 hour longer, once an hour.\n'
+        '• **History** shows your last hits, adventures and items, and the last monsters.\n\n'
         '-# Chatting is welcome. The card comes back down when it gets buried.'
     )
 
@@ -488,8 +516,11 @@ def returned_text(state, member_id):
         return ''
     hours, xp, found, early = trip
     way = 'early' if early else f'from {hours_text(hours)} of adventure'
-    items = ' and '.join(_count(item, count) for item, count in found.items()) or 'no item this time'
-    return f'🏕️ Your hunter is back {way}: **+{xp} XP**, {items}.'
+    return f'🏕️ Your hunter is back {way}: **+{xp} XP**, {_found_text(found)}.'
+
+
+def _found_text(found):
+    return ' and '.join(_count(item, count) for item, count in found.items()) or 'no item this time'
 
 
 def _screen(state, member, title, note):
@@ -529,6 +560,44 @@ def bag_text(state, member_id, note=''):
               '-# The monster stays 1 hour longer, so there is more time to beat it. One net per hour.',
               '\n-# Send your hunter on an **Adventure** to find more.']
     return '\n'.join(parts)
+
+
+def _action_line(at, kind, *details):
+    if kind == 'trip':
+        hours, xp, found, early = details
+        way = 'Back early' if early else f'Back from {hours_text(hours)} of adventure'
+        return f'🏕️ <t:{at}:R> · {way}: **+{xp} XP**, {_found_text(found)}'
+    if details[0] not in BY_KEY:
+        return ''  # Removed from the game by an update.
+    name = BY_KEY[details[0]].name
+    if kind == NET:
+        return f'🕸️ <t:{at}:R> · Net on **{name}**: 1 hour longer'
+    _key, damage, beaten = details
+    return f"{'🔪' if kind == KNIFE else '🗡️'} <t:{at}:R> · **{name}**: **{damage}** damage{' 🏆 last hit' if beaten else ''}"
+
+
+def _past_line(entry, member):
+    details = BY_KEY.get(entry['key'])
+    if details is None:
+        return ''
+    count = len(entry['hunters'])
+    text = f"<t:{entry['at']}:R> · **{details.name}** (Rank {details.rank})"
+    if not entry['beaten']:
+        return f'💨 {text} got away'
+    own = f', you got **+{RANKS[details.rank].xp} XP**' if member in entry['hunters'] else ''
+    return f"🏆 {text} beaten by {count} hunter{'' if count == 1 else 's'}{own}"
+
+
+def history_text(state, member_id, note=''):
+    """The private History screen. It leaves the report of a finished trip for the other screens."""
+    member = str(member_id)
+    actions = [line for entry in state['log'].get(member, []) if (line := _action_line(*entry))]
+    past = [line for entry in state['past'] if (line := _past_line(entry, member))]
+    return '\n'.join([
+        '## 📜 History', *filter(None, [note]),
+        '**Your hunter**', *(actions or ['Nothing yet. Press **Hit** or send your hunter on an **Adventure**.']),
+        '\n**Last monsters**', *(past or ['None yet. The next one that falls or gets away shows up here.']),
+        f'\n-# Your last {HISTORY_ACTIONS} actions and the last {HISTORY_MONSTERS} monsters. Only you see this.'])
 
 
 # ---------------------------------------------------------------- Discord
