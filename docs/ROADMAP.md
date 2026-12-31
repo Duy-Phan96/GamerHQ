@@ -87,6 +87,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Looking for players in the game's channel** (owner 2026-12-30), [rules](public-api.md#looking-for-players-in-discord): the bot side is built, Staging check open. Visible once the website tells members about it and sends `discord`; `#guide` and `#faq` get a line then.
 - **Leaderboards frozen** (owner 2026-12-30), [details](#top-100-legends). Staging check passed 2026-12-30, ready for the release.
 
 Event length, repetition and streamer events for the website (#964). Everything up to #961 is in RC75.
@@ -525,7 +526,7 @@ First update (owner 2026-12-23), live since 2026-12-24 with bot RC59:
 4. **Personal start page**: next events, invitations and progress at a glance after signing in.
 
 Later (owner 2026-12-23, "with time"): show *looking for players now* in more places. The start
-page and the game pages already do; open is a place in Discord, for example the game's channel.
+page and the game pages already do; the game's channel in Discord is [in develop](#in-develop-next-release).
 
 Also live since 2026-12-24 (website only, no bot change):
 
