@@ -82,6 +82,8 @@ GAMERHQ_PUBLIC_API_CLIENT_ID = os.getenv("GAMERHQ_PUBLIC_API_CLIENT_ID", "").str
 GAMERHQ_PUBLIC_API_MEMBER_WRITES = os.getenv("GAMERHQ_PUBLIC_API_MEMBER_WRITES", "false").lower() == "true"
 # Private messages of the bot link to the page where members switch them off.
 GAMERHQ_WEBSITE_URL = os.getenv("GAMERHQ_WEBSITE_URL", "").strip().rstrip("/") or "https://gamerhq.app"
+# Messages on the phone about searches for players: Google service account key as base64. Empty: off.
+FCM_SERVICE_ACCOUNT = os.getenv("GAMERHQ_FCM_SERVICE_ACCOUNT", "").strip()
 # Optional host encryption key for per-Skill secrets. When unset, the
 # secrets.skill capability is unavailable and Skills requiring it fail closed.
 GAMERHQ_SKILL_SECRET_KEY = os.getenv("GAMERHQ_SKILL_SECRET_KEY", "").strip()
