@@ -40,11 +40,14 @@ RECOMMENDED_FEATURE_PERMISSIONS = {
     'Discord server events (event list)': ('manage_events',),
     # Owner wish 2026-12-29: the locked event voice says how to get in.
     'Event voice hint (channel status)': ('set_voice_channel_status',),
+    # Owner choice 2026-12-31: only the bot may ping a game role. bot.py blocks every other role or @everyone ping.
+    'Looking for players (ping the game role)': ('mention_everyone',),
 }
 RECOMMENDED_INSTALL = tuple(dict.fromkeys(flag for required in RECOMMENDED_FEATURE_PERMISSIONS.values()
                                           for flag in required if flag not in CORE_INSTALL))
 
 LABELS = {
+    'mention_everyone': 'Mention @everyone, @here, and All Roles',
     'view_channel': 'View Channel', 'read_message_history': 'Read Message History',
     'send_messages': 'Send Messages', 'pin_messages': 'Pin Messages',
     'embed_links': 'Embed Links', 'attach_files': 'Attach Files', 'manage_channels': 'Manage Channels',

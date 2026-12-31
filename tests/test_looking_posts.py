@@ -278,3 +278,14 @@ def test_staging_journey_posts_and_cleans_up(world):
     with pytest.raises(journeys.NotPossible):
         run()  # the channel rests for 15 minutes
     json.dumps(posts.load(world.guild.id))
+
+
+def test_the_bot_pings_roles_only_where_a_message_names_them():
+    from bot import GamerHQBot
+
+    default = GamerHQBot()._connection.allowed_mentions
+    assert (default.everyone, default.roles) == (False, False)
+    role = SimpleNamespace(id=900)
+    merged = default.merge(discord.AllowedMentions(everyone=False, users=False, roles=[role]))
+    sent = merged.to_dict()
+    assert (sent["parse"], sent["roles"]) == ([], [900])

@@ -13,7 +13,7 @@ from database import member_profiles as store
 from hosts.gamerhq import public_api
 from hosts.gamerhq.public_api import Refused, _iso
 from services import profile_directory_service as directory
-from services import looking_now, looking_posts, progression_ranks, website_consent
+from services import looking_alerts, looking_now, looking_posts, progression_ranks, website_consent
 from services.role_service import ROLE_GROUPS
 
 log = logging.getLogger(__name__)
@@ -89,7 +89,7 @@ class Cards:
                            "discord": looking_posts.channel(guild, game) is not None}
                           for game in db.get_selector_games()
                           if int(game["role_id"]) in held],
-                "looking": self._own_search(guild, member), "cards": await self.all(guild)}
+                "looking": self._own_search(guild, member), "alerts": looking_alerts.available(), "cards": await self.all(guild)}
 
     @staticmethod
     def _own_search(guild, member):
@@ -127,7 +127,7 @@ class Cards:
 
         ``discord`` is optional: only a website that says so first also shows it in the game's channel.
         ``informed`` is optional too: the app told the member that others with the game get a message.
-        It needs a visible card; nothing is sent yet.
+        It needs a visible card.
         """
         if (not isinstance(body, dict) or set(body) - {"discord", "informed"} != {"game", "hours"}
                 or not all(isinstance(body.get(name, False), bool) for name in ("discord", "informed"))):
@@ -147,4 +147,17 @@ class Cards:
                                  and not website_consent.given(website_consent.CARD_HIDDEN, member)):
                 raise Refused(409, "no_card", "Show your member card first.")
             looking_now.start(member, game["id"], body["hours"], discord=body.get("discord", False))
+            if informed:
+                looking_alerts.started(member, game, looking_now.current(guild)[member.id][1], str(card["message_id"]))
         self.expires = 0.0
+
+    async def alerts(self, _guild, member, body):
+        """Register or remove one phone for messages about searches."""
+        if (not isinstance(body, dict) or set(body) != {"token", "on", "language", "platform"}
+                or not isinstance(body["on"], bool) or body["platform"] not in looking_alerts.PLATFORMS
+                or not all(isinstance(body[name], str) for name in ("token", "language"))
+                or not 0 < len(body["token"]) <= looking_alerts.MAX_TOKEN or not body["token"].isascii()):
+            raise Refused(400, "invalid", "This change is not valid.")
+        if body["on"] and not looking_alerts.available():
+            raise Refused(409, "not_offered", "Messages on the phone are not offered here.")
+        looking_alerts.register(member, body["token"], body["on"], body["language"])

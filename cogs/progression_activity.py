@@ -11,7 +11,7 @@ from database import db
 from services.tenant_routing import tenant_cycle
 from services.progression_voice import VoiceWindowTracker
 from services import (
-    contact_settings, game_vote, looking_now, member_messages, private_achievements, progression_dailies,
+    contact_settings, game_vote, looking_alerts, looking_now, member_messages, private_achievements, progression_dailies,
     progression_fun, progression_games, progression_ranks, website_consent,
 )
 
@@ -569,6 +569,7 @@ class ProgressionActivity(commands.Cog):
     async def on_raw_member_remove(self, payload):
         website_consent.forget(payload.guild_id, payload.user.id)
         looking_now.stop(payload.guild_id, payload.user.id)
+        looking_alerts.forget(payload.guild_id, payload.user.id)
         game_vote.forget(payload.guild_id, payload.user.id)
         member_messages.forget(payload.guild_id, payload.user.id)
         contact_settings.forget(payload.guild_id, payload.user.id)
