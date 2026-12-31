@@ -103,6 +103,9 @@ An example of the current managed layout, with decorative channel prefixes omitt
 ├─ membercards
 ├─ discussions (forum)
 ├─ hobbies (forum)
+├─ pets
+├─ food
+├─ memes-and-clips
 └─ bot-commands
 
 🏆 EVENTS

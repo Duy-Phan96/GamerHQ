@@ -83,7 +83,7 @@ async def _scan(guild, bot=None, *, messages=True):
         'start-here': ['welcome','rules','announcements','guide'],
         'set-up-your-profile': ['choose-your-games','choose-your-roles','xp-progression'],
         'games': [],
-        'community': ['general','gaming-chat','introductions','membercards','bot-commands'],
+        'community': ['general','gaming-chat','introductions','membercards','pets','food','memes-and-clips','bot-commands'],
         'events': ['public-events','create-event','tournaments','giveaways'],
         'help-feedback': ['faq','need-support','suggestions'],
     }
@@ -115,7 +115,7 @@ async def _scan(guild, bot=None, *, messages=True):
                 add(name,'MANUAL_REVIEW','Existing channel needs review. Open /server reconcile to review matches; nothing has changed.'); continue
             channels[name]=channel
             if not channel:
-                add(name,'REPAIRABLE' if name in {'guide','suggestions','bot-commands','gaming-chat','welcome','newbies','create-event','public-events','membercards','xp-progression'} else 'MANUAL_REVIEW','Expected channel is missing.'); continue
+                add(name,'REPAIRABLE' if name in {'guide','suggestions','bot-commands','gaming-chat','welcome','newbies','create-event','public-events','membercards','xp-progression','pets','food','memes-and-clips'} else 'MANUAL_REVIEW','Expected channel is missing.'); continue
             if not db.get_setting(f'managed_channel:{guild.id}:{name}') and name not in {'welcome', 'newbies', 'rules', 'announcements', 'general', 'introductions'}:
                 add(f'{name} mapping', 'RECONCILE', 'Existing channel needs linking. Run /server reconcile; no duplicate will be created.')
             default_parent = categories[0] if len(categories) == 1 else channel.category

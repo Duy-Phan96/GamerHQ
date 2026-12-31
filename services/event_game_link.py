@@ -42,7 +42,8 @@ def game_for_role(role_id):
 
 
 # Choices for events without one library game (owner 2026-12-24). Plain text: no game role, no game channel.
-GENERAL_CHOICES = ("Other Games", "Party & Chill")
+# "Board Game Arena" (owner 2026-12-30): board game nights in the browser; the card links to its website.
+GENERAL_CHOICES = ("Other Games", "Party & Chill", "Board Game Arena")
 
 
 def _norm(value):

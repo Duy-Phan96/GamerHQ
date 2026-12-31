@@ -20,9 +20,14 @@ TAGS = {
         ("Movies & TV", "🎬"), ("Anime & Manga", "🍥"), ("Music", "🎵"),
         ("Tech & Coding", "💻"), ("Sports & Fitness", "🏋️"), ("Food & Cooking", "🍳"),
         ("Travel", "✈️"), ("Books", "📚"), ("Art & Creativity", "🎨"),
-        ("Photography", "📷"), ("Other", "🌍"),
+        ("Photography", "📷"), ("Board Games", "🎲"), ("Pets", "🐾"), ("Memes & Clips", "😂"),
+        ("Other", "🌍"),
     ),
 }
+# Tags added after the forums were created. Apply Template adds them to an existing forum
+# once; a tag staff deletes afterwards does not come back. Existing tags keep their IDs.
+NEW_TAGS = {"hobbies": ("Board Games", "Pets", "Memes & Clips")}
+TAG_LIMIT = 20  # Discord's limit per forum
 
 
 def creation_options(name):
@@ -83,9 +88,10 @@ WELCOME = {
                     "**Game Night Vote** · choose the game for the next game night.\n\n"
                     "Be respectful, search before posting, no spam or unauthorized promotion."),
     "hobbies": ("👋 Welcome to Hobbies", "Other",
-                "Share what you enjoy besides gaming: movies, anime, music, sports, food, travel and more.\n"
+                "Share what you enjoy besides gaming: movies, anime, music, sports, board games, pets, travel and more.\n"
                 "1. Press **New Post** and pick the matching hobby tag.\n"
-                "2. React with 👍 to posts you like.\n\n"
+                "2. React with 👍 to posts you like.\n"
+                "3. Just a quick picture? Use #pets, #food or #memes-and-clips.\n\n"
                 "**Choose My Hobbies** · show your hobbies as roles on your profile.\n"
                 "**Posts for My Hobbies** · see the active posts that match them.\n"
                 "**Topic Idea** · get a question to start a post with.\n\n"
@@ -200,11 +206,49 @@ def _fingerprint(guild, name):
     return f"{db.get_setting(welcome_key(guild, name))}:{digest}"
 
 
+def _tags_key(guild, name):
+    return f"forum_new_tags:{guild.id}:{name}"
+
+
+def missing_new_tags(guild, name, forum):
+    """Default tags this forum has not been offered yet, in template order."""
+    from database import db
+    offered = set((db.get_setting(_tags_key(guild, name)) or "").split("|"))
+    present = {tag.name.casefold() for tag in forum.available_tags}
+    return [(label, emoji) for label, emoji in TAGS[name]
+            if label in NEW_TAGS.get(name, ()) and label not in offered and label.casefold() not in present]
+
+
+async def ensure_new_tags(guild, name, forum, changed, failed):
+    """Add new default tags in front of "Other"; every existing tag is sent back unchanged."""
+    from database import db
+    new = missing_new_tags(guild, name, forum)
+    if new:
+        tags = list(forum.available_tags)
+        if len(tags) + len(new) > TAG_LIMIT:
+            failed.append(f"[FORUM] #{name} has no room for the tags {', '.join(label for label, _ in new)}; "
+                          f"Discord allows {TAG_LIMIT}. Delete unused tags, then run Apply Template again.")
+            return forum
+        at = next((i for i, tag in enumerate(tags) if tag.name.casefold() == "other"), len(tags))
+        tags[at:at] = [discord.ForumTag(name=label, emoji=emoji) for label, emoji in new]
+        try:
+            forum = await forum.edit(available_tags=tags, reason="GamerHQ forum tags") or forum
+        except discord.HTTPException:
+            failed.append(f"[FORUM] New tags in #{name} could not be added; check Manage Channels.")
+            return forum
+        changed.append(f"[FORUM] Added tags in #{name}: {', '.join(label for label, _ in new)}")
+    if NEW_TAGS.get(name):
+        db.set_setting(_tags_key(guild, name), "|".join(NEW_TAGS[name]))
+    return forum
+
+
 def pending(guild):
     """Read-only preview: forums whose welcome post lacks the current text and buttons."""
     from database import db
     from services import game_vote_post
-    return [f"[FORUM] Update the pinned welcome post with buttons in #{name}" for name in TAGS
+    tags = [f"[FORUM] Add tags in #{name}: {', '.join(label for label, _ in new)}" for name in NEW_TAGS
+            if (forum := managed_forum(guild, name)) is not None and (new := missing_new_tags(guild, name, forum))]
+    return tags + [f"[FORUM] Update the pinned welcome post with buttons in #{name}" for name in TAGS
             if managed_forum(guild, name) is not None
             and db.get_setting(_posted_key(guild, name)) != _fingerprint(guild, name)] + game_vote_post.pending(guild)
 
@@ -217,6 +261,7 @@ async def ensure_starters(guild, changed, failed):
         forum = managed_forum(guild, name)
         if forum is None:
             continue
+        forum = await ensure_new_tags(guild, name, forum, changed, failed)
         await ensure_starter(guild, name, forum, changed, failed)
         try:
             message, edited = await update_starter(guild, name, forum, WELCOME[name][2], VIEWS[name]())
