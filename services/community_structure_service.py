@@ -134,6 +134,7 @@ def guide_text(guild):
     common questions in #faq. Update this text in the same PR as any feature
     change it mentions. Discord allows 2,000 characters: channel mentions stay
     without bold (Discord highlights them anyway) to leave room for text.
+    The Translate button shows data/translations/<language>/guide.md: change those too.
     """
     from services.support_service import guide_reference
     from services.ticket_service import guide_reference as ticket_reference
@@ -185,6 +186,11 @@ def guide_text(guild):
     )
 
 
+def guide_view():
+    from cogs.text_translations import TranslateView
+    return TranslateView('guide')
+
+
 async def refresh_guide(guild):
     """Startup: keep an already posted main guide current (never posts a new one)."""
     if not db.get_setting(f'central_guide:{guild.id}'):
@@ -194,7 +200,7 @@ async def refresh_guide(guild):
         if guide is None:
             return None
         return await upsert_fixed_message(guide, setting_key=f'central_guide:{guild.id}', content=guide_text(guild),
-            pin=True, recover_match=lambda m: (m.content or '').startswith('# 📘 GamerHQ Guide'))
+            view=guide_view(), pin=True, recover_match=lambda m: (m.content or '').startswith('# 📘 GamerHQ Guide'))
     except Exception:
         return None
 
@@ -239,7 +245,7 @@ async def refresh_boards(guild):
     from cogs.suggestions import refresh_entry
     guide = core_channel(guild, 'guide')
     if guide:
-        await upsert_fixed_message(guide, setting_key=f'central_guide:{guild.id}', content=guide_text(guild), pin=True,
+        await upsert_fixed_message(guide, setting_key=f'central_guide:{guild.id}', content=guide_text(guild), view=guide_view(), pin=True,
             recover_match=lambda m: (m.content or '').startswith('# 📘 GamerHQ Guide'))
     suggestions = core_channel(guild, 'suggestions')
     if suggestions:

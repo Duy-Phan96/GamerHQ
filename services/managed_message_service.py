@@ -24,6 +24,7 @@ ACTIONS = {
     'START_ONBOARDING': ('Get Started', 'gamerhq:onboarding:start'),
     'ELECTRICITY_REQUEST': ('⚡ Compare Electricity Tariffs', 'gamerhq:offers:electricity'),
     'HOUSEHOLD_CHECK_REQUEST': ('Legacy household request', 'gamerhq:offers:household-check'),
+    'TRANSLATE_GUIDE': ('Translate', 'gamerhq:texts:translate:guide'),
     'CREATE_SUPPORT_TICKET': ('Create Support Ticket', 'gamerhq:tickets:create'),
     'EVENT_REQUEST': ('Suggest an Event', 'gamerhq:tickets:event-request'),
     'SUBMIT_SUGGESTION': ('Submit Suggestion', 'gamerhq:suggestions:submit'),
@@ -179,7 +180,7 @@ def specs(guild):
                            ('instant_gaming', 'Gaming Deals'), ('pixverse', 'AI News')]:
         action = 'ELECTRICITY_REQUEST' if section == 'household' else None
         result[message_key(guild, section)] = (label, f'managed_channel:{guild.id}:{section_channel(section)}', ([action, 'HOUSEHOLD_CHECK_REQUEST'] if section == 'household' else [action]) if action else [])
-    for key, name, label, action in [('central_guide', 'guide', 'Guide', None),
+    for key, name, label, action in [('central_guide', 'guide', 'Guide', 'TRANSLATE_GUIDE'),
                                     ('suggestions_entry', 'suggestions', 'Suggestions', 'SUBMIT_SUGGESTION'),
                                     ('ticket_entry', 'need-support', 'Need Support', 'CREATE_SUPPORT_TICKET'),
                                     ('community_events', 'community-events', 'Community Events', 'CREATE_EVENT')]:
@@ -369,6 +370,9 @@ def render(buttons, *, preview=False, guild=None):
             if action in RECRUITMENT_ACTIONS:
                 from cogs.tickets import TeamRecruitmentBoard
                 source = TeamRecruitmentBoard()
+            if action == 'TRANSLATE_GUIDE':
+                from cogs.text_translations import TranslateView
+                source = TranslateView('guide')
             if action == 'MANAGE_VOICE':
                 from cogs.voice_controls import VoiceManageEntry
                 source = VoiceManageEntry()
@@ -644,7 +648,8 @@ async def save(guild, user, draft, *, reset=False, confirmed=False, content_only
         updated['buttons'] = copy.deepcopy(state['buttons'] if content_only else
                                            state['default_buttons'] if reset else draft['buttons'])
         validate(guild, key, updated['content'], updated['buttons'])
-        view = None if content_only or key == rules.key(guild) else render(updated['buttons'], guild=guild)
+        view = (None if content_only else rules.view() if key == rules.key(guild)
+                else render(updated['buttons'], guild=guild))
         if notification_repair or compact_selector_repair:
             updated['default_buttons'] = copy.deepcopy(updated['buttons'])
         if compact_selector_repair and key == 'choose_games_message_id':

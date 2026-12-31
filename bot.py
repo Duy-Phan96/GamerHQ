@@ -261,6 +261,7 @@ class GamerHQBot(commands.Bot):
         await self.load_extension("cogs.server_changes")
         await self.load_extension("cogs.owner_changelog")
         await self.load_extension("cogs.gocdkeys")
+        await self.load_extension("cogs.text_translations")
         await self.load_extension("cogs.roles")
         await self.load_extension("cogs.profile")
         await self.load_extension("cogs.progression_activity")
