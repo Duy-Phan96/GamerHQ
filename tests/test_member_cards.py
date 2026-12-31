@@ -111,6 +111,19 @@ class MemberCardTests(unittest.IsolatedAsyncioTestCase):
         await self.put("looking", {"game": None, "hours": None})
         self.assertEqual(looking_now.current(self.guild), {})
 
+    async def test_own_search_is_readable_and_an_informed_one_needs_a_visible_card(self):
+        self.member.roles.extend(self.other.roles)
+        body = {"game": str(self.game["id"]), "hours": 1, "informed": True}
+        await self.put("card", {"visible": False})
+        self.assertEqual((await self.put("looking", body, 409))["code"], "no_card")
+        self.assertIsNone((await self.get())["looking"])
+        await self.put("looking", {**body, "informed": 1}, 400)
+        await self.put("looking", {**body, "informed": False})
+        own = (await self.get())["looking"]
+        self.assertEqual((own["id"], own["game"], own["discord"]), (body["game"], "Example Game", False))
+        await self.put("card", {"visible": True})
+        await self.put("looking", body)
+
     async def test_members_who_left_or_rejoined_are_missing(self):
         self.other.joined_at = datetime(2026, 12, 20, tzinfo=timezone.utc)
         self.assertEqual([card["id"] for card in (await self.get())["cards"]], ["7001"])

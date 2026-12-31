@@ -89,7 +89,15 @@ class Cards:
                            "discord": looking_posts.channel(guild, game) is not None}
                           for game in db.get_selector_games()
                           if int(game["role_id"]) in held],
-                "cards": await self.all(guild)}
+                "looking": self._own_search(guild, member), "cards": await self.all(guild)}
+
+    @staticmethod
+    def _own_search(guild, member):
+        """The running search of this member, also without a visible card."""
+        game_id, until = looking_now.current(guild).get(member.id, (None, 0))
+        game = next((game for game in db.get_selector_games() if game["id"] == game_id), None)
+        return {"id": str(game_id), "game": game["name"], "until": _iso(until),
+                "discord": looking_posts.shows(guild, game_id, member.id)} if game else None
 
     async def read_one(self, guild, _member, card_id):
         card = next((card for card in await self.all(guild) if card["id"] == card_id), None)
@@ -118,9 +126,11 @@ class Cards:
         """Start or stop looking for players in one of the member's own games.
 
         ``discord`` is optional: only a website that says so first also shows it in the game's channel.
+        ``informed`` is optional too: the app told the member that others with the game get a message.
+        It needs a visible card; nothing is sent yet.
         """
-        if (not isinstance(body, dict) or set(body) - {"discord"} != {"game", "hours"}
-                or not isinstance(body.get("discord", False), bool)):
+        if (not isinstance(body, dict) or set(body) - {"discord", "informed"} != {"game", "hours"}
+                or not all(isinstance(body.get(name, False), bool) for name in ("discord", "informed"))):
             raise Refused(400, "invalid", "This change is not valid.")
         if body["game"] is None:
             looking_now.stop(guild.id, member.id)
@@ -132,5 +142,9 @@ class Cards:
                          if str(game["id"]) == body["game"] and int(game["role_id"]) in held), None)
             if game is None:
                 raise ValueError("The member does not have this game.")
+            informed, card = body.get("informed", False), store.get(guild.id, member.id)
+            if informed and not (card and card["state"] == "published" and _current(guild, card)
+                                 and not website_consent.given(website_consent.CARD_HIDDEN, member)):
+                raise Refused(409, "no_card", "Show your member card first.")
             looking_now.start(member, game["id"], body["hours"], discord=body.get("discord", False))
         self.expires = 0.0

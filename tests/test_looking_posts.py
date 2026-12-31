@@ -113,6 +113,7 @@ def test_post_appears_once_and_disappears_when_the_time_is_over(world):
     look(world, world.member(71))
     for _ in range(3):
         world.sync()
+    assert posts.shows(world.guild, world.game, 71) and not posts.shows(world.guild, world.game, 72)
     message, = world.channel.sent.values()
     assert f"<@71> until <t:{world.clock.now + HOUR}:t>" in world.channel.text and world.channel.edits == []
     assert message.view.children[0].url.endswith("/me/members")

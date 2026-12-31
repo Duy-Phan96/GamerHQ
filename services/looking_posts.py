@@ -48,6 +48,12 @@ def _save(guild_id, state):
     db.set_setting(_key(guild_id), json.dumps(state))
 
 
+def shows(guild, game_id, member_id):
+    """Whether the card in the game's channel names this member right now."""
+    entry = load(guild.id).get(str(game_id)) or {}
+    return bool(entry.get("message")) and any(row[0] == member_id for row in entry["shown"])
+
+
 def channel(guild, game):
     """The game's channel if the bot can post there."""
     found = guild.get_channel(int(game["channel_id"])) if game.get("channel_id") else None

@@ -442,10 +442,10 @@ level and achievements. Members without a posted card, or who hid theirs, are mi
 
 | Route | Answer or body |
 | --- | --- |
-| `GET /public/v1/me/members` | `{"visible", "own", "games", "cards": [{"id", "name", "rank", "games", "platforms", "lookingFor", "now"}]}`; `own` is the ID of the member's own card or `null`, `games` the own games with ID (`{"id", "name", "discord"}`, `discord` says whether the bot can post in that game's channel), `now` is `{"game", "until"}` while that member is looking for players |
+| `GET /public/v1/me/members` | `{"visible", "own", "games", "looking", "cards": [{"id", "name", "rank", "games", "platforms", "lookingFor", "now"}]}`; `own` is the ID of the member's own card or `null`, `games` the own games with ID (`{"id", "name", "discord"}`, `discord` says whether the bot can post in that game's channel), `looking` the member's own running search or `null` (`{"id", "game", "until", "discord"}`, `discord` says whether the card in the game's channel names them right now, up to a minute after the start), `now` is `{"game", "until"}` while that member is looking for players |
 | `GET /public/v1/me/members/{id}` | One card, also with `about`, `interests`, `since`, `level`, `achievements` and `url` (the card in Discord). `404 gone` if it is no longer there |
 | `PUT /public/v1/me/card` | `{"visible": false}` hides the own card on the website, takes the member off the leaderboard for members and hides their name in the Top 100 Legends, at once. The card in Discord stays |
-| `PUT /public/v1/me/looking` | `{"game": "12", "hours": 2}` lists the member as looking for players in one of their own games for 1, 2 or 4 hours; `{"game": null, "hours": null}` ends it. Optional `"discord": true` also shows the search in the game's channel, [see below](#looking-for-players-in-discord) |
+| `PUT /public/v1/me/looking` | `{"game": "12", "hours": 2}` lists the member as looking for players in one of their own games for 1, 2 or 4 hours; `{"game": null, "hours": null}` ends it. Optional `"discord": true` also shows the search in the game's channel, [see below](#looking-for-players-in-discord). Optional `"informed": true` (for the app) says the member read that others with the game may get a message on their phone; it needs a visible member card, otherwise `409 no_card`. Such messages are not built in yet |
 
 A card is named by its Discord message, never by the member's ID. The list is cached for 30 seconds.
 
