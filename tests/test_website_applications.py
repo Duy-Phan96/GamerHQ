@@ -75,7 +75,7 @@ class WebsiteApplicationTests(unittest.IsolatedAsyncioTestCase):
         tickets.check_private(channel)
         self.assertIsNone(channel.overwrites_for(self.a).view_channel)
         self.assertEqual(await self.call("GET"), (200, {"applications": [
-            {"position": KIND, "label": "Streamer", "question": tickets.TEAM_APPLICATIONS[KIND][1]}]}))
+            {"position": KIND, "label": "Streamer", "question": tickets.TEAM_APPLICATIONS[KIND][1]}], "streamer": {"open": True}}))
 
     async def test_email_application_arrives_once_with_one_ping_and_only_there(self):
         channel = await self.on()

@@ -319,7 +319,8 @@ Part of the member switch (`hosts/gamerhq/open_applications.py`), but off until 
 `/applications website`. Until then both routes answer `404 off`: show only the way through Discord.
 Members keep using `me/requests` and get their private chat.
 
-`GET /public/v1/applications`: `{"applications": [{"position", "label", "question"}]}`, open positions only,
+`GET /public/v1/applications`: `{"applications": [{"position", "label", "question"}], "streamer": {"open"}}`. `streamer.open`
+says whether members can join as a streamer (after sign-in, through `me/requests`). `applications` has open positions only,
 the same form as in `me/requests`.
 
 `PUT /public/v1/applications` with `{"position", "motivation", "contribution", "email"}`, all text; `email`
