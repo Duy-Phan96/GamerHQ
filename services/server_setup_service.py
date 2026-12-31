@@ -56,6 +56,10 @@ SERVER_BLUEPRINT: tuple[CategorySpec, ...] = (
             ChannelSpec("📇・membercards"),
             ChannelSpec("💭・discussions", "forum"),
             ChannelSpec("🌍・hobbies", "forum"),
+            # Owner 2026-12-29: quick pictures. See services/hobby_channels.py.
+            ChannelSpec("🐾・pets"),
+            ChannelSpec("🍕・food"),
+            ChannelSpec("😂・memes-and-clips"),
             ChannelSpec("🤖・bot-commands"),
         ),
     ),

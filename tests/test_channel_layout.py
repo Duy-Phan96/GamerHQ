@@ -188,6 +188,31 @@ class LayoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(category.position, 99)
         self.assertEqual(layout.pending_new(self.guild, 'minigames', '🎲 MINIGAMES'), [])
 
+    async def test_new_channels_are_placed_once_below_the_hobbies_forum(self):
+        await self.apply()
+        community = self.categories['community']
+        def add(label, key):
+            channel = self.guild.add_channel(label, community)
+            channel.position = max(c.position for c in self.guild.text_channels) + 1
+            db.set_setting(f'managed_channel:1:{key}', channel.id)
+            return channel
+        add('🌍・hobbies', 'hobbies')
+        add('🤖・extra', 'extra')
+        order = lambda: [c.name for c in sorted((c for c in self.guild.text_channels if c.category is community),
+                                                key=lambda c: c.position)]
+        old = order()
+        names = ('pets', 'food', 'memes-and-clips')
+        for name in names:
+            add(name, name)
+        changed, failed = [], []
+        await layout.place_channels(self.guild, 'hobby-channels', names, changed, failed, actor_id=7)
+        self.assertEqual((failed, len(changed)), ([], 1))
+        at = old.index('🌍・hobbies') + 1
+        self.assertEqual(order(), [*old[:at], *names, *old[at:]])
+        self.assertTrue(layout.placed(self.guild, 'hobby-channels'))
+        await layout.place_channels(self.guild, 'hobby-channels', names, changed, failed, actor_id=7)
+        self.assertEqual(len(changed), 1)
+
 
 class NameTests(unittest.TestCase):
     def test_old_and_new_names_are_the_same_resource(self):
