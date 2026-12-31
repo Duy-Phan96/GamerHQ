@@ -12,6 +12,9 @@ chance for every full hour, a throwing knife (one more hit without a wait) and a
 (the monster stays an hour longer). **History** (owner 2026-12-30) shows a member their own
 last actions and the last monsters.
 
+Rank perks (owner 2026-12-31, services/rank_perks.py): from Gold two hits per hour, from
+Platinum **Call Boss** once a week: a monster of rank C or B that everyone can fight.
+
 The Host keeps the game state in one setting per server and records the XP as units of
 the ``minigames`` source through ``progression.record-activity.v1``. All names and
 pictures are our own (``tools/monster_cards.py``).
@@ -39,6 +42,7 @@ HIT_ID = 'gamerhq:monster-hunt:hit'
 BAG_ID = 'gamerhq:monster-hunt:bag'
 ADVENTURE_ID = 'gamerhq:monster-hunt:adventure'
 HISTORY_ID = 'gamerhq:monster-hunt:history'
+BOSS_ID = 'gamerhq:monster-hunt:boss'
 COOLDOWN = 3600
 # Random break before the next monster; the beaten card counts down to it.
 BREAK_MINUTES = (10, 60)
@@ -58,6 +62,10 @@ KEEP_REWARDS = 7 * 86400
 PICTURES = Path(__file__).resolve().parents[1] / 'data' / 'monsters'
 
 HIT, DEFEATED, RESTING, NO_MONSTER, AWAY = 'hit', 'defeated', 'resting', 'no-monster', 'away'
+
+# Call Boss: once a week per member, one waiting boss at a time.
+BOSS_RANKS = ('C', 'B')
+BOSS_COOLDOWN = 7 * 86400
 
 KNIFE, NET = 'knife', 'net'
 NET_COOLDOWN = 3600  # per member; knives have none (owner 2026-12-30)
@@ -188,8 +196,11 @@ def load(guild):
     ``bag`` item counts, ``used`` last use per item with a wait,
     ``log`` the last actions, newest first: [time, kind, details …].
     ``past`` are the last monsters, newest first.
+    ``earlier`` is the hit before the last one, for members with two hits per hour.
+    ``boss`` is the member whose called boss comes next, ``bosses`` the last call per member.
     """
-    state = dict(monster=None, next_at=0, hits={}, rewards=[], away={}, back={}, bag={}, used={}, log={}, past=[])
+    state = dict(monster=None, next_at=0, hits={}, rewards=[], away={}, back={}, bag={}, used={}, log={}, past=[],
+                 earlier={}, boss='', bosses={})
     try:
         stored = json.loads(db.get_setting(state_key(guild)) or '{}')
     except ValueError:
@@ -200,8 +211,8 @@ def load(guild):
         state['monster'] = None  # Removed from the game by an update.
     if isinstance(stored, dict) and 'strong' in stored:
         _potions_to_knives(state, stored['strong'])
-    if state['monster'] and 'log' not in stored:
-        state['monster']['stale'] = True  # A card from before History gets the button.
+    if state['monster'] and 'bosses' not in stored:
+        state['monster']['stale'] = True  # An older card gets the Call Boss button.
     return state
 
 
@@ -254,7 +265,9 @@ def appear(state, now, rng=random):
     before = state['monster'] if escaped(state, now) else {}
     if before:
         _monster_gone(state, before['until'], beaten=False)
-    rank = rng.choices(list(RANKS), weights=[item.chance for item in RANKS.values()])[0]
+    caller, state['boss'] = state['boss'], ''
+    ranks = BOSS_RANKS if caller else tuple(RANKS)
+    rank = rng.choices(ranks, weights=[RANKS[item].chance for item in ranks])[0]
     last = state['monster']['key'] if state['monster'] else None
     chosen = rng.choice([m for m in MONSTERS if m.rank == rank and m.key != last])
     health = rng.randint(*RANKS[rank].health)
@@ -262,7 +275,25 @@ def appear(state, now, rng=random):
                             message=0, posted=0, stale=False, until=int(now) + stay(rng),
                             # The card of a monster that got away goes once the new one is posted.
                             fled=before.get('key', ''), old_card=before.get('message') or before.get('old_card', 0))
+    if caller:
+        state['monster']['caller'] = caller
     return chosen
+
+
+def call_boss(state, member_id, now):
+    """A boss for everyone. Returns (called, text for the member)."""
+    member, now = str(member_id), int(now)
+    ready = state['bosses'].get(member, 0) + BOSS_COOLDOWN
+    if ready > now:
+        return False, f'📯 You already called a boss this week. The next call is ready <t:{ready}:R>.'
+    if state['boss']:
+        return False, '📯 Another boss is already on its way. Try again when it is here.'
+    state['bosses'] = {key: at for key, at in state['bosses'].items() if at + BOSS_COOLDOWN > now}
+    state['bosses'][member], state['boss'] = now, member
+    if alive(state) and not escaped(state, now):
+        return True, '📯 Your boss heard you! It comes as soon as the current monster is gone.'
+    state['next_at'] = now
+    return True, '📯 Your boss heard you! It arrives within a minute.'
 
 
 def damage_range(step):
@@ -270,19 +301,31 @@ def damage_range(step):
     return BASE_DAMAGE[0] + step, BASE_DAMAGE[1] + step
 
 
-def strike(state, member_id, step, now, rng=random):
+def ready_at(state, member_id, now, per_hour=1):
+    """When the member can hit again; not later than ``now`` means at once."""
+    member = str(member_id)
+    ready = state['hits'].get(member, 0) + COOLDOWN
+    return state['earlier'].get(member, 0) + COOLDOWN if per_hour > 1 and ready > now else ready
+
+
+def strike(state, member_id, step, now, rng=random, per_hour=1):
     """One hit by a member. Returns (result, damage or time of the next hit)."""
     if str(member_id) in state['away']:
         return AWAY, state['away'][str(member_id)][0]
     if not alive(state) or escaped(state, now):
         return NO_MONSTER, state['next_at']
     member, now = str(member_id), int(now)
-    ready = state['hits'].get(member, 0) + COOLDOWN
+    ready = ready_at(state, member, now, per_hour)
     if ready > now:
         return RESTING, ready
-    state['hits'] = {key: at for key, at in state['hits'].items() if at + COOLDOWN > now}
+    for times in ('hits', 'earlier'):
+        state[times] = {key: at for key, at in state[times].items() if at + COOLDOWN > now}
+    before = state['hits'].get(member)
+    if before:
+        state['earlier'][member] = before
     state['hits'][member] = now
-    return _land(state, member, step, now, rng, f'hit:{now}')
+    # Two hits in the same second are two rewards.
+    return _land(state, member, step, now, rng, f'hit:{now}' + (':2' if before == now else ''))
 
 
 def _land(state, member, step, now, rng, key, *, knife=False):
@@ -297,7 +340,7 @@ def _land(state, member, step, now, rng, key, *, knife=False):
     if monster['hp']:
         return HIT, damage
     _monster_gone(state, now, beaten=True)
-    state['next_at'] = now + rng.randint(BREAK_MINUTES[0] * 60, BREAK_MINUTES[1] * 60)
+    state['next_at'] = now if state['boss'] else now + rng.randint(BREAK_MINUTES[0] * 60, BREAK_MINUTES[1] * 60)
     rank = BY_KEY[monster['key']].rank
     state['rewards'].append(dict(key=f"{monster['at']}:{monster['key']}", xp=RANKS[rank].xp,
                                  at=now, members=list(monster['hunters']),
@@ -425,7 +468,7 @@ def intro_text():
         f'{HEADER}\n'
         'Monsters show up here at random times. Beat them together!\n\n'
         '**How it works**\n'
-        '• Press **Hit** on the card or use `/hit` in this channel, once **every hour**.\n'
+        '• Press **Hit** on the card or use `/hit` in this channel, once **every hour**, **twice from Gold**.\n'
         f'• Your damage is random: **{BASE_DAMAGE[0]}–{BASE_DAMAGE[1]}** as Bronze, 1 more with every rank '
         '(Silver 2–7, Gold 3–8 and so on).\n'
         f'• Every hit gives **{HIT_XP} XP**. When the monster falls, **everyone who hit it** gets the same XP on top. '
@@ -433,7 +476,8 @@ def intro_text():
         '• A monster stays for 2 to 3 hours; the card counts down. If nobody beats it in time, it gets away without XP '
         'and a new one takes its place.\n'
         f'• Soon after a win, a new one appears. Monsters go from rank **F** ({low} XP) to **SSS** ({high} XP); '
-        'the stronger, the rarer.\n\n'
+        'the stronger, the rarer.\n'
+        '• 📯 **Call Boss** (from Platinum, once a week): a monster of rank C or B comes next, for everyone.\n\n'
         '**Adventures**\n'
         f'• Press **Adventure** to send your hunter away for {hours} hours. It cannot hit until it is back.\n'
         f'• Every hour brings **{TRIP_XP} XP**, a **{ITEM_CHANCE}%** chance for a knife and '
@@ -460,6 +504,8 @@ def card(state):
     if alive(state):
         text = (f"*{details.line}*\n\n{health_bar(monster['hp'], monster['max'])}\n"
                 f"❤️ **{monster['hp']}** / {monster['max']} HP")
+        if monster.get('caller'):
+            text += f"\n📯 Boss called by <@{monster['caller']}>"
         if monster.get('until'):
             text += f"\n⏳ Gets away <t:{monster['until']}:R>"
         if monster.get('nets'):
@@ -473,7 +519,7 @@ def card(state):
             embed.add_field(name='Last hits', inline=False, value='\n'.join(
                 f"🗡️ <@{member}> **{damage}**{' 🔪' if any(knife) else ''}"
                 for member, damage, *knife in monster['last']))
-        embed.set_footer(text='Press Hit or use /hit, once every hour.')
+        embed.set_footer(text='Press Hit or use /hit, once every hour (twice from Gold).')
     else:
         rows = [f'<@{member}> · {damage} damage' for member, damage in hunters[:10]]
         if len(hunters) > 10:
@@ -486,8 +532,8 @@ def card(state):
     return embed
 
 
-def result_text(state, result, value):
-    """The private answer to one hit."""
+def result_text(state, result, value, next_hit=0):
+    """The private answer to one hit; ``next_hit`` 0 means another one is ready now."""
     if result == NO_MONSTER:
         return '🌿 No monster is here right now. The next one appears soon.'
     if result == AWAY:
@@ -496,8 +542,8 @@ def result_text(state, result, value):
         return f'⏳ You need a short rest. Your next hit is ready <t:{value}:R>.'
     if result == DEFEATED:
         return landed_text(state, result, value)
-    ready = max(state['hits'].values(), default=0) + COOLDOWN
-    return f'{landed_text(state, result, value)}\nYour next hit is ready <t:{ready}:R>.'
+    more = f'Your next hit is ready <t:{next_hit}:R>.' if next_hit else 'You have another hit right now.'
+    return f'{landed_text(state, result, value)}\n{more}'
 
 
 def landed_text(state, result, value, icon='🗡️'):

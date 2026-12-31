@@ -51,6 +51,7 @@ class OfficialTeamEntry(EventView):
 def _member_problem(member):
     """Why this account cannot organize official events, or None. The Skill decides; this only explains."""
     from cogs.event_manager import is_event_manager
+    from services import rank_perks
     from services.streamer_area import role_id
     if getattr(member, "bot", False):
         return "Bots cannot organize events."
@@ -59,8 +60,9 @@ def _member_problem(member):
         return "This player is not on the server."
     streamer = role_id(member.guild)
     if not (permissions.administrator or member.id == getattr(member.guild, "owner_id", None)
-            or is_event_manager(member) or any(role.id == streamer for role in getattr(member, "roles", ()))):
-        return "This player needs the Event Manager or Streamer role, or administrator permissions."
+            or is_event_manager(member) or any(role.id == streamer for role in getattr(member, "roles", ()))
+            or rank_perks.event_limit(member)):
+        return "This player needs the rank Silver, the Event Manager or Streamer role, or administrator permissions."
     return None
 
 
@@ -108,7 +110,7 @@ class OrganizerPicker(EventView):
         self.add_item(select)
 
     def content(self):
-        return "# Assign Organizer\nChoose a streamer, Event Manager or administrator who is already an event member. No membership or role is granted."
+        return "# Assign Organizer\nChoose a member from Silver, a streamer, Event Manager or administrator who is already an event member. No membership or role is granted."
 
 
 class OrganizerConfirm(EventView):

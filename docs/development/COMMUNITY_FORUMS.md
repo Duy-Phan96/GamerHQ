@@ -72,7 +72,7 @@ Owner wish 2026-12-22: buttons like the streamer guide in `#streamer-lounge`. Co
 | Forum | Button | Result (always private) |
 | --- | --- | --- |
 | `#discussions` | **Topic Idea** | A question to start a post with, plus the matching tag |
-| `#discussions` | **Suggest an Event** | The existing event suggestion form |
+| `#discussions` | **Create an Event** | The existing event request form |
 | `#discussions` | **Submit Suggestion** | The existing server suggestion form |
 | `#discussions` | **Game Night Vote** | Choose a game, see [below](#game-night-vote-2026-12-24) |
 | `#hobbies` | **Choose My Hobbies** | The existing hobby roles, only that group |

@@ -936,6 +936,8 @@ def info_text(config, *, say_thanks=True, leaderboards=False):
     if ladder:
         parts += ['', '## 🏅 Ranks'] + [f'• **{_safe(name, 40)}** · {levels}'
                                        for name, levels in progression_ranks.ladder_rows(ladder)]
+        parts += ['🎁 **Perks:** Silver host your own event · Gold 2 events, 2 monster hits per hour · '
+                  'Platinum 3 events, call a boss · Diamond your own monster · Master own card colour and title.']
         parts += ['-# You climb from IV up to I. The member list shows your rank, your profile also the step.']
         if leaderboards:
             top = progression_ranks.ladder_rows(ladder)[-1]

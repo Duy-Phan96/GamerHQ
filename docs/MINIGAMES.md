@@ -34,7 +34,7 @@ Members count up together, one number per message, as far as they get. There is 
 
 Owner idea 2026-12-24: monster cards appear, members beat them together and get XP.
 
-- One monster at a time. **Hit** on the card or `/hit` in the channel, once **every hour** per member. The rest also counts for the next monster. (Owner 2026-12-25; before that 2 hours.)
+- One monster at a time. **Hit** on the card or `/hit` in the channel, once **every hour** per member, **twice from Gold** (owner 2026-12-31). The rest also counts for the next monster. (Owner 2026-12-25; before that 2 hours.)
 - Every hit gives **2 XP** at once (owner 2026-12-29).
 - When it falls, **everyone who hit it gets the same XP** on top (owner 2026-12-24), no matter how much damage. The next monster appears after a random break of 10–60 minutes.
 - Damage is random and grows by 1 per rank: Bronze 1–6, Silver 2–7, Gold 3–8, Platinum 4–9, Diamond 5–10, Master 6–11, Grandmaster 7–12, Legend 8–13. It follows the rank role; without one it is 1–6.
@@ -53,6 +53,14 @@ Owner idea 2026-12-24: monster cards appear, members beat them together and get 
 | S | 3 % | 170–210 | 130 | Bluescreen Kraken, Server Titan, Midnight Reaper, Subscription Vampire |
 | SS | 2 % | 240–280 | 200 | Zero Day Dragon, Packet Leviathan, Error Sphinx, Legacy Mammoth |
 | SSS | 1 % | 330–400 | 300 | The Last Update, Infinity Loop, The Unpatched One |
+
+### Call Boss
+
+Owner 2026-12-31. From **Platinum**, once in 7 days per member: **Call Boss** on the card makes the next monster one of rank C or B. Everyone can hit it, the card names who called it. It comes at once when the current monster has fallen or left; one boss waits at a time. Below Platinum the button explains the perk.
+
+### Own monster
+
+From **Diamond**: `#xp-progression` → **Rank Perks** → **Design a Monster** (name, look, one line), one per member. It arrives in `#staff-suggestions` as *Monster design: …*. The team draws it with `tools/monster_cards.py` and adds it to `MONSTERS`. The game never shows the member's name. After **Decline** the member can send a new one.
 
 ### Adventures, knives and nets
 
@@ -140,7 +148,7 @@ yet, and Apply Template shows a hint. Deleting the channel ends the game.
 
 ## Privacy
 
-Monster Hunt stores one setting per server: the current monster with the IDs and damage of its hunters, the time of each member's last hit, per member ID the running adventure, the bag, the last use of each item, the last 10 actions (up to 30 days), the last 5 monsters with the IDs of their hunters, and XP not delivered yet with the member ID of the last hit.
+Monster Hunt stores one setting per server: the current monster with the IDs and damage of its hunters, the time of each member's last two hits, who called a boss and when, per member ID the running adventure, the bag, the last use of each item, the last 10 actions (up to 30 days), the last 5 monsters with the IDs of their hunters, and XP not delivered yet with the member ID of the last hit.
 
 Coin & Dice stores only the message IDs of its rules and of the thread *Shared Results*. The last 2,000 rolls (member, result, time) stay in memory only, for sharing.
 

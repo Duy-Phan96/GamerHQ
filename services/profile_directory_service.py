@@ -10,7 +10,7 @@ from weakref import WeakValueDictionary
 import discord
 
 from database import db, member_profiles as store, tenants
-from services import member_card_buttons
+from services import card_style, member_card_buttons
 from services.member_profile_service import project_public_gaming
 from services.profile_directory_policy import CARD_LINE, MARKER_PREFIX, check_candidate, verify_read_only
 from services.server_service import ServerMessageError
@@ -100,6 +100,7 @@ def render(member, record):
     # the same name looked doubled, and the username is not wanted). It opens
     # the Discord profile and never pings in an embed.
     embed = discord.Embed(description=f"<@{member.id}>\n{CARD_LINE}")
+    card_style.apply(embed, member)
     avatar = member.display_avatar.url
     if avatar:
         embed.set_thumbnail(url=str(avatar))

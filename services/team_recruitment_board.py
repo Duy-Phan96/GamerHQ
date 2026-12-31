@@ -18,9 +18,10 @@ COPY = (
     '**🎙️ Commentator / Caster**\n'
     'Bring events to life with live commentary, explain the action, highlight great plays '
     'and keep the audience engaged. Help build excitement and support fair, friendly competition.\n\n'
-    '**🎥 Streamer**\n'
-    'Stream on Twitch, YouTube, Kick or TikTok? Get your own regular slot to play with the community, '
-    'a Streamer Card every member can see, and collab partners of a similar size. Your channel stays yours.\n\n'
+    '## 🎥 Join as a Streamer\n'
+    'Not a team job: you join as yourself. You bring the stream, we help with the rest: your own regular slot with '
+    'the community, clips of your best moments on our TikTok and YouTube if you want, help with content ideas, '
+    'and streamers of a similar size to team up with, for longer projects too. Your channel stays yours.\n\n'
     "Interested? Choose a position below to check if applications are open. We'll review your "
     'application privately and get back to you. Your answers are visible to existing authorized '
     'support staff. Do not share sensitive information.'
@@ -29,7 +30,7 @@ ACTIONS = {
     'APPLY_MODERATOR': ('Apply as Moderator', 'gamerhq:recruitment:moderator'),
     'APPLY_EVENT_MANAGER': ('Apply as Event Manager', 'gamerhq:recruitment:event-manager'),
     'APPLY_COMMENTATOR': ('Apply as Commentator', 'gamerhq:recruitment:commentator'),
-    'APPLY_STREAMER': ('Apply as Streamer', 'gamerhq:recruitment:streamer'),
+    'APPLY_STREAMER': ('Join as a Streamer', 'gamerhq:recruitment:streamer'),
 }
 KINDS = {
     'MODERATOR_APPLICATION': 'APPLY_MODERATOR',
@@ -43,7 +44,7 @@ STREAMER_EMOJI = '🎥'
 
 
 def upgrade_defaults(guild):
-    """Offer Apply as Streamer through the normal Reset to Default (owner feedback 2026-12-20).
+    """Offer Join as a Streamer through the normal Reset to Default (owner feedback 2026-12-20).
 
     Boards registered before the Streamer role keep their stored defaults. Only the
     database defaults are upgraded; the live message changes when the owner confirms a reset.
@@ -54,10 +55,11 @@ def upgrade_defaults(guild):
         return False
     defaults = state.get('default_buttons') or []
     old = state.get('default_content') or ''
-    if ([b.get('target') for b in defaults] == list(ACTIONS) and old != COPY
+    labels = [{**b, 'label': ACTIONS[b['target']][0]} if b.get('target') in ACTIONS else b for b in defaults]
+    if ([b.get('target') for b in defaults] == list(ACTIONS) and (old != COPY or labels != defaults)
             and old.startswith(COPY.split('\n', 1)[0] + '\n')):
-        # Same buttons, newer text (owner 2026-12-24: streamers see their benefits).
-        state['default_content'] = COPY
+        # Same buttons, newer text or names (owner 2026-12-31: "Join as a Streamer", not "Apply").
+        state['default_content'], state['default_buttons'] = COPY, labels
         state['version'] = state.get('version', 0) + 1
         managed.store(state)
         return True
@@ -69,6 +71,26 @@ def upgrade_defaults(guild):
     state['version'] = state.get('version', 0) + 1
     managed.store(state)
     return True
+
+
+async def refresh(guild):
+    """Startup: bring an existing, not customized board to the current text and button names."""
+    from services import managed_message_service as managed
+    upgrade_defaults(guild)
+    async with managed.lock(key(guild)):
+        state = managed.load(key(guild))
+        if (not state or any(state.get(flag) for flag in ('customized', 'pending', 'retired'))
+                or (state['content'], state['buttons']) == (state['default_content'], state['default_buttons'])):
+            return False
+        message = await managed.inspect(guild, state)
+        updated = {**state, 'content': state['default_content'], 'buttons': state['default_buttons'],
+                   'version': state['version'] + 1, 'pending': True}
+        managed.validate(guild, state['key'], updated['content'], updated['buttons'])
+        managed.store(updated)  # Intent first, like an edit in Managed Messages.
+        await message.edit(content=updated['content'], view=managed.render(updated['buttons'], guild=guild),
+                           allowed_mentions=discord.AllowedMentions.none())
+        managed.store({**updated, 'pending': False, 'content_hash': managed.digest(updated['content'])})
+        return True
 
 
 def key(guild):

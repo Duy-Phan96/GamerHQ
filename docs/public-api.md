@@ -190,6 +190,8 @@ Not included: giveaways, Amazon deals (left out for now) and posts of other bots
 `category` is one of `Games`, `Anime`, `Headsets`, `Mouse & Keyboard`, `Controllers`, `Monitors`, `PC Parts`. `price` is the
 price when the deal was posted and `null` for imported links; `discount` is in percent. A deal disappears after `endsAt`,
 without an end 14 days after `postedAt`, and when its post is deleted in Discord while the bot is running.
+Deals staff marked 18+ (`adults_only`), and deals posted before that mark existed, are never in the answer (owner 2026-12-31: the app is rated 12).
+There is no field or parameter for them, so nothing has to be filtered. They stay visible in Discord.
 **Every place that shows `url` must label it** with `Anzeige · Ad` and the sentence about the commission ([PARTNERS.md](PARTNERS.md)).
 
 ### Member profile
@@ -293,7 +295,7 @@ that are open (`applications`), and whether event ideas are possible (`eventRequ
 | `kind` | `fields` | Same as in Discord |
 | --- | --- | --- |
 | `support` | `subject`, `text` | Create Support Ticket, with the text as its first message |
-| `event` | `title`, `game`, `schedule`, `rhythm`, `description` | Suggest an Event |
+| `event` | `title`, `game`, `schedule`, `rhythm`, `description` | Create an Event |
 | `application` | `position`, `motivation`, `contribution` | Apply as … |
 | `suggestion` | `title`, `idea`, `reason` (can be empty) | Submit Suggestion |
 | `game` | `name` | Suggest Game |
@@ -362,13 +364,14 @@ the app share one function. All times are Unix seconds.
     "health": 9, "maxHealth": 15, "reward": 10, "hunters": 2,
     "lastHits": [{"name": "Nova", "damage": 4, "isMe": false}], "leavesAt": 1798405200
   },
-  "nextAt": null, "readyAt": 1798401600, "awayUntil": null,
+  "nextAt": null, "readyAt": 1798401600, "hitsPerHour": 1, "awayUntil": null,
   "url": "https://discord.com/channels/…"
 }
 ```
 
 A beaten monster stays with `health` 0 until `nextAt`. `monster` is `null` for up to a minute between two monsters.
-`readyAt` is the member's next hit, `null` when they can hit now. `awayUntil` is set while their hunter is on an adventure;
+`readyAt` is the member's next hit, `null` when they can hit now. `hitsPerHour` is 1, or 2 from the rank Gold: after a
+first hit `readyAt` can still be `null`, so always follow `readyAt` and never count an hour yourself. `awayUntil` is set while their hunter is on an adventure;
 adventures, knives and nets are used in Discord only. `name` is `null` for members who hid their card or left. The picture
 is `data/monsters/<key>.webp` in this repository.
 

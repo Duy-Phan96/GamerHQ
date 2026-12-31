@@ -118,7 +118,7 @@ def event_request_role(guild):
 def entry_text(guild):
     if event_request_role(guild) is None:
         return ENTRY_TEXT
-    return ENTRY_TEXT + '\n\nHave an idea for a regular game night or stream? Suggest an Event and the event team sets it up with you.'
+    return ENTRY_TEXT + '\n\nHave an idea for a regular game night or stream? Press Create an Event and plan it with the event team.'
 
 
 def event_request_reviewer(guild, member, item):
@@ -240,11 +240,17 @@ def requested_weekdays(schedule):
     return [day for day, names in enumerate(_WEEKDAYS) if re.search(rf'\b(?:{names})\b', schedule, re.I)]
 
 
-def event_request_payload(game, schedule, rhythm, description, level, streamer=False):
+# What kind of event a member wants (owner 2026-12-31); chosen before the form opens.
+EVENT_KINDS = {'Game Night': '🎮', 'Tournament': '🏆', 'Challenge': '🎯', 'Beginner Session': '🌱',
+               'Party & Social': '🎉', 'Watch Party': '🍿', 'Something Else': '✨'}
+
+
+def event_request_payload(game, schedule, rhythm, description, level, streamer=False, kind=None, host=False):
     """Compact bounded request, stored in the existing description column.
 
     ``streamer`` is only stored when true, so requests saved before the
-    Streamer Hub slot flow keep their exact encoding.
+    Streamer Hub slot flow keep their exact encoding. The same goes for ``kind``
+    and ``host`` (a member from Silver, who hosts the event after the review).
     """
     values = {}
     for key, raw, maximum in (('game', game, 70), ('schedule', schedule, 100),
@@ -258,6 +264,12 @@ def event_request_payload(game, schedule, rhythm, description, level, streamer=F
     values['level'] = level if type(level) is int and level >= 0 else None
     if streamer is True:
         values['streamer'] = True
+    if kind is not None:
+        if kind not in EVENT_KINDS:
+            raise ValueError('Choose what kind of event it is.')
+        values['kind'] = kind
+    if host is True:
+        values['host'] = True
     encoded = json.dumps(values, ensure_ascii=False, separators=(',', ':'))
     if len(encoded) > 900:
         raise ValueError('Please shorten your event request.')
@@ -297,10 +309,11 @@ def feature_request_data(item):
 def event_request_data(description):
     """Decode a saved request; only the exact canonical encoding is accepted."""
     data = json.loads(description)
-    if set(data) - {'game', 'schedule', 'rhythm', 'description', 'level', 'streamer'}:
+    if set(data) - {'game', 'schedule', 'rhythm', 'description', 'level', 'streamer', 'kind', 'host'}:
         raise ValueError('Invalid event request.')
     if event_request_payload(data['game'], data['schedule'], data['rhythm'], data['description'],
-                             data['level'], data.get('streamer', False)) != description:
+                             data['level'], data.get('streamer', False), data.get('kind'),
+                             data.get('host', False)) != description:
         raise ValueError('Invalid event request.')
     return data
 
@@ -322,14 +335,35 @@ def event_request_member(guild, actor):
     return member
 
 
-async def open_event_request(guild, actor, title, game, schedule, rhythm, description, *, level=None):
+async def open_event_request(guild, actor, title, game, schedule, rhythm, description, *, level=None,
+                             kind=None, hosted=0):
+    """``hosted`` is the number of events the member already hosts (services/rank_perks.py)."""
+    from services import rank_perks
     member = event_request_member(guild, actor)
     title = title.strip()
     if not 1 <= len(title.encode('utf-16-le')) // 2 <= 80 or any(char in title for char in '\r\n'):
         raise ValueError('Provide an event title (1–80 characters, one line).')
-    payload = event_request_payload(game, schedule, rhythm, description, level,
-                                    streamer_member(guild, member))
-    return await open_ticket(guild, member, title, payload, 'LFG', ticket_type=EVENT_REQUEST)
+    streamer = streamer_member(guild, member)
+    limit = 0 if streamer else rank_perks.event_limit(member)
+    payload = event_request_payload(game, schedule, rhythm, description, level, streamer, kind, limit > 0)
+    return await open_ticket(guild, member, title, payload, 'LFG', ticket_type=EVENT_REQUEST,
+                             hosting=(limit, hosted) if limit else None)
+
+
+def request_event_key(guild_id, ticket_id):
+    """The event the team created from this request."""
+    return f'event_request_event:{guild_id}:{ticket_id}'
+
+
+def _check_hosting(guild, rows, hosting):
+    """A rank decides how many events a member may host or wait for at the same time."""
+    from services import rank_perks
+    limit, hosted = hosting
+    waiting = sum(not db.get_setting(request_event_key(guild.id, row['id'])) for row in rows)
+    if hosted + waiting >= limit:
+        raise ValueError(f"With your rank you can host {limit} event{'' if limit == 1 else 's'} at the same time. "
+                         f'Running: {hosted}, waiting for the event team: {waiting}. '
+                         'Finish one first' + (', or climb to the next rank for more.' if limit < max(rank_perks.EVENTS.values()) else '.'))
 
 
 async def open_feature_request(guild, actor, choices, link, note):
@@ -590,11 +624,15 @@ def opening_text(item):
         next_steps = ('An Event Manager reviews your slot here and sets it up as your recurring stream event. '
                       'You will host it and can manage it under My Events → Official Events.'
                       if streamer else
+                      'An Event Manager confirms your event here. Then you host it and manage it under '
+                      'My Events → Official Events.'
+                      if data.get('host') is True else
                       'An Event Manager reviews your idea here and sets up the event with you.')
         return (f'{ticket_title(item)}\n\n'
                 f'Opened by: <@{item["creator_discord_id"]}>{unavailable}\n'
                 f'Assigned to: {assigned}\nStatus: {item["status"]}\n\n'
-                + ('**Type:** 🎥 Streamer slot\n' if streamer else '')
+                + ('**Type:** 🎥 Streamer slot\n' if streamer else
+                   f"**Type:** {EVENT_KINDS[data['kind']]} {data['kind']}\n" if data.get('kind') else '')
                 + f'**Title:** {escape(item["subject"])}\n**Game:** {escape(data["game"])}\n'
                 f'**Preferred time / timezone:** {escape(data["schedule"])}\n'
                 f'**Repeat:** {escape(data["rhythm"])}\n'
@@ -731,7 +769,8 @@ async def open_support_chat(guild, member):
 
 
 @measured('ticket_service_open_ticket')
-async def open_ticket(guild,member,subject,description,feature='Other', *, ticket_type='GENERAL_SUPPORT'):
+async def open_ticket(guild,member,subject,description,feature='Other', *, ticket_type='GENERAL_SUPPORT',
+                      hosting=None):
     if ticket_type not in OPENABLE_TICKET_TYPES:
         raise ValueError('Unknown ticket type.')
     subject,description,feature=subject.strip(),description.strip(),feature.strip() or 'Other'
@@ -768,18 +807,24 @@ async def open_ticket(guild,member,subject,description,feature='Other', *, ticke
             conn.execute('BEGIN IMMEDIATE')
             rows=conn.execute("SELECT * FROM support_tickets WHERE guild_id=? AND creator_discord_id=? AND ticket_type=? AND status!='CLOSED' ORDER BY id",(guild.id,member.id,ticket_type)).fetchall()
             rows = [row for row in rows if bool(feature_request_data(dict(row))) == featured]
-            if len(rows) >= (1 if ticket_type in TEAM_APPLICATIONS or ticket_type == EVENT_REQUEST else limit(guild)):
+            if hosting is None and len(rows) >= (1 if ticket_type in TEAM_APPLICATIONS or ticket_type == EVENT_REQUEST else limit(guild)):
                 return dict(rows[0]),False
             same=next((r for r in rows if r['subject']==subject and r['description']==description and r['created_at']>=now-30),None)
             if same:return dict(same),False
+            if hosting:
+                _check_hosting(guild, rows, hosting)
             if ticket_type == EVENT_REQUEST:
                 recent = conn.execute(
                     "SELECT created_at,ticket_type,description FROM support_tickets WHERE guild_id=? AND creator_discord_id=? "
                     "AND ticket_type=? AND created_at>=? ORDER BY created_at DESC",
                     (guild.id, member.id, EVENT_REQUEST, now - 7 * 86400)).fetchall()
                 recent = [row for row in recent if bool(feature_request_data(dict(row))) == featured]
-                if len(recent) >= 3 or (recent and recent[0]['created_at'] > now - 86400):
-                    raise ValueError('Please wait before opening another request (one per day, three per week).')
+                per_day = hosting[0] if hosting else 1
+                if (len(recent) >= 3 * per_day
+                        or sum(row['created_at'] > now - 86400 for row in recent) >= per_day):
+                    raise ValueError('Please wait before opening another request ('
+                                     + (f'{per_day} per day, {3 * per_day} per week).' if per_day > 1
+                                        else 'one per day, three per week).'))
             problem = creation_problem(guild, category)
             if problem:
                 raise ServerMessageError(problem)
@@ -1119,8 +1164,8 @@ async def confirm_delete(guild, actor, reviewed):
             # Keep operational audit metadata, never a copy of the conversation.
             conn.execute('INSERT INTO ticket_audit(ticket_id,actor_id,action,created_at) VALUES(?,?,?,?)',
                          (ticket_id, actor.id, 'permanently deleted', now))
-            conn.execute('DELETE FROM settings WHERE key IN (?,?,?)',
-                         (key, recovery_checkpoint(guild.id, ticket_id),
+            conn.execute('DELETE FROM settings WHERE key IN (?,?,?,?)',
+                         (key, request_event_key(guild.id, ticket_id), recovery_checkpoint(guild.id, ticket_id),
                           f'ticket_opening:{guild.id}:{ticket_id}'))
         log.warning('ticket timestamp=%s actor=%s ticket=%s action=permanently deleted',
                     now, actor.id, ticket_id)

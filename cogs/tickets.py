@@ -72,7 +72,42 @@ class TicketModal(discord.ui.Modal, title='Create Support Ticket'):
     async def on_error(self, interaction, error):
         await report_error(interaction,error,'ticket form')
 
-class EventRequestModal(discord.ui.Modal, title='Suggest an Event'):
+class EventKindView(SafeView):
+    """The first question of Create an Event; the answer opens the form (Discord allows five fields there)."""
+
+    def __init__(self, source, *, bound_entry=False):
+        super().__init__(timeout=300)
+        self.source, self.bound_entry = source, bound_entry
+
+    @staticmethod
+    def text(member):
+        from services import rank_perks
+        limit = rank_perks.event_limit(member)
+        head = '# 📅 Create an Event\nWhat kind of event is it? Then fill in the short form.\n\n'
+        if limit:
+            return head + (f'With your rank you can host **{limit}** event{"" if limit == 1 else "s"} at the same time. '
+                           'Our event team confirms every event in a private ticket, then you host it.')
+        return head + ('A private ticket opens and our event team sets it up with you. '
+                       'From **Silver** you can host your own events.')
+
+    @discord.ui.select(placeholder='What kind of event?', options=[
+        discord.SelectOption(label=kind, value=kind, emoji=emoji) for kind, emoji in tickets.EVENT_KINDS.items()])
+    async def kind(self, interaction, select):
+        if interaction.user.id != self.source.user.id or interaction.guild_id != self.source.guild_id:
+            return await interaction.response.send_message('This menu belongs to another member.', ephemeral=True)
+        await interaction.response.send_modal(
+            EventRequestModal(self.source, bound_entry=self.bound_entry, kind=select.values[0]))
+
+
+async def open_event_form(interaction, *, bound_entry=False):
+    """Streamers request their slot; everyone else first says what kind of event it is."""
+    if tickets.streamer_member(interaction.guild, interaction.user):
+        return await interaction.response.send_modal(EventRequestModal(interaction, bound_entry=bound_entry))
+    await interaction.response.send_message(EventKindView.text(interaction.user), ephemeral=True,
+                                            view=EventKindView(interaction, bound_entry=bound_entry))
+
+
+class EventRequestModal(discord.ui.Modal, title='Create an Event'):
     game = discord.ui.TextInput(label='Game', max_length=70)
     event_title = discord.ui.TextInput(label='Event title', max_length=80)
     schedule = discord.ui.TextInput(label='Preferred day, time and timezone', placeholder='Friday, 8 PM, Europe/Berlin', max_length=100)
@@ -83,7 +118,7 @@ class EventRequestModal(discord.ui.Modal, title='Suggest an Event'):
             for choice in tickets.REPEAT_CHOICES]))
     description = discord.ui.TextInput(label='Event description', style=discord.TextStyle.paragraph, max_length=300)
 
-    def __init__(self, source, *, bound_entry=True):
+    def __init__(self, source, *, bound_entry=True, kind=None):
         super().__init__(timeout=300)
         self.source = source
         self.guild_id = source.guild_id
@@ -91,6 +126,7 @@ class EventRequestModal(discord.ui.Modal, title='Suggest an Event'):
         # False only for the private Create Event redirect, which is not a
         # Need Support board button and therefore has no board binding.
         self.bound_entry = bound_entry
+        self.kind = kind
         if tickets.streamer_member(source.guild, source.user):
             self.title = 'Request a Streamer Slot'
             self.event_title.placeholder = 'Live with …'
@@ -122,9 +158,12 @@ class EventRequestModal(discord.ui.Modal, title='Suggest an Event'):
                 # grants or blocks a request or event creation.
                 log.info('Event request level unavailable for guild=%s', interaction.guild_id)
                 level = None
+            from services import rank_perks
+            hosted = (await rank_perks.hosted_events(interaction.client, interaction.user)
+                      if rank_perks.event_limit(interaction.user) else 0)
             item, created = await tickets.open_event_request(
                 interaction.guild, interaction.user, str(self.event_title), str(self.game),
-                str(self.schedule), self.repeat(), str(self.description), level=level)
+                str(self.schedule), self.repeat(), str(self.description), level=level, kind=self.kind, hosted=hosted)
             await reply_opened_ticket(interaction, item, created, request=True)
         except Exception as error:
             await reply_error(interaction, error)
@@ -136,11 +175,13 @@ class EventRequestModal(discord.ui.Modal, title='Suggest an Event'):
 class TeamApplicationModal(discord.ui.Modal):
     def __init__(self, guild_id, actor_id, kind, *, edit_draft=None, answers=None, board_version=None):
         label, question = tickets.TEAM_APPLICATIONS[kind]
-        super().__init__(title=f'{label} Application', timeout=240)
+        streamer = kind == 'STREAMER_APPLICATION'
+        super().__init__(title='Join as a Streamer' if streamer else f'{label} Application', timeout=240)
         self.guild_id, self.actor_id, self.kind = guild_id, actor_id, kind
         self.edit_draft = edit_draft
         self.board_version = board_version
-        self.motivation = discord.ui.TextInput(label='Why would you like to join the team?',
+        self.motivation = discord.ui.TextInput(
+            label='Why would you like to join GamerHQ?' if streamer else 'Why would you like to join the team?',
             style=discord.TextStyle.paragraph, max_length=250, default=answers[0] if answers else None,
             placeholder='Visible to authorized staff; no sensitive details.')
         form_label, hint = tickets.APPLICATION_FORM.get(kind, (question, None))
@@ -312,7 +353,7 @@ class TeamRecruitmentBoard(SafeView):
     async def commentator(self, interaction, button):
         await self.open(interaction, 'COMMENTATOR_APPLICATION')
 
-    @discord.ui.button(label='Apply as Streamer', style=discord.ButtonStyle.primary,
+    @discord.ui.button(label='Join as a Streamer', style=discord.ButtonStyle.primary,
                        custom_id='gamerhq:recruitment:streamer', emoji='🎥')
     async def streamer(self, interaction, button):
         await self.open(interaction, 'STREAMER_APPLICATION')
@@ -340,7 +381,7 @@ class TicketEntry(SafeView):
         except Exception as error:
             await reply_error(interaction, error)
 
-    @discord.ui.button(label='Suggest an Event', style=discord.ButtonStyle.secondary,
+    @discord.ui.button(label='Create an Event', style=discord.ButtonStyle.secondary,
                        custom_id='gamerhq:tickets:event-request')
     async def event_request(self, interaction, button):
         from services.ticket_entry_service import binding_problem
@@ -350,7 +391,7 @@ class TicketEntry(SafeView):
             tickets.event_request_member(interaction.guild, interaction.user)
             if tickets.event_request_role(interaction.guild) is None:
                 raise ValueError('Event requests are unavailable until the owner configures the Event Manager role.')
-            await interaction.response.send_modal(EventRequestModal(interaction))
+            await open_event_form(interaction, bound_entry=True)
         except (ValueError, tickets.ServerMessageError) as error:
             await interaction.response.send_message(f'⚠️ {error}', ephemeral=True)
 
@@ -523,20 +564,22 @@ class TicketActions(SafeView):
                 raise ValueError('Only administrators and Event Managers can create events.')
             data = tickets.event_request_data(item['description'])
             streamer = data.get('streamer') is True
+            hosts = streamer or data.get('host') is True
             prefill = {'name': item['subject'], 'game': data['game'], 'description': data['description'],
                        'members': [item['creator_discord_id']], 'official': True}
             if data['rhythm'] == 'Weekly':
                 prefill['weekdays'] = tickets.requested_weekdays(data['schedule'])
-            if streamer:
+            prefill['request_id'] = item['id']
+            if hosts:
+                prefill['host'] = item['creator_discord_id']
                 # A private slot would appear neither in #events nor in the streamer schedule.
                 prefill['visibility'] = 'public'
             await open_editor(interaction, prefill=prefill)
             requested = discord.utils.escape_markdown(f"{data['schedule']} · {data['rhythm']}")
             await interaction.followup.send(
                 f'**Requested:** {requested}\nPlease check day and time before you create the event. '
-                + ('Requester added as event member. After creating, open the event and use '
-                   '**Assign Organizer** to hand it to the streamer.'
-                   if streamer else 'Requester added as event member.'),
+                + (f"<@{item['creator_discord_id']}> becomes the host as soon as you create it."
+                   if hosts else 'Requester added as event member.'),
                 ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
         except Exception as error:
             await reply_error(interaction, error)

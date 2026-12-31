@@ -29,7 +29,7 @@ class WebsiteDealsTests(unittest.IsolatedAsyncioTestCase):
 
     def add(self, ident, *, age=0, status="posted", message=10, guild=1, **data):
         data = {"partner": "instant-gaming", "title": ident, "current_price": "10.00", "regular_price": "40.00",
-                "url": "https://www.instant-gaming.com/en/1/", "promotion_type": "DEAL", **data}
+                "url": "https://www.instant-gaming.com/en/1/", "promotion_type": "DEAL", "adults_only": False, **data}
         with patch.object(affiliate_deals.time, "time", return_value=NOW - age):
             affiliate_deals.claim_curated(ident, guild, 2, 5, data)
         affiliate_deals.finish_curated(ident, status, message)
@@ -68,6 +68,12 @@ class WebsiteDealsTests(unittest.IsolatedAsyncioTestCase):
         self.add("uncertain", status="uncertain")
         self.add("other server", guild=2)
         self.assertEqual(self.titles(), [])
+
+    def test_adult_deals_and_deals_without_a_decision_stay_in_discord(self):
+        self.add("18+", adults_only=True)
+        self.add("before the mark", adults_only=None)
+        self.add("fine")
+        self.assertEqual(self.titles(), ["fine"])
 
     def test_ends_after_the_last_day_or_two_weeks(self):
         self.add("no date", age=13 * DAY)

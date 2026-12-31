@@ -9,34 +9,38 @@ by the Staging rollback check below.
 
 - **The event team creates events.** Only the server owner, administrators
   (Administrator or Manage Server) and holders of the reviewed Event Manager role
-  can create events. Members and streamers suggest an event instead.
+  can create events. Members and streamers send a request instead.
   `/lfg creation-policy` (Manage Server) can switch back to *Everyone*.
-- **No level gate.** Every member may suggest an event. The member's level is shown
-  to the team for context only. The old idea of event slots unlocked by level
-  (L10 = 1, L25 = 2 …) is dropped.
+- **Hosting by rank** (owner 2026-12-31, replaces "no level gate"): every member may
+  request an event. From **Silver** the member hosts it: Silver 1, Gold 2, Platinum and
+  higher 3 events at the same time (running events plus requests that wait). The event
+  team confirms **every** event. See [Rank perks](skills/progression.md#rank-perks).
 - **Recurring is encouraged.** The form recommends *Weekly*; *Every two weeks*,
   *Monthly* and *One-time* remain selectable.
 - **Streamers fill in the same form** (titled *Request a Streamer Slot* for the
-  🎥 Streamer role). After creation the event team hands the event to the
-  streamer with **Assign Organizer**. See [Streamer Hub](STREAMER_HUB.md).
+  🎥 Streamer role). Creating the event from the request makes the streamer its host. See [Streamer Hub](STREAMER_HUB.md).
 
 ## Member flow
 
 1. **Create Event** in `#suggest-event` (or `/lfg create`): team members get the
-   builder as before. Everyone else gets a private note with **Suggest an Event**.
-   Need Support also shows **Suggest an Event** once the Event Manager role is set.
+   builder as before. Everyone else chooses what kind of event it is (Game Night, Tournament,
+   Challenge, Beginner Session, Party & Social, Watch Party, Something Else) and gets the form.
+   Need Support also shows **Create an Event** once the Event Manager role is set.
 2. The form asks for Game, Event title, Preferred day/time/timezone, How often
    (select) and Event description. Cancel sends nothing.
-3. A private request chat opens (or the existing one: one open request per member,
-   24 h between requests, at most three per rolling week).
+3. A private request chat opens (or the existing one). Below Silver: one open request per member,
+   24 h between requests, at most three per rolling week. From Silver the rank limit counts
+   (Silver 1, Gold 2, Platinum 3), also as requests per day, and three times that per week.
 4. The Event Manager uses **Claim Request**, **Request Changes**, **Create Event**
    and **Close Request**. **Create Event** opens the event builder prefilled with
    title, game, description, the requested weekday(s) for a weekly request, the requester as
    event member and the *Official Event* type when available. The team sets
    weekday/time (the requested time is shown to them, never put into the public
-   description), previews and creates. Closing keeps the history.
+   description), previews and creates. Streamers and members from Silver become the
+   host right then (public event) and get a message in the chat; if that fails, the team
+   sees a note and uses **Assign Organizer**. Closing keeps the history.
 
-The Suggest an Event controls stay hidden (and the redirect says so) while no
+The Create an Event controls stay hidden (and the redirect says so) while no
 valid, permissionless, below-Host Event Manager role is mapped. **Production
 note:** with the team-only default, map the Event Manager role
 (`/applications configure`) when this ships, otherwise members can neither create
@@ -97,14 +101,14 @@ Never delete, convert or abandon request records to make a rollback pass.
 
 ## Acceptance (Staging)
 
-- Member: **Create Event** gives the *Suggest an Event* note; the form opens,
+- Member: **Create Event** asks for the kind of event; the form opens,
   *Weekly* is preselected; submit opens one private chat; a second click opens
   the same chat. No pings, no public post.
 - Event Manager: sees only event request chats (no Staff logs or support chats),
   **Claim Request**, **Create Event** (prefilled builder, requester as member),
   **Close Request**. Admin and Event Manager still create events directly.
-- Streamer role: form is titled *Request a Streamer Slot*; after creation an
-  Event Manager or admin uses **Assign Organizer**; the event appears in `#streamer-schedule`; the
+- Streamer role: form is titled *Request a Streamer Slot*; after creation the
+  streamer is the host; the event appears in `#streamer-schedule`; the
   streamer can manage it under **My Events → Official Events**.
 - Another member cannot see or use the request; removing the Event Manager role
   removes access; restart keeps channel and pin.

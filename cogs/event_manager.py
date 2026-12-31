@@ -654,7 +654,7 @@ async def call(interaction, operation, payload, *, after_member_change=False, no
     if not runtime.registry.contains(SKILL):
         raise ValueError("The reviewed Event Manager package is unavailable in this Host.")
     if operation == "create" and not can_create_events(interaction.user):
-        raise PermissionError("Events are set up by the event team. Use Suggest an Event instead.")
+        raise PermissionError("Events are set up by the event team. Use Create Event to send them a request.")
     if operation in {"cleanup-list", "cleanup-preview", "cleanup"}:
         rights = interaction.user.guild_permissions
         if not (rights.administrator or rights.manage_guild):
@@ -815,7 +815,7 @@ def creation_policy(guild_id):
 def can_create_events(member):
     """Events V2 (owner 2026-12-17): admins and Event Managers create events.
 
-    Members and streamers suggest an event instead; the event team sets it up.
+    Members and streamers send a request; the event team confirms and creates it.
     The Event Manager role is the owner-reviewed recruitment mapping, by ID.
     """
     guild = getattr(member, "guild", None)
@@ -829,49 +829,51 @@ def can_create_events(member):
     return is_event_manager(member)
 
 
-class SuggestEventRedirect(discord.ui.View):
-    """Private answer to Create Event for members outside the event team."""
+async def open_event_request(interaction):
+    """The member's event form; also used by the #discussions welcome post."""
+    from cogs.tickets import open_event_form
+    from services import ticket_service as tickets
+    if tickets.event_request_role(interaction.guild) is None:
+        return await interaction.response.send_message(
+            "Events open once the event team is set up. Until then, share your idea in suggestions.",
+            ephemeral=True)
+    await open_event_form(interaction)
+
+
+class StreamerSlotRedirect(discord.ui.View):
+    """Private answer to Create Event for streamers: straight to their slot form."""
 
     def __init__(self, actor_id):
         super().__init__(timeout=300)
         self.actor_id = actor_id
 
-    @discord.ui.button(label="Suggest an Event", emoji="💡", style=discord.ButtonStyle.primary)
-    async def suggest(self, interaction, button):
+    @discord.ui.button(label="Request a Streamer Slot", emoji="📅", style=discord.ButtonStyle.primary)
+    async def request(self, interaction, button):
         if interaction.user.id != self.actor_id:
             return await interaction.response.send_message("This button belongs to another member.", ephemeral=True)
         await open_event_request(interaction)
 
 
-async def open_event_request(interaction):
-    """The member's event suggestion form; also used by the #discussions welcome post."""
-    from cogs.tickets import EventRequestModal
+async def redirect_to_request(interaction):
+    """Create Event for members outside the event team: the same form, as a request to the team."""
+    from cogs.tickets import EventKindView
     from services import ticket_service as tickets
     if tickets.event_request_role(interaction.guild) is None:
-        return await interaction.response.send_message(
-            "Event suggestions open once the event team is set up. Until then, share your idea in suggestions.",
-            ephemeral=True)
-    await interaction.response.send_modal(EventRequestModal(interaction, bound_entry=False))
-
-
-async def redirect_to_suggestion(interaction):
-    from services import ticket_service as tickets
-    streamer = tickets.streamer_member(interaction.guild, interaction.user)
-    text = ("# 🎥 Your Streamer Slot\n"
-            "Stream events are set up by the event team. Fill in the short form with game, "
-            "day, time and how often you want to go live with the community. "
-            "After review you host the event yourself."
-            if streamer else
-            "# 💡 Suggest an Event\n"
-            "Events on this server are run by the event team. Have an idea for a game night? "
-            "Suggest it, ideally as a weekly event, and the team sets it up with you.")
-    await interaction.followup.send(text, view=SuggestEventRedirect(interaction.user.id), ephemeral=True,
-                                    allowed_mentions=discord.AllowedMentions.none())
+        return await interaction.followup.send(
+            "Events open once the event team is set up. Until then, share your idea in suggestions.", ephemeral=True)
+    if tickets.streamer_member(interaction.guild, interaction.user):
+        text, view = ("# 🎥 Your Streamer Slot\n"
+                      "Stream events are set up by the event team. Fill in the short form with game, "
+                      "day, time and how often you want to go live with the community. "
+                      "After review you host the event yourself."), StreamerSlotRedirect(interaction.user.id)
+    else:
+        text, view = EventKindView.text(interaction.user), EventKindView(interaction)
+    await interaction.followup.send(text, view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
 
 async def open_editor(interaction, event_id=None, *, players=False, convert=False, prefill=None):
     if not event_id and not can_create_events(interaction.user):
-        return await redirect_to_suggestion(interaction)
+        return await redirect_to_request(interaction)
     if event_id:
         result = await call(interaction, "get", {"eventId": event_id})
         if not can_manage(interaction.user, result["state"]):
@@ -921,6 +923,7 @@ async def open_editor(interaction, event_id=None, *, players=False, convert=Fals
     official = await official_policy(interaction, result) if not event_id else None
     if official and prefill and prefill.get("official") is True:
         draft["official"] = True
+    request = {key: prefill[key] for key in ("request_id", "host") if prefill and prefill.get(key)}
     schema = interaction.client.skill_runtime.management_ui_schema(SKILL)
     collection = next(field.collection for section in schema.sections for field in section.fields if field.collection)
     view = SkillEventEditor(interaction.user.id, collection.item_fields, draft, event_id=event_id, revision=revision,
@@ -931,6 +934,7 @@ async def open_editor(interaction, event_id=None, *, players=False, convert=Fals
         # Imported events keep invitations: the Skill cannot prove a deciding host there.
         direct_members=supports_direct_members(interaction.client) and not (event_id and any(
             key in result["state"] for key in ("legacy", "legacyEventIds", "legacyRecurrence"))))
+    view.request = request
     if players:
         from cogs.event_editor import ParticipantsView
         view = ParticipantsView(view)
@@ -1514,7 +1518,7 @@ class EventManager(commands.Cog):
             raise ValueError("Choose a policy in your server.")
         db.set_setting(CREATION_POLICY_KEY.format(interaction.guild.id), policy.value)
         await interaction.response.send_message(
-            "Event creation: event team only. Members and streamers use Suggest an Event."
+            "Event creation: event team only. Members and streamers send a request with Create Event."
             if policy.value == "team" else "Event creation: everyone can create events.", ephemeral=True)
 
     @lfg.command(name="default-title", description="Set the default title for new events on this server.")

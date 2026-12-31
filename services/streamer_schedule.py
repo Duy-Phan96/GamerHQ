@@ -63,7 +63,7 @@ def render(guild, slot_cards, *, links=None, guide=None, applications="the appli
     if not slot_cards:
         lines.append("No streamer slots yet. Check back soon.")
     weekdays = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-    footer = ["", f"**Want to stream here?** Press **Apply as Streamer** in {applications}. Streamers request "
+    footer = ["", f"**Want to stream here?** Press **Join as a Streamer** in {applications}. Streamers request "
               "their slot in " + (guide.mention if guide else "the streamer guide") + "."]
     # Whole lines only: cutting the text would break a Join link and drop the footer.
     room = LIMIT - len("\n".join(lines + footer)) - 60

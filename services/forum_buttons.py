@@ -101,7 +101,7 @@ class DiscussionsView(discord.ui.View):
     async def idea(self, interaction, button):
         await _private(interaction, idea_text("discussions"))
 
-    @discord.ui.button(label="Suggest an Event", emoji="📅", custom_id="gamerhq:forum:discussions:event")
+    @discord.ui.button(label="Create an Event", emoji="📅", custom_id="gamerhq:forum:discussions:event")
     async def event(self, interaction, button):
         if not _member(interaction):
             return await _private(interaction, "Use this button inside the server.")

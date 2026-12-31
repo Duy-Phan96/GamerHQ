@@ -332,6 +332,9 @@ def message_view(guild, key):
     state = managed.load(key)
     if state and state.get('customized'):
         return managed.render(state['buttons'])
+    if key == f'central_guide:{guild.id}':
+        from services.community_structure_service import guide_view
+        return guide_view(guild)
     from cogs.server import managed_channel_view
     from services.support_service import support_sections, message_key, section_view
     for section, _, affiliate in support_sections():
@@ -357,9 +360,6 @@ def message_view(guild, key):
         if key == 'choose_games_message_id': return managed.selector_default_view(key, ChooseGamesButtons())
         for title, games in build_choose_games_sections():
             if key == messages.SECTION_PREFIX + _choose_games_section_key(title): return GameCategoryView(games)
-    if key.startswith('central_guide:'):
-        from cogs.text_translations import TranslateView
-        return TranslateView('guide')
     if key.startswith('suggestions_entry:'):
         from cogs.suggestions import SuggestionEntryView
         return SuggestionEntryView()

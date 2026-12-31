@@ -1,6 +1,6 @@
-<!-- english: 5058db9e3e6d -->
+<!-- english: e3a4d85f6f2d -->
 # 📘 GamerHQ Guide
-Schnelle Antworten: {faq}.
+Schnelle Antworten: {faq}. Oder nutz die Knöpfe unten.
 
 ## 🚀 Erste Schritte
 1. Lies {rules}.
@@ -16,7 +16,7 @@ Schnelle Antworten: {faq}.
 
 ## 🎮 Zusammen spielen
 - **Events:** alle Termine in {event-calendar}; drück **Join** in {public-events} und du bekommst eine Erinnerung per Privatnachricht.
-- **Deine Idee:** schlag sie unseren Event Managern in {create-event} vor.
+- **Dein Event:** {create-event}. Ab **Silver** leitest du es selbst.
 - **Spieleabend:** stimm in {discussions} ab.
 - **Voice:** geh in **➕ Create Voice** für deinen eigenen Raum. Verwalten: {manage-voice}.
 - **Minispiele:** hochzählen in {counting}, Monster besiegen in {monster-hunt}, Münzen und Würfel werfen in {coin-and-dice}.
@@ -25,7 +25,7 @@ Schnelle Antworten: {faq}.
 Voice, Events, Dailies und Say Thanks bringen XP. Ränge und Achievements: {xp-progression}.
 
 ## 🎥 Streamer
-Termine in {streamer-calendar}. Du streamst? Drück **Apply as Streamer** in {applications}.
+Dein eigener Termin, Hilfe bei Clips und Ideen: **Join as a Streamer** in {applications}.
 
 ## 💜 GamerHQ unterstützen
 Booste in {server-boosters} für 2.500 XP und VIP, stimm in {server-promotion} für uns ab und folge uns dort.

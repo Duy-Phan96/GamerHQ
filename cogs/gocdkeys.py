@@ -77,7 +77,8 @@ class GoCdKeysWatcher(commands.Cog):
     @deals.command(name='import-gocdkeys', description='Owner/admin: paste and preview up to ten GoCDKeys partner links.')
     @app_commands.guild_only()
     @app_commands.choices(promotion_type=[app_commands.Choice(name=n, value=n) for n in ('AUTO', 'DEAL', 'GIVEAWAY')])
-    async def import_gocdkeys(self, interaction: discord.Interaction, promotion_type: str = 'AUTO'):
+    @app_commands.describe(adults_only='18+: applies to all pasted links; they are posted here but not shown in the app')
+    async def import_gocdkeys(self, interaction: discord.Interaction, promotion_type: str = 'AUTO', adults_only: bool = False):
         from cogs.deal_import import ImportModal
         from services.curated_deal_service import authorize
         from services.server_service import ServerMessageError
@@ -85,7 +86,7 @@ class GoCdKeysWatcher(commands.Cog):
             authorize(interaction.guild, interaction.user)
         except ServerMessageError as exc:
             return await interaction.response.send_message(str(exc), ephemeral=True)
-        await interaction.response.send_modal(ImportModal(interaction.guild.id, interaction.user.id, promotion_type))
+        await interaction.response.send_modal(ImportModal(interaction.guild.id, interaction.user.id, promotion_type, adults_only))
 
     @deals.command(name='create', description='Owner/admin: preview and post a curated partner deal.')
     @app_commands.guild_only()
@@ -94,9 +95,10 @@ class GoCdKeysWatcher(commands.Cog):
     @app_commands.choices(promotion_type=[app_commands.Choice(name=n, value=n) for n in ('DEAL', 'GIVEAWAY')])
     @app_commands.choices(category=[app_commands.Choice(name=name, value=name) for name in CATEGORIES])
     @app_commands.describe(category='Decides the channel and the group in the app (default: Games)',
-                           ends='Last day of the deal as YYYY-MM-DD (optional)')
+                           ends='Last day of the deal as YYYY-MM-DD (optional)',
+                           adults_only='18+: the deal is posted here but not shown in the app')
     async def create(self, interaction: discord.Interaction, partner: str, image_url: str = '', promotion_type: str = 'DEAL',
-                     category: str = '', ends: str = ''):
+                     category: str = '', ends: str = '', adults_only: bool = False):
         from cogs.deal_editor import DealModal
         from services import curated_deal_service as curated
         from services.server_service import ServerMessageError
@@ -112,7 +114,7 @@ class GoCdKeysWatcher(commands.Cog):
         except ServerMessageError as exc:
             return await interaction.response.send_message(str(exc), ephemeral=True)
         await interaction.response.send_modal(DealModal(interaction.guild.id, interaction.user.id, partner, image_url,
-            promotion_type=promotion_type, category=category, ends_on=ends))
+            promotion_type=promotion_type, category=category, ends_on=ends, adults_only=adults_only))
 
     @deals.command(name='backfill', description='Owner/admin: preview missing comparisons on recent gaming deals.')
     @app_commands.guild_only()
