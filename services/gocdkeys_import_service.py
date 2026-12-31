@@ -37,6 +37,7 @@ class Plan:
     channel_id: int
     entries: tuple[Entry, ...]
     giveaway_channel_id: int = 0
+    adults_only: bool = False  # all links of this import
 
 
 def known_links(guild_id):
@@ -50,7 +51,7 @@ def known_links(guild_id):
     return found
 
 
-def preview(guild, actor, text, selected_type='AUTO'):
+def preview(guild, actor, text, selected_type='AUTO', *, adults_only=False):
     curated.authorize(guild, actor)
     targets = {'DEAL': 0, 'GIVEAWAY': 0}
     lines = [(index, line.strip()) for index, line in enumerate(text.splitlines(), 1) if line.strip()]
@@ -69,7 +70,7 @@ def preview(guild, actor, text, selected_type='AUTO'):
         entries.append(Entry(index, url, validated, normalized, title or '', state=state, promotion_type=kind))
     for kind in {e.promotion_type for e in entries if e.state == 'new'}:
         targets[kind] = curated.target(guild, actor, kind).id
-    return Plan(targets['DEAL'], tuple(entries), targets['GIVEAWAY'])
+    return Plan(targets['DEAL'], tuple(entries), targets['GIVEAWAY'], adults_only)
 
 
 def draft_id(guild_id, normalized_url):
@@ -120,7 +121,7 @@ async def publish(guild, actor, plan):
             if delay > 0:
                 await asyncio.sleep(delay)
             channel = checked_target(guild, actor, plan, entry)
-            data = asdict(entry) | {'partner': 'gocdkeys', 'workflow': 'import-gocdkeys'}
+            data = asdict(entry) | {'partner': 'gocdkeys', 'workflow': 'import-gocdkeys', 'adults_only': plan.adults_only}
             state = await curated.deliver(guild, actor, draft_id(guild.id, entry.normalized_url), channel, render(entry), data)
             _next_send[guild.id] = time.monotonic() + 1.0
             results.append((entry, state if state != 'posted' else 'created'))

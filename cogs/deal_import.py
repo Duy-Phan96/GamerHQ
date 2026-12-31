@@ -2,7 +2,7 @@
 from dataclasses import replace
 import discord
 from cogs.deal_editor import check_actor
-from services import gocdkeys_import_service as imports
+from services import curated_deal_service as curated, gocdkeys_import_service as imports
 from services.server_service import ServerMessageError
 
 
@@ -13,7 +13,7 @@ def preview_embed(plan, page):
     embed = discord.Embed(title='🎮 GoCDKeys Import Preview', description=(
         f'New promotions: {counts["new"]}\nAlready posted: {counts["posted"]}\n'
         f'Retained delivery claims: {counts["retained"]}\nDuplicates in batch: {counts["duplicate"]}\nInvalid/manual review: {counts["invalid"]}\n'
-        f'Targets: {targets}\nNothing posted. Review titles and links; missing titles must be edited.'), color=0x5865F2)
+        f'Targets: {targets}\n{curated.app_note(plan.adults_only)}\nNothing posted. Review titles and links; missing titles must be edited.'), color=0x5865F2)
     for entry in entries[page * 3:page * 3 + 3]:
         text = entry.reason if entry.state == 'invalid' else f'{entry.promotion_type} · {entry.state}\n[Preview URL](<{entry.url}>)'
         if entry.note:
@@ -32,16 +32,16 @@ async def send_preview(interaction, plan, warning=None):
 class ImportModal(discord.ui.Modal, title='Import GoCDKeys partner links'):
     links = discord.ui.TextInput(label='1–10 partner links, one per line', style=discord.TextStyle.paragraph, max_length=4000)
 
-    def __init__(self, guild_id, actor_id, selected_type="AUTO"):
+    def __init__(self, guild_id, actor_id, selected_type="AUTO", adults_only=False):
         super().__init__(timeout=300)
         self.guild_id, self.actor_id = guild_id, actor_id
-        self.selected_type = selected_type
+        self.selected_type, self.adults_only = selected_type, adults_only
 
     async def on_submit(self, interaction):
         if not await check_actor(interaction, self.guild_id, self.actor_id):
             return
         try:
-            plan = imports.preview(interaction.guild, interaction.user, str(self.links), self.selected_type)
+            plan = imports.preview(interaction.guild, interaction.user, str(self.links), self.selected_type, adults_only=self.adults_only)
         except ServerMessageError as exc:
             return await interaction.response.send_message(str(exc), ephemeral=True)
         await send_preview(interaction, plan)

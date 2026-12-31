@@ -1,4 +1,5 @@
 import asyncio
+import json
 from dataclasses import replace
 from types import SimpleNamespace
 import unittest
@@ -96,6 +97,18 @@ class ImportTests(unittest.IsolatedAsyncioTestCase):
         await imports.publish(self.guild, self.actor, plan)
         self.assertEqual(self.channel.send.await_count, 2)
         self.assertEqual(imports.preview(self.guild, self.actor, WOLVERINE).entries[0].state, 'retained')
+
+    async def test_18_mark_applies_to_every_link_and_survives_title_edits(self):
+        from cogs.deal_import import TitlesModal, preview_embed
+        plan = imports.preview(self.guild, self.actor, URL + '\n' + WOLVERINE, adults_only=True)
+        self.assertIn('not shown in the app', preview_embed(plan, 0).description)
+        modal = TitlesModal(1, 5, plan)
+        modal.titles._value, modal.notes._value = modal.titles.default, ''
+        interaction = self.interaction()
+        await modal.on_submit(interaction)
+        edited = interaction.response.send_message.call_args.kwargs['view'].plan
+        await imports.publish(self.guild, self.actor, edited)
+        self.assertEqual([json.loads(row['data_json'])['adults_only'] for row in self.rows()], [True, True])
 
     async def test_existing_curated_gocdkeys_post_is_recognized(self):
         deal = replace(self.deal, partner='gocdkeys', url=MINECRAFT)
