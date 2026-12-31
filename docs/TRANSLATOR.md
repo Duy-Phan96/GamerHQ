@@ -53,4 +53,4 @@ Owner 2026-12-31: only texts everybody should have read get a **Translate** butt
 - Texts: `data/translations/<language>/guide.md` and `rules.md`. German only for now; another language follows when enough members speak it (a folder with both files and a line in `LANGUAGES` in `services/text_translations.py`).
 - The answer is private and starts in the language chosen in the translator, else the language of the member's Discord. If neither is available, the member chooses from the list.
 - **Whoever changes the English text also changes the translations.** The first line of each file names the English text it belongs to. `tests/test_text_translations.py` fails when they differ and says which file and which new first line.
-- If the owner edited the live text in Discord, the answer says that the English text has changed since.
+- If the live text was edited in Discord or is an older one, the answer says that the English text has changed since.

@@ -21,11 +21,11 @@ log = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[1] / 'data' / 'translations'
 TEXTS = ('guide', 'rules')
-# Language: own name and the line under every translation.
+# Language: own name, the line under every translation, and its addition when the live English text differs.
 # Owner 2026-12-31: German first, another one when enough members speak it. A new language
 # is a line here and a folder with both files.
 LANGUAGES = {
-    'de': ('Deutsch', 'Übersetzung. Es gilt der englische Text.'),
+    'de': ('Deutsch', 'Übersetzung. Es gilt der englische Text.', 'Er wurde seitdem geändert.'),
 }
 BUTTON_ID = 'gamerhq:texts:translate:'
 HEADER = re.compile(r'<!-- english: ([0-9a-f]{12}) -->\n')
@@ -97,17 +97,20 @@ async def preferred(interaction):
 
 
 def changed_by_team(guild, name):
-    """The owner edited the live English text, so the prepared translation can differ."""
+    """The live English text is an edited or older one, so the prepared translation can differ."""
     from services import managed_message_service as managed
     key = {'guide': f'central_guide:{guild.id}', 'rules': f'rules_board:{guild.id}'}[name]
     state = managed.load(key)
-    return bool(state and state.get('customized'))
+    if not state:
+        return False
+    from services.managed_rules import default_copy
+    return bool(state.get('customized') or name == 'rules' and state.get('content') != default_copy(guild))
 
 
 def embed(guild, name, language):
-    note = LANGUAGES[language][1]
+    _, note, changed = LANGUAGES[language]
     if changed_by_team(guild, name):
-        note += ' The team has changed the English text since.'
+        note += f' {changed}'
     return discord.Embed(description=render(guild, name, language)[:4096],
                          color=discord.Color.blurple()).set_footer(text=note)
 
