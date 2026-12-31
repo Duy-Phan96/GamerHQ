@@ -89,6 +89,7 @@ with others, events/LFG, first game, boosting).
 
 - **Looking for players in the game's channel** (owner 2026-12-30), [rules](public-api.md#looking-for-players-in-discord): the bot side is built, Staging check open. Visible once the website tells members about it and sends `discord`; `#guide` and `#faq` get a line then.
 - **Leaderboards frozen** (owner 2026-12-30), [details](#top-100-legends). Staging check passed 2026-12-30, ready for the release.
+- **Dailies: 2 messages instead of 10** (owner 2026-12-30), [details](skills/progression.md#dailies-host-2026-12-17). Staging check open.
 
 Event length, repetition and streamer events for the website (#964). Everything up to #961 is in RC75.
 

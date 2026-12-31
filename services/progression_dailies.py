@@ -1,6 +1,7 @@
 """Dailies: four simple tasks per day that give a little XP (owner request 2026-12-17).
 
 Owner 2026-12-29: two monster hits replace the post in #hobbies.
+Owner 2026-12-30: 2 messages are enough (before: 10).
 
 No quest system. The Host counts trusted Discord activity per member and day
 (Europe/Berlin), stores it in ``member_daily_tasks`` and, when a task is done,
@@ -31,7 +32,7 @@ BONUS_UNITS = 1
 # midnight. Double room keeps one Berlin day from clipping the next one.
 SOURCE_POLICY = {"enabled": True, "xp": TASK_XP, "dailyCap": 2 * TASK_XP * 5}
 BONUS = "bonus"
-# Anti-spam: ten one-word messages in a row are not ten messages. The bot has no
+# Anti-spam: messages sent in a row count as one. The bot has no
 # message content intent, so only the time between messages can be checked.
 MESSAGE_GAP_SECONDS = 15
 KEEP_DAYS = 7
@@ -48,7 +49,7 @@ class DailyTask:
 
 TASKS = (
     DailyTask("react", "👍", "React to a post", 1),
-    DailyTask("messages", "💬", "Write 10 messages", 10),
+    DailyTask("messages", "💬", "Write 2 messages", 2),
     DailyTask("hunt", "🐲", "Hit the monster in #monster-hunt twice", 2),
     DailyTask("voice", "🎙️", "Spend 30 minutes in voice", 30, " min"),
 )
