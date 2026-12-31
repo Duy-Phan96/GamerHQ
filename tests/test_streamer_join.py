@@ -79,6 +79,18 @@ class JoinTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await streamers.decide(self.guild, self.staff, 501, True)
 
+    async def test_data_deletion_covers_the_record_and_the_team_message(self):
+        from services import member_erasure
+        ident = 282135683383033999
+        self.member.id, self.inbox.id = ident, 60
+        await streamers.join(self.guild, self.member, LINK)
+        self.assertEqual(member_erasure._streamer_notices(self.guild, ident), [{'channel_id': 60, 'message_id': 500}])
+        self.assertEqual(member_erasure._streamer_notices(self.guild, 7), [])
+        with db.connect() as conn:
+            member_erasure._erase(conn, member_erasure.Person(ident))
+        self.assertEqual(streamers.record(1, ident), {})
+        self.assertIsNone(db.get_setting(streamers.notice_key(1, 500)))
+
     async def test_team_message_failure_does_not_take_the_role_back(self):
         self.inbox.send.side_effect = ServerMessageError('no inbox')
         self.assertEqual(await streamers.join(self.guild, self.member, LINK), streamers.JOINED)

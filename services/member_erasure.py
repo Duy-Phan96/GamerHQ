@@ -386,6 +386,23 @@ async def _delete_ticket_chat(guild, ticket):
         return
 
 
+def _streamer_notices(guild, member_id):
+    """The team messages from Join as a Streamer; they name the member and the channel link."""
+    prefix = f"streamer_join_notice:{guild.id}:"
+    with db.connect() as conn:
+        rows = conn.execute("SELECT key FROM settings WHERE substr(key, 1, ?)=? AND value=?",
+                            (len(prefix), prefix, str(member_id))).fetchall()
+    if not rows:
+        return []
+    from cogs.suggestions import inbox
+    from services.server_service import ServerMessageError
+    try:
+        channel = inbox(guild)
+    except ServerMessageError as error:
+        raise ErasureError(f"The team message about this streamer could not be checked: {error}") from None
+    return [{"channel_id": channel.id, "message_id": int(row["key"][len(prefix):])} for row in rows]
+
+
 async def _clear_discord(bot, guild, member_id):
     """Cards, suggestions and closed ticket chats of this person. Safe to repeat."""
     from services import streamer_area
@@ -405,6 +422,7 @@ async def _clear_discord(bot, guild, member_id):
     collab = json.loads(db.get_setting(f"streamer_collab:{guild.id}:{member_id}") or "{}")
     if collab.get("thread_id"):
         posts.append({"channel_id": collab["thread_id"], "message_id": collab["thread_id"]})
+    posts += _streamer_notices(guild, member_id)
     for post in posts:
         if post["channel_id"] and post["message_id"]:
             await _delete_message(guild, post["channel_id"], post["message_id"])
