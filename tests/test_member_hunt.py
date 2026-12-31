@@ -71,7 +71,7 @@ class MemberHuntTests(unittest.IsolatedAsyncioTestCase):
                 "monster": {"key": "lag-snail", "name": "Lag Snail", "rank": "F", "line": "It moved. Three seconds ago.",
                             "health": 100, "maxHealth": 120, "reward": 10, "hunters": 1,
                             "lastHits": [{"name": "Nova", "damage": 20, "isMe": False}], "leavesAt": self.now + 5000},
-                "nextAt": None, "readyAt": None, "awayUntil": None,
+                "nextAt": None, "readyAt": None, "hitsPerHour": 1, "awayUntil": None,
                 "url": f"https://discord.com/channels/{self.guild.id}/60"})
             self.hidden = [SimpleNamespace(id=4001)]
             self.assertIsNone((await self.get())["monster"]["lastHits"][0]["name"])

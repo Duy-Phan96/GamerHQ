@@ -139,6 +139,11 @@ async def startup(guild, bot):
     except Exception:
         log.warning('SUPPORT GAMERHQ texts or VIP roles were not refreshed; Server Structure updates them.')
     try:
+        from services import team_recruitment_board
+        await team_recruitment_board.refresh(guild)
+    except Exception:
+        log.warning('#applications text was not refreshed; Managed Messages → Reset to Default updates it.')
+    try:
         from services import counting
         await counting.publish(guild, bot)
     except Exception:

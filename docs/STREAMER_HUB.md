@@ -14,7 +14,7 @@ idempotent and reuses stored IDs (`services/streamer_area.py`):
 
 | Resource | Who sees it | Purpose |
 | --- | --- | --- |
-| 🎥 **Streamer** role | — | Permissionless, below the bot. Also the reviewed role of **Apply as Streamer**. |
+| 🎥 **Streamer** role | — | Permissionless, below the bot. Also the reviewed role of **Join as a Streamer**. |
 | 🎥 STREAMERS category | everyone | Holds the boards below. |
 | `📅・streamer-schedule` (key `streamer-calendar`) | everyone (read-only) | Pinned weekly plan of all streamer slots with Join links. |
 | `🎙️・streamer-cards` | everyone (read-only) | One [card](#streamer-card) per streamer with picture, links, games, live times, next planned lives and the next GamerHQ event. |
@@ -35,19 +35,19 @@ manages `#streamer-guide`.
 
 ### Flow
 
-1. **Apply as Streamer** on the applications board (HELP & FEEDBACK). Staff accept the
+1. **Join as a Streamer** on the applications board (HELP & FEEDBACK). Staff accept the
    application; the existing reviewed flow grants the Streamer role. Setup binds the
    role for this position automatically (`/applications configure` can change it).
 2. The streamer fills in the [Streamer Card](#streamer-card) in `#streamer-setup` (or with **Set up
-   Streamer Card** in `#streamer-guide`) and presses **Request a Streamer Slot** (same form as Suggest an
+   Streamer Card** in `#streamer-guide`) and presses **Request a Streamer Slot** (same form as Create an
    Event, titled *Request a Streamer Slot*: game, title, day/time/timezone, how
    often, description). A private request chat with the event team opens. See
    [event requests](EVENT_REQUESTS.md).
 3. An Event Manager or admin presses **Create Event** in that chat. The builder
    opens prefilled (requester as member, *Official Event* type, public; a weekly request that names
    a day repeats on it). The team checks day and time, shown above the builder, and creates it.
-4. An Event Manager or administrator opens the event and uses **Assign Organizer** to hand it to the
-   streamer. Streamer role holders are eligible official organizers
+4. The streamer becomes the host as soon as the event is created (since 2026-12-31; if that fails, the team
+   uses **Assign Organizer**). Streamer role holders are eligible official organizers
    (`hosts/gamerhq/management_actor_authority.py`); the streamer then manages the
    event under **My Events → Official Events**. Streamers cannot create events
    directly.
@@ -96,7 +96,7 @@ Owner 2026-12-29. Code: `services/streamer_profile.py` (content, design), `servi
 
 ### Collab search cards
 
-Owner 2026-12-23/24: streamers of similar size find each other for joint projects of 1 to 4 weeks.
+Owner 2026-12-23/24: streamers of similar size find each other for joint projects. The card offers 1 to 4 weeks, longer or flexible (longer since 2026-12-31).
 Code: `services/streamer_collab.py`.
 
 1. A streamer with a Streamer Card presses **Find Collab Partners** in `#streamer-guide` or the pinned `#streamer-lounge` post and

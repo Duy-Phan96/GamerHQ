@@ -137,7 +137,8 @@ class DailiesGuideTests(unittest.IsolatedAsyncioTestCase):
         from services.progression_member_ui import XpGuideEntry
         view = XpGuideEntry()
         self.assertTrue(view.is_persistent())
-        self.assertEqual({item.label for item in view.children}, {"My Progression", "My Dailies", "Top 100 Legends"})
+        self.assertEqual({item.label for item in view.children}, {"My Progression", "My Dailies", "Top 100 Legends",
+                                                                    "Rank Perks"})
 
 
 if __name__ == "__main__":

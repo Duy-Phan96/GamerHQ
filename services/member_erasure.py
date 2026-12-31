@@ -256,7 +256,7 @@ def _erase_tickets(conn, person):
     for row in conn.execute("SELECT id FROM support_tickets WHERE creator_discord_id=?", (person.id,)).fetchall():
         conn.execute("DELETE FROM ticket_audit WHERE ticket_id=?", (row["id"],))
         for name in ("ticket_opening", "ticket_recovery_pending", "ticket_delete_pending", "team_decline",
-                     "team_application_role_effect"):
+                     "team_application_role_effect", "event_request_event"):
             conn.execute("DELETE FROM settings WHERE key IN (SELECT ? || guild_id || ':' || id FROM support_tickets "
                          "WHERE id=?)", (name + ":", row["id"]))
 

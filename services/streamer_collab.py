@@ -2,7 +2,7 @@
 
 A search card is one bot post in the private ``#streamer-lounge`` forum, tagged
 **Collab**, so streamers and staff see it and nobody else. It says who is searching,
-for which team size, stream language, games and length (1-4 weeks). Other streamers answer with
+for which team size, stream language, games and length (a week or more). Other streamers answer with
 **I'm Interested** and talk in the post itself. No new channel, role or permission,
 and nothing is sent to the website.
 
@@ -25,7 +25,8 @@ from services.server_service import ServerMessageError
 
 TAG = 'Collab'
 TEAMS = {'2': '2 streamers', '3': '3 streamers', '4': '4 streamers', '5+': '5 or more streamers'}
-LENGTHS = {'1': '1 week', '2': '2 weeks', '3': '3 weeks', '4': '4 weeks', 'any': 'Flexible, 1–4 weeks'}
+LENGTHS = {'1': '1 week', '2': '2 weeks', '3': '3 weeks', '4': '4 weeks', 'long': 'Longer than 4 weeks',
+           'any': 'Flexible'}
 TEXTS = {'games': 100, 'idea': 500}
 SHOWN = 20
 _locks: dict[tuple[int, int], asyncio.Lock] = {}
@@ -282,7 +283,7 @@ async def open_form(interaction):
     """Button **Find Collab Partners** in the pinned streamer guide."""
     guild, member = interaction.guild, interaction.user
     if not guild or not area.is_streamer(member):
-        text = 'Collab search cards are for members with the Streamer role. Apply as Streamer first.'
+        text = 'Collab search cards are for members with the Streamer role. Join as a Streamer first.'
     elif area.load_card(guild.id, member.id) is None:
         text = 'Set up your Streamer Card first. Your stream link comes from there.'
     else:

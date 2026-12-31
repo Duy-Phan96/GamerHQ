@@ -59,7 +59,7 @@ class CurrentTests(unittest.TestCase):
                     self.assertEqual(sorted(texts.PLACEHOLDER.findall(text)), sorted(texts.PLACEHOLDER.findall(source)))
                     self.assertEqual(re.findall(r'^#+ \S+', text, re.M)[1:], re.findall(r'^#+ \S+', source, re.M)[1:])
                     self.assertEqual(text.count('\n'), source.count('\n'))
-                    for button in ('**Update Profile**', '**Join**', '**➕ Create Voice**', '**Apply as Streamer**',
+                    for button in ('**Update Profile**', '**Join**', '**➕ Create Voice**', '**Join as a Streamer**',
                                    'Show All Channels', '`m!play`'):
                         self.assertEqual(button in text, button in source, button)
                     self.assertLessEqual(len(text), 3400)
@@ -123,10 +123,11 @@ class ButtonTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(await texts.preferred(interaction))
 
     async def test_guide_message_carries_the_button(self):
-        view = managed.render(managed.serialize_view(structure.guide_view()), guild=self.guild)
-        self.assertEqual(view.children[0].custom_id, 'gamerhq:texts:translate:guide')
-        self.assertEqual([item.custom_id for item in ops.message_view(self.guild, f'central_guide:{self.guild.id}').children],
-                         ['gamerhq:texts:translate:guide'])
+        view = managed.render(managed.serialize_view(structure.guide_view(self.guild)), guild=self.guild)
+        self.assertEqual(view.children[-1].custom_id, 'gamerhq:texts:translate:guide')
+        shown = ops.message_view(self.guild, f'central_guide:{self.guild.id}').children
+        self.assertEqual(shown[-1].custom_id, 'gamerhq:texts:translate:guide')
+        self.assertGreater(len(shown), 1, 'the start buttons stay')
 
     async def test_rules_get_the_button_once_and_keep_their_text(self):
         draft = await rules.preview(self.guild, self.owner, self.bot)

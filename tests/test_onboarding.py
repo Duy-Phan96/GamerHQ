@@ -461,14 +461,13 @@ class OnboardingTests(unittest.IsolatedAsyncioTestCase):
     def test_guides_are_short_use_actual_commands_and_correct_music_disconnect(self):
         from services.community_structure_service import guide_text
         text = guide_text(self.guild)
-        # Owner wish 2026-12-20: Event Managers run events; the guide points to suggestions.
         for command in ('/lfg create', '/lfg manage', '/lfg join-code'):
             self.assertNotIn(command, text)
-        self.assertIn('Event Managers', text)
+        self.assertIn('From **Silver** you host it', text)  # Owner 2026-12-31
         self.assertIn('Quick answers:', text)
         self.assertIn('**Update Profile**', text)
         self.assertIn('## 🏆 XP & Ranks', text)
-        self.assertIn('**Apply as Streamer**', text)
+        self.assertIn('**Join as a Streamer**', text)
         self.assertNotIn('Streamer Hub', text)
         self.assertNotIn('/help', text)
         self.assertNotIn('/lobby', text)
