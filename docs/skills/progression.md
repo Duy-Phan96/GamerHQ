@@ -76,7 +76,7 @@ voice, 3 Dailies, 2 events; *Very active* daily 4 h voice, all Dailies, 4 events
 
 **Anti-spam** (Host):
 
-- Dailies "Write 10 messages": messages within 15 seconds count as one. The bot has no
+- Dailies "Write 2 messages": messages within 15 seconds count as one. The bot has no
   message content intent, so length or repeated text cannot be checked.
 - An event confirmed with fewer than two attendees gives no XP; the receipt is final.
 - Unchanged: chat cooldown, voice only with 2+ people who are not AFK or deafened,
@@ -505,7 +505,7 @@ Four simple tasks per member and day, no quest system. Day = Europe/Berlin date.
 | Task | Counts when |
 | --- | --- |
 | React to a post | a reaction on someone else's message |
-| Write 10 messages | normal messages or replies (no bots/webhooks) |
+| Write 2 messages | normal messages or replies (no bots/webhooks; 10 until 2026-12-30) |
 | Hit the monster twice | two hits in `#monster-hunt` (since 2026-12-29; before that a post in `#hobbies`) |
 | 30 minutes in voice | each minute the member is eligible for Voice XP (2+ humans, not AFK, not deafened if configured) |
 

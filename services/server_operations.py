@@ -333,8 +333,8 @@ def message_view(guild, key):
     if state and state.get('customized'):
         return managed.render(state['buttons'])
     if key == f'central_guide:{guild.id}':
-        from services import start_buttons
-        return start_buttons.view(guild)
+        from services.community_structure_service import guide_view
+        return guide_view(guild)
     from cogs.server import managed_channel_view
     from services.support_service import support_sections, message_key, section_view
     for section, _, affiliate in support_sections():

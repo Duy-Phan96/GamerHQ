@@ -283,6 +283,7 @@ def add_routes(app, *, bot, guild_id, sign_ins, leaderboard):
     app.router.add_get("/public/v1/me/members", route(cards.read, write=False))
     app.router.add_get(r"/public/v1/me/members/{card:\d+}", route(cards.read_one, write=False))
     writes.update(card=cards.save, looking=cards.look)
+    writes["looking-alerts"] = cards.alerts
     writes.update({"streamer-card": member_streamer.save, "streamer-card-visible": member_streamer.show})
     for name, action in writes.items():
         app.router.add_put(f"/public/v1/me/{name}", route(action, write=True))

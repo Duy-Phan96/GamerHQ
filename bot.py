@@ -139,7 +139,9 @@ class GamerHQBot(commands.Bot):
 
         trace.on_request_start.append(verify_active_scope)
         # Slash commands only: with message text available, "!help" must stay other bots' business.
-        super().__init__(command_prefix="!", help_command=None, intents=intents, tree_cls=GuildCommandTree, http_trace=trace)
+        # Text of members never pings a role or everyone, whatever rights the bot has; a message that should names its role.
+        super().__init__(command_prefix="!", help_command=None, intents=intents, tree_cls=GuildCommandTree, http_trace=trace,
+                         allowed_mentions=discord.AllowedMentions(everyone=False, roles=False))
         request = self.http.request
 
         async def scoped_request(route, **kwargs):
@@ -261,6 +263,7 @@ class GamerHQBot(commands.Bot):
         await self.load_extension("cogs.server_changes")
         await self.load_extension("cogs.owner_changelog")
         await self.load_extension("cogs.gocdkeys")
+        await self.load_extension("cogs.text_translations")
         await self.load_extension("cogs.roles")
         await self.load_extension("cogs.profile")
         await self.load_extension("cogs.progression_activity")

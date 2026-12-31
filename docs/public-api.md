@@ -443,10 +443,11 @@ level and achievements. Members without a posted card, or who hid theirs, are mi
 
 | Route | Answer or body |
 | --- | --- |
-| `GET /public/v1/me/members` | `{"visible", "own", "games", "looking", "cards": [{"id", "name", "rank", "games", "platforms", "lookingFor", "now"}]}`; `own` is the ID of the member's own card or `null`, `games` the own games with ID (`{"id", "name", "discord"}`, `discord` says whether the bot can post in that game's channel), `looking` the member's own running search or `null` (`{"id", "game", "until", "discord"}`, `discord` says whether the card in the game's channel names them right now, up to a minute after the start), `now` is `{"game", "until"}` while that member is looking for players |
+| `GET /public/v1/me/members` | `{"visible", "own", "games", "looking", "alerts", "cards": [{"id", "name", "rank", "games", "platforms", "lookingFor", "now"}]}`; `own` is the ID of the member's own card or `null`, `games` the own games with ID (`{"id", "name", "discord"}`, `discord` says whether the bot can post in that game's channel), `looking` the member's own running search or `null` (`{"id", "game", "until", "discord"}`, `discord` says whether the card in the game's channel names them right now, up to a minute after the start), `alerts` is `true` while [messages on the phone](#messages-on-the-phone) are switched on (missing in older versions), `now` is `{"game", "until"}` while that member is looking for players |
 | `GET /public/v1/me/members/{id}` | One card, also with `about`, `interests`, `since`, `level`, `achievements` and `url` (the card in Discord). `404 gone` if it is no longer there |
 | `PUT /public/v1/me/card` | `{"visible": false}` hides the own card on the website, takes the member off the leaderboard for members and hides their name in the Top 100 Legends, at once. The card in Discord stays |
-| `PUT /public/v1/me/looking` | `{"game": "12", "hours": 2}` lists the member as looking for players in one of their own games for 1, 2 or 4 hours; `{"game": null, "hours": null}` ends it. Optional `"discord": true` also shows the search in the game's channel, [see below](#looking-for-players-in-discord). Optional `"informed": true` (for the app) says the member read that others with the game may get a message on their phone; it needs a visible member card, otherwise `409 no_card`. Such messages are not built in yet |
+| `PUT /public/v1/me/looking` | `{"game": "12", "hours": 2}` lists the member as looking for players in one of their own games for 1, 2 or 4 hours; `{"game": null, "hours": null}` ends it. Optional `"discord": true` also shows the search in the game's channel, [see below](#looking-for-players-in-discord). Optional `"informed": true` also tells the phones of others with this game, [see below](#messages-on-the-phone); it needs a visible member card, otherwise `409 no_card` |
+| `PUT /public/v1/me/looking-alerts` | `{"token": "…", "on": true, "language": "de", "platform": "android"}` registers one phone of the member for these messages, `"on": false` removes it. `409 not_offered` while the server has no key |
 
 A card is named by its Discord message, never by the member's ID. The list is cached for 30 seconds.
 
@@ -463,12 +464,36 @@ game is `false` in `me/members`, there is no usable channel and the hint should 
 - The ping works only if the role allows **Allow anyone to @mention this role** or the bot has
   *Mention @everyone, @here, and All Roles*. The bot changes neither. Otherwise the card appears
   without a ping, and **Self-Test** names the games.
+  The right for the bot is the better choice: members still cannot ping the role. No other message of the
+  bot pings a role or everyone unless its code names the role (default in `bot.py`).
 - It appears within a minute and disappears within a minute after the last search ends, also when the
   member leaves, gives up the game or is timed out.
 - A new member moves the post to the bottom at most every 15 minutes; in between it is only edited.
   After a post was removed, the next one waits for the same 15 minutes.
 - One member causes at most three new posts an hour. The search on the website is not affected.
 - If staff delete the post, only somebody new brings one back.
+
+#### Messages on the phone
+
+For the app (`services/looking_alerts.py`). `"informed": true` may only be sent after the member read who
+gets a message. The bot then writes straight through Google (Firebase Cloud Messaging, HTTP v1) to every
+registered phone of other members with the game. The message names the game and holds the ID of the member
+card, never a name.
+
+- **Off by default.** It needs the server setting `GAMERHQ_FCM_SERVICE_ACCOUNT` (see `.env.example`). Without
+  it `alerts` in `me/members` is `false`, no phone can be registered and nothing is sent. The privacy text has
+  to name Google before it is set on Production.
+- One round per member and game in 4 hours; per receiver one message in 30 minutes and five a day. A start
+  within these limits is saved as usual, it only tells nobody. The counters start again after a bot restart.
+- `token` is the phone's FCM registration token. A phone belongs to the member who sent its token last. At
+  most 10 phones per member. `platform` is `android`; anything else is refused.
+- Everything is in `data`, all as text: `channelId` (`player-searches`), `title`, `message` (the text below
+  the title) and `body`, a JSON string with `{"type": "player-search", "card": "<card ID>"}`. This is the
+  format `expo-notifications` shows by itself. The message ends with the search.
+- Unknown languages get English. The texts are the same as in the app.
+- Stored are member ID, token, language and the time of the last call. They are deleted when the member turns
+  the messages off, leaves the server or asks for deletion, when Google reports the phone as gone, and after
+  60 days without a call.
 
 Errors use `{"code", "message"}`: `401 unauthorized` (website secret),
 `403 sign_in_required` (member token), `503 unavailable`.

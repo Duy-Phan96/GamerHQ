@@ -57,7 +57,7 @@ Income comes from partner links in the deals channels.
 
 Going from level `L` to the next costs `75 + 25L` XP on GamerHQ. The live values are
 configuration: read them with `progression.get-config.v1`, do not hard-code them.
-Dailies: react to a post, write 10 messages, hit the monster in `#monster-hunt` twice, 30 minutes in voice
+Dailies: react to a post, write 2 messages, hit the monster in `#monster-hunt` twice, 30 minutes in voice
 (10 XP each, 10 bonus for all four).
 
 ## How the pieces fit together

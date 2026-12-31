@@ -88,7 +88,9 @@ with others, events/LFG, first game, boosting).
 ### In develop (next release)
 
 - **Looking for players in the game's channel** (owner 2026-12-30), [rules](public-api.md#looking-for-players-in-discord): the bot side is built, Staging check open. Visible once the website tells members about it and sends `discord`; `#guide` and `#faq` get a line then.
+- **Messages on the phone about searches**, for the app, straight through Google (owner 2026-12-31), [rules](public-api.md#messages-on-the-phone): the bot side is built and off. Before Production: privacy text, Firebase project and key on the server, one test with a real phone.
 - **Leaderboards frozen** (owner 2026-12-30), [details](#top-100-legends). Staging check passed 2026-12-30, ready for the release.
+- **Dailies: 2 messages instead of 10** (owner 2026-12-30), [details](skills/progression.md#dailies-host-2026-12-17). Staging check open.
 
 Event length, repetition and streamer events for the website (#964). Everything up to #961 is in RC75.
 
@@ -288,6 +290,7 @@ Owner request 2026-12-25. Details: [TRANSLATOR.md](TRANSLATOR.md).
 - **Search in the language list** (owner 2026-12-30): button **Search** next to the list, next release.
 - Not tested by hand: a second member account and moderators deleting other members' messages.
 - With the release: a line in `#guide` and `#faq`. Both describe only what every member can use, and the channel exists only after the owner turned it on.
+- **Translate button under #guide and #rules** (owner 2026-12-31): prepared German text, independent of the Skill. Staging check open.
 - Later idea of the owner: an AI model instead of the current translation engine.
 
 ## GamerHQ vision and open finances

@@ -22,7 +22,7 @@ The editor uses existing GamerHQ message/channel mappings, bot ownership and a s
 | ai-tools (shown as ai-news) | AI News |
 | welcome | Welcome |
 | choose-your-roles | Profile Settings, Gaming Setup, Interests & Notifications, Missing something? |
-| guide | Guide |
+| guide | Guide, with **Translate** |
 | suggestions | Suggestions |
 | need-support | Need Support |
 
@@ -118,7 +118,8 @@ The shared helper now performs exact-body recovery even without a feature-specif
 
 ## Managed Rules
 
-The existing mapped read-only Rules channel is a text-only managed board. The
+The existing mapped read-only Rules channel is a managed board with its text and
+the fixed **Translate** button, which the bot adds at the start. The
 owner uses **Review Rules** under `/server pinned-messages` to preview a new
 publication, safe registration or interrupted delivery. A manual Rules message
 is preserved until the owner verifies the official Host pin and independently
