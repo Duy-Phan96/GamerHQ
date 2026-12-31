@@ -25,7 +25,7 @@ ACTIONS = {
     'ELECTRICITY_REQUEST': ('⚡ Compare Electricity Tariffs', 'gamerhq:offers:electricity'),
     'HOUSEHOLD_CHECK_REQUEST': ('Legacy household request', 'gamerhq:offers:household-check'),
     'CREATE_SUPPORT_TICKET': ('Create Support Ticket', 'gamerhq:tickets:create'),
-    'EVENT_REQUEST': ('Suggest an Event', 'gamerhq:tickets:event-request'),
+    'EVENT_REQUEST': ('Create an Event', 'gamerhq:tickets:event-request'),
     'SUBMIT_SUGGESTION': ('Submit Suggestion', 'gamerhq:suggestions:submit'),
     'CREATE_EVENT': ('Create Event', 'gamerhq:lfg:create'),
     'BROWSE_PUBLIC_EVENTS': ('Browse Public Events', 'gamerhq:events:browse-public'),

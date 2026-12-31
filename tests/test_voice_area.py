@@ -353,7 +353,7 @@ class GuideTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(guide.name,'📘・guide')
         self.assertIs(core_channel(self.guild,'guide'),guide)
         self.assertEqual(guide.sends,0)
-        self.assertIn('Event Managers',old.content)
+        self.assertIn('From **Silver** you host it',old.content)
         self.assertIn('/voice manage',old.content)
         self.assertNotIn('lifecycle',old.content)
         self.assertFalse(user.deleted)

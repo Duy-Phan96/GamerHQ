@@ -9,7 +9,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
-from services import monster_hunt, progression_ranks
+from services import monster_hunt, progression_ranks, rank_perks
 from services.tenant_routing import tenant_cycle
 
 log = logging.getLogger(__name__)
@@ -45,6 +45,11 @@ class HitView(discord.ui.View):
                        custom_id=monster_hunt.HISTORY_ID)
     async def history(self, interaction, _button):
         await open_screen(interaction, HistoryView)
+
+    @discord.ui.button(label='Call Boss', emoji='📯', style=discord.ButtonStyle.secondary,
+                       custom_id=monster_hunt.BOSS_ID)
+    async def boss(self, interaction, _button):
+        await call_boss(interaction)
 
 
 class Screen(discord.ui.View):
@@ -120,6 +125,24 @@ async def open_screen(interaction, view):
     await _show(interaction, view)
 
 
+async def call_boss(interaction):
+    """Platinum and higher: the next monster is a boss. Everyone else learns how to get there."""
+    guild, member = interaction.guild, interaction.user
+    if guild is None or member.bot:
+        return
+    if not rank_perks.has(member, rank_perks.PLATINUM):
+        await interaction.response.send_message(
+            '📯 From **Platinum** you can call a boss once a week: a monster of rank C or B for everyone.', ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    async with _lock(guild.id):
+        state = monster_hunt.load(guild)
+        called, text = monster_hunt.call_boss(state, member.id, time.time())
+        if called:
+            monster_hunt.save(guild, state)
+    await interaction.followup.send(text, ephemeral=True)
+
+
 async def screen_action(interaction, *, view, action):
     await interaction.response.defer()
     await _show(interaction, view, action)
@@ -172,7 +195,8 @@ async def hit(interaction):
         return
     await interaction.response.defer(ephemeral=True, thinking=True)
     outcome = await strike(interaction.client, guild, member, tell_adventure=True)
-    text = monster_hunt.result_text(outcome.state, outcome.result, outcome.value)
+    ready = monster_hunt.ready_at(outcome.state, member.id, time.time(), rank_perks.hits_per_hour(member))
+    text = monster_hunt.result_text(outcome.state, outcome.result, outcome.value, ready if ready > time.time() else 0)
     await interaction.followup.send('\n'.join(filter(None, (outcome.adventure, text))), ephemeral=True)
     if outcome.landed:
         await after_hit(interaction.client, guild, member.id)
@@ -201,7 +225,8 @@ async def strike(bot, guild, member, *, tell_adventure):
         now = time.time()
         state = monster_hunt.load(guild)
         monster_hunt.settle(state, now)
-        result, value = monster_hunt.strike(state, member.id, step, now)
+        result, value = monster_hunt.strike(state, member.id, step, now,
+                                            per_hour=rank_perks.hits_per_hour(member))
         adventure = monster_hunt.returned_text(state, member.id) if tell_adventure else ''
         # Saved before any Discord call: a failed edit never repeats or loses a hit.
         monster_hunt.save(guild, state)

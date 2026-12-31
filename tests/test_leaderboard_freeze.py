@@ -93,7 +93,7 @@ class FreezeTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(await structure.refresh_texts(guild, bot))
             sent = send.await_args_list[0].kwargs
             self.assertNotIn(TOP, sent["content"])
-            self.assertEqual(labels(sent["view"]), ["My Progression", "My Dailies"])
+            self.assertEqual(labels(sent["view"]), ["My Progression", "My Dailies", "Rank Perks"])
             self.assertFalse(await structure.refresh_texts(guild, bot))  # nothing changed
             legends.set_open(1, True)
             send.reset_mock()

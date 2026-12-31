@@ -486,6 +486,7 @@ class DailiesView(OwnedView):
 GUIDE_PROGRESSION_ID = "gamerhq:xp-guide:progression"
 GUIDE_DAILIES_ID = "gamerhq:xp-guide:dailies"
 GUIDE_LEGENDS_ID = "gamerhq:xp-guide:legends"
+GUIDE_PERKS_ID = "gamerhq:xp-guide:perks"
 
 
 class XpGuideEntry(discord.ui.View):
@@ -534,6 +535,14 @@ class XpGuideEntry(discord.ui.View):
         if await self._start(interaction):
             embed, view = await legends_page(interaction)
             await interaction.followup.send(embed=embed, view=view, ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none())
+
+    @discord.ui.button(label="Rank Perks", emoji="🎁", style=discord.ButtonStyle.secondary,
+                       custom_id=GUIDE_PERKS_ID)
+    async def perks(self, interaction, _button):
+        if await self._start(interaction):
+            from services.rank_perks_ui import PerksView, perks_text
+            await interaction.followup.send(perks_text(interaction.user), view=PerksView(interaction.user), ephemeral=True,
                 allowed_mentions=discord.AllowedMentions.none())
 
 

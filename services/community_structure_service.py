@@ -1,5 +1,6 @@
 """Incremental core-board migration, invoked only by owner setup."""
 from database import db
+from services import start_buttons
 from services.event_chat_topic import is_skill_topic
 from services.onboarding_service import (alias, unique, set_read_only, set_writable, shown_name,
                                          PUBLIC_AREA, START_AREA)
@@ -13,8 +14,8 @@ EVENTS_INTRO = (
     'GamerHQ game nights and community sessions, run by our Event Managers. '
     'Events can be tied to a game, but they do not have to be.\n\n'
     '## 💡 Your idea\n'
-    'Press **Create Event** below. Members send an event suggestion and plan it '
-    'with an Event Manager in a private chat; the event team sets it up directly.\n\n'
+    'Press **Create Event** below and fill in the short form. Our Event Managers confirm it in a private chat. '
+    'From **Silver** you host the event yourself.\n\n'
     '🏆 Tournaments and 🎁 giveaways remain separate upcoming features.'
 )
 
@@ -151,7 +152,7 @@ def guide_text(guild):
     vote = 'vote and follow us' if follow_links() else 'vote'
     return (
         '# 📘 GamerHQ Guide\n'
-        f'Quick answers: {link("faq")}.\n\n'
+        f'Quick answers: {link("faq")}. Or use the buttons below.\n\n'
         '## 🚀 Get started\n'
         f'1. Read {link("rules")}.\n'
         f'2. Pick your games in {link("choose-your-games")} to see their chats.\n'
@@ -164,8 +165,8 @@ def guide_text(guild):
         'just chat around them.\n'
         f'- {link("pets")}, {link("food")}, {link("memes-and-clips")}: pictures.\n\n'
         '## 🎮 Play together\n'
-        f'- **Events:** dates in {link("event-calendar")}; press **Join** in {link("public-events")} for a DM reminder.\n'
-        f'- **Your idea:** suggest it to our Event Managers in {link("create-event")}.\n'
+        f'- **Events:** dates in {link("event-calendar")}; press **Join** in {link("public-events")}.\n'
+        f'- **Your event:** {link("create-event")}. From **Silver** you host it.\n'
         f'- **Game night:** vote in {link("discussions")}.\n'
         f'- **Voice:** join **➕ Create Voice** for your own room, {manage}.\n'
         + minigames +
@@ -174,7 +175,8 @@ def guide_text(guild):
         'Voice, events, Dailies and Say Thanks earn XP. '
         f'Ranks and achievements: {link("xp-progression")}.\n\n'
         '## 🎥 Streamers\n'
-        f'Schedule in {link("streamer-calendar")}. You stream? **Apply as Streamer** in {link("applications")}.\n\n'
+        'Your own slot, help with clips and ideas: '
+        f'**Join as a Streamer** in {link("applications")}.\n\n'
         '## 💜 Support GamerHQ\n'
         f'Boost for 2,500 XP and VIP in {link("server-boosters")}, {vote} in {link("server-promotion")}.\n\n'
         + ticket_reference(guild) + '\n\n' + guide_reference(guild) + '\n\n'
@@ -194,7 +196,7 @@ async def refresh_guide(guild):
         if guide is None:
             return None
         return await upsert_fixed_message(guide, setting_key=f'central_guide:{guild.id}', content=guide_text(guild),
-            pin=True, recover_match=lambda m: (m.content or '').startswith('# 📘 GamerHQ Guide'))
+            pin=True, view=start_buttons.view(guild), recover_match=lambda m: (m.content or '').startswith('# 📘 GamerHQ Guide'))
     except Exception:
         return None
 
@@ -240,7 +242,7 @@ async def refresh_boards(guild):
     guide = core_channel(guild, 'guide')
     if guide:
         await upsert_fixed_message(guide, setting_key=f'central_guide:{guild.id}', content=guide_text(guild), pin=True,
-            recover_match=lambda m: (m.content or '').startswith('# 📘 GamerHQ Guide'))
+            view=start_buttons.view(guild), recover_match=lambda m: (m.content or '').startswith('# 📘 GamerHQ Guide'))
     suggestions = core_channel(guild, 'suggestions')
     if suggestions:
         await refresh_entry(suggestions)

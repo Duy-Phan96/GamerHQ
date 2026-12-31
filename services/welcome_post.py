@@ -130,7 +130,9 @@ async def on_join(member, *, now=None):
     channel = destination(guild)
     if channel is None or not _claim(guild, member, time.monotonic() if now is None else now):
         return None
-    return await channel.send(content=render(guild, member), allowed_mentions=discord.AllowedMentions(
+    from services import start_buttons
+    buttons = start_buttons.view(guild)
+    return await channel.send(content=render(guild, member), **({'view': buttons} if buttons else {}), allowed_mentions=discord.AllowedMentions(
         everyone=False, roles=False, replied_user=False, users=[member]))
 
 

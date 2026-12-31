@@ -397,6 +397,20 @@ Ranks reuse the existing level-role rewards; no new Skill API or storage.
   **Hide Me from the Website**: consent for the public leaderboard, off by default.
   Without it nobody is listed there; under 16 a parent has to agree ([public-api.md](../public-api.md)).
 
+### Rank perks
+
+Owner 2026-12-31. Every rank keeps the perks below it. No new roles; the bot reads the stored rank roles. The event team confirms every event.
+
+| Rank | Perk |
+| --- | --- |
+| Silver | host 1 event at a time ([event requests](../EVENT_REQUESTS.md)) |
+| Gold | host 2 events, 2 monster hits per hour |
+| Platinum | host 3 events, [call a boss](../MINIGAMES.md#call-boss) once a week |
+| Diamond | [own monster](../MINIGAMES.md#own-monster) in the game, without the member's name |
+| Master | own colour and one of 20 titles on the member card (**Rank Perks** → **Card Style**) |
+
+Grandmaster and Legend are still open. A double vote at game night was turned down by the owner. Code: `services/rank_perks.py`, `services/rank_perks_ui.py`, `services/card_style.py`; the choice is stored as `member_card_style:<guild>:<member>` and deleted with **Delete Member Data**.
+
 ### Rank steps IV–I (owner 2026-12-22)
 
 Bronze to Diamond climb in four steps like in games. Every step is a real role next to

@@ -83,7 +83,7 @@ WELCOME = {
                     "2. Pick a tag so others can find it.\n"
                     "3. React with 👍 to posts you like.\n\n"
                     "**Topic Idea** · get a question to start a post with.\n"
-                    "**Suggest an Event** · tell the event team what you want to play.\n"
+                    "**Create an Event** · say what you want to play, the event team confirms it.\n"
                     "**Submit Suggestion** · send an idea for the server to the team.\n"
                     "**Game Night Vote** · choose the game for the next game night.\n\n"
                     "Be respectful, search before posting, no spam or unauthorized promotion."),

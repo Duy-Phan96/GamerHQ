@@ -293,7 +293,7 @@ that are open (`applications`), and whether event ideas are possible (`eventRequ
 | `kind` | `fields` | Same as in Discord |
 | --- | --- | --- |
 | `support` | `subject`, `text` | Create Support Ticket, with the text as its first message |
-| `event` | `title`, `game`, `schedule`, `rhythm`, `description` | Suggest an Event |
+| `event` | `title`, `game`, `schedule`, `rhythm`, `description` | Create an Event |
 | `application` | `position`, `motivation`, `contribution` | Apply as … |
 | `suggestion` | `title`, `idea`, `reason` (can be empty) | Submit Suggestion |
 | `game` | `name` | Suggest Game |
@@ -362,13 +362,14 @@ the app share one function. All times are Unix seconds.
     "health": 9, "maxHealth": 15, "reward": 10, "hunters": 2,
     "lastHits": [{"name": "Nova", "damage": 4, "isMe": false}], "leavesAt": 1798405200
   },
-  "nextAt": null, "readyAt": 1798401600, "awayUntil": null,
+  "nextAt": null, "readyAt": 1798401600, "hitsPerHour": 1, "awayUntil": null,
   "url": "https://discord.com/channels/…"
 }
 ```
 
 A beaten monster stays with `health` 0 until `nextAt`. `monster` is `null` for up to a minute between two monsters.
-`readyAt` is the member's next hit, `null` when they can hit now. `awayUntil` is set while their hunter is on an adventure;
+`readyAt` is the member's next hit, `null` when they can hit now. `hitsPerHour` is 1, or 2 from the rank Gold: after a
+first hit `readyAt` can still be `null`, so always follow `readyAt` and never count an hour yourself. `awayUntil` is set while their hunter is on an adventure;
 adventures, knives and nets are used in Discord only. `name` is `null` for members who hid their card or left. The picture
 is `data/monsters/<key>.webp` in this repository.
 

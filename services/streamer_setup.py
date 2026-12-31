@@ -21,7 +21,7 @@ log = logging.getLogger(__name__)
 
 ERRORS = (ValueError, PermissionError, ServerMessageError, discord.HTTPException)
 HEADER = '# 🎙️ Your Streamer Card'
-NEED_ROLE = 'Streamer cards are for members with the Streamer role. Apply as Streamer first.'
+NEED_ROLE = 'Streamer cards are for members with the Streamer role. Join as a Streamer first.'
 # page: (title, what it is for, button)
 STEPS = {
     'links': ('🔗 Links', 'Your channels: Twitch, YouTube, Kick, TikTok, Instagram, X, Discord and more.', 'Edit Links'),

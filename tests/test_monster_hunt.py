@@ -47,6 +47,7 @@ class Member:
     __class__ = discord.Member
 
     def __init__(self, ident, roles=()):
+        self.guild = SimpleNamespace(id=1)
         self.id, self.bot, self.roles = ident, False, [SimpleNamespace(id=role) for role in roles]
 
 
@@ -422,7 +423,7 @@ class AdventureTests(Base):
 
     def test_a_card_from_before_history_gets_the_button(self):
         state = self.monster()
-        del state['log'], state['past']
+        del state['bosses']
         hunt.save(self.guild, state)
         state = hunt.load(self.guild)
         self.assertTrue(state['monster']['stale'])
@@ -457,7 +458,7 @@ class HitTests(Base):
         self.monster(hp=1)
         await cog.hit(self.interaction())
         self.assertEqual([(c['memberId'], c['units']) for c in self.runtime.calls], [(7, 2), (7, 10)])
-        self.assertEqual([b.label for b in self.channel.edits[0][1]['view'].children], ['Adventure', 'Bag', 'History'])
+        self.assertEqual([b.label for b in self.channel.edits[0][1]['view'].children], ['Adventure', 'Bag', 'History', 'Call Boss'])
 
     async def test_hit_from_the_app_leaves_the_adventure_report_for_discord(self):
         state = self.monster(hp=100)

@@ -86,7 +86,12 @@ class EntryRepairTests(unittest.IsolatedAsyncioTestCase):
         self.components(self.boards['support'][2])
         request = self.request(owner=False)
         await controls.TicketEntry().event_request.callback(request)
-        modal = request.response.send_modal.call_args.args[0]
+        request.response.send_modal.assert_not_awaited()
+        kinds = request.response.send_message.call_args.kwargs['view']
+        kinds.kind._values = ['Tournament']
+        picked = self.request(owner=False)
+        await kinds.kind.callback(picked)
+        modal = picked.response.send_modal.call_args.args[0]
         self.assertIsInstance(modal, controls.EventRequestModal)
         self.assertEqual(len(modal.children), 5)
         for field, value in ((modal.event_title, 'Friday ranked'), (modal.game, 'Overwatch'),
@@ -103,7 +108,8 @@ class EntryRepairTests(unittest.IsolatedAsyncioTestCase):
             await modal.on_submit(submit)
             status.assert_awaited_once()
             create.assert_awaited_once_with(self.guild, self.member, 'Friday ranked', 'Overwatch',
-                                            'Friday 19:00 UTC', 'Weekly', 'Co-op matches', level=5)
+                                            'Friday 19:00 UTC', 'Weekly', 'Co-op matches', level=5,
+                                            kind='Tournament', hosted=0)
         state = managed.load(self.boards['support'][0]['key'])
         next(b for b in state['buttons'] if b['target'] == 'EVENT_REQUEST')['enabled'] = False
         managed.store(state)
@@ -120,7 +126,7 @@ class EntryRepairTests(unittest.IsolatedAsyncioTestCase):
         event_id = managed.ACTIONS['EVENT_REQUEST'][1]
         support_id = managed.ACTIONS['CREATE_SUPPORT_TICKET'][1]
         self.assertEqual([b.custom_id for b in message.view.children], [support_id])
-        self.assertNotIn('Suggest an Event', message.content)
+        self.assertNotIn('Create an Event', message.content)
         state = managed.load(spec['key'])
         # Owner customization keeps its configuration while the action is gated.
         state['buttons'] = managed.serialize_view(controls.TicketEntry())
