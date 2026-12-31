@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **18+ mark for deals** (owner 2026-12-31): the app is rated 12, so `/deals create` and `/deals import-gocdkeys` have `adults_only`. Marked deals are posted in Discord as usual, `GET /public/v1/deals` leaves them out. Deals posted before this option are left out too. Host-only, no **Apply Template**, no database migration.
 - **Safe default for pings**: no message of the bot pings a role or everyone unless its code names the role. This has to be live before the bot gets the right to mention all roles, which the ping for **Looking for players** needs.
 - **Messages on the phone when somebody looks for players** (for the app, owner 2026-12-31: straight through Google): `PUT /public/v1/me/looking-alerts` registers a phone, and a search started with `"informed": true` tells the phones of other members with the game. No names, few messages: one round per member and game in 4 hours, per receiver one in 30 minutes and five a day. **Off** until the server has `GAMERHQ_FCM_SERVICE_ACCOUNT`; until then nothing is stored or sent. Host-only, no role or channel change, no **Apply Template**, no database migration. See `docs/public-api.md`.
 - **Translate button under #guide and #rules** (owner 2026-12-31): shows the text privately in German, written in advance; more languages follow when enough members speak them. A test reports when the English text changes without its translation. The bot adds the button itself at the start. Host-only, no role or channel change, no **Apply Template**, no database migration. **Staging check open.**
