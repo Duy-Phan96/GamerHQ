@@ -1016,7 +1016,8 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
         from cogs.roles import OnboardingEntry, ChooseRolesHubView, RoleToggleView
         from services.role_panel_service import SECTIONS
         from cogs.voice_controls import VoiceManageEntry
-        views = [SupportOffers(), TicketEntry(), SuggestionEntryView(), LFGHubView(), OnboardingEntry(), ChooseRolesHubView(),
+        from cogs.text_translations import TranslateView
+        views = [TranslateView('guide'), SupportOffers(), TicketEntry(), SuggestionEntryView(), LFGHubView(), OnboardingEntry(), ChooseRolesHubView(),
                  EventBrowseEntry(), EventCreateEntry(), VoiceManageEntry()]
         views.extend(RoleToggleView(group) for _, group, _ in SECTIONS)
         registered = {b.custom_id for view in views for b in view.children if b.custom_id}

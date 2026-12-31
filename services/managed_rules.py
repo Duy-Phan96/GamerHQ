@@ -112,10 +112,22 @@ def upgrade_defaults(guild):
     return True
 
 
+def view():
+    """The one control under the rules: their prepared translations (owner 2026-12-31)."""
+    from cogs.text_translations import TranslateView
+    return TranslateView('rules')
+
+
+def _only_translate(message):
+    from services.text_translations import BUTTON_ID
+    items = [item for row in getattr(message, 'components', []) for item in getattr(row, 'children', [row])]
+    return not items or [getattr(item, 'custom_id', None) for item in items] == [BUTTON_ID + 'rules']
+
+
 def plain(message):
     return (message.type == discord.MessageType.default and bool(message.content.strip())
             and not message.embeds and not getattr(message, 'attachments', [])
-            and not getattr(message, 'components', []) and not getattr(message, 'webhook_id', None))
+            and _only_translate(message) and not getattr(message, 'webhook_id', None))
 
 
 def evidence(message):
@@ -282,7 +294,7 @@ async def apply_reviewed(guild, actor, row, *, confirmed=False):
         # Write intent before send. A crash/timeout without positive evidence never causes a second send.
         managed.store(state)
         try:
-            message = await channel.send(content=row['content'], view=None,
+            message = await channel.send(content=row['content'], view=view(),
                                          nonce=managed.digest([guild.id, channel.id, k])[:25],
                                          allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException as exc:
@@ -304,7 +316,7 @@ async def apply_reviewed(guild, actor, row, *, confirmed=False):
         if action == 'RESUME_EDIT':
             managed.require_admin(guild, actor)
             if message.content != state['content']:
-                await message.edit(content=state['content'], view=None, allowed_mentions=discord.AllowedMentions.none())
+                await message.edit(content=state['content'], view=view(), allowed_mentions=discord.AllowedMentions.none())
             message = await channel.fetch_message(message.id)
             managed.require_admin(guild, actor)
             if actor.id != guild.owner_id:
