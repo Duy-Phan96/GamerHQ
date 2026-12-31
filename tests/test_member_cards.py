@@ -9,7 +9,7 @@ import test_member_api as fixtures
 from database import member_profiles as store
 from hosts.gamerhq import member_cards, public_api
 from services import profile_directory_service as directory
-from services import looking_now, website_consent
+from services import looking_alerts, looking_now, website_consent
 
 
 class MemberCardTests(unittest.IsolatedAsyncioTestCase):
@@ -123,6 +123,28 @@ class MemberCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((own["id"], own["game"], own["discord"]), (body["game"], "Example Game", False))
         await self.put("card", {"visible": True})
         await self.put("looking", body)
+
+    async def test_phones_register_only_when_messages_are_set_up(self):
+        body = {"token": "fixture:abc", "on": True, "language": "de", "platform": "android"}
+        self.assertFalse((await self.get())["alerts"])
+        self.assertEqual((await self.put("looking-alerts", body, 409))["code"], "not_offered")
+        await self.put("looking-alerts", {**body, "on": False})
+        self.member.roles.extend(self.other.roles)
+        search = {"game": str(self.game["id"]), "hours": 1}
+        with patch.object(looking_alerts, "available", return_value=True), \
+                patch.object(looking_alerts, "started") as started:
+            self.assertTrue((await self.get())["alerts"])
+            for wrong in ({**body, "token": ""}, {**body, "token": "x" * 4097}, {**body, "on": 1}, {**body, "language": None},
+                          {**body, "platform": "ios"}, {"token": "fixture:abc", "on": True, "language": "de"}):
+                await self.put("looking-alerts", wrong, 400)
+            await self.put("looking-alerts", body)
+            await self.put("looking", search)
+            started.assert_not_called()
+            await self.put("looking", {**search, "informed": True})
+            self.assertEqual(started.call_args.args[3], "7001")
+        self.assertEqual(looking_alerts._load(self.guild.id)[str(self.member.id)]["fixture:abc"]["language"], "de")
+        await self.put("looking-alerts", {**body, "on": False})
+        self.assertEqual(looking_alerts._load(self.guild.id), {})
 
     async def test_members_who_left_or_rejoined_are_missing(self):
         self.other.joined_at = datetime(2026, 12, 20, tzinfo=timezone.utc)
