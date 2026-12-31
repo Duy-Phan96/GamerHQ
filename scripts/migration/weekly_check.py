@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Short read-only weekly check of the VPS (#446). Run as root: python3 -I weekly_check.py
+"""Short read-only weekly check of the VPS (#446). Run as root: python3 -I weekly_check.py [disk % of last week]
 
 Ends with ERGEBNIS: ALLES_OK or ERGEBNIS: PRUEFEN and the reasons. It changes
 nothing and prints no log texts, environment values, tokens or addresses.
@@ -12,6 +12,7 @@ import re
 import shutil
 import sqlite3
 import subprocess
+import sys
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -27,6 +28,7 @@ DAYS = 7  # Errors, restarts and backups are checked back to the last weekly run
 EXPECTED = {'gamerhq-bot': True, 'amazon-affiliate-bot-1': True, 'gamerhq-staging-bot': True,
             'gamerhq-web-staging': True, 'gamerhq-web': True, 'gamerhq-web-caddy': True,
             'n8n-n8n-1': True, 'n8n-runners-1': True, 'awin-affiliate-test-bot-1': True,
+            AWIN_LIVE: True, 'gamerhq-translator': True,
             'amazon-affiliate-staging-bot-1': False}
 # These must be running as soon as they exist, whatever their exact name is.
 STRICT = re.compile(r'awin-|n8n')
@@ -35,6 +37,7 @@ WATCHED = ('gamerhq-bot', 'gamerhq-staging-bot')
 # Known noise per week: missing channel rights on the Staging server (24.12.2026: 30 a day).
 KNOWN_ERRORS = {('gamerhq-staging-bot', 'discord.errors.Forbidden'): 60 * DAYS}
 FLOOD = 20 * DAYS
+DISK_LIMIT, DISK_GROWTH = 85, 10  # Percent used, and percentage points per week.
 KNOWN_FAILED_UNITS = ('cloud-init',)  # Harmless boot command of the provider image.
 OPEN_SERVICES = {'ssh', 'dhcpv6-client'}
 ERROR_TYPE = re.compile(r'^([A-Za-z_][\w.]*(?:Error|Exception|Forbidden|NotFound|Timeout|InvalidData))(?::|$)')
@@ -102,7 +105,8 @@ def errors(name, docker):
     count = len(re.findall(r'\b(?:ERROR|CRITICAL)\b', text))
     if count or kinds:
         top = sorted(kinds.items(), key=lambda item: -item[1])[:4]
-        print('    Fehler in %d Tagen: %d %s' % (DAYS, count, ', '.join('%s %d' % pair for pair in top)))
+        parts = ['%d x %s' % (number, kind) for kind, number in top] + (['%d ERROR-Zeilen' % count] if count else [])
+        print('    Fehler in %d Tagen: %s' % (DAYS, ', '.join(parts)))
         known = sum(number for kind, number in kinds.items() if number <= KNOWN_ERRORS.get((name, kind), 0))
         rest = max(count, sum(kinds.values()) - known)
         if rest > (0 if name in WATCHED else FLOOD):
@@ -133,11 +137,9 @@ def gaps(files, name):
 
 def awin_backup(found):
     """One file per UTC day, checked only once the live bot exists."""
-    files = sorted(glob.glob(AWIN_BACKUPS))
     if AWIN_LIVE not in found:
-        if files:
-            problems.append('%s fehlt, obwohl es Backups gibt' % AWIN_LIVE)
-        return
+        return  # Already reported as missing.
+    files = sorted(glob.glob(AWIN_BACKUPS))
     if not files:
         # The first file can take a moment after the very first start.
         young = age(found[AWIN_LIVE][0]['Created']) < DAY
@@ -202,6 +204,20 @@ def numbers(path):
         return {}
 
 
+def disk_growth(used):
+    """Compare with last week's value from the command line, so that nothing is stored on the server."""
+    if len(sys.argv) < 2 or not sys.argv[1].isdigit():
+        hints.append('Plattenwert der Vorwoche fehlt')
+        return
+    before = int(sys.argv[1])
+    grown = used - before
+    print('  Platte: Vorwoche %d %%, jetzt %.0f %%' % (before, used))
+    if grown > DISK_GROWTH:
+        hints.append('Platte waechst stark: %d auf %.0f %%' % (before, used))
+        if used <= DISK_LIMIT < used + grown:
+            problems.append('Platte waere bei diesem Tempo in einer Woche fast voll')
+
+
 def resources():
     memory, load, cores = numbers('/proc/meminfo'), os.getloadavg(), os.cpu_count()
     free, disk = memory['MemAvailable'] // 1024, shutil.disk_usage('/')
@@ -212,8 +228,9 @@ def resources():
         problems.append('Last zu hoch')
     if free < 800:
         problems.append('RAM knapp')
-    if used > 85:
+    if used > DISK_LIMIT:
         problems.append('Platte fast voll')
+    disk_growth(used)
     stat, events = numbers(STAGING_CGROUP + 'memory.stat'), numbers(STAGING_CGROUP + 'memory.events')
     if not stat:
         hints.append('Speicherwerte von Staging nicht lesbar')
