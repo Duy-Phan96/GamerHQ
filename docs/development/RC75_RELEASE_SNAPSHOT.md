@@ -43,8 +43,9 @@ GitHub → Actions → **Production - Release 1.0.0-beta.2-rc75** → **Review d
 
 - [x] Staging (2026-12-29): Streamer Card with **Apply Template** (accepted by the owner), event voice, Delete Member Data, ad labels, Private Achievements with Self-Test, First Game, way home, past events, `/deals create`, switches and preview of private messages
 - [ ] Only tested automatically: a real player joining the event voice and an attempt with a second account, a hidden find with the new rules, the app interfaces against a live bot, delivery of private messages (Staging blocks bot DMs)
-- [ ] `RELEASE_RESULT ACTIVE`
-- [ ] Production: **Private Achievements** stored, Self-Test, **Apply Template**, streamer channels and cards, ad labels, private messages are off
+- [x] `RELEASE_RESULT ACTIVE` (2026-12-31, 08:32 UTC, run 52925028723; the first run on 2026-12-30 was cancelled because of a GitHub outage)
+- [x] Production (2026-12-31): **Private Achievements** stored, Self-Test 20 passed and 0 failed, **Apply Template** without failures, `#streamer-setup` and `#streamer-clips`, ad labels in the Amazon channels, `#ai-news` and `#random-coupons`, private messages are off
+- [ ] Production: first published Streamer Card in `#streamer-cards`; the pin in `#gaming-deals` still shows its older text without the ad label
 
 ## Rollback
 

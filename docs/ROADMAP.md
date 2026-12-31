@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-30 · Production `1.0.0-beta.2-rc75` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2026-12-31 · Production `1.0.0-beta.2-rc75` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,7 +17,7 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
-| RC75 `1.0.0-beta.2-rc75` | 2026-12-30 | New Streamer Card, `#streamer-setup`, `#streamer-clips`; event voice visible, entry only for players; Delete Member Data and 14-day backups; `Anzeige · Ad` on partner posts; hidden achievements only on the server; First Game for earlier picks; shorter way home in the Monster Hunt; past events, monster and deals for website and app; built but off: private messages by topic | Progression 0.8.1 on RC74; needs **Apply Template** and **Private Achievements** once; [snapshot](development/RC75_RELEASE_SNAPSHOT.md) |
+| RC75 `1.0.0-beta.2-rc75` | 2026-12-31 | New Streamer Card, `#streamer-setup`, `#streamer-clips`; event voice visible, entry only for players; Delete Member Data and 14-day backups; `Anzeige · Ad` on partner posts; hidden achievements only on the server; First Game for earlier picks; shorter way home in the Monster Hunt; past events, monster and deals for website and app; built but off: private messages by topic | Progression 0.8.1 on RC74; **Apply Template** and **Private Achievements** done 2026-12-31; [snapshot](development/RC75_RELEASE_SNAPSHOT.md) |
 | RC74 `1.0.0-beta.2-rc74` | 2026-12-29 | Weekly electricity offer with a 10 € voucher in `#random-coupons`, posting rights for the Awin bot, pinned rules in `#counting` follow new texts again | Host-only on RC73; needs **Apply Template**; [snapshot](development/RC74_RELEASE_SNAPSHOT.md) |
 | RC73 `1.0.0-beta.2-rc73` | 2026-12-29 | Monster Hunt adventures, potions and nets; the bot joins `#counting` more often; new daily; gaming-specific deal channels; **Message** on member cards; game links on event cards; faster website answers; built but off: **Say Hi**, **Follow**, translator Skill | Translator Skill 0.1.0 new on RC72, off; needs **Apply Template**; [snapshot](development/RC73_RELEASE_SNAPSHOT.md) |
 | RC72 `1.0.0-beta.2-rc72` | 2026-12-29 | **Last Date** for recurring events; **Join** and **Apply** wait instead of failing; staff: game chats in bulk finish and stay in order; built but off: invite link per streamer, weekly team report, translator channel | Skill upgrade Event Manager 0.1.17 on RC71; [snapshot](development/RC72_RELEASE_SNAPSHOT.md) |
@@ -90,7 +90,13 @@ with others, events/LFG, first game, boosting).
 - **Looking for players in the game's channel** (owner 2026-12-30), [rules](public-api.md#looking-for-players-in-discord): the bot side is built, Staging check open. Visible once the website tells members about it and sends `discord`; `#guide` and `#faq` get a line then.
 - **Leaderboards frozen** (owner 2026-12-30), [details](#top-100-legends). Staging check passed 2026-12-30, ready for the release.
 
-Event length, repetition and streamer events for the website (#964). Everything up to #961 is in RC75.
+- **Monster Hunt**: trips of 1 to 12 hours, throwing knives, separate **Bag**, 8 more monsters (#968) and **History** (#977). Staging check passed 2026-12-31, ready for the release.
+- **Event length, repetition and streamer events for the website** (#964) and **follows end when a member leaves** (#965). Ready for the release.
+- **Translator**: only display name and picture (#969), search in the language list (#972). Staging check passed; the translator stays off in Production.
+- **No own role per streamer, Follow on the Streamer Card** (#970, #973). Staging check passed 2026-12-30; needs **Apply Template**.
+- **Say Hi and Follow frozen on normal member cards** (#975), **more hobbies and hobby text channels** (#978). Staging check open.
+
+Everything up to #961 is in RC75.
 
 Bot side live, open in the website and app projects: Top 100 Legends in the app.
 
@@ -117,7 +123,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Next | Recurring events with an optional **last date** | #152, #914 | Live with RC72 | Needs Event Manager 0.1.17. Weekdays, time zones and the compact event builder are live |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Search cards live with RC61; German area later | [Notes](#streamer-collaborations) |
-| 1 | **Streamer Card with its own setup channel** (owner 2026-12-29): `#streamer-setup` with one button per step (all social links, games, weekly live times, next lives, language dropdown, bio) and **Follow on …** buttons under every card | [details](STREAMER_HUB.md#streamer-card) | First version passed on Staging 2026-12-29; owner feedback of the same day built in (settings page, **Edit Links** button, title first, only the next two lives, next GamerHQ event) | Accepted by the owner 2026-12-29, live with RC75; needs **Apply Template** |
+| 1 | **Streamer Card with its own setup channel** (owner 2026-12-29): `#streamer-setup` with one button per step (all social links, games, weekly live times, next lives, language dropdown, bio) and **Follow on …** buttons under every card | [details](STREAMER_HUB.md#streamer-card) | First version passed on Staging 2026-12-29; owner feedback of the same day built in (settings page, **Edit Links** button, title first, only the next two lives, next GamerHQ event) | Accepted by the owner 2026-12-29, live with RC75 since 2026-12-31; no streamer has published a card yet |
 | 1 | **Streamer clips** (owner 2026-12-29): **Allow Clips** setting per streamer and the channel `#streamer-clips` | [details](STREAMER_HUB.md#streamer-card) | Live with RC75; the permission also covers YouTube and TikTok (*Streamers on GamerHQ*) | The team posts clips by hand; fetching them from Twitch automatically is a later idea and needs the Twitch client ID |
 | 1 | **No own role per streamer, Follow on the Streamer Card instead** (owner 2026-12-30): **Apply Template** deletes `🔴 Streamer • Name`; followers get a private message when the streamer hosts or joins a public event | [details](STREAMER_HUB.md#streamer-card) | In develop; Staging check passed 2026-12-30 | Follow needs the switch **Follow Streamers**, off in Production; #965 must be live first, the privacy text names joining, hosting still has to be added |
 | Later | **Streamer calendar** (owner 2026-12-29): a button like **Show Streamer Calendar** on the Streamer Card lists this streamer's GamerHQ events, and members join right there. Streamers also set in their own setup when their GamerHQ event is | — | Planned, not started; first the new Streamer Card goes live | Uses the event cards, `#streamer-schedule` and **Request a Streamer Slot**. **Ask the owner** first: does a date the streamer enters count at once, or after the team confirms it? Until then streamers request events and the team creates them |
