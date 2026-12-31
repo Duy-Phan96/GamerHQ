@@ -130,7 +130,7 @@ class CuratedDealTests(unittest.IsolatedAsyncioTestCase):
             await cog.create.callback(cog, interaction, 'amazon', category='Monitors', ends=bad)
         await cog.create.callback(cog, interaction, 'amazon', promotion_type='GIVEAWAY', category='Monitors')
         interaction.response.send_modal.assert_not_called()
-        await cog.create.callback(cog, interaction, 'amazon', category='Monitors', ends=today.isoformat())
+        await cog.create.callback(cog, interaction, 'amazon', category='Monitors', ends=today.isoformat(), adults_only=True)
         modal = interaction.response.send_modal.call_args.args[0]
         for field, value in [(modal.product, 'Screen'), (modal.current, '99.99'), (modal.regular, ''),
                              (modal.url, self.deal.url), (modal.note, '')]:
@@ -138,12 +138,14 @@ class CuratedDealTests(unittest.IsolatedAsyncioTestCase):
         await modal.on_submit(interaction)
         shown = interaction.response.send_message.call_args.kwargs
         self.assertIn('<#3>', shown['content'])
+        self.assertIn('not shown in the app', shown['content'])
         self.assertIn('Ends', [field.name for field in shown['embed'].fields])
         await shown['view'].edit.callback(interaction)
         again = interaction.response.send_modal.call_args.args[0]
-        self.assertEqual((again.category, again.ends_on), ('Monitors', today.isoformat()))
-        result = await deals.publish(self.guild, self.actor, 'x', 3, replace(self.deal, category='Monitors'))
+        self.assertEqual((again.category, again.ends_on, again.adults_only), ('Monitors', today.isoformat(), True))
+        result = await deals.publish(self.guild, self.actor, 'x', 3, replace(self.deal, category='Monitors', adults_only=True))
         self.assertEqual(result, 'posted')
+        self.assertIn('"adults_only": true', self.rows()[0]['data_json'])
         monitors.send.assert_awaited_once()
         self.channel.send.assert_not_called()
 

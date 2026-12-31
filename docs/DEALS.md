@@ -67,6 +67,12 @@ without giveaways and, for now, without Amazon links (owner 2026-12-29). A deal 
 one after 14 days. Deleting the post in Discord removes it there too, if the bot is running at that moment. Deals from
 before this change count as Games. Nothing is posted twice because of it: the delivery claim stays.
 
+**18+** (owner 2026-12-31): the app is rated 12 and may only show matching ads. Set `adults_only` to True in `/deals create` or
+`/deals import-gocdkeys` (there for all pasted links) for games and products rated 18. The deal is posted in Discord as usual, but the
+interface leaves it out. The preview says which of the two applies; the bot cannot know the rating itself. Deals posted before
+this option existed are left out too, because nobody decided about them. A posted deal cannot be marked afterwards: delete its post,
+then the interface drops it.
+
 ## GoCDKeys link batches
 
 For partner-dashboard links without manually entered prices, use
