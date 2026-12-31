@@ -1,7 +1,8 @@
 """Join as a Streamer: the channel link gives the Streamer role at once (owner 2026-12-31).
 
 No review first. The team gets a message with the link and can take the role away again;
-after that the member needs the team to come back. The same step is used by Update Profile,
+after that the member needs the team to come back. Everything stored here and the
+Streamer Card go when the member leaves the server (owner 2026-12-31). The same step is used by Update Profile,
 #applications and the website. The on/off switch is the one of the Streamer position
 (``/applications configure``), and so is the reviewed role.
 """
@@ -150,3 +151,81 @@ async def decide(guild, actor, message_id, remove):
         log.warning('Streamer role %s guild=%s member=%s actor=%s', 'removed' if remove else 'allowed again',
                     guild.id, member_id, actor.id)
         return notice_text(member_id, data)
+
+
+# ---------------------------------------------------------------- leaving the server
+
+def _settings(guild_id, prefix):
+    start = f'{prefix}:{guild_id}:'
+    with db.connect() as conn:
+        rows = conn.execute('SELECT key, value FROM settings WHERE substr(key, 1, ?)=?', (len(start), start)).fetchall()
+    return [(row['key'], row['key'][len(start):], row['value']) for row in rows]
+
+
+MEMBER_KEYS = ('streamer_join', 'streamer_card_draft', 'streamer_card', 'streamer_collab')
+
+
+def stored_members(guild_id):
+    """Everyone with streamer data, for departures the bot missed while it was offline."""
+    found = {member for prefix in MEMBER_KEYS for _, member, value in _settings(guild_id, prefix) if value}
+    found |= {value for _, _, value in _settings(guild_id, 'streamer_join_notice') if value}
+    return sorted(int(member) for member in found if member.isdecimal())
+
+
+async def _delete(channel, message_id):
+    try:
+        await channel.get_partial_message(message_id).delete()
+    except discord.NotFound:
+        pass
+
+
+async def forget(guild, member_id):
+    """The member left: delete link, draft, Streamer Card, collab search card and the team message.
+
+    Stored data goes last, so a failed delete in Discord is tried again by the next sweep.
+    """
+    tenants.require_guild(guild.id)
+    from services import streamer_collab
+    async with _locks.setdefault((guild.id, member_id), asyncio.Lock()):
+        keys = [f'{prefix}:{guild.id}:{member_id}' for prefix in MEMBER_KEYS]
+        notices = [(name, int(message)) for name, message, value in _settings(guild.id, 'streamer_join_notice')
+                   if value == str(member_id)]
+        if notices:
+            from cogs.suggestions import inbox
+            channel = inbox(guild)
+            for _, message in notices:
+                await _delete(channel, message)
+        card = area.load_card(guild.id, member_id) or {}
+        cards = area.channel(guild, 'streamer-cards')
+        if card.get('message_id') and cards is not None:
+            await _delete(cards, int(card['message_id']))
+        # Read directly: a closed search card still shows the link.
+        thread_id = json.loads(db.get_setting(streamer_collab.card_key(guild.id, member_id)) or '{}').get('thread_id')
+        if thread_id:
+            keys.append(streamer_collab.post_key(guild.id, thread_id))
+            try:
+                thread = guild.get_channel_or_thread(int(thread_id)) or await guild.fetch_channel(int(thread_id))
+                await _delete(thread, int(thread_id))
+            except discord.NotFound:
+                pass
+        with db.connect() as conn:
+            conn.executemany('DELETE FROM settings WHERE key=?', [(name,) for name in (*keys, *(n for n, _ in notices))])
+
+
+async def sweep(guild):
+    """Forget everyone with streamer data who is no longer on the server. Returns how many."""
+    gone = 0
+    for member_id in stored_members(guild.id):
+        if guild.get_member(member_id) is not None:
+            continue
+        try:
+            await guild.fetch_member(member_id)
+        except discord.NotFound as error:
+            if error.code != 10007:  # Only "Unknown Member" means that they left.
+                continue
+            try:
+                await forget(guild, member_id)
+                gone += 1
+            except (discord.HTTPException, ServerMessageError) as failed:
+                log.warning('Data of a departed streamer waits guild=%s (%s)', guild.id, type(failed).__name__)
+    return gone

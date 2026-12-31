@@ -2,11 +2,11 @@
 import logging
 
 import discord
-from discord.ext import commands
+from discord.ext import commands, tasks
 
 from services import streamer_area as area, streamer_join as streamers
 from services.server_service import ServerMessageError
-from services.tenant_routing import add_shared_entry_view
+from services.tenant_routing import add_shared_entry_view, tenant_cycle
 
 log = logging.getLogger(__name__)
 SETUP_HINT = 'Something is not set up yet. Please tell the team in need-support.'
@@ -82,6 +82,33 @@ class StreamerJoin(commands.Cog):
 
     async def cog_load(self):
         add_shared_entry_view(self.bot, NoticeView())
+        self.cycle.start()
+
+    def cog_unload(self):
+        self.cycle.cancel()
+
+    @commands.Cog.listener()
+    async def on_member_remove(self, member):
+        try:
+            if member.id in streamers.stored_members(member.guild.id):
+                await streamers.forget(member.guild, member.id)
+        except (discord.HTTPException, ServerMessageError) as error:  # The hourly check tries again.
+            log.warning('Data of a departed streamer waits guild=%s (%s)', member.guild.id, type(error).__name__)
+
+    @tasks.loop(hours=1)
+    @tenant_cycle
+    async def cycle(self):
+        from database import tenants
+        for guild in tuple(self.bot.guilds):
+            try:
+                tenants.require_guild(guild.id)
+                await streamers.sweep(guild)
+            except Exception as error:
+                log.warning('Departed streamer check skipped guild=%s (%s)', guild.id, type(error).__name__)
+
+    @cycle.before_loop
+    async def before_cycle(self):
+        await self.bot.wait_until_ready()
 
 
 async def setup(bot):

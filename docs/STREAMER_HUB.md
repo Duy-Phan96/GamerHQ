@@ -40,7 +40,9 @@ manages `#streamer-guide`.
    review. The link is already filled in on their Streamer Card. The team gets a message in `#staff-suggestions`
    with **Remove Role**; after that the member cannot join again until the team presses **Allow Again**. Setup binds
    the role automatically; `/applications configure` (Streamer) can change it and pauses joining. Applications sent
-   before this change are still decided in their ticket. Code: `services/streamer_join.py`, `cogs/streamer_join.py`.
+   before this change are still decided in their ticket. When the member leaves the server, the bot deletes the link,
+   the draft, the note about a removed role, the team message, the Streamer Card and the collab search card; departures
+   missed while the bot was offline are caught up within an hour. Code: `services/streamer_join.py`, `cogs/streamer_join.py`.
 2. The streamer fills in the [Streamer Card](#streamer-card) in `#streamer-setup` (or with **Set up
    Streamer Card** in `#streamer-guide`) and presses **Request a Streamer Slot** (same form as Create an
    Event, titled *Request a Streamer Slot*: game, title, day/time/timezone, how

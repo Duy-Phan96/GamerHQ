@@ -91,6 +91,41 @@ class JoinTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(streamers.record(1, ident), {})
         self.assertIsNone(db.get_setting(streamers.notice_key(1, 500)))
 
+    async def test_leaving_deletes_everything_and_a_failed_delete_is_tried_again(self):
+        def http(kind, status, code):
+            return kind(SimpleNamespace(status=status, reason='x'), {'code': code, 'message': 'x'})
+        await streamers.join(self.guild, self.member, LINK)
+        await streamers.decide(self.guild, self.staff, 500, True)
+        db.set_setting(area.card_key(1, 7), '{"link": "x", "message_id": 600}')
+        db.set_setting('streamer_collab:1:7', '{"thread_id": 700, "open": false}')
+        db.set_setting('streamer_collab_post:1:700', '7')
+        db.set_setting(area.card_key(1, 8), '{"link": "y", "message_id": 601}')
+        deleted = {}
+
+        def channel(name):
+            def partial(message_id):
+                deleted.setdefault((name, message_id), AsyncMock())
+                return SimpleNamespace(delete=deleted[name, message_id])
+            return SimpleNamespace(get_partial_message=partial)
+        self.inbox.get_partial_message = channel('inbox').get_partial_message
+        self.guild.get_channel_or_thread = lambda ident: channel('collab')
+        self.guild.get_member = lambda ident: object() if ident == 8 else None
+        with patch.object(area, 'channel', return_value=channel('cards')):
+            self.assertEqual(await streamers.sweep(self.guild), 0, 'still a member')
+            self.guild.fetch_member.side_effect = http(discord.NotFound, 404, 10007)
+            deleted['inbox', 500] = AsyncMock(side_effect=http(discord.Forbidden, 403, 50013))
+            self.assertEqual(await streamers.sweep(self.guild), 0)
+            self.assertEqual(streamers.stored_members(1), [7, 8])
+            deleted['inbox', 500] = AsyncMock()
+            self.assertEqual(await streamers.sweep(self.guild), 1)
+        deleted['inbox', 500].assert_awaited_once()
+        deleted['cards', 600].assert_awaited_once()
+        deleted['collab', 700].assert_awaited()
+        self.assertIsNone(db.get_setting('streamer_collab_post:1:700'))
+        self.assertNotIn(('cards', 601), deleted)
+        self.assertEqual(streamers.stored_members(1), [8])
+        self.assertEqual(streamers.record(1, 7), {})
+
     async def test_team_message_failure_does_not_take_the_role_back(self):
         self.inbox.send.side_effect = ServerMessageError('no inbox')
         self.assertEqual(await streamers.join(self.guild, self.member, LINK), streamers.JOINED)
