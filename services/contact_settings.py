@@ -54,7 +54,7 @@ class ContactSettingsView(discord.ui.View):
             followers = member_follows.count(self.guild_id, self.member_id)
             follow = f"**on** · {followers} follower{'' if followers == 1 else 's'}. Turning it off removes them."
         else:
-            follow = "**off**"
+            follow = "**off**."
         text = f"{text}\n" if contact_switch.on_member_cards(self.guild_id) else ""
         return (f"{text}⭐ **Let members follow me:** {follow} "
                 "Followers get a private message when you join or host a public event.")
@@ -79,11 +79,9 @@ class ContactSettingsView(discord.ui.View):
         member_follows.set_allowed(self.guild_id, self.member_id,
                                    not member_follows.allowed(self.guild_id, self.member_id))
         await self._show(interaction)
-        from services import streamer_area
         from services.profile_directory_service import sync_card
         try:  # shows or removes Follow
             await sync_card(interaction.guild, self.member_id)
-            await streamer_area.refresh_cards(interaction.guild)
         except Exception as exc:
             log.warning("Card refresh after Follow switch pending guild=%s error=%s", self.guild_id, type(exc).__name__)
         try:

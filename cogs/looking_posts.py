@@ -1,9 +1,9 @@
-"""Keeps the posts of members who look for players current (services/looking_posts.py)."""
+"""Keeps search posts (services/looking_posts.py) and registered phones (services/looking_alerts.py) current."""
 import logging
 
 from discord.ext import commands, tasks
 
-from services import looking_posts
+from services import looking_alerts, looking_posts
 from services.tenant_routing import tenant_cycle
 
 log = logging.getLogger(__name__)
@@ -11,7 +11,7 @@ log = logging.getLogger(__name__)
 
 class LookingPosts(commands.Cog):
     def __init__(self, bot):
-        self.bot = bot
+        self.bot, self._checked = bot, set()
 
     async def cog_load(self):
         self.cycle.start()
@@ -26,9 +26,24 @@ class LookingPosts(commands.Cog):
         for guild in tuple(self.bot.guilds):
             try:
                 tenants.require_guild(guild.id)
-                await looking_posts.sync(guild)
             except Exception as error:
                 log.warning("Search posts skipped guild=%s error=%s", guild.id, type(error).__name__)
+                continue
+            for step in (looking_posts.sync, self._phones):
+                try:
+                    await step(guild)
+                except Exception as error:
+                    log.warning("Search posts or phones skipped guild=%s error=%s", guild.id, type(error).__name__)
+
+    async def _phones(self, guild):
+        if guild.id not in self._checked and not guild.unavailable:
+            await looking_alerts.forget_departed(guild)
+            self._checked.add(guild.id)
+        await looking_alerts.sync(guild)
+
+    @commands.Cog.listener()
+    async def on_ready(self):
+        self._checked.clear()  # a new Discord session may have missed departures
 
     @cycle.before_loop
     async def before_cycle(self):
