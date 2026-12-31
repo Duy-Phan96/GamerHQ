@@ -90,14 +90,14 @@ with others, events/LFG, first game, boosting).
 - **Looking for players in the game's channel** (owner 2026-12-30), [rules](public-api.md#looking-for-players-in-discord): the bot side is built, Staging check open. Visible once the website tells members about it and sends `discord`; `#guide` and `#faq` get a line then.
 - **Messages on the phone about searches**, for the app, straight through Google (owner 2026-12-31), [rules](public-api.md#messages-on-the-phone): the bot side is built and off. Before Production: privacy text, Firebase project and key on the server, one test with a real phone.
 - **Leaderboards frozen** (owner 2026-12-30), [details](#top-100-legends). Staging check passed 2026-12-30, ready for the release.
-- **Dailies: 2 messages instead of 10** (owner 2026-12-30), [details](skills/progression.md#dailies-host-2026-12-17). Staging check open.
-
+- **Dailies: 2 messages instead of 10** (owner 2026-12-30), [details](skills/progression.md#dailies-host-2026-12-17). Staging check passed 2026-12-31, ready for the release.
 - **Monster Hunt**: trips of 1 to 12 hours, throwing knives, separate **Bag**, 8 more monsters (#968) and **History** (#977). Staging check passed 2026-12-31, ready for the release.
 - **Event length, repetition and streamer events for the website** (#964) and **follows end when a member leaves** (#965). Ready for the release.
 - **Translator**: only display name and picture (#969), search in the language list (#972). Staging check passed; the translator stays off in Production.
 - **No own role per streamer, Follow on the Streamer Card** (#970, #973). Staging check passed 2026-12-30; needs **Apply Template**.
 - **Say Hi and Follow frozen on normal member cards** (#975). Staging check passed 2026-12-31, ready for the release; **Follow Streamers** stays off in Production.
-- **More hobbies and hobby text channels** (#978). Staging check open.
+- **More hobbies and hobby text channels** (#978). Staging check passed 2026-12-31, ready for the release; needs **Apply Template**.
+- **Translate button under #guide and #rules** (#980), German only. Staging check open.
 
 Everything up to #961 is in RC75.
 
@@ -133,8 +133,8 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Idea | **TikTok channel with profile cards** (owner 2026-12-29) and **subscribe on YouTube from Discord** | — | Set aside by the owner on 2026-12-29: first only the social buttons under the streamer cards | Real following by button is only possible on YouTube, after a Google sign-in and Google's app review |
 | Later | **Live notices for streamers** (owner 2026-12-29): a post when a GamerHQ streamer goes live, by our own bot or Streamcord | — | Planned; Twitch notices already exist in the bot, switched off | [Notes](#streamer-links-and-live-notices). Test on Staging first, **ask the owner** before turning it on in Production |
 | Later | **Where members come from** (owner 2026-12-29): region as an onboarding question and on the member card | — | Planned, not started | [Notes](#where-members-come-from) |
-| Next | **More hobbies** (owner 2026-12-29): extend the hobby list, for example with pets and memes | #978 | Built, Staging check open | [Notes](#more-hobbies-and-hobby-text-channels) |
-| Next | **Hobby text channels** (owner 2026-12-29): `#pets`, `#food` and `#memes-and-clips` next to the `#hobbies` forum | #978 | Built, Staging check open | [Notes](#more-hobbies-and-hobby-text-channels) |
+| Next | **More hobbies** (owner 2026-12-29): extend the hobby list, for example with pets and memes | #978 | Staging check passed 2026-12-31, ready for release | [Notes](#more-hobbies-and-hobby-text-channels) |
+| Next | **Hobby text channels** (owner 2026-12-29): `#pets`, `#food` and `#memes-and-clips` next to the `#hobbies` forum | #978 | Staging check passed 2026-12-31, ready for release | [Notes](#more-hobbies-and-hobby-text-channels) |
 | Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
@@ -421,7 +421,7 @@ Owner wish 2026-12-29, after introductions on another server that show the regio
 Owner 2026-12-29, after another server with a text channel per topic (photos, food, pets, clips and screenshots, creative, fitness, memes, music, media, tech).
 
 - Already in the hobby roles and as `#hobbies` tags: Movies & TV, Anime & Manga, Music, Tech & Coding, Sports & Fitness, Food & Cooking, Travel, Books, Art & Creativity, Photography.
-- **Built 2026-12-31, Staging check open:** the hobbies **Board Games**, **Pets** and **Memes & Clips** (three roles instead of four, because the server had 234 of 250 roles on 2026-12-30) and the three channels below `#hobbies`.
+- **Built 2026-12-31, Staging check passed the same day, ready for release:** the hobbies **Board Games**, **Pets** and **Memes & Clips** (three roles instead of four, because the server had 234 of 250 roles on 2026-12-30) and the three channels below `#hobbies`.
 - **Board games** (owner 2026-12-30): a hobby with posts, no game with its own game role. Events choose **Board Game Arena** under **Game & Language**; the card links to its start page. No logo, no embedding and no links to inner pages, its terms do not allow those.
 - **Rule for more hobbies:** role and forum tag belong together ([how to add one](development/COMMUNITY_FORUMS.md#tags-added-later-2026-12-31)). New roles: Staging check with **Apply Template** first.
 - **Text channels** (owner decision 2026-12-29): start with three, `#pets`, `#food` and `#memes-and-clips`. Quick pictures fit a text channel better than a forum, where every picture needs its own titled post. Keep `#hobbies` for longer topics, and add more only when they are used. New channels: Staging check with **Apply Template** first, and update `#guide`.
