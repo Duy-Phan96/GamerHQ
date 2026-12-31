@@ -621,7 +621,7 @@ class GameSearchModal(discord.ui.Modal, title="Search Game"):
 
 class GameView(DraftPage):
     # Discord allows 25 options: "No game", the general choices and the current game stay on every page.
-    PAGE_SIZE = 21
+    PAGE_SIZE = 20
 
     def __init__(self, builder):
         from database import db

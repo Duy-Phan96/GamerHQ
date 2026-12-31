@@ -282,6 +282,10 @@ ROLE_GROUPS: dict[str, tuple[RoleOption, ...]] = {
         RoleOption("hobby-books", "Books", "📚"),
         RoleOption("hobby-art", "Art & Creativity", "🎨"),
         RoleOption("hobby-photography", "Photography", "📷"),
+        # Owner 2026-12-29/30. Memes and clips share one role to save role slots (Discord: 250).
+        RoleOption("hobby-board-games", "Board Games", "🎲"),
+        RoleOption("hobby-pets", "Pets", "🐾"),
+        RoleOption("hobby-memes", "Memes & Clips", "😂"),
     ),
 }
 
