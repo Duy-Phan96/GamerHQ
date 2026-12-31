@@ -34,6 +34,9 @@
 !data/guides/*.md
 !data/faq/
 !data/faq/*.md
+!data/translations/
+!data/translations/*/
+!data/translations/*/*.md
 !data/support/
 !data/support/*.json
 !data/support/*.webp
