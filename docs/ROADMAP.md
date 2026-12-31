@@ -97,7 +97,7 @@ with others, events/LFG, first game, boosting).
 - **No own role per streamer, Follow on the Streamer Card** (#970, #973). Staging check passed 2026-12-30; needs **Apply Template**.
 - **Say Hi and Follow frozen on normal member cards** (#975). Staging check passed 2026-12-31, ready for the release; **Follow Streamers** stays off in Production.
 - **More hobbies and hobby text channels** (#978). Staging check passed 2026-12-31, ready for the release; needs **Apply Template**.
-- **Translate button under #guide and #rules** (#980), German only. Staging check open.
+- **Translate button under #guide and #rules** (#980), German only. Staging check passed 2026-12-31, ready for the release.
 
 Everything up to #961 is in RC75.
 
@@ -296,7 +296,7 @@ Owner request 2026-12-25. Details: [TRANSLATOR.md](TRANSLATOR.md).
 - **Search in the language list** (owner 2026-12-30): button **Search** next to the list, next release.
 - Not tested by hand: a second member account and moderators deleting other members' messages.
 - With the release: a line in `#guide` and `#faq`. Both describe only what every member can use, and the channel exists only after the owner turned it on.
-- **Translate button under #guide and #rules** (owner 2026-12-31): prepared German text, independent of the Skill. Staging check open.
+- **Translate button under #guide and #rules** (owner 2026-12-31): prepared German text, independent of the Skill. Staging check passed 2026-12-31.
 - Later idea of the owner: an AI model instead of the current translation engine.
 
 ## GamerHQ vision and open finances
