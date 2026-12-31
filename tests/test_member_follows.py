@@ -30,6 +30,7 @@ class FollowTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(temp.cleanup)
         self.links = lambda _guild, ident: f"https://discord.com/channels/100/5/{ident}"
         for patcher in (patch.object(db, "DB_PATH", Path(temp.name) / "test.db"),
+                        patch.object(contact_switch, "MEMBER_CARDS", True),
                         patch("services.event_reminders.public_card_url", side_effect=lambda *a: self.links(*a)),
                         patch("services.profile_directory_service.card_link", AsyncMock(return_value=None))):
             patcher.start()
@@ -178,11 +179,35 @@ class FollowTests(unittest.IsolatedAsyncioTestCase):
         view = ContactSettingsView(100, 2)
         self.assertEqual(view.follow.label, "Let Members Follow Me")
         interaction = SimpleNamespace(guild=self.guild, response=SimpleNamespace(edit_message=AsyncMock()))
-        with patch("services.profile_directory_service.sync_card", AsyncMock()) as card:
+        with patch("services.profile_directory_service.sync_card", AsyncMock()) as card, \
+                patch("services.streamer_area.refresh_cards", AsyncMock()):
             await view.follow.callback(interaction)
         card.assert_awaited_once_with(self.guild, 2)
         self.assertTrue(follows.allowed(100, 2))
         self.assertIn("0 followers", interaction.response.edit_message.await_args.kwargs["content"])
+
+    async def test_frozen_member_cards_leave_follow_to_streamers(self):
+        with patch.object(contact_switch, "MEMBER_CARDS", False), \
+                patch("services.streamer_area.is_streamer", side_effect=lambda member: member is self.people[1]):
+            self.assertEqual([item.label for item in member_card_buttons.view(100, 1).children], ["Message"])
+            self.assertEqual([item.label for item in ContactSettingsView(100, 1).children],
+                             ["Stop Letting Members Follow Me"])
+            self.assertNotIn("Say Hi", ContactSettingsView(100, 1).text())
+            with self.assertRaisesRegex(say_hi.SayHiError, "not enabled"):
+                await say_hi.send(self.guild, self.people[2], 1)
+            follows.set_allowed(100, 3, True)
+            follows.toggle(100, 2, 3)
+            self.guild.get_member = self.people.get
+            for member, answer in ((1, "no longer follow"), (1, "You follow"), (3, "can't be followed")):
+                click = SimpleNamespace(guild=self.guild, user=self.people[2],
+                                        response=SimpleNamespace(send_message=AsyncMock()))
+                await follows.FollowButton(member).callback(click)
+                self.assertIn(answer, click.response.send_message.await_args.args[0])
+            await self.cycle([event("a"), event("b")], [], NOW)
+            for later in (30, 100):
+                await self.cycle([event("a"), event("b")], [session("a", 1), session("b", 3)], NOW + later)
+            self.assertEqual(self.sent(), 1)
+            self.assertIn("Event a", self.people[2].send.await_args.args[0])
 
 
 if __name__ == "__main__":

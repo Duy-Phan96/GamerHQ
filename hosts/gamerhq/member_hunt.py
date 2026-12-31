@@ -1,7 +1,7 @@
 """Monster Hunt for the app: the monster of #monster-hunt and one hit, by the same rules as in Discord.
 
 Only for members who can open the channel. No member IDs; a member who hid their card
-appears without a name. Adventures, knives and nets stay in Discord for now.
+appears without a name. Adventures, knives, nets and the history stay in Discord for now.
 """
 from __future__ import annotations
 

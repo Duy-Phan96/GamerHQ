@@ -518,7 +518,7 @@ class Panel(ui.LayoutView):
         self._follow()
 
     def _follow(self):
-        """The member's own Follow switch, the same one as under Preview member card."""
+        """The member's own Follow switch, the same one as behind Follow on the own card."""
         from services import contact_switch, member_follows
         guild_id, member_id = self.guild.id, self.member.id
         if not contact_switch.available(guild_id):

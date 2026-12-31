@@ -70,6 +70,13 @@ class MemberApiTests(unittest.IsolatedAsyncioTestCase):
         await self.put("messages", {"key": "new-events", "on": "yes"}, 400)
         member_messages.offer(self.guild.id, "new-events", True)
         contact_switch.set_available(self.guild.id, True)
+        self.assertEqual(await switches(), {"new-events": False})
+        await self.put("messages", {"key": "say-hi", "on": True}, 409)
+        with patch("services.streamer_area.is_streamer", return_value=True):
+            self.assertEqual(await switches(), {"new-events": False, "let-follow": False})
+        thawed = patch.object(contact_switch, "MEMBER_CARDS", True)
+        thawed.start()
+        self.addCleanup(thawed.stop)
         self.assertEqual(await switches(), {"new-events": False, "say-hi": True, "let-follow": False})
         for key, on in (("new-events", True), ("say-hi", False), ("let-follow", True)):
             self.assertEqual(await self.put("messages", {"key": key, "on": on}), {"saved": True})
