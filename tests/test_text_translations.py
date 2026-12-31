@@ -148,8 +148,11 @@ class ButtonTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(await texts.ensure_rules_button(self.guild))
 
     async def test_edited_english_text_is_mentioned(self):
-        with patch.object(managed, 'load', return_value={'customized': True}):
-            self.assertIn('changed the English text', texts.embed(self.guild, 'rules', 'de').footer.text)
+        current = rules.default_copy(self.guild)
+        for state, noted in (({'customized': True, 'content': 'x'}, True), ({'content': 'older rules'}, True),
+                             ({'content': current}, False), (None, False)):
+            with patch.object(managed, 'load', return_value=state):
+                self.assertEqual('seitdem geändert' in texts.embed(self.guild, 'rules', 'de').footer.text, noted)
 
 
 if __name__ == '__main__':

@@ -29,7 +29,7 @@ class LanguageChoice(discord.ui.Select):
     def __init__(self, name, current):
         super().__init__(placeholder='🌐 Language', options=[
             discord.SelectOption(label=own, value=code, default=code == current)
-            for code, (own, _) in texts.LANGUAGES.items()])
+            for code, (own, *_) in texts.LANGUAGES.items()])
         self.text_name = name
 
     async def callback(self, interaction):
