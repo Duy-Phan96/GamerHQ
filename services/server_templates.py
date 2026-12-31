@@ -251,6 +251,12 @@ async def preview(guild, owner, template, bot=None):
         draft['follow_up'] += streamer_follower_roles.pending(guild)
     except Exception:
         log.debug('Follower role cleanup preview unavailable guild=%s', guild.id, exc_info=True)
+    from services import hobby_channels
+    if any(row['name'] in hobby_channels.CHANNELS for row in structure['rows']):
+        try:
+            draft['follow_up'] += hobby_channels.pending(guild)
+        except Exception:
+            log.debug('Hobby channel preview unavailable guild=%s', guild.id, exc_info=True)
     from services import community_forums
     try:
         if any(row['name'] in community_forums.TAGS for row in structure['rows']):
@@ -642,6 +648,9 @@ async def apply(guild, owner, draft, bot=None):
         if 'coin-and-dice' in names:
             from services import coin_and_dice
             await coin_and_dice.ensure(guild, changed, failed)
+        from services import hobby_channels
+        if names & set(hobby_channels.CHANNELS):
+            await hobby_channels.ensure(guild, changed, failed, actor_id=owner.id)
         from services import channel_labels
         await channel_labels.ensure(guild, changed, failed)
         # Owner wish 2026-12-21: roles grouped under divider roles in the Discord profile.

@@ -124,8 +124,8 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Idea | **TikTok channel with profile cards** (owner 2026-12-29) and **subscribe on YouTube from Discord** | — | Set aside by the owner on 2026-12-29: first only the social buttons under the streamer cards | Real following by button is only possible on YouTube, after a Google sign-in and Google's app review |
 | Later | **Live notices for streamers** (owner 2026-12-29): a post when a GamerHQ streamer goes live, by our own bot or Streamcord | — | Planned; Twitch notices already exist in the bot, switched off | [Notes](#streamer-links-and-live-notices). Test on Staging first, **ask the owner** before turning it on in Production |
 | Later | **Where members come from** (owner 2026-12-29): region as an onboarding question and on the member card | — | Planned, not started | [Notes](#where-members-come-from) |
-| Next | **More hobbies** (owner 2026-12-29): extend the hobby list, for example with pets and memes | — | Planned, not started | [Notes](#more-hobbies-and-hobby-text-channels) |
-| Next | **Hobby text channels** (owner 2026-12-29): `#pets`, `#food` and `#memes-and-clips` next to the `#hobbies` forum | — | Planned, not started | [Notes](#more-hobbies-and-hobby-text-channels) |
+| Next | **More hobbies** (owner 2026-12-29): extend the hobby list, for example with pets and memes | #978 | Built, Staging check open | [Notes](#more-hobbies-and-hobby-text-channels) |
+| Next | **Hobby text channels** (owner 2026-12-29): `#pets`, `#food` and `#memes-and-clips` next to the `#hobbies` forum | #978 | Built, Staging check open | [Notes](#more-hobbies-and-hobby-text-channels) |
 | Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
@@ -411,7 +411,9 @@ Owner wish 2026-12-29, after introductions on another server that show the regio
 Owner 2026-12-29, after another server with a text channel per topic (photos, food, pets, clips and screenshots, creative, fitness, memes, music, media, tech).
 
 - Already in the hobby roles and as `#hobbies` tags: Movies & TV, Anime & Manga, Music, Tech & Coding, Sports & Fitness, Food & Cooking, Travel, Books, Art & Creativity, Photography.
-- **Hobby list:** proposal to add Pets, Memes, and Clips & Screenshots. Role and forum tag belong together, and the tags of the existing forum have to be added too (the bot sets tags only when it creates a forum). New roles: Staging check with **Apply Template** first.
+- **Built 2026-12-31, Staging check open:** the hobbies **Board Games**, **Pets** and **Memes & Clips** (three roles instead of four, because the server had 234 of 250 roles on 2026-12-30) and the three channels below `#hobbies`.
+- **Board games** (owner 2026-12-30): a hobby with posts, no game with its own game role. Events choose **Board Game Arena** under **Game & Language**; the card links to its start page. No logo, no embedding and no links to inner pages, its terms do not allow those.
+- **Rule for more hobbies:** role and forum tag belong together ([how to add one](development/COMMUNITY_FORUMS.md#tags-added-later-2026-12-31)). New roles: Staging check with **Apply Template** first.
 - **Text channels** (owner decision 2026-12-29): start with three, `#pets`, `#food` and `#memes-and-clips`. Quick pictures fit a text channel better than a forum, where every picture needs its own titled post. Keep `#hobbies` for longer topics, and add more only when they are used. New channels: Staging check with **Apply Template** first, and update `#guide`.
 
 ## Streamer guide and streamer welcome

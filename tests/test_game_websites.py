@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from cogs.event_manager import details_embed
 from services import game_websites
+from services.event_game_link import GENERAL_CHOICES
 from services.public_event_cards import PublicCard, render
 
 
@@ -41,6 +42,11 @@ class GameWebsiteTests(unittest.TestCase):
         self.assertEqual(game_websites.website("PoE2"), poe2)
         # The library keeps both under one entry, but they are two games with two websites.
         self.assertEqual(game_websites.website("Path of Exile"), "https://www.pathofexile.com")
+
+    def test_board_game_arena_is_an_event_choice_and_links_to_its_start_page_only(self):
+        self.assertIn("Board Game Arena", GENERAL_CHOICES)
+        self.assertEqual(game_field(render(10, card("Board Game Arena"))),
+                         "[Board Game Arena](https://boardgamearena.com)")
 
     def test_free_text_stays_plain_text(self):
         for text in ("", "Other Games", "Party & Chill", "Path of Exile 2 and chill", "Path", "🎮"):

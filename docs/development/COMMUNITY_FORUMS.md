@@ -61,6 +61,10 @@ never grants roles or permissions. Details: [Permissions](../PERMISSIONS.md#nati
 
 Owner **Apply Template** (as `server_setup_service._repair_server` → `community_forums.ensure_starters`) sets the default reaction 👍 only when the forum has none, and creates one tagged welcome post per forum, stores its ID (`forum_welcome:<guild>:<forum>`) and pins it. Repeats only re-pin; a deleted welcome post is recreated once. Pinning needs Manage Threads in the forum. Since 2026-12-17 the authorization link also requests Manage Threads as an optional permission (`RECOMMENDED_FEATURE_PERMISSIONS` in `services/discord_permissions.py`; never a Core gate), so the owner adds it with one click in **Host Permission Check → Review Discord Authorization**; a missing grant is reported, the bot never grants itself rights.
 
+### Tags added later (2026-12-31)
+
+A hobby is always a role and a tag with the same name. To add one: `ROLE_GROUPS` in `services/role_service.py`, `TAGS` and `NEW_TAGS` in `services/community_forums.py`, a question in `IDEAS` (`services/forum_buttons.py`). **Apply Template** adds the tags in `NEW_TAGS` once to an existing forum, in front of *Other*; existing tags keep their IDs, and a tag staff deletes later does not come back (`forum_new_tags:<guild>:<forum>`). Discord allows 20 tags per forum and 250 roles per server: count the free roles first.
+
 ### Buttons in the welcome posts (2026-12-23)
 
 Owner wish 2026-12-22: buttons like the streamer guide in `#streamer-lounge`. Code: `services/forum_buttons.py`.
