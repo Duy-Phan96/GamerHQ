@@ -2,6 +2,8 @@
 
 Set on the website by the member (owner 2026-12-23). Entries hold the member's join time, so
 they end when the member leaves, and an end time, so nobody stays listed by accident.
+``discord`` is only set when the website told the member that the search also appears in the
+game's channel (``services/looking_posts.py``).
 """
 from __future__ import annotations
 
@@ -23,12 +25,12 @@ def _load(guild_id):
     return {member_id: entry for member_id, entry in stored.items() if entry["until"] > now}
 
 
-def start(member, game_id, hours):
+def start(member, game_id, hours, *, discord=False):
     if hours not in HOURS:
         raise ValueError("Unsupported duration.")
     entries = _load(member.guild.id)
     entries[str(member.id)] = {"game": game_id, "until": int(time.time()) + hours * 3600,
-                               "joined": int(member.joined_at.timestamp())}
+                               "joined": int(member.joined_at.timestamp()), "discord": discord}
     db.set_setting(_key(member.guild.id), json.dumps(entries))
 
 
@@ -38,10 +40,12 @@ def stop(guild_id, member_id):
         db.set_setting(_key(guild_id), json.dumps(entries))
 
 
-def current(guild):
+def current(guild, *, discord_only=False):
     """{member ID: (game ID, end time)} of everyone who is looking now."""
     found = {}
     for member_id, entry in _load(guild.id).items():
+        if discord_only and not entry.get("discord"):
+            continue
         member = guild.get_member(int(member_id))
         if member is not None and member.joined_at and int(member.joined_at.timestamp()) == entry["joined"]:
             found[member.id] = (entry["game"], entry["until"])
