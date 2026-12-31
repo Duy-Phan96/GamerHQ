@@ -45,12 +45,12 @@ class MemberProgressTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_own_dailies_of_today(self):
         day = progression_dailies.today()
-        store.add_progress(self.guild.id, self.member.id, day, "messages", 4, 10, 1)
+        store.add_progress(self.guild.id, self.member.id, day, "messages", 1, 2, 1)
         store.add_progress(self.guild.id, self.member.id, day, "react", 1, 1, 1)
         store.add_progress(self.guild.id, self.member.id + 1, day, "voice", 20, 30, 1)
         body = await self.get("dailies")
         tasks = {task["key"]: task for task in body["tasks"]}
-        self.assertEqual(tasks["messages"], {"key": "messages", "label": "Write 10 messages", "value": 4, "goal": 10,
+        self.assertEqual(tasks["messages"], {"key": "messages", "label": "Write 2 messages", "value": 1, "goal": 2,
                                              "unit": "", "done": False, "xp": 10})
         self.assertTrue(tasks["react"]["done"])
         self.assertEqual((tasks["voice"]["value"], tasks["voice"]["unit"]), (0, "min"))
