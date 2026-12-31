@@ -288,6 +288,7 @@ Owner request 2026-12-25. Details: [TRANSLATOR.md](TRANSLATOR.md).
 - **Search in the language list** (owner 2026-12-30): button **Search** next to the list, next release.
 - Not tested by hand: a second member account and moderators deleting other members' messages.
 - With the release: a line in `#guide` and `#faq`. Both describe only what every member can use, and the channel exists only after the owner turned it on.
+- **Translate button under #guide and #rules** (owner 2026-12-31): prepared German text, independent of the Skill. Staging check open.
 - Later idea of the owner: an AI model instead of the current translation engine.
 
 ## GamerHQ vision and open finances
