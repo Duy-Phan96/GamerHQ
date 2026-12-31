@@ -190,6 +190,8 @@ Not included: giveaways, Amazon deals (left out for now) and posts of other bots
 `category` is one of `Games`, `Anime`, `Headsets`, `Mouse & Keyboard`, `Controllers`, `Monitors`, `PC Parts`. `price` is the
 price when the deal was posted and `null` for imported links; `discount` is in percent. A deal disappears after `endsAt`,
 without an end 14 days after `postedAt`, and when its post is deleted in Discord while the bot is running.
+Deals staff marked 18+ (`adults_only`), and deals posted before that mark existed, are never in the answer (owner 2026-12-31: the app is rated 12).
+There is no field or parameter for them, so nothing has to be filtered. They stay visible in Discord.
 **Every place that shows `url` must label it** with `Anzeige · Ad` and the sentence about the commission ([PARTNERS.md](PARTNERS.md)).
 
 ### Member profile

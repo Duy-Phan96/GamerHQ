@@ -1,7 +1,8 @@
 """Deals for the app: only what staff posted with ``/deals`` and what is still running.
 
 Feeds of other bots are not stored, so they are not here. Amazon is left out for now
-(owner 2026-12-29). A deal ends after its last day, or after MAX_AGE_DAYS without one.
+(owner 2026-12-29). The app is rated 12, so deals marked 18+ stay in Discord (owner 2026-12-31).
+A deal ends after its last day, or after MAX_AGE_DAYS without one.
 """
 from __future__ import annotations
 
@@ -62,6 +63,9 @@ def read(guild, now=None):
     for row in affiliate_deals.posted_curated(guild.id, int(now) - (curated.MAX_DAYS + 1) * 86400):
         data = json.loads(row["data_json"])
         if data.get("promotion_type", "DEAL") != "DEAL" or _amazon(data):
+            continue
+        # Posted before the mark existed: nobody decided, so it stays out too.
+        if data.get("adults_only") is not False:
             continue
         ends = curated.ends_at(data["ends_on"]) if data.get("ends_on") else 0
         if (ends or row["created_at"] + MAX_AGE_DAYS * 86400) <= now:
