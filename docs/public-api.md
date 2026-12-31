@@ -463,6 +463,8 @@ game is `false` in `me/members`, there is no usable channel and the hint should 
 - The ping works only if the role allows **Allow anyone to @mention this role** or the bot has
   *Mention @everyone, @here, and All Roles*. The bot changes neither. Otherwise the card appears
   without a ping, and **Self-Test** names the games.
+  The right for the bot is the better choice: members still cannot ping the role. No other message of the
+  bot pings a role or everyone unless its code names the role (default in `bot.py`).
 - It appears within a minute and disappears within a minute after the last search ends, also when the
   member leaves, gives up the game or is timed out.
 - A new member moves the post to the bottom at most every 15 minutes; in between it is only edited.
