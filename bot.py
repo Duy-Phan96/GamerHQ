@@ -156,6 +156,7 @@ class GamerHQBot(commands.Bot):
         from services.response_service import tree_error
         self.tree.on_error = tree_error
         self.health_task = None
+        self.loop_watch_task = None
         self.operational_log_started = set()
         self.skill_runtime = None
         self.web_api_server = None
@@ -199,6 +200,8 @@ class GamerHQBot(commands.Bot):
         if Path('/.dockerenv').exists():
             from tools.container_health import heartbeat
             self.health_task = asyncio.create_task(heartbeat(self))
+        from services import loop_watch
+        self.loop_watch_task = asyncio.create_task(loop_watch.run())
         from config import DB_PATH
         print(f"[GamerHQ] Runtime database: {DB_PATH.resolve()}")
         if getattr(self, 'guild_routes', None) is None:
@@ -271,6 +274,7 @@ class GamerHQBot(commands.Bot):
         await self.load_extension("cogs.support_area")
         await self.load_extension("cogs.role_dividers")
         await self.load_extension("cogs.streamer_welcome")
+        await self.load_extension("cogs.streamer_join")
         await self.load_extension("cogs.streamer_invites")
         await self.load_extension("cogs.streamer_setup")
         await self.load_extension("cogs.weekly_report")
@@ -327,10 +331,11 @@ class GamerHQBot(commands.Bot):
                 routes = getattr(self, 'guild_routes', None)
                 if routes is not None:
                     routes.accepting = False
-                if self.health_task:
-                    self.health_task.cancel()
-                    with suppress(asyncio.CancelledError):
-                        await self.health_task
+                for task in (self.health_task, getattr(self, 'loop_watch_task', None)):
+                    if task:
+                        task.cancel()
+                        with suppress(asyncio.CancelledError):
+                            await task
             finally:
                 if getattr(self, 'twitch_hub', None):
                     await self.twitch_hub.close()

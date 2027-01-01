@@ -89,6 +89,7 @@ with others, events/LFG, first game, boosting).
 ### In develop (next release)
 
 - **`/looking-for`** (owner 2027-01-01): start the search in Discord, also for every game on Steam without its own role, [rules](public-api.md#looking-for-players-in-discord). Passed on Staging 2027-01-01. The same Steam games for the website: [routes](public-api.md#games-from-steam), Staging check open; then the website adds them.
+- **Buttons answer in time**: the Event Manager's schedule no longer stops the whole bot; **Self-Test** shows the longest pause under *Button response*. Staging check open.
 - **Welcome post as a card** (owner 2027-01-01, #990): stays out of RC76, the owner wants an own GamerHQ design and text first.
 
 Live with RC76, open points:
@@ -134,6 +135,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Later | **Live notices for streamers** (owner 2026-12-29): a post when a GamerHQ streamer goes live, by our own bot or Streamcord | — | Planned; Twitch notices already exist in the bot, switched off | [Notes](#streamer-links-and-live-notices). Test on Staging first, **ask the owner** before turning it on in Production |
 | Later | **Where members come from** (owner 2026-12-29): region as an onboarding question and on the member card | — | Planned, not started | [Notes](#where-members-come-from) |
 | Next | **Ranks with real perks, Create Event form, start buttons, Join as a Streamer** (owner 2026-12-31) | [details](skills/progression.md#rank-perks), #982 | Live with RC76; Staging check passed 2027-01-01, except handing an event over to another member (only automated tests) | Needs **Apply Template** for the streamer texts. Perks for Grandmaster and Legend are open |
+| Next | **Join as a Streamer without a review** (owner 2026-12-31): channel link, then the role at once | [details](STREAMER_HUB.md#flow) | Built, Staging check open | The website form has to switch to the new request |
 | Next | **More hobbies** (owner 2026-12-29): extend the hobby list, for example with pets and memes | #978 | Live with RC76 | [Notes](#more-hobbies-and-hobby-text-channels) |
 | Next | **Hobby text channels** (owner 2026-12-29): `#pets`, `#food` and `#memes-and-clips` next to the `#hobbies` forum | #978 | Live with RC76 | [Notes](#more-hobbies-and-hobby-text-channels) |
 | Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |

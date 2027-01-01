@@ -431,6 +431,9 @@ async def run(guild, bot, *, messages=True) -> list[Check]:
 
     from release_info import get_commit, get_version
     add("Runtime", "Version", PASS, f"{get_version()} · {get_commit()[:12]}")
+    from services import loop_watch
+    slow, detail = loop_watch.summary()
+    add("Runtime", "Button response", WARN if slow else PASS, detail)
     try:
         from services.health_service import scan
         findings = await scan(guild, bot, messages=False)
