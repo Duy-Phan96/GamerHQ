@@ -44,7 +44,7 @@ STEPS = (
     {
         "title": "🎯 Find people to play with",
         "body": (
-            "Gaming Chat is for games in general and for finding a group: write there and ping your game. Planned events are in "
+            "Gaming Chat is for games in general and for finding a group: type `/looking-for` and pick your game. Planned events are in "
             "Public Events; our Event Managers run them and you can suggest your own."
         ),
         "channels": (("gaming-chat", "Open Gaming Chat"), ("public-events", "Open Events")),

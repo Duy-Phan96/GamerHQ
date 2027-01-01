@@ -1,4 +1,4 @@
-<!-- english: e3a4d85f6f2d -->
+<!-- english: 9dbe0b0e3466 -->
 # 📘 GamerHQ Guide
 Schnelle Antworten: {faq}. Oder nutz die Knöpfe unten.
 
@@ -10,7 +10,7 @@ Schnelle Antworten: {faq}. Oder nutz die Knöpfe unten.
 
 ## 💬 Welcher Chat?
 - {general}: über alles reden.
-- {gaming-chat}: Spiele allgemein und Mitspieler finden; pinge dafür die Rolle des Spiels.
+- {gaming-chat}: Spiele allgemein. Mitspieler findest du mit `/looking-for`.
 - **Spielkanäle:** nur für dieses eine Spiel. Patchnotes erscheinen dort automatisch, schreib einfach drumherum weiter.
 - {pets}, {food}, {memes-and-clips}: Bilder.
 
