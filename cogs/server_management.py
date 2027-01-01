@@ -1166,10 +1166,9 @@ def _server_booster_text(guild):
 
 
 async def open_welcome_post(interaction, guild, actor_id, notice=''):
-    from services.welcome_post import preview, status_text
+    from services.welcome_post import status_text
     content = ((notice + '\n\n') if notice else '') + status_text(guild)
     await interaction.response.edit_message(content=content[:2000], view=WelcomePostView(guild, actor_id),
-                                            **preview(guild, interaction.user),
                                             allowed_mentions=discord.AllowedMentions.none())
 
 
@@ -1182,6 +1181,7 @@ class WelcomePostView(Menu):
             self.action('Turn Off', self.turn_off, style=discord.ButtonStyle.danger)
         else:
             self.action('Turn On', self.turn_on, style=discord.ButtonStyle.success)
+        self.action('Show Card', self.show_card)
         self.action('Edit Text', self.edit_text)
         self.action('Back to Management', self.back)
 
@@ -1201,12 +1201,19 @@ class WelcomePostView(Menu):
             notice = f'❌ {exc}'
         await open_welcome_post(interaction, self.guild, self.admin_id, notice)
 
+    async def show_card(self, interaction):
+        from services.welcome_post import message
+        if not await check_admin(interaction, self.guild):
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        await interaction.followup.send(**message(self.guild, interaction.user, self.guild.me.guild_permissions),
+                                        ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
     async def edit_text(self, interaction):
         await interaction.response.send_modal(WelcomePostModal(self.guild, self.admin_id))
 
     async def back(self, interaction):
-        await interaction.response.edit_message(content=manage_text(self.guild), embed=None, attachments=[],
-                                                view=ManagementView(self.guild, self.admin_id))
+        await interaction.response.edit_message(content=manage_text(self.guild), view=ManagementView(self.guild, self.admin_id))
 
 
 async def open_member_cards(interaction, guild, actor_id, notice=''):
