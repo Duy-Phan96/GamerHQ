@@ -12,11 +12,12 @@ log = logging.getLogger(__name__)
 
 def settings_text(guild):
     state = '✅ On' if friend_invites.is_enabled(guild.id) else '⏸️ Off'
+    count = friend_invites.links(guild)
     rows = invites.totals(guild, kind=invites.FRIEND).values()
     return (f'# 🤝 Friend Links\n**Own invite link for every member:** {state}\n'
             'Members get theirs with **Invite Friends** in `/profile` or on the website, and see how many friends '
             'joined and stayed. Nobody sees names.\n\n'
-            f'**{friend_invites.links(guild)}** links · **{sum(row["joined"] for row in rows)}** joined · '
+            f'**{count}** {"link" if count == 1 else "links"} · **{sum(row["joined"] for row in rows)}** joined · '
             f'**{sum(row["stayed"] for row in rows)}** still here after 7 days\n\n'
             f'-# Discord allows 1,000 invites per server. Friend links stop at {friend_invites.LIMIT} invites in total. '
             'Turn it on only after the privacy text on the website mentions it. Turning it off keeps the links working, '

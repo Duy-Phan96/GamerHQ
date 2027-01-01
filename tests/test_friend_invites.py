@@ -166,7 +166,7 @@ class FriendInviteTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(sent.kwargs['ephemeral'])
         labels = lambda: [item.label for item in FriendLinksView(self.guild, 1).children]
         self.assertIn('Turn Off', labels())
-        self.assertIn('**1** links', settings_text(self.guild))
+        self.assertIn('**1** link ·', settings_text(self.guild))
         view = FriendLinksView(self.guild, 1)
         switch = SimpleNamespace(guild=self.guild, client=SimpleNamespace(), edit_original_response=AsyncMock(),
                                  response=SimpleNamespace(defer=AsyncMock(), is_done=lambda: True))
