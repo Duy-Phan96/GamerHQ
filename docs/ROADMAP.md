@@ -186,7 +186,7 @@ Live, with background notes further down: [DEALS & SHOPPING](#deals--shopping-re
 Owner idea 2026-12-23, after an example from another server ("Welcome to …, please go check #rules and pick a role in #… Have fun").
 
 - One short, plain English post per new member, in the channel Discord uses for its own join messages (GamerHQ: `#introductions`; fallback when none is set). Never in a private channel.
-- Since 2027-01-01 (owner, after an example from another server) the post is a card: server, profile picture of the member, text, GamerHQ banner (`tools/welcome_picture.py`), start buttons. Without **Embed Links** it falls back to plain text, without **Attach Files** the banner is missing. Status: in `develop` (#990), Staging preview accepted by the owner 2027-01-01, ready for the next release. A real join was not tested.
+- Since 2027-01-01 (owner) the post is a card in GamerHQ style: banner of our street where a new light is on (`tools/welcome_picture.py`), text next to the profile picture, start buttons. Own wording and structure, not modelled on another server (owner 2027-01-01). Without **Attach Files** the banner is missing. Status: first version in `develop` (#990), new design in #992, Staging check open. Never release #990 without #992.
 - The default text links only `#guide`. No tutorial and no channel list; the rules gate is dropped.
 - Off by default. Admins switch it and edit the text under `/server manage` → **Members** → **Welcome Post**.
 - Only the new member is pinged. No post for bots, for a member who rejoins within a day, or beyond 5 joins in 10 minutes (limits restart with the bot).

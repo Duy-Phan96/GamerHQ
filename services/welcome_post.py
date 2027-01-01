@@ -17,14 +17,14 @@ from services.onboarding_service import shown_name
 from services.server_service import ServerMessageError
 
 DEFAULT_TEXT = (
-    '👋 Hey {member},\n\n'
-    'great that you found us! 🥳\n\n'
-    '🎮 Casual or competitive, new or veteran: everyone is welcome at {server}! 🚀\n\n'
-    '💬 Have fun finding mates, chatting and playing together!\n\n'
-    '📖 {guide} shows you around.\n\n'
-    '✨ **Good to have you here!**'
+    '## 💡 A new light is on\n'
+    '{member} just moved in at **{server}**.\n\n'
+    '**Make yourself at home**\n'
+    '🎮 Pick your games, and their channels open up.\n'
+    '🎧 Hop into a voice room or join an event.\n'
+    '🗺️ Lost? {guide} is the floor plan.'
 )
-COLOUR = 0x7C4DFF
+COLOUR = 0xF7C544  # the lit windows of gamerhq.app
 # Our own drawing, made with tools/welcome_picture.py. It names GamerHQ, so other servers get the card without it.
 PICTURE = Path(__file__).resolve().parents[1] / 'data' / 'support' / 'welcome-gamerhq.webp'
 PICTURE_SERVER = 'gamerhq'
@@ -99,34 +99,27 @@ def render(guild, member):
     return re.sub(r'\{([^{}]*)\}', replace, template(guild))[:2000]
 
 
-def card(guild, member):
-    """The card: server on top, picture of the member on the right, text, banner below."""
-    embed = discord.Embed(title=f'💙 WELCOME TO {discord.utils.escape_markdown(guild.name).upper()}! 💜'[:256],
-                          description=render(guild, member), colour=COLOUR)
-    icon = getattr(guild, 'icon', None)
-    embed.set_author(name=guild.name, icon_url=icon.url if icon else None)
-    embed.set_thumbnail(url=member.display_avatar.url)
-    return embed
-
-
 def message(guild, member, rights):
-    """Content, card and banner as far as the bot's rights in the channel allow.
+    """The card as a layout message: banner, text next to the profile picture, start buttons.
 
-    The mention stands above the card because Discord does not notify for mentions inside one.
+    The first paragraph stands next to the picture, everything after the first empty line below it.
+    Without Attach Files the banner is missing.
     """
-    if not rights.embed_links:
-        return {'content': render(guild, member)}
-    result = {'content': member.mention, 'embed': card(guild, member)}
+    from services import start_buttons
+    ui = discord.ui
+    head, _, rest = render(guild, member).strip().partition('\n\n')
+    body, files = [], {}
     if rights.attach_files and guild.name.casefold().startswith(PICTURE_SERVER):
-        result['embed'].set_image(url=f'attachment://{PICTURE.name}')
-        result['file'] = discord.File(PICTURE, filename=PICTURE.name)
-    return result
-
-
-def preview(guild, viewer):
-    """The card for the admin menu, as an edit of the menu message."""
-    shown = message(guild, viewer, guild.me.guild_permissions)
-    return {'embed': shown.get('embed'), 'attachments': [shown['file']] if 'file' in shown else []}
+        files['file'] = discord.File(PICTURE, filename=PICTURE.name)
+        body.append(ui.MediaGallery(discord.MediaGalleryItem(f'attachment://{PICTURE.name}')))
+    body.append(ui.Section(head, accessory=ui.Thumbnail(member.display_avatar.url)))
+    if rest.strip():
+        body += [ui.Separator(), ui.TextDisplay(rest.strip())]
+    buttons = start_buttons.buttons(guild)
+    body += [ui.ActionRow(*buttons[start:start + 3]) for start in range(0, len(buttons), 3)]
+    view = ui.LayoutView(timeout=None)
+    view.add_item(ui.Container(*body, accent_colour=COLOUR))
+    return {'view': view, **files}
 
 
 def _usable(guild, channel):
@@ -169,10 +162,8 @@ async def on_join(member, *, now=None):
     channel = destination(guild)
     if channel is None or not _claim(guild, member, time.monotonic() if now is None else now):
         return None
-    from services import start_buttons
-    buttons = start_buttons.view(guild)
     return await channel.send(**message(guild, member, channel.permissions_for(guild.me)),
-                              **({'view': buttons} if buttons else {}), allowed_mentions=discord.AllowedMentions(
+                              allowed_mentions=discord.AllowedMentions(
                                   everyone=False, roles=False, replied_user=False, users=[member]))
 
 
@@ -184,6 +175,6 @@ def status_text(guild):
     return ('# 👋 Welcome Post\n'
             'When someone joins, the bot posts a welcome card next to Discord\'s own join message.\n\n'
             f'**Status:** {state}\n**Channel:** {where}\n**Text:** {"your own" if custom else "default"}\n\n'
-            'The card below is the preview. The start buttons and the ping of the new member come with it.\n\n'
+            '**Show Card** shows it only to you. The first paragraph stands next to the profile picture.\n\n'
             f'-# No post for bots, for a member who rejoins within a day, or beyond {BURST} joins in '
             f'{BURST_SECONDS // 60} minutes.')

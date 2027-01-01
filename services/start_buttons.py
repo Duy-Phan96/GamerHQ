@@ -14,13 +14,21 @@ BUTTONS = (
 )
 
 
-def view(guild):
-    """Buttons for the channels this server has; None without any."""
+def buttons(guild):
+    """One link button per channel this server has."""
     from services.community_structure_service import channel_link
-    result = discord.ui.View(timeout=None)
+    result = []
     for name, label, emoji in BUTTONS:
         mention = channel_link(guild, name)
         if mention.startswith('<#'):
-            result.add_item(discord.ui.Button(label=label, emoji=emoji,
-                                              url=f'https://discord.com/channels/{guild.id}/{mention[2:-1]}'))
+            result.append(discord.ui.Button(label=label, emoji=emoji,
+                                            url=f'https://discord.com/channels/{guild.id}/{mention[2:-1]}'))
+    return result
+
+
+def view(guild):
+    """The buttons as a view for a normal message; None without any."""
+    result = discord.ui.View(timeout=None)
+    for button in buttons(guild):
+        result.add_item(button)
     return result if result.children else None
