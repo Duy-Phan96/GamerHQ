@@ -96,7 +96,7 @@ Live with RC76, open points:
 
 - **Looking for players in the game's channel**, [rules](public-api.md#looking-for-players-in-discord): visible once the website sends `discord`. The bot can already ping on GamerHQ (Self-Test with RC76); a real ping was seen on Staging 2027-01-01. `#guide` and `#faq` get a line then.
 - **Messages on the phone about searches**, [rules](public-api.md#messages-on-the-phone): off. Before it is turned on: privacy text, Firebase project and key on the server, one test with a real phone.
-- **Friend links**, [details](FRIEND_LINKS.md): off. Before it is turned on: the area and the privacy text on the website. Then `#guide` and `#faq` get a line.
+- **Friend links**, [details](FRIEND_LINKS.md): on since 2027-01-01 (owner), the privacy text is online. `#faq` names it with the next release; `#guide` has no room left and points to `#faq`. A real join through a link was not seen yet.
 - **Follow Streamers**: off until the privacy text names hosting and the owner decides.
 - **Translator**: off; the owner decides about Production.
 
