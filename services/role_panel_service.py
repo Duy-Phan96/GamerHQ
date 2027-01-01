@@ -11,6 +11,10 @@ INTRO = ('# 👤 Profile Settings\n\nNeed to update something about your profile
          '**Preview member card** · see your card.\n'
          '**Personal Details** · change the optional details you selected when joining GamerHQ.\n'
          '**Join as a Streamer** · add your channel link and get the Streamer role right away.')
+# Delivered by docs/development/GAMERHQ_CONTENT_PACK_V1.json on 2026-12-09 and stored as customized since.
+PACK_INTRO = ('# 👤 Profile Settings\n\nUse **Update Profile** to review or change the personal details you selected '
+              'when joining GamerHQ.\n\nYou can update your profile whenever your preferences change. The gaming setup '
+              'and notification options below can also be adjusted independently.')
 # Retain the surviving slots/IDs. Explicit Repair retires the former About You slot.
 SECTIONS = (
     ('gaming_content', '🎮 Gaming Setup', '## Choose your platforms\n\nSelect the platforms you usually play on.'),
@@ -82,6 +86,29 @@ async def refresh(guild, *, section=None):
                 recover_match=lambda m, title=title, key=key: (m.content or '').startswith(title)
                 or (m.content or '').startswith(LEGACY_TITLES[key])
                 or (key == 'intro' and (m.content or '').startswith('# 👤 Choose Your Roles')))
+
+
+async def refresh_intro(guild):
+    """Startup: show the current text and buttons of Profile Settings (Join as a Streamer, owner 2026-12-31).
+
+    Our own content pack text counts as standard text, otherwise it would hide every new button.
+    A text the owner wrote stays; only its defaults follow, so Reset to Default offers the current ones.
+    """
+    from cogs.roles import ChooseRolesHubView
+    from services import managed_message_service as managed
+    board = channel(guild)
+    if not board:
+        return
+    key = message_keys(guild, board)['intro']
+    async with managed.lock(key):
+        state = managed.load(key)
+        if not state or state.get('pending') or state.get('retired'):
+            return
+        if (state.get('customized') and state['content'].strip() == PACK_INTRO
+                and [button.get('target') for button in state['buttons']] == ['ROLE_PROFILE']):
+            managed.store({**state, 'customized': False, 'version': state['version'] + 1})
+    await upsert_fixed_message(board, setting_key=key, content=INTRO, pin=True, view=ChooseRolesHubView(),
+                               allowed_mentions=discord.AllowedMentions.none(), create_missing=False)
 
 
 async def sync(guild, *, repair=False):

@@ -144,6 +144,12 @@ async def startup(guild, bot):
     except Exception:
         log.warning('#applications text was not refreshed; Managed Messages → Reset to Default updates it.')
     try:
+        from services import role_panel_service
+        await role_panel_service.refresh_intro(guild)
+    except Exception as error:
+        log.warning('Profile Settings in #choose-your-roles was not refreshed (%s); Managed Messages can reset it.',
+                    type(error).__name__)
+    try:
         from services import counting
         await counting.publish(guild, bot)
     except Exception:

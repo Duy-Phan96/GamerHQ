@@ -1226,6 +1226,29 @@ class ManagedMessageTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([b['target'] for b in state['buttons']], [target])
                 self.assertEqual([b['target'] for b in state['default_buttons']], [target])
 
+    async def test_profile_settings_gets_new_buttons_and_keeps_owner_text(self):
+        import json
+        from pathlib import Path
+        from services import role_panel_service as panels
+        pack = json.loads((Path(__file__).parent.parent / 'docs/development/GAMERHQ_CONTENT_PACK_V1.json').read_text())
+        self.assertEqual(panels.PACK_INTRO, next(b for b in pack['boards'] if b['board'] == 'role-profile')['content'])
+        key = panels.message_keys(self.guild, panels.channel(self.guild))['intro']
+        profile = [b for b in managed.load(key)['buttons'] if b['target'] == 'ROLE_PROFILE']
+        for text, updated in ((panels.PACK_INTRO, True), ('# 👤 Profile Settings\n\nWritten by the owner.', False)):
+            state = managed.load(key)
+            message = self.message(state)
+            message.content, message.view = text, managed.render(profile)
+            managed.store({**state, 'content': text, 'buttons': profile, 'default_content': 'Old', 'customized': True,
+                           'default_buttons': profile, 'content_hash': managed.digest(text)})
+            await panels.refresh_intro(self.guild)
+            state = managed.load(key)
+            self.assertEqual(state['message_id'], message.id)
+            self.assertEqual(state['customized'], not updated)
+            self.assertEqual(message.content, panels.INTRO if updated else text)
+            self.assertEqual('STREAMER_JOIN' in [b['target'] for b in state['buttons']], updated)
+            self.assertEqual(state['default_content'], panels.INTRO)  # Reset to Default offers the current text.
+            self.assertIn('STREAMER_JOIN', [b['target'] for b in state['default_buttons']])
+
     async def test_compact_game_layout_keeps_browse_and_suggest_callbacks(self):
         from cogs.games import ChooseGamesButtons, GameQuickEntryView
         browse, suggest = managed.serialize_view(ChooseGamesButtons())
