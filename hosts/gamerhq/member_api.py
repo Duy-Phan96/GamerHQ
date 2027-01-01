@@ -19,7 +19,7 @@ from aiohttp import web
 from database import db
 from database import member_profiles as store
 from hosts.gamerhq import (
-    member_achievements, member_cards, member_events, member_hunt, member_legends, member_progress, member_requests,
+    member_achievements, member_cards, member_events, member_hunt, member_invite, member_legends, member_progress, member_requests,
     member_streamer, public_api,
 )
 from hosts.gamerhq.public_api import Refused
@@ -284,6 +284,8 @@ def add_routes(app, *, bot, guild_id, sign_ins, leaderboard):
     app.router.add_get(r"/public/v1/me/members/{card:\d+}", route(cards.read_one, write=False))
     writes.update(card=cards.save, looking=cards.look)
     writes["looking-alerts"] = cards.alerts
+    app.router.add_get("/public/v1/me/invite", route(member_invite.read, write=False))
+    writes["invite"] = member_invite.save
     writes.update({"streamer-card": member_streamer.save, "streamer-card-visible": member_streamer.show})
     for name, action in writes.items():
         app.router.add_put(f"/public/v1/me/{name}", route(action, write=True))

@@ -103,6 +103,7 @@ def test_settings_of_other_members_still_work(store):
     db.set_setting("streamer_collab_post:1:5", str(ME))
     db.set_setting("streamer_invites:1", json.dumps({
         "mine": {"streamer": ME, "counted": 1, "waiting": {str(OTHER): 1}, "weeks": {}},
+        "friends": {"streamer": ME, "kind": "friend", "counted": 0, "waiting": {}, "weeks": {}},
         "other": {"streamer": OTHER, "counted": 1, "waiting": {str(ME): 1}, "weeks": {}}}))
     hunt = monster_hunt.load(guild)
     monster = {"key": "lag-snail", "hp": 3, "hunters": {str(ME): 4, str(OTHER): 5}, "last": [[str(ME), 4, False], [str(OTHER), 5, True]]}

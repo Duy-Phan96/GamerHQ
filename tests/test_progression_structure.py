@@ -425,7 +425,7 @@ class TextTests(unittest.TestCase):
         self.assertIn('Unlocking achievements', text)
         self.assertNotIn('First game:', text)
         self.assertIn('**1 achievement**', text)
-        listing = structure.achievements_text(cfg)
+        listing = "".join(structure.achievement_messages(cfg))
         self.assertIn('**First Game**', listing)
         self.assertIn('plus **1 hidden** to discover', listing)
         self.assertNotIn('Test Secret', listing)
@@ -450,7 +450,7 @@ class TextTests(unittest.TestCase):
              'enabled': True, 'collectionCategory': 'events', 'condition': {}},
             {'id': 'gamerhq-legend', 'name': 'GamerHQ Legend', 'emoji': '🏅', 'description': 'All.', 'xp': 1000,
              'enabled': True, 'collectionKind': 'special', 'condition': {'type': 'collection_complete'}}]
-        listing = structure.achievements_text(cfg)
+        listing = "".join(structure.achievement_messages(cfg))
         self.assertTrue(listing.startswith(structure.ACHIEVEMENTS_HEADER))
         self.assertLess(listing.index('## 📅 Events'), listing.index('Party Starter'))
         self.assertLess(listing.index('## 🎧 Voice'), listing.index('Voice Rookie'))
@@ -460,7 +460,7 @@ class TextTests(unittest.TestCase):
         cfg['achievements'] += [
             {'id': f'secret-{i}', 'name': f'Secret {i}', 'description': 'Hint.', 'xp': 25, 'enabled': i < 2,
              'collectionKind': 'hidden', 'condition': {}} for i in range(3)]
-        listing = structure.achievements_text(cfg)
+        listing = "".join(structure.achievement_messages(cfg))
         self.assertIn(f'**{visible} achievements** to unlock, plus **3 hidden** to discover.', listing)
         self.assertNotIn('Secret', listing)
         self.assertNotIn('Hint.', listing)
@@ -468,15 +468,24 @@ class TextTests(unittest.TestCase):
         thanks = {'id': 'thank-you', 'name': 'Thank You', 'description': 'Thanks.', 'xp': 0, 'enabled': True,
                   'collectionCategory': 'appreciation', 'condition': {'metric': 'thanksReceived'}}
         cfg['achievements'].append(thanks)
-        listing = structure.achievements_text(cfg)
+        listing = "".join(structure.achievement_messages(cfg))
         self.assertLess(listing.index('## 💌 Say Thanks · for the honor, no XP\n'), listing.index('Thank You'))
         thanks['xp'] = 50
-        self.assertIn('## 💌 Say Thanks\n', structure.achievements_text(cfg))
+        self.assertIn('## 💌 Say Thanks\n', "".join(structure.achievement_messages(cfg)))
         many = config()
         many['achievements'] = [{'id': f'a{i}', 'name': 'N' * 60, 'description': 'D' * 90, 'xp': 10,
                                  'enabled': True} for i in range(40)]
-        self.assertLessEqual(len(structure.achievements_text(many)), 2000)
-        self.assertIsNone(structure.achievements_text({'achievements': []}))
+        self.assertLessEqual(len(structure.achievement_messages(many)[0]), 2000)
+        self.assertEqual(structure.achievement_messages({'achievements': []}), [])
+        two = config()
+        two['achievements'] = [{'id': f'{group}{i}', 'name': f'{group} {i} ' + 'N' * 40, 'description': 'D' * 90,
+                                'xp': 10, 'enabled': True, 'collectionCategory': group}
+                               for group in ('general', 'community', 'appreciation') for i in range(5)]
+        first, second = structure.achievement_messages(two)
+        self.assertTrue(second.startswith(structure.MORE_ACHIEVEMENTS_HEADER))
+        self.assertTrue(all(len(text) <= 2000 for text in (first, second)))
+        self.assertEqual((first + second).count('N**: '), 15)  # No line is lost.
+        self.assertEqual((structure.hidden_note(two) in first, structure.hidden_note(two) in second), (False, True))
 
 
 class PolicyTests(unittest.TestCase):

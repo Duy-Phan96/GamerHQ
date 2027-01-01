@@ -6,10 +6,10 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from database import member_profiles as profile_store
-from services import profile_directory_service as directory, member_card_buttons, member_follows, say_hi
+from services import profile_directory_service as directory, friend_invites, member_card_buttons, member_follows, say_hi
 from services.tenant_routing import tenant_cycle
 from services.member_profile_service import profile_embed, profile_game_list_file, project_member_profile
-from services.progression_member_ui import ProgressionProfileEntry, supports_member_progression
+from services.progression_member_ui import OwnedView, ProgressionProfileEntry, supports_member_progression
 
 
 class Profile(commands.Cog):
@@ -174,6 +174,8 @@ class Profile(commands.Cog):
                 kwargs["content"] = "The complete game list cannot be attached here. Your profile preview is shown below."
         if target.id == interaction.user.id and supports_member_progression(self.bot):
             kwargs["view"] = ProgressionProfileEntry(interaction)
+        if target.id == interaction.user.id and friend_invites.is_enabled(interaction.guild.id):
+            kwargs.setdefault("view", OwnedView(interaction)).add_item(friend_invites.InviteButton())
         await interaction.response.send_message(
             embed=profile_embed(target, profile),
             ephemeral=True,

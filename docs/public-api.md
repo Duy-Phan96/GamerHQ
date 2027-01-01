@@ -349,6 +349,29 @@ The member's own numbers, the same as **My Dailies** and **Recent XP** in Discor
 | `GET /public/v1/me/dailies` | `{"resetAt", "tasks": [{"key", "label", "value", "goal", "unit", "done", "xp"}], "bonus": {"xp", "done"}}`; only `{"tasks": []}` while Dailies are off. `unit` is `""` or `"min"` |
 | `GET /public/v1/me/xp-history?page=0` | `{"page", "more", "entries": [{"at", "source", "xp"}]}`, newest first, up to ten awards per page. `source` is the same label as in `sources` of `/public/v1/me`. A page that is not a number answers `400 invalid` |
 
+### Friend links
+
+The member's own invite link and its numbers ([rules](FRIEND_LINKS.md), `hosts/gamerhq/member_invite.py`). Never cached.
+
+`GET /public/v1/me/invite`:
+
+```json
+{"available": true, "url": null, "joined": 0, "stayed": 0, "open": 0}
+```
+
+`available` is `false` while the server has friend links switched off; hide the area then. `url` is `null` until the member
+asks for a link, and again if the link was deleted in Discord. `joined` counts everyone who came through the link, `stayed`
+those still here after 7 days, `open` those in their first 7 days. People who left make up the rest, together with joins the bot missed.
+
+`PUT /public/v1/me/invite` with `{}` creates the link and gives the same answer; asking again changes nothing.
+
+| Answer | Meaning |
+| --- | --- |
+| `400 invalid` | The body is not `{}` |
+| `409 not_open` | Friend links are switched off |
+| `409 links_full` | The server has no room for another link; existing links keep working |
+| `503 unavailable` | Discord did not create the link; try again later |
+
 ### Monster Hunt
 
 For the app (`hosts/gamerhq/member_hunt.py`): the monster of `#monster-hunt`, only for members who can open that channel.

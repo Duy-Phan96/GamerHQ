@@ -231,7 +231,7 @@ def test_real_progression_counts_unlocks_and_gives_the_share(resources):  # noqa
             again = []
             await progression_structure.ensure_minigame_achievements(runtime, guild, current, again)
             legend = next(item for item in current['achievements'] if item['id'] == 'gamerhq-legend')
-            text = progression_structure.achievements_text(current)
+            text = progression_structure.achievement_messages(current)[0]
             signals = [signal for number in range(1, 101) for signal in feats.right_number(1, 60, str(number), number)]
             assert await feats.send(bot, 1, signals) and await feats.send(bot, 1, signals)
             before = await public_api.achievements(runtime, guild)

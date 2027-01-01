@@ -43,19 +43,26 @@ ACHIEVEMENTS = (
 )
 
 
+# Only on a server whose friend links are on (services/friend_invites.py). It never counts for
+# GamerHQ Legend: nobody has to recruit members to complete the collection.
+FRIEND = _item('bring-a-friend', 'Bring a Friend', '🤝', 'Invite a friend who is still here after 7 days.',
+               'friend_stayed', xp=100)
+
+
 # ---------------------------------------------------------------- catalogue
 
 def planned(config, guild_id):
     """(achievements with the missing ones added, how many were added). Existing entries stay as they are."""
-    private = private_achievements.load(guild_id)
-    return merged(config, private)
+    from services import friend_invites
+    extra = (FRIEND,) if friend_invites.is_enabled(guild_id) else ()
+    return merged(config, private_achievements.load(guild_id), extra)
 
 
-def merged(config, private):
+def merged(config, private, extra=()):
     current = [dict(item) for item in (config or {}).get('achievements') or ()]
     known = {item.get('id') for item in current}
-    missing = [dict(item) for item in (*ACHIEVEMENTS, *private['achievements']) if item['id'] not in known]
-    exempt = {item['id'] for item in missing} & set(private['notForLegend'])
+    missing = [dict(item) for item in (*ACHIEVEMENTS, *extra, *private['achievements']) if item['id'] not in known]
+    exempt = {item['id'] for item in missing} & {FRIEND['id'], *private['notForLegend']}
     for item in current:
         condition = item.get('condition') or {}
         if exempt and item.get('id') == LEGEND_ID and condition.get('type') == 'collection_complete':
@@ -81,6 +88,11 @@ def wanted(guild_id):
 
 
 # ---------------------------------------------------------------- signals
+
+def friend_stayed(guild_id, member_id, now):
+    """One signal per member for good; the key names nobody else."""
+    return _signal(guild_id, member_id, FRIEND['condition']['signal'], 'first', now)
+
 
 def _signal(guild_id, member_id, signal, key, occurred_at):
     return {'memberId': int(member_id), 'provider': PROVIDER, 'signal': signal,
