@@ -88,12 +88,12 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **`/looking-for`** (owner 2027-01-01): start the search in Discord, also for every game on Steam without its own role, [rules](public-api.md#looking-for-players-in-discord). Staging check open. Next: the same Steam games on the website.
+- **`/looking-for`** (owner 2027-01-01): start the search in Discord, also for every game on Steam without its own role, [rules](public-api.md#looking-for-players-in-discord). Passed on Staging 2027-01-01. Next: the same Steam games on the website.
 - **Welcome post as a card** (owner 2027-01-01, #990): stays out of RC76, the owner wants an own GamerHQ design and text first.
 
 Live with RC76, open points:
 
-- **Looking for players in the game's channel**, [rules](public-api.md#looking-for-players-in-discord): visible once the website sends `discord`. The ping needs the bot right to mention all roles, which the owner allowed for the time after this release; a real ping was not seen yet. `#guide` and `#faq` get a line then.
+- **Looking for players in the game's channel**, [rules](public-api.md#looking-for-players-in-discord): visible once the website sends `discord`. The bot can already ping on GamerHQ (Self-Test with RC76); a real ping was seen on Staging 2027-01-01. `#guide` and `#faq` get a line then.
 - **Messages on the phone about searches**, [rules](public-api.md#messages-on-the-phone): off. Before it is turned on: privacy text, Firebase project and key on the server, one test with a real phone.
 - **Friend links**, [details](FRIEND_LINKS.md): off. Before it is turned on: the area and the privacy text on the website. Then `#guide` and `#faq` get a line.
 - **Follow Streamers**: off until the privacy text names hosting and the owner decides.
