@@ -143,9 +143,10 @@ def overwrites(guild, name, existing=None, category=None):
     allowed.update(role for role in guild.roles if is_staff(role))
     allowed.update(target for target in result if isinstance(target, discord.Member)
                    and any(is_staff(role) for role in target.roles))
+    roles = set(guild.roles)  # Discord sorts all roles on every access
     for target in set(result) | allowed | {guild.default_role}:
         value = result.setdefault(target, discord.PermissionOverwrite())
-        if name not in PUBLIC and target in guild.roles and is_mapped(guild, target):
+        if name not in PUBLIC and target in roles and is_mapped(guild, target):
             continue
         if name == 'gaming-deals' and target not in allowed and target != guild.default_role and str(target.id) != previous_bot:
             continue  # Preserve unrelated channel overrides.
@@ -275,6 +276,8 @@ async def diagnostics(guild, *, messages=True, channels=None):
         rows.append(('Instant Gaming bot', 'WARN', 'INSTANT_GAMING_BOT_ID is not configured or does not identify an available external bot.'))
     try:
         rows.extend(affiliate_access_diagnostics(guild, channels=channels))
+        from services.loop_watch import let_others_run
+        await let_others_run()
         categories = targets(guild)
         from services.support_service import partner_overwrites
         public = categories['gaming-news']
@@ -282,6 +285,7 @@ async def diagnostics(guild, *, messages=True, channels=None):
         rows.append(('Partner category permissions', 'PASS' if category_ok else 'REPAIRABLE',
                      'Public read-only category.' if category_ok else 'Repair partner category permissions; preserve interactive exceptions.'))
         for name in CHANNELS:
+            await let_others_run()
             from services.channel_change_service import removed
             if removed(guild, name):
                 continue

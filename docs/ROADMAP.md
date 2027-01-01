@@ -89,7 +89,7 @@ with others, events/LFG, first game, boosting).
 ### In develop (next release)
 
 - **`/looking-for`** (owner 2027-01-01): start the search in Discord, also for every game on Steam without its own role, [rules](public-api.md#looking-for-players-in-discord). Passed on Staging 2027-01-01. The same Steam games for the website: [routes](public-api.md#games-from-steam), Staging check open; then the website adds them.
-- **Buttons answer in time**: the Event Manager's schedule no longer stops the whole bot; **Self-Test** shows the longest pause under *Button response*. Staging check open.
+- **Buttons answer in time**: the Event Manager's schedule and the Server Check no longer stop the whole bot; **Self-Test** shows the longest pauses under *Button response*. Staging check open.
 - **Welcome post as a card** (owner 2027-01-01, #990): stays out of RC76, the owner wants an own GamerHQ design and text first.
 
 Live with RC76, open points:

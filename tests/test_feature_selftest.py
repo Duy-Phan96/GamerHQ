@@ -138,7 +138,7 @@ class RunTests(Storage):
         saved = json.loads(target.read_text())
         self.assertEqual(saved["counts"]["FAIL"], 3)
         text = selftest.report(checks)
-        self.assertTrue(text.startswith("✅ 4 passed · ⚠️ 1 warnings · ❌ 3 failed"))
+        self.assertTrue(text.startswith("✅ 6 passed · ⚠️ 1 warnings · ❌ 3 failed"))
         self.assertLess(text.index("❌"), text.index("✅ **"))
 
     async def test_after_deploy_posts_once_per_version(self):

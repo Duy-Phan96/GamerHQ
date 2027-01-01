@@ -434,6 +434,9 @@ async def run(guild, bot, *, messages=True) -> list[Check]:
     from services import loop_watch
     slow, detail = loop_watch.summary()
     add("Runtime", "Button response", WARN if slow else PASS, detail)
+    late, detail = loop_watch.answers()
+    add("Runtime", "Button answers", WARN if late else PASS, detail)
+    add("Runtime", "Bot load", PASS, loop_watch.load())
     try:
         from services.health_service import scan
         findings = await scan(guild, bot, messages=False)

@@ -27,7 +27,8 @@ db.connect is a context manager that commits on success and rolls back on an err
 Each thread keeps one idle connection per database file, because opening one parses
 the whole schema. SQLite runs in the event loop: Skill storage gives other work a turn
 about every 50 ms, and `services/loop_watch.py` logs every pause over one second with
-its code position (`Event loop stood still for …`).
+its code position and CPU time (`Event loop stood still for …`). Long work without a
+natural wait calls `loop_watch.let_others_run()` in its loops.
 Several services and cogs contain direct SQL and Discord effects: the layers are
 an orientation, not an enforced purity boundary. Extend the existing owner before
 introducing abstractions.

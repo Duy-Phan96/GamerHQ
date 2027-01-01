@@ -14,6 +14,7 @@ import uuid
 from typing import Any, Iterable, Mapping
 
 from database import db, tenants
+from services.loop_watch import let_others_run
 from skill_runtime.contracts.capabilities import KNOWN_CAPABILITIES, SkillCapability
 from skill_runtime.contracts.errors import CapabilityUnavailableError
 from skill_runtime.contracts.manifest import SKILL_ID
@@ -203,22 +204,13 @@ class CapabilityPermissions:
             raise CapabilityUnavailableError(f"Host does not provide capability: {capability}.")
 
 
-_STORAGE_TURN_SECONDS = 0.05
-_last_turn = 0.0
-
-
-async def _let_others_run():
-    """Storage answers without waiting, so a Skill that walks through all its records
-    would hold the event loop until it is done, and buttons expire after 3 seconds.
-    Called before a connection is opened, never inside a transaction."""
-    global _last_turn
-    if time.monotonic() - _last_turn >= _STORAGE_TURN_SECONDS:
-        await asyncio.sleep(0)
-        _last_turn = time.monotonic()
-
-
 class GamerHQSkillStorage:
-    """Namespaced JSON storage visible to exactly one guild + Skill pair."""
+    """Namespaced JSON storage visible to exactly one guild + Skill pair.
+
+    Storage answers without waiting, so a Skill that walks through all its records
+    would hold the event loop until it is done, and buttons expire after 3 seconds.
+    Every access therefore lets others run first.
+    """
 
     def __init__(self, *, guild_id: int, skill_id: str, permissions: CapabilityPermissions):
         _valid_identity(guild_id, skill_id)
@@ -235,7 +227,7 @@ class GamerHQSkillStorage:
     async def get(self, key: str) -> Any | None:
         self.permissions.require(SkillCapability.STORAGE_SKILL.value)
         key = self._key(key)
-        await _let_others_run()
+        await let_others_run()
         with db.connect() as conn:
             row = conn.execute(
                 "SELECT value_json FROM skill_storage WHERE guild_id=? AND skill_id=? AND storage_key=?",
@@ -257,7 +249,7 @@ class GamerHQSkillStorage:
             raise ValueError("Skill storage values must be JSON serializable.") from exc
         if len(encoded.encode("utf-8")) > _MAX_STORAGE_JSON_BYTES:
             raise ValueError("Skill storage value exceeds the 64 KiB host limit.")
-        await _let_others_run()
+        await let_others_run()
         with db.connect() as conn:
             conn.execute(
                 """
@@ -284,7 +276,7 @@ class GamerHQSkillStorage:
             raise ValueError("Atomic storage requires finite JSON values.") from exc
         if len(encoded.encode("utf-8")) > _MAX_STORAGE_JSON_BYTES:
             raise ValueError("Skill storage value exceeds the 64 KiB host limit.")
-        await _let_others_run()
+        await let_others_run()
         with db.connect() as conn:
             # Lock before reading so independent processes cannot both win.
             conn.execute("BEGIN IMMEDIATE")
@@ -313,7 +305,7 @@ class GamerHQSkillStorage:
             after = self._key(after)
         if type(limit) is not int or not 1 <= limit <= 1000:
             raise ValueError("Storage page size must be between 1 and 1000.")
-        await _let_others_run()
+        await let_others_run()
         with db.connect() as conn:
             rows = conn.execute(
                 "SELECT storage_key FROM skill_storage WHERE guild_id=? AND skill_id=? "
@@ -337,7 +329,7 @@ class GamerHQSkillStorage:
         encoded = {self._key(key): encode(value) if value is not None else None for key, value in writes.items()}
         if sum(len(value or "") for value in (*expected.values(), *encoded.values())) > 16 * 1024 * 1024:
             raise ValueError("Atomic storage transaction exceeds 16 MiB.")
-        await _let_others_run()
+        await let_others_run()
         with db.connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             for key, value in expected.items():
@@ -358,7 +350,7 @@ class GamerHQSkillStorage:
     async def delete(self, key: str) -> None:
         self.permissions.require(SkillCapability.STORAGE_SKILL.value)
         key = self._key(key)
-        await _let_others_run()
+        await let_others_run()
         with db.connect() as conn:
             conn.execute(
                 "DELETE FROM skill_storage WHERE guild_id=? AND skill_id=? AND storage_key=?",

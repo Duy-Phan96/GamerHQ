@@ -24,7 +24,7 @@ including every non-PASS Server Check finding (name, state, text) for follow-up 
 
 | Area | Check |
 | --- | --- |
-| Runtime | Version and commit. *Button response*: longest pause of the bot since the start and the code position; from 2 seconds on it is a warning, because Discord gives a button 3 seconds |
+| Runtime | Version and commit. *Button response*: the three longest pauses of the bot since the start with CPU time and code position; from 2 seconds on it is a warning, because Discord gives a button 3 seconds. A long pause with little CPU time means the server was busy, usually because the next Staging image was being built. *Button answers*: time from the click until Discord has the first answer. *Bot load*: share of time the bot stood still, its CPU share and the places that cost most, short pauses included |
 | Server | Existing Server Check (`health_service.scan`), critical vs. review items |
 | Skills | `progression` and `event-manager` installed, enabled, running, health PASS (otherwise the waiting event areas are named); released wheel versions match `requirements-skills.lock` |
 | Progression | Rank ladder present; every rank role exists and is a permissionless, manageable cosmetic role; public board linked, bot can manage it, board message exists; Say Thanks supported/enabled |

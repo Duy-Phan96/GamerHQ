@@ -138,6 +138,9 @@ class GamerHQBot(commands.Bot):
             tenants.current()
 
         trace.on_request_start.append(verify_active_scope)
+        from services import loop_watch
+        trace.on_request_start.append(loop_watch.answer_started)
+        trace.on_request_end.append(loop_watch.answer_finished)
         # Slash commands only: with message text available, "!help" must stay other bots' business.
         # Text of members never pings a role or everyone, whatever rights the bot has; a message that should names its role.
         super().__init__(command_prefix="!", help_command=None, intents=intents, tree_cls=GuildCommandTree, http_trace=trace,
