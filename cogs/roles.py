@@ -231,6 +231,16 @@ class ChooseRolesHubView(discord.ui.View):
     async def personal_details(self, interaction: discord.Interaction, button: discord.ui.Button):
         await open_roles_preferences(interaction)
 
+    @discord.ui.button(
+        label="Join as a Streamer",
+        emoji="🎥",
+        style=discord.ButtonStyle.secondary,
+        custom_id="gamerhq:roles:join-streamer",
+    )
+    async def join_streamer(self, interaction: discord.Interaction, button: discord.ui.Button):
+        from cogs.streamer_join import open_join
+        await open_join(interaction)
+
 
 class RoleSuggestionView(discord.ui.View):
     def __init__(self):
