@@ -6,6 +6,7 @@ Shows only what the card in #membercards already shows, plus rank, level and ach
 from __future__ import annotations
 
 import logging
+import re
 import time
 
 from database import db
@@ -13,7 +14,8 @@ from database import member_profiles as store
 from hosts.gamerhq import public_api
 from hosts.gamerhq.public_api import Refused, _iso
 from services import profile_directory_service as directory
-from services import looking_alerts, looking_now, looking_posts, progression_ranks, website_consent
+from services import looking_alerts, looking_now, looking_posts, progression_ranks, steam_games, website_consent
+from services.event_game_link import exact_game
 from services.role_service import ROLE_GROUPS
 
 log = logging.getLogger(__name__)
@@ -44,6 +46,13 @@ def _platforms(guild):
     return found
 
 
+def _search(entry, names):
+    """{"game", "until"} of a running search, with "url" for a game from Steam; None if the game is gone."""
+    if str(entry["game"]).startswith("steam:"):
+        return {"game": entry["name"], "until": _iso(entry["until"]), "url": steam_games.link(entry["game"][6:])}
+    return {"game": names[entry["game"]], "until": _iso(entry["until"])} if entry["game"] in names else None
+
+
 class Cards:
     """The list is built once for all viewers and kept briefly."""
 
@@ -63,19 +72,18 @@ class Cards:
         selectable = db.get_selector_games()
         games = [(int(game["role_id"]), game["name"]) for game in selectable]
         names = {game["id"]: game["name"] for game in selectable}
-        looking = looking_now.current(guild)
+        looking = looking_now.entries(guild)
         platforms = _platforms(guild)
         cards = []
         for record, member in shown(guild):
             held = {role.id for role in member.roles}
             rank = next((rank.name for rank in reversed(ladder) if rank.role_id in held), None)
-            game_id, until = looking.get(member.id, (None, 0))
             cards.append({
                 "id": str(record["message_id"]), "name": member.display_name, "rank": rank,
                 "games": [name for role_id, name in games if role_id in held],
                 "platforms": [label for role_id, label in platforms if role_id in held],
                 "lookingFor": record["looking_for"],
-                "now": {"game": names[game_id], "until": _iso(until)} if game_id in names else None,
+                "now": _search(looking[member.id], names) if member.id in looking else None,
             })
         self.cards = sorted(cards, key=lambda card: card["name"].casefold())
         self.expires = time.monotonic() + CACHE_SECONDS
@@ -89,15 +97,37 @@ class Cards:
                            "discord": looking_posts.channel(guild, game) is not None}
                           for game in db.get_selector_games()
                           if int(game["role_id"]) in held],
+                "steam": {"discord": looking_posts.channel(guild, looking_posts.other_games(guild)) is not None},
                 "looking": self._own_search(guild, member), "alerts": looking_alerts.available(), "cards": await self.all(guild)}
 
     @staticmethod
     def _own_search(guild, member):
         """The running search of this member, also without a visible card."""
-        game_id, until = looking_now.current(guild).get(member.id, (None, 0))
-        game = next((game for game in db.get_selector_games() if game["id"] == game_id), None)
-        return {"id": str(game_id), "game": game["name"], "until": _iso(until),
-                "discord": looking_posts.shows(guild, game_id, member.id)} if game else None
+        entry = looking_now.entries(guild).get(member.id)
+        found = _search(entry, {game["id"]: game["name"] for game in db.get_selector_games()}) if entry else None
+        return {"id": str(entry["game"]), **found, "discord": looking_posts.shows(
+            guild, looking_posts.place(guild, entry["game"])[0], member.id)} if found else None
+
+    async def steam(self, _guild, _member, text):
+        """Games on Steam for a typed name; games of our own library are left out."""
+        library = db.get_selector_games()
+        try:
+            found = await steam_games.search((text or "")[:100], timeout=8)
+        except steam_games.Unavailable:
+            raise Refused(503, "steam_unavailable", "Steam is not answering right now.") from None
+        return {"games": [{"id": f"steam:{app_id}", "name": name, "url": steam_games.link(app_id)}
+                          for app_id, name in found if exact_game(name, library) is None]}
+
+    @staticmethod
+    async def _from_steam(game_id):
+        """The name of a game the search offered; refuses anything else."""
+        try:
+            name = await steam_games.name(game_id[6:])
+        except steam_games.Unavailable:
+            raise Refused(503, "steam_unavailable", "Steam is not answering right now.") from None
+        if name is None or exact_game(name, db.get_selector_games()):
+            raise Refused(409, "no_game", "This game cannot be chosen.")
+        return name
 
     async def read_one(self, guild, _member, card_id):
         card = next((card for card in await self.all(guild) if card["id"] == card_id), None)
@@ -123,11 +153,11 @@ class Cards:
         self.expires = 0.0
 
     async def look(self, guild, member, body):
-        """Start or stop looking for players in one of the member's own games.
+        """Start or stop looking for players in one of the member's own games or in a game from Steam.
 
         ``discord`` is optional: only a website that says so first also shows it in the game's channel.
         ``informed`` is optional too: the app told the member that others with the game get a message.
-        It needs a visible card.
+        It needs a visible card and one of our own games, because only their roles say who plays it.
         """
         if (not isinstance(body, dict) or set(body) - {"discord", "informed"} != {"game", "hours"}
                 or not all(isinstance(body.get(name, False), bool) for name in ("discord", "informed"))):
@@ -137,6 +167,13 @@ class Cards:
         else:
             if type(body["hours"]) is not int or body["hours"] not in looking_now.HOURS:
                 raise Refused(400, "invalid", "This change is not valid.")
+            if isinstance(body["game"], str) and re.fullmatch(r"steam:[1-9]\d{0,9}", body["game"]):
+                if body.get("informed"):
+                    raise Refused(400, "invalid", "This change is not valid.")
+                name = await self._from_steam(body["game"])
+                looking_now.start(member, body["game"], body["hours"], discord=body.get("discord", False), name=name)
+                self.expires = 0.0
+                return
             held = {role.id for role in member.roles}
             game = next((game for game in db.get_selector_games()
                          if str(game["id"]) == body["game"] and int(game["role_id"]) in held), None)

@@ -9,7 +9,7 @@ import test_member_api as fixtures
 from database import member_profiles as store
 from hosts.gamerhq import member_cards, public_api
 from services import profile_directory_service as directory
-from services import looking_alerts, looking_now, website_consent
+from services import looking_alerts, looking_now, steam_games, website_consent
 
 
 class MemberCardTests(unittest.IsolatedAsyncioTestCase):
@@ -123,6 +123,34 @@ class MemberCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((own["id"], own["game"], own["discord"]), (body["game"], "Example Game", False))
         await self.put("card", {"visible": True})
         await self.put("looking", body)
+
+    async def test_games_from_steam_can_be_searched_and_chosen_without_a_role(self):
+        ours = self.game["name"]
+        with patch.object(steam_games, "_get", AsyncMock(return_value={"items": [
+                {"type": "app", "id": 5, "name": "Shift At Midnight"}, {"type": "app", "id": 6, "name": ours}]})):
+            found = await self.get("steam-games?search=shift")
+            self.assertEqual((await self.get("steam-games"))["games"], [])
+        self.assertEqual(found["games"], [{"id": "steam:5", "name": "Shift At Midnight", "url": "https://store.steampowered.com/app/5"}])
+        body = {"game": "steam:5", "hours": 1, "discord": True}
+        with patch.object(steam_games, "name", AsyncMock(return_value="Shift At Midnight")) as name:
+            await self.put("looking", {**body, "informed": True}, 400)
+            await self.put("looking", {**body, "hours": 3}, 400)
+            await self.put("looking", {**body, "game": "steam:5x"}, 409)
+            name.assert_not_awaited()
+            await self.put("looking", {**body, "informed": False})
+            for wrong in (None, ours):
+                name.return_value = wrong
+                self.assertEqual((await self.put("looking", body, 409))["code"], "no_game")
+            name.side_effect = steam_games.Unavailable
+            self.assertEqual((await self.put("looking", body, 503))["code"], "steam_unavailable")
+        shown = await self.get()
+        self.assertEqual(shown["steam"], {"discord": False})
+        self.assertEqual((shown["looking"]["id"], shown["looking"]["game"], shown["looking"]["discord"]),
+                         ("steam:5", "Shift At Midnight", False))
+        self.assertEqual(shown["cards"][0]["now"], {key: shown["looking"][key] for key in ("game", "until", "url")})
+        self.assertEqual(list(looking_now.current(self.guild, discord_only=True)), [self.member.id])
+        with patch.object(steam_games, "_get", AsyncMock(side_effect=steam_games.Unavailable)):
+            self.assertEqual((await self.get("steam-games?search=shift", 503))["code"], "steam_unavailable")
 
     async def test_phones_register_only_when_messages_are_set_up(self):
         body = {"token": "fixture:abc", "on": True, "language": "de", "platform": "android"}
