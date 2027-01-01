@@ -1,8 +1,8 @@
-"""The signed-in member's Dailies and XP history for the website, the same as in My Progression."""
+"""The signed-in member's Dailies, XP history and month for the website."""
 from __future__ import annotations
 
 from hosts.gamerhq.public_api import Refused, _iso, require_progression
-from services import progression_dailies, progression_member_ui, progression_ranks
+from services import progression_dailies, progression_member_ui, progression_ranks, website_month, website_pulse
 
 MAX_PAGE_DIGITS = 5
 
@@ -48,3 +48,11 @@ async def history(bot, guild, member, page):
         guild_id=guild.id, skill_id="progression", contract_id=progression_member_ui.HISTORY,
         actor_id=member.id, payload={"page": int(page)})
     return {"page": int(page), "more": result.get("hasMore") is True, "entries": _entries(result)}
+
+
+async def month(bot, guild, member, month):
+    """Time in voice, events and XP of one calendar month."""
+    if not website_month.valid(month):
+        raise Refused(400, "invalid", "This month does not exist or has not begun.")
+    window = await website_pulse.voice_window(bot.skill_runtime, guild)
+    return website_month.read(guild.id, member.id, month, window=window)

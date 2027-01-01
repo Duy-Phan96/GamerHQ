@@ -249,6 +249,9 @@ Manager decides; then chat, access and event card follow as after a button in Di
 `GET /public/v1/me/events`: open sessions of the next 28 days: all public ones, plus private ones
 only of events the member belongs to or takes part in.
 
+`url` is the event card in Discord, the same for every session of an event. It is `null` while there is no
+card: private and paused events, or a card the bot is still posting. The public `/public/v1/events` does not have it.
+
 `hosts` and `playerNames` are server display names, so the website can filter by them. They exist only
 here for signed-in members, never in the public `/public/v1/events`. `hosts` has the organizer first,
 then the co-hosts, as on the event card in Discord. `playerNames` holds only players with a card in
@@ -263,6 +266,7 @@ and there are no member IDs. Two members can have the same name.
   "invitations": [{"event": "9f…", "revision": 4, "title": "Raid", "needsApplication": false}],
   "sessions": [{
     "event": "1c…", "start": 1798398000, "startsAt": "2026-12-27T19:00:00Z", "minutes": 120,
+    "url": "https://discord.com/channels/1/2/3",
     "title": "Friday Raid", "game": "Destiny 2", "languages": ["en"], "description": "", "players": 3, "capacity": 6,
     "playerNames": ["Luna", "Nova"], "hosts": ["Example"],
     "recurring": true, "official": false, "streamer": false, "public": true, "paused": false,
@@ -348,6 +352,32 @@ The member's own numbers, the same as **My Dailies** and **Recent XP** in Discor
 | --- | --- |
 | `GET /public/v1/me/dailies` | `{"resetAt", "tasks": [{"key", "label", "value", "goal", "unit", "done", "xp"}], "bonus": {"xp", "done"}}`; only `{"tasks": []}` while Dailies are off. `unit` is `""` or `"min"` |
 | `GET /public/v1/me/xp-history?page=0` | `{"page", "more", "entries": [{"at", "source", "xp"}]}`, newest first, up to ten awards per page. `source` is the same label as in `sources` of `/public/v1/me`. A page that is not a number answers `400 invalid` |
+
+### Month in review
+
+`GET /public/v1/me/month?month=2026-12` (`services/website_month.py`): the member's own calendar month in Berlin
+time. Never cached. The running month gives the numbers so far. A missing, malformed or future month answers `400 invalid`.
+
+```json
+{"month": "2026-12", "voiceMinutes": 1240, "events": 3, "xp": 4200}
+```
+
+| Field | Counts |
+| --- | --- |
+| `voiceMinutes` | Time in voice with at least one other member, outside the AFK channel, in full windows of 10 minutes as for voice XP. A shorter rest is not counted |
+| `events` | Sessions, public or private, that took place with the member and at least one other person signed up, by their start. The bot does not check who really came |
+| `xp` | All XP of the month, the same awards as in the XP history |
+
+`0` means the member did nothing that month. `null` means the bot cannot prove the number; show nothing then, not a zero.
+
+**How far back:** to the month in which the server began to count; every month before it is `null`. Nothing is deleted
+after some time. On GamerHQ, XP and voice time began on 2026-12-17, so December 2026 is the first month and covers only
+its second half. Events begin with the first session the Event Manager has stored. After **Delete Member Data** the
+member starts again at `0`.
+
+Further reasons for `null`: voice XP or events are switched off on the server; the length of a voice window was changed
+(`voiceMinutes`); more than 600 XP awards on one day, or XP from before the daily XP record (Progression 0.7.0) that may
+belong to another month (`xp`).
 
 ### Monster Hunt
 

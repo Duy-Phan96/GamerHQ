@@ -109,10 +109,14 @@ class WebsiteTests(Storage):
             checks = []
             with patch("hosts.gamerhq.public_api.events", AsyncMock(return_value={"available": True, "events": [{**row, **extra}]})), \
                  patch("hosts.gamerhq.public_api.streamers", AsyncMock(return_value=cards)), \
+                 patch("services.website_pulse.voice_window", AsyncMock(return_value=10)), \
+                 patch("services.website_month.recent_members", return_value=[5, 6]), \
+                 patch("services.website_month.read", side_effect=[{"voiceMinutes": 0, "events": None, "xp": 3}] * 2), \
                  patch("services.website_past_events.sessions", return_value=None):
                 await selftest._website(bot({}), guild(), lambda *r: checks.append(selftest.Check(*r)))
-            self.assertEqual([check.state for check in checks], [state, "PASS", "SKIP"])
+            self.assertEqual([check.state for check in checks], [state, "PASS", "PASS", "SKIP"])
             self.assertEqual(checks[1].detail, "2 shown, 1 with a next event.")
+            self.assertEqual(checks[2].detail, "Known for 2 recently active member(s): voice 2, events 0, XP 2.")
 
 
 class RunTests(Storage):

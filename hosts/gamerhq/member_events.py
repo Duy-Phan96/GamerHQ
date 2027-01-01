@@ -86,6 +86,7 @@ def _sessions(guild, member, snapshot, *, visible=()):
             "event": event["id"],
             "start": row["startAt"],
             "startsAt": _iso(row["startAt"]),
+            "url": event_reminders.public_card_url(guild, event["id"]),
             "minutes": duration,
             "title": str(config["name"])[:100],
             "game": str(config.get("game") or "")[:100] or None,
