@@ -17,12 +17,12 @@ from services.onboarding_service import shown_name
 from services.server_service import ServerMessageError
 
 DEFAULT_TEXT = (
-    '## 💡 A new light is on\n'
-    '{member} just moved in at **{server}**.\n\n'
+    '## 👾 New player joined\n'
+    '{member} is now part of **{server}**. Good games ahead!\n\n'
     '**Make yourself at home**\n'
     '🎮 Pick your games, and their channels open up.\n'
     '🎧 Hop into a voice room or join an event.\n'
-    '🗺️ Lost? {guide} is the floor plan.'
+    '🗺️ Lost? {guide} helps you out.'
 )
 COLOUR = 0xF7C544  # the lit windows of gamerhq.app
 # Our own drawing, made with tools/welcome_picture.py. It names GamerHQ, so other servers get the card without it.

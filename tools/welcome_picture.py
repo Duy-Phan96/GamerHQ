@@ -1,6 +1,6 @@
 """Draw data/support/welcome-gamerhq.webp. Developer tool, not used by the bot.
 
-The street of the website at night: most houses sleep, one just got its lights on for the new member.
+The street of the website at night: most windows are dark, the house of the new member is lit.
 Needs Pillow, the Inter font and the GamerHQ logo (512 px, as on https://gamerhq.app/icon.png):
 python tools/welcome_picture.py icon.png
 """
@@ -85,12 +85,12 @@ def draw(logo):
     for x, y in panes:
         window(pen, x, y, 48, LIGHT)
 
-    edge = 64 * SCALE
+    edge = 104 * SCALE
     mark = Image.new('L', (edge, edge))
     ImageDraw.Draw(mark).ellipse([0, 0, edge - 1, edge - 1], fill=255)
-    picture.paste(logo.convert('RGB').resize((edge, edge), Image.LANCZOS), (64 * SCALE, 48 * SCALE), mark)
-    pen.text((144 * SCALE, 80 * SCALE), 'GamerHQ', font=font('InterDisplay-Bold', 40), fill='white', anchor='lm')
-    pen.text((60 * SCALE, 128 * SCALE), 'Welcome home.', font=font('InterDisplay-Bold', 88), fill='white')
+    picture.paste(logo.convert('RGB').resize((edge, edge), Image.LANCZOS), (64 * SCALE, 118 * SCALE), mark)
+    pen.text((62 * SCALE, 72 * SCALE), 'Welcome to', font=font('InterDisplay-SemiBold', 50), fill='white', anchor='lm')
+    pen.text((190 * SCALE, 168 * SCALE), 'GamerHQ', font=font('InterDisplay-Bold', 108), fill='white', anchor='lm')
     return picture.resize(SIZE, Image.LANCZOS)
 
 
