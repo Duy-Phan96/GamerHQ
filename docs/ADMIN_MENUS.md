@@ -61,7 +61,7 @@ Structure** → **Server Structure** → **Use Template** / **Resume Setup** / *
 | Area button | Buttons inside |
 | --- | --- |
 | **Server & Structure** | **Server Check**, **Server Structure**, **Roles & Permissions**, **Host Permission Check** (owner) |
-| **Members** | **Member Onboarding**, **Welcome Post**, **Follow Streamers**, **Private Messages**, **Server Boosters**, **Support & Requests** (owner), **Delete Member Data** (owner) |
+| **Members** | **Member Onboarding**, **Welcome Post**, **Follow Streamers**, **Private Messages**, **Friend Links**, **Server Boosters**, **Support & Requests** (owner), **Delete Member Data** (owner) |
 | **Community Features** | **Games**, **Skills**, **Managed Messages**, **Lobby Admin**, **Integrations**, **Electricity Offer** |
 | **Logs** | **Server Log**, **Weekly Report**, **Owner Change Log** (owner) |
 | **Help** | Text only: "what do I click for …" list, Streamer Hub status. No actions. |
@@ -75,9 +75,10 @@ What each button does:
 | **Roles & Permissions** | owner/admin | **Sync Roles**, **Cleanup Roles**, **View Roles**, **Cancel**. Same as `/server roles`. **Cleanup Roles** lists safe candidates (old GamerHQ duplicates, roles of hidden games, duplicate moderator roles); select in the dropdown → **Continue** → **Delete Selected Roles**. Moderator duplicates are merged into the Moderator role first. |
 | **Host Permission Check** | owner only | Read-only check of the bot's server-level permissions. **Review Discord Authorization** (only if missing), **Refresh Permissions**, **Back**. |
 | **Member Onboarding** | owner/admin | **Manage Questions**, **Preview Questions**, **Preview Profile Repair**, **Discord Setup Guide**, **Preview Native Setup**, **Back to Management**. |
-| **Welcome Post** | owner/admin | Short bot post when someone joins: status, channel and preview. **Turn On** / **Turn Off**, **Edit Text** (empty text = default), **Back to Management**. |
+| **Welcome Post** | owner/admin | Welcome card when someone joins: status, channel and preview of the card. **Turn On** / **Turn Off**, **Edit Text** (empty text = default), **Back to Management**. |
 | **Follow Streamers** | owner/admin | Server-wide switch for **Follow** on Streamer Cards, off by default: **Turn On** / **Turn Off**, **Back to Management**. |
 | **Private Messages** | owner/admin | Topics members can switch on for private messages of the bot (New Events, Giveaways, Gaming News, Gaming Deals), all off by default. Menus *Turn a topic on or off* and *Preview a message* (only you see it), **Back to Management**. [Details](MEMBER_MESSAGES.md) |
+| **Friend Links** | owner/admin | Server-wide switch for the [own invite link of every member](FRIEND_LINKS.md), off by default: **Turn On** / **Turn Off**, totals, **Back to Management**. |
 | **Server Boosters** | owner/admin | **Preview Booster Setup** (booster role and perks), **Back to Management**. |
 | **Support & Requests** | owner only | Checks and repairs the Support entry (tickets). |
 | **Delete Member Data** | owner only | [Deletes everything stored about one person](MEMBER_DATA_DELETION.md): asks for the Discord user ID, shows a preview, then **Delete Permanently** / **Cancel**. Cannot be undone. |

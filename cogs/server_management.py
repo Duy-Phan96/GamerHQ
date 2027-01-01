@@ -29,7 +29,7 @@ MANAGE_AREAS = (
     ('Members', 'Member onboarding, welcome post, member cards, booster perks and the Support entry.', (
         ('Member Onboarding', 'member_onboarding', False), ('Welcome Post', 'welcome_post', False),
         ('Follow Streamers', 'member_cards', False), ('Private Messages', 'member_messages', False),
-        ('Server Boosters', 'server_boosters', False),
+        ('Friend Links', 'friend_links', False), ('Server Boosters', 'server_boosters', False),
         ('Support & Requests', 'support_entries', True),
         ('Delete Member Data', 'member_erasure', True)),
         ),
@@ -345,6 +345,10 @@ class ManagementView(Menu):
 
     async def member_cards(self, interaction):
         await open_member_cards(interaction, self.guild, self.admin_id)
+
+    async def friend_links(self, interaction):
+        from cogs.friend_links import open_settings
+        await open_settings(interaction, self.guild, self.admin_id)
 
     async def member_erasure(self, interaction):
         from cogs.member_erasure import open_erasure
@@ -1162,14 +1166,15 @@ def _server_booster_text(guild):
 
 
 async def open_welcome_post(interaction, guild, actor_id, notice=''):
-    from services.welcome_post import status_text
-    content = ((notice + '\n\n') if notice else '') + status_text(guild, interaction.user)
+    from services.welcome_post import preview, status_text
+    content = ((notice + '\n\n') if notice else '') + status_text(guild)
     await interaction.response.edit_message(content=content[:2000], view=WelcomePostView(guild, actor_id),
+                                            **preview(guild, interaction.user),
                                             allowed_mentions=discord.AllowedMentions.none())
 
 
 class WelcomePostView(Menu):
-    """Switch and text of the short post for new members."""
+    """Switch and text of the card for new members."""
     def __init__(self, guild, actor_id):
         super().__init__(guild, actor_id)
         from services.welcome_post import is_enabled
@@ -1200,7 +1205,8 @@ class WelcomePostView(Menu):
         await interaction.response.send_modal(WelcomePostModal(self.guild, self.admin_id))
 
     async def back(self, interaction):
-        await interaction.response.edit_message(content=manage_text(self.guild), view=ManagementView(self.guild, self.admin_id))
+        await interaction.response.edit_message(content=manage_text(self.guild), embed=None, attachments=[],
+                                                view=ManagementView(self.guild, self.admin_id))
 
 
 async def open_member_cards(interaction, guild, actor_id, notice=''):
