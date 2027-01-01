@@ -1,4 +1,7 @@
-"""Join listener, hourly check and staff overview of the streamer invite links (services/streamer_invites.py)."""
+"""Join listener and hourly check of all own invite links, staff overview of the streamer links.
+
+See services/streamer_invites.py and services/friend_invites.py.
+"""
 import logging
 import time
 
@@ -6,7 +9,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
-from services import streamer_area, streamer_invites as invites
+from services import friend_invites, streamer_area, streamer_invites as invites
 from services.server_service import ServerMessageError
 from services.streamer_collab import is_staff
 from services.tenant_routing import tenant_cycle
@@ -79,6 +82,10 @@ class StreamerInvites(commands.Cog):
     @commands.Cog.listener()
     async def on_member_remove(self, member):
         await invites.on_leave(member.guild, member.id)
+        try:
+            await friend_invites.forget(member.guild, member.id)
+        except discord.HTTPException as error:  # The hourly check repeats it.
+            log.warning('Friend link not removed guild=%s (%s)', member.guild.id, type(error).__name__)
 
     @tasks.loop(hours=1)
     @tenant_cycle
@@ -88,6 +95,8 @@ class StreamerInvites(commands.Cog):
             try:
                 tenants.require_guild(guild.id)
                 await invites.settle(guild, time.time())
+                await friend_invites.forget_departed(guild)
+                await friend_invites.reward(self.bot, guild, time.time())
             except Exception as error:
                 log.warning('Streamer invite check skipped guild=%s (%s)', guild.id, type(error).__name__)
 

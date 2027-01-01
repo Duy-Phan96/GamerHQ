@@ -98,6 +98,7 @@ with others, events/LFG, first game, boosting).
 - **Say Hi and Follow frozen on normal member cards** (#975). Staging check passed 2026-12-31, ready for the release; **Follow Streamers** stays off in Production.
 - **More hobbies and hobby text channels** (#978). Staging check passed 2026-12-31, ready for the release; needs **Apply Template**.
 - **Translate button under #guide and #rules** (#980), German only. Staging check passed 2026-12-31, ready for the release.
+- **Friend links** (#989, owner 2026-12-30), [details](FRIEND_LINKS.md): every member gets an own invite link and sees how many friends joined and stayed. The bot side is built and off, Staging check open. Before Production: the area and the privacy text on the website. `#guide` and `#faq` get a line when it is turned on.
 - **Month in review and link to the event card for the website**, [rules](public-api.md#month-in-review): the bot side is built, Staging check open.
 
 Everything up to #961 is in RC75.
