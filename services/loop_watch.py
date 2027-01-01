@@ -8,14 +8,17 @@ while an update is built; then the named code is not to blame.
 """
 import asyncio
 import logging
+import re
 import sys
 import threading
 import time
+from collections import Counter
 from pathlib import Path
 
 log = logging.getLogger(__name__)
 
 BEAT_SECONDS = 0.1
+SHORT_SECONDS = 0.3  # several of these in a row also cost a click
 REPORT_SECONDS = 1.0  # a pause worth a log line
 TURN_SECONDS = 0.05  # background work lets others run this often
 SHOWN = 3  # pauses in the Self-Test
@@ -24,6 +27,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 _longest = []  # (seconds, CPU seconds, position), one per position, longest first
 _reported = 0
+_started = None  # (clock, CPU) when the watch began
+_held_seconds = 0.0
+_places = Counter()  # seconds of all pauses from SHORT_SECONDS on, by code position
+_answers = 0
+_late_answers = 0
+_slowest_answer = (0.0, 0.0)  # seconds after the click: answered, answer sent
 _last_turn = 0.0
 
 
@@ -66,14 +75,58 @@ def summary():
     return _longest[0][0] >= BUTTON_SECONDS, f"{_reported} pause(s) since the start, longest {worst}"
 
 
+def load():
+    """Share of time the bot could not answer since the start, and where it went."""
+    if _started is None:
+        return "Not measured yet."
+    now = time.monotonic()
+    elapsed = max(now - _started[0], 1.0)
+    places = ", ".join(f"{place} {seconds:.0f}s" for place, seconds in _places.most_common(SHOWN))
+    return (f"Stood still {100 * _held_seconds / elapsed:.0f}% of {elapsed / 60:.0f} min, "
+            f"CPU {100 * (time.process_time() - _started[1]) / elapsed:.0f}%" + (f"; most: {places}" if places else ""))
+
+
+def answers():
+    """(a click was too late, text): from the click until Discord has the bot's first answer."""
+    if not _answers:
+        return False, "No button or command used since the start."
+    done, sent = _slowest_answer
+    return _late_answers > 0, (f"{_answers} since the start, {_late_answers} later than {BUTTON_SECONDS:.0f}s; "
+                               f"slowest {done:.1f}s after the click (sent after {sent:.1f}s)")
+
+
+def _since_click(url):
+    """Seconds since the click whose first answer this request is. The address also holds a secret: never log it."""
+    found = re.search(r"/interactions/(\d+)/[^/]+/callback$", url.path)
+    return None if found is None else time.time() - ((int(found.group(1)) >> 22) + 1420070400000) / 1000
+
+
+async def answer_started(_session, context, params):
+    context.sent_after = _since_click(params.url)
+
+
+async def answer_finished(_session, context, params):
+    global _answers, _late_answers, _slowest_answer
+    sent, done = getattr(context, "sent_after", None), _since_click(params.url)
+    if sent is None or done is None:
+        return
+    _answers += 1
+    _slowest_answer = max(_slowest_answer, (done, sent))
+    if done >= BUTTON_SECONDS:
+        _late_answers += 1
+        log.warning("Button or command answered %.1fs after the click (sent after %.1fs)", done, sent)
+
+
 async def run():
+    global _started, _held_seconds
+    _started = time.monotonic(), time.process_time()
     beat, cpu, held = time.monotonic(), time.thread_time(), ""
     stop, thread_id = threading.Event(), threading.get_ident()
 
     def watch():
         nonlocal held
-        while not stop.wait(BEAT_SECONDS * 2):
-            if not held and time.monotonic() - beat >= REPORT_SECONDS:
+        while not stop.wait(BEAT_SECONDS):
+            if not held and time.monotonic() - beat >= BEAT_SECONDS + SHORT_SECONDS:
                 held = _position(thread_id)
 
     threading.Thread(target=watch, name="loop-watch", daemon=True).start()
@@ -84,6 +137,9 @@ async def run():
             pause = now - beat - BEAT_SECONDS
             worked, cpu = used - cpu, used
             beat, position, held = now, held, ""
+            if pause >= SHORT_SECONDS:
+                _held_seconds += pause
+                _places[(position or "unknown position").split(" < ")[0]] += pause
             if pause >= REPORT_SECONDS:
                 _record(pause, worked, position or "unknown position")
     finally:

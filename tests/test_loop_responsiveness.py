@@ -2,6 +2,8 @@
 import asyncio
 import sqlite3
 import time
+from collections import Counter
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
@@ -104,6 +106,39 @@ def test_pause_is_named_with_its_code_position(caplog):
     assert slow and "test_loop_responsiveness.py" in detail
     assert "CPU 0.0s" in detail  # asleep, so not the code's own work
     assert "Event loop stood still" in caplog.text
+
+
+def test_answer_time_counts_from_the_click_and_keeps_the_address_secret(caplog):
+    clicked = (int((time.time() - 2.5) * 1000) - 1420070400000) << 22
+
+    async def request(path):
+        context, params = SimpleNamespace(), SimpleNamespace(url=SimpleNamespace(path=path))
+        await loop_watch.answer_started(None, context, params)
+        await loop_watch.answer_finished(None, context, params)
+
+    with patch.multiple(loop_watch, _answers=0, _late_answers=0, _slowest_answer=(0.0, 0.0)):
+        asyncio.run(request("/api/v10/guilds/1/roles"))
+        assert loop_watch.answers()[0] is False
+        asyncio.run(request(f"/api/v10/interactions/{clicked}/secret-token/callback"))
+        late, detail = loop_watch.answers()
+    assert late and "slowest 2.5s" in detail
+    assert "answered 2.5s after the click" in caplog.text and "secret-token" not in caplog.text
+
+
+def test_short_pauses_add_up_by_place():
+    async def scenario():
+        task = asyncio.create_task(loop_watch.run())
+        await asyncio.sleep(0.05)
+        for _ in range(3):
+            time.sleep(0.2)
+            await asyncio.sleep(0.05)
+        task.cancel()
+
+    with patch.multiple(loop_watch, _places=Counter(), _held_seconds=0.0, _started=None,
+                        SHORT_SECONDS=0.1, BEAT_SECONDS=0.02):
+        asyncio.run(scenario())
+        assert loop_watch._held_seconds >= 0.5
+        assert "test_loop_responsiveness.py" in loop_watch.load()
 
 
 def test_self_test_names_the_longest_pauses_once_per_position():
