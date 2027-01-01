@@ -52,7 +52,7 @@ def test_our_game_uses_the_card_of_its_channel(world):
 
 def test_steam_games_share_one_card_and_one_ping(world):
     first = start(world, world.member(ONE), f"steam:{APP}", note="[x](y)")
-    assert "<#5001>" in first and "gamerhq.app" not in first
+    assert "<#5001>" in first and "gamerhq.app" in first
     world.people[TWO] = SimpleNamespace(**{**vars(world.member(TWO)), "roles": []})
     start(world, world.people[TWO], "shift at midnight")
     world.sync(15)

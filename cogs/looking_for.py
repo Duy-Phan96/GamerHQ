@@ -12,7 +12,7 @@ from discord.ext import commands
 
 from database import db
 from services import looking_now, looking_posts, steam_games
-from services.event_game_link import _names, _norm, search_games
+from services.event_game_link import _norm, exact_game, search_games
 
 log = logging.getLogger(__name__)
 STOP = "stop"
@@ -21,13 +21,6 @@ LINK = re.compile(r"://|www\.|discord\.(gg|com)|\.gg/", re.IGNORECASE)
 
 class NotFound(Exception):
     """The text for the member."""
-
-
-def _own(text, games):
-    """The library game with exactly this name or alias."""
-    query = _norm(text)
-    return next((game for game in games if query == _names(game)[0]),
-                next((game for game in games if query and query in _names(game)), None))
 
 
 async def suggestions(member, text):
@@ -43,21 +36,21 @@ async def suggestions(member, text):
         steam = await steam_games.search(text) if len(found) < 25 else []
     except steam_games.Unavailable:
         steam = []
-    found += [(f"{name[:90]} · Steam", f"steam:{app_id}") for app_id, name in steam if _own(name, games) is None]
+    found += [(f"{name[:90]} · Steam", f"steam:{app_id}") for app_id, name in steam if exact_game(name, games) is None]
     return [(label[:100], value) for label, value in found[:25]]
 
 
 async def resolve(text):
     """(game ID, name) for a chosen suggestion or typed name."""
     games = db.get_selector_games()
-    game = next((game for game in games if str(game["id"]) == text), None) or _own(text, games)
+    game = next((game for game in games if str(game["id"]) == text), None) or exact_game(text, games)
     if game is None:
         app_id = text[6:] if re.fullmatch(r"steam:\d{1,10}", text) else next(
             (app_id for app_id, name in await steam_games.search(text, timeout=8) if _norm(name) == _norm(text)), None)
         name = await steam_games.name(app_id) if app_id else None
         if name is None:
             raise NotFound("I did not find this game. Type its name and pick it from the list.")
-        game = _own(name, games)
+        game = exact_game(name, games)
         if game is None:
             return f"steam:{app_id}", name
     return game["id"], game["name"]
@@ -83,7 +76,7 @@ async def begin(member, text, hours, note):
     posted = looking_posts.shows(guild, key, member.id)
     return (f"✅ You are looking for players: **{discord.utils.escape_markdown(name)}** until <t:{until}:t>.\n"
             + (f"Others see it in {target.mention}." if posted else f"It appears in {target.mention} in a few minutes.")
-            + ("" if steam else " If your member card is visible, it is also on gamerhq.app."))
+            + " If your member card is visible, it is also on gamerhq.app.")
 
 
 async def end(member):

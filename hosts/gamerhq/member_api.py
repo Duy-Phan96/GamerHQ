@@ -230,7 +230,7 @@ def add_routes(app, *, bot, guild_id, sign_ins, leaderboard):
                     request.headers.get(public_api.SIGN_IN_HEADER, ""), fresh=write)
                 if user_id is None:
                     raise Refused(403, "sign_in_required", "Sign in with Discord again.")
-                # What a read asks for: one card, one page of a list or one month.
+                # What a read asks for: one card, one page of a list, one month or a search text.
                 body = request.match_info.get("card") or request.query.get(query)
                 if write:
                     limit.take(user_id)
@@ -286,6 +286,7 @@ def add_routes(app, *, bot, guild_id, sign_ins, leaderboard):
     cards = member_cards.Cards(bot)
     app.router.add_get("/public/v1/me/members", route(cards.read, write=False))
     app.router.add_get(r"/public/v1/me/members/{card:\d+}", route(cards.read_one, write=False))
+    app.router.add_get("/public/v1/me/steam-games", route(cards.steam, write=False, query="search"))
     writes.update(card=cards.save, looking=cards.look)
     writes["looking-alerts"] = cards.alerts
     app.router.add_get("/public/v1/me/invite", route(member_invite.read, write=False))

@@ -59,6 +59,13 @@ def _names(game):
     return [_norm(game["name"]), *(_norm(a) for a in aliases if isinstance(a, str))]
 
 
+def exact_game(text, games):
+    """The library game with exactly this name or alias; a name wins over an alias."""
+    query = _norm(text)
+    return next((game for game in games if query == _names(game)[0]),
+                next((game for game in games if query and query in _names(game)), None))
+
+
 def search_games(text, games):
     """The games whose name or alias contains the text; games of a series are aliases of one entry."""
     query = _norm(text)
