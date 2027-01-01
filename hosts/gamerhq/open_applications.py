@@ -12,7 +12,7 @@ from aiohttp import web
 
 from hosts.gamerhq import member_api, member_requests, public_api
 from hosts.gamerhq.public_api import Refused
-from services import ticket_service as tickets, website_applications as website
+from services import streamer_join, ticket_service as tickets, website_applications as website
 from services.server_service import ServerMessageError
 
 log = logging.getLogger(__name__)
@@ -43,7 +43,8 @@ def add_routes(app, *, bot, guild_id, sign_ins):
     async def read(request):
         async def run(guild):
             on(guild)
-            return {"applications": member_requests.open_positions(guild)}
+            return {"applications": member_requests.open_positions(guild),
+                    "streamer": {"open": streamer_join.is_open(guild)}}
         return await run_safely(request, run)
 
     async def send(request):

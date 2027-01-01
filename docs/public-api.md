@@ -292,7 +292,8 @@ Same switch, sign-in and limits (`hosts/gamerhq/member_requests.py`).
 
 `GET /public/v1/me/requests`: the member's last 20 tickets (type, subject, status, link to the
 private chat while the member can open it) and suggestions (title, status), the team positions
-that are open (`applications`), and whether event ideas are possible (`eventRequests`).
+that are open (`applications`), whether event ideas are possible (`eventRequests`), and
+`streamer`: `{"open", "joined"}`, whether members can join as a streamer and whether this member already is one.
 
 `PUT /public/v1/me/requests` with `{"kind", "fields"}`, every field as text:
 
@@ -303,11 +304,18 @@ that are open (`applications`), and whether event ideas are possible (`eventRequ
 | `application` | `position`, `motivation`, `contribution` | Apply as … |
 | `suggestion` | `title`, `idea`, `reason` (can be empty) | Submit Suggestion |
 | `game` | `name` | Suggest Game |
+| `streamer` | `link` | Join as a Streamer: gives the Streamer role at once |
 
 Tickets answer `{"saved": true, "existing": false, "url": "https://discord.com/channels/…"}`.
 `existing: true` means the member already has such an open ticket and the new text was **not**
 sent. Extra error codes: `409 game_exists`, `409 closed` (position), `409 not_ready` (staff has to
 finish the setup), `429 wait` (one event idea per day, three per week).
+
+`streamer` (owner 2026-12-31) needs no team decision. `existing: true` means the member already was a streamer, `url`
+leads to `#streamer-setup`. Codes: `400 invalid_link` (only Twitch, YouTube, Kick and TikTok), `409 closed`,
+`409 removed` (the team took the role away), `409 not_ready`. Visitors who are not on the server join it first: Discord
+only gives roles to members. The position `STREAMER_APPLICATION` in `application` still works as an application with a
+team decision until the website uses `streamer`; do not offer both.
 
 ### Applications without membership
 
@@ -315,7 +323,8 @@ Part of the member switch (`hosts/gamerhq/open_applications.py`), but off until 
 `/applications website`. Until then both routes answer `404 off`: show only the way through Discord.
 Members keep using `me/requests` and get their private chat.
 
-`GET /public/v1/applications`: `{"applications": [{"position", "label", "question"}]}`, open positions only,
+`GET /public/v1/applications`: `{"applications": [{"position", "label", "question"}], "streamer": {"open"}}`. `streamer.open`
+says whether members can join as a streamer (after sign-in, through `me/requests`). `applications` has open positions only,
 the same form as in `me/requests`.
 
 `PUT /public/v1/applications` with `{"position", "motivation", "contribution", "email"}`, all text; `email`
