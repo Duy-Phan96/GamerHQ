@@ -1162,14 +1162,15 @@ def _server_booster_text(guild):
 
 
 async def open_welcome_post(interaction, guild, actor_id, notice=''):
-    from services.welcome_post import status_text
-    content = ((notice + '\n\n') if notice else '') + status_text(guild, interaction.user)
+    from services.welcome_post import preview, status_text
+    content = ((notice + '\n\n') if notice else '') + status_text(guild)
     await interaction.response.edit_message(content=content[:2000], view=WelcomePostView(guild, actor_id),
+                                            **preview(guild, interaction.user),
                                             allowed_mentions=discord.AllowedMentions.none())
 
 
 class WelcomePostView(Menu):
-    """Switch and text of the short post for new members."""
+    """Switch and text of the card for new members."""
     def __init__(self, guild, actor_id):
         super().__init__(guild, actor_id)
         from services.welcome_post import is_enabled
@@ -1200,7 +1201,8 @@ class WelcomePostView(Menu):
         await interaction.response.send_modal(WelcomePostModal(self.guild, self.admin_id))
 
     async def back(self, interaction):
-        await interaction.response.edit_message(content=manage_text(self.guild), view=ManagementView(self.guild, self.admin_id))
+        await interaction.response.edit_message(content=manage_text(self.guild), embed=None, attachments=[],
+                                                view=ManagementView(self.guild, self.admin_id))
 
 
 async def open_member_cards(interaction, guild, actor_id, notice=''):

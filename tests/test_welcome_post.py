@@ -15,13 +15,14 @@ class WelcomePostTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         welcome._recent.clear()
-        self.guild.name = 'GamerHQ'
+        self.guild.name, self.guild.owner_id = 'GamerHQ', 1
         self.guild.system_channel = self.intro
         self.intro.send = AsyncMock()
 
     def member(self, mid=50, *, bot=False):
         member = MagicMock(spec=discord.Member)
         member.id, member.bot, member.guild, member.mention = mid, bot, self.guild, f'<@{mid}>'
+        member.display_avatar.url = f'https://cdn.example/{mid}.png'
         return member
 
     async def test_off_by_default(self):
@@ -35,8 +36,26 @@ class WelcomePostTests(unittest.IsolatedAsyncioTestCase):
         await welcome.on_join(member)
         sent = self.intro.send.await_args.kwargs
         rules = next(c for c in self.guild.text_channels if welcome.link(self.guild, 'rules') == c.mention)
-        self.assertEqual(sent['content'], f'@everyone <@50> GamerHQ {rules.mention}')
+        self.assertEqual(sent['content'], '<@50>')
+        embed = sent['embed']
+        self.assertEqual(embed.description, f'@everyone <@50> GamerHQ {rules.mention}')
+        self.assertIn('WELCOME TO GAMERHQ', embed.title)
+        self.assertEqual(embed.thumbnail.url, 'https://cdn.example/50.png')
+        self.assertEqual(embed.image.url, f"attachment://{sent['file'].filename}")
         self.assertEqual(sent['allowed_mentions'].to_dict(), {'parse': [], 'users': [50]})
+
+    async def test_card_shrinks_with_missing_rights_and_on_other_servers(self):
+        member, every = self.member(), discord.Permissions.all()
+        every.update(attach_files=False)
+        shown = welcome.message(self.guild, member, every)
+        self.assertNotIn('file', shown)
+        self.assertIsNone(shown['embed'].image.url)
+        every.update(embed_links=False)
+        self.assertEqual(welcome.message(self.guild, member, every), {'content': welcome.render(self.guild, member)})
+        self.guild.name = 'Other Server'
+        shown = welcome.message(self.guild, member, discord.Permissions.all())
+        self.assertIn('OTHER SERVER', shown['embed'].title)
+        self.assertNotIn('file', shown)
 
     async def test_no_post_for_bots_rejoins_and_bursts(self):
         welcome.set_enabled(self.guild, True)
@@ -75,7 +94,7 @@ class WelcomePostTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_status_always_fits_into_one_message(self):
         welcome.set_text(self.guild, 'x' * welcome.MAX_TEXT)
-        self.assertLess(len(welcome.status_text(self.guild, self.member())), 1900)
+        self.assertLess(len(welcome.status_text(self.guild)), 1900)
 
     async def test_discord_error_does_not_break_the_join_listener(self):
         from cogs.welcome import Welcome
@@ -95,6 +114,12 @@ class WelcomePostTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(welcome.is_enabled(self.guild))
             shown = interaction.response.edit_message.await_args.kwargs
             self.assertEqual(shown['view'].children[0].label, 'Turn Off')
+            self.assertIn('WELCOME TO', shown['embed'].title)
+            self.assertEqual(len(shown['attachments']), 1)
+            await view.back(interaction)
+            shown = interaction.response.edit_message.await_args.kwargs
+            self.assertIsNone(shown['embed'])
+            self.assertEqual(shown['attachments'], [])
             modal = ui.WelcomePostModal(self.guild, 50)
             modal.text._value = 'Hello {member}'
             await modal.on_submit(interaction)
