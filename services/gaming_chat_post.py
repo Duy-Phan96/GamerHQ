@@ -3,8 +3,7 @@
 Server Structure creates ``#gaming-chat`` in COMMUNITY after ``#general``; an
 older copy in GAMES is moved there once by Apply Template (owner wish
 2026-12-17). When the Recurring Posts Skill is enabled, the same follow-up adds
-one daily reminder there that tells members to ping a game role or people to
-find teammates.
+one daily reminder there that tells members how to find teammates.
 
 Idempotent: the post is created at most once per server (setting
 ``gaming_chat_post:<guild>``); an owner who edits, pauses or deletes it in
@@ -43,13 +42,12 @@ def _games_link(guild):
 
 
 def content(guild):
-    # Owner wording 2026-12-17 (friendlier ending 2026-12-18): a reminder what #gaming-chat is for: members ping
-    # the game role here (with game, mode, rank, time). The bot itself pings nobody.
+    # Owner wording 2026-12-17 (friendlier ending 2026-12-18); the command instead of a ping since 2027-01-01,
+    # because members cannot ping game roles and many games have none.
     return ('🎮 **Looking for someone to play with?**\n'
-            'Ping the game role here (for example @Valorant) and add a few details: '
-            'mode, rank and when you want to play.\n'
-            f'-# Tip: pick your games in {_games_link(guild)} to get pinged when someone is looking. '
-            'Please use pings with care.\n'
+            'Type `/looking-for`, pick your game and how long you want to play. I post it and ping the players. '
+            'No channel for your game? Just type its name, every game on Steam works.\n'
+            f'-# Tip: pick your games in {_games_link(guild)} to get pinged when someone is looking.\n'
             '-# Talking about one game only? Use its own channel, that is also where its updates are posted.')
 
 
@@ -57,6 +55,12 @@ def _previous_contents(guild):
     """Earlier default texts; a post still showing one of them is updated, owner edits are kept."""
     where = _games_link(guild)
     return {('🎮 **Looking for someone to play with?**\n'
+             'Ping the game role here (for example @Valorant) and add a few details: '
+             'mode, rank and when you want to play.\n'
+             f'-# Tip: pick your games in {where} to get pinged when someone is looking. '
+             'Please use pings with care.\n'
+             '-# Talking about one game only? Use its own channel, that is also where its updates are posted.'),
+            ('🎮 **Looking for someone to play with?**\n'
              'Ping the game role here (for example @Valorant) and add a few details: '
              'mode, rank and when you want to play.\n'
              f'-# Tip: pick your games in {where} to get pinged when someone is looking. '

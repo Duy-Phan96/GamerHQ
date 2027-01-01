@@ -121,7 +121,8 @@ class WebsiteTests(Storage):
 
 class RunTests(Storage):
     async def test_crashing_areas_are_reported_not_raised_and_saved(self):
-        g = SimpleNamespace(id=1, get_member=lambda _: None, me=None, get_channel=lambda _: None, get_role=lambda _: None)
+        g = SimpleNamespace(id=1, get_member=lambda _: None, me=None, get_channel=lambda _: None, get_role=lambda _: None,
+                            roles=[])
         with patch("services.health_service.scan", AsyncMock(side_effect=RuntimeError)), \
              patch.object(selftest, "_skills", AsyncMock(side_effect=RuntimeError)), \
              patch.object(selftest, "_progression", AsyncMock(side_effect=RuntimeError)), \
@@ -137,7 +138,7 @@ class RunTests(Storage):
         saved = json.loads(target.read_text())
         self.assertEqual(saved["counts"]["FAIL"], 3)
         text = selftest.report(checks)
-        self.assertTrue(text.startswith("✅ 3 passed · ⚠️ 0 warnings · ❌ 3 failed"))
+        self.assertTrue(text.startswith("✅ 3 passed · ⚠️ 1 warnings · ❌ 3 failed"))
         self.assertLess(text.index("❌"), text.index("✅ **"))
 
     async def test_after_deploy_posts_once_per_version(self):
@@ -201,7 +202,7 @@ class FeatureChannelTests(Storage):
         channel.permissions_for.return_value = discord.Permissions(
             view_channel=True, send_messages=allowed, read_message_history=True)
         channel.fetch_message = AsyncMock(side_effect=fetch)
-        return SimpleNamespace(id=1, me=object(), get_channel=lambda _: channel if exists else None)
+        return SimpleNamespace(id=1, me=object(), roles=[], get_channel=lambda _: channel if exists else None)
 
     async def state(self, server):
         return (await selftest._board(server, "counting", self.KEY, messages=True))[0]
@@ -232,7 +233,7 @@ class FeatureChannelTests(Storage):
             client = SimpleNamespace(intents=SimpleNamespace(message_content=readable))
             await selftest._features(client, self.server(), lambda *r: checks.append(selftest.Check(*r)), messages=True)
             states = {c.name: c.state for c in checks}
-            self.assertEqual(len(states), 8)
+            self.assertEqual(len(states), 9)
             self.assertEqual(states["Counting"], wanted)
             self.assertEqual(states["Monster Hunt"], "SKIP")
 

@@ -127,6 +127,11 @@ def _plain(name):
     return text.strip().casefold()
 
 
+def other_games_role(guild):
+    """The hand-made role for everything without its own game role, or None."""
+    return next((role for role in guild.roles if _plain(role.name) == 'other games'), None)
+
+
 def _rank_roles(guild):
     """XP rank roles, highest (Legend) first; only the ones Apply Template stored."""
     from services import progression_structure as ranks
@@ -194,9 +199,7 @@ def grouped_roles(guild):
     for game in games:
         add('games', _role(guild, game['role_id']))
     # Owner 2026-12-21: the hand-made "🎮 Other Games" role belongs to Games (last).
-    for role in guild.roles:
-        if _plain(role.name) == 'other games':
-            add('games', role)
+    add('games', other_games_role(guild))
     for role in _rank_roles(guild):
         add('rank', role)
     for role in _team_roles(guild):
