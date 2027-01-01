@@ -161,7 +161,7 @@ def guide_text(guild):
         f'4. Say hi in {link("introductions")}.\n\n'
         '## 💬 Which chat?\n'
         f'- {link("general")}: anything.\n'
-        f'- {link("gaming-chat")}: games in general, finding a group, ping the role.\n'
+        f'- {link("gaming-chat")}: games in general. Find players with `/looking-for`.\n'
         '- **Game channels:** only that game; patch notes are posted there automatically, '
         'just chat around them.\n'
         f'- {link("pets")}, {link("food")}, {link("memes-and-clips")}: pictures.\n\n'

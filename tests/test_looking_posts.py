@@ -26,6 +26,10 @@ class Channel(discord.TextChannel):
         self.sent, self.edits, self.deleted, self.pings = {}, [], [], []
         self.rights = SimpleNamespace(view_channel=True, send_messages=True, embed_links=True, mention_everyone=False)
 
+    @property
+    def mention(self):
+        return f"<#{self.id}>"
+
     def permissions_for(self, _who):
         return self.rights
 
@@ -266,8 +270,10 @@ def test_delete_member_data_also_removes_the_name_from_the_post(world):
 
 
 def test_long_lists_are_shortened(world):
-    text = posts.card({"name": "A*B"}, [[10**18 + n, 1_800_000_000] for n in range(40)])
+    text = posts.card({"name": "A*B"}, [[10**18 + n, 1_800_000_000, ""] for n in range(40)])
     assert "… and 25 more" in text.description and len(text.description) < 4096
+    text = posts.card({"name": "A"}, [[10**18 + n, 1_800_000_000, "x" * 500] for n in range(10)])
+    assert " more" in text.description and len(text.description) < 4096
 
 
 def test_staging_journey_posts_and_cleans_up(world):
