@@ -12,6 +12,7 @@ import sqlite3
 import time
 
 import discord
+from services.loop_watch import let_others_run
 from services.operation_context import fetch_message
 from database import db
 from services.server_service import ServerMessageError
@@ -288,8 +289,9 @@ def records(guild):
 
 
 
-def validate(guild, key, content, buttons):
-    spec = specs(guild).get(key)
+def validate(guild, key, content, buttons, *, known=None):
+    """known: specs(guild), when one check covers many boards; reading them is slow."""
+    spec = (specs(guild) if known is None else known).get(key)
     if not spec:
         raise ServerMessageError('This message is not an editable GamerHQ board.')
     if not isinstance(content, str) or not content.strip() or len(content.encode('utf-16-le')) // 2 > 2000:
@@ -426,8 +428,8 @@ def owns(state, channel, message):
                 and digest(message.content) == state.get('content_hash'))
 
 
-def mapped(guild, state):
-    spec = specs(guild).get(state['key'])
+def mapped(guild, state, *, known=None):
+    spec = (specs(guild) if known is None else known).get(state['key'])
     return bool(spec and str(state['channel_id']) == db.get_setting(spec[1])
                 and str(state['message_id']) == db.get_setting(state['key']))
 
@@ -482,6 +484,7 @@ async def available(guild):
     except (sqlite3.Error, KeyError, TypeError, ValueError, ServerMessageError):
         pass
     for state in records(guild):
+        await let_others_run()
         try:
             validate(guild, state['key'], state['content'], state['buttons'])
             await inspect(guild, state)
@@ -498,15 +501,17 @@ async def health(guild, *, messages=True):
     try:
         states = records(guild)
         registered = {state['key'] for state in states}
-        for key in specs(guild):
+        known = specs(guild)
+        for key in known:
             if db.get_setting(key) and key not in registered:
                 issues.append('A mapped board is not registered yet; register it through confirmed /server repair.')
         for state in states:
+            await let_others_run()
             try:
-                validate(guild, state['key'], state['content'], state['buttons'])
-                validate(guild, state['key'], state['default_content'], state['default_buttons'])
+                validate(guild, state['key'], state['content'], state['buttons'], known=known)
+                validate(guild, state['key'], state['default_content'], state['default_buttons'], known=known)
                 identity = (state['channel_id'], state['message_id'])
-                if identity in seen or not mapped(guild, state) or not guild.get_channel(state['channel_id']) or state.get('pending'):
+                if identity in seen or not mapped(guild, state, known=known) or not guild.get_channel(state['channel_id']) or state.get('pending'):
                     raise ServerMessageError('Registry mapping or delivery needs review.')
                 seen.add(identity)
                 if messages:

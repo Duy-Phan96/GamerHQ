@@ -162,8 +162,9 @@ def read_only_mode(channel):
 def interaction_overwrites(guild, overwrites, mode):
     """Only interaction bits; feature-specific posting/bot policy stays with its owner."""
     result = {target: discord.PermissionOverwrite.from_pair(*value.pair()) for target, value in overwrites.items()}
+    roles = set(guild.roles)  # Discord sorts all roles on every access
     for target, value in result.items():
-        if target == guild.me or (target in guild.roles and is_staff(target)) or (
+        if target == guild.me or (target in roles and is_staff(target)) or (
             isinstance(target, discord.Member) and (target.bot or any(is_staff(r) for r in target.roles))
         ):
             continue
@@ -190,9 +191,10 @@ def guide_overwrites(channel, *, mode=None):
     moderator = recruitment.mapping(guild, recruitment.MOD)
     moderator_id = moderator['role_id'] if moderator else None
     result = dict(channel.overwrites)
-    for target in set(result) | {guild.default_role} | {r for r in guild.roles if is_staff(r)}:
+    roles = set(guild.roles)  # Discord sorts all roles on every access
+    for target in set(result) | {guild.default_role} | {r for r in roles if is_staff(r)}:
         overwrite = channel.overwrites_for(target)
-        staff = target in guild.roles and is_staff(target)
+        staff = target in roles and is_staff(target)
         bot = guild.me and target.id == guild.me.id
         for field in ('send_messages', 'send_messages_in_threads', 'create_public_threads', 'create_private_threads'):
             if (staff and target.id == moderator_id

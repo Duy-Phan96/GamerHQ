@@ -9,6 +9,7 @@ from database import db
 from services.onboarding_service import alias, START_AREA
 from services.community_structure_service import core_channel, lfg_target
 from services.server_service import ServerMessageError
+from services.loop_watch import let_others_run
 from services.operation_context import read_scope, fetch_message, measured
 from services.music_bot_service import resolve_music_role, should_allow_music_bots, VOICE_RIGHTS, TEXT_RIGHTS, GAME_CHANNEL_FIELDS, blocked_name
 
@@ -62,13 +63,16 @@ async def _scan(guild, bot=None, *, messages=True):
     except sqlite3.Error:
         add('Database','CRITICAL','Storage unavailable or schema incomplete; check runtime logs before repair.')
         return findings
+    await let_others_run()
     from services.discord_permissions import core_permission_report
     permission_report = await core_permission_report(guild)
     add('Host permissions', 'PASS' if permission_report['state'] == 'PASS' else 'MANUAL_REVIEW',
         permission_report['reason'] + ' Owner: /server manage → Server & Structure → Host Permission Check.')
+    await let_others_run()
     from services.server_log_service import channel as server_log_channel
     add('Server Log', 'PASS' if server_log_channel(guild) else 'REPAIRABLE',
         'Private operational log ready.' if server_log_channel(guild) else 'Private STAFF server log needs review in /server manage.')
+    await let_others_run()
     from services.instant_gaming_service import diagnostics
     findings.extend(Finding(*row) for row in await diagnostics(guild, messages=messages))
     if bot:
@@ -88,9 +92,11 @@ async def _scan(guild, bot=None, *, messages=True):
         'help-feedback': ['faq','need-support','suggestions'],
     }
     channels = {}
+    await let_others_run()
     from services.channel_change_service import removed
     from services.structure_adoption_service import desired_channel_name, desired_channel_parent
     for group,names in groups.items():
+        await let_others_run()
         raw_category = db.get_setting(f'managed_category:{guild.id}:{group}')
         mapped_category = guild.get_channel(int(raw_category)) if raw_category and str(raw_category).isdigit() else None
         categories = [mapped_category] if isinstance(mapped_category, discord.CategoryChannel) else [c for c in guild.categories if alias(c.name)==group]
@@ -103,6 +109,7 @@ async def _scan(guild, bot=None, *, messages=True):
         if len(categories) == 1 and not raw_category:
             add(f'{group} category mapping', 'RECONCILE', 'Existing category needs linking. Run /server reconcile; nothing has changed.')
         for name in names:
+            await let_others_run()
             if removed(guild, name):
                 add(name, 'INFO', 'Optional managed channel intentionally removed; it will not be recreated by normal repair.')
                 channels[name] = None
@@ -128,9 +135,11 @@ async def _scan(guild, bot=None, *, messages=True):
                 posting = everyone.send_messages is not False or any(o.send_messages is True and t!=guild.me and not (t in guild.roles and (t.permissions.administrator or t.permissions.manage_messages or t.permissions.manage_guild or t.permissions.moderate_members)) for t,o in channel.overwrites.items())
                 if posting: add(f'{name} permissions','REPAIRABLE','Normal posting is not fully disabled.')
     # Forum health is separate from text-board diagnostics. No writes or tag replacement.
+    await let_others_run()
     from services import community_forums, server_operations
     from services.discord_permissions import snapshot_permissions
     for name in community_forums.TAGS:
+        await let_others_run()
         raw = db.get_setting(f'managed_channel:{guild.id}:{name}')
         if removed(guild, name):
             add(name, 'INFO', 'Intentionally removed; owner may restore explicitly.')
@@ -159,6 +168,7 @@ async def _scan(guild, bot=None, *, messages=True):
                 issues.append('Default-role posting not verified; check normal member access')
         add(name, 'MANUAL_REVIEW' if issues else 'PASS', '; '.join(issues) if issues else
             f'Forum {forum.id}; default settings and visibility verified. Member test remains separate.')
+    await let_others_run()
     from services.community_structure_service import event_order
     try:
         current, ordered = event_order(guild, guild.channels)
@@ -167,6 +177,7 @@ async def _scan(guild, bot=None, *, messages=True):
             'Events, Suggest Event, Tournaments, Giveaways order OK (LFG placement follows its own policy).' if correct else 'Owner Repair restores managed event order.')
     except ServerMessageError:
         add('EVENTS order', 'MANUAL_REVIEW', 'Ambiguous event channels; no automatic merge.')
+    await let_others_run()
     from services.support_service import resolve as support_resource, CHANNEL_NAME
     try:
         category = next((c for c in guild.categories if alias(c.name)=='start-here'),None)
@@ -185,6 +196,7 @@ async def _scan(guild, bot=None, *, messages=True):
                 add('Support permissions','REPAIRABLE','Support board needs public read-only permissions.')
     except ServerMessageError:
         add('Support GamerHQ','MANUAL_REVIEW','Ambiguous support resources; no automatic merge.')
+    await let_others_run()
     from services.channel_adoption_service import stored as adoption_stored
     from services.support_service import resource, PARTNER_CHANNELS, PARTNER_CATEGORY
     try:
@@ -220,6 +232,7 @@ async def _scan(guild, bot=None, *, messages=True):
             'Compared to default/adopted order; explicit sync restores desired state.')
         add('MARKETPLACE', 'PASS' if partners and alias(partners.name) == 'marketplace' else 'REPAIRABLE', 'Owner setup creates/reuses the mapped partner category.')
         for name, display in PARTNER_CHANNELS.items():
+            await let_others_run()
             if removed(guild, name):
                 continue
             ch = resource(guild, name)
@@ -232,9 +245,11 @@ async def _scan(guild, bot=None, *, messages=True):
             add(name, 'PASS' if valid else 'REPAIRABLE', 'Managed channel ID, partner placement and read-only permissions checked; owner setup repairs missing mappings.')
     except ServerMessageError:
         add('MARKETPLACE', 'MANUAL_REVIEW', 'Conflicting partner mappings; no automatic merge.')
+    await let_others_run()
     from services.onboarding_service import read_only_mode, READ_ONLY_INTERACTIVE, guide_overwrites, is_staff, INTERACTIVE_BOARDS, STATIC_BOARDS
     from services.channel_change_service import public_policy
     for name, channel in channels.items():
+        await let_others_run()
         if not channel or name not in INTERACTIVE_BOARDS | STATIC_BOARDS:
             continue
         try:
@@ -247,8 +262,9 @@ async def _scan(guild, bot=None, *, messages=True):
         if mode == READ_ONLY_INTERACTIVE:
             fields += ('use_application_commands',)
         missing = set()
+        roles = set(guild.roles)
         for target, rights in expected.items():
-            if target == guild.me or (target in guild.roles and is_staff(target)) or (
+            if target == guild.me or (target in roles and is_staff(target)) or (
                 isinstance(target, discord.Member) and (target.bot or any(is_staff(r) for r in target.roles))
             ):
                 continue
@@ -266,18 +282,22 @@ async def _scan(guild, bot=None, *, messages=True):
         expected = {'gamerhq:offers:electricity'}
         add('Partner ticket handlers', 'PASS' if expected <= registered else 'WARN', 'Persistent ELECTRICITY_REQUEST handler checked; restart after updating if missing.')
     add('Instant Gaming integration', 'INFO', 'Optional external configuration; see docs/INSTANT_GAMING.md. No external bot is required for GamerHQ health.')
+    await let_others_run()
     from services.gocdkeys_service import status as comparison_status
     try:
         add(*comparison_status(guild, bot))
     except ServerMessageError:
         add('GoCDKeys', 'WARN', 'Ambiguous managed deals channel; owner review required.')
+    await let_others_run()
     from services.bot_group_service import diagnostics as bot_groups_health, member as bot_member
     for row in bot_groups_health(guild):
         add(*row)
+    await let_others_run()
     from services.amazon_integration_service import awin_diagnostics, diagnostics as amazon_diagnostics
     add(*amazon_diagnostics(guild))
     if awin := awin_diagnostics(guild):
         add(*awin)
+    await let_others_run()
     from services.instant_gaming_service import affiliate_category, overwrites as ig_overwrites, BOT_RIGHTS
     try:
         stats = affiliate_category(guild)
@@ -302,6 +322,7 @@ async def _scan(guild, bot=None, *, messages=True):
                 'Public posting/embed access and parent visibility checked; owner Repair can restore access. External dashboard routing is optional.')
     except ServerMessageError as exc:
         add('Affiliate/free-games resources', 'MANUAL_REVIEW', str(exc))
+    await let_others_run()
     from services import ticket_service as tickets
     from services.staff_access import creation_roles
     add('Ticket Staff access', 'PASS' if creation_roles(guild) else 'WARN',
@@ -320,6 +341,7 @@ async def _scan(guild, bot=None, *, messages=True):
         records=tickets.list_tickets(guild.id)
         issues=0
         for item in records:
+            await let_others_run()
             channel=guild.get_channel(item['channel_id']) if item['channel_id'] else None
             if not channel:
                 issues+=1
@@ -334,6 +356,7 @@ async def _scan(guild, bot=None, *, messages=True):
         if len(category.text_channels)>=45: add('Ticket capacity','WARN','Ticket category nearly full; review retained history before manual archival. No automatic deletion.')
     except ServerMessageError as exc:
         add('Ticket System','MANUAL_REVIEW',str(exc))
+    await let_others_run()
     from services.streamer_hub_service import health as streamer_health
     add(*streamer_health(guild, bot))
     present = [c for c in guild.categories if alias(c.name) == 'voice-channels']
@@ -371,6 +394,7 @@ async def _scan(guild, bot=None, *, messages=True):
                 add(f'{name} pin','PASS' if valid and message.pinned else 'REPAIRABLE' if valid else 'MANUAL_REVIEW','Canonical author/content/pin checked.')
             except discord.NotFound: add(f'{name} pin','REPAIRABLE','Managed message deleted; setup can recreate it.')
             except (discord.HTTPException, TimeoutError): add(f'{name} pin','WARN','Could not inspect message; check permissions and retry.')
+    await let_others_run()
     from services.managed_message_service import health as managed_health
     registry_issues = await managed_health(guild, messages=messages)
     add('Managed message registry', 'MANUAL_REVIEW' if registry_issues else 'PASS',
@@ -390,6 +414,7 @@ async def _scan(guild, bot=None, *, messages=True):
         members=getattr(guild,'members',[])
         bots=[m for m in members if getattr(m,'bot',False) and role in m.roles]
         add('Music bot membership','PASS' if bots else 'WARN',f'{len(bots)} cached bot members carry the role; third-party playback is not tested.')
+    await let_others_run()
     from services import game_channel_service as game_channels
     game_parent_ids = set()
     game_parent_ids, archive_id = set(), None
@@ -402,6 +427,7 @@ async def _scan(guild, bot=None, *, messages=True):
     except ValueError:
         add('Gaming category', 'REPAIRABLE', 'Review/add the shared GAMING category in Server Structure.')
     add('Games log', 'PASS' if game_channels.log_channel(guild) else 'REPAIRABLE', 'Private STAFF games-log must be linked and writable by GamerHQ.')
+    await let_others_run()
     from services import game_visibility_service as game_visibility
     from services.role_service import assignable
     defaults = game_visibility.default_catalog_names()
@@ -435,6 +461,7 @@ async def _scan(guild, bot=None, *, messages=True):
             add('Legacy game resources', 'MANUAL_REVIEW', f'Game {game["id"]}: retained migration hints; preview migration in /server dev. No automatic deletion.')
     for current, ordered in game_channels.order_plan(guild):
         add('Game channel order', 'PASS' if current == ordered else 'REPAIRABLE', 'Dedicated game channels use alphabetical order.')
+    await let_others_run()
     from services.role_service import assignable
     role_uses = Counter(game['role_id'] for game in games if game.get('role_id'))
     reserved_roles = {int(row['role_id']) for row in db.get_managed_roles()}
@@ -473,6 +500,7 @@ async def _scan(guild, bot=None, *, messages=True):
         ch=guild.get_channel(row['channel_id'])
         if not ch: add('Temporary Voice record','MANUAL_REVIEW',f'Channel {row["channel_id"]} absent from this guild cache; verify guild/owner before cleanup.')
         elif not guild.get_member(row['host_id']): add('Temporary Voice owner','WARN',f'Room {ch.id}: owner not cached/present; staff can manage it, occupied room retained.')
+    await let_others_run()
     from services.temp_voice_service import global_generator, creation_issue
     generator, mapping_issue = global_generator(guild)
     voice_issue = mapping_issue or creation_issue(guild, generator)
@@ -509,6 +537,7 @@ async def _scan(guild, bot=None, *, messages=True):
     add('LFG persistence','PASS',f'{len(events)} stored lobbies readable; history retained.')
     missing=sum(not r['staff_message_id'] for r in suggestions)
     add('Suggestion persistence','WARN' if missing else 'PASS',f'{len(suggestions)} records; {missing} deliveries not confirmed. Recovery does not blindly repost.')
+    await let_others_run()
     from services.channel_change_service import records as change_records
     pending = change_records(guild.id)
     for status in ('pending', 'ignored', 'repair_failed', 'auto_repaired', 'expired'):
@@ -520,9 +549,11 @@ async def _scan(guild, bot=None, *, messages=True):
         problem = bot_log(guild)[1]
         add('Managed change delivery', 'WARN', f'Undelivered changes; private bot-log unavailable: {problem}.' if problem
             else 'Undelivered changes; bot-log is ready and delivery is retried every minute.')
+    await let_others_run()
     from services.role_panel_service import diagnostics as role_diagnostics
     role_issues = await role_diagnostics(guild, messages=messages)
     add('Role settings', 'WARN' if role_issues else 'PASS', '; '.join(role_issues) if role_issues else 'Managed role panels and notification mappings valid.')
+    await let_others_run()
     from services.progression_structure import rank_role_status
     add('XP rank roles', *rank_role_status(guild))
     return findings

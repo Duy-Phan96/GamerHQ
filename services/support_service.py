@@ -574,8 +574,9 @@ def partner_overwrites(category):
     rights = guide_overwrites(category)
     # Keep unrelated overrides; only the public policy and known bot visibility change.
     from services.onboarding_service import is_staff
+    roles = set(category.guild.roles)  # Discord sorts all roles on every access
     for target, value in category.overwrites.items():
-        if target != category.guild.default_role and target != category.guild.me and not (target in category.guild.roles and is_staff(target)):
+        if target != category.guild.default_role and target != category.guild.me and not (target in roles and is_staff(target)):
             rights[target] = discord.PermissionOverwrite.from_pair(*value.pair())
     role = resolve(category.guild, 'gaming')
     for target in (role if role and safe(role) and role.permissions.value == 0 else None, member(category.guild, 'dealgecko'),

@@ -2,12 +2,11 @@
 import asyncio
 import sqlite3
 import time
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
 from database import db
-from hosts.gamerhq import skill_host
 from hosts.gamerhq.skill_host import CapabilityPermissions, GamerHQSkillStorage
 from services import loop_watch
 
@@ -40,7 +39,7 @@ def test_a_skill_reading_many_records_lets_buttons_through(database):
         await task
         return turns
 
-    with patch.object(skill_host, "_STORAGE_TURN_SECONDS", 0):
+    with patch.object(loop_watch, "TURN_SECONDS", 0):
         assert asyncio.run(scenario()) >= 200
 
 
@@ -97,10 +96,42 @@ def test_pause_is_named_with_its_code_position(caplog):
         await asyncio.sleep(0.05)
         task.cancel()
 
-    with patch.multiple(loop_watch, _longest=(0.0, ""), _reported=0, REPORT_SECONDS=0.2, BUTTON_SECONDS=0.3,
+    with patch.multiple(loop_watch, _longest=[], _reported=0, REPORT_SECONDS=0.2, BUTTON_SECONDS=0.3,
                         BEAT_SECONDS=0.02):
         assert loop_watch.summary()[0] is False
         asyncio.run(scenario())
         slow, detail = loop_watch.summary()
     assert slow and "test_loop_responsiveness.py" in detail
+    assert "CPU 0.0s" in detail  # asleep, so not the code's own work
     assert "Event loop stood still" in caplog.text
+
+
+def test_self_test_names_the_longest_pauses_once_per_position():
+    with patch.multiple(loop_watch, _longest=[], _reported=0):
+        for seconds, place in ((1.1, "a.py:1 a"), (3.0, "b.py:2 b"), (2.0, "a.py:1 a"), (1.2, "a.py:1 a"),
+                               (1.5, "c.py:3 c"), (1.3, "d.py:4 d")):
+            loop_watch._record(seconds, 0.5, place)
+        slow, detail = loop_watch.summary()
+    assert slow and detail.startswith("6 pause(s)")
+    assert [part.split("s ")[0] for part in detail.split("longest ")[1].split("; ")] == ["3.0", "2.0", "1.5"]
+
+
+def test_board_check_reads_the_board_list_once_and_lets_buttons_through():
+    """Three times per board held the bot for seconds on Staging (2027-01-01)."""
+    from services import managed_message_service as managed
+    boards = [dict(key=f"board:{n}", channel_id=n, message_id=n, content="x", buttons=[],
+                   default_content="x", default_buttons=[]) for n in range(1, 31)]
+    known = {board["key"]: ("Board", board["key"], []) for board in boards}
+    guild = Mock(id=1)
+    turns = 0
+
+    async def turn():
+        nonlocal turns
+        turns += 1
+
+    with patch.object(managed, "records", return_value=boards), \
+            patch.object(managed, "specs", return_value=known) as specs, \
+            patch.object(managed, "let_others_run", turn), \
+            patch.object(managed.db, "get_setting", side_effect=lambda key: key.split(":")[1]):
+        assert asyncio.run(managed.health(guild, messages=False)) == []
+    assert specs.call_count == 1 and turns == 30
