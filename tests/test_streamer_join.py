@@ -74,7 +74,7 @@ class JoinTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.member.roles, [])
         with self.assertRaises(streamers.Removed):
             await streamers.join(self.guild, self.member, LINK)
-        await streamers.decide(self.guild, self.staff, 500, False)
+        self.assertIn('allowed them to come back', await streamers.decide(self.guild, self.staff, 500, False))
         self.assertEqual(await streamers.join(self.guild, self.member, LINK), streamers.JOINED)
         with self.assertRaises(ValueError):
             await streamers.decide(self.guild, self.staff, 501, True)
