@@ -2,8 +2,9 @@
 
 ## [Unreleased]
 
+- **Steam games in the website's search for players** (owner 2027-01-01): `GET /public/v1/me/steam-games?search=…` finds games on Steam, and `PUT /public/v1/me/looking` takes such a game. With `discord` the search joins the shared card in `#gaming-chat`, and searches started with `/looking-for` now also show on the website. Host-only, no database migration. See `docs/public-api.md`. **Staging check open.**
 - **`/looking-for`: find players in Discord** (owner 2027-01-01): pick a game, how long you are looking (1, 2 or 4 hours) and an optional note. Games with their own role get the card in their channel, like a search from the website. Every other game on Steam works too: one shared card in `#gaming-chat` with a link to Steam and a ping of **Other Games**, at most once an hour. `#guide` and the daily post in `#gaming-chat` name the command. After the update: **Update Server** → **Apply Template** for the texts. Host-only, no role or channel change, no database migration. See `docs/public-api.md`. **Passed on Staging 2027-01-01.**
-- **Welcome post as a card** (owner 2027-01-01): new members are greeted with a card that shows the server, their own profile picture, a friendlier text and a GamerHQ banner. The ping stands above the card, the start buttons stay below. An own text from **Edit Text** is kept and appears in the card; `/server manage` → **Members** → **Welcome Post** shows the card as preview. Host-only, no role or channel change, no **Apply Template**, no database migration. **Staging check open.**
+- **Welcome post as a card** (owner 2027-01-01): new members are greeted with a GamerHQ card: a banner with our street at night, the text next to their profile picture, and the start buttons (with **FAQ** as the last one instead of **Create an Event**). Only the new member is pinged. An own text from **Edit Text** is kept and appears in the card; `/server manage` → **Members** → **Welcome Post** → **Show Card** shows it only to the admin. Host-only, no role or channel change, no **Apply Template**, no database migration. **Staging check open.**
 
 ## [1.0.0-beta.2-rc76] - 2027-01-01
 

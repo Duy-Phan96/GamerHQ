@@ -88,7 +88,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-- **`/looking-for`** (owner 2027-01-01): start the search in Discord, also for every game on Steam without its own role, [rules](public-api.md#looking-for-players-in-discord). Passed on Staging 2027-01-01. Next: the same Steam games on the website.
+- **`/looking-for`** (owner 2027-01-01): start the search in Discord, also for every game on Steam without its own role, [rules](public-api.md#looking-for-players-in-discord). Passed on Staging 2027-01-01. The same Steam games for the website: [routes](public-api.md#games-from-steam), Staging check open; then the website adds them.
 - **Welcome post as a card** (owner 2027-01-01, #990): stays out of RC76, the owner wants an own GamerHQ design and text first.
 
 Live with RC76, open points:
@@ -184,7 +184,8 @@ Live, with background notes further down: [DEALS & SHOPPING](#deals--shopping-re
 Owner idea 2026-12-23, after an example from another server ("Welcome to …, please go check #rules and pick a role in #… Have fun").
 
 - One short, plain English post per new member, in the channel Discord uses for its own join messages (GamerHQ: `#introductions`; fallback when none is set). Never in a private channel.
-- Default text only points to `#guide` (owner 2026-12-23: keep it simple). No tutorial and no channel list; the rules gate is dropped.
+- Since 2027-01-01 (owner) the post is a card in GamerHQ style: banner with our street at night (`tools/welcome_picture.py`), text next to the profile picture, start buttons. Own wording and structure, not modelled on another server (owner 2027-01-01). Without **Attach Files** the banner is missing. Status: not in RC76; first version in `develop` (#990), new design in #992, Staging check open. Never release #990 without #992.
+- The default text links only `#guide`. No tutorial and no channel list; the rules gate is dropped.
 - Off by default. Admins switch it and edit the text under `/server manage` → **Members** → **Welcome Post**.
 - Only the new member is pinged. No post for bots, for a member who rejoins within a day, or beyond 5 joins in 10 minutes (limits restart with the bot).
 - No role, channel or permission change, no database migration. Code: `services/welcome_post.py`.

@@ -498,10 +498,11 @@ level and achievements. Members without a posted card, or who hid theirs, are mi
 
 | Route | Answer or body |
 | --- | --- |
-| `GET /public/v1/me/members` | `{"visible", "own", "games", "looking", "alerts", "cards": [{"id", "name", "rank", "games", "platforms", "lookingFor", "now"}]}`; `own` is the ID of the member's own card or `null`, `games` the own games with ID (`{"id", "name", "discord"}`, `discord` says whether the bot can post in that game's channel), `looking` the member's own running search or `null` (`{"id", "game", "until", "discord"}`, `discord` says whether the card in the game's channel names them right now, up to a minute after the start), `alerts` is `true` while [messages on the phone](#messages-on-the-phone) are switched on (missing in older versions), `now` is `{"game", "until"}` while that member is looking for players |
+| `GET /public/v1/me/members` | `{"visible", "own", "games", "steam", "looking", "alerts", "cards": [{"id", "name", "rank", "games", "platforms", "lookingFor", "now"}]}`; `own` is the ID of the member's own card or `null`, `games` the own games with ID (`{"id", "name", "discord"}`, `discord` says whether the bot can post in that game's channel), `steam` is `{"discord"}` and says whether [games from Steam](#games-from-steam) can be shown in `#gaming-chat` (missing in versions that do not take Steam games), `looking` the member's own running search or `null` (`{"id", "game", "until", "discord"}`, `discord` says whether the card in the game's channel names them right now, up to a minute after the start), `alerts` is `true` while [messages on the phone](#messages-on-the-phone) are switched on (missing in older versions), `now` is `{"game", "until"}` while that member is looking for players; `looking` and `now` also have `url` (the Steam page) for a game from Steam |
 | `GET /public/v1/me/members/{id}` | One card, also with `about`, `interests`, `since`, `level`, `achievements` and `url` (the card in Discord). `404 gone` if it is no longer there |
 | `PUT /public/v1/me/card` | `{"visible": false}` hides the own card on the website, takes the member off the leaderboard for members and hides their name in the Top 100 Legends, at once. The card in Discord stays |
 | `PUT /public/v1/me/looking` | `{"game": "12", "hours": 2}` lists the member as looking for players in one of their own games for 1, 2 or 4 hours; `{"game": null, "hours": null}` ends it. Optional `"discord": true` also shows the search in the game's channel, [see below](#looking-for-players-in-discord). Optional `"informed": true` also tells the phones of others with this game, [see below](#messages-on-the-phone); it needs a visible member card, otherwise `409 no_card` |
+| `GET /public/v1/me/steam-games?search=shift` | `{"games": [{"id": "steam:3722330", "name", "url"}]}`, [see below](#games-from-steam) |
 | `PUT /public/v1/me/looking-alerts` | `{"token": "…", "on": true, "language": "de", "platform": "android"}` registers one phone of the member for these messages, `"on": false` removes it. `409 not_offered` while the server has no key |
 
 A card is named by its Discord message, never by the member's ID. The list is cached for 30 seconds.
@@ -532,8 +533,21 @@ game is `false` in `me/members`, there is no usable channel and the hint should 
   `me/members` like one from the website.
 - **Games without their own role** come from Steam's public store search (`services/steam_games.py`; only the
   typed name is sent). They share one card in `#gaming-chat` with a link to each game, and ping the hand-made role
-  *Other Games* at most once an hour. Titles for adults only are refused. These searches are not in the website's
-  lists yet: `looking` and `now` stay `null`. Starting a search on the website replaces them.
+  *Other Games* at most once an hour. Titles for adults only are refused. Starting a search on the website replaces one
+  from Discord and the other way round.
+
+#### Games from Steam
+
+Owner 2027-01-01: every game on Steam can be searched for, not only ours.
+
+- `GET me/steam-games?search=…` needs at least 3 characters, otherwise `games` is empty. Ask only after the
+  member stopped typing for a moment. Games of our own library are left out; members pick those as before.
+  The typed text goes to Steam from the bot's server, without anything about the member.
+- Send the `id` as `game` to `PUT me/looking`. The member needs no role. `"discord": true` puts the search into
+  the shared card in `#gaming-chat`, which pings *Other Games*; the hint has to say so. `"informed": true` is
+  refused with `400`, because no role tells who plays the game.
+- `409 no_game`: no game, for adults only or one of ours. `503 steam_unavailable`: Steam did not answer.
+- `looking.id` is then `steam:…` and is not in `games`.
 
 #### Messages on the phone
 
