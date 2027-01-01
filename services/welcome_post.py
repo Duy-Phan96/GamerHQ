@@ -22,7 +22,7 @@ DEFAULT_TEXT = (
     '**Make yourself at home**\n'
     '🎮 Pick your games, and their channels open up.\n'
     '🎧 Hop into a voice room or join an event.\n'
-    '🗺️ Lost? {guide} helps you out.'
+    '🗺️ Have a look at {guide} to find your way around.'
 )
 COLOUR = 0xF7C544  # the lit windows of gamerhq.app
 # Our own drawing, made with tools/welcome_picture.py. It names GamerHQ, so other servers get the card without it.
