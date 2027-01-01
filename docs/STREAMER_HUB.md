@@ -141,6 +141,7 @@ Owner 2026-12-28. Code: `services/streamer_invites.py`, `cogs/streamer_invites.p
 - **Stored:** totals per week (Berlin time) in `settings`, and the member ID until the member leaves, at most 7 days. **Turn Off** deletes
   the open IDs. No database migration.
 - **Permissions:** Manage Server (to read the counters) and Create Invite, both part of the Core install. The link leads to the rules channel.
+- Members have their own, separate [friend links](FRIEND_LINKS.md).
 
 ### Get Featured
 
