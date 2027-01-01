@@ -480,10 +480,9 @@ def _take_idle(path):
     return conn
 
 
-def _keep_idle(path, conn):
+def _keep_idle(path, conn, identity):
     connections = _idle.__dict__.setdefault('connections', {})
-    identity = _file_identity(path)
-    if identity is None or conn.in_transaction or str(path) in connections:
+    if identity is None or identity != _file_identity(path) or conn.in_transaction or str(path) in connections:
         conn.close()
         return
     while len(connections) >= _IDLE_LIMIT:
@@ -514,6 +513,7 @@ def connect():
             conn = sqlite3.connect(path)
         conn.set_trace_callback(lambda _: count('db_queries'))
         conn.row_factory = sqlite3.Row
+    identity = _file_identity(path)  # of the file this connection reads
     done = False
     try:
         yield conn
@@ -522,7 +522,7 @@ def connect():
         done = True
     finally:
         if done:
-            _keep_idle(path, conn)
+            _keep_idle(path, conn, identity)
         else:
             conn.close()  # drops the open transaction
 

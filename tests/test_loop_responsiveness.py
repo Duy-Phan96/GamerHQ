@@ -71,6 +71,16 @@ def test_replaced_database_file_is_opened_again(database, tmp_path):
     assert db.get_setting("source") == "restored"
 
 
+def test_file_replaced_during_use_is_not_kept(database, tmp_path):
+    with patch.object(db, "DB_PATH", tmp_path / "restored.db"):
+        db.init_db()
+        db.set_setting("source", "restored")
+    with db.connect() as conn:
+        conn.execute("SELECT 1").fetchone()
+        (tmp_path / "restored.db").replace(database)
+    assert db.get_setting("source") == "restored"
+
+
 def test_reused_connection_leaves_no_lock(database):
     db.set_setting("one", "1")
     db.get_setting("one")
