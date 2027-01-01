@@ -72,18 +72,21 @@ When cards are written (`profile_directory_service.sync_card`):
 Each card and the private `/profile member` view of another member have a **Message** button
 (owner 2026-12-29, `services/member_card_buttons.py`). It opens the member's Discord profile, where
 one can write to them; the bot sends nothing, and Discord's own privacy settings decide who may.
-**Say Hi** and **Follow** are off per server (`services/contact_switch.py`) until an administrator uses
-`/server manage` → **Members** → **Member Cards** → **Turn On**, which waits for the website's privacy text.
+**Say Hi** and **Follow** are frozen on member cards (owner 2026-12-30: **Message** and **Say Thanks** are enough;
+`MEMBER_CARDS` in `services/contact_switch.py`). Only streamers can be followed, on their
+[Streamer Card](STREAMER_HUB.md#streamer-card), once an administrator uses `/server manage` → **Members** →
+**Follow Streamers** → **Turn On**. The kept code works like this:
 **Say Hi** (owner 2026-12-29, `services/say_hi.py`) has the bot send the member a short private message
 with the sender's name and a link to their profile: once a day per member, at most 5 members a day,
 not during a timeout (off switch: setting `say_hi_off:<guild>:<member>`). Only the current day's pairs are kept (`say_hi:<guild>`). The Staging
 pilot blocks all bot DMs, so the delivery itself cannot be tried there.
 **Follow** (owner 2026-12-29, `services/member_follows.py`) appears only on cards of members who turned
 **Let Members Follow Me** on; it is off by default. Followers (at most 25 followed members each) get one
-private message about a minute after the member joins a public event, with links to the event and the
+private message about a minute after the member joins or hosts (organizer or co-host) a public event, with links to the event and the
 card. Private events, joining again and further dates of a recurring event send nothing, and followers
 who take part themselves are left out. Pressing **Follow** again stops it; turning the switch off removes
-all followers, and a departed member is removed everywhere. The member sees how many follow, not who.
+all followers. Leaving the server removes a member everywhere, with or without a card, together with their Say Hi
+switch; departures missed while the bot was offline are caught up after the start (`contact_settings.forget_departed`). The member sees how many follow, not who.
 Both switches are under **Preview member card** and behind **Say Hi** or **Follow** on the own card
 (`services/contact_settings.py`).
 While Say Thanks is on, there is also a **Say Thanks** button

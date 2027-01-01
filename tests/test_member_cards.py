@@ -9,7 +9,7 @@ import test_member_api as fixtures
 from database import member_profiles as store
 from hosts.gamerhq import member_cards, public_api
 from services import profile_directory_service as directory
-from services import looking_now, website_consent
+from services import looking_alerts, looking_now, website_consent
 
 
 class MemberCardTests(unittest.IsolatedAsyncioTestCase):
@@ -87,7 +87,7 @@ class MemberCardTests(unittest.IsolatedAsyncioTestCase):
         await self.put("looking", {"game": game, "hours": 3}, 400)
         await self.put("looking", {"game": game, "hours": 2})
         body = await self.get()
-        self.assertEqual(body["games"], [{"id": game, "name": "Example Game"}])
+        self.assertEqual(body["games"], [{"id": game, "name": "Example Game", "discord": False}])
         self.assertEqual(body["cards"][0]["now"]["game"], "Example Game")
         self.assertIsNone(body["cards"][1]["now"])
         later = time.time() + 2 * 3600 + 1
@@ -99,6 +99,52 @@ class MemberCardTests(unittest.IsolatedAsyncioTestCase):
         await self.put("looking", {"game": game, "hours": 1})
         self.member.joined_at = datetime(2026, 12, 20, tzinfo=timezone.utc)
         self.assertEqual(looking_now.current(self.guild), {})
+
+    async def test_a_search_goes_to_discord_only_when_the_website_asks_for_it(self):
+        self.member.roles.extend(self.other.roles)
+        body = {"game": str(self.game["id"]), "hours": 1}
+        await self.put("looking", body)
+        self.assertEqual(looking_now.current(self.guild, discord_only=True), {})
+        await self.put("looking", {**body, "discord": "yes"}, 400)
+        await self.put("looking", {**body, "discord": True})
+        self.assertEqual(list(looking_now.current(self.guild, discord_only=True)), [self.member.id])
+        await self.put("looking", {"game": None, "hours": None})
+        self.assertEqual(looking_now.current(self.guild), {})
+
+    async def test_own_search_is_readable_and_an_informed_one_needs_a_visible_card(self):
+        self.member.roles.extend(self.other.roles)
+        body = {"game": str(self.game["id"]), "hours": 1, "informed": True}
+        await self.put("card", {"visible": False})
+        self.assertEqual((await self.put("looking", body, 409))["code"], "no_card")
+        self.assertIsNone((await self.get())["looking"])
+        await self.put("looking", {**body, "informed": 1}, 400)
+        await self.put("looking", {**body, "informed": False})
+        own = (await self.get())["looking"]
+        self.assertEqual((own["id"], own["game"], own["discord"]), (body["game"], "Example Game", False))
+        await self.put("card", {"visible": True})
+        await self.put("looking", body)
+
+    async def test_phones_register_only_when_messages_are_set_up(self):
+        body = {"token": "fixture:abc", "on": True, "language": "de", "platform": "android"}
+        self.assertFalse((await self.get())["alerts"])
+        self.assertEqual((await self.put("looking-alerts", body, 409))["code"], "not_offered")
+        await self.put("looking-alerts", {**body, "on": False})
+        self.member.roles.extend(self.other.roles)
+        search = {"game": str(self.game["id"]), "hours": 1}
+        with patch.object(looking_alerts, "available", return_value=True), \
+                patch.object(looking_alerts, "started") as started:
+            self.assertTrue((await self.get())["alerts"])
+            for wrong in ({**body, "token": ""}, {**body, "token": "x" * 4097}, {**body, "on": 1}, {**body, "language": None},
+                          {**body, "platform": "ios"}, {"token": "fixture:abc", "on": True, "language": "de"}):
+                await self.put("looking-alerts", wrong, 400)
+            await self.put("looking-alerts", body)
+            await self.put("looking", search)
+            started.assert_not_called()
+            await self.put("looking", {**search, "informed": True})
+            self.assertEqual(started.call_args.args[3], "7001")
+        self.assertEqual(looking_alerts._load(self.guild.id)[str(self.member.id)]["fixture:abc"]["language"], "de")
+        await self.put("looking-alerts", {**body, "on": False})
+        self.assertEqual(looking_alerts._load(self.guild.id), {})
 
     async def test_members_who_left_or_rejoined_are_missing(self):
         self.other.joined_at = datetime(2026, 12, 20, tzinfo=timezone.utc)

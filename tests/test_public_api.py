@@ -76,11 +76,23 @@ class PublicApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(payload["events"]), 1)
         item = payload["events"][0]
         self.assertEqual(set(item), {"title", "game", "languages", "startsAt", "players", "capacity",
-                                     "recurring", "official", "streamer"})
+                                     "recurring", "official", "streamer", "minutes", "repeat"})
         self.assertEqual((item["title"], item["players"], item["capacity"]), ("public night", 2, 8))
         self.assertTrue(item["startsAt"].endswith("Z"))
         for private in ("private night", "111222333", "777888999", "event-a", str(GUILD)):
             self.assertNotIn(private, text)
+
+    async def test_events_say_how_long_they_last_and_how_they_repeat(self):
+        self.assertEqual(public_api.event_calendar._repeat({"kind": "once", "weekdays": []}), None)
+        data = snapshot()
+        data["events"][0]["config"].update(kind="recurring", weekdays=[0, 4], timezone="Europe/Berlin", lastDate="2027-03-29")
+        data["occurrences"][0]["configSnapshot"] = {"durationMinutes": 90}
+        self.runtime.call_management.return_value = data
+        item = (await (await self.get("/public/v1/events")).json())["events"][0]
+        self.assertEqual((item["minutes"], item["repeat"]), (
+            90, {"weekdays": [0, 4], "timezone": "Europe/Berlin", "lastDate": "2027-03-29"}))
+        data["events"][0]["config"]["lastDate"] = ""
+        self.assertIsNone(public_api.event_calendar.sessions(data)[0].repeat["lastDate"])
 
     async def test_events_show_their_languages(self):
         with patch.object(public_api.event_languages, "resolve", return_value=("en", "de")) as resolve:

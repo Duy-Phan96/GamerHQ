@@ -370,7 +370,7 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
             followup=SimpleNamespace(send=AsyncMock()))
         modal = TeamApplicationModal(self.guild.id, self.a.id, kind)
         self.assertTrue(modal.motivation.required and modal.contribution.required)
-        # Discord rejects the whole form over these limits (Apply as Streamer, 2026-12-28).
+        # Discord rejects the whole form over these limits (Join as a Streamer, 2026-12-28).
         for position in tickets.TEAM_APPLICATIONS:
             form = TeamApplicationModal(self.guild.id, self.a.id, position)
             self.assertLessEqual(len(form.title), 45)
@@ -427,7 +427,7 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({b['target'] for b in buttons}, set(board.ACTIONS))
         managed.validate(self.guild, board.key(self.guild), board.COPY, buttons)
         self.assertEqual(managed.render(buttons).to_components(), TeamRecruitmentBoard().to_components())
-        # A board registered before Apply as Streamer gets the new defaults for Reset to Default.
+        # A board registered before Join as a Streamer gets the new defaults for Reset to Default.
         legacy = [b for b in buttons if b['target'] != 'APPLY_STREAMER']
         managed.store(dict(key=board.key(self.guild), guild_id=self.guild.id, channel_id=channel.id,
                            message_id=1, label='Applications', content='old', buttons=legacy,
@@ -737,6 +737,31 @@ class TicketTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(channel.overwrites_for(role).send_messages)
         self.assertTrue(channel.overwrites_for(role).view_channel)
         self.assertFalse(channel.overwrites_for(self.a).send_messages)
+
+    @patch.object(discord, 'TextChannel', fixtures.FakeChannel)
+    async def test_rank_sets_how_many_events_a_member_may_host(self):
+        from services import rank_perks
+        await self.configure_event_request_role()
+        with patch.object(rank_perks, 'event_limit', return_value=2):
+            first, created = await self.request_event(kind='Tournament')
+            self.assertTrue(created)
+            data = tickets.event_request_data(first['description'])
+            self.assertEqual((data['kind'], data['host']), ('Tournament', True))
+            message = self.guild.get_channel(first['channel_id']).messages[first['opening_message_id']]
+            self.assertIn('Tournament', message.content)
+            with self.assertRaisesRegex(ValueError, 'at the same time'):
+                await self.request_event(title='Second', hosted=1)
+            second, created = await self.request_event(title='Second')
+            self.assertTrue(created)
+            self.assertNotEqual(first['id'], second['id'])
+            with self.assertRaisesRegex(ValueError, 'at the same time'):
+                await self.request_event(title='Third')
+            # A confirmed request counts as the hosted event, not twice.
+            db.set_setting(tickets.request_event_key(self.guild.id, first['id']), 'event-1')
+            with self.assertRaisesRegex(ValueError, 'Running: 1, waiting for the event team: 1'):
+                await self.request_event(title='Third', hosted=1)
+        with self.assertRaisesRegex(ValueError, 'kind of event'):
+            await self.request_event(self.b, kind='Riot')
 
     @patch.object(discord, 'TextChannel', fixtures.FakeChannel)
     async def test_get_featured_opens_a_private_chat_with_the_event_team(self):

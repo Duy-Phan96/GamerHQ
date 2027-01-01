@@ -123,6 +123,8 @@ async def startup(guild, bot):
     # Owner 2026-12-20: the main guide and #faq follow each release, not only Server Structure.
     from services.community_structure_service import refresh_guide
     await refresh_guide(guild)
+    from services.text_translations import ensure_rules_button
+    await ensure_rules_button(guild)
     from services import faq_channel
     await faq_channel.publish(guild)
     # Owner rule 2026-12-21: channel texts follow XP/achievement changes on every release.
@@ -136,6 +138,11 @@ async def startup(guild, bot):
         await support_area.refresh(guild)
     except Exception:
         log.warning('SUPPORT GAMERHQ texts or VIP roles were not refreshed; Server Structure updates them.')
+    try:
+        from services import team_recruitment_board
+        await team_recruitment_board.refresh(guild)
+    except Exception:
+        log.warning('#applications text was not refreshed; Managed Messages → Reset to Default updates it.')
     try:
         from services import counting
         await counting.publish(guild, bot)

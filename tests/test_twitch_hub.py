@@ -278,13 +278,6 @@ class TwitchTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(twitch.connection(1, 99)['notifications_enabled'])
         self.assertEqual(self.target.sends, 0)
 
-    async def test_legacy_follower_callback_disabled(self):
-        from cogs.streamer import StreamerFollowSelect
-        cog = SimpleNamespace(ensure_follower_role=AsyncMock())
-        select = StreamerFollowSelect(cog, [], self.guild)
-        await select.callback(self.interaction())
-        cog.ensure_follower_role.assert_not_called()
-
     async def test_api_subscriptions_scoped_and_persisted(self):
         row = self.save()
         api = TwitchAPI()

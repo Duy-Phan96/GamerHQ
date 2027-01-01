@@ -13,7 +13,7 @@ from weakref import WeakValueDictionary
 import discord
 
 from database import db, tenants
-from services.contact_switch import available
+from services.contact_switch import on_member_cards
 from services.progression_dailies import next_reset, today
 
 log = logging.getLogger(__name__)
@@ -45,6 +45,21 @@ def set_enabled(guild_id, member_id, value):
     db.set_setting(_off_key(guild_id, member_id), "" if value else "1")
 
 
+def forget(guild_id, member_id):
+    """The member left: their switch is deleted."""
+    tenants.require_guild(guild_id)
+    with db.connect() as conn:
+        conn.execute("DELETE FROM settings WHERE key=?", (_off_key(guild_id, member_id),))
+
+
+def switched_off(guild_id):
+    """IDs of all members with a stored switch."""
+    prefix = f"say_hi_off:{int(guild_id)}:"
+    with db.connect() as conn:
+        rows = conn.execute("SELECT key FROM settings WHERE substr(key, 1, ?)=?", (len(prefix), prefix)).fetchall()
+    return {row["key"].removeprefix(prefix) for row in rows}
+
+
 def _load(guild_id, day):
     """Today's "sender:recipient" pairs; earlier days are dropped on the next save."""
     stored = json.loads(db.get_setting(_key(guild_id)) or "{}")
@@ -67,7 +82,7 @@ def _message(guild, sender, card_link):
 async def send(guild, sender, recipient_id, *, now=None):
     """Send one Say Hi; raises SayHiError with the reason when nothing was sent."""
     tenants.require_guild(guild.id)
-    if not available(guild.id):
+    if not on_member_cards(guild.id):
         raise SayHiError("Say Hi is not enabled on this server.")
     if sender.bot:
         raise SayHiError("Use Say Hi as a server member.")
@@ -117,7 +132,7 @@ class SayHiButton(discord.ui.DynamicItem[discord.ui.Button], template=CUSTOM_ID 
         guild, user = interaction.guild, interaction.user
         if guild is None or not isinstance(user, discord.Member):
             return await interaction.response.send_message("Use Say Hi on the server.", ephemeral=True)
-        if user.id == self.member_id and available(guild.id):
+        if user.id == self.member_id and on_member_cards(guild.id):
             from services.contact_settings import ContactSettingsView
             view = ContactSettingsView(guild.id, user.id)
             return await interaction.response.send_message(view.text(), view=view, ephemeral=True)

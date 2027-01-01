@@ -21,7 +21,7 @@ streamer plays with the community is one of GamerHQ's main selling points.
   (services/streamer_voice.py).
 - `#streamer-events` was merged on 2026-12-22: never created again; an existing one stays
   until the owner archives it (services/channel_archive.py).
-- Outside the area, **Apply as Streamer** on the applications board grants the role
+- Outside the area, **Join as a Streamer** on the applications board grants the role
   after an accepted application (existing reviewed recruitment flow).
 
 The Host owns setup, IDs and permissions. The Event Manager Skill is unchanged.
@@ -208,17 +208,17 @@ def is_guide_grant(channel_obj, role_obj, overwrite):
 
 
 async def _map_role(guild, found, changed, failed):
-    """Bind the Streamer role for Apply as Streamer once, through the reviewed inspection."""
+    """Bind the Streamer role for Join as a Streamer once, through the reviewed inspection."""
     from services import team_recruitment_roles as roles
     if roles.mapping(guild, STREAMER):
         return
     try:
         _, signature = await roles.inspect_role(guild, STREAMER, found.id)
     except (ServerMessageError, discord.HTTPException, ValueError) as error:
-        failed.append(f'[STREAMERS] Apply as Streamer role needs a check: {error}')
+        failed.append(f'[STREAMERS] Join as a Streamer role needs a check: {error}')
         return
     db.set_setting(roles.key(guild, STREAMER), json.dumps(signature))
-    changed.append(f'[STREAMERS] ✅ Apply as Streamer grants {found.name}')
+    changed.append(f'[STREAMERS] ✅ Join as a Streamer grants {found.name}')
 
 
 async def _category(guild, changed):
@@ -330,32 +330,37 @@ def _voice(guild, which):
     return found.mention if found else f'**{streamer_voice.CHANNELS[name]}**'
 
 
+FOLLOW_LINE = ('- ⭐ **Followers:** allow it under **Edit Settings** of your Streamer Card. Your followers get a private '
+               'message when you host or join a public event.\n')
+CLIPS_LINE = ('- 🎬 **Clips:** if you want, we turn moments from your stream into clips for our TikTok and YouTube. '
+              'Press **Get Featured**.\n')
 INVITE_LINE = '- 🔗 **Your own invite link** for your stream or bio.\n'
 
 
 def guide_text(guild):
     """What streamers get, how to start and, once possible, more reach (owner 2026-12-24)."""
-    from services import streamer_invites, streamer_reach
+    from services import contact_switch, streamer_invites, streamer_reach
     from services.welcome_post import link
     return (f'{GUIDE_HEADER}\n\n'
-            'Good to have you here! GamerHQ connects you with players and other streamers. '
+            'Good to have you here! You bring the stream, we help with clips, ideas and people to play with. '
             'Your channel and your style stay yours.\n\n'
             '**What you get**\n'
             f'- 📅 **Your own slot:** a regular time to play with the community. It is listed in '
             f'{_at(guild, "streamer-calendar")} and {link(guild, "public-events")}, and everyone who joins gets a reminder.\n'
-            '- 🎧 **Your own event voice and chat:** your event has its own chat, and you open its voice channel '
-            'whenever you want, also between two sessions.\n'
-            '- 🌱 **Your own community:** players who like your event come back and stay in touch in its chat. '
-            'Build a community with real bonds here.\n'
+            + (CLIPS_LINE if streamer_reach.links() else '') +
+            f'- 💡 **Content ideas:** not sure what to stream next? Ask us or the community, for example in '
+            f'{_at(guild, LOUNGE)}. We love hosting events with you.\n'
+            "- 🤝 **Collab partners:** find streamers of a similar size and plan something together. "
+            "We're happy to help you pull off longer projects too.\n"
+            '- 🎧 **Your own event chat and voice:** players who like your event stay in touch there, '
+            'also between two sessions.\n'
             f'- 🎙️ **Your Streamer Card:** your links, games and next lives in {_at(guild, "streamer-cards")}, '
             'visible to every member.\n'
             f'- 🔊 **Streamer voice:** meet in {_voice(guild, "LOUNGE")} or open a room with {_voice(guild, "CREATE")}. '
             'Only streamers and staff can see them.\n'
+            + (FOLLOW_LINE if contact_switch.available(guild.id) else '')
             + (INVITE_LINE if streamer_invites.is_enabled(guild) else '') +
-            '- 🤝 **Collab partners:** find streamers of a similar size for a joint project of 1 to 4 weeks.\n'
-            f'- 💬 **A place to talk shop:** setup, tools and growth in {_at(guild, LOUNGE)}, only for streamers '
-            'and staff.\n\n'
-            '**Start here**\n'
+            '\n**Start here**\n'
             f'1. Set up your Streamer Card in {_at(guild, SETUP)}.\n'
             '2. Request your slot. The event team plans it with you in a private chat. Afterwards you host it and '
             'manage it under **My Events → Official Events**.\n'
@@ -368,9 +373,11 @@ def lounge_text(guild):
     return ('# 💬 Streamer Lounge\n\n'
             f'This is your space to talk with other streamers. New here? Start in {_at(guild, GUIDE)}: your '
             'Streamer Card, your slot and everything else is there.\n\n'
+            '**Need an idea?** Not sure what to stream next, or want a second opinion? Make a post and ask us or the '
+            'other streamers. We love hosting events with you.\n\n'
             '**Talk shop:** press **New Post** and pick **Setup**, **Tools**, **Growth** or **Collab**. '
             'Only streamers and staff see this forum.\n\n'
-            '**Find collab partners:** post a search card with team size, language, games and length (1–4 weeks). '
+            '**Find collab partners:** post a search card with team size, language, games and length. '
             'Streamers of a similar size press **I\'m Interested** and you plan it in the post. All cards have the '
             'tag **Collab**.\n\n'
             'Together we grow! 🌱')
@@ -474,18 +481,23 @@ async def publish_setup(guild):
 
 async def publish_cards_intro(guild):
     from services.server_service import upsert_fixed_message
+    from services.welcome_post import link
     clips = channel(guild, CLIPS)
     if clips is not None:
         await upsert_fixed_message(clips, setting_key=f'streamer_area_clips_intro:{guild.id}',
             content=(f'{CLIPS_HEADER}\n\nThe best moments from our streamers. Streamers post their own clips here. '
-                     'GamerHQ posts clips only from streamers who allow it on their Streamer Card.'), pin=True,
+                     'GamerHQ posts clips only from streamers who allow it on their Streamer Card.\n\n'
+                     f'**You stream and want clips too?** Press **Join as a Streamer** in {link(guild, "applications")}.'),
+            pin=True,
             recover_match=lambda message: (message.content or '').startswith(CLIPS_HEADER))
     target = channel(guild, 'streamer-cards')
     if target is None:
         return None
     return await upsert_fixed_message(target, setting_key=f'streamer_area_cards_intro:{guild.id}',
         content=(f'{CARDS_HEADER}\n\nMeet the streamers who play with the GamerHQ community. '
-                 'Join their slots in the streamer schedule.'), pin=True,
+                 'Join their slots in the streamer schedule.\n\n'
+                 '**You stream too?** We help with clips, content ideas and people to play with. '
+                 f'Press **Join as a Streamer** in {link(guild, "applications")}.'), pin=True,
         recover_match=lambda message: (message.content or '').startswith(CARDS_HEADER))
 
 
@@ -618,7 +630,16 @@ def next_event(member):
 
 
 def render_card(member, data):
-    return streamer_profile.render(member, data, event=next_event(member))
+    from services.member_follows import FollowButton, allowed
+    guild = getattr(member, 'guild', None)
+    follow = FollowButton(member.id, f'Follow on {guild.name}') if guild and allowed(guild.id, member.id) else None
+    return streamer_profile.render(member, data, event=next_event(member), follow=follow)
+
+
+def card_url(guild, user_id):
+    """Link to the posted Streamer Card, or None."""
+    target, message_id = channel(guild, 'streamer-cards'), (load_card(guild.id, user_id) or {}).get('message_id')
+    return f'https://discord.com/channels/{guild.id}/{target.id}/{message_id}' if target and message_id else None
 
 
 def _stamp(view):
@@ -686,15 +707,19 @@ async def refresh_cards(guild):
     return renewed
 
 
-def website_streamers(guild):
-    """Cards for the public website: current streamers who agreed. No IDs."""
+def website_streamers(guild, hosted=()):
+    """Cards for the public website: current streamers who agreed. No IDs.
+
+    ``hosted`` are (host IDs, public event) pairs in order of time; each card gets its own ones.
+    """
     from services.event_languages import clean
     cards = []
     for member in website_consent.members(website_consent.STREAMER, guild):
         data = load_card(guild.id, member.id) if is_streamer(member) else None
         if data:
             cards.append({'name': member.display_name, **{key: data[key] for key in ('link', 'games', 'when', 'about')},
-                          'languages': list(clean(data.get('languages'))), **streamer_profile.website_fields(data)})
+                          'languages': list(clean(data.get('languages'))), **streamer_profile.website_fields(data),
+                          'events': [event for hosts, event in hosted if str(member.id) in hosts]})
     return sorted(cards, key=lambda card: card['name'].casefold())
 
 
@@ -709,7 +734,7 @@ class WebsiteCardView(discord.ui.View):
     def text(self):
         if self.desired:
             return ('Everyone on the internet will be able to see your streamer card on the GamerHQ website: server '
-                    'name, stream and social links, games, languages, live times, next lives and bio. Later changes to your card appear there '
+                    'name, stream and social links, games, languages, live times, next lives, bio and your next public GamerHQ events. Later changes to your card appear there '
                     'too. You can hide it here at any time.')
         return 'Your streamer card is on the GamerHQ website. Hide it? This can take a few minutes.'
 

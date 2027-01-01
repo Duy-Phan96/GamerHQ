@@ -14,7 +14,7 @@ idempotent and reuses stored IDs (`services/streamer_area.py`):
 
 | Resource | Who sees it | Purpose |
 | --- | --- | --- |
-| 🎥 **Streamer** role | — | Permissionless, below the bot. Also the reviewed role of **Apply as Streamer**. |
+| 🎥 **Streamer** role | — | Permissionless, below the bot. Also the reviewed role of **Join as a Streamer**. |
 | 🎥 STREAMERS category | everyone | Holds the boards below. |
 | `📅・streamer-schedule` (key `streamer-calendar`) | everyone (read-only) | Pinned weekly plan of all streamer slots with Join links. |
 | `🎙️・streamer-cards` | everyone (read-only) | One [card](#streamer-card) per streamer with picture, links, games, live times, next planned lives and the next GamerHQ event. |
@@ -35,19 +35,19 @@ manages `#streamer-guide`.
 
 ### Flow
 
-1. **Apply as Streamer** on the applications board (HELP & FEEDBACK). Staff accept the
+1. **Join as a Streamer** on the applications board (HELP & FEEDBACK). Staff accept the
    application; the existing reviewed flow grants the Streamer role. Setup binds the
    role for this position automatically (`/applications configure` can change it).
 2. The streamer fills in the [Streamer Card](#streamer-card) in `#streamer-setup` (or with **Set up
-   Streamer Card** in `#streamer-guide`) and presses **Request a Streamer Slot** (same form as Suggest an
+   Streamer Card** in `#streamer-guide`) and presses **Request a Streamer Slot** (same form as Create an
    Event, titled *Request a Streamer Slot*: game, title, day/time/timezone, how
    often, description). A private request chat with the event team opens. See
    [event requests](EVENT_REQUESTS.md).
 3. An Event Manager or admin presses **Create Event** in that chat. The builder
    opens prefilled (requester as member, *Official Event* type, public; a weekly request that names
    a day repeats on it). The team checks day and time, shown above the builder, and creates it.
-4. An Event Manager or administrator opens the event and uses **Assign Organizer** to hand it to the
-   streamer. Streamer role holders are eligible official organizers
+4. The streamer becomes the host as soon as the event is created (since 2026-12-31; if that fails, the team
+   uses **Assign Organizer**). Streamer role holders are eligible official organizers
    (`hosts/gamerhq/management_actor_authority.py`); the streamer then manages the
    event under **My Events → Official Events**. Streamers cannot create events
    directly.
@@ -78,12 +78,16 @@ Owner 2026-12-29. Code: `services/streamer_profile.py` (content, design), `servi
 | **Edit Next Lives** | Single dates with a title for the next 25 days; **Cancel streams** also takes out one weekly date. The card shows the next 2 within the weekly times of 14 days, in the reader's time zone |
 | **Edit Language** | Main and second language, the same list as for events |
 | **Edit Bio** | Up to 300 characters |
-| **Edit Settings** | Time zone and **Allow Clips**: GamerHQ may share clips of the streamer in `#streamer-clips` and on its own channels like YouTube and TikTok, as *Streamers on GamerHQ* (owner 2026-12-29). Off by default. A streamer who does not like a clip tells the team, and it is taken down. The card does not show this setting. The bot posts no clips itself |
+| **Edit Settings** | Time zone, **Let Members Follow Me** (see below) and **Allow Clips**: GamerHQ may share clips of the streamer in `#streamer-clips` and on its own channels like YouTube and TikTok, as *Streamers on GamerHQ* (owner 2026-12-29). Off by default. A streamer who does not like a clip tells the team, and it is taken down. The card does not show this setting. The bot posts no clips itself |
 
 - Until **Publish Card** everything is a private draft (`streamer_card_draft:*`). It needs a stream link, a game and a bio.
   Afterwards each change is on the card at once.
 - **Next GamerHQ event:** the next public event the streamer runs as organizer or co-host, with **Open Event** to its card in
   `#events`. The event sync remembers it (`streamer_next_events:*`), the renewal below puts it on the card. Private events never appear.
+- **Follow on GamerHQ** (owner 2026-12-30, replaces the follower roles): the button is on the card while the streamer has
+  **Let Members Follow Me** on (**Edit Settings**, off by default) and the server-wide switch **Follow Streamers** is on. Followers
+  get one private message per public event the streamer hosts, co-hosts or joins.
+  Only streamers can be followed (`services/member_follows.py`). It does not announce Twitch streams.
 - One button per link. **Follow on …** opens the profile; no platform lets a bot follow for a member.
 - Every 10 minutes posted cards are compared with their content: past streams leave, a new name or picture appears.
   Unchanged cards cost no Discord call. A card deleted by the team comes back only when the streamer saves again.
@@ -92,7 +96,7 @@ Owner 2026-12-29. Code: `services/streamer_profile.py` (content, design), `servi
 
 ### Collab search cards
 
-Owner 2026-12-23/24: streamers of similar size find each other for joint projects of 1 to 4 weeks.
+Owner 2026-12-23/24: streamers of similar size find each other for joint projects. The card offers 1 to 4 weeks, longer or flexible (longer since 2026-12-31).
 Code: `services/streamer_collab.py`.
 
 1. A streamer with a Streamer Card presses **Find Collab Partners** in `#streamer-guide` or the pinned `#streamer-lounge` post and
@@ -132,6 +136,7 @@ Owner 2026-12-28. Code: `services/streamer_invites.py`, `cogs/streamer_invites.p
 - **Stored:** totals per week (Berlin time) in `settings`, and the member ID until the member leaves, at most 7 days. **Turn Off** deletes
   the open IDs. No database migration.
 - **Permissions:** Manage Server (to read the counters) and Create Invite, both part of the Core install. The link leads to the rules channel.
+- Members have their own, separate [friend links](FRIEND_LINKS.md).
 
 ### Get Featured
 
@@ -155,7 +160,8 @@ The beta connects an approved Discord streamer to a verified Twitch account and
 posts a fixed live notice in the persisted `stream-updates` channel. It is disabled
 by default. No public profiles, choose-streamers directory, follower/ping roles,
 custom message, target selector, analytics or other platforms are active.
-Legacy profile/area data is retained. Existing area/channel/voice commands remain
+Follower roles were removed on 2026-12-30
+([details](SERVER_STRUCTURE.md)). Legacy profile/area data is retained. Existing area/channel/voice commands remain
 staff-only, including when the Twitch beta is disabled. Legacy
 profile creation/following is disabled; setup/profile entry points open the beta.
 

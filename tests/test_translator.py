@@ -19,6 +19,10 @@ VIETNAMESE = 'Tối nay có ai chơi không?'
 ENGLISH = 'Is anyone playing tonight?'
 LANGUAGES = [{'code': f'l{n}', 'name': f'Language {n}', 'ownName': f'Own {n}'} for n in range(52)] + [
     {'code': 'de', 'name': 'German', 'ownName': 'Deutsch'}, {'code': 'vi', 'name': 'Vietnamese', 'ownName': 'Tiếng Việt'}]
+NAMES = [{'code': code, 'name': name, 'ownName': own} for code, name, own in (
+    ('en', 'English', 'English'), ('de', 'German', 'Deutsch'), ('tr', 'Turkish', 'Türkçe'),
+    ('vi', 'Vietnamese', 'Tiếng Việt'), ('ko', 'Korean', '한국어'), ('zh', 'Chinese (Simplified)', '简体中文'),
+    ('zh_hant', 'Chinese (Traditional)', '繁體中文'))]
 CONFIG = {'revision': 3, 'channelId': '60', 'maxCharacters': 500, 'cooldownSeconds': 10, 'retentionDays': 30,
           'blockedWords': ''}
 
@@ -173,7 +177,7 @@ class SayTests(Base):
         await cog.say(interaction, VIETNAMESE)
         [post] = self.channel.sent
         self.assertEqual(post['embed'].description, ENGLISH)
-        self.assertEqual(post['embed'].author.name, 'Mia (@mia)')
+        self.assertEqual(post['embed'].author.name, 'Mia')
         self.assertEqual(post['embed'].author.icon_url, 'https://cdn.test/a.png')
         self.assertEqual([b.custom_id for b in post['view'].children],
                          ['gamerhq:translator:translate', 'gamerhq:translator:delete'])
@@ -327,6 +331,57 @@ class ReadTests(Base):
             seen += [option.value for option in options[:-1]]
         self.assertEqual(seen, [row['code'] for row in LANGUAGES])
         self.assertEqual(cog.LanguageSelect(LANGUAGES, 24, 3, None).page, 0)
+
+    async def test_search_finds_names_codes_and_typos(self):
+        def codes(query):
+            rows, certain = translator.find_languages(NAMES, query)
+            return [row['code'] for row in rows], certain
+
+        for query, expected in {
+                'Deutsch': 'de', 'german': 'de', 'DE': 'de', ' ger ': 'de', 'tieng viet': 'vi', 'Việt': 'vi',
+                'turkce': 'tr', 'TÜRK': 'tr', '한국': 'ko', 'traditional': 'zh_hant'}.items():
+            with self.subTest(query):
+                self.assertEqual(codes(query), ([expected], True))
+        self.assertEqual(codes('chinese'), (['zh', 'zh_hant'], True))
+        # Only similar: the member still has to choose.
+        for query in ('Vietnamesisch', 'Vietnamse'):
+            self.assertEqual(codes(query), (['vi'], False))
+        for query in ('xyz', '   '):
+            self.assertEqual(codes(query)[0], [])
+
+    async def search(self, picker, query):
+        interaction = self.interaction()
+        interaction.response.send_modal = AsyncMock()
+        await picker.search.callback(interaction)
+        [modal] = interaction.response.send_modal.await_args.args
+        modal.query._value = query
+        answer = self.interaction()
+        answer.response.send_message = AsyncMock()
+        await modal.on_submit(answer)
+        return answer
+
+    async def test_search_continues_with_the_translation(self):
+        self.runtime.answers['languages'] = {'languages': NAMES, 'frequent': 24}
+        translator.translate.return_value = ('Spielt heute Abend jemand?', 'en')
+        interaction = self.interaction(message=self.posted())
+        await cog.show_translation(interaction)
+        picker = interaction.shown['view']
+        # Nothing found: the list stays.
+        answer = await self.search(picker, '**xyz**')
+        self.assertIn('No language found', answer.response.send_message.await_args.args[0])
+        self.assertTrue(answer.response.send_message.await_args.kwargs['ephemeral'])
+        self.assertIsInstance(picker.select, cog.LanguageSelect)
+        # Several: the member chooses from a short list and can go back.
+        await self.search(picker, 'chinese')
+        self.assertEqual([option.value for option in picker.select.options], ['zh', 'zh_hant'])
+        await picker.everything.callback(self.interaction())
+        self.assertIsInstance(picker.select, cog.LanguageSelect)
+        self.assertNotIn(picker.everything, picker.children)
+        self.assertEqual(self.runtime.named('set-language'), [])
+        # One: saved at once.
+        answer = await self.search(picker, 'deutsch')
+        self.assertEqual(self.runtime.chosen[7], 'de')
+        self.assertEqual(answer.shown['embed'].description, 'Spielt heute Abend jemand?')
 
     async def test_my_language_can_be_changed_any_time(self):
         self.runtime.chosen[7] = 'l1'

@@ -1,7 +1,7 @@
 """Monster Hunt for the app: the monster of #monster-hunt and one hit, by the same rules as in Discord.
 
 Only for members who can open the channel. No member IDs; a member who hid their card
-appears without a name. Adventures, potions and nets stay in Discord for now.
+appears without a name. Adventures, knives, nets and the history stay in Discord for now.
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import time
 
 from cogs import monster_hunt as game
 from hosts.gamerhq.public_api import Refused
-from services import monster_hunt, website_consent
+from services import monster_hunt, rank_perks, website_consent
 
 log = logging.getLogger(__name__)
 REFUSED = {
@@ -54,12 +54,13 @@ class Hunt:
         now, own = time.time(), str(member.id)
         state = monster_hunt.load(guild)  # Only read: the minute loop moves the game on.
         shown = state["monster"] is not None and not monster_hunt.escaped(state, now)
-        ready = state["hits"].get(own, 0) + monster_hunt.COOLDOWN
+        ready = monster_hunt.ready_at(state, own, now, rank_perks.hits_per_hour(member))
         back = state["away"].get(own, (0,))[0]
         return {
             "monster": _monster(guild, member, state) if shown else None,
             "nextAt": state["next_at"] if shown and not monster_hunt.alive(state) else None,
             "readyAt": ready if ready > now else None,
+            "hitsPerHour": rank_perks.hits_per_hour(member),
             "awayUntil": back if back > now else None,
             "url": f"https://discord.com/channels/{guild.id}/{target.id}",
         }

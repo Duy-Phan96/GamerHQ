@@ -11,6 +11,11 @@ from cogs.event_navigation import EventPicker
 
 
 class OfficialEventUITests(unittest.IsolatedAsyncioTestCase):
+    def no_rank(self):
+        patcher = patch("services.rank_perks.event_limit", return_value=0)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def interaction(self):
         return SimpleNamespace(user=SimpleNamespace(id=10, guild_permissions=discord.Permissions.none()),
             guild=SimpleNamespace(id=1), response=SimpleNamespace(defer=AsyncMock(), send_message=AsyncMock(),
@@ -74,6 +79,7 @@ class OfficialEventUITests(unittest.IsolatedAsyncioTestCase):
 
     async def test_refused_organizer_gets_a_plain_reason(self):
         from skill_runtime.runtime.management_router import SkillManagementConflictError, SkillManagementError
+        self.no_rank()
         refused = SkillManagementError("Target Skill rejected the management request.")
         state = {"id": "raid", "official": True, "status": "active", "canReassignOfficial": True, "members": ["10", "20"]}
 
@@ -81,7 +87,7 @@ class OfficialEventUITests(unittest.IsolatedAsyncioTestCase):
             return SimpleNamespace(id=ident, bot=bot, roles=roles, guild=SimpleNamespace(id=1),
                                    guild_permissions=discord.Permissions(administrator=admin))
         cases = ((person(30), refused, state, "This player is not an event member."),
-                 (person(20), refused, state, "needs the Event Manager or Streamer role"),
+                 (person(20), refused, state, "needs the rank Silver, the Event Manager or Streamer role"),
                  (person(20, admin=True), refused, state, "could not be assigned"),
                  (person(20, roles=[SimpleNamespace(id=77)]), refused, state, "could not be assigned"),
                  (person(20), refused, {**state, "canReassignOfficial": False}, "Only an administrator or Event Manager"),
@@ -96,6 +102,7 @@ class OfficialEventUITests(unittest.IsolatedAsyncioTestCase):
 
     async def test_organizer_confirm_reports_a_lost_role_without_saving(self):
         from skill_runtime.runtime.management_router import SkillManagementError
+        self.no_rank()
         actor = self.interaction()
         cog = SimpleNamespace(finish=AsyncMock())
         member = SimpleNamespace(id=20, bot=False, roles=[], guild=SimpleNamespace(id=1), guild_permissions=discord.Permissions.none())

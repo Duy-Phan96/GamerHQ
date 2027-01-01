@@ -7,6 +7,10 @@ compares the counters of the streamer links with the last known ones.
 What is stored, per link: totals per calendar week and, for at most seven days, the member IDs
 that still have to be checked. An ID is deleted when the member leaves, after seven days, or
 when the feature is turned off. The overview is for staff and shows numbers only.
+
+Every member can have such a link for friends, with its own switch: ``services/friend_invites.py``.
+Both kinds share this store, because one join has to be matched against all links at once. An
+entry names the owner of the link in ``streamer``, and a friend link also has ``"kind": "friend"``.
 """
 from __future__ import annotations
 
@@ -23,27 +27,45 @@ from services import streamer_area as area
 from services.server_service import ServerMessageError
 
 log = logging.getLogger(__name__)
+MIN_ACCOUNT_SECONDS = 30 * 24 * 3600  # Friend links only: younger Discord accounts do not count.
 STAY_SECONDS = 7 * 24 * 3600
 RETRY_SECONDS = 2
 COUNTS = ('joined', 'stayed', 'left', 'unknown')
+TOO_MANY_INVITES = 30016  # Discord's answer once a server has 1,000 invites.
+FULL = 'There is no room for another invite link right now. Please tell the team.'
 BERLIN = ZoneInfo('Europe/Berlin')
+STREAMER, FRIEND = 'streamer', 'friend'
 _locks: dict[int, asyncio.Lock] = {}
+
+
+class LinksFull(ServerMessageError):
+    """The server cannot hold another invite link."""
 
 
 def lock(guild_id):
     return _locks.setdefault(guild_id, asyncio.Lock())
 
 
-def enabled_key(guild):
-    return f'streamer_invites_enabled:{guild.id}'
+def enabled_key(guild, kind=STREAMER):
+    return f'{kind}_invites_enabled:{guild.id}'
 
 
 def data_key(guild):
     return f'streamer_invites:{guild.id}'
 
 
-def is_enabled(guild):
-    return db.get_setting(enabled_key(guild)) == '1'
+def is_enabled(guild, kind=STREAMER):
+    return db.get_setting(enabled_key(guild, kind)) == '1'
+
+
+def kind_of(entry):
+    return entry.get('kind', STREAMER)
+
+
+def _counting(guild, data):
+    """The links whose switch is on."""
+    on = [kind for kind in (STREAMER, FRIEND) if is_enabled(guild, kind)]
+    return {code: entry for code, entry in data.items() if kind_of(entry) in on}
 
 
 def load(guild):
@@ -86,20 +108,21 @@ def _missed(data, uses, now):
     return changed
 
 
-async def set_enabled(guild, value, now):
+async def set_enabled(guild, value, now, kind=STREAMER):
     async with lock(guild.id):
         data = load(guild)
-        if value and not is_enabled(guild):
+        own = {code: entry for code, entry in data.items() if kind_of(entry) == kind}
+        if value and not is_enabled(guild, kind):
             uses = await _uses(guild)
-            for code, entry in data.items():
+            for code, entry in own.items():
                 entry['counted'] = uses.get(code, entry['counted'])  # Nothing is counted while it is off.
         if not value:
-            for entry in data.values():
+            for entry in own.values():
                 for joined_at in entry['waiting'].values():
                     _count(entry, joined_at, 'unknown')
                 entry['waiting'] = {}
         _save(guild, data)
-        db.set_setting(enabled_key(guild), '1' if value else '0')
+        db.set_setting(enabled_key(guild, kind), '1' if value else '0')
 
 
 def destination(guild):
@@ -119,33 +142,45 @@ def destination(guild):
     return None
 
 
-async def link_for(guild, member, now):
-    """The member's own permanent link; a link deleted in Discord is replaced."""
+async def link_for(guild, member, now, kind=STREAMER, *, limit=None):
+    """The member's own permanent link; a link deleted in Discord is replaced.
+
+    ``limit``: no new link once the server has this many invites, whoever made them.
+    """
     async with lock(guild.id):
         data = load(guild)
         uses = await _uses(guild)
         for code, entry in data.items():
-            if entry['streamer'] == member.id and code in uses:
+            if entry['streamer'] == member.id and kind_of(entry) == kind and code in uses:
                 return f'https://discord.gg/{code}'
+        if limit is not None and len(uses) >= limit:
+            raise LinksFull(FULL)
         channel = destination(guild)
         if channel is None:
             raise ServerMessageError('GamerHQ cannot create an invite right now. Please tell the team.')
-        invite = await channel.create_invite(max_age=0, max_uses=0, unique=True,
-                                             reason='GamerHQ invite link of a streamer')
-        data[invite.code] = {'streamer': member.id, 'created': int(now), 'counted': 0, 'weeks': {}, 'waiting': {}}
+        try:
+            invite = await channel.create_invite(max_age=0, max_uses=0, unique=True,
+                                                 reason=f'GamerHQ invite link of a {kind if kind == STREAMER else "member"}')
+        except discord.HTTPException as error:
+            if error.code == TOO_MANY_INVITES:
+                raise LinksFull(FULL) from error
+            raise
+        data[invite.code] = {'streamer': member.id, 'created': int(now), 'counted': 0, 'weeks': {}, 'waiting': {},
+                             **({} if kind == STREAMER else {'kind': kind})}
         _save(guild, data)
         return f'https://discord.gg/{invite.code}'
 
 
 async def on_join(member, now):
     guild = member.guild
-    if member.bot or not is_enabled(guild) or not load(guild):
+    if member.bot or not _counting(guild, load(guild)):
         return False
     async with lock(guild.id):
         data = load(guild)
+        links = _counting(guild, data)
         for attempt in range(2):
             uses = await _uses(guild)
-            code = next((c for c, entry in data.items() if _new_uses(entry, uses.get(c, 0))), None)
+            code = next((c for c, entry in links.items() if _new_uses(entry, uses.get(c, 0))), None)
             if code or attempt:
                 break
             await asyncio.sleep(RETRY_SECONDS)  # Discord may raise the counter shortly after the join.
@@ -153,12 +188,14 @@ async def on_join(member, now):
             return False
         entry = data[code]
         entry['counted'] += 1  # One per join: a second new member has their own event.
-        returning = member.flags.did_rejoin
-        if not returning:
+        counts = not member.flags.did_rejoin
+        if kind_of(entry) == FRIEND and now - member.created_at.timestamp() < MIN_ACCOUNT_SECONDS:
+            counts = False  # Against second accounts made for the achievement.
+        if counts:
             _count(entry, now, 'joined')
             entry['waiting'][str(member.id)] = int(now)
         _save(guild, data)
-        return not returning
+        return counts
 
 
 async def on_leave(guild, member_id):
@@ -184,12 +221,15 @@ async def _is_member(guild, member_id):
 
 async def settle(guild, now):
     """Hourly: finish everybody whose seven days are over, and those who left while the bot was offline."""
-    if not is_enabled(guild) or not load(guild):
+    if not _counting(guild, load(guild)):
         return
     async with lock(guild.id):
         data = load(guild)
-        changed = _missed(data, await _uses(guild), now)
-        for entry in data.values():
+        links, uses = _counting(guild, data), await _uses(guild)
+        changed = _missed(links, uses, now)
+        for code, entry in links.items():
+            if kind_of(entry) == FRIEND and code not in uses and not entry.get('gone'):
+                entry['gone'] = changed = True  # Deleted in Discord: the member can get a new one.
             for member_id, joined_at in list(entry['waiting'].items()):
                 here = await _is_member(guild, int(member_id))
                 if here and now - joined_at < STAY_SECONDS:
@@ -201,10 +241,12 @@ async def settle(guild, now):
             _save(guild, data)
 
 
-def totals(guild, only_week=None):
-    """{streamer id: counts}; the same numbers feed the weekly team report later."""
+def totals(guild, only_week=None, kind=STREAMER):
+    """{owner id: counts}; the streamer numbers also feed the weekly team report."""
     result = {}
     for entry in load(guild).values():
+        if kind_of(entry) != kind:
+            continue
         row = result.setdefault(entry['streamer'], dict.fromkeys((*COUNTS, 'waiting'), 0))
         for name, counts in entry['weeks'].items():
             if only_week in (None, name):

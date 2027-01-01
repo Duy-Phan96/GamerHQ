@@ -136,9 +136,9 @@ class LanguageTests(unittest.IsolatedAsyncioTestCase):
             while True:
                 labels = [option.label for option in page.selector.options]
                 self.assertLessEqual(len(labels), 25)
-                self.assertEqual(labels[:4], ["No game", "Other Games", "Party & Chill", "Typed Game"])
+                self.assertEqual(labels[:5], ["No game", "Other Games", "Party & Chill", "Board Game Arena", "Typed Game"])
                 self.assertLess(len(page.content()), 2000)
-                seen.update(labels[4:])
+                seen.update(labels[5:])
                 if page.next.disabled:
                     break
                 await page.next.callback(self.interaction())

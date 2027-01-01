@@ -621,7 +621,7 @@ class GameSearchModal(discord.ui.Modal, title="Search Game"):
 
 class GameView(DraftPage):
     # Discord allows 25 options: "No game", the general choices and the current game stay on every page.
-    PAGE_SIZE = 21
+    PAGE_SIZE = 20
 
     def __init__(self, builder):
         from database import db
@@ -798,6 +798,7 @@ class SkillEventEditor(discord.ui.View):
             from services import event_languages
             self.languages = event_languages.get(guild_id, event_id)
         self.original_languages = self.languages
+        self.request = {}  # The member request this new event comes from: request_id and host.
         self.rebuild()
 
     # Transient presentation properties expected by the existing builder controls.
@@ -1024,6 +1025,10 @@ class SkillEventEditor(discord.ui.View):
                 if self.languages != self.original_languages and getattr(interaction, "guild", None) is not None:
                     from services import event_languages
                     event_languages.set_languages(interaction.guild.id, event["id"], self.languages)
+                note = ""
+                if self.request and not self.event_id:
+                    from cogs.event_requests import finish_request
+                    event, note = await finish_request(interaction, event, self.request)
                 synchronized = False
                 try:
                     synced = await api(interaction, "reconcile", {"eventId": event["id"]})
@@ -1040,7 +1045,7 @@ class SkillEventEditor(discord.ui.View):
                         interaction.guild.id, type(error).__name__)
                     reason = str(error) if isinstance(error, PublicCardSyncBlocked) else "Review Event Manager Skill health and the managed category."
                     message = "Event saved. Discord synchronization is pending. " + reason + " Open /lfg manage → Sync Event. Do not create another event."
-                await interaction.edit_original_response(content=message, view=None)
+                await interaction.edit_original_response(content=message + note, view=None)
                 self.stop()
                 if self.direct_members:
                     from cogs.event_manager import notify_added_members

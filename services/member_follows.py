@@ -1,12 +1,14 @@
 """Follow a member from their card (owner 2026-12-29).
 
-Followers get one private message when the member joins a public event. A member
+Followers get one private message when the member joins or hosts a public event.
+Streamers have the same button on their Streamer Card (owner 2026-12-30). A member
 can only be followed after turning **Let members follow me** on; turning it off
 removes every follower. The whole feature needs the server-wide switch in
 ``contact_switch``. One setting per guild holds everything::
 
     {"followers": {member: [follower, ...]},   # only members who allow it
-     "events": {member: {event: state}}}       # what was already announced
+     "events": {member: {event: state}},       # what was already announced
+     "since": {member or follower: time}}      # to notice who left and came back unseen
 
 An event state is the time the join was first seen, or the followers who still
 have to be told; an empty list is done. A member without an "events" entry was
@@ -19,7 +21,7 @@ import time
 import discord
 
 from database import db, tenants
-from services.contact_switch import available
+from services.contact_switch import available, followable
 
 log = logging.getLogger(__name__)
 CUSTOM_ID = "gamerhq:follow:"
@@ -41,8 +43,14 @@ def _load(guild_id):
     return json.loads(db.get_setting(_key(guild_id)) or '{"followers": {}, "events": {}}')
 
 
+def _people(data):
+    return {*data["followers"], *(who for ids in data["followers"].values() for who in ids)}
+
+
 def _save(guild_id, data):
     tenants.require_guild(guild_id)
+    since, people = data.get("since", {}), _people(data)
+    data["since"] = {who: since.get(who, int(time.time())) for who in people}
     db.set_setting(_key(guild_id), json.dumps(data))
 
 
@@ -86,6 +94,17 @@ def forget(guild_id, member_id):
     _save(guild_id, data)
 
 
+def ended(guild_id, present):
+    """Who in ``present`` (member: join time, 0 if unknown) left and came back since they were stored."""
+    data = _load(guild_id)
+    since = data.get("since", {})
+    return {who for who in _people(data) & present.keys() if present[who] > since.get(who, present[who])}
+
+
+def people(guild_id):
+    return _people(_load(guild_id))
+
+
 def toggle(guild_id, follower_id, member_id):
     """Follow or unfollow; returns whether the follower follows now."""
     data, follower = _load(guild_id), str(follower_id)
@@ -106,8 +125,8 @@ def toggle(guild_id, follower_id, member_id):
 class FollowButton(discord.ui.DynamicItem[discord.ui.Button], template=CUSTOM_ID + r"(?P<member>[1-9][0-9]{0,19})"):
     """Survives restarts: the custom ID names the member of the card."""
 
-    def __init__(self, member_id):
-        super().__init__(discord.ui.Button(label="Follow", emoji="⭐", style=discord.ButtonStyle.secondary,
+    def __init__(self, member_id, label="Follow"):
+        super().__init__(discord.ui.Button(label=label[:80], emoji="⭐", style=discord.ButtonStyle.secondary,
                                            custom_id=f"{CUSTOM_ID}{member_id}"))
         self.member_id = member_id
 
@@ -119,13 +138,17 @@ class FollowButton(discord.ui.DynamicItem[discord.ui.Button], template=CUSTOM_ID
         guild, user = interaction.guild, interaction.user
         if guild is None or not isinstance(user, discord.Member) or user.bot:
             return await interaction.response.send_message("Use Follow on the server.", ephemeral=True)
+        if not followable(guild.id, guild.get_member(self.member_id)):
+            return await interaction.response.send_message(
+                f"<@{self.member_id}> can't be followed at the moment.", ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none())
         if user.id == self.member_id:
             from services.contact_settings import ContactSettingsView
             view = ContactSettingsView(guild.id, user.id)
             return await interaction.response.send_message(view.text(), view=view, ephemeral=True)
         try:
             if toggle(guild.id, user.id, self.member_id):
-                text = (f"⭐ You follow <@{self.member_id}>. You get a private message when they join a public event. "
+                text = (f"⭐ You follow <@{self.member_id}>. You get a private message when they join or host a public event. "
                         "Press **Follow** again to stop.")
             else:
                 text = f"You no longer follow <@{self.member_id}>."
@@ -139,8 +162,11 @@ class FollowButton(discord.ui.DynamicItem[discord.ui.Button], template=CUSTOM_ID
 
 # ---------------------------------------------------------------- messages
 
-def upcoming(snapshot, now):
-    """Public events with sessions that have not started: {event: {"name", "start", "players": {member: first start}}}."""
+def upcoming(guild_id, snapshot, now):
+    """Public events with sessions that have not started: {event: {"name", "start", "players": {member: first start}, "hosts": set}}.
+
+    Organizer and co-hosts count as players: followers hear about an event they only host, too."""
+    from services.event_cohosts import get as cohosts, ordered
     events = {event["id"]: event for event in snapshot["events"]}
     result = {}
     for row in sorted(snapshot["occurrences"], key=lambda item: item["startAt"]):
@@ -149,8 +175,9 @@ def upcoming(snapshot, now):
                 or row["status"] not in ("scheduled", "active") or row["startAt"] <= now):
             continue
         found = result.setdefault(event["id"], {"name": str(event["config"]["name"]), "start": row["startAt"],
-                                                "players": {}})
-        for player in set(row["participants"]) - set(event.get("revokedAccess", ())):
+                                                "players": {}, "hosts": set(ordered(
+                                                    event.get("ownerId"), cohosts(guild_id, event["id"])))})
+        for player in (found["hosts"] | set(row["participants"])) - set(event.get("revokedAccess", ())):
             found["players"].setdefault(player, row["startAt"])
     return result
 
@@ -177,15 +204,15 @@ def plan(data, public, linked, known_ids, now):
                 states[event] = [who for who in followers if who not in public[event]["players"]]
 
 
-def message(guild, member, event, start_at, event_url, card_url):
+def message(guild, member, event, start_at, event_url, card_url, *, hosts=False):
     from cogs.event_editor import safe
-    text = (f"⭐ **{safe(member.display_name, 100)}** joined **{safe(event, 100)}** on {safe(guild.name, 100)}.\n"
+    text = (f"⭐ **{safe(member.display_name, 100)}** {'hosts' if hosts else 'joined'} **{safe(event, 100)}** on {safe(guild.name, 100)}.\n"
             f"Starts <t:{start_at}:R> · <t:{start_at}:F> (your local time).\n"
-            "-# You get this because you follow them. Press **Follow** on their member card to stop.")
+            "-# You get this because you follow them. Press **Follow** on their card to stop.")
     view = discord.ui.View()
     view.add_item(discord.ui.Button(label="Open Event", url=event_url))
     if card_url:
-        view.add_item(discord.ui.Button(label="Member Card", url=card_url))
+        view.add_item(discord.ui.Button(label="Open Card", url=card_url))
     return text, view
 
 
@@ -196,11 +223,12 @@ async def sync(runtime, guild, *, now=None):
     from services.event_calendar import read_snapshot
     from services.event_reminders import public_card_url
     from services.profile_directory_service import card_link
+    from services.streamer_area import card_url as streamer_card
     snapshot = await read_snapshot(runtime, guild)
     if snapshot is None:
         return 0
     now = time.time() if now is None else now
-    public = upcoming(snapshot, now)
+    public = upcoming(guild.id, snapshot, now)
     links = {event: url for event in public if (url := public_card_url(guild, event))}
     known_ids = {event["id"] for event in snapshot["events"] if event["status"] != "deleted"}
     data = _load(guild.id)
@@ -220,8 +248,11 @@ async def sync(runtime, guild, *, now=None):
             continue
         try:
             member, follower = await guild.fetch_member(int(member_id)), await guild.fetch_member(int(who))
+            if not followable(guild.id, member):
+                continue  # no longer a streamer
             text, view = message(guild, member, public[event]["name"], public[event]["players"][member_id],
-                                 links[event], await card_link(guild, member.id))
+                                 links[event], streamer_card(guild, member.id) or await card_link(guild, member.id),
+                                 hosts=member_id in public[event]["hosts"])
             await follower.send(text, view=view, allowed_mentions=discord.AllowedMentions.none())
         except (discord.NotFound, discord.Forbidden):
             continue  # left the server or closed their private messages

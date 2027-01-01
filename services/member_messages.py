@@ -241,7 +241,7 @@ def new_events(guild, snapshot, now):
         known = {ident: 0 for ident, event in by_id.items() if event["config"]["visibility"] == "public"}
         return _save_seen(guild.id, "new-events", {"known": known, "sent": 0})
     before = json.dumps(state)
-    public = upcoming(snapshot, now)
+    public = upcoming(guild.id, snapshot, now)
     # The time an event was first seen; 0 once it was announced.
     known = {ident: seen for ident, seen in state["known"].items() if ident in by_id}
     for ident in public:
@@ -401,7 +401,7 @@ async def preview(runtime, guild, topic, now):
         from services.member_follows import upcoming
         snapshot = await read_snapshot(runtime, guild)
         items = [{"name": event["name"], "start": event["start"], "url": url}
-                 for ident, event in upcoming(snapshot, now).items()
+                 for ident, event in upcoming(guild.id, snapshot, now).items()
                  if (url := public_card_url(guild, ident))] if snapshot else []
         items = items[:1]
     else:

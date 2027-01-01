@@ -263,6 +263,34 @@ async def _features(bot, guild, add, *, messages):
         if name == counting.CHANNEL and state == PASS and not counting.readable(bot):
             state, detail = WARN, "Message Content Intent is off, so numbers are not counted."
         add("Features", label, state, detail)
+    from services import looking_posts
+    silent = looking_posts.unpingable(guild)
+    add("Features", "Looking for Players", WARN if silent else PASS,
+        f"Card appears without a ping in {len(silent)} game channel(s), the role is not open for mentions: "
+        + ", ".join(silent[:5]) if silent else "The game roles can be pinged.")
+    if messages:
+        await _leaderboards(guild, add)
+
+
+async def _leaderboards(guild, add):
+    """The posted XP guide follows the leaderboard switch (text and button)."""
+    from services import progression_legends, progression_structure
+    raw = [db.get_setting(key) or "" for key in (progression_structure.channel_key(guild),
+                                                 progression_structure.INFO_KEY.format(guild_id=guild.id))]
+    channel = guild.get_channel(int(raw[0])) if raw[0].isdecimal() else None
+    if channel is None or not raw[1].isdecimal():
+        return add("Features", "Leaderboards", SKIP, "No XP guide on this server.")
+    try:
+        message = await channel.fetch_message(int(raw[1]))
+    except discord.HTTPException:
+        return add("Features", "Leaderboards", WARN, "The XP guide could not be read.")
+    opened = progression_legends.is_open(guild.id)
+    buttons = [item.label for row in message.components for item in getattr(row, "children", ())]
+    shown = "Top 100" in message.content, "Top 100 Legends" in buttons
+    state = "on" if opened else "frozen"
+    if any(value != opened for value in shown):
+        return add("Features", "Leaderboards", FAIL, f"Switched {state}, but the XP guide shows something else.")
+    add("Features", "Leaderboards", PASS, f"Leaderboards are {state}; text and buttons of the XP guide match.")
 
 
 def _storage(guild, add):
@@ -279,8 +307,28 @@ def _storage(guild, add):
         add("Profile", "Membercard storage", FAIL, "Profile storage unreadable.")
 
 
-async def _website(guild, add):
-    from services import website_past_events
+async def _website(bot, guild, add):
+    """Builds the same answers the website gets, but only reports numbers."""
+    from hosts.gamerhq import public_api
+    from services import website_month, website_past_events, website_pulse
+    runtime = getattr(bot, "skill_runtime", None)
+    if runtime is not None:
+        events = await public_api.events(runtime, guild)
+        cards = (await public_api.streamers(runtime, guild))["streamers"]
+        if events["available"]:
+            rows = events["events"]
+            complete = all(row["minutes"] > 0 and (row["repeat"] is not None) == row["recurring"] for row in rows)
+            add("Website", "Events", PASS if complete else FAIL,
+                f"{len(rows)} public session(s), {sum(row['recurring'] for row in rows)} repeating"
+                + ("." if complete else "; duration or repetition missing."))
+        add("Website", "Streamer cards", PASS,
+            f"{len(cards)} shown, {sum(bool(card['events']) for card in cards)} with a next event.")
+        window = await website_pulse.voice_window(runtime, guild)
+        month = website_month.month_of(time.time())
+        rows = [website_month.read(guild.id, ident, month, window=window) for ident in website_month.recent_members(guild.id)]
+        known = ", ".join(f"{name} {sum(row[key] is not None for row in rows)}"
+                          for key, name in (("voiceMinutes", "voice"), ("events", "events"), ("xp", "XP")))
+        add("Website", "Month in review", PASS, f"Known for {len(rows)} recently active member(s): {known}.")
     items = website_past_events.sessions(guild.id)
     if items is None:
         add("Website", "Past events", SKIP, "The Event Manager does not run the events.")
@@ -356,9 +404,12 @@ async def _journeys(bot, guild, add):
         add("Journeys", "Event", SKIP, "Needs a test account on this server.")
         return
     for name, journey in (("Event", selftest_journeys.event_journey),
-                          ("Delete Member Data", selftest_journeys.erasure_journey)):
+                          ("Delete Member Data", selftest_journeys.erasure_journey),
+                          ("Looking for Players", selftest_journeys.looking_journey)):
         try:
             add("Journeys", name, PASS, await journey(bot, guild, host))
+        except selftest_journeys.NotPossible as reason:
+            add("Journeys", name, SKIP, str(reason))
         except Exception as error:
             log.exception("Self-test journey failed: %s", name)
             add("Journeys", name, FAIL, f"{type(error).__name__}: {error}"[:200])
@@ -395,7 +446,7 @@ async def run(guild, bot, *, messages=True) -> list[Check]:
     await guarded("Skills", lambda: _skills(bot, guild, add))
     ladder = await guarded("Progression", lambda: _progression(bot, guild, add, messages=messages)) or ()
     await guarded("Features", lambda: _features(bot, guild, add, messages=messages))
-    await guarded("Website", lambda: _website(guild, add))
+    await guarded("Website", lambda: _website(bot, guild, add))
     _storage(guild, add)
     try:
         _guides(guild, add)

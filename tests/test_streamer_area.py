@@ -140,8 +140,8 @@ class StreamerAreaTests(unittest.IsolatedAsyncioTestCase):
             text = area.guide_text(self.guild)
             self.assertIn('**Get Featured**', text)
             self.assertNotIn('https://', text)
-            self.assertIn('event voice and chat', text)
-            self.assertIn('Your own community', text)
+            self.assertIn('event chat and voice', text)
+            self.assertIn('Content ideas', text)
             # Real channel mentions are longer than the ones of this fake server.
             self.assertLess(len(re.sub(r'<#\d+>', '<#1234567890123456789>', text)), 2000)
             self.assertIn('Get Featured', [b.label for b in area._guide_view(self.guild).children])

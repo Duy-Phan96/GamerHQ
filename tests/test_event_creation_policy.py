@@ -1,4 +1,4 @@
-"""Events V2: the event team creates events; members and streamers suggest them."""
+"""Events V2: the event team creates events; members and streamers send a request."""
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -18,6 +18,9 @@ class EventCreationPolicyTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         db.init_db()
         self.guild = SimpleNamespace(id=4242, owner_id=1)
+        patcher = patch('services.ticket_service.event_request_role', return_value=SimpleNamespace(id=700))
+        patcher.start()
+        self.addCleanup(patcher.stop)
         for key in ('event_creation_policy:4242', 'team_recruitment_role:4242:EVENT_MANAGER_APPLICATION',
                     'managed_role:4242:streamer'):
             db.set_setting(key, '')
@@ -64,14 +67,15 @@ class EventCreationPolicyTests(unittest.IsolatedAsyncioTestCase):
         interaction.followup.send = AsyncMock()
         return interaction
 
-    async def test_member_create_redirects_to_suggestion_without_skill_call(self):
+    async def test_member_create_asks_for_the_kind_without_skill_call(self):
         interaction = self.interaction(member(5, guild=self.guild))
         with patch.object(event_manager, 'call', AsyncMock()) as call:
             await event_manager.open_editor(interaction)
         call.assert_not_awaited()
         text = interaction.followup.send.call_args.args[0]
-        self.assertIn('Suggest an Event', text)
-        self.assertIsInstance(interaction.followup.send.call_args.kwargs['view'], event_manager.SuggestEventRedirect)
+        from cogs.tickets import EventKindView
+        self.assertIn('Create an Event', text)
+        self.assertIsInstance(interaction.followup.send.call_args.kwargs['view'], EventKindView)
 
     async def test_streamer_create_redirects_to_slot_request(self):
         interaction = self.interaction(member(6, guild=self.guild, roles=(800,)))
@@ -91,12 +95,12 @@ class EventCreationPolicyTests(unittest.IsolatedAsyncioTestCase):
             await event_manager.call(interaction, 'create', {})
 
     async def test_redirect_button_is_actor_bound(self):
-        view = event_manager.SuggestEventRedirect(5)
+        view = event_manager.StreamerSlotRedirect(5)
         other = MagicMock()
         other.user.id = 9
         other.response.send_message = AsyncMock()
         other.response.send_modal = AsyncMock()
-        await view.suggest.callback(other)
+        await view.request.callback(other)
         other.response.send_modal.assert_not_awaited()
 
     async def handoff(self, **changes):
@@ -106,7 +110,7 @@ class EventCreationPolicyTests(unittest.IsolatedAsyncioTestCase):
         request = dict(game='Overwatch', schedule='Fridays 19:00 Europe/Berlin', rhythm='Weekly',
                        description='Ranked with viewers', level=5, streamer=True)
         request.update(changes)
-        item = dict(ticket_type=tickets.EVENT_REQUEST, status='IN_PROGRESS', subject='Friday ranked',
+        item = dict(id=31, ticket_type=tickets.EVENT_REQUEST, status='IN_PROGRESS', subject='Friday ranked',
                     creator_discord_id=5, description=tickets.event_request_payload(**request))
         interaction = self.interaction(member(4, guild=self.guild, roles=(700,)))
         interaction.response.defer = AsyncMock()
@@ -120,13 +124,19 @@ class EventCreationPolicyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((prefill['visibility'], prefill['weekdays']), ('public', [4]))
         self.assertEqual(prefill['description'], 'Ranked with viewers')
         self.assertIn('Fridays 19:00 Europe/Berlin', note)
-        self.assertIn('Assign Organizer', note)
+        self.assertEqual((prefill['request_id'], prefill['host']), (31, 5))
+        self.assertIn('<@5> becomes the host', note)
 
     async def test_member_request_keeps_the_builder_defaults(self):
         prefill, note = await self.handoff(streamer=False, rhythm='One-time')
         self.assertNotIn('visibility', prefill)
         self.assertNotIn('weekdays', prefill)
-        self.assertNotIn('Assign Organizer', note)
+        self.assertNotIn('host', prefill)
+        self.assertNotIn('becomes the host', note)
+
+    async def test_a_host_by_rank_gets_a_public_event(self):
+        prefill, _ = await self.handoff(streamer=False, rhythm='One-time', host=True)
+        self.assertEqual((prefill['visibility'], prefill['host'], prefill['request_id']), ('public', 5, 31))
 
     def test_requested_weekdays_reads_english_and_german(self):
         from services.ticket_service import requested_weekdays

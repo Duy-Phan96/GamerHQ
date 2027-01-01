@@ -45,6 +45,8 @@ WEBSITES = {
     "Black Desert Online": "https://blackdesert.pearlabyss.com",
     "Black Ops 7": "https://www.callofduty.com",
     "BO7": "https://www.callofduty.com",
+    # No library game but a choice for events. Start page only: its terms forbid links to inner pages.
+    "Board Game Arena": "https://boardgamearena.com",
     "Bodycam": "https://www.reissad.com",
     "Borderlands 4": "https://borderlands.2k.com/borderlands-4/",
     "Brawl Stars": "https://supercell.com/en/games/brawlstars/",

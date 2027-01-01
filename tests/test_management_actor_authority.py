@@ -186,3 +186,30 @@ def test_streamer_role_can_organize_assigned_events_only_by_stored_id():
             streamer_role.permissions = discord.Permissions(manage_messages=True)
             assert not await port(60).allows(ORGANIZE)
     asyncio.run(scenario())
+
+
+def test_members_from_silver_organize_assigned_events_but_never_administer():
+    """Rank perks (owner 2026-12-31): the event team hands a confirmed event to its host."""
+    async def scenario():
+        from database import db
+        db.init_db()
+        guild = SimpleNamespace(id=78, owner_id=10)
+        silver = SimpleNamespace(id=96, permissions=discord.Permissions.none(), managed=False)
+        guild.get_role = {96: silver, 97: SimpleNamespace(id=97, permissions=discord.Permissions.none(), managed=False)}.get
+        members = {uid: SimpleNamespace(id=uid, guild=guild, bot=False,
+                                        guild_permissions=discord.Permissions(administrator=uid == 20),
+                                        roles=[SimpleNamespace(id=r) for r in role_ids])
+                   for uid, role_ids in ((20, ()), (60, (96,)), (70, (97,)))}
+        guild.fetch_member = AsyncMock(side_effect=lambda uid: members[uid])
+        def port(uid):
+            return ManagementActorAuthority(guild, ManagementInvocation(guild.id, "event-manager", uid))
+        with patch.object(tenants, "require_guild"), patch.object(roles, "mapping", return_value=None):
+            db.set_setting("progression_rank_role:78:silver", "96")
+            db.set_setting("progression_rank_role:78:bronze", "97")
+            assert await port(20).allows(ORGANIZE, subject_id=60)
+            assert not await port(20).allows(ORGANIZE, subject_id=70)
+            assert not await port(60).allows(ADMINISTER)
+            assert not await port(60).allows(ORGANIZE, subject_id=60)
+            silver.permissions = discord.Permissions(manage_messages=True)
+            assert not await port(20).allows(ORGANIZE, subject_id=60)
+    asyncio.run(scenario())

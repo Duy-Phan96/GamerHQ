@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-30 · Production `1.0.0-beta.2-rc75` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2027-01-01 · Production `1.0.0-beta.2-rc76` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -17,7 +17,8 @@ released items to *Live*.
 
 | Release | Date | What members got | Notes |
 | --- | --- | --- | --- |
-| RC75 `1.0.0-beta.2-rc75` | 2026-12-30 | New Streamer Card, `#streamer-setup`, `#streamer-clips`; event voice visible, entry only for players; Delete Member Data and 14-day backups; `Anzeige · Ad` on partner posts; hidden achievements only on the server; First Game for earlier picks; shorter way home in the Monster Hunt; past events, monster and deals for website and app; built but off: private messages by topic | Progression 0.8.1 on RC74; needs **Apply Template** and **Private Achievements** once; [snapshot](development/RC75_RELEASE_SNAPSHOT.md) |
+| RC76 `1.0.0-beta.2-rc76` | 2027-01-01 | Rank perks from Silver to Master; **Create Event** form with the kind of event; start buttons under the guide and in the welcome post; **Join as a Streamer** texts; Monster Hunt trips of 1 to 12 hours, throwing knives, **Bag**, **History**, 8 more monsters; `#pets`, `#food`, `#memes-and-clips` and three hobbies; **Translate** (German) under guide and rules; 2 messages for the Daily; leaderboards frozen; no own role per streamer; for the website: event length and repetition, month in review, players looking for a group; built but off: friend links, **Follow Streamers**, phone messages for the app | Host-only on RC75; needs **Apply Template**; [snapshot](development/RC76_RELEASE_SNAPSHOT.md) |
+| RC75 `1.0.0-beta.2-rc75` | 2026-12-31 | New Streamer Card, `#streamer-setup`, `#streamer-clips`; event voice visible, entry only for players; Delete Member Data and 14-day backups; `Anzeige · Ad` on partner posts; hidden achievements only on the server; First Game for earlier picks; shorter way home in the Monster Hunt; past events, monster and deals for website and app; built but off: private messages by topic | Progression 0.8.1 on RC74; **Apply Template** and **Private Achievements** done 2026-12-31; [snapshot](development/RC75_RELEASE_SNAPSHOT.md) |
 | RC74 `1.0.0-beta.2-rc74` | 2026-12-29 | Weekly electricity offer with a 10 € voucher in `#random-coupons`, posting rights for the Awin bot, pinned rules in `#counting` follow new texts again | Host-only on RC73; needs **Apply Template**; [snapshot](development/RC74_RELEASE_SNAPSHOT.md) |
 | RC73 `1.0.0-beta.2-rc73` | 2026-12-29 | Monster Hunt adventures, potions and nets; the bot joins `#counting` more often; new daily; gaming-specific deal channels; **Message** on member cards; game links on event cards; faster website answers; built but off: **Say Hi**, **Follow**, translator Skill | Translator Skill 0.1.0 new on RC72, off; needs **Apply Template**; [snapshot](development/RC73_RELEASE_SNAPSHOT.md) |
 | RC72 `1.0.0-beta.2-rc72` | 2026-12-29 | **Last Date** for recurring events; **Join** and **Apply** wait instead of failing; staff: game chats in bulk finish and stay in order; built but off: invite link per streamer, weekly team report, translator channel | Skill upgrade Event Manager 0.1.17 on RC71; [snapshot](development/RC72_RELEASE_SNAPSHOT.md) |
@@ -87,7 +88,17 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
-Nothing yet. Everything up to #961 is in RC75.
+- **Welcome post as a card** (owner 2027-01-01, #990): stays out of RC76, the owner wants an own GamerHQ design and text first.
+
+Live with RC76, open points:
+
+- **Looking for players in the game's channel**, [rules](public-api.md#looking-for-players-in-discord): visible once the website sends `discord`. The ping needs the bot right to mention all roles, which the owner allowed for the time after this release; a real ping was not seen yet. `#guide` and `#faq` get a line then.
+- **Messages on the phone about searches**, [rules](public-api.md#messages-on-the-phone): off. Before it is turned on: privacy text, Firebase project and key on the server, one test with a real phone.
+- **Friend links**, [details](FRIEND_LINKS.md): off. Before it is turned on: the area and the privacy text on the website. Then `#guide` and `#faq` get a line.
+- **Follow Streamers**: off until the privacy text names hosting and the owner decides.
+- **Translator**: off; the owner decides about Production.
+
+Everything up to #991 except #990 is in RC76.
 
 Bot side live, open in the website and app projects: Top 100 Legends in the app.
 
@@ -106,7 +117,7 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Order | Feature | Issue / PR | State | Notes |
 | --- | --- | --- | --- | --- |
 | 1 | **Applications that reach the team** (owner 2026-12-28): one ping per new application; website applications without membership, with e-mail or Discord as contact | #913 | Live with RC71; applications without membership are on in Production since 2026-12-28, 23:33 Berlin | Wanted before the first streamer post on 2026-12-30, 20:00. The privacy text is published and applications are deleted after 90 days, both confirmed by the owner |
-| 2 | **Own invite link per streamer** (owner 2026-12-28): the team sees per streamer how many members joined through the link and how many are still there after 7 days | [details](STREAMER_HUB.md#invite-link-per-streamer), #920 | Live with RC72, off by default; link, button and team overview passed on Staging 2026-12-28 | Open: a real join through two links (needs accounts that were never on Staging; covered by automated tests). Numbers only, team only, no new permission. The owner confirmed the sentence for the privacy policy on 2026-12-28; turn it on in Production only after the website has published it |
+| 2 | **Own invite link per streamer** (owner 2026-12-28): the team sees per streamer how many members joined through the link and how many are still there after 7 days | [details](STREAMER_HUB.md#invite-link-per-streamer), #920 | Live with RC72, turned on in Production since 2026-12-29, 9:31 Berlin; link, button and team overview passed on Staging 2026-12-28 | Open: a real join through two links (needs accounts that were never on Staging; covered by automated tests). Numbers only, team only, no new permission. The owner confirmed the sentence for the privacy policy on 2026-12-28 |
 | 3 | **Weekly team report** (owner 2026-12-28): new members, how many stay, voice hours and event participation, each compared with the week before | [details](WEEKLY_REPORT.md), #920 | Live with RC72, off by default; settings and preview passed on Staging 2026-12-28 | Open: look at the first scheduled report on Staging, Monday 2027-01-04 from 10:00 Berlin. Totals only, private team channel, channel and weekday adjustable |
 | Later | **Staging like the real server** (owner 2026-12-23, not urgent): create the current games, channels and roles in the Staging Discord | #762 (startup fix) | In progress since 2026-12-28: 140 games selectable, chats split by letter, all game chats exist | Owner clicks: [steps](SERVER_CONFIGURATION_PARITY.md#bring-staging-closer-to-production). Done when the Staging games, channels and roles match the current template |
 | Next | Event applications without the extra **Preview** click, clear errors in **Assign Organizer** | #905, #909 | Live with RC71 | Open: check that an Event Manager who loses the role can no longer manage an official event |
@@ -114,25 +125,27 @@ Production with a private test event (the Staging pilot blocks all bot DMs).
 | Next | Recurring events with an optional **last date** | #152, #914 | Live with RC72 | Needs Event Manager 0.1.17. Weekdays, time zones and the compact event builder are live |
 | Later | Events V2 E2+: Skill-level creation authority/series quotas, calendar beyond the weekly schedule | #638 | Idea | Only if real demand appears |
 | Later | **Streamer collaborations** (owner 2026-12-23): streamers of similar size find each other for joint projects of 1–4 weeks; German streaming area | — | Search cards live with RC61; German area later | [Notes](#streamer-collaborations) |
-| 1 | **Streamer Card with its own setup channel** (owner 2026-12-29): `#streamer-setup` with one button per step (all social links, games, weekly live times, next lives, language dropdown, bio) and **Follow on …** buttons under every card | [details](STREAMER_HUB.md#streamer-card) | First version passed on Staging 2026-12-29; owner feedback of the same day built in (settings page, **Edit Links** button, title first, only the next two lives, next GamerHQ event) | Accepted by the owner 2026-12-29, live with RC75; needs **Apply Template** |
+| 1 | **Streamer Card with its own setup channel** (owner 2026-12-29): `#streamer-setup` with one button per step (all social links, games, weekly live times, next lives, language dropdown, bio) and **Follow on …** buttons under every card | [details](STREAMER_HUB.md#streamer-card) | First version passed on Staging 2026-12-29; owner feedback of the same day built in (settings page, **Edit Links** button, title first, only the next two lives, next GamerHQ event) | Accepted by the owner 2026-12-29, live with RC75 since 2026-12-31; no streamer has published a card yet |
 | 1 | **Streamer clips** (owner 2026-12-29): **Allow Clips** setting per streamer and the channel `#streamer-clips` | [details](STREAMER_HUB.md#streamer-card) | Live with RC75; the permission also covers YouTube and TikTok (*Streamers on GamerHQ*) | The team posts clips by hand; fetching them from Twitch automatically is a later idea and needs the Twitch client ID |
+| 1 | **No own role per streamer, Follow on the Streamer Card instead** (owner 2026-12-30): **Apply Template** deletes `🔴 Streamer • Name`; followers get a private message when the streamer hosts or joins a public event | [details](STREAMER_HUB.md#streamer-card) | Live with RC76 | Follow needs the switch **Follow Streamers**, off in Production; #965 must be live first, the privacy text names joining, hosting still has to be added |
 | Later | **Streamer calendar** (owner 2026-12-29): a button like **Show Streamer Calendar** on the Streamer Card lists this streamer's GamerHQ events, and members join right there. Streamers also set in their own setup when their GamerHQ event is | — | Planned, not started; first the new Streamer Card goes live | Uses the event cards, `#streamer-schedule` and **Request a Streamer Slot**. **Ask the owner** first: does a date the streamer enters count at once, or after the team confirms it? Until then streamers request events and the team creates them |
 | Idea | **TikTok channel with profile cards** (owner 2026-12-29) and **subscribe on YouTube from Discord** | — | Set aside by the owner on 2026-12-29: first only the social buttons under the streamer cards | Real following by button is only possible on YouTube, after a Google sign-in and Google's app review |
 | Later | **Live notices for streamers** (owner 2026-12-29): a post when a GamerHQ streamer goes live, by our own bot or Streamcord | — | Planned; Twitch notices already exist in the bot, switched off | [Notes](#streamer-links-and-live-notices). Test on Staging first, **ask the owner** before turning it on in Production |
 | Later | **Where members come from** (owner 2026-12-29): region as an onboarding question and on the member card | — | Planned, not started | [Notes](#where-members-come-from) |
-| Next | **More hobbies** (owner 2026-12-29): extend the hobby list, for example with pets and memes | — | Planned, not started | [Notes](#more-hobbies-and-hobby-text-channels) |
-| Next | **Hobby text channels** (owner 2026-12-29): `#pets`, `#food` and `#memes-and-clips` next to the `#hobbies` forum | — | Planned, not started | [Notes](#more-hobbies-and-hobby-text-channels) |
+| Next | **Ranks with real perks, Create Event form, start buttons, Join as a Streamer** (owner 2026-12-31) | [details](skills/progression.md#rank-perks), #982 | Live with RC76; Staging check passed 2027-01-01, except handing an event over to another member (only automated tests) | Needs **Apply Template** for the streamer texts. Perks for Grandmaster and Legend are open |
+| Next | **More hobbies** (owner 2026-12-29): extend the hobby list, for example with pets and memes | #978 | Live with RC76 | [Notes](#more-hobbies-and-hobby-text-channels) |
+| Next | **Hobby text channels** (owner 2026-12-29): `#pets`, `#food` and `#memes-and-clips` next to the `#hobbies` forum | #978 | Live with RC76 | [Notes](#more-hobbies-and-hobby-text-channels) |
 | Dropped | **Onboarding like a game**: rules confirmation, tutorial for new members (owner 2026-12-20/21) | #688, #700 | Dropped by the owner 2026-12-23, code removed | None |
 | Later | **Donations** (owner 2026-12-21): PayPal / credit card (or another provider) as buttons in `#donations`. Channel exists and says "not open yet" | — | Planned, **ask owner first** | Owner chooses provider and account; then add URLs to `data/support/links.json` |
 | Frozen | **Member list by main game** (owner 2026-12-23): built, then frozen the same day before any release; the member list stays grouped by rank | #777, #778 | Built, removed from develop | [Notes](#member-list-by-main-game) |
 | Planned | **The server grows with the rank** (concept from the website project, owner agreed to plan it 2026-12-28): areas open with the ranks and each step has its own benefits | — | Planned, not started; next step: settle the open details with the owner, after the streamer post on 2026-12-30 | Order: Staging first, the owner tests, then only for new members on the real server. Details such as the number of recurring events per rank are **not confirmed**, ask the owner before building them |
 | Later | **GamerHQ vision and open finances** (owner 2026-12-24): `#gamerhq-vision`, visible balance, income goes to the community | — | Planned, **ask owner first** | [Notes](#gamerhq-vision-and-open-finances) |
 | Next | **Translator channel** (owner 2026-12-25): one channel where everybody writes and reads in their own language, free and on the own server | [gamerhq-skill-translator](https://github.com/Duy-Phan96/gamerhq-skill-translator) | Staging test passed 2026-12-28; Skill 0.1.0 included since RC73, off by default | [Notes](#translator-channel) |
-| Next | **Monster Hunt and deals in the app** (owner 2026-12-29): interfaces to see and hit the monster and to list running deals; `/deals create` with category and last day | [public API](public-api.md#monster-hunt), [deals](DEALS.md#deals-in-the-app) | Bot side live with RC75 (Discord part checked on Staging); the app still tests the interface | Adventures in the app and Amazon deals later |
-| Next | **Message and Say Hi on member cards** (owner 2026-12-29): write to a member straight from the card, or have the bot say hi in `#membercards` | #934, #937 | Live with RC73; **Message** always on (works on desktop and Android), **Say Hi** behind a server switch that is off by default | [Notes](#message-and-follow-on-member-cards) |
+| Next | **Monster Hunt and deals in the app** (owner 2026-12-29): interfaces to see and hit the monster and to list running deals; `/deals create` with category and last day | [public API](public-api.md#monster-hunt), [deals](DEALS.md#deals-in-the-app) | Bot side live with RC75 (Discord part checked on Staging); the app still tests the interface. 18+ deals stay out of the app (owner 2026-12-31): live with RC76 | Adventures in the app and Amazon deals later |
+| Next | **Message on member cards** (owner 2026-12-29): write to a member straight from the card | #934 | Live with RC73 (desktop and Android) | [Notes](#message-and-follow-on-member-cards) |
 | Next | **Delete Member Data**: everything stored about one Discord ID, needed for the website's deletion page and Google Play | — | Live with RC75; Staging Self-Test runs it after every deploy | [Details](MEMBER_DATA_DELETION.md). The owner agreed on 2026-12-29 that backups older than 14 days are deleted for good |
 | Next | **Event voice visible, entry only for players** (owner 2026-12-29): the temporary room of a public event opens under **Create Voice**, everyone sees it, only players and staff connect | — | Live with RC75; passed on Staging 2026-12-29 (visible, locked, hint) | [Details](LFG_EVENTS.md) |
-| Next | **Follow a member** (owner 2026-12-29): followers get a private message when the member joins an event | #935, #937 | Live with RC73, off by default (server switch and per member); Staging test passed 2026-12-29. Turn it on only after the website has published the privacy sentence and the owner confirmed it | [Notes](#message-and-follow-on-member-cards). Members who are followed have to agree first |
+| Frozen | **Say Hi and Follow on normal member cards** (owner 2026-12-30): **Message** and **Say Thanks** are enough there | #934, #935, #937 | Never turned on in Production; the code stays. **Follow** remains for streamers, on the Streamer Card | [Notes](#message-and-follow-on-member-cards) |
 | Next | **Private messages by topic** (owner 2026-12-29): members choose on the website what the bot writes to them privately: new events, giveaways, gaming news, gaming deals | [details](MEMBER_MESSAGES.md) | Live with RC75, off; switches and preview passed on Staging 2026-12-29, also with the website | No pings in channels. Turn topics on in Production only after the website has published its page and the privacy text; then check the delivery there, because Staging blocks all bot DMs, and add a line to `#faq` |
 | Next | **Self-Test tries real paths on Staging** (stage 2, owner goal 2026-12-16: little manual testing): a private test event is created, edited and deleted after each deploy | [details](development/STAGING_SELFTEST.md) | In develop, running on Staging since 2026-12-28 | XP, Say Thanks and membercards stay out because they leave traces |
 | Open | Version-independent Production activation for Skill changes | #528 | Open | RC35 added a reviewed from→to path |
@@ -204,6 +217,8 @@ Owner wish 2026-12-24: the "max XP/day" limits feel restrictive. This is separat
 
 ## Top 100 Legends
 
+**Frozen (owner decision 2026-12-30)** until more members are here, like the leaderboard on the website. Nothing is removed: one switch turns it on again ([progression.md](skills/progression.md#leaderboards-frozen)). Do not turn it on without the owner.
+
 Owner idea 2026-12-24, using the removed level cap: the 100 members with the most XP among those who reached Legend (Level 100).
 
 - **Live since RC59 (2026-12-24).** Button **Top 100 Legends** under `#xp-progression` and in My Progression, which also shows a Legend their own place. Host-only, no database migration.
@@ -234,6 +249,8 @@ Owner wish 2026-12-24: a **Say Thanks** button when viewing another member's pro
 
 Owner wish 2026-12-29, from feedback on the app: members want to contact each other. Contact runs through Discord, not through a chat in the app.
 
+**Frozen (owner 2026-12-30):** Say Hi and Follow stay off on normal member cards, do not ask again. **Follow** is for streamers only, on the Streamer Card (`/server manage` → **Members** → **Follow Streamers**).
+
 **Message**
 
 - Today the name on a card already opens the Discord profile, where one can write. Nothing on the card says so.
@@ -245,7 +262,7 @@ Owner wish 2026-12-29, from feedback on the app: members want to contact each ot
 
 **Follow**
 
-- A button **Follow** on the card, pressed again to unfollow. Followers get a private message with the event and a link when the member joins.
+- A button **Follow** on the card, pressed again to unfollow. Followers get a private message with the event and a link when the member joins or hosts it.
 - The member decides first: a switch *Let Members Follow Me* under **Preview member card**, off by default (default not yet confirmed by the owner); the button appears only while it is on. Turning it off removes all followers.
 - Public events only, never private ones, checked again in every 30-second cycle. One message per member and event, for a recurring event once and not every week. Joining and leaving again sends nothing more.
 - Joins from Discord, the website and the app count alike. A short delay before sending avoids messages for a wrong click.
@@ -261,7 +278,8 @@ Owner idea 2026-12-24: a new category **MINIGAMES** with small games. Details: [
 - **Counting feedback** (owner 2026-12-24, live with RC60): no fixed end and no gift in the text ("Let's see how far we can get"), the second of two same numbers is a mistake, and the rules are posted again once a day.
 - Needs **Message Content Intent** in the Developer Portal, for the Staging and the Production bot, before the update starts.
 - **Monster Hunt** (owner 2026-12-24, live with RC62): members beat monster cards (rank F to SSS) together in `#monster-hunt`, one hit every hour (2 hours until RC67); everyone who took part gets XP. Since RC65 a monster leaves after 2 to 3 hours.
-- **Adventures, potions and nets** (owner 2026-12-29, live with RC73): send the hunter away for 3 to 24 hours for XP and items, call it back early, 2 XP per hit; two hits are a daily instead of the post in `#hobbies`. The bot joins `#counting` after 8 to 18 numbers. [Details](MINIGAMES.md#adventures-potions-and-nets)
+- **Adventures, potions and nets** (owner 2026-12-29, live with RC73): send the hunter away for 3 to 24 hours for XP and items, call it back early, 2 XP per hit; two hits are a daily instead of the post in `#hobbies`. The bot joins `#counting` after 8 to 18 numbers. [Details](MINIGAMES.md#adventures-knives-and-nets)
+- **Adventures feedback** (owner 2026-12-30, RC76): trips of 1, 3, 6 or 12 hours, an even chance per hour for each item, throwing knives instead of potions, separate buttons **Adventure** and **Bag**, a button **History** with the own last actions and the last monsters, 8 more monsters for F to C.
 - **Coin & Dice** (owner 2026-12-24, live with RC63): `#coin-and-dice` with buttons to flip a coin and roll one or two dice, just for fun without XP. Read-only channel; only the member sees the result and can share it with date and time.
 - **Coin & Dice feedback** (owner 2026-12-25, live since RC68): **Get Link** gives a link to send instead of a post in the channel; new commands `/roll dice1`, `/roll dice2` and `/roll coin`.
 - **Minigame achievements** (owner 2026-12-24, live with RC65): 15 for Counting and Monster Hunt, 12 hidden ([visible list](MINIGAMES.md#achievements)). More follow as the server grows. Next: the website page in the web project.
@@ -274,8 +292,11 @@ Owner request 2026-12-25. Details: [TRANSLATOR.md](TRANSLATOR.md).
 
 - **Built 2026-12-25, tested on Staging 2026-12-28.** `/say` posts in English with the member's name and picture, **Translate** shows the message privately in the reader's language. Default off, no template channel, no database migration.
 - **Prepared for Production 2026-12-29** (owner): Skill 0.1.0 released and pinned; the next release installs it, still off. Then, each only with the owner's approval: install the translation service on Production ([script](https://github.com/Duy-Phan96/gamerhq-skill-translator/blob/main/docs/SERVER.md)), enable the Skill, choose the channel.
+- Owner test on Staging 2026-12-30: `/say` and **Translate** passed; messages now show only display name and picture.
+- **Search in the language list** (owner 2026-12-30): button **Search** next to the list, RC76.
 - Not tested by hand: a second member account and moderators deleting other members' messages.
 - With the release: a line in `#guide` and `#faq`. Both describe only what every member can use, and the channel exists only after the owner turned it on.
+- **Translate button under #guide and #rules** (owner 2026-12-31): prepared German text, independent of the Skill. Staging check passed 2026-12-31.
 - Later idea of the owner: an AI model instead of the current translation engine.
 
 ## GamerHQ vision and open finances
@@ -400,7 +421,9 @@ Owner wish 2026-12-29, after introductions on another server that show the regio
 Owner 2026-12-29, after another server with a text channel per topic (photos, food, pets, clips and screenshots, creative, fitness, memes, music, media, tech).
 
 - Already in the hobby roles and as `#hobbies` tags: Movies & TV, Anime & Manga, Music, Tech & Coding, Sports & Fitness, Food & Cooking, Travel, Books, Art & Creativity, Photography.
-- **Hobby list:** proposal to add Pets, Memes, and Clips & Screenshots. Role and forum tag belong together, and the tags of the existing forum have to be added too (the bot sets tags only when it creates a forum). New roles: Staging check with **Apply Template** first.
+- **Built 2026-12-31, Staging check passed the same day, live with RC76:** the hobbies **Board Games**, **Pets** and **Memes & Clips** (three roles instead of four, because the server had 234 of 250 roles on 2026-12-30) and the three channels below `#hobbies`.
+- **Board games** (owner 2026-12-30): a hobby with posts, no game with its own game role. Events choose **Board Game Arena** under **Game & Language**; the card links to its start page. No logo, no embedding and no links to inner pages, its terms do not allow those.
+- **Rule for more hobbies:** role and forum tag belong together ([how to add one](development/COMMUNITY_FORUMS.md#tags-added-later-2026-12-31)). New roles: Staging check with **Apply Template** first.
 - **Text channels** (owner decision 2026-12-29): start with three, `#pets`, `#food` and `#memes-and-clips`. Quick pictures fit a text channel better than a forum, where every picture needs its own titled post. Keep `#hobbies` for longer topics, and add more only when they are used. New channels: Staging check with **Apply Template** first, and update `#guide`.
 
 ## Streamer guide and streamer welcome
@@ -513,7 +536,7 @@ First update (owner 2026-12-23), live since 2026-12-24 with bot RC59:
 4. **Personal start page**: next events, invitations and progress at a glance after signing in.
 
 Later (owner 2026-12-23, "with time"): show *looking for players now* in more places. The start
-page and the game pages already do; open is a place in Discord, for example the game's channel.
+page and the game pages already do; the game's channel in Discord is [in develop](#in-develop-next-release).
 
 Also live since 2026-12-24 (website only, no bot change):
 
@@ -563,10 +586,34 @@ Bot side live:
   and number of sign-ups, never names. The bot serves them ([public API](public-api.md)); the page in the website
   project is ready and stays hidden until the website project has tested it. Bot side live with RC75, Staging check passed 2026-12-29.
 
+Bot side live with RC76, waiting for the website:
+
+- **Event in the own calendar** (owner 2026-12-28): a button on gamerhq.app adds a public event to the phone or Google
+  calendar, also as a weekly series. The bot now sends duration and repetition; the page is built in the website
+  project and shows the button as soon as they arrive.
+- **Next GamerHQ events on the streamer page**: the bot sends the public events a streamer hosts or co-hosts, only for
+  streamers who put their card on the website.
+- **Month in review with time in voice, events and XP**, and a link from an event straight to its card in Discord.
+  The bot gives each member only their own numbers.
+
+Live since 2026-12-31 (website only):
+
+- **A page for every game** on gamerhq.app: what it is, how to find a group, next events.
+- **The events of the week on one page**, with a picture to share: [gamerhq.app/week](https://gamerhq.app/week).
+- **Links for each channel**, such as gamerhq.app/join/tiktok.
+- **Our vision**: [gamerhq.app/vision](https://gamerhq.app/vision).
+- **Look back at your month** in My GamerHQ.
+
+Live since 2026-12-29 (website only):
+
+- **A page for each public event** (owner 2026-12-28) to share, with time, game, language and a preview picture. Past
+  events say so and show the next date.
+- **A page for each streamer** (owner 2026-12-28) who put the card on the website; without that there is no page.
+
 Planned, not started (owner 2026-12-24):
 
-- **Vision and open finances on the website**: the community account, the donations and the shared
-  fund are shown on the website too. The idea is described under
+- **Open finances on the website**: the community account, the donations and the shared
+  fund are shown on the website too. The vision page is live, see above. The idea is described under
   [GamerHQ vision and open finances](#gamerhq-vision-and-open-finances). Before anything is built,
   settle with the owner: legal and tax questions (no business is registered yet), the legal
   notice, the payment provider, and which figures are shown.

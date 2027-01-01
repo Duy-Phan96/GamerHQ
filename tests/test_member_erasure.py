@@ -103,10 +103,13 @@ def test_settings_of_other_members_still_work(store):
     db.set_setting("streamer_collab_post:1:5", str(ME))
     db.set_setting("streamer_invites:1", json.dumps({
         "mine": {"streamer": ME, "counted": 1, "waiting": {str(OTHER): 1}, "weeks": {}},
+        "friends": {"streamer": ME, "kind": "friend", "counted": 0, "waiting": {}, "weeks": {}},
         "other": {"streamer": OTHER, "counted": 1, "waiting": {str(ME): 1}, "weeks": {}}}))
     hunt = monster_hunt.load(guild)
     monster = {"key": "lag-snail", "hp": 3, "hunters": {str(ME): 4, str(OTHER): 5}, "last": [[str(ME), 4, False], [str(OTHER), 5, True]]}
-    hunt.update(monster=monster, bag={str(ME): {"net": 1}}, strong=[str(ME)],
+    hunt.update(monster=monster, bag={str(ME): {"net": 1}},
+                log={str(ME): [[1, "net", "lag-snail"]], str(OTHER): [[1, "net", "lag-snail"]]},
+                past=[{"key": "lag-snail", "at": 1, "beaten": True, "hunters": [str(ME), str(OTHER)]}],
                 rewards=[{"key": "k", "xp": 1, "at": 1, "members": [str(ME), str(OTHER)], "last": str(ME)}])
     monster_hunt.save(guild, hunt)
     count = counting.load(guild)
@@ -116,7 +119,9 @@ def test_settings_of_other_members_still_work(store):
     erasure.erase_stored(GUILD, ME)
 
     assert erasure.remaining(GUILD, ME) == []
-    assert member_follows._load(GUILD) == {"followers": {str(OTHER): [str(STAFF)]}, "events": {str(OTHER): {"a": []}}}
+    follows = member_follows._load(GUILD)
+    assert set(follows.pop("since")) == {str(OTHER), str(STAFF)}
+    assert follows == {"followers": {str(OTHER): [str(STAFF)]}, "events": {str(OTHER): {"a": []}}}
     assert say_hi.enabled(GUILD, ME) and say_hi._load(GUILD, "d") == [f"{OTHER}:{STAFF}"]
     assert list(profile_thanks._load(GUILD, "d")) == [f"{OTHER}:{STAFF}"]
     assert json.loads(db.get_setting("looking_now:1")) == {str(OTHER): {"game": 2}}
@@ -127,7 +132,8 @@ def test_settings_of_other_members_still_work(store):
     assert list(json.loads(db.get_setting("streamer_invites:1"))) == ["other"]
     hunt = monster_hunt.load(guild)
     assert hunt["monster"]["hunters"] == {str(OTHER): 5} and hunt["monster"]["last"] == [[str(OTHER), 5, True]]
-    assert hunt["rewards"][0]["members"] == [str(OTHER)] and hunt["bag"] == {} and hunt["strong"] == []
+    assert hunt["rewards"][0]["members"] == [str(OTHER)] and hunt["bag"] == {}
+    assert list(hunt["log"]) == [str(OTHER)] and hunt["past"][0]["hunters"] == [str(OTHER)]
     count = counting.load(guild)
     assert count["count"] == 4 and count["mistakes"] == {}
     assert counting.play(count, OTHER, 5, 1) == counting.COUNTED

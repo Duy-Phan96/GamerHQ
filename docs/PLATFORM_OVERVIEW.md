@@ -33,8 +33,9 @@ Income comes from partner links in the deals channels.
 | Profile and member card | Optional gender/age, platforms, hobbies, notifications; about me, interests, looking for. Every member has a card in `#membercards` | Discord roles + `member_profile_cards` | [MEMBER_PROFILE.md](MEMBER_PROFILE.md) |
 | Events | Join, leave, reminders, event voice, 14-day calendar, copy in Discord's event list. The event team creates events, members suggest them | Event Manager Skill | [LFG_EVENTS.md](LFG_EVENTS.md), [EVENT_REQUESTS.md](EVENT_REQUESTS.md) |
 | XP, ranks, achievements | XP for voice, chat, events, Dailies, thanks and boosts; levels without a cap; private progress and XP history | Progression Skill | [progression.md](skills/progression.md) |
+| Hobbies | Hobby roles with matching tags in the `#hobbies` forum; quick pictures in `#pets`, `#food` and `#memes-and-clips` | Discord roles and channels | [COMMUNITY_FORUMS.md](development/COMMUNITY_FORUMS.md) |
 | Voice rooms | Own temporary room: rename, limit, lock, invite, block. Private rooms: `develop` only | `temp_voice_channels` + Discord | [PERMISSIONS.md](PERMISSIONS.md) |
-| Streamers | Apply as Streamer, streamer cards, streamer calendar and events | Settings + Event Manager; Twitch live notices are a disabled beta | [STREAMER_HUB.md](STREAMER_HUB.md) |
+| Streamers | Join as a Streamer, streamer cards, streamer calendar and events | Settings + Event Manager; Twitch live notices are a disabled beta | [STREAMER_HUB.md](STREAMER_HUB.md) |
 | Deals | Gaming news, gaming deals, free games, topic channels with Amazon offers (anime, PC gear, tech, setup), AI news, random coupons incl. electricity (Germany only) | Discord channels; `curated_deals` for deals posted through the bot | [DEALS.md](DEALS.md), [PARTNERS.md](PARTNERS.md) |
 | Support | Private tickets, suggestions, applications | `support_tickets`, `suggestions` | [COMMANDS.md](COMMANDS.md) |
 | Minigames | Count up together in `#counting`; beat monsters for XP in `#monster-hunt` and send your hunter on adventures; flip a coin or roll dice privately in `#coin-and-dice` or with `/roll` and share the result by link | Host | [MINIGAMES.md](MINIGAMES.md) |
@@ -56,7 +57,7 @@ Income comes from partner links in the deals channels.
 
 Going from level `L` to the next costs `75 + 25L` XP on GamerHQ. The live values are
 configuration: read them with `progression.get-config.v1`, do not hard-code them.
-Dailies: react to a post, write 10 messages, hit the monster in `#monster-hunt` twice, 30 minutes in voice
+Dailies: react to a post, write 2 messages, hit the monster in `#monster-hunt` twice, 30 minutes in voice
 (10 XP each, 10 bonus for all four).
 
 ## How the pieces fit together

@@ -76,7 +76,7 @@ voice, 3 Dailies, 2 events; *Very active* daily 4 h voice, all Dailies, 4 events
 
 **Anti-spam** (Host):
 
-- Dailies "Write 10 messages": messages within 15 seconds count as one. The bot has no
+- Dailies "Write 2 messages": messages within 15 seconds count as one. The bot has no
   message content intent, so length or repeated text cannot be checked.
 - An event confirmed with fewer than two attendees gives no XP; the receipt is final.
 - Unchanged: chat cooldown, voice only with 2+ people who are not AFK or deafened,
@@ -388,7 +388,7 @@ Ranks reuse the existing level-role rewards; no new Skill API or storage.
 
 ### My Progression buttons (owner fix 2026-12-17)
 
-- Members: **Refresh**, **My Achievements**, **Close**, **Top 100 Legends**. No greyed-out buttons.
+- Members: **Refresh**, **My Achievements**, **Close**, and **Top 100 Legends** unless [frozen](#leaderboards-frozen). No greyed-out buttons.
 - With Progression 0.7.0+ every member also sees **Recent XP** (complete,
   paged history). With older packages it stays staff-only (latest 10).
 - Staff (Manage Server) additionally: **Leaderboard** / **Join Leaderboard**,
@@ -396,6 +396,20 @@ Ranks reuse the existing level-role rewards; no new Skill API or storage.
 - While the public website API is on, every member also sees **Show Me on the Website** /
   **Hide Me from the Website**: consent for the public leaderboard, off by default.
   Without it nobody is listed there; under 16 a parent has to agree ([public-api.md](../public-api.md)).
+
+### Rank perks
+
+Owner 2026-12-31. Every rank keeps the perks below it. No new roles; the bot reads the stored rank roles. The event team confirms every event.
+
+| Rank | Perk |
+| --- | --- |
+| Silver | host 1 event at a time ([event requests](../EVENT_REQUESTS.md)) |
+| Gold | host 2 events, 2 monster hits per hour |
+| Platinum | host 3 events, [call a boss](../MINIGAMES.md#call-boss) once a week |
+| Diamond | [own monster](../MINIGAMES.md#own-monster) in the game, without the member's name |
+| Master | own colour and one of 20 titles on the member card (**Rank Perks** → **Card Style**) |
+
+Grandmaster and Legend are still open. A double vote at game night was turned down by the owner. Code: `services/rank_perks.py`, `services/rank_perks_ui.py`, `services/card_style.py`; the choice is stored as `member_card_style:<guild>:<member>` and deleted with **Delete Member Data**.
 
 ### Rank steps IV–I (owner 2026-12-22)
 
@@ -424,6 +438,25 @@ the **profile**. Master, Grandmaster and Legend have no steps (28 roles in total
 Owner setup per server: create one permissionless, non-hoisted role per rank
 below the GamerHQ role, then `/server manage` → Skills → Progression →
 Rewards → New Level Role for each rank, review and enable.
+
+## Leaderboards frozen
+
+Owner 2026-12-30: no leaderboards in the bot until more members are here. Frozen is the default;
+the setting `progression_leaderboards_open:<guild>` = `1` turns them on (`is_open` / `set_open` in
+`services/progression_legends.py`). Admins switch it under `/server manage` → **Community
+Features** → **Skills** → *Progression & Achievements* → **Configure** → **Leaderboards: Frozen** → **Turn On Leaderboards**.
+
+While frozen:
+
+- **Top 100 Legends** is missing in `#xp-progression` (text and button), in My Progression (button and
+  own place) and in `#faq`. A button on an older message answers that the leaderboards are paused.
+- **Show Me on the Website** asks nobody new. Whoever agreed keeps **Hide Me from the Website**.
+- Staff see no **Leaderboard** / **Join Leaderboard**, and the board in `#leaderboard` (STAFF) lists nobody after its next refresh.
+- XP, levels, ranks and consents stay stored. The interface for website and app answers as before;
+  both decide themselves what they show.
+
+The texts change with the switch and at every bot start. **Self-Test** compares the posted
+XP guide with the switch (*Features* → *Leaderboards*).
 
 ## Top 100 Legends
 
@@ -472,7 +505,7 @@ Four simple tasks per member and day, no quest system. Day = Europe/Berlin date.
 | Task | Counts when |
 | --- | --- |
 | React to a post | a reaction on someone else's message |
-| Write 10 messages | normal messages or replies (no bots/webhooks) |
+| Write 2 messages | normal messages or replies (no bots/webhooks; 10 until 2026-12-30) |
 | Hit the monster twice | two hits in `#monster-hunt` (since 2026-12-29; before that a post in `#hobbies`) |
 | 30 minutes in voice | each minute the member is eligible for Voice XP (2+ humans, not AFK, not deafened if configured) |
 

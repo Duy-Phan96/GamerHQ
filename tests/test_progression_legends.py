@@ -50,6 +50,11 @@ class StandingsTests(unittest.IsolatedAsyncioTestCase):
 
 
 class PageTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        opened = patch.object(legends, "is_open", return_value=True)  # Freezing: test_leaderboard_freeze.py
+        opened.start()
+        self.addCleanup(opened.stop)
+
     def rows(self, count):
         return tuple(legends.Legend(n, n, f"Player_{n}" + "*" * 90, 100) for n in range(1, count + 1))
 

@@ -19,8 +19,8 @@ The private server log gets one line without name or ID.
 - XP, levels, achievements, XP history and receipts, dailies, leaderboard entry.
 - Event memberships, attendance, invitations, applications, Say Thanks. Upcoming events are left properly.
 - Tickets, support and team applications, suggestions, including closed ticket chats and the staff card.
-- Member card, streamer card, collab card, invite link numbers, Twitch connection, streamer applications.
-- Settings and mini games: website consent, votes, follows, Say Hi, private message topics, language, reminders, hunter bag.
+- Member card, streamer card, collab card, invite links with their numbers (streamers and friends), Twitch connection, streamer applications.
+- Settings and mini games: website consent, votes, follows, Say Hi, private message topics, language, reminders, hunter bag, phones registered for messages about searches, running search for players (the post in the game's channel is updated within a minute).
 - A person who is still on the server also loses the rank roles and starts at zero.
 
 ## What stays on purpose

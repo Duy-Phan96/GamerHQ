@@ -22,7 +22,7 @@ The editor uses existing GamerHQ message/channel mappings, bot ownership and a s
 | ai-tools (shown as ai-news) | AI News |
 | welcome | Welcome |
 | choose-your-roles | Profile Settings, Gaming Setup, Interests & Notifications, Missing something? |
-| guide | Guide |
+| guide | Guide, with **Translate** |
 | suggestions | Suggestions |
 | need-support | Need Support |
 
@@ -118,7 +118,8 @@ The shared helper now performs exact-body recovery even without a feature-specif
 
 ## Managed Rules
 
-The existing mapped read-only Rules channel is a text-only managed board. The
+The existing mapped read-only Rules channel is a managed board with its text and
+the fixed **Translate** button, which the bot adds at the start. The
 owner uses **Review Rules** under `/server pinned-messages` to preview a new
 publication, safe registration or interrupted delivery. A manual Rules message
 is preserved until the owner verifies the official Host pin and independently
@@ -127,4 +128,4 @@ export/import reuse the standard editor. New Gaming Community templates include
 Rules; no native Discord screening or onboarding settings are changed. See the
 [Phase 2 lifecycle and acceptance guide](development/MANAGED_RULES_PHASE_2.md).
 
-Applications boards registered before **Apply as Streamer** existed keep their stored buttons. Opening **Managed Messages** upgrades only the stored defaults (database, no Discord edit); **Reset to Default** → **Confirm Reset** then adds the Streamer button and text to the existing message. The same applies to a newer default text (2026-12-24: benefits for streamers).
+Applications boards registered before **Join as a Streamer** existed keep their stored buttons. Opening **Managed Messages** upgrades only the stored defaults (database, no Discord edit); **Reset to Default** → **Confirm Reset** then adds the Streamer button and text to the existing message. The same applies to a newer default text (2026-12-24: benefits for streamers).

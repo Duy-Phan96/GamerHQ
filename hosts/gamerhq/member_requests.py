@@ -10,7 +10,7 @@ import logging
 
 from database import db
 from hosts.gamerhq.public_api import Refused, _iso
-from services import ticket_service as tickets
+from services import rank_perks, ticket_service as tickets
 from services.server_service import ServerMessageError
 
 log = logging.getLogger(__name__)
@@ -121,9 +121,10 @@ def actions(bot):
             elif kind == "event":
                 if values["rhythm"] not in tickets.REPEAT_CHOICES:
                     raise _invalid()
+                hosted = await rank_perks.hosted_events(bot, member) if rank_perks.event_limit(member) else 0
                 item, created = await tickets.open_event_request(
                     guild, member, values["title"], values["game"], values["schedule"], values["rhythm"],
-                    values["description"], level=await level_of(guild, member))
+                    values["description"], level=await level_of(guild, member), hosted=hosted)
             else:
                 if values["position"] not in tickets.TEAM_APPLICATIONS or not tickets.recruitment_enabled(guild, values["position"]):
                     raise Refused(409, "closed", "This position is not open right now.")
@@ -135,6 +136,8 @@ def actions(bot):
         except ValueError as error:
             if "Please wait" in str(error):
                 raise Refused(429, "wait", "One event idea per day, three per week.") from None
+            if "at the same time" in str(error):
+                raise Refused(409, "event_limit", str(error)) from None
             raise
         return {"saved": True, "existing": not created, "url": _link(guild, member, item)}
 

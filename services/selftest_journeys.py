@@ -1,9 +1,10 @@
 """Active Self-Test journeys (stage 2), only on the protected Staging binding.
 
 A journey runs the same Skill operations as the buttons for the first test
-account and removes everything it made. It never touches Discord: the test
-event is private and has no chat, voice channel or reminder. The deletion
-journey uses an invented member that is not on the server.
+account and removes everything it made. The test event is private and has no
+chat, voice channel or reminder. The deletion journey uses an invented member
+that is not on the server. Only the search for players appears in Discord, for
+a few seconds in one game channel.
 """
 from __future__ import annotations
 
@@ -12,6 +13,8 @@ import time
 import uuid
 from datetime import date, timedelta
 
+import discord
+
 from skill_runtime import SkillManagementConflictError
 
 log = logging.getLogger(__name__)
@@ -19,6 +22,10 @@ SKILL = "event-manager"
 TEST_EVENT = "Self-Test (automatic)"
 SESSIONS = 3
 DEPARTED = 100_000_000_000_000_007  # no real account: nobody with this ID is on the server
+
+
+class NotPossible(Exception):
+    """The journey lacks something on this server; not a failure."""
 
 
 def allowed(bot) -> bool:
@@ -144,3 +151,36 @@ async def erasure_journey(bot, guild, host_id) -> str:
         await _remove(bot, guild, host_id)
         erasure.erase_stored(guild.id, DEPARTED)
     return f"{sum(count.values())} records of a departed member in {len(planned)} areas deleted, nothing left."
+
+
+async def looking_journey(bot, guild, member_id) -> str:
+    """Post a search for players in a game channel, end it, and check that the post is gone."""
+    from database import db
+    from services import looking_now, looking_posts as posts
+    member = guild.get_member(member_id)
+    held = {role.id for role in member.roles}
+    busy = posts.load(guild.id)
+    game = next((game for game in db.get_selector_games() if int(game["role_id"]) in held
+                 and str(game["id"]) not in busy and posts.channel(guild, game)), None)
+    if game is None or member_id in looking_now.current(guild):
+        raise NotPossible("Needs a test account that is not looking for players and has a game with a free channel.")
+    key, target = str(game["id"]), posts.channel(guild, game)
+    try:
+        looking_now.start(member, game["id"], 1, discord=True)
+        await posts.sync(guild, ping=False)
+        state = posts.load(guild.id).get(key) or {}
+        _expect(bool(state.get("message")), True, "Post created")
+        message = await target.fetch_message(state["message"])
+        _expect(f"<@{member_id}>" in message.embeds[0].description, True, "Member named in the post")
+        _expect(len(message.mentions) + len(message.role_mentions), 0, "Pings")
+        await posts.sync(guild, ping=False)
+        _expect(posts.load(guild.id)[key]["message"], message.id, "Post after a second pass")
+    finally:
+        looking_now.stop(guild.id, member_id)
+        await posts.sync(guild, ping=False)
+    _expect(posts.load(guild.id).get(key, {}).get("message"), None, "Post left after ending")
+    try:
+        await target.fetch_message(message.id)
+    except discord.NotFound:
+        return f"Posted in #{target.name} without a ping and removed again."
+    raise AssertionError("The post is still in the channel")

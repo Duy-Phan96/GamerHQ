@@ -26,6 +26,7 @@ class ForumButtonTests(unittest.IsolatedAsyncioTestCase):
         db.init_db()
         self.forum = MagicMock(spec=discord.ForumChannel)
         self.forum.id, self.forum.threads = 50, []
+        self.forum.available_tags = [discord.ForumTag(name=label, emoji=emoji) for label, emoji in forums.TAGS['hobbies']]
         self.forum.default_reaction_emoji = '👍'
         self.message = SimpleNamespace(author=SimpleNamespace(id=9), content='old', components=[])
         self.message.edit = AsyncMock(side_effect=self._edit)

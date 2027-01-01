@@ -36,7 +36,7 @@ CHANNEL_ORDER = {
     'start-here': ('welcome', 'rules', 'announcements', 'guide'),
     'set-up-your-profile': ('choose-your-games', 'choose-your-roles', 'xp-progression'),
     'community': ('general', 'gaming-chat', 'introductions', 'membercards', 'discussions', 'hobbies',
-                  'bot-commands'),
+                  'pets', 'food', 'memes-and-clips', 'bot-commands'),
     # #community-events and #event-announcements were merged into #events; they follow
     # at the end until the owner archives them.
     'events': ('event-calendar', 'public-events', 'create-event', 'tournaments', 'giveaways',
@@ -254,6 +254,54 @@ async def place_new(guild, name, changed, failed, *, actor_id=None):
     except Exception:
         log.exception('New category placement failed guild=%s category=%s', guild.id, name)
         failed.append(f'[LAYOUT] The category {name.upper()} could not be placed. Run Apply Template again.')
+
+
+def placed(guild, marker):
+    return bool(db.get_setting(placed_key(guild, marker)))
+
+
+def _new_channel_positions(guild, names, inventory):
+    """Only ``names`` move: behind the nearest existing predecessor in CHANNEL_ORDER."""
+    parent, order = next((key, order) for key, order in CHANNEL_ORDER.items() if names[0] in order)
+    category, channels = _categories(guild, inventory).get(parent), _channels(guild, inventory)
+    if category is None:
+        return []
+    current = sorted((c for c in inventory if _board(c) and c.category_id == category.id),
+                     key=lambda c: (c.position, c.id))
+    new = [c for name in names if name in channels for c in current if c.id == channels[name].id]
+    ordered = [c for c in current if c not in new]
+    earlier = [channels[name].id for name in order[:order.index(names[0])] if name in channels]
+    anchor = next((i for ident in reversed(earlier) for i, c in enumerate(ordered) if c.id == ident), None)
+    if not new or anchor is None:
+        return []
+    ordered[anchor + 1:anchor + 1] = new
+    return _slots(ordered) if ordered != current else []
+
+
+async def place_channels(guild, marker, names, changed, failed, *, actor_id=None):
+    """Put channels added after the 2026-12-22 layout in their place, once.
+
+    Discord appends new channels at the end of the category. The relative order of
+    all other channels stays; one Undo in the Owner Change Log.
+    """
+    if placed(guild, marker):
+        return
+    from services.channel_change_service import bulk_positions, removed
+    from services.channel_inventory import fetch
+    try:
+        inventory = await fetch(guild)
+        payload = _new_channel_positions(guild, names, inventory)
+        if payload:
+            before = _state(inventory)
+            await bulk_positions(guild, payload, reason='GamerHQ new channels')
+            await _record(guild, before, await fetch(guild), actor_id)
+            changed.append('[LAYOUT] Placed ' + ', '.join('#' + name for name in names))
+        found = _channels(guild, inventory)
+        if all(name in found or removed(guild, name) for name in names):
+            db.set_setting(placed_key(guild, marker), '1')
+    except Exception:
+        log.exception('New channel placement failed guild=%s marker=%s', guild.id, marker)
+        failed.append('[LAYOUT] New channels could not be placed. Run Apply Template again.')
 
 
 def _state(inventory):

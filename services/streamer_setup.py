@@ -21,7 +21,7 @@ log = logging.getLogger(__name__)
 
 ERRORS = (ValueError, PermissionError, ServerMessageError, discord.HTTPException)
 HEADER = '# 🎙️ Your Streamer Card'
-NEED_ROLE = 'Streamer cards are for members with the Streamer role. Apply as Streamer first.'
+NEED_ROLE = 'Streamer cards are for members with the Streamer role. Join as a Streamer first.'
 # page: (title, what it is for, button)
 STEPS = {
     'links': ('🔗 Links', 'Your channels: Twitch, YouTube, Kick, TikTok, Instagram, X, Discord and more.', 'Edit Links'),
@@ -30,7 +30,7 @@ STEPS = {
     'lives': ('⏰ Next planned lives', 'Your next streams as a calendar. Add single dates or cancel one.', 'Edit Next Lives'),
     'language': ('💬 Language', 'The language you stream in, and a second one if you like.', 'Edit Language'),
     'bio': ('📝 Bio', 'A few sentences about you and your stream.', 'Edit Bio'),
-    'settings': ('⚙️ Settings', 'Your time zone and whether GamerHQ may share clips of you.', 'Edit Settings'),
+    'settings': ('⚙️ Settings', 'Your time zone, clips and other permissions.', 'Edit Settings'),
 }
 
 
@@ -515,6 +515,26 @@ class Panel(ui.LayoutView):
             await commit(interaction, lambda data: data.update(clips=not allowed), 'settings')
         self.row(self.button('Turn Off Clips' if allowed else 'Allow Clips', switch,
                              style=discord.ButtonStyle.secondary if allowed else discord.ButtonStyle.success))
+        self._follow()
+
+    def _follow(self):
+        """The member's own Follow switch, the same one as behind Follow on the own card."""
+        from services import contact_switch, member_follows
+        guild_id, member_id = self.guild.id, self.member.id
+        if not contact_switch.available(guild_id):
+            return
+        on, count = member_follows.allowed(guild_id, member_id), member_follows.count(guild_id, member_id)
+        self.text('### ⭐ Followers\nMembers press **Follow** on your card and get a private message when you host or join '
+                  'a public event. You see how many follow you, not who.\n\n'
+                  + (f'**Now:** ✅ On · {count} follower{"" if count == 1 else "s"}. Turning it off removes them.'
+                     if on else '**Now:** Off'))
+
+        async def switch(interaction):
+            member_follows.set_allowed(guild_id, member_id, not on)
+            await self.show(interaction, 'settings', note='✅ Saved.')
+            await area.refresh_cards(self.guild)
+        self.row(self.button('Stop Letting Members Follow Me' if on else 'Let Members Follow Me', switch,
+                             style=discord.ButtonStyle.secondary if on else discord.ButtonStyle.success))
 
 
 # ---------------------------------------------------------------- the fixed post

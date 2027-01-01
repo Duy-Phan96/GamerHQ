@@ -37,6 +37,12 @@ IDEAS = {
         "Art & Creativity": ("Show something you made recently.", "Which game has the best art style?"),
         "Photography": ("Share your favourite photo and the story behind it.",
                         "What do you like to photograph, and with which camera or phone?"),
+        "Board Games": ("Which board game always ends in an argument at your table?",
+                        "Which board game would you teach a beginner first?",
+                        "Who wants to play a round online, and which game?"),
+        "Pets": ("Introduce your pet: name, age and the funniest habit.", "Which pet would you like to have, and why?"),
+        "Memes & Clips": ("Which meme describes your last gaming session?",
+                          "What is the best clip you ever recorded, and what happened?"),
         "Other": ("Which hobby of yours surprises people the most?",),
     },
 }
@@ -95,7 +101,7 @@ class DiscussionsView(discord.ui.View):
     async def idea(self, interaction, button):
         await _private(interaction, idea_text("discussions"))
 
-    @discord.ui.button(label="Suggest an Event", emoji="📅", custom_id="gamerhq:forum:discussions:event")
+    @discord.ui.button(label="Create an Event", emoji="📅", custom_id="gamerhq:forum:discussions:event")
     async def event(self, interaction, button):
         if not _member(interaction):
             return await _private(interaction, "Use this button inside the server.")

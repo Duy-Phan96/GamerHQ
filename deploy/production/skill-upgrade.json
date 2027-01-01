@@ -1,5 +1,5 @@
 {
-  "release": "1.0.0-beta.2-rc75",
+  "release": "1.0.0-beta.2-rc76",
   "upgrades": {
     "gamerhq-skill-xp-progression": [
       "0.8.0",

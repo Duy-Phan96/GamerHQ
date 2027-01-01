@@ -50,7 +50,9 @@ HEAD exist, except for the [member profile](#member-profile) and
       "capacity": 8,
       "recurring": true,
       "official": true,
-      "streamer": false
+      "streamer": false,
+      "minutes": 120,
+      "repeat": {"weekdays": [4], "timezone": "Europe/Berlin", "lastDate": null}
     }
   ]
 }
@@ -58,9 +60,11 @@ HEAD exist, except for the [member profile](#member-profile) and
 
 `game` and `capacity` can be `null`. `languages` holds at most two codes from
 `services/event_languages.py`, the main language first; an empty list means none is set, so show no flag.
+`minutes` is how long the session is planned. `repeat` is `null` for one-time events; otherwise `weekdays` are the days in
+`timezone` (0 is Monday) and `lastDate` is the last day of the series (`YYYY-MM-DD`) or `null` when it has no end.
 
 `GET /public/v1/past-events`: public sessions that ended in the last 60 days, newest first
-(`services/website_past_events.py`). Same fields as above, one entry per session, never names or IDs.
+(`services/website_past_events.py`). Same fields as above without `minutes` and `repeat`, one entry per session, never names or IDs.
 
 - Only sessions with at least one person besides the host signed up. Who really came is not stored: `players` is the
   number of people signed up at the end, counted as in `/public/v1/events`.
@@ -126,11 +130,14 @@ Streamer role who pressed **Card on Website** in `#streamer-guide` and confirmed
 {"streamers": [{"name": "Example", "link": "https://twitch.tv/example", "games": "Rocket League", "when": "Wed, 8 PM CET", "about": "Relaxed ranked games.", "languages": ["en"],
   "links": [{"platform": "twitch", "name": "Twitch", "url": "https://twitch.tv/example"}], "gameList": ["Rocket League"],
   "liveTimes": [{"days": [2], "start": "20:00", "end": null}], "timeZone": "Europe/Berlin",
-  "nextStreams": [{"startsAt": "2026-12-30T19:00:00Z", "endsAt": null, "title": null}]}]}
+  "nextStreams": [{"startsAt": "2026-12-30T19:00:00Z", "endsAt": null, "title": null}],
+  "events": [{"title": "Friday Night", "startsAt": "2027-01-08T19:00:00Z"}]}]}
 ```
 
 The second part (since 2026-12-29) is the structured form of the first: `days` 0 is Monday, `start` and `end` are in
 `timeZone`, which is `null` without live times. `nextStreams` holds at most five.
+`events` are the public GamerHQ events of the next 14 days with this streamer as host or co-host, title and time as in
+`/public/v1/events`. Empty without one, and while the Event Manager is not running events. Private events never appear.
 
 `GET /public/v1/news`: the last 20 announcements, newest first (`services/website_news.py`). Only
 posts the owner sent through the bot to `#announcements`; the bot reads them from Discord, so an
@@ -183,6 +190,8 @@ Not included: giveaways, Amazon deals (left out for now) and posts of other bots
 `category` is one of `Games`, `Anime`, `Headsets`, `Mouse & Keyboard`, `Controllers`, `Monitors`, `PC Parts`. `price` is the
 price when the deal was posted and `null` for imported links; `discount` is in percent. A deal disappears after `endsAt`,
 without an end 14 days after `postedAt`, and when its post is deleted in Discord while the bot is running.
+Deals staff marked 18+ (`adults_only`), and deals posted before that mark existed, are never in the answer (owner 2026-12-31: the app is rated 12).
+There is no field or parameter for them, so nothing has to be filtered. They stay visible in Discord.
 **Every place that shows `url` must label it** with `Anzeige · Ad` and the sentence about the commission ([PARTNERS.md](PARTNERS.md)).
 
 ### Member profile
@@ -218,7 +227,7 @@ A topic that is off on the server is missing; the list can be empty. **DM Remind
 [`me/events`](#member-events).
 
 ```json
-{"messages": [{"key": "new-events", "on": false}, {"key": "say-hi", "on": true}]}
+{"messages": [{"key": "new-events", "on": false}, {"key": "giveaways", "on": true}]}
 ```
 
 `PUT /public/v1/me/messages` with `{"key": "new-events", "on": true}` answers `{"saved": true}`.
@@ -226,8 +235,8 @@ A topic that is off on the server is missing; the list can be empty. **DM Remind
 | `key` | Meaning | Until the member chooses |
 | --- | --- | --- |
 | `new-events`, `giveaways`, `gaming-news`, `gaming-deals` | The bot writes privately about this topic ([details](MEMBER_MESSAGES.md)). `false` deletes the choice | off |
-| `say-hi` | **Say Hi** on the member card | on |
-| `let-follow` | **Let Members Follow Me**; `false` removes all followers | off |
+| `say-hi` | **Say Hi** on the member card. Frozen since 2026-12-30, never in the list | on |
+| `let-follow` | **Let Members Follow Me**, only listed for streamers; `false` removes all followers | off |
 
 An unknown key answers `400 invalid`, a switch the server does not offer `409 changed`. The website must say
 that gaming deals are advertising before the member switches them on.
@@ -239,6 +248,9 @@ Manager decides; then chat, access and event card follow as after a button in Di
 
 `GET /public/v1/me/events`: open sessions of the next 28 days: all public ones, plus private ones
 only of events the member belongs to or takes part in.
+
+`url` is the event card in Discord, the same for every session of an event. It is `null` while there is no
+card: private and paused events, or a card the bot is still posting. The public `/public/v1/events` does not have it.
 
 `hosts` and `playerNames` are server display names, so the website can filter by them. They exist only
 here for signed-in members, never in the public `/public/v1/events`. `hosts` has the organizer first,
@@ -254,6 +266,7 @@ and there are no member IDs. Two members can have the same name.
   "invitations": [{"event": "9f…", "revision": 4, "title": "Raid", "needsApplication": false}],
   "sessions": [{
     "event": "1c…", "start": 1798398000, "startsAt": "2026-12-27T19:00:00Z", "minutes": 120,
+    "url": "https://discord.com/channels/1/2/3",
     "title": "Friday Raid", "game": "Destiny 2", "languages": ["en"], "description": "", "players": 3, "capacity": 6,
     "playerNames": ["Luna", "Nova"], "hosts": ["Example"],
     "recurring": true, "official": false, "streamer": false, "public": true, "paused": false,
@@ -286,7 +299,7 @@ that are open (`applications`), and whether event ideas are possible (`eventRequ
 | `kind` | `fields` | Same as in Discord |
 | --- | --- | --- |
 | `support` | `subject`, `text` | Create Support Ticket, with the text as its first message |
-| `event` | `title`, `game`, `schedule`, `rhythm`, `description` | Suggest an Event |
+| `event` | `title`, `game`, `schedule`, `rhythm`, `description` | Create an Event |
 | `application` | `position`, `motivation`, `contribution` | Apply as … |
 | `suggestion` | `title`, `idea`, `reason` (can be empty) | Submit Suggestion |
 | `game` | `name` | Suggest Game |
@@ -340,6 +353,55 @@ The member's own numbers, the same as **My Dailies** and **Recent XP** in Discor
 | `GET /public/v1/me/dailies` | `{"resetAt", "tasks": [{"key", "label", "value", "goal", "unit", "done", "xp"}], "bonus": {"xp", "done"}}`; only `{"tasks": []}` while Dailies are off. `unit` is `""` or `"min"` |
 | `GET /public/v1/me/xp-history?page=0` | `{"page", "more", "entries": [{"at", "source", "xp"}]}`, newest first, up to ten awards per page. `source` is the same label as in `sources` of `/public/v1/me`. A page that is not a number answers `400 invalid` |
 
+### Friend links
+
+The member's own invite link and its numbers ([rules](FRIEND_LINKS.md), `hosts/gamerhq/member_invite.py`). Never cached.
+
+`GET /public/v1/me/invite`:
+
+```json
+{"available": true, "url": null, "joined": 0, "stayed": 0, "open": 0}
+```
+
+`available` is `false` while the server has friend links switched off; hide the area then. `url` is `null` until the member
+asks for a link, and again if the link was deleted in Discord. `joined` counts everyone who came through the link, `stayed`
+those still here after 7 days, `open` those in their first 7 days. People who left make up the rest, together with joins the bot missed.
+
+`PUT /public/v1/me/invite` with `{}` creates the link and gives the same answer; asking again changes nothing.
+
+| Answer | Meaning |
+| --- | --- |
+| `400 invalid` | The body is not `{}` |
+| `409 not_open` | Friend links are switched off |
+| `409 links_full` | The server has no room for another link; existing links keep working |
+| `503 unavailable` | Discord did not create the link; try again later |
+
+### Month in review
+
+`GET /public/v1/me/month?month=2026-12` (`services/website_month.py`): the member's own calendar month in Berlin
+time. Never cached. The running month gives the numbers so far. A missing, malformed or future month answers `400 invalid`.
+
+```json
+{"month": "2026-12", "voiceMinutes": 1240, "events": 3, "xp": 4200}
+```
+
+| Field | Counts |
+| --- | --- |
+| `voiceMinutes` | Time in voice with at least one other member, outside the AFK channel, in full windows of 10 minutes as for voice XP. A shorter rest is not counted |
+| `events` | Sessions, public or private, that took place with the member and at least one other person signed up, by their start. The bot does not check who really came |
+| `xp` | All XP of the month, the same awards as in the XP history |
+
+`0` means the member did nothing that month. `null` means the bot cannot prove the number; show nothing then, not a zero.
+
+**How far back:** to the month in which the server began to count; every month before it is `null`. Nothing is deleted
+after some time. On GamerHQ, XP and voice time began on 2026-12-17, so December 2026 is the first month and covers only
+its second half. Events begin with the first session the Event Manager has stored. After **Delete Member Data** the
+member starts again at `0`.
+
+Further reasons for `null`: voice XP or events are switched off on the server; the length of a voice window was changed
+(`voiceMinutes`); more than 600 XP awards on one day, or XP from before the daily XP record (Progression 0.7.0) that may
+belong to another month (`xp`).
+
 ### Monster Hunt
 
 For the app (`hosts/gamerhq/member_hunt.py`): the monster of `#monster-hunt`, only for members who can open that channel.
@@ -355,20 +417,21 @@ the app share one function. All times are Unix seconds.
     "health": 9, "maxHealth": 15, "reward": 10, "hunters": 2,
     "lastHits": [{"name": "Nova", "damage": 4, "isMe": false}], "leavesAt": 1798405200
   },
-  "nextAt": null, "readyAt": 1798401600, "awayUntil": null,
+  "nextAt": null, "readyAt": 1798401600, "hitsPerHour": 1, "awayUntil": null,
   "url": "https://discord.com/channels/…"
 }
 ```
 
 A beaten monster stays with `health` 0 until `nextAt`. `monster` is `null` for up to a minute between two monsters.
-`readyAt` is the member's next hit, `null` when they can hit now. `awayUntil` is set while their hunter is on an adventure;
-adventures, potions and nets are used in Discord only. `name` is `null` for members who hid their card or left. The picture
+`readyAt` is the member's next hit, `null` when they can hit now. `hitsPerHour` is 1, or 2 from the rank Gold: after a
+first hit `readyAt` can still be `null`, so always follow `readyAt` and never count an hour yourself. `awayUntil` is set while their hunter is on an adventure;
+adventures, knives and nets are used in Discord only. `name` is `null` for members who hid their card or left. The picture
 is `data/monsters/<key>.webp` in this repository.
 
 `PUT /public/v1/me/hunt-hit` with `{}` hits once: `{"hunt": <as above>, "damage": 4, "xp": 2, "defeated": false}`. `xp` is for the
 hit itself; `reward` comes on top for everyone when the monster falls. Extra error codes, all `409`: `resting`, `no_monster`,
 `away`, `hunt_off` (also for the read). After a lost answer repeat the request: a hit that already counted answers `resting`.
-The report of a finished adventure is not part of the answer and stays for the next hit or **Adventure & Bag** in Discord.
+The report of a finished adventure is not part of the answer and stays for the next hit, **Adventure** or **Bag** in Discord.
 
 ### Top 100 Legends
 
@@ -435,12 +498,57 @@ level and achievements. Members without a posted card, or who hid theirs, are mi
 
 | Route | Answer or body |
 | --- | --- |
-| `GET /public/v1/me/members` | `{"visible", "own", "games", "cards": [{"id", "name", "rank", "games", "platforms", "lookingFor", "now"}]}`; `own` is the ID of the member's own card or `null`, `games` the own games with ID, `now` is `{"game", "until"}` while that member is looking for players |
+| `GET /public/v1/me/members` | `{"visible", "own", "games", "looking", "alerts", "cards": [{"id", "name", "rank", "games", "platforms", "lookingFor", "now"}]}`; `own` is the ID of the member's own card or `null`, `games` the own games with ID (`{"id", "name", "discord"}`, `discord` says whether the bot can post in that game's channel), `looking` the member's own running search or `null` (`{"id", "game", "until", "discord"}`, `discord` says whether the card in the game's channel names them right now, up to a minute after the start), `alerts` is `true` while [messages on the phone](#messages-on-the-phone) are switched on (missing in older versions), `now` is `{"game", "until"}` while that member is looking for players |
 | `GET /public/v1/me/members/{id}` | One card, also with `about`, `interests`, `since`, `level`, `achievements` and `url` (the card in Discord). `404 gone` if it is no longer there |
 | `PUT /public/v1/me/card` | `{"visible": false}` hides the own card on the website, takes the member off the leaderboard for members and hides their name in the Top 100 Legends, at once. The card in Discord stays |
-| `PUT /public/v1/me/looking` | `{"game": "12", "hours": 2}` lists the member as looking for players in one of their own games for 1, 2 or 4 hours; `{"game": null, "hours": null}` ends it. Nothing is posted in Discord |
+| `PUT /public/v1/me/looking` | `{"game": "12", "hours": 2}` lists the member as looking for players in one of their own games for 1, 2 or 4 hours; `{"game": null, "hours": null}` ends it. Optional `"discord": true` also shows the search in the game's channel, [see below](#looking-for-players-in-discord). Optional `"informed": true` also tells the phones of others with this game, [see below](#messages-on-the-phone); it needs a visible member card, otherwise `409 no_card` |
+| `PUT /public/v1/me/looking-alerts` | `{"token": "…", "on": true, "language": "de", "platform": "android"}` registers one phone of the member for these messages, `"on": false` removes it. `409 not_offered` while the server has no key |
 
 A card is named by its Discord message, never by the member's ID. The list is cached for 30 seconds.
+
+#### Looking for players in Discord
+
+Owner 2026-12-30 (`services/looking_posts.py`). With `"discord": true` the member also appears in the
+channel of the game, where everyone with that game can read it. **The website sends the field only if
+it said so before the member started the search**; without it nothing is posted. If `discord` of the
+game is `false` in `me/members`, there is no usable channel and the hint should not be shown.
+
+- One card per channel names everyone who is looking and until when. It pings the game role, which
+  is everyone who can read the channel, at most once an hour per channel; other cards are silent.
+  The hint on the website has to mention the ping.
+- The ping works only if the role allows **Allow anyone to @mention this role** or the bot has
+  *Mention @everyone, @here, and All Roles*. The bot changes neither. Otherwise the card appears
+  without a ping, and **Self-Test** names the games.
+  The right for the bot is the better choice: members still cannot ping the role. No other message of the
+  bot pings a role or everyone unless its code names the role (default in `bot.py`).
+- It appears within a minute and disappears within a minute after the last search ends, also when the
+  member leaves, gives up the game or is timed out.
+- A new member moves the post to the bottom at most every 15 minutes; in between it is only edited.
+  After a post was removed, the next one waits for the same 15 minutes.
+- One member causes at most three new posts an hour. The search on the website is not affected.
+- If staff delete the post, only somebody new brings one back.
+
+#### Messages on the phone
+
+For the app (`services/looking_alerts.py`). `"informed": true` may only be sent after the member read who
+gets a message. The bot then writes straight through Google (Firebase Cloud Messaging, HTTP v1) to every
+registered phone of other members with the game. The message names the game and holds the ID of the member
+card, never a name.
+
+- **Off by default.** It needs the server setting `GAMERHQ_FCM_SERVICE_ACCOUNT` (see `.env.example`). Without
+  it `alerts` in `me/members` is `false`, no phone can be registered and nothing is sent. The privacy text has
+  to name Google before it is set on Production.
+- One round per member and game in 4 hours; per receiver one message in 30 minutes and five a day. A start
+  within these limits is saved as usual, it only tells nobody. The counters start again after a bot restart.
+- `token` is the phone's FCM registration token. A phone belongs to the member who sent its token last. At
+  most 10 phones per member. `platform` is `android`; anything else is refused.
+- Everything is in `data`, all as text: `channelId` (`player-searches`), `title`, `message` (the text below
+  the title) and `body`, a JSON string with `{"type": "player-search", "card": "<card ID>"}`. This is the
+  format `expo-notifications` shows by itself. The message ends with the search.
+- Unknown languages get English. The texts are the same as in the app.
+- Stored are member ID, token, language and the time of the last call. They are deleted when the member turns
+  the messages off, leaves the server or asks for deletion, when Google reports the phone as gone, and after
+  60 days without a call.
 
 Errors use `{"code", "message"}`: `401 unauthorized` (website secret),
 `403 sign_in_required` (member token), `503 unavailable`.

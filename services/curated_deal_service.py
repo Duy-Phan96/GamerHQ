@@ -38,6 +38,11 @@ TIME_ZONE = ZoneInfo('Europe/Berlin')
 MAX_DAYS = 365
 
 
+def app_note(adults_only):
+    """What the previews say, so a forgotten mark is noticed before posting."""
+    return '🔞 Marked 18+: not shown in the app.' if adults_only else 'Not marked 18+. If the product is, cancel and set `adults_only`.'
+
+
 def last_day(value):
     """The date typed in ``ends`` as YYYY-MM-DD; empty stays empty."""
     value = value.strip()
@@ -105,6 +110,7 @@ class Deal:
     end_date: str = ''  # giveaways, free text
     category: str = DEFAULT_CATEGORY
     ends_on: str = ''  # deals, YYYY-MM-DD
+    adults_only: bool = False  # 18+: posted in Discord, never in the app
 
 
 def validate(deal):
@@ -127,7 +133,7 @@ def validate(deal):
         raise ServerMessageError('Regular price must be above zero and at least the current price, or leave it empty.')
     return Deal(deal.partner, deal.title.strip(), str(current), str(regular) if regular is not None else '',
                 partner_url(deal.partner, deal.url), deal.note.strip(), public_url(deal.image_url) if deal.image_url else '',
-                category=deal.category, ends_on=last_day(deal.ends_on))
+                category=deal.category, ends_on=last_day(deal.ends_on), adults_only=deal.adults_only)
 
 
 def render(deal):

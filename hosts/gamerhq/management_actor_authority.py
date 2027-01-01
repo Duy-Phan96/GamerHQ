@@ -61,10 +61,25 @@ class ManagementActorAuthority:
         current = await self._member(member.id)
         return any(held.id == role.id for held in current.roles)
 
+    async def _rank_host(self, member):
+        """From Silver a member hosts the events the team confirmed (owner 2026-12-31).
+
+        Only stored, permissionless rank roles count. Like a streamer, the member can
+        organize an event that was assigned to them; creating stays with the event team.
+        """
+        from services import rank_perks
+        from services.progression_structure import BASE_RANKS, find_role
+        current = await self._member(member.id)
+        rank = next((rank for rank in BASE_RANKS if rank.key == rank_perks.rank_of(current)), None)
+        if rank is None or not rank_perks.event_limit(current):
+            return False
+        role = find_role(self._guild, rank)
+        return role is not None and role.permissions.value == 0 and not role.managed
+
     async def _organizer(self, member):
         if self._admin(member):
             return True
-        if await self._streamer(member):
+        if await self._streamer(member) or await self._rank_host(member):
             return True
         return await self._event_team(member)
 

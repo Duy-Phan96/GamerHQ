@@ -6,7 +6,7 @@ Owner request 2026-12-25: one channel where everybody writes and reads in their 
 
 - `/say` and a text in any language, only in the translator channel. The bot posts it in English with the name and picture of the member. Normal messages are not possible there.
 - **Translate** under a message shows it privately in the member's language. Whoever wrote in that language is shown in the original.
-- The first click asks once for the language. **My Language** in the pinned message and under each translation changes it.
+- The first click asks once for the language. **My Language** in the pinned message and under each translation changes it. **Search** in the language list finds a language by its own name, its English name or its code, also without accents; one clear match is taken at once.
 - 🗑️ deletes a message, for its author and for members with *Manage Messages*. Moderators see who wrote it.
 - If something fails, the private answer contains the member's text, so nothing has to be typed again.
 
@@ -45,3 +45,12 @@ Message texts are never written to logs. Messages that are deleted while the bot
 - Machine translation can be wrong; the pinned message says so. Pictures and files are not supported.
 
 Tests: `tests/test_translator.py`.
+
+## Translate button under #guide and #rules
+
+Owner 2026-12-31: only texts everybody should have read get a **Translate** button, with translations written in advance. It works without the Skill and the translation service.
+
+- Texts: `data/translations/<language>/guide.md` and `rules.md`. German only for now; another language follows when enough members speak it (a folder with both files and a line in `LANGUAGES` in `services/text_translations.py`).
+- The answer is private and starts in the language chosen in the translator, else the language of the member's Discord. If neither is available, the member chooses from the list.
+- **Whoever changes the English text also changes the translations.** The first line of each file names the English text it belongs to. `tests/test_text_translations.py` fails when they differ and says which file and which new first line.
+- If the live text was edited in Discord or is an older one, the answer says that the English text has changed since.

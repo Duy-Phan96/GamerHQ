@@ -286,10 +286,11 @@ def live_line(live):
     return f'**{title}** · <t:{live["at"]}:f>' + (f' – <t:{live["end"]}:t>' if live.get('end') else '')
 
 
-def render(member, data, now=None, event=None):
+def render(member, data, now=None, event=None, follow=None):
     """The public card as a layout message with one button per link.
 
-    ``event``: the streamer's next public GamerHQ event as ``{'title', 'at', 'url'}``."""
+    ``event``: the streamer's next public GamerHQ event as ``{'title', 'at', 'url'}``.
+    ``follow``: the button to follow the streamer on this server, only while they allow it."""
     from services.event_languages import label
     data = finish(data, now)
     ui = discord.ui
@@ -315,6 +316,8 @@ def render(member, data, now=None, event=None):
                          else f'Follow on {name}', emoji=emoji, url=url)
                for key, name, emoji, url in links]
     body += [ui.ActionRow(*buttons[start:start + 5]) for start in range(0, len(buttons), 5)]
+    if follow is not None:
+        body.append(ui.ActionRow(follow))
     view = ui.LayoutView(timeout=None)
     view.add_item(ui.Container(*body, accent_colour=discord.Colour.purple()))
     return view

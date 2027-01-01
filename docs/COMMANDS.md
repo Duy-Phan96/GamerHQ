@@ -6,13 +6,13 @@ Reviewed against the command definitions in `cogs/` on 2026-12-22, without bot l
 
 - `/game select` — Add or remove one of your game roles.
 - `/game suggest` — Suggest a game that GamerHQ should add.
-- `/lfg create` — Event team (owner, admins, Event Managers): create a scheduled event. Other members get **Suggest an Event** (private request to the event team).
+- `/lfg create` — Event team (owner, admins, Event Managers): create a scheduled event. Other members choose a kind of event and fill in the form (private request to the event team; from Silver they host the event).
 - `/lfg join`, `/lfg leave` — Join the next session; leave a one-time event or skip the next session of a recurring one.
 - `/lfg attendance` — Plan attendance for upcoming sessions.
 - `/lfg invitations` — Review your pending event invitations.
 - `/lfg join-code` — Join a migrated private session using its existing invite code.
 - `/lfg manage`, `/lfg edit`, `/lfg participants`, `/lfg active` — Open, edit, staff, pause or resume an event you may manage (Event Managers: all events).
-- `/hit` — Hit the current monster in `#monster-hunt`, once every hour. See [Minigames](MINIGAMES.md).
+- `/hit` — Hit the current monster in `#monster-hunt`, once every hour, twice from Gold. See [Minigames](MINIGAMES.md).
 - `/roll dice1`, `/roll dice2`, `/roll coin` — Roll one die or two dice, or flip a coin, in any channel. Only you see the result; **Get Link** gives you a link to it.
 - `/say` — Write in your own language in the translator channel; the bot posts it in English. Only with the Translator Skill. See [Translator](TRANSLATOR.md).
 - `/profile [member]` — Privately show a member profile; your own opens **My Progression**.
@@ -37,7 +37,7 @@ contains owner-only technical tools. Legacy technical commands below remain for
 compatibility. See [operations](PRODUCTION_OPERATIONS.md).
 
 - `/server manage` — Owner/admin: five areas, Server & Structure, Members, Community Features, Logs and Help. Exact buttons: [ADMIN_MENUS.md](ADMIN_MENUS.md).
-- `/lfg creation-policy` — Manage Server: who creates events, *Event team only* (default, members suggest) or *Everyone*.
+- `/lfg creation-policy` — Manage Server: who creates events, *Event team only* (default, members send a request) or *Everyone*.
 - `/streamer-invites` — Staff: how many members joined through each streamer's own link and stayed for 7 days; administrators turn it on or off. See [Streamer Hub](STREAMER_HUB.md#invite-link-per-streamer).
 - `/lfg streamer-hub-setup` — Manage Server: create or repair the Streamer area (🎥 Streamer role, STREAMERS category with guide, calendar, events, cards and the streamer lounge forum). See [Streamer Hub](STREAMER_HUB.md).
 - `/lfg default-title`, `/lfg default-reminder` — Server defaults for new events.
@@ -47,7 +47,7 @@ compatibility. See [operations](PRODUCTION_OPERATIONS.md).
 - `/server dev` — Owner only: Self-Test, Health, Configuration Preview, Reconcile, Repair, Duplicate Scan, Legacy Game Migration, Production Doctor CLI guidance and Private Achievements.
 - `/deals import-gocdkeys` — Owner/admin: choose promotion_type AUTO (default), DEAL or GIVEAWAY; paste 1–10 partner links into the modal, review paginated results, optionally Edit Titles/notes, then Post New Promotions or Cancel. URL duplicates and existing delivery claims are skipped. See [manual import](GOCDKEYS.md#manual-batch-import).
 
-- `/deals create` — Owner/admin: select Amazon, Instant Gaming, GoCDKeys or Other; enter prices and a verified product/affiliate URL; Preview → Post Deal / Edit / Cancel. Optional image URL; promotion_type DEAL (default) targets the channel of its `category` (default Games → gaming-deals) and takes an optional last day in `ends` (YYYY-MM-DD), GIVEAWAY targets giveaways and offers optional prize/end date/note instead of prices. See [curated deals](DEALS.md).
+- `/deals create` — Owner/admin: select Amazon, Instant Gaming, GoCDKeys or Other; enter prices and a verified product/affiliate URL; Preview → Post Deal / Edit / Cancel. Optional image URL; promotion_type DEAL (default) targets the channel of its `category` (default Games → gaming-deals) and takes an optional last day in `ends` (YYYY-MM-DD), `adults_only` (18+) keeps a deal out of the app, GIVEAWAY targets giveaways and offers optional prize/end date/note instead of prices. See [curated deals](DEALS.md).
 
 - `/deals backfill` — Owner/admin: currently unavailable; automatic GoCDKeys access is unsupported (HTTP 403). No history processing or posts. Use verified manual links via `/deals create`.
 

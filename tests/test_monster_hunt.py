@@ -47,6 +47,7 @@ class Member:
     __class__ = discord.Member
 
     def __init__(self, ident, roles=()):
+        self.guild = SimpleNamespace(id=1)
         self.id, self.bot, self.roles = ident, False, [SimpleNamespace(id=role) for role in roles]
 
 
@@ -278,13 +279,17 @@ class RewardTests(Base):
 class AdventureTests(Base):
     LUCKY, UNLUCKY = SimpleNamespace(randrange=lambda _n: 0), SimpleNamespace(randrange=lambda _n: 99)
 
-    def test_longer_trips_bring_more_and_splitting_or_calling_back_never_pays_off(self):
-        trips = sorted(hunt.ADVENTURES.items())
-        self.assertEqual([hours for hours, _ in trips], [3, 6, 12, 24])
-        for (hours, trip), (longer, more) in zip(trips, trips[1:]):
-            for name in ('xp', 'potion', 'net'):
-                self.assertEqual(getattr(trip, name) * longer, getattr(more, name) * hours)
-        self.assertTrue(all(0 < trip.net < trip.potion <= 100 for _, trip in trips))
+    def test_every_hour_brings_xp_and_an_even_chance_for_each_item(self):
+        self.assertEqual(hunt.ADVENTURES, (1, 3, 6, 12))
+        for hours in hunt.ADVENTURES:
+            state = self.monster()
+            hunt.depart(state, 7, hours, NOW)
+            hunt.settle(state, NOW + hours * 3600, self.LUCKY)
+            self.assertEqual((state['bag']['7'], state['rewards'][0]['xp']), ({'knife': hours, 'net': hours}, 2 * hours))
+        rolls = iter((49, 50, 0, 50, 99, 49))  # Three hours: two knives, then one net.
+        hunt.depart(state, 8, 3, NOW)
+        hunt.settle(state, NOW + 3 * 3600, SimpleNamespace(randrange=lambda _n: next(rolls)))
+        self.assertEqual(state['bag']['8'], {'knife': 2, 'net': 1})
 
     def test_hunter_cannot_hit_while_away_and_comes_back_with_items_and_xp(self):
         state = self.monster(hp=100)
@@ -295,9 +300,9 @@ class AdventureTests(Base):
         self.assertFalse(hunt.settle(state, home - 1, self.LUCKY))
         self.assertTrue(hunt.settle(state, home, self.LUCKY))
         self.assertFalse(hunt.settle(state, home, self.LUCKY))
-        self.assertEqual(state['bag'], {'7': {'potion': 1, 'net': 1}})
-        self.assertEqual([(r['xp'], r['members']) for r in state['rewards']], [(10, ['7'])])
-        self.assertIn('+10 XP**, 1 🧪 Potion and 1 🕸️ Net', hunt.returned_text(state, 7))
+        self.assertEqual(state['bag'], {'7': {'knife': 6, 'net': 6}})
+        self.assertEqual([(r['xp'], r['members']) for r in state['rewards']], [(12, ['7'])])
+        self.assertIn('+12 XP**, 6 🔪 Throwing Knives and 6 🕸️ Nets', hunt.returned_text(state, 7))
         self.assertEqual(hunt.returned_text(state, 7), '')
 
     def test_called_back_late_takes_30_minutes_and_brings_the_share_rounded_down(self):
@@ -306,9 +311,8 @@ class AdventureTests(Base):
         self.assertTrue(hunt.call_back(state, 7, NOW + 3 * 3600 - 60))
         self.assertFalse(hunt.call_back(state, 7, NOW + 3 * 3600))  # Only once.
         self.assertEqual(state['away']['7'][0], NOW + 3 * 3600 - 60 + 1800)
-        rolls = SimpleNamespace(randrange=lambda _n: 9)  # Below 10 %, not below 9.9 % rounded down.
-        hunt.settle(state, NOW + 4 * 3600, rolls)
-        self.assertEqual((state['bag']['7'], state['rewards'][0]['xp']), ({}, 4))
+        hunt.settle(state, NOW + 4 * 3600, self.LUCKY)  # Two full hours count; a trip of 24 hours is from RC75.
+        self.assertEqual((state['bag']['7'], state['rewards'][0]['xp']), ({'knife': 2, 'net': 2}, 5))
         self.assertIn('back early', hunt.returned_text(state, 7))
 
     def test_calling_back_at_once_brings_nothing_and_near_home_is_not_possible(self):
@@ -340,39 +344,92 @@ class AdventureTests(Base):
         self.assertTrue(hunt.settle(state, NOW + 120))
         self.assertEqual(sorted(state['away']), ['8', '9'])
 
-    def test_potion_doubles_one_hit_and_has_an_hour_cooldown(self):
-        state = self.monster(hp=100)
-        self.assertFalse(hunt.use(state, 7, hunt.POTION, NOW)[0])
-        state['bag']['7'] = {'potion': 3}
-        self.assertTrue(hunt.use(state, 7, hunt.POTION, NOW)[0])
-        self.assertIn(f'<t:{NOW + 3600}:R>', hunt.use(state, 7, hunt.POTION, NOW + 5)[1])
-        self.assertIn('already waiting', hunt.use(state, 7, hunt.POTION, NOW + 3600)[1])
-        four = SimpleNamespace(randint=lambda _low, _high: 4)
-        self.assertEqual(hunt.strike(state, 7, 0, NOW, four), (hunt.HIT, 8))
-        self.assertEqual(hunt.strike(state, 7, 0, NOW + 3600, four), (hunt.HIT, 4))
-        self.assertEqual(state['bag']['7']['potion'], 2)
-        self.assertIn('**8** 🧪', hunt.card(state).fields[2].value)
+    def test_potions_from_before_become_knives(self):
+        state = self.monster()
+        state.update(bag={'7': {'potion': 2, 'net': 1}}, strong=['7', '8'], used={'potion': {'7': NOW}, 'net': {'7': NOW}},
+                     back={'9': [3, 5, ['potion', 'net'], False]})
+        hunt.save(self.guild, state)
+        for _ in range(2):  # Saved once, it stays the same.
+            state = hunt.load(self.guild)
+            self.assertEqual(state['bag'], {'7': {'net': 1, 'knife': 3}, '8': {'knife': 1}})
+            self.assertEqual(state['used'], {'net': {'7': NOW}})
+            self.assertTrue(state['monster']['stale'])  # The card gets its new buttons.
+            hunt.save(self.guild, state)
+        self.assertIn('1 🔪 Throwing Knife and 1 🕸️ Net', hunt.returned_text(state, 9))
+
+    def test_screens_explain_adventures_and_items(self):
+        state = self.monster()
+        self.assertIn('**50%** chance for 1 🔪 Throwing Knife', hunt.adventure_text(state, 7))
+        self.assertIn('One more hit at once', hunt.bag_text(state, 7))
+        self.assertIn('stays 1 hour longer', hunt.bag_text(state, 7))
 
     def test_net_keeps_the_monster_an_hour_longer(self):
         state = self.monster()
         until = state['monster']['until']
         state['bag'] = {'7': {'net': 2}, '8': {'net': 1}}
-        self.assertTrue(hunt.use(state, 7, hunt.NET, NOW)[0])
-        self.assertFalse(hunt.use(state, 7, hunt.NET, NOW + 60)[0])
-        self.assertTrue(hunt.use(state, 8, hunt.NET, NOW + 60)[0])
+        self.assertTrue(hunt.throw_net(state, 7, NOW)[0])
+        self.assertFalse(hunt.throw_net(state, 7, NOW + 60)[0])
+        self.assertTrue(hunt.throw_net(state, 8, NOW + 60)[0])
         self.assertEqual((state['monster']['until'], state['monster']['stale']), (until + 7200, True))
         self.assertIn('Nets: 2', hunt.card(state).description)
         state['monster']['hp'] = 0
-        self.assertIn('No monster', hunt.use(state, 7, hunt.NET, NOW + 7200)[1])
+        self.assertIn('No monster', hunt.throw_net(state, 7, NOW + 7200)[1])
         self.assertEqual(state['bag']['7']['net'], 1)
 
     def test_no_items_while_away(self):
         state = self.monster()
-        state['bag']['7'] = {'net': 1, 'potion': 1}
+        state['bag']['7'] = {'net': 1, 'knife': 1}
         hunt.depart(state, 7, 3, NOW)
-        self.assertFalse(hunt.use(state, 7, hunt.NET, NOW)[0])
-        buttons = {b.label: b.disabled for b in cog.BagView(state, 7).children}
+        self.assertFalse(hunt.throw_net(state, 7, NOW)[0])
+        self.assertFalse(hunt.throw_knife(state, 7, 0, NOW)[0])
+        buttons = {b.label: b.disabled for view in (cog.BagView, cog.AdventureView) for b in view(state, 7).children}
         self.assertEqual([label for label, off in buttons.items() if not off], ['Call Back'])
+
+    def test_history_shows_own_actions_and_the_last_monsters(self):
+        state = self.monster(hp=100)
+        self.assertIn('Nothing yet', hunt.history_text(state, 7))
+        state['bag']['7'] = {'knife': 1, 'net': 1}
+        hunt.strike(state, 7, 0, NOW)
+        hunt.throw_net(state, 7, NOW + 1)
+        state['monster']['hp'] = 1
+        hunt.throw_knife(state, 7, 0, NOW + 2)
+        hunt.depart(state, 7, 1, NOW + 3)
+        hunt.settle(state, NOW + 9999)
+        self.assertEqual([entry[1] for entry in state['log']['7']], ['trip', 'knife', 'net', 'hit'])
+        text = hunt.history_text(state, 7)
+        for part in ('Back from 1 hour', 'last hit', 'Net on **Lag Snail**', 'beaten by 1 hunter, you got **+10 XP**'):
+            self.assertIn(part, text)
+        self.assertIn('back', hunt.returned_text(state, 7))  # Reading History keeps the report.
+        other = hunt.history_text(state, 8)
+        self.assertIn('Nothing yet', other)
+        self.assertNotIn('you got', other)
+        hunt.appear(state, NOW + 9999)
+        self.assertEqual(len(state['past']), 1)  # A beaten monster is not counted again.
+        hunt.appear(state, state['monster']['until'])
+        self.assertIn('got away', hunt.history_text(state, 7))
+
+    def test_history_stays_small_and_forgets(self):
+        state = self.monster(hp=9999)
+        state['bag'] = {'7': {'knife': 30}, '8': {'knife': 1}}
+        hunt.throw_knife(state, 8, 0, NOW)
+        for second in range(30):
+            hunt.throw_knife(state, 7, 0, NOW + second)
+            hunt._monster_gone(state, NOW + second, beaten=True)
+        self.assertEqual((len(state['log']['7']), len(state['past'])), (hunt.HISTORY_ACTIONS, hunt.HISTORY_MONSTERS))
+        self.assertLess(len(hunt.history_text(state, 7)), 2000)
+        state['monster']['until'] = NOW + hunt.HISTORY_KEEP * 2
+        hunt.strike(state, 9, 0, NOW + hunt.HISTORY_KEEP + 100)
+        self.assertEqual(list(state['log']), ['9'])
+
+    def test_a_card_from_before_history_gets_the_button(self):
+        state = self.monster()
+        del state['bosses']
+        hunt.save(self.guild, state)
+        state = hunt.load(self.guild)
+        self.assertTrue(state['monster']['stale'])
+        state['monster']['stale'] = False
+        hunt.save(self.guild, state)
+        self.assertFalse(hunt.load(self.guild)['monster']['stale'])
 
 
 class HitTests(Base):
@@ -401,11 +458,11 @@ class HitTests(Base):
         self.monster(hp=1)
         await cog.hit(self.interaction())
         self.assertEqual([(c['memberId'], c['units']) for c in self.runtime.calls], [(7, 2), (7, 10)])
-        self.assertEqual([b.label for b in self.channel.edits[0][1]['view'].children], ['Adventure & Bag'])
+        self.assertEqual([b.label for b in self.channel.edits[0][1]['view'].children], ['Adventure', 'Bag', 'History', 'Call Boss'])
 
     async def test_hit_from_the_app_leaves_the_adventure_report_for_discord(self):
         state = self.monster(hp=100)
-        state['back']['7'] = [3, 5, [], False]
+        state['back']['7'] = [3, 6, {}, False]
         hunt.save(self.guild, state)
         outcome = await cog.strike(self.bot, self.guild, Member(7), tell_adventure=False)
         await cog.after_hit(self.bot, self.guild, 7)
@@ -434,7 +491,7 @@ class HitTests(Base):
     async def test_bag_screen_sends_the_hunter_away_and_calls_it_back(self):
         self.monster()
         opened = self.interaction()
-        await cog.open_bag(opened)
+        await cog.open_screen(opened, cog.AdventureView)
         self.assertTrue(opened.response.defer.await_args.kwargs['ephemeral'])
         view = opened.edit_original_response.await_args.kwargs['view']
         gone = self.interaction()
@@ -445,8 +502,16 @@ class HitTests(Base):
         self.assertIn('cannot hit', blocked.followup.send.await_args.args[0])
         self.activity.count_daily.assert_not_awaited()
         back = self.interaction()
-        await self.press(cog.BagView(), 'Call Back')(back)  # The registered view after a restart.
+        await self.press(cog.AdventureView(), 'Call Back')(back)  # The registered view after a restart.
         self.assertIn('on the way home', back.edit_original_response.await_args.kwargs['content'])
+
+    async def test_history_opens_privately(self):
+        self.monster()
+        await cog.hit(self.interaction())
+        opened = self.interaction()
+        await self.press(cog.HitView(), 'History')(opened)
+        self.assertTrue(opened.response.defer.await_args.kwargs['ephemeral'])
+        self.assertIn('**Lag Snail**', opened.edit_original_response.await_args.kwargs['content'])
 
     async def test_net_updates_the_card(self):
         state = self.monster()
@@ -456,7 +521,32 @@ class HitTests(Base):
         await self.press(cog.BagView(), 'Throw Net')(self.interaction())
         self.assertIn('Nets: 1', self.channel.edits[0][1]['embed'].description)
 
+    async def test_knife_hits_without_waiting_and_counts_like_a_hit(self):
+        state = self.monster(hp=100)
+        state['bag']['7'] = {'knife': 2}
+        hunt.save(self.guild, state)
+        await cog.hit(self.interaction())
+        for left in (1, 0):
+            thrown = self.interaction()
+            await self.press(cog.BagView(), 'Throw Knife')(thrown)
+            self.assertIn('You hit **Lag Snail**', thrown.edit_original_response.await_args.kwargs['content'])
+            self.assertEqual(hunt.load(self.guild)['bag']['7']['knife'], left)
+        empty = self.interaction()
+        await self.press(cog.BagView(), 'Throw Knife')(empty)
+        self.assertIn('no 🔪 Throwing Knife left', empty.edit_original_response.await_args.kwargs['content'])
+        self.assertEqual([c['units'] for c in self.runtime.calls], [2, 2, 2])
+        self.assertEqual(len({c['dedupeKey'] for c in self.runtime.calls}), 3)
+        self.assertEqual(self.activity.count_daily.await_count, 3)
+        self.assertIn('🔪', self.channel.edits[-1][1]['embed'].fields[2].value)
+
+    async def test_knife_can_beat_the_monster(self):
+        state = self.monster(hp=1)
+        state['bag']['7'] = {'knife': 1}
+        hunt.save(self.guild, state)
+        await self.press(cog.BagView(), 'Throw Knife')(self.interaction())
+        self.assertEqual([c['units'] for c in self.runtime.calls], [2, 10])
+
     async def test_buttons_survive_a_restart(self):
-        for view in (cog.HitView(), cog.HitView(False), cog.BagView()):
+        for view in (cog.HitView(), cog.HitView(False), cog.AdventureView(), cog.BagView(), cog.HistoryView()):
             self.assertTrue(view.is_persistent())
-        self.assertFalse(any(b.disabled for b in cog.BagView().children))
+            self.assertFalse(any(b.disabled for b in view.children))

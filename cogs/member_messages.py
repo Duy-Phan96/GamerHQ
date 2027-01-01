@@ -6,7 +6,7 @@ import discord
 from discord.ext import commands, tasks
 
 from cogs.server_management import Menu, check_admin
-from services import member_messages as messages
+from services import contact_settings, member_messages as messages
 from services.tenant_routing import tenant_cycle
 
 log = logging.getLogger(__name__)
@@ -83,10 +83,15 @@ class MemberMessages(commands.Cog):
                 tenants.require_guild(guild.id)
                 if guild.id not in self._checked and not guild.unavailable:
                     await messages.forget_departed(guild)
+                    await contact_settings.forget_departed(guild)
                     self._checked.add(guild.id)
                 await messages.sync(self.bot.skill_runtime, guild)
             except Exception as error:
                 log.warning('Private messages skipped guild=%s error=%s', guild.id, type(error).__name__)
+
+    @commands.Cog.listener()
+    async def on_ready(self):
+        self._checked.clear()  # a new Discord session may have missed departures
 
     @cycle.before_loop
     async def before_cycle(self):

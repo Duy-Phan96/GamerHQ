@@ -12,7 +12,7 @@ import time
 import discord
 
 from database import db
-from services import progression_ranks
+from services import progression_legends, progression_ranks
 
 LEADERBOARD_API = "progression.leaderboard.v1"
 CHANNEL_KEY = "progression_board_channel_id"
@@ -75,11 +75,13 @@ def render(config, leaderboard, *, now=None):
     now = int(time.time() if now is None else now)
     # Owner wish 2026-12-17: XP sources and ranks live in the #xp-progression
     # guide; the board shows only the opt-in leaderboard (no duplicate text).
-    head = ["# 🏆 Progression", "Top members who joined the leaderboard (opt-in)."]
-    tail = ["", "Open `/profile` → **My Progression** to see your level and rank or to join the leaderboard.",
+    active = bool((leaderboard or {}).get("enabled"))
+    head = ["# 🏆 Progression"] + (["Top members who joined the leaderboard (opt-in)."] if active else [])
+    tail = ["", "Open `/profile` → **My Progression** to see your level and rank"
+            + (" or to join the leaderboard." if active else "."),
             f"-# Updated <t:{now}:R>"]
     board = ["", "## 🏅 Leaderboard"]
-    if not (leaderboard or {}).get("enabled"):
+    if not active:
         board.append("The leaderboard is currently disabled.")
     else:
         rows = [f"**#{int(row['rank'])}** {safe(row['displayName'])} — Level {int(row['level'])} · {int(row['totalXp']):,} XP"
@@ -101,7 +103,8 @@ async def build(runtime, guild, actor_id):
         contract_id=progression_ranks.GET_CONFIG_API, payload={})
     config = dict((response or {}).get("config") or {})
     leaderboard = {"enabled": False}
-    if (config.get("leaderboard") or {}).get("enabled"):
+    # Owner 2026-12-30: frozen leaderboards list nobody here either.
+    if (config.get("leaderboard") or {}).get("enabled") and progression_legends.is_open(guild.id):
         leaderboard = await runtime.call_management(guild_id=guild.id, skill_id="progression",
             contract_id=LEADERBOARD_API, actor_id=int(actor_id), payload={"limit": 10})
     return render(config, dict(leaderboard or {}))

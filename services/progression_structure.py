@@ -22,7 +22,7 @@ from types import SimpleNamespace
 import discord
 
 from database import db
-from services import progression_board, progression_ranks
+from services import progression_board, progression_legends, progression_ranks
 
 log = logging.getLogger(__name__)
 
@@ -695,6 +695,16 @@ async def ensure_minigame_achievements(runtime, guild, config, changed):
     return config
 
 
+async def add_missing_achievements(runtime, guild):
+    """Same step outside **Apply Template**, after a switch brought a new achievement."""
+    status = await runtime.status(guild_id=guild.id, skill_id='progression') if runtime else None
+    if not getattr(status, 'enabled', False):
+        return
+    response = await runtime.call_management(guild_id=guild.id, skill_id='progression',
+                                             contract_id=progression_ranks.GET_CONFIG_API, payload={})
+    await ensure_minigame_achievements(runtime, guild, dict((response or {}).get('config') or {}), [])
+
+
 async def store_private_achievements(runtime, guild, data):
     """Add the hidden achievements of ``services/private_achievements.py`` and store their rules.
 
@@ -807,7 +817,9 @@ def hidden_note(config):
 
 
 ACHIEVEMENTS_KEY = 'xp_progression_achievements:{guild_id}'
+MORE_ACHIEVEMENTS_KEY = 'xp_progression_achievements_more:{guild_id}'
 ACHIEVEMENTS_HEADER = '# 🎖️ Achievements'
+MORE_ACHIEVEMENTS_HEADER = '# 🎖️ More achievements'
 # Owner wish 2026-12-21: the catalogue grew (Progression 0.6.0+), so all visible
 # achievements get their own message, grouped like the Skill's collection.
 ACHIEVEMENT_GROUPS = (
@@ -853,23 +865,36 @@ def achievement_lines(config):
     return [achievement_line(item) for item in visible_achievements(config)]
 
 
-def achievements_text(config):
-    """Second message in #xp-progression: every visible achievement, grouped."""
+def achievement_messages(config):
+    """Every visible achievement, grouped: one message, or two once one is too short for Discord."""
     items = visible_achievements(config)
     if not items:
-        return None
+        return []
     # Owner 2026-12-25: say how many hidden ones exist, never which.
     hidden = sum(item.get('enabled') is True and item.get('collectionKind') == 'hidden'
                  for item in config['achievements'])
     more = f', plus **{hidden} hidden** to discover' if hidden else ''
-    parts = [ACHIEVEMENTS_HEADER, f'**{count_label(len(items))}** to unlock{more}.']
+    intro = [ACHIEVEMENTS_HEADER, f'**{count_label(len(items))}** to unlock{more}.']
+    blocks = []
     for key, title in ACHIEVEMENT_GROUPS:
         group = [item for item in items if achievement_group(item) == key]
         if group:
             # Owner 2026-12-28: some lines name XP and some do not, so the group says why.
             honor = '' if any(int(item.get('xp') or 0) for item in group) else ' · for the honor, no XP'
-            parts += ['', f'## {title}{honor}'] + [achievement_line(item) for item in group]
+            blocks.append(['', f'## {title}{honor}'] + [achievement_line(item) for item in group])
     footer = ['', hidden_note(config)]
+    first, rest = sum(blocks, intro), []
+    while len('\n'.join(first + ([] if rest else footer))) > LIMIT and len(blocks) > 1:
+        rest.insert(0, blocks.pop())
+        first = sum(blocks, intro)
+    if not rest:
+        return [_shortened(first, footer)]
+    return [_shortened(first, []), _shortened(sum(rest, [MORE_ACHIEVEMENTS_HEADER]), footer)]
+
+
+def _shortened(parts, footer):
+    """Whole lines only, if even two messages are too short."""
+    parts = list(parts)
     text = '\n'.join(parts + footer)
     while len(text) > LIMIT and len(parts) > 2:
         parts.pop()
@@ -917,7 +942,7 @@ def level_range(config):
     return '' if curve.get('unlimited') is True else f" (1–{curve.get('maxLevel', SHIPPED_MAX_LEVEL)})"
 
 
-def info_text(config, *, say_thanks=True):
+def info_text(config, *, say_thanks=True, leaderboards=False):
     """The pinned explainer. Only sources with a Host adapter are promised."""
     sources = progression_board.source_lines(config)
     ladder = progression_ranks.rank_ladder(config)
@@ -936,10 +961,13 @@ def info_text(config, *, say_thanks=True):
     if ladder:
         parts += ['', '## 🏅 Ranks'] + [f'• **{_safe(name, 40)}** · {levels}'
                                        for name, levels in progression_ranks.ladder_rows(ladder)]
+        parts += ['🎁 **Perks:** Silver host your own event · Gold 2 events, 2 monster hits per hour · '
+                  'Platinum 3 events, call a boss · Diamond your own monster · Master own card colour and title.']
         parts += ['-# You climb from IV up to I. The member list shows your rank, your profile also the step.']
-        top = progression_ranks.ladder_rows(ladder)[-1]
-        parts += [f'👑 **Top 100 Legends**: the most XP among everyone at {_safe(top[0], 40)}. '
-                  'Use the button below to see the list.']
+        if leaderboards:
+            top = progression_ranks.ladder_rows(ladder)[-1]
+            parts += [f'👑 **Top 100 Legends**: the most XP among everyone at {_safe(top[0], 40)}. '
+                      'Use the button below to see the list.']
     from services import progression_dailies
     if progression_dailies.enabled_in(config):
         parts += ['', '## 📅 Dailies', 'Four small tasks, new at midnight (Berlin time):']
@@ -960,19 +988,39 @@ async def publish_texts(guild, channel, config, changed):
     """The pinned explainer plus the achievement list, both from the live config."""
     from cogs.server import resolve_channel_placeholders
     from services.server_service import upsert_fixed_message
-    content = resolve_channel_placeholders(guild, info_text(config, say_thanks=True))
+    leaderboards = progression_legends.is_open(guild.id)
+    content = resolve_channel_placeholders(guild, info_text(config, say_thanks=True, leaderboards=leaderboards))
     from services.progression_member_ui import XpGuideEntry
     await upsert_fixed_message(channel, setting_key=INFO_KEY.format(guild_id=guild.id), content=content, pin=True,
-        view=XpGuideEntry(), recover_match=lambda m: (m.content or '').startswith(INFO_HEADER),
+        view=XpGuideEntry(leaderboards=leaderboards), recover_match=lambda m: (m.content or '').startswith(INFO_HEADER),
         allowed_mentions=discord.AllowedMentions.none())
     changed.append('[XP] Updated pinned XP guide in #xp-progression')
-    listing = achievements_text(config)
-    if listing:
-        await upsert_fixed_message(channel, setting_key=ACHIEVEMENTS_KEY.format(guild_id=guild.id),
-            content=resolve_channel_placeholders(guild, listing), pin=False,
-            recover_match=lambda m: (m.content or '').startswith(ACHIEVEMENTS_HEADER),
+    listing = achievement_messages(config)
+    for text, key, header in zip(listing, (ACHIEVEMENTS_KEY, MORE_ACHIEVEMENTS_KEY),
+                                 (ACHIEVEMENTS_HEADER, MORE_ACHIEVEMENTS_HEADER)):
+        await upsert_fixed_message(channel, setting_key=key.format(guild_id=guild.id),
+            content=resolve_channel_placeholders(guild, text), pin=False,
+            recover_match=lambda m, header=header: (m.content or '').startswith(header),
             allowed_mentions=discord.AllowedMentions.none())
+    if listing:
         changed.append('[XP] Updated the achievement list in #xp-progression')
+    if len(listing) == 1:
+        await _remove_second_list(guild, channel)
+
+
+async def _remove_second_list(guild, channel):
+    """The list fits into one message again: delete only the bot's own second one."""
+    key = MORE_ACHIEVEMENTS_KEY.format(guild_id=guild.id)
+    stored = db.get_setting(key) or ''
+    if not stored.isdecimal():
+        return
+    try:
+        message = await channel.fetch_message(int(stored))
+        if message.author.id == guild.me.id and (message.content or '').startswith(MORE_ACHIEVEMENTS_HEADER):
+            await message.delete()
+    except discord.NotFound:
+        pass
+    db.set_setting(key, '')
 
 
 async def refresh_texts(guild, bot):
@@ -995,7 +1043,10 @@ async def refresh_texts(guild, bot):
     response = await runtime.call_management(guild_id=guild.id, skill_id='progression',
                                              contract_id=progression_ranks.GET_CONFIG_API, payload={})
     config = dict((response or {}).get('config') or {})
-    digest = hashlib.sha256((info_text(config) + (achievements_text(config) or '')).encode()).hexdigest()
+    leaderboards = progression_legends.is_open(guild.id)
+    # The switch is part of the hash: it also changes the buttons.
+    digest = hashlib.sha256((f'leaderboards={leaderboards}\n' + info_text(config, leaderboards=leaderboards)
+                             + ''.join(achievement_messages(config))).encode()).hexdigest()
     hash_key = f'xp_progression_text_hash:{guild.id}'
     if db.get_setting(hash_key) == digest and db.get_setting(INFO_KEY.format(guild_id=guild.id)):
         return False
