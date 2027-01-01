@@ -45,7 +45,7 @@ ACHIEVEMENTS = (
 
 # Only on a server whose friend links are on (services/friend_invites.py). It never counts for
 # GamerHQ Legend: nobody has to recruit members to complete the collection.
-FRIEND = _item('bring-a-friend', 'Bring a Friend', '🤝', 'Invite a friend who is still here after 7 days.',
+FRIEND = _item('bring-a-friend', 'Bring a Friend', '🤝', 'Invite a friend who stays for 7 days. Not needed for GamerHQ Legend.',
                'friend_stayed', xp=100)
 
 
