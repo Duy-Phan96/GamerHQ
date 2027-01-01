@@ -521,7 +521,7 @@ def validate_link(value):
         value = value[len('http://'):]
     if '://' not in value:
         value = f'https://{value}'
-    hint = 'Use your Twitch, YouTube, Kick or TikTok channel link, for example https://twitch.tv/yourname.'
+    hint = 'Use your Twitch, YouTube, Kick or TikTok channel link, for example `https://twitch.tv/yourname`.'
     try:
         validate_url(value)
     except ServerMessageError:

@@ -64,7 +64,7 @@ class NoticeView(discord.ui.View):
             log.warning('Streamer role not changed guild=%s (%s)', interaction.guild.id, type(error).__name__)
             return await interaction.followup.send('❌ Discord did not accept the change. Check the bot role order.',
                                                    ephemeral=True)
-        await interaction.message.edit(content=text, view=NoticeView(removed=remove),
+        await interaction.message.edit(content=text, view=NoticeView(removed=remove), suppress=True,
                                        allowed_mentions=discord.AllowedMentions.none())
 
     @discord.ui.button(label='Remove Role', style=discord.ButtonStyle.danger, custom_id='gamerhq:streamer-join:remove')
