@@ -88,6 +88,7 @@ with others, events/LFG, first game, boosting).
 
 ### In develop (next release)
 
+- **Buttons answer in time**: the Event Manager's schedule no longer stops the whole bot; **Self-Test** shows the longest pause under *Button response*. Staging check open.
 - **`/looking-for`** (owner 2027-01-01): start the search in Discord, also for every game on Steam without its own role, [rules](public-api.md#looking-for-players-in-discord). Staging check open. Next: the same Steam games on the website.
 - **Welcome post as a card** (owner 2027-01-01, #990): stays out of RC76, the owner wants an own GamerHQ design and text first.
 
