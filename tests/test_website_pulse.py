@@ -14,6 +14,7 @@ from hosts.gamerhq import public_api
 from hosts.gamerhq.skill_host import KNOWN_CAPABILITIES, CapabilityPermissions, GamerHQSkillStorage
 from hosts.gamerhq.skill_packages import load_external_skill_packages
 from hosts.gamerhq.skill_runtime import GamerHQSkillRuntime
+from services import website_month
 from test_skill_managed_resources import fixture as resources  # noqa: F401
 
 NOW = int(time.time())
@@ -136,7 +137,7 @@ def test_real_skills_store_what_the_numbers_are_counted_from(resources):  # noqa
             draft = (await call("event-manager", "event-manager.describe.v1", {}, 50))["defaultDraft"]
             # In the past, because the Skills also read the real clock.
             first = time.strftime("%Y-%m-%d", time.gmtime(NOW - 18 * DAY))
-            draft.update(name="Chill", kind="recurring", startDate=first, weekdays=[0], visibility="public", members="50",
+            draft.update(name="Chill", maxPlayers=50, kind="recurring", startDate=first, weekdays=[0], visibility="public", members="50",
                          voiceEnabled=False, chatEnabled=False, requestId="chill")
             event = (await call("event-manager", "event-manager.create.v1", draft, 50))["event"]
             await call("event-manager", "event-manager.attendance.v1", {"eventId": event["id"], "action": "join"}, 60)
@@ -152,14 +153,21 @@ def test_real_skills_store_what_the_numbers_are_counted_from(resources):  # noqa
                 await call("progression", "progression.record-activity.v1", {
                     "memberId": 60, "source": "voice", "units": 1, "windowStartAt": end - 600, "windowEndAt": end,
                     "occurredAt": end, "dedupeKey": f"voice:1:60:{end}"})
-            return await public_api.pulse(runtime, guild), await public_api.past_events(runtime, guild)
+            months = [website_month.read(1, 60, month, window=10)
+                      for month in sorted({website_month.month_of(moment) for moment in (start, clock.now - 18000, clock.now)})]
+            total = (await call("progression", "progression.member-status.v1", {"memberId": 60}))["totalXp"]
+            return await public_api.pulse(runtime, guild), await public_api.past_events(runtime, guild), months, total
         finally:
             await runtime.close()
 
     with patch("time.time", lambda: clock.now):
-        body, past = asyncio.run(scenario())
+        body, past, months, total = asyncio.run(scenario())
     assert (body["voiceHours"], body["events"]) == (5, 1)
     assert body["achievements"] >= 1
+    # A month before the first voice window is unknown, all others add up to the member's totals.
+    assert sum(item["voiceMinutes"] or 0 for item in months) == 300
+    assert sum(item["events"] for item in months) == 1
+    assert sum(item["xp"] or 0 for item in months) == total > 0
     assert past["available"] and len(past["events"]) == 1
     session = past["events"][0]
     assert (session["title"], session["players"], session["capacity"], session["recurring"]) == ("Chill", 2, 50, True)

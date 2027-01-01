@@ -1,6 +1,6 @@
 # GamerHQ roadmap and live status
 
-_Last updated: 2026-12-31 · Production `1.0.0-beta.2-rc75` (release) · develop `1.0.0-beta.2-dev`_
+_Last updated: 2027-01-01 · Production `1.0.0-beta.2-rc75` (release) · develop `1.0.0-beta.2-dev`_
 
 **Read this first.** This is the short, current view of the project: what is live,
 what is being built and what comes next. Detailed history, evidence and the launch
@@ -98,6 +98,7 @@ with others, events/LFG, first game, boosting).
 - **Say Hi and Follow frozen on normal member cards** (#975). Staging check passed 2026-12-31, ready for the release; **Follow Streamers** stays off in Production.
 - **More hobbies and hobby text channels** (#978). Staging check passed 2026-12-31, ready for the release; needs **Apply Template**.
 - **Translate button under #guide and #rules** (#980), German only. Staging check passed 2026-12-31, ready for the release.
+- **Month in review and link to the event card for the website**, [rules](public-api.md#month-in-review): the bot side is built, Staging check open.
 
 Everything up to #961 is in RC75.
 
@@ -595,6 +596,16 @@ In develop, waiting for a bot release:
   project and shows the button as soon as they arrive. Next: Staging check, then the release.
 - **Next GamerHQ events on the streamer page**: the bot sends the public events a streamer hosts or co-hosts, only for
   streamers who put their card on the website. Next: Staging check, then the release.
+- **Month in review with time in voice, events and XP**, and a link from an event straight to its card in Discord.
+  The bot gives each member only their own numbers. Next: Staging check, then the release.
+
+Live since 2026-12-31 (website only):
+
+- **A page for every game** on gamerhq.app: what it is, how to find a group, next events.
+- **The events of the week on one page**, with a picture to share: [gamerhq.app/week](https://gamerhq.app/week).
+- **Links for each channel**, such as gamerhq.app/join/tiktok.
+- **Our vision**: [gamerhq.app/vision](https://gamerhq.app/vision).
+- **Look back at your month** in My GamerHQ.
 
 Live since 2026-12-29 (website only):
 
@@ -604,8 +615,8 @@ Live since 2026-12-29 (website only):
 
 Planned, not started (owner 2026-12-24):
 
-- **Vision and open finances on the website**: the community account, the donations and the shared
-  fund are shown on the website too. The idea is described under
+- **Open finances on the website**: the community account, the donations and the shared
+  fund are shown on the website too. The vision page is live, see above. The idea is described under
   [GamerHQ vision and open finances](#gamerhq-vision-and-open-finances). Before anything is built,
   settle with the owner: legal and tax questions (no business is registered yet), the legal
   notice, the payment provider, and which figures are shown.
