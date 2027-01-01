@@ -536,6 +536,13 @@ game is `false` in `me/members`, there is no usable channel and the hint should 
   After a post was removed, the next one waits for the same 15 minutes.
 - One member causes at most three new posts an hour. The search on the website is not affected.
 - If staff delete the post, only somebody new brings one back.
+- **`/looking-for` in Discord** (owner 2027-01-01, `cogs/looking_for.py`) starts the same search without the
+  website, for one's own games, with an optional note of 100 characters (no links). Such a search also shows in
+  `me/members` like one from the website.
+- **Games without their own role** come from Steam's public store search (`services/steam_games.py`; only the
+  typed name is sent). They share one card in `#gaming-chat` with a link to each game, and ping the hand-made role
+  *Other Games* at most once an hour. Titles for adults only are refused. These searches are not in the website's
+  lists yet: `looking` and `now` stay `null`. Starting a search on the website replaces them.
 
 #### Messages on the phone
 

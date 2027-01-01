@@ -88,6 +88,7 @@ with others, events/LFG, first game, boosting).
 ### In develop (next release)
 
 - **Looking for players in the game's channel** (owner 2026-12-30), [rules](public-api.md#looking-for-players-in-discord): the bot side is built, Staging check open. Visible once the website tells members about it and sends `discord`; `#guide` and `#faq` get a line then.
+- **`/looking-for`** (owner 2027-01-01): start the search in Discord, also for every game on Steam without its own role, [rules](public-api.md#looking-for-players-in-discord). Staging check open. Next: the same Steam games on the website.
 - **Messages on the phone about searches**, for the app, straight through Google (owner 2026-12-31), [rules](public-api.md#messages-on-the-phone): the bot side is built and off. Before Production: privacy text, Firebase project and key on the server, one test with a real phone.
 - **Leaderboards frozen** (owner 2026-12-30), [details](#top-100-legends). Staging check passed 2026-12-30, ready for the release.
 - **Dailies: 2 messages instead of 10** (owner 2026-12-30), [details](skills/progression.md#dailies-host-2026-12-17). Staging check passed 2026-12-31, ready for the release.
@@ -98,7 +99,7 @@ with others, events/LFG, first game, boosting).
 - **Say Hi and Follow frozen on normal member cards** (#975). Staging check passed 2026-12-31, ready for the release; **Follow Streamers** stays off in Production.
 - **More hobbies and hobby text channels** (#978). Staging check passed 2026-12-31, ready for the release; needs **Apply Template**.
 - **Translate button under #guide and #rules** (#980), German only. Staging check passed 2026-12-31, ready for the release.
-- **Friend links** (#989, owner 2026-12-30), [details](FRIEND_LINKS.md): every member gets an own invite link and sees how many friends joined and stayed. The bot side is built and off, Staging check open. Before Production: the area and the privacy text on the website. `#guide` and `#faq` get a line when it is turned on.
+- **Friend links** (#989, owner 2026-12-30), [details](FRIEND_LINKS.md): every member gets an own invite link and sees how many friends joined and stayed. The bot side is built and off. Staging check passed 2027-01-01 (switch, own link, achievement list); a real join needs an account that was never on the server and is covered by automated tests. Before it is turned on in Production: the area and the privacy text on the website. `#guide` and `#faq` get a line when it is turned on.
 - **Month in review and link to the event card for the website**, [rules](public-api.md#month-in-review): the bot side is built, Staging check open.
 
 Everything up to #961 is in RC75.
@@ -187,7 +188,8 @@ Live, with background notes further down: [DEALS & SHOPPING](#deals--shopping-re
 Owner idea 2026-12-23, after an example from another server ("Welcome to …, please go check #rules and pick a role in #… Have fun").
 
 - One short, plain English post per new member, in the channel Discord uses for its own join messages (GamerHQ: `#introductions`; fallback when none is set). Never in a private channel.
-- Default text only points to `#guide` (owner 2026-12-23: keep it simple). No tutorial and no channel list; the rules gate is dropped.
+- Since 2027-01-01 (owner, after an example from another server) the post is a card: server, profile picture of the member, text, GamerHQ banner (`tools/welcome_picture.py`), start buttons. Without **Embed Links** it falls back to plain text, without **Attach Files** the banner is missing. Status: in `develop` after merge, Staging check open.
+- The default text links only `#guide`. No tutorial and no channel list; the rules gate is dropped.
 - Off by default. Admins switch it and edit the text under `/server manage` → **Members** → **Welcome Post**.
 - Only the new member is pinged. No post for bots, for a member who rejoins within a day, or beyond 5 joins in 10 minutes (limits restart with the bot).
 - No role, channel or permission change, no database migration. Code: `services/welcome_post.py`.

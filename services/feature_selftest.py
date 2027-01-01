@@ -268,6 +268,13 @@ async def _features(bot, guild, add, *, messages):
     add("Features", "Looking for Players", WARN if silent else PASS,
         f"Card appears without a ping in {len(silent)} game channel(s), the role is not open for mentions: "
         + ", ".join(silent[:5]) if silent else "The game roles can be pinged.")
+    shared = looking_posts.other_games(guild)
+    target = looking_posts.channel(guild, shared)
+    ping = target is not None and looking_posts.can_ping(target, guild.get_role(int(shared["role_id"])))
+    add("Features", "Looking for Players: more games", PASS if ping else WARN,
+        f"Shared card in #{target.name}, role Other Games can be pinged." if ping else
+        f"Shared card in #{target.name} without a ping: no role Other Games, or the bot may not ping it." if target else
+        "No usable #gaming-chat, so `/looking-for` has no place for games without a role.")
     if messages:
         await _leaderboards(guild, add)
 

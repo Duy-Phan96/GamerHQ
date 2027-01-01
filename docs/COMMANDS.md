@@ -15,6 +15,7 @@ Reviewed against the command definitions in `cogs/` on 2026-12-22, without bot l
 - `/hit` — Hit the current monster in `#monster-hunt`, once every hour, twice from Gold. See [Minigames](MINIGAMES.md).
 - `/roll dice1`, `/roll dice2`, `/roll coin` — Roll one die or two dice, or flip a coin, in any channel. Only you see the result; **Get Link** gives you a link to it.
 - `/say` — Write in your own language in the translator channel; the bot posts it in English. Only with the Translator Skill. See [Translator](TRANSLATOR.md).
+- `/looking-for` — Show others what you want to play for 1, 2 or 4 hours, with an optional note. Games with their own role: a card in the game's channel. Every other game on Steam: a card in `#gaming-chat` with a link to Steam. Also ends a running search.
 - `/profile [member]` — Privately show a member profile; your own opens **My Progression**.
 - `/voice manage` — Manage your own Create Voice room; staff may select a room.
 
