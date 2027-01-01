@@ -54,8 +54,13 @@ class WelcomePostTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('<@50>', head)
         self.assertIn(welcome.link(self.guild, 'guide'), rest)
         links = [item.url for item in shown['view'].walk_children() if isinstance(item, discord.ui.Button)]
-        self.assertEqual(links, [button.url for button in start_buttons.buttons(self.guild)])
+        self.assertEqual(links, [button.url for button in
+                                 start_buttons.buttons(self.guild, start_buttons.WELCOME_BUTTONS)])
         self.assertTrue(links)
+        labels = [label for _, label, _ in start_buttons.WELCOME_BUTTONS]
+        self.assertEqual(labels[-1], 'FAQ')
+        self.assertNotIn('Create an Event', labels)
+        self.assertIn('create-event', [name for name, _, _ in start_buttons.BUTTONS])
 
     async def test_no_banner_without_the_right_and_on_other_servers(self):
         rights = discord.Permissions.all()

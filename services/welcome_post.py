@@ -115,7 +115,7 @@ def message(guild, member, rights):
     body.append(ui.Section(head, accessory=ui.Thumbnail(member.display_avatar.url)))
     if rest.strip():
         body += [ui.Separator(), ui.TextDisplay(rest.strip())]
-    buttons = start_buttons.buttons(guild)
+    buttons = start_buttons.buttons(guild, start_buttons.WELCOME_BUTTONS)
     body += [ui.ActionRow(*buttons[start:start + 3]) for start in range(0, len(buttons), 3)]
     view = ui.LayoutView(timeout=None)
     view.add_item(ui.Container(*body, accent_colour=COLOUR))
