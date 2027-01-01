@@ -57,8 +57,9 @@ class ProfilePrivacyTests(unittest.IsolatedAsyncioTestCase):
     async def test_invite_friends_only_in_the_own_profile(self):
         self.friend_links.return_value = True
         guild = SimpleNamespace(id=1)
-        actor = member(7, guild)
-        for target, shown in ((None, True), (member(8, guild), False)):
+        actor, other = member(7, guild), member(8, guild)
+        other.bot = False
+        for target, shown in ((None, True), (other, False)):
             interaction = SimpleNamespace(guild=guild, user=actor, response=SimpleNamespace(send_message=AsyncMock()))
             with patch.object(cog, "project_member_profile"), patch.object(cog, "profile_embed"), \
                  patch.object(cog, "supports_member_progression", return_value=False), \
