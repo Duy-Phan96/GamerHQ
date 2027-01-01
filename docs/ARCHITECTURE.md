@@ -23,7 +23,11 @@ Start with the [platform overview](PLATFORM_OVERVIEW.md).
 
 There is no separate repository layer, ORM or universal domain-model package.
 Rows are commonly dictionaries/sqlite3.Row; a few modules use dataclasses.
-db.connect is a context manager that opens SQLite, commits on success and closes.
+db.connect is a context manager that commits on success and rolls back on an error.
+Each thread keeps one idle connection per database file, because opening one parses
+the whole schema. SQLite runs in the event loop: Skill storage gives other work a turn
+about every 50 ms, and `services/loop_watch.py` logs every pause over one second with
+its code position (`Event loop stood still for …`).
 Several services and cogs contain direct SQL and Discord effects: the layers are
 an orientation, not an enforced purity boundary. Extend the existing owner before
 introducing abstractions.

@@ -1,5 +1,7 @@
 import json
+import os
 import sqlite3
+import threading
 import time
 from contextvars import ContextVar
 from contextlib import contextmanager
@@ -454,6 +456,40 @@ MEMBER_PROFILE_SCHEMA = """CREATE TABLE IF NOT EXISTS member_profile_cards (
 SCHEMA += MEMBER_PROFILE_SCHEMA
 
 
+# A new SQLite connection parses the whole schema at its first statement. That was most of
+# the cost of each small read, and the event loop stands still meanwhile (2027-01-01: the
+# Event Manager's schedule stopped every button for seconds). So each thread keeps one idle
+# connection per database file. Nested or parallel use still gets its own connection.
+_IDLE_LIMIT = 4
+_idle = threading.local()
+
+
+def _file_identity(path):
+    try:
+        info = os.stat(path)
+    except OSError:
+        return None
+    return info.st_dev, info.st_ino
+
+
+def _take_idle(path):
+    conn, identity = getattr(_idle, 'connections', {}).pop(str(path), (None, None))
+    if conn is not None and identity != _file_identity(path):
+        conn.close()  # the file was replaced or removed, e.g. by a restore
+        return None
+    return conn
+
+
+def _keep_idle(path, conn, identity):
+    connections = _idle.__dict__.setdefault('connections', {})
+    if identity is None or identity != _file_identity(path) or conn.in_transaction or str(path) in connections:
+        conn.close()
+        return
+    while len(connections) >= _IDLE_LIMIT:
+        connections.pop(next(iter(connections)))[0].close()
+    connections[str(path)] = conn, identity
+
+
 @contextmanager
 def connect():
     from services.operation_context import count
@@ -468,19 +504,27 @@ def connect():
             session['connection'] = conn
         yield session['connection']
         return
-    if tenants.current() is not None:
-        conn = sqlite3.connect(path.as_uri() + '?mode=rw', uri=True)
-    else:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(path)
-    conn.set_trace_callback(lambda _: count('db_queries'))
-    conn.row_factory = sqlite3.Row
+    conn = _take_idle(path)
+    if conn is None:
+        if tenants.current() is not None:
+            conn = sqlite3.connect(path.as_uri() + '?mode=rw', uri=True)
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            conn = sqlite3.connect(path)
+        conn.set_trace_callback(lambda _: count('db_queries'))
+        conn.row_factory = sqlite3.Row
+    identity = _file_identity(path)  # of the file this connection reads
+    done = False
     try:
         yield conn
         tenants.current()
         conn.commit()
+        done = True
     finally:
-        conn.close()
+        if done:
+            _keep_idle(path, conn, identity)
+        else:
+            conn.close()  # drops the open transaction
 
 
 def verify_pilot_schema():
