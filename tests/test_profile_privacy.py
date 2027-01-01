@@ -15,6 +15,11 @@ def member(ident, guild):
 
 
 class ProfilePrivacyTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        switch = patch.object(cog.friend_invites, "is_enabled", return_value=False)
+        self.friend_links = switch.start()
+        self.addCleanup(switch.stop)
+
     async def test_successful_profile_responses_are_private(self):
         guild = SimpleNamespace(id=1)
         actor = member(7, guild)
@@ -48,6 +53,21 @@ class ProfilePrivacyTests(unittest.IsolatedAsyncioTestCase):
                         self.assertIs(reply.await_args.kwargs["view"], entry.return_value)
                     else:
                         entry.assert_not_called()
+
+    async def test_invite_friends_only_in_the_own_profile(self):
+        self.friend_links.return_value = True
+        guild = SimpleNamespace(id=1)
+        actor, other = member(7, guild), member(8, guild)
+        other.bot = False
+        for target, shown in ((None, True), (other, False)):
+            interaction = SimpleNamespace(guild=guild, user=actor, response=SimpleNamespace(send_message=AsyncMock()))
+            with patch.object(cog, "project_member_profile"), patch.object(cog, "profile_embed"), \
+                 patch.object(cog, "supports_member_progression", return_value=False), \
+                 patch.object(cog.member_card_buttons, "view", return_value=discord.ui.View()), \
+                 patch.object(cog.directory, "published_card", return_value=None):
+                await cog.Profile.profile.callback(cog.Profile(MagicMock()), interaction, target)
+            view = interaction.response.send_message.await_args.kwargs["view"]
+            self.assertEqual("Invite Friends" in [item.label for item in view.children], shown)
 
     async def test_dm_and_foreign_member_rejected_privately(self):
         guild = SimpleNamespace(id=1)
@@ -137,6 +157,11 @@ class ProfilePrivacyTests(unittest.IsolatedAsyncioTestCase):
 
 
 class OtherMemberCardTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        switch = patch.object(cog.friend_invites, "is_enabled", return_value=False)
+        self.friend_links = switch.start()
+        self.addCleanup(switch.stop)
+
     async def test_other_member_shows_their_published_card_privately(self):
         guild = SimpleNamespace(id=1)
         actor, other = member(7, guild), member(8, guild)
