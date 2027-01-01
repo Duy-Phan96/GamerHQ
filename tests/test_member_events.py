@@ -103,6 +103,15 @@ def test_members_see_public_sessions_and_only_their_own_private_ones(world):
     assert '"7"' not in json.dumps(body)  # nobody else's identity
 
 
+def test_sessions_link_their_card_in_discord(world):
+    assert world.read()["sessions"][0]["url"] is None
+    card = {"eventId": "open", "channelId": 20, "messageId": 30}
+    public_event_cards.save(1, "open", {**card, "pending": True})
+    assert world.read()["sessions"][0]["url"] is None
+    public_event_cards.save(1, "open", card)
+    assert world.read()["sessions"][0]["url"] == "https://discord.com/channels/1/20/30"
+
+
 def test_sessions_show_the_languages_of_their_event(world):
     assert world.read()["sessions"][0]["languages"] == []
     event_languages.set_languages(world.guild.id, "open", ["de", "en"])

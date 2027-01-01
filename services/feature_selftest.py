@@ -310,7 +310,7 @@ def _storage(guild, add):
 async def _website(bot, guild, add):
     """Builds the same answers the website gets, but only reports numbers."""
     from hosts.gamerhq import public_api
-    from services import website_past_events
+    from services import website_month, website_past_events, website_pulse
     runtime = getattr(bot, "skill_runtime", None)
     if runtime is not None:
         events = await public_api.events(runtime, guild)
@@ -323,6 +323,12 @@ async def _website(bot, guild, add):
                 + ("." if complete else "; duration or repetition missing."))
         add("Website", "Streamer cards", PASS,
             f"{len(cards)} shown, {sum(bool(card['events']) for card in cards)} with a next event.")
+        window = await website_pulse.voice_window(runtime, guild)
+        month = website_month.month_of(time.time())
+        rows = [website_month.read(guild.id, ident, month, window=window) for ident in website_month.recent_members(guild.id)]
+        known = ", ".join(f"{name} {sum(row[key] is not None for row in rows)}"
+                          for key, name in (("voiceMinutes", "voice"), ("events", "events"), ("xp", "XP")))
+        add("Website", "Month in review", PASS, f"Known for {len(rows)} recently active member(s): {known}.")
     items = website_past_events.sessions(guild.id)
     if items is None:
         add("Website", "Past events", SKIP, "The Event Manager does not run the events.")

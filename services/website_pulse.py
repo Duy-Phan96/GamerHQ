@@ -26,7 +26,7 @@ def stored(guild_id, skill_id, prefix, since=0):
     return [json.loads(row["value_json"]) for row in rows]
 
 
-async def _voice_window(runtime, guild):
+async def voice_window(runtime, guild):
     """Minutes behind one counted voice window, or None while Progression does not run."""
     state = await runtime.status(guild_id=guild.id, skill_id="progression")
     if not (state.installed and state.enabled and state.running):
@@ -79,7 +79,7 @@ async def read(runtime, guild):
     tenants.require_guild(guild.id)
     now = int(time.time())
     since = now - DAYS * 86400
-    window = await _voice_window(runtime, guild)
+    window = await voice_window(runtime, guild)
     return {
         "days": DAYS,
         "voiceHours": None if window is None else _voice_hours(guild.id, window, since, now),

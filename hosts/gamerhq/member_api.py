@@ -223,15 +223,15 @@ async def _json(request):
 def add_routes(app, *, bot, guild_id, sign_ins, leaderboard):
     limit, changed = _Limit(), _Changed()
 
-    def route(action, *, write):
+    def route(action, *, write, query="page"):
         async def handle(request):
             try:
                 user_id = await sign_ins.user_id(
                     request.headers.get(public_api.SIGN_IN_HEADER, ""), fresh=write)
                 if user_id is None:
                     raise Refused(403, "sign_in_required", "Sign in with Discord again.")
-                # What a read asks for: one card or one page of a list.
-                body = request.match_info.get("card") or request.query.get("page")
+                # What a read asks for: one card, one page of a list or one month.
+                body = request.match_info.get("card") or request.query.get(query)
                 if write:
                     limit.take(user_id)
                     body = await _json(request)
@@ -271,6 +271,10 @@ def add_routes(app, *, bot, guild_id, sign_ins, leaderboard):
 
     async def history(guild, member, page):
         return await member_progress.history(bot, guild, member, page)
+
+    async def month(guild, member, wanted):
+        return await member_progress.month(bot, guild, member, wanted)
+    app.router.add_get("/public/v1/me/month", route(month, write=False, query="month"))
     app.router.add_get("/public/v1/me/dailies", route(dailies, write=False))
     app.router.add_get("/public/v1/me/xp-history", route(history, write=False))
     app.router.add_get("/public/v1/me/legends", route(member_legends.Legends(bot).read, write=False))

@@ -1,12 +1,13 @@
 """The own Dailies and XP history on the website."""
 import unittest
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import test_member_api as fixtures
 from database import dailies as store
 from hosts.gamerhq import public_api
-from services import progression_dailies, progression_member_ui
+from services import progression_dailies, progression_member_ui, website_month
 
 ROWS = [{"xp": 5, "awardedAt": 1_798_000_000, "source": "voice"}, {"xp": 10, "awardedAt": 1_797_999_000, "source": "new"},
         {"xp": 0, "awardedAt": 1_797_998_000, "source": "chat"}, {"xp": "?", "awardedAt": None}]
@@ -74,6 +75,16 @@ class MemberProgressTests(unittest.IsolatedAsyncioTestCase):
         for page in ("-1", "x", "1.5", "²", "9999999"):
             self.assertEqual((await self.get(f"xp-history?page={page}", 400))["code"], "invalid")
         self.assertEqual(self.calls, [])
+
+    async def test_own_month(self):
+        now = int(datetime(2026, 12, 31, 12, tzinfo=timezone.utc).timestamp())
+        answer = {"month": "2026-12", "voiceMinutes": None, "events": 0, "xp": 5}
+        with patch.object(website_month, "read", return_value=answer) as read, \
+                patch.object(website_month.time, "time", return_value=now):
+            self.assertEqual(await self.get("month?month=2026-12"), answer)
+            for query in ("", "?month=2027-01", "?month=x", "?page=2026-12"):
+                self.assertEqual((await self.get("month" + query, 400))["code"], "invalid")
+        read.assert_called_once_with(self.guild.id, self.member.id, "2026-12", window=None)
 
     async def test_unavailable_while_progression_is_off(self):
         self.state.enabled = False
