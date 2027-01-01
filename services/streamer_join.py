@@ -113,10 +113,13 @@ async def _prefill(guild, member, link):
     await area.change_card(guild, member, change)
 
 
-def notice_text(member_id, data):
-    text = f'# 🎥 New streamer\n<@{member_id}> joined as a streamer and has the Streamer role now.\n**Channel:** {data["link"]}'
+def notice_text(member_id, data, *, allowed_by=None):
+    text = f'# 🎥 New streamer\n<@{member_id}> joined as a streamer and got the Streamer role.\n**Channel:** {data["link"]}'
     if data.get('removed'):
         text += f'\n\n❌ <@{data["removed"]}> removed the role. They cannot join again until you press **Allow Again**.'
+    elif allowed_by:
+        text += (f'\n\n✅ The role was removed, <@{allowed_by}> allowed them to come back. '
+                 'They get it again with **Join as a Streamer**.')
     return text
 
 
@@ -150,7 +153,7 @@ async def decide(guild, actor, message_id, remove):
         data = _save(guild.id, member_id, removed=actor.id if remove else None)
         log.warning('Streamer role %s guild=%s member=%s actor=%s', 'removed' if remove else 'allowed again',
                     guild.id, member_id, actor.id)
-        return notice_text(member_id, data)
+        return notice_text(member_id, data, allowed_by=None if remove else actor.id)
 
 
 # ---------------------------------------------------------------- leaving the server
