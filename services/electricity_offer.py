@@ -112,11 +112,11 @@ async def turn_off(guild):
         await counting.delete_message(target, old)
 
 
-def slot(guild, now):
-    """Latest weekly date that has already passed."""
+def weekly_slot(now, weekday):
+    """Latest weekly date (18:00 in Berlin) that has already passed."""
     local = datetime.fromtimestamp(now, BERLIN)
     day = local.replace(hour=HOUR, minute=0, second=0, microsecond=0)
-    day -= timedelta(days=(day.weekday() - config(guild)['weekday']) % 7)
+    day -= timedelta(days=(day.weekday() - weekday) % 7)
     if day > local:
         day -= timedelta(days=7)
     return day.timestamp()
@@ -124,7 +124,7 @@ def slot(guild, now):
 
 def due(guild, now):
     current = config(guild)
-    return current['enabled'] and slot(guild, now) - current['posted'] >= MIN_GAP
+    return current['enabled'] and weekly_slot(now, current['weekday']) - current['posted'] >= MIN_GAP
 
 
 async def send_due(guild, now):
