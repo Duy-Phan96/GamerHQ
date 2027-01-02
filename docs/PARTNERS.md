@@ -196,9 +196,19 @@ Create AI-generated videos and visual content with PixVerse.
 
 Button: [🤖 Open PixVerse](https://motivaiprivatelimited.sjv.io/c/7668488/3811144/49478).
 
+## Partner pictures
+
+`services/partner_pictures.py` shows official advertising pictures of our Awin partners in `#controller-deals`, `#mouse-keyboard-deals`, `#ai-news` and `#random-coupons`. Off by default; `/server manage` → **Community Features** → **Partner Pictures** → **Turn On** posts the first picture in each channel.
+
+- At most one picture per channel and week, at 18:00 (Berlin): controllers on Tuesday, mouse and keyboard on Wednesday, AI news on Thursday, coupons on Friday. The next picture replaces the last one, and after the last picture the list starts again.
+- The list is `data/support/partner-pictures.json`. Picture and link are the addresses from Awin, unchanged: Discord loads the picture from there, the bot does not copy, crop or write on it. No prices, they change.
+- The ad label stands at the top of each post. The title and the button lead through the partner link.
+- When a partner ends a campaign or the partnership, remove its entries. **Turn Off** removes the posted pictures at once.
+- The GamerHQ bot posts them, so the Awin bot keeps its right for `#random-coupons` only.
+
 ## Ad label
 
-Owner 2026-12-29: paid links are labelled clearly. The one wording lives in `services/ad_label.py` and stands at the top of every post with a partner link: pinned texts, the electricity card, deal cards, GoCDKeys posts and price replies.
+Owner 2026-12-29: paid links are labelled clearly. The one wording lives in `services/ad_label.py` and stands at the top of every post with a partner link: pinned texts, the electricity card, partner pictures, deal cards, GoCDKeys posts and price replies.
 
 - `**Anzeige · Ad**` plus one sentence that we earn a commission. "Affiliate link", "sponsored by" or "ad" alone is not enough in Germany; "Anzeige" or "Werbung" is ([media authorities' guide, May 2025](https://www.lfk.de/fileadmin/PDFs/Dokumente_und_Rechtsgrundlagen/Leitfaeden/leitfaden-medienanstalten-werbekennzeichnung-online-medien-Mai-2025.pdf), [IT-Recht Kanzlei on BGH I ZR 2/11](https://www.it-recht-kanzlei.de/affiliate-links-korrekte-kennzeichnung.html)).
 - Amazon texts carry Amazon's [required sentence](https://affiliate-program.amazon.co.uk/help/node/topic/GPXFHVYZMTGPUMPE) word for word.
